@@ -20,6 +20,8 @@ import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/chat/bloc/chat_bloc.dart'
+    show ChatBloc, ChatSessionMode;
 import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
@@ -2541,11 +2543,25 @@ class _HomeContentState extends State<_HomeContent> {
                   );
                   if (chatId != null && chatId.isNotEmpty) {
                     final locate = context.read;
+                    final sessionMode =
+                        chatItems
+                            .followedBy(chatsState.allMessageRequests)
+                            .any(
+                              (chat) =>
+                                  chat.chatId == chatId &&
+                                  chat.isDetachedArchive,
+                            )
+                        ? ChatSessionMode.archive
+                        : ChatSessionMode.live;
                     chatPane = ChatSessionProviders(
-                      key: _chatSessionKeyFor(pane.scopeKey),
+                      key: _chatSessionKeyFor(
+                        '${pane.scopeKey}:${sessionMode.name}',
+                      ),
+                      sessionMode: sessionMode,
                       chatId: chatId,
                       settings: settings,
-                      emailService: emailEnabled
+                      emailService:
+                          emailEnabled && sessionMode.allowsRemoteActivity
                           ? locate<EmailService>()
                           : null,
                       locate: locate,
@@ -2990,6 +3006,9 @@ class _HomeSecondaryChatPane extends StatelessWidget {
           previous.navigation.composerTransport !=
           current.navigation.composerTransport,
       builder: (context, state) => Chat(
+        readOnly: context.select<ChatBloc, bool>(
+          (bloc) => bloc.state.chat?.isDetachedArchive == true,
+        ),
         active: active,
         composerTransport: state.openJid == chatId
             ? state.navigation.composerTransport

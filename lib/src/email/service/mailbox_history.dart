@@ -95,7 +95,7 @@ extension _MailboxImport on EmailService {
       final old = await db.readMailboxHistory(id, address);
       check();
       manual = old;
-      if (old?.phase == MailboxHistoryPhase.folders &&
+      if (old?.phase == MailboxHistoryPhase.chooseFolder &&
           old?.folder != null &&
           historyImports.progress.any(
             (p) => p.source == source && p.stage == HistoryStage.chooseFolder,
@@ -104,7 +104,7 @@ extension _MailboxImport on EmailService {
       }
       if (old != null &&
           old.phase != MailboxHistoryPhase.idle &&
-          old.phase != MailboxHistoryPhase.folders &&
+          old.phase != MailboxHistoryPhase.chooseFolder &&
           !old.live) {
         historyImports.restoreProgress(
           _mailboxProgress(source, old, HistoryStage.paused),
@@ -147,10 +147,17 @@ extension _MailboxImport on EmailService {
                           chooseSentFolder ||
                           sentFolder != null ||
                           (live && saved.folder == null),
-                    MailboxHistoryPhase.folders => saved.live,
+                    MailboxHistoryPhase.chooseFolder => saved.live,
                     _ => false,
                   }) {
                 manual = await resumeSentWindow(saved);
+              } else {
+                background = saved == null
+                    ? live ||
+                          confirmAlias != null ||
+                          sentFolder != null ||
+                          chooseSentFolder
+                    : live && saved.phase != MailboxHistoryPhase.chooseFolder;
               }
               if (legacyInboxOnly) {
                 check();
@@ -160,10 +167,6 @@ extension _MailboxImport on EmailService {
                   accountId: id,
                 );
               }
-              background =
-                  live &&
-                  manual != null &&
-                  manual!.phase != MailboxHistoryPhase.folders;
             }
             var loaded = starting && !background
                 ? manual
@@ -172,7 +175,7 @@ extension _MailboxImport on EmailService {
                     address,
                     background: background,
                   );
-            if (starting && background) {
+            if (starting && background && manual != null) {
               final saved = manual!;
               if (loaded == null || loaded.folder != saved.folder) {
                 loaded = saved.copyWith(
@@ -196,10 +199,25 @@ extension _MailboxImport on EmailService {
                   throw const HistoryImportUnavailable();
                 }
                 final state = loaded;
+                final folder = state.folder;
+                if (folder == null) throw const HistoryImportUnavailable();
+                final snapshot = await read({
+                  'mode': 'snapshot',
+                  'folder': folder,
+                });
+                final generation = snapshot['validity'];
+                if (generation is! int || generation < 1) {
+                  throw const HistoryImportUnavailable();
+                }
                 await db.transaction(() async {
-                  await db.confirmHistoryAlias(state, alias);
+                  check();
+                  await db.confirmHistoryAlias(
+                    state.copyWith(validity: Value(generation)),
+                    alias,
+                  );
                   loaded = state.copyWith(
                     phase: MailboxHistoryPhase.snapshot,
+                    live: false,
                     sentChecked: 0,
                     sentTotal: const Value(null),
                     unplaced: 0,
@@ -219,6 +237,7 @@ extension _MailboxImport on EmailService {
                   loaded!.phase == MailboxHistoryPhase.idle ||
                   (!live &&
                       loaded!.live &&
+                      loaded!.phase != MailboxHistoryPhase.chooseFolder &&
                       loaded!.phase != MailboxHistoryPhase.folders)) {
                 final saved = loaded;
                 final legacy = saved == null
@@ -326,6 +345,7 @@ extension _MailboxImport on EmailService {
                   check();
                   await db.writeMailboxHistory(next);
                 });
+              case MailboxHistoryPhase.chooseFolder:
               case MailboxHistoryPhase.folders:
                 final available = await read({'mode': 'folders'});
                 final folders = (available['folders'] as List).cast<String>();
@@ -333,7 +353,9 @@ extension _MailboxImport on EmailService {
                     .cast<String>();
                 var chosen = sentFolder;
                 if (chosen == null &&
-                    !(chooseSentFolder && state.folder != null)) {
+                    !(state.folder != null &&
+                        (chooseSentFolder ||
+                            state.phase == MailboxHistoryPhase.chooseFolder))) {
                   chosen = designated.singleOrNull;
                 }
                 if (folders.isEmpty) {
@@ -345,7 +367,7 @@ extension _MailboxImport on EmailService {
                     liveAfter: const Value(null),
                   );
                   await db.writeMailboxHistory(next);
-                  if (!live) {
+                  if (!live && !state.background && state.inboxCursor != null) {
                     await _completeExistingHistoryImport(
                       scope: scope,
                       accountIds: [id],
@@ -356,6 +378,10 @@ extension _MailboxImport on EmailService {
                   stage = HistoryStage.sentUnavailable;
                 } else if (chosen == null || !folders.contains(chosen)) {
                   choices = folders;
+                  next = state.copyWith(
+                    phase: MailboxHistoryPhase.chooseFolder,
+                  );
+                  await db.writeMailboxHistory(next);
                   stage = HistoryStage.chooseFolder;
                 } else {
                   next = state.copyWith(
@@ -494,7 +520,7 @@ extension _MailboxImport on EmailService {
                 final pending = await db.nextSentEntries(state, 25);
                 if (pending.isEmpty) {
                   next = state.copyWith(phase: MailboxHistoryPhase.idle);
-                  if (!state.live) {
+                  if (!live && !state.background && state.inboxCursor != null) {
                     await _completeExistingHistoryImport(
                       scope: scope,
                       accountIds: [id],
@@ -539,12 +565,12 @@ extension _MailboxImport on EmailService {
                         'alias': final String input,
                       }) {
                         final alias = validatedEmailAddress(input);
-                        if (alias == null ||
-                            !uids.contains(uid) ||
-                            !reviewing.add(uid)) {
+                        if (!uids.contains(uid) || !reviewing.add(uid)) {
                           throw const FormatException('Invalid Sent alias');
                         }
-                        await db.flagHistoryAlias(state, uid, alias);
+                        if (alias != null) {
+                          await db.flagHistoryAlias(state, uid, alias);
+                        }
                       } else {
                         envelopes.add(value);
                       }
@@ -601,7 +627,7 @@ extension _MailboxImport on EmailService {
             live &&
             manual != null &&
             manual.phase != MailboxHistoryPhase.idle &&
-            manual.phase != MailboxHistoryPhase.folders,
+            manual.phase != MailboxHistoryPhase.chooseFolder,
       );
     } finally {
       final accountId = leasedAccount;

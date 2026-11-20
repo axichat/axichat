@@ -2986,7 +2986,7 @@ class EmailService {
   ) async {
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     if (principalAddress == null) return EmailSendingAvailability.unavailable;
-    final chat = await _storedConversationForEmail(chatId);
+    final chat = await _storedDirectChat(chatId: chatId);
     if (!chat.defaultTransport.isEmail &&
         !chat.supportsEmailOutboundOverrideForDomain(
           addressDomainPart(principalAddress),
@@ -5953,16 +5953,7 @@ class EmailService {
           );
         }
       } else if (stored.chatId != record.localChatId) {
-        final group = await db.emailGroupForShareOriginator(
-          record.accountId,
-          record.messageId,
-        );
-        if (group == null ||
-            group.chatId != stored.chatId ||
-            !sameNormalizedAddressValue(group.accountJid, chat.accountJid) ||
-            stored.deltaChatId != record.chatId) {
-          throw const EmailServiceMissingRecipientMetadataException();
-        }
+        throw const EmailServiceMissingRecipientMetadataException();
       }
     }
     final shareId = record.shareId;
@@ -6523,7 +6514,6 @@ class EmailService {
     await _ensureReady();
     final db = await _databaseBuilder();
     final String? accountAddress;
-    Chat? sourceGroup;
     switch (source) {
       case ChosenSendAccount(:final accountJid):
         accountAddress = normalizedAddressValue(accountJid);
@@ -6533,9 +6523,6 @@ class EmailService {
           throw const EmailProvisioningAccountUnavailableException();
         }
         accountAddress = normalizedAddressValue(chat.accountJid);
-        if (chat.type == ChatType.emailGroup) {
-          sourceGroup = _requireEmailGroup(chat);
-        }
     }
     if (accountAddress == null || !canSendFromAddress(accountAddress)) {
       throw const EmailProvisioningAccountUnavailableException();
@@ -6606,30 +6593,7 @@ class EmailService {
       chats: targetChatsByJid.values,
       existingParticipants: existingParticipants,
     );
-    final selectedAddresses = targetChatsByJid.values
-        .map((chat) => validatedEmailAddress(chat.peerJid))
-        .toSet();
-    final group = sourceGroup;
-    final String? groupChatId;
-    if (existingShare != null) {
-      groupChatId = existingShare.sourceGroupChatId;
-      if (groupChatId != null &&
-          (group == null ||
-              group.chatId != groupChatId ||
-              !selectedAddresses.every(group.emailParticipants.contains))) {
-        throw const EmailServiceMissingRecipientMetadataException();
-      }
-    } else {
-      groupChatId =
-          group != null &&
-              resolution.unresolved.isEmpty &&
-              selectedAddresses.length == group.emailParticipants.length &&
-              selectedAddresses.containsAll(group.emailParticipants)
-          ? group.chatId
-          : null;
-    }
     final shareRecord = MessageShareData(
-      sourceGroupChatId: groupChatId,
       shareId: effectiveShareId,
       originatorDcAccountId: existingShare?.originatorDcAccountId,
       originatorDcMsgId: existingShare?.originatorDcMsgId,
@@ -10349,7 +10313,7 @@ class EmailService {
         return null;
       }
     }
-    if (chat.spam || chat.emailGroupPlacement != EmailGroupPlacement.shared) {
+    if (chat.spam) {
       return null;
     }
     final notificationBehavior = chat.effectiveNotificationBehavior;
@@ -12822,38 +12786,9 @@ class EmailService {
     return chat;
   }
 
-  Future<Chat> _storedConversationForEmail(String chatId) async {
-    final db = await _databaseBuilder();
-    final chat = await db.getChat(chatId);
-    if (chat != null && chat.type == ChatType.emailGroup) {
-      return _requireEmailGroup(chat);
-    }
-    return _requireDirectChat(chat);
-  }
-
-  Chat _requireEmailGroup(Chat chat) {
-    final owner = validatedEmailAddress(chat.accountJid);
-    final participants = chat.emailParticipants.toSet();
-    if (!chat.defaultTransport.isEmail ||
-        owner == null ||
-        chat.peerJid != null ||
-        participants.length < 2 ||
-        participants.length != chat.emailParticipants.length ||
-        participants.contains(owner) ||
-        participants.any(
-          (address) => validatedEmailAddress(address) != address,
-        )) {
-      throw const EmailServiceMissingRecipientMetadataException();
-    }
-    return chat;
-  }
-
   Future<Chat> _storedDirectChat({required String chatId}) async {
     final db = await _databaseBuilder();
-    return _requireDirectChat(await db.getChat(chatId));
-  }
-
-  Chat _requireDirectChat(Chat? chat) {
+    final chat = await db.getChat(chatId);
     if (chat == null) {
       throw StateError('Chat does not exist.');
     }
@@ -12869,6 +12804,38 @@ class EmailService {
       throw StateError('Direct chat identity is unavailable.');
     }
     return chat;
+  }
+
+  Future<Chat> sharedSentReplyOwner(Message message, Chat viewer) async {
+    final source = await _storedReplySource(message);
+    final accountId = source.message.deltaAccountId;
+    final nativeId = source.message.deltaMsgId;
+    if (accountId == null ||
+        nativeId == null ||
+        viewer.type != ChatType.chat ||
+        !viewer.supportsEmail ||
+        !sameNormalizedAddressValue(
+          source.chat.accountJid,
+          viewer.accountJid,
+        ) ||
+        !source.message.isFromAccount(viewer.accountJid)) {
+      throw const FormatException('Shared email source is unavailable.');
+    }
+    final db = await _databaseBuilder();
+    final share = await db.getShareIdForDeltaMessage(
+      nativeId,
+      deltaAccountId: accountId,
+    );
+    if (share != 'mailbox:$accountId:$nativeId' ||
+        share == null ||
+        !(await db.getParticipantsForShare(share)).any(
+          (p) =>
+              p.contactJid == viewer.chatId &&
+              p.role == MessageParticipantRole.recipient,
+        )) {
+      throw const FormatException('Shared email recipient is unavailable.');
+    }
+    return source.chat;
   }
 
   Future<({Chat chat, Message message})> _storedReplySource(
@@ -12889,13 +12856,6 @@ class EmailService {
         storedMessage.retracted ||
         storedMessage.isEmailBacked != candidate.isEmailBacked) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
-    }
-    final db = await _databaseBuilder();
-    final owner = await db.getChat(storedMessage.chatId);
-    if (owner != null &&
-        owner.type == ChatType.emailGroup &&
-        storedMessage.isEmailBacked) {
-      return (chat: _requireEmailGroup(owner), message: storedMessage);
     }
     final chat = await _storedEmailOutboundChat(chatId: storedMessage.chatId);
     return (chat: chat, message: storedMessage);
@@ -12931,11 +12891,9 @@ class EmailService {
     required Chat sourceChat,
   }) {
     if (targetChat.type == ChatType.chat &&
-        (sourceChat.type == ChatType.chat ||
-            sourceChat.type == ChatType.emailGroup) &&
+        sourceChat.type == ChatType.chat &&
         normalizedAddressValue(targetChat.peerJid) != null &&
-        (sourceChat.type == ChatType.emailGroup ||
-            normalizedAddressValue(sourceChat.peerJid) != null) &&
+        normalizedAddressValue(sourceChat.peerJid) != null &&
         sameNormalizedAddressValue(
           targetChat.accountJid,
           sourceChat.accountJid,
@@ -14153,9 +14111,8 @@ class EmailService {
           return;
         }
         final Chat resolvedChat = await _trackAppDatabaseOperation(
-          () => _storedConversationForEmail(chatId),
+          () => _storedDirectChat(chatId: chatId),
         );
-        if (resolvedChat.type == ChatType.emailGroup) return;
         final account = await _accountBindingForChat(resolvedChat);
         if (_blocksRuntimeReentry ||
             _activeCredentialScope != credentialScope) {
@@ -14293,7 +14250,6 @@ class EmailService {
                   final enabled =
                       sendReadReceipts &&
                       !chat.isMessageRequest &&
-                      chat.emailGroupPlacement == EmailGroupPlacement.shared &&
                       !chat.spam &&
                       !message.providerSpam;
                   groups
@@ -14459,6 +14415,7 @@ class EmailService {
       return const <int, List<int>>{};
     }
     final idsByAccount = <int, LinkedHashSet<int>>{};
+    final owners = <String, Chat?>{};
     for (final message in candidatesByLocator.values) {
       if (message.deltaSeenSynced) {
         continue;
@@ -14474,11 +14431,14 @@ class EmailService {
       if (accountId == null) {
         continue;
       }
+      if (!owners.containsKey(message.chatId)) {
+        owners[message.chatId] = await db.getChat(message.chatId);
+      }
       final emailSelfJid = _emailSelfJidForReadRepair(
         accountId: accountId,
-        chat: null,
+        chat: owners[message.chatId],
       );
-      if (message.isFromAccount(emailSelfJid)) {
+      if (emailSelfJid == null || message.isFromAccount(emailSelfJid)) {
         continue;
       }
       idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);

@@ -30,7 +30,7 @@
 
 --- a/src/imap.rs
 +++ b/src/imap.rs
-@@ -860,6 +860,466 @@
+@@ -860,6 +860,505 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
@@ -401,8 +401,13 @@
 +        (None, Some(header)) => header,
 +        (None, None) => create_message_id(),
 +    };
-+    if prior_binding.is_none() {
-+        if let Some(id) = message::rfc724_mid_exists(context, &mid).await? {
++    if prior_binding.is_none() || alias.is_some() {
++        let existing: Vec<MsgId> = context.sql.query_map_vec(
++            "SELECT id FROM msgs WHERE rfc724_mid=? AND chat_id>? AND hidden=0",
++            (&mid, constants::DC_CHAT_ID_LAST_SPECIAL), |row| row.get(0),
++        ).await?;
++        let mut incoming = Vec::new();
++        for id in existing {
 +            let original = message::get_mime_headers(context, id).await?;
 +            let matches_fields = |raw: &[u8], fields: &[&str]| {
 +                mailparse::parse_headers(raw).ok().is_some_and(|(saved, _)| {
@@ -433,6 +438,40 @@
 +            if !matching {
 +                return Ok(serde_json::Value::Null);
 +            }
++            if let Some(address) = alias {
++                let msg = Message::load_from_db(context, id).await?;
++                if msg.from_id != ContactId::SELF {
++                    let sender = Contact::get_by_id(context, msg.from_id).await?;
++                    if !sender.get_addr().eq_ignore_ascii_case(address) {
++                        return Ok(serde_json::Value::Null);
++                    }
++                    incoming.push((id, msg.from_id));
++                }
++            }
++        }
++        if !incoming.is_empty() {
++
++
++            let recipients = mimeparser::get_recipients(&headers);
++            let Some(first) = recipients.first() else { return Ok(serde_json::Value::Null) };
++            let to_id = if context.is_self_addr(&first.addr).await? {
++                ContactId::SELF
++            } else {
++                let Ok(addr) = ContactAddress::new(&first.addr) else { return Ok(serde_json::Value::Null) };
++                Contact::add_or_lookup(context, "", &addr, Origin::OutgoingTo).await?.0
++            };
++            let verified_mid = mid.clone();
++            context.sql.transaction(move |tx| {
++                for (id, sender) in incoming {
++                    ensure!(tx.execute(
++                        "UPDATE msgs SET from_id=?1, to_id=?2, state=?3
++                         WHERE id=?4 AND rfc724_mid=?5 AND from_id=?6 AND state IN (?7,?8,?9)",
++                        rusqlite::params![ContactId::SELF, to_id, MessageState::OutDelivered, id,
++                            verified_mid, sender, MessageState::InFresh, MessageState::InNoticed, MessageState::InSeen],
++                    )? == 1, "Sent copy changed during reconciliation");
++                }
++                Ok(())
++            }).await?;
 +        }
 +    }
 +    context.sql.execute("INSERT OR IGNORE INTO imap (rfc724_mid,folder,uidvalidity,uid,target) VALUES (?,?,?,?,?)",

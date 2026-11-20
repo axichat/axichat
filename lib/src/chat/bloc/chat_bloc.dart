@@ -832,6 +832,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (!sessionMode.allowsRemoteActivity ||
         !_chatStarted ||
         chat == null ||
+        chat.isDetachedArchive ||
         emailService == null ||
         !emailService.hasInMemoryReconnectContext ||
         _mustDeferAutomaticReadStateSync ||
@@ -956,6 +957,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required bool allowSend,
     required bool syncEmailSeen,
   }) async {
+    if (chat.isDetachedArchive) return;
     final stopwatch = Stopwatch()..start();
     var result = 'completed';
     var scopedCount = 0;
@@ -2553,7 +2555,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final emailService = _emailService;
     final availability =
         emailService != null &&
-            (chat.type == ChatType.chat || chat.type == ChatType.emailGroup) &&
+            chat.type == ChatType.chat &&
             (chat.supportsEmail ||
                 chat.supportsEmailOutboundOverrideForDomain(
                   addressDomainPart(state.emailSelfJid),
@@ -11041,7 +11043,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final chatId = messages.first.chatId;
     if (messages.any((message) => message.chatId != chatId)) {
-      throw StateError('Attachment maps require one conversation.');
+      final byChat = <String, List<Message>>{};
+      for (final message in messages) {
+        (byChat[message.chatId] ??= []).add(message);
+      }
+      final groups = await Future.wait(byChat.values.map(_loadAttachmentMaps));
+      return (
+        attachmentsByMessageId: {
+          for (final group in groups) ...group.attachmentsByMessageId,
+        },
+        groupLeaderByMessageId: {
+          for (final group in groups) ...group.groupLeaderByMessageId,
+        },
+        groupQuotedReferenceByMessageId: {
+          for (final group in groups) ...group.groupQuotedReferenceByMessageId,
+        },
+      );
     }
     final messageIds = <String>[];
     final messageById = <String, Message>{};

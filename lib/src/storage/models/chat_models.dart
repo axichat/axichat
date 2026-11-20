@@ -282,7 +282,13 @@ class Invites extends Table {
   Set<Column<Object>>? get primaryKey => {jid};
 }
 
-enum ChatType { chat, groupChat, note, emailGroup }
+enum ChatType {
+  chat,
+  groupChat,
+  note,
+
+  archive,
+}
 
 enum AttachmentAutoDownload {
   blocked,
@@ -1222,6 +1228,7 @@ class ContactPreferences extends Table {
 
 extension ChatThreadExtension on Chat {
   bool get isDetachedArchive =>
+      type == ChatType.archive ||
       archiveSourceChatId?.trim().isNotEmpty == true ||
       isInternalArchiveStorageJid(chatId);
 

@@ -113,7 +113,7 @@ final class HistoryImports {
 
   void dismiss(HistorySource source) {
     if (_progress[source]?.busy != false) return;
-    _dismissed.add(source);
+    _dismissed[source] = _progress[source]!.aliases.toSet();
     _progress.remove(source);
     _updates.add(null);
   }
@@ -137,12 +137,12 @@ final class HistoryImports {
     _updates.add(null);
   }
 
-  final _dismissed = <HistorySource>{};
+  final _dismissed = <HistorySource, Set<String>>{};
   final _liveSources = <HistorySource>{};
   final _pauseRequests = <HistorySource>{};
 
   void restoreProgress(HistoryProgress progress) {
-    if (_dismissed.contains(progress.source) ||
+    if (_dismissed.containsKey(progress.source) ||
         _active.containsKey(progress.source) ||
         _progress.containsKey(progress.source)) {
       return;
@@ -191,7 +191,7 @@ final class HistoryImports {
       }
       if (preserveProgress) return;
       if (live &&
-          _dismissed.contains(source) &&
+          _dismissed.containsKey(source) &&
           !_progress.containsKey(source) &&
           (next.stage == HistoryStage.chooseFolder ||
               next.stage == HistoryStage.sentUnavailable)) {
@@ -220,7 +220,9 @@ final class HistoryImports {
           if (!preserveProgress &&
               live &&
               next.live &&
-              next.aliases.isEmpty &&
+              (next.aliases.isEmpty ||
+                  (_dismissed[source]?.containsAll(next.aliases) == true &&
+                      previous == null)) &&
               next.sentChecked == 0 &&
               next.added == 0 &&
               next.stage == HistoryStage.more) {

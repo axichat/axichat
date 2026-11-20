@@ -94,7 +94,15 @@ class EmailHistoryImportJournalAccessor extends DatabaseAccessor<XmppDrift>
           .go();
 }
 
-enum MailboxHistoryPhase { idle, inbox, folders, snapshot, scan, sent }
+enum MailboxHistoryPhase {
+  idle,
+  inbox,
+  folders,
+  snapshot,
+  scan,
+  sent,
+  chooseFolder,
+}
 
 @DataClassName('MailboxHistory')
 class MailboxHistories extends Table {

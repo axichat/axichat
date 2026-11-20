@@ -548,8 +548,8 @@ extension _OutboundMessageFlagView on _OutboundMessageFlag {
 extension _ChatTypeLogView on ChatType {
   String get logLabel => switch (this) {
     ChatType.chat => _outboundSummaryChatTypeChat,
-    ChatType.groupChat || ChatType.emailGroup => _outboundSummaryChatTypeGroup,
-    ChatType.note => _outboundSummaryChatTypeNote,
+    ChatType.groupChat => _outboundSummaryChatTypeGroup,
+    ChatType.note || ChatType.archive => _outboundSummaryChatTypeNote,
   };
 }
 

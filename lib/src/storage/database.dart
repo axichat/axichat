@@ -120,8 +120,8 @@ String? _peerJidForUnreadMessage({
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
   }
-  if (chat.type == ChatType.emailGroup) return null;
   final peerJid = chat.peerJid;
+  if (chat.type == ChatType.archive && peerJid == null) return null;
   if (peerJid == null || peerJid.trim().isEmpty) {
     throw StateError('Chat ${chat.chatId} has no protocol peer.');
   }
@@ -1171,6 +1171,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> clearMessageHistory();
 
+  Future<void> storeSharedSentEnvelope(
+    Message message,
+    Chat owner,
+    List<String> peers,
+  );
+
   Future<void> createMessageShare({
     required MessageShareData share,
     required List<MessageParticipantData> participants,
@@ -1194,7 +1200,6 @@ abstract interface class XmppDatabase implements Database {
     required String? subject,
   });
 
-  Future<Chat?> emailGroupForShareOriginator(int accountId, int messageId);
   Future<bool> nativeChatHasOtherConversations(
     int accountId,
     int nativeChatId,
@@ -3362,6 +3367,7 @@ ORDER BY
   }) async {
     final beforeRowId = await _chatMessageCursorRowId(
       jid: jid,
+      filter: filter,
       beforeMessageId: beforeMessageId,
       beforeDeltaMsgId: beforeDeltaMsgId,
     );
@@ -3556,6 +3562,7 @@ ORDER BY
   }) async {
     final throughRowId = await _chatMessageCursorRowId(
       jid: jid,
+      filter: filter,
       beforeMessageId: throughMessageId,
       beforeDeltaMsgId: throughDeltaMsgId,
     );
@@ -3574,12 +3581,69 @@ ORDER BY
     return row.read(countExpression) ?? 0;
   }
 
+  Expression<bool> _timelineConversation(
+    String jid,
+    MessageTimelineFilter filter, {
+    required $MessagesTable table,
+  }) {
+    final own = table.chatId.equals(jid);
+    if (filter.isDirect) return own;
+    final sent = alias(messages, 'shared_sent');
+    final viewer = alias(chats, 'shared_viewer');
+    final shared =
+        selectOnly(messageParticipants).join([
+            innerJoin(
+              messageShares,
+              messageShares.shareId.equalsExp(messageParticipants.shareId),
+              useColumns: false,
+            ),
+            innerJoin(
+              sent,
+              sent.deltaAccountId.equalsExp(
+                    messageShares.originatorDcAccountId,
+                  ) &
+                  sent.deltaMsgId.equalsExp(messageShares.originatorDcMsgId),
+              useColumns: false,
+            ),
+            innerJoin(
+              viewer,
+              viewer.chatId.equalsExp(messageParticipants.contactJid) &
+                  viewer.accountJid.equalsExp(sent.senderJid),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([sent.rowId])
+          ..where(
+            messageParticipants.contactJid.equals(jid) &
+                messageParticipants.role.equalsValue(
+                  MessageParticipantRole.recipient,
+                ) &
+                messageShares.shareId.like('mailbox:%') &
+                sent.providerSpam.equals(false),
+          );
+    return own | table.rowId.isInQuery(shared);
+  }
+
+  GenerationContext _timelineConversationSql(
+    String jid,
+    MessageTimelineFilter filter,
+  ) {
+    final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
+    _timelineConversation(
+      jid,
+      filter,
+      table: alias(messages, 'm'),
+    ).writeInto(context);
+    return context;
+  }
+
   Selectable<Message> _chatMessagesSelectable({
     required String jid,
     required MessageTimelineFilter filter,
     required int limit,
     required int offset,
   }) {
+    final conversation = _timelineConversationSql(jid, filter);
     final query = customSelect(
       '''
       SELECT m.*
@@ -3588,17 +3652,23 @@ ORDER BY
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       LEFT JOIN message_participants mp
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
-      WHERE m.chat_jid = ?
+      WHERE (${conversation.sql})
         AND ${_visibleMessageSqlPredicate('m')}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
-        AND ($_timelineShareFilterSql)
+        AND (
+          CASE WHEN ? = 0 THEN
+            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
+          ELSE
+            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
+          END
+        )
       ORDER BY ${_timelineOrderSql('m', newestFirst: true)}
       LIMIT ?
       OFFSET ?
       ''',
       variables: [
         Variable<String>(jid),
-        Variable<String>(jid),
+        ...conversation.introducedVariables,
         Variable<int>(filter.index),
         Variable<int>(limit),
         Variable<int>(offset),
@@ -3609,6 +3679,7 @@ ORDER BY
         messageShares,
         messageParticipants,
         messageAttachments,
+        chats,
       },
     );
     return query.map((row) => messages.map(row.data));
@@ -3620,7 +3691,7 @@ ORDER BY
   }) {
     final query = selectOnly(messages).join(_chatMessageShareJoins(jid))
       ..where(
-        messages.chatId.equals(jid) &
+        _timelineConversation(jid, filter, table: messages) &
             _timelineDisplayableMessageExpression(messages) &
             _timelineShareFilterExpression(filter),
       );
@@ -3657,7 +3728,7 @@ ORDER BY
   }) {
     final query = select(messages).join(_chatMessageShareJoins(jid))
       ..where(
-        messages.chatId.equals(jid) &
+        _timelineConversation(jid, filter, table: messages) &
             _timelineDisplayableMessageExpression(messages) &
             _timelineShareFilterExpression(filter),
       );
@@ -3756,50 +3827,32 @@ ORDER BY
     return hiddenSyncMessage.not();
   }
 
-  static const _timelineShareFilterSql = """
-    mc.share_id IS NULL OR
-    (ms.source_group_chat_id = m.chat_jid AND
-     ms.originator_dc_account_id = m.delta_account_id AND
-     ms.originator_dc_msg_id = m.delta_msg_id) OR
-    CASE WHEN ? = 0 THEN COALESCE(ms.participant_count, 0) <= 2
-         ELSE mp.contact_jid IS NOT NULL END
-  """;
-
   Expression<bool> _timelineShareFilterExpression(
     MessageTimelineFilter filter,
   ) {
-    final visibleInConversation =
-        messageCopies.shareId.isNull() |
-        (messageShares.sourceGroupChatId.equalsExp(messages.chatId) &
-            messageShares.originatorDcAccountId.equalsExp(
-              messages.deltaAccountId,
-            ) &
-            messageShares.originatorDcMsgId.equalsExp(messages.deltaMsgId));
     if (filter.isDirect) {
-      return visibleInConversation |
+      return messageCopies.shareId.isNull() |
           coalesce<int>([
             messageShares.participantCount,
             const Constant(0),
           ]).isSmallerOrEqualValue(2);
     }
-    return visibleInConversation | messageParticipants.contactJid.isNotNull();
+    return messageCopies.shareId.isNull() |
+        messageParticipants.contactJid.isNotNull();
   }
 
   Future<int?> _chatMessageCursorRowId({
     required String jid,
+    required MessageTimelineFilter filter,
     required String beforeMessageId,
     int? beforeDeltaMsgId,
   }) async {
     final normalizedMessageId = beforeMessageId.trim();
     if (normalizedMessageId.isNotEmpty) {
       final row =
-          await (selectOnly(messages)
+          await (_chatMessagesCountJoin(jid: jid, filter: filter)
                 ..addColumns([messages.rowId])
-                ..where(
-                  messages.chatId.equals(jid) &
-                      messages.stanzaID.equals(normalizedMessageId) &
-                      _timelineDisplayableMessageExpression(messages),
-                ))
+                ..where(messages.stanzaID.equals(normalizedMessageId)))
               .getSingleOrNull();
       final rowId = row?.read(messages.rowId);
       if (rowId != null) {
@@ -3810,13 +3863,9 @@ ORDER BY
       return null;
     }
     final row =
-        await (selectOnly(messages)
+        await (_chatMessagesCountJoin(jid: jid, filter: filter)
               ..addColumns([messages.rowId])
-              ..where(
-                messages.chatId.equals(jid) &
-                    messages.deltaMsgId.equals(beforeDeltaMsgId) &
-                    _timelineDisplayableMessageExpression(messages),
-              )
+              ..where(messages.deltaMsgId.equals(beforeDeltaMsgId))
               ..orderBy([
                 OrderingTerm(
                   expression: messages.rowId,
@@ -3832,6 +3881,13 @@ ORDER BY
     String jid, {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
+    if (!filter.isDirect) {
+      final query = _chatMessagesJoin(jid: jid, filter: filter)
+        ..orderBy(_timelineOrdering(newestFirst: false));
+      return _filterMessagesForDisplay(
+        await query.map((r) => r.readTable(messages)).get(),
+      );
+    }
     final query = select(messages)
       ..where((tbl) => tbl.chatId.equals(jid))
       ..orderBy(_timelineMessageOrdering(newestFirst: false));
@@ -4042,8 +4098,7 @@ ORDER BY
   }
 
   ({String accountJid, String peerJid})? _messageDeletionScope(Chat chat) {
-    if (chat.type == ChatType.emailGroup ||
-        chat.isDetachedArchive ||
+    if (chat.isDetachedArchive ||
         chat.isAxichatWelcomeThread ||
         chat.type == ChatType.note) {
       return null;
@@ -4533,6 +4588,7 @@ ORDER BY
           OR (${ruleContext.sql}))
         '''
         : '';
+    final conversation = _timelineConversationSql(chatId, filter);
     final selectedColumns = hasAddressFilter
         ? 'm.chat_jid AS chat_id, m.stanza_i_d AS message_id, '
               'm.origin_i_d AS raw_origin, m.sender_jid AS raw_sender'
@@ -4546,13 +4602,19 @@ ORDER BY
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       LEFT JOIN message_participants mp
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
-      WHERE m.chat_jid = ?
+      WHERE (${conversation.sql})
         $ftsClause
         AND m.retracted = 0
         $collectionClause
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
-        AND ($_timelineShareFilterSql)
+        AND (
+          CASE WHEN ? = 0 THEN
+            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
+          ELSE
+            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
+          END
+        )
         AND (
           CASE WHEN ? = 0 THEN 1
                WHEN ? = 1 THEN
@@ -4565,7 +4627,7 @@ ORDER BY
       ''';
     final variables = <Variable>[
       Variable<String>(chatId),
-      Variable<String>(chatId),
+      ...conversation.introducedVariables,
       if (hasQuery) Variable<String>(ftsQuery),
       if (hasCollectionFilter) Variable<String>(normalizedCollectionId),
       if (hasCollectionFilter) Variable<int>(matchesContactRule ? 1 : 0),
@@ -4619,20 +4681,30 @@ ORDER BY
   Future<List<String>> subjectsForChat(String chatId) async {
     const subjectExpression =
         "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
+    final conversation = _timelineConversationSql(
+      chatId,
+      MessageTimelineFilter.allWithContact,
+    );
     final selectable = customSelect(
       '''
       SELECT DISTINCT TRIM($subjectExpression) AS subject
       FROM messages m
       $_timelineCopyJoinSql
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
-      WHERE m.chat_jid = ?
+      WHERE (${conversation.sql})
         AND m.retracted = 0
         AND $subjectExpression IS NOT NULL
         AND TRIM($subjectExpression) <> ''
       ORDER BY LOWER(TRIM($subjectExpression)) ASC
       ''',
-      variables: [Variable<String>(chatId)],
-      readsFrom: {messageShares, messageCopies, messages},
+      variables: conversation.introducedVariables,
+      readsFrom: {
+        messageShares,
+        messageCopies,
+        messages,
+        messageParticipants,
+        chats,
+      },
     );
     final rows = await selectable.get();
     return rows
@@ -5460,7 +5532,9 @@ ORDER BY timestamp ASC, rowid ASC
       if (existing == null) {
         return null;
       }
-      if (existing.chatId == chatId && existing.deltaChatId == deltaChatId) {
+      if (existing.chatId == chatId &&
+          existing.deltaChatId == deltaChatId &&
+          sameNormalizedAddressValue(existing.senderJid, senderJid)) {
         return existing;
       }
       final fromChatJid = existing.chatId;
@@ -5482,6 +5556,7 @@ ORDER BY timestamp ASC, rowid ASC
             ),
           );
       if (fromChatJid == chatId) {
+        await repairUnreadCountForChat(chatId);
         return updated;
       }
       await (update(messageAttachments)..where(
@@ -5508,7 +5583,11 @@ ORDER BY timestamp ASC, rowid ASC
       );
       await repairUnreadCountForChat(fromChatJid);
       await repairUnreadCountForChat(chatId);
-      await repairChatSummaryFromMessages(fromChatJid);
+      await repairChatSummaryFromMessages(
+        fromChatJid,
+        clearStaleLastMessage: true,
+        allowEarlierTimestamp: true,
+      );
       await repairChatSummaryFromMessages(chatId);
       return updated;
     });
@@ -6994,9 +7073,7 @@ ORDER BY timestamp ASC, rowid ASC
         ChatsCompanion.insert(
           chatId: message.chatId,
           title: chatTitle,
-          type: currentChat?.type == ChatType.emailGroup
-              ? ChatType.emailGroup
-              : chatType,
+          type: chatType,
           transport: Value(
             message.isEmailBacked
                 ? MessageTransport.email
@@ -7010,10 +7087,7 @@ ORDER BY timestamp ASC, rowid ASC
           ),
           favorited: Value(isAxiImServerAnnouncement),
           contactJid: Value(
-            chatType == ChatType.groupChat ||
-                    currentChat?.type == ChatType.emailGroup
-                ? null
-                : currentChat?.peerJid,
+            chatType == ChatType.groupChat ? null : currentChat?.peerJid,
           ),
           accountJid: Value(currentChat?.accountJid),
           peerJid: Value(currentChat?.peerJid),
@@ -8241,6 +8315,104 @@ WHERE delta_account_id = ?
   }
 
   @override
+  Future<void> storeSharedSentEnvelope(
+    Message message,
+    Chat owner,
+    List<String> peers,
+  ) async {
+    final account = owner.accountJid;
+    final accountId = message.deltaAccountId;
+    final nativeMessage = message.deltaMsgId;
+    final nativeChat = message.deltaChatId;
+    if (account == null ||
+        accountId == null ||
+        nativeMessage == null ||
+        nativeChat == null ||
+        owner.type != ChatType.chat ||
+        owner.chatId != message.chatId ||
+        !owner.supportsEmail ||
+        !message.isFromAccount(account) ||
+        message.providerSpam ||
+        peers.length < 2 ||
+        !peers.contains(MessageTransport.email.addressKey(owner.peerJid))) {
+      return;
+    }
+    await transaction(() async {
+      final stored = await getMessageByDeltaId(
+        nativeMessage,
+        deltaAccountId: accountId,
+      );
+      if (stored == null ||
+          stored.chatId != owner.chatId ||
+          stored.stanzaID != message.stanzaID ||
+          !stored.isFromAccount(account)) {
+        return;
+      }
+      if (await getShareIdForDeltaMessage(
+            nativeMessage,
+            deltaAccountId: accountId,
+          ) !=
+          null) {
+        return;
+      }
+      final shareId = 'mailbox:$accountId:$nativeMessage';
+      final participants = <MessageParticipantData>[
+        MessageParticipantData(
+          shareId: shareId,
+          contactJid: account,
+          role: MessageParticipantRole.sender,
+        ),
+      ];
+      for (final peer in peers) {
+        final chat = await ensureDirectChat(
+          accountJid: account,
+          peerJid: peer,
+          transport: MessageTransport.email,
+          lastChangeTimestamp: message.timestamp,
+        );
+        if (!chat.providerInboxHistory || chat.provisional) {
+          await updateChat(
+            chatId: chat.chatId,
+            changes: const ChatsCompanion(
+              providerInboxHistory: Value(true),
+              provisional: Value(false),
+            ),
+          );
+        }
+        participants.add(
+          MessageParticipantData(
+            shareId: shareId,
+            contactJid: chat.chatId,
+            role: MessageParticipantRole.recipient,
+          ),
+        );
+      }
+      await createMessageShare(
+        share: MessageShareData(
+          shareId: shareId,
+          originatorDcAccountId: accountId,
+          originatorDcMsgId: nativeMessage,
+          createdAt: message.timestamp ?? DateTime.timestamp(),
+          participantCount: participants.length,
+          subject: message.subject,
+        ),
+        participants: participants,
+      );
+      await insertMessageCopy(
+        shareId: shareId,
+        dcMsgId: nativeMessage,
+        dcChatId: nativeChat,
+        dcAccountId: accountId,
+      );
+      for (final participant in participants.where(
+        (p) => p.role == MessageParticipantRole.recipient,
+      )) {
+        await repairChatSummaryFromMessages(participant.contactJid);
+      }
+    });
+  }
+
+  @override
   Future<void> createMessageShare({
     required MessageShareData share,
     required List<MessageParticipantData> participants,
@@ -8664,30 +8836,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   @override
-  Future<Chat?> emailGroupForShareOriginator(
-    int accountId,
-    int messageId,
-  ) async {
-    final share =
-        await (select(messageShares)..where(
-              (s) =>
-                  s.originatorDcAccountId.equals(accountId) &
-                  s.originatorDcMsgId.equals(messageId) &
-                  s.sourceGroupChatId.isNotNull(),
-            ))
-            .getSingleOrNull();
-    final id = share?.sourceGroupChatId;
-    if (id == null) return null;
-    final chat = await getChat(id);
-    if (chat == null ||
-        chat.type != ChatType.emailGroup ||
-        validatedEmailAddress(chat.accountJid) == null) {
-      throw StateError('Invalid outgoing email group');
-    }
-    return chat;
-  }
-
-  @override
   Future<void> storeEmailOriginalFrom(
     String chatId,
     String stanzaId,
@@ -8731,42 +8879,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     required String shareId,
     required int originatorDcAccountId,
     required int originatorDcMsgId,
-  }) => transaction(() async {
-    await messageSharesAccessor.updateOriginator(
-      shareId,
-      originatorDcAccountId: originatorDcAccountId,
-      originatorDcMsgId: originatorDcMsgId,
-    );
-    final group = await emailGroupForShareOriginator(
-      originatorDcAccountId,
-      originatorDcMsgId,
-    );
-    if (group == null) return;
-    final message = await getMessageByDeltaId(
-      originatorDcMsgId,
-      deltaAccountId: originatorDcAccountId,
-    );
-    if (message == null) {
-      return;
-    }
-    final sender = validatedEmailAddress(group.accountJid);
-    final nativeChatId = message.deltaChatId;
-    if (sender == null ||
-        nativeChatId == null ||
-        !sameNormalizedAddressValue(sender, message.senderJid)) {
-      throw const FormatException(
-        'Outgoing group message has inconsistent ownership',
-      );
-    }
-    await rehomeDeltaMessage(
-      deltaMsgId: originatorDcMsgId,
-      deltaAccountId: originatorDcAccountId,
-      deltaChatId: nativeChatId,
-      chatId: group.chatId,
-      senderJid: sender,
-      emailSelfJid: sender,
-    );
-  });
+  }) => messageSharesAccessor.updateOriginator(
+    shareId,
+    originatorDcAccountId: originatorDcAccountId,
+    originatorDcMsgId: originatorDcMsgId,
+  );
 
   @override
   Future<void> saveMessageShareSubject({
@@ -12437,15 +12554,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Chat _canonicalChatIdentity(Chat chat) {
     final accountJid = chat.accountJid;
     final peerJid = chat.peerJid;
-    if (chat.type == ChatType.emailGroup) {
-      if (!chat.transport.isEmail ||
-          validatedEmailAddress(accountJid) == null ||
-          peerJid != null ||
-          chat.emailParticipants.length < 2) {
-        throw const FormatException('Invalid email group identity');
-      }
-      return chat;
-    }
     if (accountJid == null && peerJid == null) {
       if (chat.type == ChatType.chat &&
           (chat.transport.isXmpp || chat.transport.isEmail)) {

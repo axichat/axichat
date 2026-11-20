@@ -120,7 +120,6 @@ class AccessibilityActionBloc
     final principalJid = normalizedBareAddressValue(_chatsService.myJid);
     final principalPeerKeys = <String>{};
     for (final chat in _chats) {
-      if (chat.type == ChatType.emailGroup) continue;
       final contact = _accessibilityContactForChat(chat);
       orderedChats.add(contact);
       if (principalJid != null &&

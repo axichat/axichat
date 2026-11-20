@@ -102,9 +102,9 @@ extension CalendarChatRoleLabelX on CalendarChatRole {
 
 extension ChatTypeCalendarAclX on ChatType {
   CalendarChatAcl get calendarDefaultAcl => switch (this) {
-    ChatType.groupChat || ChatType.emailGroup => _calendarAclForGroupChat,
+    ChatType.groupChat => _calendarAclForGroupChat,
     ChatType.chat => _calendarAclForDirectChat,
-    ChatType.note => _calendarAclForDirectChat,
+    ChatType.note || ChatType.archive => _calendarAclForDirectChat,
   };
 }
 

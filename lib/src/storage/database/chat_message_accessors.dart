@@ -339,7 +339,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }) {
     return selectOnly(table)
       ..addColumns([table.chatId])
-      ..where(predicate & table.provisional.equals(false))
+      ..where(
+        predicate &
+            table.provisional.equals(false) &
+            table.emailGroupPlacement.equals(EmailGroupPlacement.shared.index),
+      )
       ..orderBy([
         OrderingTerm(
           expression: table.lastChangeTimestamp,

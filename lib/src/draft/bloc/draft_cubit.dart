@@ -668,9 +668,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required bool replyAll,
     String? emailWatermark,
   }) async {
+    var owner = chat;
+    if (message.chatId != chat.chatId && message.isEmailBacked) {
+      final service = _emailService;
+      if (service == null) throw const FormatException('Email is unavailable.');
+      owner = await service.sharedSentReplyOwner(message, chat);
+    }
     final quote = DraftQuoteTarget.fromMessage(
       message: message,
-      owningChat: chat,
+      owningChat: owner,
     );
     final snapshot = quote?.snapshot;
     if (quote == null ||
