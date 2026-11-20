@@ -866,12 +866,12 @@ fn _read_msg_debug_info(context: &Context, msg_id: MsgId) -> String {
 
 fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
     let has_clean_body = _block_on(msg_id.get_subject_body_version(context)).ok() == Some(2);
-    let load_message = || {
+    let stored = std::cell::LazyCell::new(|| {
         _block_on(deltachat_core::message::Message::load_from_db(
             context, msg_id,
         ))
         .ok()
-    };
+    });
     let queued_mime = || {
         _block_on(context.sql().query_get_value::<String>(
             "SELECT mime FROM smtp WHERE msg_id=? ORDER BY rowid LIMIT 1",
@@ -888,35 +888,46 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
                 .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("message/rfc822"))
             && message.get_file(context).is_some_and(|path| path.is_file())
     };
+    let mut caption_backup = None;
     for raw_mime in std::iter::once_with(|| _read_stored_mime(context, msg_id))
         .chain(std::iter::once_with(queued_mime))
         .flatten()
     {
+        let is_original_envelope =
+            mailparse::parse_headers(&raw_mime)
+                .ok()
+                .is_some_and(|(headers, _)| {
+                    headers
+                        .iter()
+                        .any(|h| h.get_key_ref().eq_ignore_ascii_case("from"))
+                });
+        if !is_original_envelope {
+            let Some(message) = stored.as_ref() else {
+                continue;
+            };
+            if message.get_viewtype().has_file() && message.quoted_text().is_some() {
+                if has_clean_body && message.get_from_id() == contact::ContactId::SELF {
+                    caption_backup = raw_mime
+                        .strip_prefix(b"Content-Type: text/plain; charset=utf-8\r\n\r\n")
+                        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                        .map(str::to_owned);
+                }
+                continue;
+            }
+        }
         let body = _rfc822_body_json_from_raw_mime(&raw_mime);
         if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&body) {
-            if value["reason"] == "attachments_only"
-                && load_message().as_ref().is_some_and(&has_local_file)
+            if value["reason"] == "attachments_only" && stored.as_ref().is_some_and(&has_local_file)
             {
                 return json!({"ok":true,"plainText":"","htmlBody":null}).to_string();
             }
             if value["ok"] == true {
-                let is_original_envelope =
-                    mailparse::parse_headers(&raw_mime)
-                        .ok()
-                        .is_some_and(|(headers, _)| {
-                            headers
-                                .iter()
-                                .any(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
-                        });
                 if has_clean_body
                     && !is_original_envelope
                     && value["plainText"].is_null()
                     && value["plainSections"].is_null()
                 {
-                    if let Some(message) = load_message() {
-                        if message.get_viewtype().has_file() && message.quoted_text().is_some() {
-                            continue;
-                        }
+                    if let Some(message) = stored.as_ref() {
                         value["plainText"] = json!(message.get_text());
                     }
                 }
@@ -924,8 +935,9 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
             }
         }
     }
-    if let Some(message) = load_message() {
-        let text = message.get_text();
+    if let Some(message) = stored.as_ref() {
+        let has_caption_backup = caption_backup.is_some();
+        let text = caption_backup.unwrap_or_else(|| message.get_text());
         if !message.get_viewtype().has_file() && has_clean_body {
             return json!({"ok": true, "plainText": text,
                 "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
@@ -934,16 +946,17 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
         let quote = message.quoted_text().filter(|text| !text.trim().is_empty());
         let needs_quote_order = quote.is_some() && !text.is_empty();
         if (text.is_empty() || has_clean_body)
-            && has_local_file(&message)
-            && !message.has_html()
+            && has_local_file(message)
+            && (has_caption_backup || !message.has_html())
             && !(quote.is_some() && message.has_protected_quote())
             && matches!(
                 _block_on(context.sql().query_get_value::<bool>(
-                    "SELECT download_state=0 AND COALESCE(length(mime_headers),0)=0
+                    "SELECT download_state=0
+                       AND (COALESCE(length(mime_headers),0)=0 OR (?3 AND timestamp_sent=0))
                        AND NOT EXISTS (SELECT 1 FROM smtp WHERE msg_id=?1 AND length(mime)>0)
                        AND (NOT ?2 OR msgrmsg=1)
                      FROM msgs WHERE id=?1",
-                    (msg_id, needs_quote_order),
+                    (msg_id, needs_quote_order, has_caption_backup),
                 )),
                 Ok(Some(true))
             )
@@ -960,7 +973,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
-    6
+    7
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
