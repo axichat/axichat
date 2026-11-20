@@ -14849,39 +14849,60 @@ class EmailService {
           native.message.id,
           accountId: accountId,
         );
-        if (!ids.contains(native.message.id) ||
-            ids.toSet().length != ids.length) {
+        final candidates = EmailPartManifest.fromIds(ids);
+        if (candidates == null || !candidates.ids.contains(native.message.id)) {
+          return null;
+        }
+        final fetched = await _transport.getMessages(ids, accountId: accountId);
+        if (fetched.length != ids.length ||
+            !setEquals(
+              candidates.ids,
+              fetched.map((part) => part.id).toSet(),
+            ) ||
+            fetched.any((part) => part.chatId != native.message.chatId)) {
+          return null;
+        }
+        final parts = selectEmailPartsBySubject(
+          fetched,
+          selected.subject,
+          (part) => part.subject,
+        );
+        final manifest = parts.length == fetched.length
+            ? candidates
+            : EmailPartManifest.fromIds(parts.map((part) => part.id));
+        if (manifest == null || !manifest.ids.contains(native.message.id)) {
           return null;
         }
         var downloaded = false;
-        for (final id in ids) {
-          final result = await consumer.hydrateMessage(
-            id,
+        for (final part in parts) {
+          final id = part.id;
+          final result = await consumer.hydrateNativeMessage(
+            part,
             contentSource: selected,
+            partManifest: manifest,
           );
-          if (result == null ||
-              result.chatId != selected.chatId ||
+          if (result.chatId != selected.chatId ||
               result.message.downloadState ==
                   DeltaDownloadState.undecipherable) {
             return null;
           }
           if (!result.message.downloadIncomplete) continue;
           if (pass != 0) return null;
-          final part = await _trackAppDatabaseOperation(
+          final storedPart = await _trackAppDatabaseOperation(
             () async => (await _databaseBuilder()).getMessageByDeltaId(
               id,
               deltaAccountId: accountId,
               chatId: selected.chatId,
             ),
           );
-          if (part == null ||
-              part.deltaChatId != selected.deltaChatId ||
-              part.senderJid != selected.senderJid ||
-              part.retracted) {
+          if (storedPart == null ||
+              storedPart.deltaChatId != selected.deltaChatId ||
+              storedPart.senderJid != selected.senderJid ||
+              storedPart.retracted) {
             return null;
           }
           final download = await downloadAndHydrateFullMessage(
-            part,
+            storedPart,
             deadline: deadline,
           );
           if (!download.accepted || !download.settled || download.timedOut) {
@@ -14894,7 +14915,10 @@ class EmailService {
             native.message.id,
             accountId: accountId,
           );
-          if (setEquals(ids.toSet(), currentIds.toSet())) break;
+          if (currentIds.length == ids.length &&
+              setEquals(candidates.ids, currentIds.toSet())) {
+            break;
+          }
           if (pass != 0) return null;
         }
       }

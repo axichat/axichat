@@ -1265,19 +1265,27 @@ extension MessageContent on Message {
     required String mailbox,
     required List<int> ids,
     required bool hasFile,
+  }) => withEmailPartManifest(
+    mailbox: mailbox,
+    manifest: EmailPartManifest.fromIds(ids),
+    hasFile: hasFile,
+  );
+
+  Message withEmailPartManifest({
+    required String mailbox,
+    required EmailPartManifest? manifest,
+    required bool hasFile,
   }) {
     final data = {...?pseudoMessageData}
       ..remove('emailPartRoot')
       ..remove('emailPartIds')
       ..remove('emailPartHasFile');
-    if (ids.isNotEmpty &&
-        ids.contains(deltaMsgId) &&
-        ids.every((id) => id > 0) &&
-        ids.toSet().length == ids.length) {
-      final root = ids.reduce((a, b) => a < b ? a : b);
-      data['emailPartRoot'] = _emailPartRoot(mailbox, root);
+    if (manifest != null && manifest.ids.contains(deltaMsgId)) {
+      data['emailPartRoot'] = _emailPartRoot(mailbox, manifest.root);
       data['emailPartHasFile'] = hasFile;
-      if (root == deltaMsgId) data['emailPartIds'] = ids;
+      if (manifest.root == deltaMsgId) {
+        data['emailPartIds'] = manifest.ids.toList(growable: false);
+      }
     }
     return copyWith(pseudoMessageData: data.isEmpty ? null : data);
   }
@@ -2589,34 +2597,58 @@ Message? mixedEmailBodySource(List<Message> parts) {
   return source;
 }
 
-bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) {
-  final subjects = <String>{};
-  for (final message in messages) {
-    final subject = message.subject?.trim().toLowerCase();
-    if (subject == null || subject.isEmpty) {
-      continue;
+final class EmailPartManifest {
+  const EmailPartManifest._(this.ids, this.root);
+
+  static EmailPartManifest? fromIds(Iterable<int> values) {
+    final ids = <int>{};
+    int? root;
+    for (final id in values) {
+      if (id <= 0 || !ids.add(id)) return null;
+      if (root == null || id < root) root = id;
     }
-    subjects.add(subject);
-    if (subjects.length > 1) {
-      return false;
-    }
+    return root == null
+        ? null
+        : EmailPartManifest._(Set.unmodifiable(ids), root);
+  }
+
+  final Set<int> ids;
+  final int root;
+}
+
+bool _compatibleEmailSubjects(Iterable<String?> subjects) {
+  String? first;
+  for (final value in subjects) {
+    final subject = value?.trim().toLowerCase();
+    if (subject == null || subject.isEmpty) continue;
+    if (first != null && subject != first) return false;
+    first = subject;
   }
   return true;
 }
 
+bool haveCompatibleRfcEmailSubjects(Iterable<Message> messages) =>
+    _compatibleEmailSubjects(messages.map((row) => row.subject));
+
 List<Message> emailPartsForSubject(
   List<Message> rows,
   String? selectedSubject,
+) => selectEmailPartsBySubject(rows, selectedSubject, (row) => row.subject);
+
+List<T> selectEmailPartsBySubject<T>(
+  List<T> rows,
+  String? selectedSubject,
+  String? Function(T) subjectOf,
 ) {
-  if (haveCompatibleRfcEmailSubjects(rows)) return rows;
+  if (_compatibleEmailSubjects(rows.map(subjectOf))) return rows;
   final subject = selectedSubject?.trim().toLowerCase();
   if (subject == null ||
       subject.isEmpty ||
-      rows.any((row) => row.subject?.trim().isNotEmpty != true)) {
-    return const [];
+      rows.any((row) => subjectOf(row)?.trim().isNotEmpty != true)) {
+    return [];
   }
   return rows
-      .where((row) => row.subject!.trim().toLowerCase() == subject)
+      .where((row) => subjectOf(row)!.trim().toLowerCase() == subject)
       .toList();
 }
 
@@ -2704,22 +2736,25 @@ final class EmailMessageView {
     final present = members.map((row) => row.deltaMsgId).toSet();
     if (expected.length != ids.length ||
         present.length != members.length ||
-        expected.length != present.length ||
-        !expected.containsAll(present)) {
+        !present.containsAll(expected)) {
       return null;
     }
 
     final selected = emailPartsForSubject([
       ...members,
       for (final row in _partCandidates)
-        if (row.emailPartRoot == null &&
+        if (!message.hasSameStoredEmailParts(row) &&
             row.deltaAccountId == accountId &&
             row.deltaChatId == message.deltaChatId &&
             message.hasSameEmailRfcGroup(row))
           row,
     ], message.subject);
     if (!selected.any((row) => row.stanzaID == message.stanzaID) ||
-        selected.any((row) => row.emailPartRoot == null)) {
+        selected.any(
+          (row) =>
+              !message.hasSameStoredEmailParts(row) ||
+              !expected.contains(row.deltaMsgId),
+        )) {
       return null;
     }
     final files = <String, FileMetadataData>{};

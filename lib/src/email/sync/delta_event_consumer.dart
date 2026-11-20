@@ -2207,12 +2207,26 @@ class DeltaEventConsumer {
   }) async {
     final msg = await _core.getMessage(msgId);
     if (msg == null) return null;
+    return hydrateNativeMessage(
+      msg,
+      deferRfc822BodyContent: deferRfc822BodyContent,
+      contentSource: contentSource,
+    );
+  }
+
+  Future<DeltaHydrationResult> hydrateNativeMessage(
+    DeltaMessage msg, {
+    bool deferRfc822BodyContent = false,
+    Message? contentSource,
+    EmailPartManifest? partManifest,
+  }) async {
     final outcome = await _ingestDeltaMessage(
       eventChatId: msg.chatId,
       msg: msg,
       source: 'manualHydrate',
       deferRfc822BodyContent: deferRfc822BodyContent,
       contentSource: contentSource,
+      partManifest: partManifest,
     );
     return DeltaHydrationResult(
       message: msg,
@@ -2584,6 +2598,7 @@ class DeltaEventConsumer {
     bool statusOnly = false,
     bool deferRfc822BodyContent = false,
     Message? contentSource,
+    EmailPartManifest? partManifest,
   }) async {
     final stopwatch = Stopwatch()..start();
     final timing = _DeltaIngestTiming();
@@ -2785,6 +2800,7 @@ class DeltaEventConsumer {
             statusOnly: statusOnly,
             deferRfc822BodyContent: deferRfc822BodyContent,
             refreshContent: contentSource != null,
+            partManifest: partManifest,
           ),
           (elapsedMs) => timing.existingUpdateMs += elapsedMs,
         );
@@ -2902,6 +2918,7 @@ class DeltaEventConsumer {
           chatId: chatId,
           msg: msg,
           deferRfc822BodyContent: deferRfc822BodyContent,
+          partManifest: partManifest,
           timing: timing.content,
         ),
         (elapsedMs) => timing.contentMs += elapsedMs,
@@ -3712,6 +3729,7 @@ class DeltaEventConsumer {
     bool statusOnly = false,
     bool deferRfc822BodyContent = false,
     bool refreshContent = false,
+    EmailPartManifest? partManifest,
   }) async {
     final stopwatch = Stopwatch()..start();
     final db = await _db();
@@ -3798,6 +3816,7 @@ class DeltaEventConsumer {
       chatId: msg.chatId,
       msg: msg,
       deferRfc822BodyContent: deferRfc822BodyContent,
+      partManifest: partManifest,
     );
     next = _preserveHtmlIfEquivalent(existing: existing, next: next);
     next = _preserveOutgoingContentIfDeltaEmpty(
@@ -4673,6 +4692,7 @@ class DeltaEventConsumer {
     required int chatId,
     required DeltaMessage msg,
     bool deferRfc822BodyContent = false,
+    EmailPartManifest? partManifest,
     _DeltaContentTiming? timing,
   }) async {
     final inlineContent = _timedDeltaTraceStepSync(
@@ -4783,14 +4803,20 @@ class DeltaEventConsumer {
         }
       },
     );
-    var ids = const <int>[];
+    EmailPartManifest? confirmedParts;
     if (!msg.downloadIncomplete &&
         msg.downloadState != DeltaDownloadState.undecipherable &&
         (rfc822Body?.isAvailable == true ||
             message.emailPartRoot != null ||
             (deferRfc822BodyContent && !message.hasCurrentRfc822BodyContent))) {
       try {
-        ids = await _core.getMessageIdsByRfc724Mid(msg.id);
+        if (partManifest != null) {
+          confirmedParts = partManifest;
+        } else {
+          confirmedParts = EmailPartManifest.fromIds(
+            await _core.getMessageIdsByRfc724Mid(msg.id),
+          );
+        }
       } on Exception catch (error, stackTrace) {
         if (error is! DeltaSafeException &&
             error is! TimeoutException &&
@@ -4801,9 +4827,9 @@ class DeltaEventConsumer {
         _log.fine('Email part list unavailable.', error, stackTrace);
       }
     }
-    return next.withEmailParts(
+    return next.withEmailPartManifest(
       mailbox: _selfJid,
-      ids: ids,
+      manifest: confirmedParts,
       hasFile: msg.hasAttachmentMetadata,
     );
   }
