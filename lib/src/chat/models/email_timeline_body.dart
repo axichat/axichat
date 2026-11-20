@@ -26,11 +26,7 @@ final class EmailTimelineBody {
     required this.quotedPreparedHtml,
     required this.quotedTextHtml,
     required String? sourceFullHtml,
-    required List<Message> historySources,
-    required Map<int, String> historyHtml,
-  }) : _sourceFullHtml = sourceFullHtml,
-       _historySources = historySources,
-       _historyHtml = historyHtml;
+  }) : _sourceFullHtml = sourceFullHtml;
 
   final Message source;
   final String? sourceHtml;
@@ -47,8 +43,6 @@ final class EmailTimelineBody {
   final String? quotedPreparedHtml;
   final String? quotedTextHtml;
   final String? _sourceFullHtml;
-  final List<Message> _historySources;
-  final Map<int, String> _historyHtml;
 
   bool hasCollapsedHistoryFor({required bool useHtml}) =>
       useHtml ? collapsedHtml != null : text != expandedText;
@@ -69,19 +63,6 @@ final class EmailTimelineBody {
 
   bool matches(Message message, String? html) =>
       _sameSource(source, message) && sourceHtml == html;
-
-  bool hasCurrentHistory(
-    Map<String, Message> messages,
-    Map<int, String> fullHtml,
-  ) {
-    for (final parent in _historySources) {
-      final current = messages[parent.stanzaID];
-      if (current == null || !_sameSource(parent, current)) return false;
-      final id = parent.deltaMsgId;
-      if (id != null && _historyHtml[id] != fullHtml[id]) return false;
-    }
-    return true;
-  }
 
   static bool sameSources(List<Message> previous, List<Message> current) {
     if (identical(previous, current)) return true;
@@ -118,64 +99,6 @@ final class EmailTimelineBody {
     ({List<Message> messages, Map<int, String> fullHtml}) input, {
     Map<String, EmailTimelineBody> previous = const {},
   }) {
-    final byId = {
-      for (final message in input.messages) message.stanzaID: message,
-    };
-    final byReference = <String, Message>{};
-    final ambiguousReferences = <String>{};
-    for (final message in input.messages) {
-      for (final reference in message.referenceIds) {
-        final existing = byReference[reference];
-        if (existing != null && existing.stanzaID != message.stanzaID) {
-          ambiguousReferences.add(reference);
-        } else {
-          byReference[reference] = message;
-        }
-      }
-    }
-    final resolvedHtml = <String, String?>{};
-    String? htmlFor(Message message) =>
-        resolvedHtml.putIfAbsent(message.stanzaID, () {
-          final cached = previous[message.stanzaID];
-          if (cached != null &&
-              _sameSource(cached.source, message) &&
-              cached._sourceFullHtml == input.fullHtml[message.deltaMsgId]) {
-            return cached.sourceHtml;
-          }
-          return resolvedEmailHtmlBodyForMessage(
-            message: message,
-            emailFullHtmlByDeltaId: input.fullHtml,
-          );
-        });
-    final historicalText = <String, Set<String>>{};
-    Set<String> quoteTextFor(Message message) =>
-        historicalText.putIfAbsent(message.stanzaID, () {
-          final candidates = <String>{};
-          void add(String body) {
-            final text = body.replaceAll(_quotePrefix, '');
-            candidates.add(_comparison(text));
-            for (final paragraph in _paragraphs(text)) {
-              candidates.add(
-                _comparison(text.substring(paragraph.start, paragraph.end)),
-              );
-            }
-          }
-
-          final html = htmlFor(message);
-          final body = message.body;
-          if (body != null && body.length <= _maxSourceLength) {
-            add(_plainBodyText(message, html: html));
-          }
-          if (html != null && html.length <= _maxSourceLength) {
-            final document = HtmlContentCodec.parseDocument(html);
-            final htmlText = _EmailHtmlText.read(document.body);
-            if (htmlText != null) {
-              add(_cleanText(htmlText.text, message, html: html));
-            }
-          }
-          candidates.remove('');
-          return candidates;
-        });
     final result = <String, EmailTimelineBody>{};
     for (final message in input.messages) {
       if (!message.isEmailBacked ||
@@ -184,71 +107,31 @@ final class EmailTimelineBody {
           message.error.isNotNone) {
         continue;
       }
-      final html = htmlFor(message);
+      final fullHtml = input.fullHtml[message.deltaMsgId];
+      final cached = previous[message.stanzaID];
+      if (cached != null &&
+          _sameSource(cached.source, message) &&
+          cached._sourceFullHtml == fullHtml) {
+        result[message.stanzaID] = cached;
+        continue;
+      }
+      final html = resolvedEmailHtmlBodyForMessage(
+        message: message,
+        emailFullHtmlByDeltaId: input.fullHtml,
+      );
       if ((html?.length ?? 0) > _maxSourceLength ||
           (message.body?.length ?? 0) > _maxSourceLength) {
         continue;
       }
-      final history = <Message>[];
-      final visited = <String>{message.stanzaID};
-      var reply = message;
-      while (true) {
-        final reference = reply.storedReplyId;
-        if (reference == null || ambiguousReferences.contains(reference)) break;
-        final parent = byReference[reference];
-        if (parent == null ||
-            !_canMatchHistory(reply, parent) ||
-            !visited.add(parent.stanzaID)) {
-          break;
-        }
-        history.add(parent);
-        reply = parent;
-      }
-      for (final earlier in input.messages) {
-        if (_canMatchHistory(message, earlier) &&
-            visited.add(earlier.stanzaID)) {
-          history.add(earlier);
-        }
-      }
-      final cached = previous[message.stanzaID];
-      if (cached != null &&
-          cached.matches(message, html) &&
-          sameSources(cached._historySources, history) &&
-          cached.hasCurrentHistory(byId, input.fullHtml)) {
-        result[message.stanzaID] = cached;
-        continue;
-      }
-      result[message.stanzaID] = _derive(
-        message,
-        html,
-        history,
-        input.fullHtml,
-        quoteTextFor,
-      );
+      result[message.stanzaID] = _derive(message, html, fullHtml);
     }
     return Map<String, EmailTimelineBody>.unmodifiable(result);
   }
 
-  static bool _canMatchHistory(Message message, Message parent) =>
-      parent.isEmailBacked &&
-      !parent.retracted &&
-      !parent.edited &&
-      parent.error.isNone &&
-      message.chatId.isNotEmpty &&
-      parent.chatId == message.chatId &&
-      message.deltaAccountId != null &&
-      message.deltaAccountId! > 0 &&
-      parent.deltaAccountId == message.deltaAccountId &&
-      parent.timestamp != null &&
-      message.timestamp != null &&
-      parent.timestamp!.isBefore(message.timestamp!);
-
   static EmailTimelineBody _derive(
     Message message,
     String? sourceHtml,
-    List<Message> history,
-    Map<int, String> fullHtml,
-    Set<String> Function(Message) quoteTextFor,
+    String? sourceFullHtml,
   ) {
     final html = sourceHtml == null
         ? null
@@ -288,13 +171,6 @@ final class EmailTimelineBody {
         html: html,
       );
     }
-    final historyByFirstWord = <String, Set<String>>{};
-    for (final parent in history) {
-      for (final candidate in quoteTextFor(parent)) {
-        final firstWord = candidate.split(' ').first;
-        historyByFirstWord.putIfAbsent(firstWord, () => {}).add(candidate);
-      }
-    }
     var expandedHtml = html != sourceHtml ? html : null;
     var expandedPreparedHtml = expandedHtml == null ? null : prepared;
     if (hasPlainTextFormatting) {
@@ -309,9 +185,7 @@ final class EmailTimelineBody {
           _withLiteralParagraphGaps(prepared, plainText: paragraphSource) ??
           expandedPreparedHtml;
     }
-    var collapsedHtml = html == null
-        ? null
-        : _foldHtml(html, historyByFirstWord);
+    var collapsedHtml = html == null ? null : _foldHtml(html);
     String? foldedHtml;
     String? htmlFoldedText;
     if (collapsedHtml != null) {
@@ -328,26 +202,19 @@ final class EmailTimelineBody {
         html: html,
       );
       if (expandedHtml != null) {
-        collapsedHtml =
-            _foldHtml(expandedHtml, historyByFirstWord) ?? collapsedHtml;
+        collapsedHtml = _foldHtml(expandedHtml) ?? collapsedHtml;
       }
       if (expandedPreparedHtml != null) {
         foldedHtml =
-            _foldHtml(
-              expandedPreparedHtml,
-              historyByFirstWord,
-              fullDocument: false,
-            ) ??
-            foldedHtml;
+            _foldHtml(expandedPreparedHtml, fullDocument: false) ?? foldedHtml;
       }
     }
     final htmlRanges =
         prepared != null &&
             _comparison(original) == _comparison(htmlDisplayText ?? '')
-        ? _htmlQuoteRangesInPlainText(original, prepared, historyByFirstWord)
+        ? _htmlQuoteRangesInPlainText(original, prepared)
         : null;
-    final plainRanges =
-        htmlRanges?.folded ?? _foldingRanges(original, historyByFirstWord);
+    final plainRanges = htmlRanges?.folded ?? _foldingRanges(original);
     final foldedText = _replaceRanges(original, plainRanges);
     if (html != null && collapsedHtml == null && foldedText != original) {
       collapsedHtml = _foldPlainTextQuotesInHtml(
@@ -373,7 +240,6 @@ final class EmailTimelineBody {
     if (html != null && (collapsedHtml != null || plainRanges.isNotEmpty)) {
       final reorderedHtml = _moveLeadingHtmlQuoteToEnd(
         expandedHtml ?? html,
-        historyByFirstWord,
         original,
         plainRanges,
       );
@@ -383,7 +249,7 @@ final class EmailTimelineBody {
           reorderedHtml,
           allowRemoteImages: false,
         );
-        collapsedHtml = _foldHtml(reorderedHtml, historyByFirstWord);
+        collapsedHtml = _foldHtml(reorderedHtml);
         if (collapsedHtml == null) {
           final reorderedText = _timelineText(
             original,
@@ -393,7 +259,7 @@ final class EmailTimelineBody {
           collapsedHtml = _foldPlainTextQuotesInHtml(
             reorderedHtml,
             reorderedText,
-            _foldingRanges(reorderedText, historyByFirstWord),
+            _foldingRanges(reorderedText),
           );
         }
         if (collapsedHtml != null) {
@@ -408,13 +274,12 @@ final class EmailTimelineBody {
         ? _quotedDisplayHtml(
             prepared: expandedPreparedHtml ?? prepared,
             text: _timelineText(original, plainRanges, expanded: true),
-            history: historyByFirstWord,
           )
         : null;
     return EmailTimelineBody._(
       source: message,
       sourceHtml: sourceHtml,
-      sourceFullHtml: fullHtml[message.deltaMsgId],
+      sourceFullHtml: sourceFullHtml,
       collapsedHtml: collapsedHtml,
       expandedHtml: expandedHtml,
       expandedPreparedHtml: expandedPreparedHtml,
@@ -435,20 +300,12 @@ final class EmailTimelineBody {
         plainRanges,
         htmlRanges?.levels ?? const [],
       ),
-      historySources: List<Message>.unmodifiable(history),
-      historyHtml: Map<int, String>.unmodifiable({
-        for (final parent in history)
-          if (parent.deltaMsgId != null &&
-              fullHtml.containsKey(parent.deltaMsgId))
-            parent.deltaMsgId!: fullHtml[parent.deltaMsgId]!,
-      }),
     );
   }
 
   static String? _quotedDisplayHtml({
     required String? prepared,
     required String text,
-    required Map<String, Set<String>> history,
   }) {
     var document = HtmlContentCodec.parseDocument(
       prepared ?? emailQuotedTextHtml(text),
@@ -481,7 +338,6 @@ final class EmailTimelineBody {
     ]..sort((a, b) => a.start.compareTo(b.start));
     final ranges = _foldingRanges(
       htmlText.text,
-      history,
       markedRanges: quotes,
       literalRanges: htmlText.literalRanges,
     );
@@ -634,11 +490,7 @@ final class EmailTimelineBody {
     List<List<({int start, int end})>> levels,
     List<({int start, int end})> folded,
   })?
-  _htmlQuoteRangesInPlainText(
-    String original,
-    String prepared,
-    Map<String, Set<String>> history,
-  ) {
+  _htmlQuoteRangesInPlainText(String original, String prepared) {
     final document = HtmlContentCodec.parseDocument(prepared);
     final htmlText = _EmailHtmlText.read(document.body);
     if (htmlText == null) return null;
@@ -650,23 +502,11 @@ final class EmailTimelineBody {
       plainWords,
       _foldingRanges(
         htmlText.text,
-        const {},
         markedRanges: htmlText.blockQuotes,
         literalRanges: htmlText.literalRanges,
       ),
     );
     if (marked == null) return null;
-    final folded = _mapQuoteRanges(
-      htmlWords,
-      plainWords,
-      _foldingRanges(
-        htmlText.text,
-        history,
-        markedRanges: htmlText.blockQuotes,
-        literalRanges: htmlText.literalRanges,
-      ),
-    );
-    if (folded == null) return null;
     final literals =
         _mapQuoteRanges(htmlWords, plainWords, htmlText.literalRanges) ??
         const [];
@@ -697,9 +537,7 @@ final class EmailTimelineBody {
       ],
       folded: _foldingRanges(
         original,
-        history,
         markedRanges: marked,
-        additionalRanges: folded,
         literalRanges: [
           for (final r in literals)
             (start: _literalLineStart(original, r.start), end: r.end),
@@ -829,11 +667,7 @@ final class EmailTimelineBody {
     return changed ? document.outerHtml : html;
   }
 
-  static String? _foldHtml(
-    String html,
-    Map<String, Set<String>> history, {
-    bool fullDocument = true,
-  }) {
+  static String? _foldHtml(String html, {bool fullDocument = true}) {
     final document = HtmlContentCodec.parseDocument(html);
     final quotePlaceholders = <dom.Node>[];
     var foldedQuote = false;
@@ -858,7 +692,6 @@ final class EmailTimelineBody {
       ];
       final ranges = _foldingRanges(
         htmlText.text,
-        history,
         markedRanges: placeholderRanges,
         literalRanges: htmlText.literalRanges,
       );
@@ -1042,33 +875,9 @@ final class EmailTimelineBody {
       )
       .toList();
 
-  static List<({int start, int end})> _paragraphs(String text) {
-    final result = <({int start, int end})>[];
-    var start = 0;
-    void add(int end) {
-      final section = text.substring(start, end);
-      final words = _words.allMatches(section);
-      if (words.isNotEmpty) {
-        result.add((
-          start: start + words.first.start,
-          end: start + words.last.end,
-        ));
-      }
-    }
-
-    for (final gap in _paragraphGap.allMatches(text)) {
-      add(gap.start);
-      start = gap.end;
-    }
-    add(text.length);
-    return result;
-  }
-
   static List<({int start, int end})> _foldingRanges(
-    String text,
-    Map<String, Set<String>> history, {
+    String text, {
     List<({int start, int end})> markedRanges = const [],
-    List<({int start, int end})> additionalRanges = const [],
     List<({int start, int end})> literalRanges = const [],
   }) {
     final marked = [
@@ -1080,58 +889,7 @@ final class EmailTimelineBody {
         }))
           (start: match.start, end: match.end),
     ];
-    if (history.isEmpty && additionalRanges.isEmpty) {
-      return _mergeRanges(text, _includeQuoteAttributions(text, marked));
-    }
-    final candidates = <({int start, int end})>[];
-    final paragraphs = _paragraphs(text);
-    final normalized = StringBuffer();
-    final starts = <({int normalized, int source, String firstWord})>[];
-    final ends = <int, int>{};
-    for (final paragraph in paragraphs) {
-      final comparison = _comparison(
-        text.substring(paragraph.start, paragraph.end),
-      );
-      if (comparison.isEmpty) continue;
-      if (normalized.isNotEmpty) normalized.write(' ');
-      starts.add((
-        normalized: normalized.length,
-        source: paragraph.start,
-        firstWord: comparison.split(' ').first,
-      ));
-      normalized.write(comparison);
-      ends[normalized.length] = paragraph.end;
-    }
-    final comparable = normalized.toString();
-    for (final start in starts) {
-      for (final candidate in history[start.firstWord] ?? const <String>{}) {
-        final end = ends[start.normalized + candidate.length];
-        if (end != null && comparable.startsWith(candidate, start.normalized)) {
-          candidates.add((start: start.source, end: end));
-        }
-      }
-    }
-    candidates.sort((a, b) => (b.end - b.start).compareTo(a.end - a.start));
-    final matches = SplayTreeMap<int, int>();
-    for (final candidate in candidates) {
-      final previous = matches.lastKeyBefore(candidate.end);
-      if (previous == null || matches[previous]! <= candidate.start) {
-        matches[candidate.start] = candidate.end;
-      }
-    }
-    final ranges = _mergeRanges(
-      text,
-      _includeQuoteAttributions(text, [
-        ...marked,
-        ...additionalRanges,
-        for (final match in matches.entries)
-          (start: match.key, end: match.value),
-      ]),
-    );
-    if (_replaceRanges(text, ranges, replacement: '').trim().isEmpty) {
-      return _mergeRanges(text, _includeQuoteAttributions(text, marked));
-    }
-    return ranges;
+    return _mergeRanges(text, _includeQuoteAttributions(text, marked));
   }
 
   static List<({int start, int end})> _includeQuoteAttributions(
@@ -1192,7 +950,6 @@ final class EmailTimelineBody {
 
   static String? _moveLeadingHtmlQuoteToEnd(
     String html,
-    Map<String, Set<String>> history,
     String plainText,
     List<({int start, int end})> plainRanges,
   ) {
@@ -1202,16 +959,15 @@ final class EmailTimelineBody {
     if (body == null || htmlText == null) return null;
     final ranges = _foldingRanges(
       htmlText.text,
-      history,
-      markedRanges: htmlText.blockQuotes,
+      markedRanges: [
+        ...htmlText.blockQuotes,
+        ...?_mapQuoteRanges(
+          _comparisonWords(plainText),
+          _comparisonWords(htmlText.text),
+          plainRanges,
+        ),
+      ],
       literalRanges: htmlText.literalRanges,
-      additionalRanges:
-          _mapQuoteRanges(
-            _comparisonWords(plainText),
-            _comparisonWords(htmlText.text),
-            plainRanges,
-          ) ??
-          const [],
     );
     if (ranges.length != 1 ||
         htmlText.text.substring(0, ranges.first.start).trim().isNotEmpty ||
@@ -1285,15 +1041,14 @@ final class EmailTimelineBody {
 
   static String _replaceRanges(
     String text,
-    List<({int start, int end})> ranges, {
-    String replacement = '…',
-  }) {
+    List<({int start, int end})> ranges,
+  ) {
     final result = StringBuffer();
     var cursor = 0;
     for (final range in ranges) {
       result
         ..write(text.substring(cursor, range.start))
-        ..write(replacement);
+        ..write('…');
       cursor = range.end;
     }
     return (result..write(text.substring(cursor))).toString();
