@@ -133,7 +133,7 @@ final class EmailTimelineBody {
     String? sourceHtml,
     String? sourceFullHtml,
   ) {
-    final html = sourceHtml == null
+    final html = sourceHtml == null || sourceHtml.trim().isEmpty
         ? null
         : _withHtmlQuoteAttributions(sourceHtml);
     final prepared = html == null
@@ -142,7 +142,15 @@ final class EmailTimelineBody {
             html,
             allowRemoteImages: false,
           );
-    var original = _plainBodyText(message, html: html);
+    final body = _cleanText(message.body ?? '', message, html: html);
+    final bodyContent = HtmlContentCodec.containsRecognizedHtml(body)
+        ? HtmlContentCodec.emailBodyDisplayContent(body)
+        : null;
+    var original = bodyContent?.text ?? body;
+    if (message.hasRfc822BodyContent &&
+        HtmlContentCodec.looksLikeCssBodyText(original)) {
+      original = '';
+    }
     final paragraphSource = original;
     final hasPlainTextFormatting =
         html != null && _hasPlainTextFormatting(html);
@@ -209,11 +217,16 @@ final class EmailTimelineBody {
             _foldHtml(expandedPreparedHtml, fullDocument: false) ?? foldedHtml;
       }
     }
-    final htmlRanges =
-        prepared != null &&
-            _comparison(original) == _comparison(htmlDisplayText ?? '')
-        ? _htmlQuoteRangesInPlainText(original, prepared)
+    final quoteSource = prepared == null
+        ? bodyContent?.body
+        : _comparison(original) == _comparison(htmlDisplayText ?? '')
+        ? HtmlContentCodec.parseDocument(prepared).body
         : null;
+    final htmlRanges = _htmlQuoteRangesInPlainText(
+      original,
+      quoteSource,
+      bodyField: prepared == null,
+    );
     final plainRanges = htmlRanges?.folded ?? _foldingRanges(original);
     final foldedText = _replaceRanges(original, plainRanges);
     if (html != null && collapsedHtml == null && foldedText != original) {
@@ -474,29 +487,36 @@ final class EmailTimelineBody {
     return root.outerHtml;
   }
 
-  static String _plainBodyText(Message message, {String? html}) {
-    var text = _cleanText(message.body ?? '', message, html: html);
-    if (HtmlContentCodec.containsRecognizedHtml(text)) {
-      text = HtmlContentCodec.toEmailBodyDisplayText(text);
-    }
-    if (message.hasRfc822BodyContent &&
-        HtmlContentCodec.looksLikeCssBodyText(text)) {
-      return '';
-    }
-    return text;
-  }
-
   static ({
     List<List<({int start, int end})>> levels,
     List<({int start, int end})> folded,
   })?
-  _htmlQuoteRangesInPlainText(String original, String prepared) {
-    final document = HtmlContentCodec.parseDocument(prepared);
-    final htmlText = _EmailHtmlText.read(document.body);
+  _htmlQuoteRangesInPlainText(
+    String original,
+    dom.Element? body, {
+    required bool bodyField,
+  }) {
+    if (body == null) return null;
+    if (bodyField) {
+      if (body.querySelector('blockquote') == null) return null;
+      _attachHtmlQuoteAttributions(body);
+    }
+    final htmlText = _EmailHtmlText.read(body, includeLinkTargets: bodyField);
     if (htmlText == null) return null;
+    if (bodyField) {
+      final start = htmlText.text.length - htmlText.text.trimLeft().length;
+      final end = htmlText.text.trimRight().length;
+      htmlText.quotes.removeWhere(
+        (_, range) => range.start <= start && range.end >= end,
+      );
+      if (htmlText.quotes.isEmpty) return null;
+    }
     final plainWords = _comparisonWords(original);
     final htmlWords = _comparisonWords(htmlText.text);
-    if (htmlWords.length < plainWords.length) return null;
+    if (htmlWords.length < plainWords.length ||
+        (bodyField && htmlWords.length != plainWords.length)) {
+      return null;
+    }
     final marked = _mapQuoteRanges(
       htmlWords,
       plainWords,
@@ -518,7 +538,7 @@ final class EmailTimelineBody {
         parent != null;
         parent = parent.parent
       ) {
-        if (parent.localName == 'blockquote') depth++;
+        if (htmlText.quotes.containsKey(parent)) depth++;
       }
       (levels[depth] ??= []).add(entry.value);
     }
@@ -610,9 +630,16 @@ final class EmailTimelineBody {
 
   static String _withHtmlQuoteAttributions(String html) {
     final document = HtmlContentCodec.parseDocument(html);
+    final body = document.body;
+    return body != null && _attachHtmlQuoteAttributions(body)
+        ? document.outerHtml
+        : html;
+  }
+
+  static bool _attachHtmlQuoteAttributions(dom.Element body) {
     var changed = false;
     final parents = {
-      for (final quote in document.querySelectorAll('blockquote'))
+      for (final quote in body.querySelectorAll('blockquote'))
         ?quote.parentNode,
     };
     for (final parent in parents) {
@@ -664,7 +691,7 @@ final class EmailTimelineBody {
             : null;
       }
     }
-    return changed ? document.outerHtml : html;
+    return changed;
   }
 
   static String? _foldHtml(String html, {bool fullDocument = true}) {
@@ -1073,7 +1100,10 @@ final class _EmailHtmlText {
 
   List<({int start, int end})> get blockQuotes => quotes.values.toList();
 
-  static _EmailHtmlText? read(dom.Node? root) {
+  static _EmailHtmlText? read(
+    dom.Node? root, {
+    bool includeLinkTargets = false,
+  }) {
     if (root == null) return null;
     final text = StringBuffer();
     final offsets = <dom.Node, ({int start, int end})>{};
@@ -1120,6 +1150,13 @@ final class _EmailHtmlText {
       if (node is dom.Element &&
           (node.localName == 'pre' || node.localName == 'code')) {
         literals.add((start: start, end: text.length));
+      }
+      if (includeLinkTargets && node is dom.Element && node.localName == 'a') {
+        final target = HtmlContentCodec.plainTextAnchorTarget(
+          node,
+          label: node.text,
+        );
+        if (target != null) text.write(' $target');
       }
       if (node is dom.Element && node.localName == 'blockquote') {
         quotes[node] = (start: start, end: text.length);

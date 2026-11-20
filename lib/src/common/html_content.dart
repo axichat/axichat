@@ -637,6 +637,14 @@ pre, code {
   static String toEmailBodyDisplayText(
     String html, {
     bool preserveParagraphs = true,
+  }) => emailBodyDisplayContent(
+    html,
+    preserveParagraphs: preserveParagraphs,
+  ).text;
+
+  static ({String text, dom.Element? body}) emailBodyDisplayContent(
+    String html, {
+    bool preserveParagraphs = true,
   }) {
     final document = parseDocument(_truncateHtmlInput(html));
     _limitEmailBodyNodes(
@@ -685,9 +693,13 @@ pre, code {
         );
       }
     }
-    return _emailDisplayTextFromNodes(
-      document.body?.nodes ?? const [],
-      preserveParagraphs: preserveParagraphs,
+    final body = document.body;
+    return (
+      text: _emailDisplayTextFromNodes(
+        body?.nodes ?? const [],
+        preserveParagraphs: preserveParagraphs,
+      ),
+      body: body,
     );
   }
 
