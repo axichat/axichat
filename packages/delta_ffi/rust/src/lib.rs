@@ -889,31 +889,29 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
             && message.get_file(context).is_some_and(|path| path.is_file())
     };
     let mut caption_backup = None;
-    for raw_mime in std::iter::once_with(|| _read_stored_mime(context, msg_id))
-        .chain(std::iter::once_with(queued_mime))
-        .flatten()
-    {
-        let is_original_envelope =
-            mailparse::parse_headers(&raw_mime)
-                .ok()
-                .is_some_and(|(headers, _)| {
-                    headers
-                        .iter()
-                        .any(|h| h.get_key_ref().eq_ignore_ascii_case("from"))
-                });
-        if !is_original_envelope {
-            let Some(message) = stored.as_ref() else {
-                continue;
+    let retained = _read_stored_mime(context, msg_id);
+    for (raw_mime, is_retained) in retained.into_iter().map(|mime| (mime, true)).chain(
+        std::iter::once_with(queued_mime)
+            .flatten()
+            .map(|mime| (mime, false)),
+    ) {
+        let plain_caption =
+            raw_mime.strip_prefix(b"Content-Type: text/plain; charset=utf-8\r\n\r\n");
+        let local_part =
+            if is_retained && (plain_caption.is_some() || _is_standalone_html_part(&raw_mime)) {
+                stored
+                    .as_ref()
+                    .filter(|m| m.get_from_id() == contact::ContactId::SELF)
+            } else {
+                None
             };
-            if message.get_viewtype().has_file() && message.quoted_text().is_some() {
-                if has_clean_body && message.get_from_id() == contact::ContactId::SELF {
-                    caption_backup = raw_mime
-                        .strip_prefix(b"Content-Type: text/plain; charset=utf-8\r\n\r\n")
-                        .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                        .map(str::to_owned);
-                }
-                continue;
+        if local_part.is_some_and(|m| m.get_viewtype().has_file() && m.quoted_text().is_some()) {
+            if has_clean_body {
+                caption_backup = plain_caption
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    .map(str::to_owned);
             }
+            continue;
         }
         let body = _rfc822_body_json_from_raw_mime(&raw_mime);
         if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&body) {
@@ -923,11 +921,10 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
             }
             if value["ok"] == true {
                 if has_clean_body
-                    && !is_original_envelope
                     && value["plainText"].is_null()
                     && value["plainSections"].is_null()
                 {
-                    if let Some(message) = stored.as_ref() {
+                    if let Some(message) = local_part {
                         value["plainText"] = json!(message.get_text());
                     }
                 }
@@ -974,6 +971,20 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
     7
+}
+
+fn _is_standalone_html_part(raw: &[u8]) -> bool {
+    use mailparse::MailHeaderMap;
+    let Ok((headers, _)) = mailparse::parse_headers(raw) else {
+        return false;
+    };
+    headers.iter().all(|header| {
+        let name = header.get_key_ref();
+        name.eq_ignore_ascii_case("Content-Type")
+            || name.eq_ignore_ascii_case("Content-Transfer-Encoding")
+    }) && headers
+        .get_first_value("Content-Type")
+        .is_some_and(|value| mailparse::parse_content_type(&value).mimetype == "text/html")
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
