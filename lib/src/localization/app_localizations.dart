@@ -523,6 +523,12 @@ abstract class AppLocalizations {
   /// **'Delete email'**
   String get chatDeleteEmail;
 
+  /// No description provided for @chatMailboxDeletionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The mailbox copy of this email could not be identified.'**
+  String get chatMailboxDeletionUnavailable;
+
   /// No description provided for @chatDeleteEmailConfirm.
   ///
   /// In en, this message translates to:

@@ -185,17 +185,25 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         return true;
       });
 
+  Stream<bool> watchMailboxDeletion(Message message) =>
+      _emailService.watchMailboxDeletion(message);
+
   Future<void> delete() => _run(EmailReaderOperation.delete, (view) async {
-    final deleted = await _emailService.deleteMessages(view.parts);
-    if (deleted) {
-      emit(
-        EmailMessageReaderState(
-          phase: EmailReaderPhase.deleted,
-          pending: List.unmodifiable(_pending),
-        ),
+    if (view.chat.isDetachedArchive) {
+      await _xmppService.deleteMessagesForMe(
+        chatId: chatId,
+        messageIds: view.parts.map((part) => part.stanzaID).toList(),
       );
+    } else if (!await _emailService.deleteMessages([view.message])) {
+      return false;
     }
-    return deleted;
+    emit(
+      EmailMessageReaderState(
+        phase: EmailReaderPhase.deleted,
+        pending: List.unmodifiable(_pending),
+      ),
+    );
+    return true;
   });
 
   Future<bool> downloadAttachment(String metadataId) async {

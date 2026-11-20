@@ -33,6 +33,7 @@ class AxiMenuAction {
     this.onPressed,
     this.destructive = false,
     this.enabled = true,
+    this.watchEnabled,
     this.loading = false,
     this.selected,
     this.toggled,
@@ -54,6 +55,8 @@ class AxiMenuAction {
   final VoidCallback? onPressed;
   final bool destructive;
   final bool enabled;
+
+  final Stream<bool> Function()? watchEnabled;
   final bool loading;
   final bool? selected;
   final bool? toggled;
@@ -219,20 +222,17 @@ class _AxiMenuState extends State<AxiMenu> {
         AxiCollectionItem(
           key: ValueKey(action.key),
           itemKey: action.key,
-          builder: (context, focusNode) => widget.isInline
-              ? ContextActionButton(
+          builder: (context, focusNode) => action.watchEnabled == null
+              ? _AxiMenuButton(
+                  action: action,
                   focusNode: focusNode,
-                  icon: Icon(
-                    action.icon,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  label: action.label,
-                  destructive: action.destructive,
-                  loading: action.loading,
-                  disabledReason: action.disabledReason,
-                  onPressed: action.enabled ? action.onPressed : null,
+                  inline: widget.isInline,
                 )
-              : AxiMenuItem(action: action, focusNode: focusNode),
+              : _AxiMenuControl(
+                  action: action,
+                  focusNode: focusNode,
+                  inline: widget.isInline,
+                ),
         ),
       ],
     ];
@@ -316,14 +316,75 @@ class _AxiMenuState extends State<AxiMenu> {
   }
 }
 
+class _AxiMenuControl extends StatefulWidget {
+  const _AxiMenuControl({
+    required this.action,
+    required this.focusNode,
+    required this.inline,
+  });
+
+  final AxiMenuAction action;
+  final FocusNode focusNode;
+  final bool inline;
+
+  @override
+  State<_AxiMenuControl> createState() => _AxiMenuControlState();
+}
+
+class _AxiMenuControlState extends State<_AxiMenuControl> {
+  late final Stream<bool> _availability = widget.action.watchEnabled!();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<bool>(
+      stream: _availability,
+      builder: (context, snapshot) => _AxiMenuButton(
+        action: widget.action,
+        focusNode: widget.focusNode,
+        inline: widget.inline,
+        available: snapshot.data == true,
+      ),
+    );
+  }
+}
+
+class _AxiMenuButton extends StatelessWidget {
+  const _AxiMenuButton({
+    required this.action,
+    required this.focusNode,
+    required this.inline,
+    this.available = true,
+  });
+
+  final AxiMenuAction action;
+  final FocusNode focusNode;
+  final bool inline;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) => inline
+      ? ContextActionButton(
+          focusNode: focusNode,
+          icon: Icon(action.icon, size: context.sizing.menuItemIconSize),
+          label: action.label,
+          destructive: action.destructive,
+          loading: action.loading,
+          disabledReason: action.disabledReason,
+          onPressed: action.enabled && available ? action.onPressed : null,
+        )
+      : AxiMenuItem(action: action, focusNode: focusNode, available: available);
+}
+
 class AxiMenuItem extends StatefulWidget {
   const AxiMenuItem({
     super.key,
     required this.action,
     this.focusNode,
     this.autofocus = false,
+    this.available = true,
   });
 
+  final bool available;
   final AxiMenuAction action;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -412,6 +473,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
       valueListenable: _states,
       builder: (context, states, _) {
         final bool enabled =
+            widget.available &&
             widget.action.enabled &&
             widget.action.onPressed != null &&
             !widget.action.loading;

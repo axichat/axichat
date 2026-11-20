@@ -1,15 +1,55 @@
 diff --git a/src/message.rs b/src/message.rs
 --- a/src/message.rs
 +++ b/src/message.rs
-@@ -1750,7 +1750,6 @@
+@@ -1738,3 +1738,28 @@
++const MAILBOX_SELECTION_SQL: &str =
++    "WITH selected(id) AS (SELECT value FROM json_each(?1)),
++          wires(mid) AS (SELECT DISTINCT rfc724_mid FROM msgs WHERE id IN selected)
++     SELECT EXISTS (SELECT 1 FROM selected)
++        AND NOT EXISTS (SELECT 1 FROM selected LEFT JOIN msgs USING(id)
++                        WHERE msgs.id IS NULL OR (?3 AND (msgs.chat_id<=?2 OR msgs.hidden!=0 OR msgs.rfc724_mid='')))
++        AND NOT EXISTS (SELECT 1 FROM msgs WHERE rfc724_mid IN wires AND id NOT IN selected
++                        AND chat_id>?2 AND hidden=0)
++        AND NOT EXISTS (SELECT 1 FROM wires LEFT JOIN imap ON imap.rfc724_mid=wires.mid
++                        GROUP BY wires.mid HAVING COUNT(imap.uid)>1 OR
++                        (?3 AND (COUNT(imap.uid)!=1 OR MIN(imap.uid)<=0 OR
++                                 MIN(imap.uidvalidity)<=0 OR MIN(imap.folder)='')))";
++
++
++pub async fn can_delete_mailbox_msgs(context: &Context, ids: &[MsgId]) -> Result<bool> {
++    let selected = serde_json::to_string(ids)?;
++    Ok(context.sql.query_get_value(MAILBOX_SELECTION_SQL,
++        (&selected, crate::constants::DC_CHAT_ID_LAST_SPECIAL, true)).await? == Some(true))
++}
++
++
++pub async fn delete_mailbox_msgs(context: &Context, ids: &[MsgId]) -> Result<()> {
++    delete_selected_msgs(context, ids, false, true).await
++}
++
+ /// Delete messages on all devices and on IMAP.
+ pub async fn delete_msgs(context: &Context, msg_ids: &[MsgId]) -> Result<()> {
+     delete_msgs_ex(context, msg_ids, false).await
+@@ -1748,9 +1773,17 @@
+     msg_ids: &[MsgId],
+     delete_for_all: bool,
  ) -> Result<()> {
++    delete_selected_msgs(context, msg_ids, delete_for_all, false).await
++}
++
++async fn delete_selected_msgs(
++    context: &Context,
++    msg_ids: &[MsgId],
++    delete_for_all: bool,
++    require_mailbox_copy: bool,
++) -> Result<()> {
      let mut modified_chat_ids = HashSet::new();
      let mut deleted_rfc724_mid = Vec::new();
 -    let mut res = Ok(());
  
      for &msg_id in msg_ids {
          let msg = Message::load_from_db(context, msg_id).await?;
-@@ -1764,30 +1763,40 @@
+@@ -1764,30 +1797,34 @@
          );
  
          modified_chat_ids.insert(msg.chat_id);
@@ -44,14 +84,8 @@ diff --git a/src/message.rs b/src/message.rs
 +
 +
 +        let unambiguous: bool = tx.query_row(
-+            "WITH selected(id) AS (SELECT value FROM json_each(?1)),
-+                  wires(mid) AS (SELECT rfc724_mid FROM msgs WHERE id IN selected AND rfc724_mid!='')
-+             SELECT NOT EXISTS (SELECT 1 FROM selected LEFT JOIN msgs USING(id) WHERE msgs.id IS NULL)
-+                AND NOT EXISTS (SELECT 1 FROM msgs WHERE rfc724_mid IN wires AND id NOT IN selected
-+                                AND chat_id>?2 AND hidden=0)
-+                AND NOT EXISTS (SELECT 1 FROM imap WHERE rfc724_mid IN wires
-+                                GROUP BY rfc724_mid HAVING COUNT(*)>1)",
-+            (&selected, crate::constants::DC_CHAT_ID_LAST_SPECIAL),
++            MAILBOX_SELECTION_SQL,
++            (&selected, crate::constants::DC_CHAT_ID_LAST_SPECIAL, require_mailbox_copy),
 +            |row| row.get(0),
 +        )?;
 +        ensure!(unambiguous, "Cannot identify the selected mailbox messages");

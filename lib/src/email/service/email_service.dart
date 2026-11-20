@@ -11,6 +11,7 @@ import 'dart:ui';
 
 import 'package:archive/archive_io.dart';
 import 'package:async/async.dart';
+import 'package:stream_transform/stream_transform.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -14478,9 +14479,77 @@ class EmailService {
     return siblings.where(message.hasSameEmailRfcGroup).toList(growable: false);
   }
 
-  Future<bool> deleteMessages(List<Message> messages) async {
+  Stream<bool> watchMailboxDeletion(Message message) {
+    return readyTransitionStream
+        .startWith(null)
+        .switchMap(
+          (_) => events
+              .where(
+                (event) =>
+                    event.accountId == message.deltaAccountId &&
+                    (event.type == DeltaEventCode.imapInboxIdle ||
+                        event.type == DeltaEventCode.msgsChanged &&
+                            (event.data1 == 0 ||
+                                event.data1 == message.deltaChatId)),
+              )
+              .map<void>((_) {})
+              .startWith(null),
+        )
+        .asyncMapBuffer(
+          (_) => _withEmailDeletionSelection([message], (
+            db,
+            selected,
+            localFailures,
+          ) async {
+            if (selected.length != 1 || localFailures.isNotEmpty) return false;
+            final account = selected.entries.single;
+            return _transport.canDeleteMessages(
+              account.value.keys.toList(),
+              accountId: account.key,
+            );
+          }),
+        )
+        .distinct();
+  }
+
+  Future<bool> deleteMessages(List<Message> messages) =>
+      _withEmailDeletionSelection(messages, (
+        db,
+        selected,
+        localFailures,
+      ) async {
+        for (final account in selected.entries) {
+          if (!await _transport.deleteMessages(
+            account.value.keys.toList(),
+            accountId: account.key,
+          )) {
+            return false;
+          }
+          final idsByChat = <String, List<String>>{};
+          for (final message in account.value.values) {
+            idsByChat
+                .putIfAbsent(message.chatId, () => [])
+                .add(message.stanzaID);
+          }
+          for (final entry in idsByChat.entries) {
+            await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
+          }
+        }
+        await _deleteLocalPendingEmailFailures(db, localFailures);
+        return true;
+      });
+
+  Future<bool> _withEmailDeletionSelection(
+    List<Message> messages,
+    Future<bool> Function(
+      XmppDatabase,
+      Map<int, Map<int, Message>>,
+      List<Message>,
+    )
+    operation,
+  ) async {
     try {
-      return await _deleteMessages(messages);
+      return await _resolveEmailDeletionSelection(messages, operation);
     } on DeltaChatException {
       return false;
     } on DeltaSafeException {
@@ -14496,7 +14565,15 @@ class EmailService {
     }
   }
 
-  Future<bool> _deleteMessages(List<Message> messages) async {
+  Future<bool> _resolveEmailDeletionSelection(
+    List<Message> messages,
+    Future<bool> Function(
+      XmppDatabase,
+      Map<int, Map<int, Message>>,
+      List<Message>,
+    )
+    operation,
+  ) async {
     if (messages.isEmpty) return false;
     if (_blocksRuntimeReentry || _nativeCleanupPending) {
       throw const EmailServiceStoppingException();
@@ -14509,8 +14586,8 @@ class EmailService {
         requested.stanzaID,
         chatId: requested.chatId,
       );
-      if (stored == null) continue;
-      if (stored.deltaAccountId != requested.deltaAccountId ||
+      if (stored == null ||
+          stored.deltaAccountId != requested.deltaAccountId ||
           stored.deltaChatId != requested.deltaChatId ||
           stored.deltaMsgId != requested.deltaMsgId) {
         return false;
@@ -14526,8 +14603,7 @@ class EmailService {
       }
     }
     if (deltaMessages.isEmpty) {
-      await _deleteLocalPendingEmailFailures(db, localFailures);
-      return true;
+      return operation(db, {}, localFailures);
     }
     await _ensureReady();
     final activeAccountIds = _usableDeltaAccountIds(
@@ -14536,94 +14612,53 @@ class EmailService {
     final candidates = <(String, String), Message>{};
     final wireSiblings = <(String, String)>{};
     for (final message in deltaMessages) {
-      final siblings = await _messageCandidatesForRfcGroup(
-        db: db,
-        message: message,
-      );
+      final List<Message> siblings;
+      if (message.emailRfcGroupKey == null && message.emailPartRoot != null) {
+        final view = await db
+            .watchEmailMessage(
+              chatId: message.chatId,
+              stanzaId: message.stanzaID,
+            )
+            .first;
+        if (view == null) return false;
+        siblings = view.parts;
+      } else {
+        siblings = await _messageCandidatesForRfcGroup(
+          db: db,
+          message: message,
+        );
+      }
       wireSiblings.addAll(siblings.map((part) => (part.chatId, part.stanzaID)));
       for (final sibling in message.selectedEmailParts(siblings)) {
         candidates[(sibling.chatId, sibling.stanzaID)] = sibling;
       }
     }
     if (!wireSiblings.every(candidates.containsKey)) return false;
-    final idsByAccount = <int, LinkedHashSet<int>>{};
-    final localMessageIdsByAccount =
-        <int, Map<int, ({String chatId, String stanzaId})>>{};
-    var unresolved = false;
-    for (final message in candidates.values) {
-      final storedMessage = await _resolveExactActiveStoredEmailMessage(
-        message,
+    final selected = <int, Map<int, Message>>{};
+    for (final candidate in candidates.values) {
+      final stored = await _resolveExactActiveStoredEmailMessage(
+        candidate,
         activeAccountIds: activeAccountIds,
       );
-      if (storedMessage == null) {
-        unresolved = true;
-        continue;
-      }
-      final deltaId = storedMessage.deltaMsgId;
-      if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
-        unresolved = true;
-        continue;
-      }
-      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
-        storedMessage,
+      if (stored == null) return false;
+      final id = stored.deltaMsgId;
+      if (id == null || id <= _deltaMessageIdUnset) return false;
+      final account = await _validatedActiveDeltaAccountIdForStoredMessage(
+        stored,
         activeAccountIds: activeAccountIds,
       );
-      if (accountId == null) {
-        unresolved = true;
-        continue;
+      if (account == null) return false;
+      final parts = selected.putIfAbsent(account, () => {});
+      final previous = parts[id];
+      if (previous != null &&
+          (previous.chatId != stored.chatId ||
+              previous.stanzaID != stored.stanzaID)) {
+        return false;
       }
-      idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);
-      final localMessageId = storedMessage.stanzaID.trim();
-      if (localMessageId.isNotEmpty) {
-        localMessageIdsByAccount
-            .putIfAbsent(
-              accountId,
-              () => <int, ({String chatId, String stanzaId})>{},
-            )
-            .putIfAbsent(
-              deltaId,
-              () => (chatId: storedMessage.chatId, stanzaId: localMessageId),
-            );
-      }
+      parts[id] = stored;
     }
-    if (idsByAccount.isEmpty) {
-      return false;
-    }
-    var success = !unresolved;
-    final deletedMessageIds = <({String chatId, String stanzaId})>{};
-    for (final entry in idsByAccount.entries) {
-      final messageIds = entry.value.toList(growable: false);
-      final result = await _transport.deleteMessages(
-        messageIds,
-        accountId: entry.key,
-      );
-      if (!result) {
-        success = false;
-        continue;
-      }
-      final localMessageIds = localMessageIdsByAccount[entry.key];
-      if (localMessageIds == null) {
-        continue;
-      }
-      for (final messageId in messageIds) {
-        final localMessageId = localMessageIds[messageId];
-        if (localMessageId != null) {
-          deletedMessageIds.add(localMessageId);
-        }
-      }
-    }
-    if (deletedMessageIds.isNotEmpty) {
-      final db = await _databaseBuilder();
-      final stanzaIdsByChat = <String, List<String>>{};
-      for (final key in deletedMessageIds) {
-        stanzaIdsByChat.putIfAbsent(key.chatId, () => []).add(key.stanzaId);
-      }
-      for (final entry in stanzaIdsByChat.entries) {
-        await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
-      }
-    }
-    if (success) await _deleteLocalPendingEmailFailures(db, localFailures);
-    return success;
+    if (selected.isEmpty) return false;
+    return operation(db, selected, localFailures);
   }
 
   Future<void> _deleteLocalPendingEmailFailures(
@@ -17903,6 +17938,17 @@ class EmailService {
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
     }
+    if (!isMessageTextWithinLimit(rfc822Body.plainText)) {
+      return (
+        message: message.withOversizedEmailBody(
+          rfc822Body.plainText!,
+          rfc822Body.htmlBody,
+        ),
+        timedOut: false,
+        linkMediaAction:
+            _EmailLinkMediaMetadataHydrationAction.preserveExisting,
+      );
+    }
     final projectionData = message.emailBodyProjectionData(
       mixedBody: rfc822Body.isMixedBody,
     );
@@ -17921,7 +17967,7 @@ class EmailService {
       );
     }
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
-    final plainBody = clampMessageText(rfc822Body.plainText)?.trim();
+    final plainBody = rfc822Body.plainText?.trim();
     final safePlainBody =
         plainBody?.isNotEmpty == true &&
             !HtmlContentCodec.looksLikeCssBodyText(plainBody!)

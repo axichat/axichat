@@ -675,6 +675,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   static const messageBatchSize = 50;
 
+  Stream<bool> watchMailboxDeletion(Message message) =>
+      _emailService?.watchMailboxDeletion(message) ?? Stream.value(false);
+
   Future<void> deleteMessageForMe({
     required String chatId,
     required String messageId,

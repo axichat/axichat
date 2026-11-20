@@ -2103,6 +2103,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
+  Future<bool> canDeleteMessages(
+    List<int> messageIds, {
+    required int accountId,
+  }) => _invoke<bool>('canDeleteMessages', {
+    'messageIds': messageIds,
+    'accountId': accountId,
+  });
+
+  @override
   Future<bool> deleteMessages(List<int> messageIds, {int? accountId}) =>
       _invoke<bool>('deleteMessages', {
         'messageIds': messageIds,
@@ -2982,6 +2991,11 @@ final class _EmailDeltaWorkerServer {
           afterId: payload['afterId'] as int,
           limit: payload['limit'] as int,
           accountId: payload['accountId'] as int?,
+        );
+      case 'canDeleteMessages':
+        return _transport.canDeleteMessages(
+          (payload['messageIds'] as List).cast<int>(),
+          accountId: payload['accountId'] as int,
         );
       case 'deleteMessages':
         return _transport.deleteMessages(

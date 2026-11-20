@@ -339,6 +339,10 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     required int limit,
     int? accountId,
   });
+  Future<bool> canDeleteMessages(
+    List<int> messageIds, {
+    required int accountId,
+  });
   Future<bool> deleteMessages(List<int> messageIds, {int? accountId});
   Future<List<int>> getChatMessageIds({
     required int chatId,
@@ -3117,6 +3121,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Delta context is unavailable.');
     }
     return context.messageIdsAfter(afterId: afterId, limit: limit);
+  }
+
+  @override
+  Future<bool> canDeleteMessages(
+    List<int> messageIds, {
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    return context != null && await context.canDeleteMessages(messageIds);
   }
 
   @override

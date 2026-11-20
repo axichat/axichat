@@ -292,6 +292,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatDeleteEmail => 'Eliminar correo';
 
   @override
+  String get chatMailboxDeletionUnavailable =>
+      'No se ha podido identificar la copia de este correo en el buzón.';
+
+  @override
   String get chatDeleteEmailConfirm =>
       '¿Eliminar este correo de este dispositivo y de tu buzón? Las copias descargadas en otros dispositivos pueden permanecer.';
 

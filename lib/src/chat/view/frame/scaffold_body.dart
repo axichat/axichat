@@ -1450,8 +1450,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                       owner._handleDeleteMessageForMe(
                         message,
                         deleteFromMailbox:
-                            state.chat?.isDetachedArchive == false &&
-                            message.deltaMsgId != null,
+                            state.chat != null &&
+                            message.requiresMailboxDeletion(state.chat!),
                       ),
                   deletionPending: owner._messageDeletionAction != null,
                   onStartMultiSelectRequested: (message) =>

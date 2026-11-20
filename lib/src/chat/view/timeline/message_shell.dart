@@ -122,11 +122,8 @@ _resolveTimelineMessageChromeActions({
     onToggleQuickReactionRequested: onToggleQuickReactionRequested,
     onReactionSelectionRequested: onReactionSelectionRequested,
   );
-  final canDelete = !readOnly || chatEntity?.isDetachedArchive == true;
-  final deleteFromMailbox =
-      messageModel.isEmailBacked &&
-      messageModel.deltaMsgId != null &&
-      chatEntity?.isDetachedArchive != true;
+  final canDelete =
+      chatEntity != null && (!readOnly || chatEntity.isDetachedArchive);
   final reactionManager = callbacks.canShowReactionManager
       ? ChatReactionManager(
           reactions: reactions,
@@ -148,7 +145,12 @@ _resolveTimelineMessageChromeActions({
           self: self,
           readOnly: readOnly,
           canDelete: canDelete,
-          deleteFromMailbox: deleteFromMailbox,
+          watchMailboxDeletion:
+              chatEntity != null &&
+                  messageModel.requiresMailboxDeletion(chatEntity)
+              ? () =>
+                    context.read<ChatBloc>().watchMailboxDeletion(messageModel)
+              : null,
           deletionPending: deletionPending,
           providerSpamUpdating: providerSpamUpdating,
           providerSpamFailed: providerSpamFailed,

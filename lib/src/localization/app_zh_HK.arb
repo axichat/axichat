@@ -83,6 +83,7 @@
   "chatDeleteForMe": "從此裝置刪除",
   "chatDeleteForMeConfirm": "從此裝置刪除此訊息？其他裝置上仍會保留。",
   "chatDeleteEmail": "刪除電郵",
+  "chatMailboxDeletionUnavailable": "無法識別此電郵在郵箱中的副本。",
   "chatDeleteEmailConfirm": "從此裝置及郵箱刪除此電郵？其他裝置上已下載的副本可能仍會保留。",
   "chatDeletionSuccess": "訊息已刪除。",
   "chatDeletionFailed": "無法刪除訊息，請重試。",

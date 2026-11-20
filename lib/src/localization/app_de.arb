@@ -83,6 +83,7 @@
   "chatDeleteForMe": "Auf diesem Gerät löschen",
   "chatDeleteForMeConfirm": "Diese Nachricht von diesem Gerät löschen? Auf deinen anderen Geräten bleibt sie erhalten.",
   "chatDeleteEmail": "E-Mail löschen",
+  "chatMailboxDeletionUnavailable": "Die Kopie dieser E-Mail im Postfach konnte nicht eindeutig bestimmt werden.",
   "chatDeleteEmailConfirm": "Diese E-Mail von diesem Gerät und aus deinem Postfach löschen? Heruntergeladene Kopien auf anderen Geräten können erhalten bleiben.",
   "chatDeletionSuccess": "Nachricht gelöscht.",
   "chatDeletionFailed": "Die Nachricht konnte nicht gelöscht werden. Versuche es erneut.",

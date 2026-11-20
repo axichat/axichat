@@ -477,6 +477,24 @@ pub unsafe extern "C" fn axichat_dc_delete_msgs_checked(
     ids: *const u32,
     count: usize,
 ) -> i32 {
+    mailbox_delete_operation(context, ids, count, true)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_can_delete_mailbox_msgs(
+    context: *mut dc_context_t,
+    ids: *const u32,
+    count: usize,
+) -> i32 {
+    mailbox_delete_operation(context, ids, count, false)
+}
+
+unsafe fn mailbox_delete_operation(
+    context: *mut dc_context_t,
+    ids: *const u32,
+    count: usize,
+    delete: bool,
+) -> i32 {
     let Some(context) = context.as_ref() else {
         return 0;
     };
@@ -488,7 +506,16 @@ pub unsafe extern "C" fn axichat_dc_delete_msgs_checked(
         return 0;
     }
     let ids: Vec<MsgId> = ids.iter().copied().map(MsgId::new).collect();
-    i32::from(_block_on(deltachat_core::message::delete_msgs(context, &ids)).is_ok())
+    if delete {
+        i32::from(_block_on(deltachat_core::message::delete_mailbox_msgs(context, &ids)).is_ok())
+    } else {
+        i32::from(matches!(
+            _block_on(deltachat_core::message::can_delete_mailbox_msgs(
+                context, &ids
+            )),
+            Ok(true)
+        ))
+    }
 }
 
 #[no_mangle]
@@ -849,6 +876,26 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
         return json!({"ok": true, "plainText": message.get_text(),
             "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
         .to_string();
+    }
+    if let Ok(message) = _block_on(deltachat_core::message::Message::load_from_db(
+        context, msg_id,
+    )) {
+        if message.get_viewtype().has_file()
+            && message.get_text().is_empty()
+            && !message.has_html()
+            && message.get_file(context).is_some_and(|path| path.is_file())
+            && matches!(
+                _block_on(context.sql().query_get_value::<bool>(
+                    "SELECT download_state=0 AND COALESCE(length(mime_headers),0)=0
+                    AND NOT EXISTS (SELECT 1 FROM smtp WHERE msg_id=?1 AND length(mime)>0)
+                 FROM msgs WHERE id=?1",
+                    (msg_id,),
+                )),
+                Ok(Some(true))
+            )
+        {
+            return json!({"ok": true, "plainText": "", "htmlBody": null}).to_string();
+        }
     }
     json!({"ok": false, "reason": "missing_mime"}).to_string()
 }

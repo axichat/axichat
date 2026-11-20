@@ -83,6 +83,7 @@
   "chatDeleteForMe": "Supprimer sur cet appareil",
   "chatDeleteForMeConfirm": "Supprimer ce message de cet appareil ? Il restera sur vos autres appareils.",
   "chatDeleteEmail": "Supprimer l’e-mail",
+  "chatMailboxDeletionUnavailable": "Impossible d’identifier la copie de cet e-mail dans la boîte mail.",
   "chatDeleteEmailConfirm": "Supprimer cet e-mail de cet appareil et de votre boîte mail ? Les copies téléchargées sur d’autres appareils peuvent rester.",
   "chatDeletionSuccess": "Message supprimé.",
   "chatDeletionFailed": "Impossible de supprimer le message. Réessayez.",

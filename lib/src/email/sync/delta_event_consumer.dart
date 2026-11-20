@@ -4883,6 +4883,12 @@ class DeltaEventConsumer {
         pendingDownload: msg.downloadIncomplete,
       );
     }
+    if (!isMessageTextWithinLimit(rfc822Body.plainText)) {
+      return message.withOversizedEmailBody(
+        rfc822Body.plainText!,
+        rfc822Body.htmlBody,
+      );
+    }
     if (rfc822Body.plainText?.trim().isNotEmpty != true &&
         rfc822Body.htmlBody?.trim().isNotEmpty != true) {
       return message.copyWith(
@@ -4899,7 +4905,7 @@ class DeltaEventConsumer {
       normalizedHtml,
       timing: timing,
     );
-    final plainBody = clampMessageText(rfc822Body.plainText)?.trim();
+    final plainBody = rfc822Body.plainText?.trim();
     final safePlainBody =
         plainBody?.isNotEmpty == true &&
             !HtmlContentCodec.looksLikeCssBodyText(plainBody!)

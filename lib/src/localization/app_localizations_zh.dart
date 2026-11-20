@@ -254,6 +254,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatDeleteEmail => '删除邮件';
 
   @override
+  String get chatMailboxDeletionUnavailable => '无法确定此邮件在邮箱中的副本。';
+
+  @override
   String get chatDeleteEmailConfirm => '从此设备和邮箱中删除这封邮件？其他设备上已下载的副本可能仍会保留。';
 
   @override
@@ -10271,6 +10274,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatDeleteEmail => '刪除電郵';
+
+  @override
+  String get chatMailboxDeletionUnavailable => '無法識別此電郵在郵箱中的副本。';
 
   @override
   String get chatDeleteEmailConfirm => '從此裝置及郵箱刪除此電郵？其他裝置上已下載的副本可能仍會保留。';

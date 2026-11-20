@@ -72,6 +72,7 @@ class _AxiMoreState extends State<AxiMore> {
             sectionLabel: action.sectionLabel,
             description: action.description,
             disabledReason: action.disabledReason,
+            watchEnabled: action.watchEnabled,
             primary: action.primary,
             descriptionChild: action.descriptionChild,
             child: action.child,

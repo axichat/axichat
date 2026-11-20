@@ -83,6 +83,7 @@
   "chatDeleteForMe": "从此设备删除",
   "chatDeleteForMeConfirm": "从此设备删除这条消息？其他设备上仍会保留。",
   "chatDeleteEmail": "删除邮件",
+  "chatMailboxDeletionUnavailable": "无法确定此邮件在邮箱中的副本。",
   "chatDeleteEmailConfirm": "从此设备和邮箱中删除这封邮件？其他设备上已下载的副本可能仍会保留。",
   "chatDeletionSuccess": "消息已删除。",
   "chatDeletionFailed": "无法删除消息，请重试。",

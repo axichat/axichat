@@ -299,12 +299,16 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
     }
   }
 
-  Future<void> _delete() async {
+  Future<void> _delete({required bool fromMailbox}) async {
     final accepted = await showFadeScaleDialog<bool>(
       context: context,
       useRootNavigator: true,
       builder: (dialogContext) => AxiDialog(
-        title: Text(dialogContext.l10n.chatDeleteEmail),
+        title: Text(
+          fromMailbox
+              ? dialogContext.l10n.chatDeleteEmail
+              : dialogContext.l10n.chatDeleteForMe,
+        ),
         actions: [
           AxiButton.secondary(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -312,10 +316,14 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
           ),
           AxiButton.destructive(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(dialogContext.l10n.chatDeleteEmail),
+            child: Text(dialogContext.l10n.commonDelete),
           ),
         ],
-        child: Text(dialogContext.l10n.chatDeleteEmailConfirm),
+        child: Text(
+          fromMailbox
+              ? dialogContext.l10n.chatDeleteEmailConfirm
+              : dialogContext.l10n.chatDeleteForMeConfirm,
+        ),
       ),
     );
     if (accepted == true && mounted) {
@@ -455,6 +463,8 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
           context.read<EmailMessageReaderCubit>().markRead(),
       builder: (context, state) {
         final view = state.view;
+        final fromMailbox =
+            view != null && view.message.requiresMailboxDeletion(view.chat);
         return Padding(
           padding: EdgeInsets.all(context.spacing.m),
           child: ConstrainedBox(
@@ -611,8 +621,11 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                   message: view.message,
                                   detailId: (widget.chatId, widget.stanzaId),
                                   self: !view.message.received,
-                                  deleteFromMailbox: true,
-                                  canDelete: view.message.deltaMsgId != null,
+                                  watchMailboxDeletion: fromMailbox
+                                      ? () => context
+                                            .read<EmailMessageReaderCubit>()
+                                            .watchMailboxDeletion(view.message)
+                                      : null,
                                   providerSpamUpdating: state.pending.contains(
                                     EmailReaderOperation.move,
                                   ),
@@ -625,7 +638,8 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                       context
                                           .read<EmailMessageReaderCubit>()
                                           .move(spam: spam),
-                                  onDelete: _delete,
+                                  onDelete: () =>
+                                      _delete(fromMailbox: fromMailbox),
                                   replyLoading:
                                       _pendingDraftAction ==
                                           _ReaderDraftAction.reply ||

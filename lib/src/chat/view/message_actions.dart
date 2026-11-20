@@ -31,7 +31,7 @@ List<AxiMenuAction> messageActions(
   bool readOnly = false,
   bool reader = false,
   bool canDelete = true,
-  bool deleteFromMailbox = false,
+  Stream<bool> Function()? watchMailboxDeletion,
   bool providerSpamUpdating = false,
   bool providerSpamFailed = false,
   bool deletionPending = false,
@@ -194,11 +194,26 @@ List<AxiMenuAction> messageActions(
       ),
     if (canDelete)
       AxiMenuAction(
-        key: (detailId, 'delete-for-me'),
+        key: (
+          detailId,
+          'delete-for-me',
+          message.chatId,
+          message.stanzaID,
+          message.deltaAccountId,
+          message.deltaChatId,
+          message.deltaMsgId,
+        ),
         label: l10n.commonDelete,
         icon: LucideIcons.trash2,
         destructive: true,
-        enabled: !deletionPending && onDelete != null,
+        enabled:
+            !deletionPending &&
+            onDelete != null &&
+            (watchMailboxDeletion == null || message.deltaMsgId != null),
+        watchEnabled: message.deltaMsgId == null ? null : watchMailboxDeletion,
+        disabledReason: !deletionPending && watchMailboxDeletion != null
+            ? l10n.chatMailboxDeletionUnavailable
+            : null,
         onPressed: deletionPending ? null : onDelete,
       ),
   ];

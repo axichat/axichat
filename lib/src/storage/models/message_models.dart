@@ -10,7 +10,6 @@ import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_ics_codec.dart';
-import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -1180,6 +1179,11 @@ extension MessageContent on Message {
           (chat.deltaChatId != null ||
               pseudoMessageData?['emailNativeGroupId'] == deltaChatId));
 
+  bool requiresMailboxDeletion(Chat chat) =>
+      isEmailBacked &&
+      !chat.isDetachedArchive &&
+      !isLocalPendingEmailFailureForChat(chat);
+
   bool isLocalPendingEmailFailureForChat(Chat chat) {
     final accountId = deltaAccountId;
     final nativeChatId = deltaChatId;
@@ -1285,8 +1289,7 @@ extension MessageContent on Message {
       hasMimeSectionProjection;
 
   bool get hasMimeSectionProjection =>
-      pseudoMessageData?['emailBodyProjectionVersion'] == 3 ||
-      pseudoMessageData?['emailBodyProjectionVersion'] == 4;
+      pseudoMessageData?['emailBodyProjectionVersion'] == 5;
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
@@ -1298,9 +1301,16 @@ extension MessageContent on Message {
 
   Map<String, dynamic> emailBodyProjectionData({required bool mixedBody}) => {
     ...pseudoMessageDataWithoutEmailBodyProjection,
-    'emailBodyProjectionVersion': 4,
+    'emailBodyProjectionVersion': 5,
     if (mixedBody) 'emailMixedBody': true,
   };
+
+  Message withOversizedEmailBody(String plainText, String? html) => copyWith(
+    body: clampMessageText(plainText),
+    htmlBody: HtmlContentCodec.normalizeHtml(html),
+    rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
+    pseudoMessageData: emailBodyProjectionData(mixedBody: false),
+  );
 
   bool get rfc822BodyContentUnavailable => rfc822BodyStatus.isUnavailable;
 
@@ -2691,18 +2701,27 @@ final class EmailMessageView {
     final ids = roots.single.pseudoMessageData?['emailPartIds'];
     if (ids is! List || ids.any((id) => id is! int || id <= 0)) return null;
     final expected = ids.toSet();
-    final current = members
-        .where((row) => expected.contains(row.deltaMsgId))
-        .toList();
+    final present = members.map((row) => row.deltaMsgId).toSet();
     if (expected.length != ids.length ||
-        current.length != expected.length ||
-        current.map((row) => row.deltaMsgId).toSet().length !=
-            expected.length) {
+        present.length != members.length ||
+        expected.length != present.length ||
+        !expected.containsAll(present)) {
       return null;
     }
 
-    final selected = emailPartsForSubject(current, message.subject);
-    if (!selected.any((row) => row.stanzaID == message.stanzaID)) return null;
+    final selected = emailPartsForSubject([
+      ...members,
+      for (final row in _partCandidates)
+        if (row.emailPartRoot == null &&
+            row.deltaAccountId == accountId &&
+            row.deltaChatId == message.deltaChatId &&
+            message.hasSameEmailRfcGroup(row))
+          row,
+    ], message.subject);
+    if (!selected.any((row) => row.stanzaID == message.stanzaID) ||
+        selected.any((row) => row.emailPartRoot == null)) {
+      return null;
+    }
     final files = <String, FileMetadataData>{};
     final fileParts = <String, Message>{};
     for (final row in selected) {
@@ -2725,7 +2744,7 @@ final class EmailMessageView {
       files[id] = metadata;
       fileParts[id] = row;
     }
-    final view = EmailMessageView._(
+    return EmailMessageView._(
       chat: chat,
       message: message,
       partCandidates: _partCandidates,
@@ -2733,25 +2752,6 @@ final class EmailMessageView {
       attachments: Map.unmodifiable(files),
       attachmentMessages: Map.unmodifiable(fileParts),
     );
-    return view._needsNamedAttachmentRefresh ? null : view;
-  }
-
-  bool get _needsNamedAttachmentRefresh {
-    if (attachments.isEmpty) return false;
-    if (!parts.any(
-      (part) =>
-          part.pseudoMessageData?['emailBodyProjectionVersion'] == 3 &&
-          (part.body?.isNotEmpty == true || part.htmlBody?.isNotEmpty == true),
-    )) {
-      return false;
-    }
-    return attachments.values.any((file) {
-      final type = buildDeclaredFileTypeReport(
-        declaredMimeType: file.mimeType?.split(';').first,
-        fileName: file.filename,
-      ).declaredLabel;
-      return type == null || type == 'text/plain' || type == 'text/html';
-    });
   }
 
   bool get needsMimeSectionRefresh =>
@@ -2810,8 +2810,12 @@ final class EmailMessageView {
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 
   bool get canForwardContent =>
-      !_needsNamedAttachmentRefresh &&
-      !parts.any((part) => part.rfc822BodyStatus.isPendingDownload) &&
+      !parts.any(
+        (part) =>
+            part.rfc822BodyStatus.isPendingDownload ||
+            (part.rfc822BodyContentUnavailable &&
+                part.hasCurrentEmailBodyProjection),
+      ) &&
       (hasReadableContent || attachments.isNotEmpty);
 }
 

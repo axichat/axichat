@@ -292,6 +292,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatDeleteEmail => 'E-Mail löschen';
 
   @override
+  String get chatMailboxDeletionUnavailable =>
+      'Die Kopie dieser E-Mail im Postfach konnte nicht eindeutig bestimmt werden.';
+
+  @override
   String get chatDeleteEmailConfirm =>
       'Diese E-Mail von diesem Gerät und aus deinem Postfach löschen? Heruntergeladene Kopien auf anderen Geräten können erhalten bleiben.';
 

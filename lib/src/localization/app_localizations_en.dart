@@ -287,6 +287,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatDeleteEmail => 'Delete email';
 
   @override
+  String get chatMailboxDeletionUnavailable =>
+      'The mailbox copy of this email could not be identified.';
+
+  @override
   String get chatDeleteEmailConfirm =>
       'Delete this email from this device and your mailbox? Downloaded copies on other devices may remain.';
 

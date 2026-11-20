@@ -1041,6 +1041,7 @@ class DeltaMediaQuality {
 }
 
 class DeltaEventCode {
+  static const int imapInboxIdle = 106;
   static const int authenticationCompleted = 2601;
   static const int info = DC_EVENT_INFO;
   static const int warning = DC_EVENT_WARNING;
@@ -2440,7 +2441,14 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
-  Future<bool> deleteMessages(List<int> messageIds) async {
+  Future<bool> canDeleteMessages(List<int> messageIds) async =>
+      _mailboxSelectionOperation(
+          messageIds, 'axichat_dc_can_delete_mailbox_msgs');
+
+  Future<bool> deleteMessages(List<int> messageIds) async =>
+      _mailboxSelectionOperation(messageIds, 'axichat_dc_delete_msgs_checked');
+
+  bool _mailboxSelectionOperation(List<int> messageIds, String symbol) {
     if (messageIds.isEmpty ||
         messageIds.any((id) => id <= 9 || id > 0xffffffff)) {
       return false;
@@ -2449,7 +2457,7 @@ class DeltaContextHandle implements ffi.Finalizable {
         ffi.Int32 Function(
             ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, ffi.Size),
         int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int)>(
-      'axichat_dc_delete_msgs_checked',
+      symbol,
     );
     final idsPointer = malloc<ffi.Uint32>(messageIds.length);
     try {
