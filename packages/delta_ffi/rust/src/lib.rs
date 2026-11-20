@@ -881,12 +881,24 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
         .flatten()
         .map(String::into_bytes)
     };
+    let has_local_file = |message: &deltachat_core::message::Message| {
+        message.get_viewtype().has_file()
+            && !message
+                .get_filemime()
+                .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("message/rfc822"))
+            && message.get_file(context).is_some_and(|path| path.is_file())
+    };
     for raw_mime in std::iter::once_with(|| _read_stored_mime(context, msg_id))
         .chain(std::iter::once_with(queued_mime))
         .flatten()
     {
         let body = _rfc822_body_json_from_raw_mime(&raw_mime);
         if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&body) {
+            if value["reason"] == "attachments_only"
+                && load_message().as_ref().is_some_and(&has_local_file)
+            {
+                return json!({"ok":true,"plainText":"","htmlBody":null}).to_string();
+            }
             if value["ok"] == true {
                 let is_original_envelope =
                     mailparse::parse_headers(&raw_mime)
@@ -902,6 +914,9 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
                     && value["plainSections"].is_null()
                 {
                     if let Some(message) = load_message() {
+                        if message.get_viewtype().has_file() && message.quoted_text().is_some() {
+                            continue;
+                        }
                         value["plainText"] = json!(message.get_text());
                     }
                 }
@@ -911,31 +926,30 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
     }
     if let Some(message) = load_message() {
         let text = message.get_text();
-        let file_only = message.get_viewtype().has_file() && text.is_empty();
-        if has_clean_body && !file_only {
+        if !message.get_viewtype().has_file() && has_clean_body {
             return json!({"ok": true, "plainText": text,
                 "htmlBody": null, "bodySeparationVersion": axichat_dc_subject_body_version()})
             .to_string();
         }
-        if file_only
-            && !message.get_filemime().is_some_and(|mime| mime.trim().eq_ignore_ascii_case("message/rfc822"))
+        let quote = message.quoted_text().filter(|text| !text.trim().is_empty());
+        let needs_quote_order = quote.is_some() && !text.is_empty();
+        if (text.is_empty() || has_clean_body)
+            && has_local_file(&message)
             && !message.has_html()
-            && message.get_file(context).is_some_and(|path| path.is_file())
+            && !(quote.is_some() && message.has_protected_quote())
             && matches!(
                 _block_on(context.sql().query_get_value::<bool>(
                     "SELECT download_state=0 AND COALESCE(length(mime_headers),0)=0
-                    AND NOT EXISTS (SELECT 1 FROM smtp WHERE msg_id=?1 AND length(mime)>0)
-                 FROM msgs WHERE id=?1",
-                    (msg_id,),
+                       AND NOT EXISTS (SELECT 1 FROM smtp WHERE msg_id=?1 AND length(mime)>0)
+                       AND (NOT ?2 OR msgrmsg=1)
+                     FROM msgs WHERE id=?1",
+                    (msg_id, needs_quote_order),
                 )),
                 Ok(Some(true))
             )
         {
-            let mut body = json!({"ok": true, "plainText": "", "htmlBody": null});
-            if let Some(quote) = message.quoted_text().filter(|text| !text.trim().is_empty()) {
-                if message.has_protected_quote() {
-                    return json!({"ok": false, "reason": "missing_mime"}).to_string();
-                }
+            let mut body = json!({"ok": true, "plainText": text, "htmlBody": null});
+            if let Some(quote) = quote {
                 body["attachmentQuote"] = json!(quote);
             }
             return body.to_string();
@@ -946,7 +960,7 @@ fn _read_msg_rfc822_body_json(context: &Context, msg_id: MsgId) -> String {
 
 #[no_mangle]
 pub extern "C" fn axichat_dc_subject_body_version() -> u32 {
-    5
+    6
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
@@ -968,7 +982,12 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
         }
     }
     let Some(body) = body else {
-        return json!({"ok": false, "reason": "missing_body"}).to_string();
+        let reason = if _contains_only_attachments(&mail) {
+            "attachments_only"
+        } else {
+            "missing_body"
+        };
+        return json!({"ok": false, "reason": reason}).to_string();
     };
     let plain = body.sections("plainText");
     let html = body.sections("htmlBody");
@@ -1036,14 +1055,46 @@ impl InlineBody {
     }
 }
 
-fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
+fn _has_mime_body(mail: &ParsedMail<'_>) -> bool {
     let headers = mail.get_headers();
-    let header_bytes = headers.get_raw_bytes();
-    if !header_bytes.ends_with(b"\n\n")
-        && !header_bytes.ends_with(b"\r\n\r\n")
-        && header_bytes != b"\n"
-        && header_bytes != b"\r\n"
-    {
+    let bytes = headers.get_raw_bytes();
+    bytes.ends_with(b"\n\n") || bytes.ends_with(b"\r\n\r\n") || bytes == b"\n" || bytes == b"\r\n"
+}
+
+fn _names_file(mail: &ParsedMail<'_>, disposition: &mailparse::ParsedContentDisposition) -> bool {
+    mail.ctype.params.contains_key("name")
+        || ["filename", "filename*", "name"]
+            .iter()
+            .any(|key| disposition.params.contains_key(*key))
+}
+
+fn _contains_only_attachments(mail: &ParsedMail<'_>) -> bool {
+    if !_has_mime_body(mail) {
+        return false;
+    }
+    let mime = &mail.ctype.mimetype;
+    if mime.eq_ignore_ascii_case("multipart/mixed") {
+        let Some(boundary) = mail.ctype.params.get("boundary") else {
+            return false;
+        };
+        let closing = format!("--{boundary}--");
+        return !mail.subparts.is_empty()
+            && mail
+                .raw_bytes
+                .rsplit(|&b| b == b'\n')
+                .any(|line| line.trim_ascii_end() == closing.as_bytes())
+            && mail.subparts.iter().all(_contains_only_attachments);
+    }
+    let disposition = mail.get_content_disposition();
+    !mime.to_ascii_lowercase().starts_with("multipart/")
+        && !mime.eq_ignore_ascii_case("message/rfc822")
+        && (disposition.disposition == DispositionType::Attachment
+            || _names_file(mail, &disposition))
+        && _decoded_mime_bytes(mail).is_ok_and(|bytes| !bytes.is_empty())
+}
+
+fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
+    if !_has_mime_body(mail) {
         return None;
     }
     let disposition = mail.get_content_disposition();
@@ -1053,11 +1104,7 @@ fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
     let mime = mail.ctype.mimetype.to_ascii_lowercase();
     match mime.as_str() {
         "text/plain" | "text/html" => {
-            if mail.ctype.params.contains_key("name")
-                || ["filename", "filename*", "name"]
-                    .iter()
-                    .any(|key| disposition.params.contains_key(*key))
-            {
+            if _names_file(mail, &disposition) {
                 return None;
             }
             let key = if mime == "text/html" {
@@ -1083,7 +1130,7 @@ fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
         }
         "multipart/signed" | "multipart/report" => mail.subparts.first().and_then(_inline_body),
         "message/rfc822" => {
-            let raw = _nested_rfc822_body(mail).ok()?;
+            let raw = _decoded_mime_bytes(mail).ok()?;
             _inline_body(&parse_mail(&raw).ok()?)
         }
         _ if mime.starts_with("multipart/") => {
@@ -1101,7 +1148,7 @@ fn _inline_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
     }
 }
 
-fn _nested_rfc822_body<'a>(
+fn _decoded_mime_bytes<'a>(
     mail: &'a ParsedMail<'_>,
 ) -> Result<Cow<'a, [u8]>, mailparse::MailParseError> {
     use mailparse::body::Body;
@@ -1115,7 +1162,7 @@ fn _nested_rfc822_body<'a>(
 fn _attached_rfc822_body(mail: &ParsedMail<'_>) -> Option<InlineBody> {
     let attached = mail.get_content_disposition().disposition == DispositionType::Attachment;
     if mail.ctype.mimetype.eq_ignore_ascii_case("message/rfc822") {
-        let raw = _nested_rfc822_body(mail).ok()?;
+        let raw = _decoded_mime_bytes(mail).ok()?;
         let nested = parse_mail(&raw).ok()?;
         return if attached {
             _inline_body(&nested).filter(InlineBody::has_content)
@@ -2188,7 +2235,7 @@ mod tests {
                 "Content-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}"
             );
             let mail = parse_mail(raw.as_bytes()).unwrap();
-            let actual = _nested_rfc822_body(&mail).unwrap();
+            let actual = _decoded_mime_bytes(&mail).unwrap();
             assert_eq!(actual.as_ref(), mail.get_body_raw().unwrap());
             assert_eq!(matches!(actual, Cow::Borrowed(_)), borrowed);
         }

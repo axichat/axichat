@@ -405,7 +405,12 @@ final class _RfcEmailBodyCandidate {
 String forwardedEmailBodyText(Message message, String? html) {
   final quote = message.emailAttachmentQuote;
   if (quote != null) {
-    return boundedQuotedEmailPlainText(quote) ??
+    return boundedQuotedEmailPlainText(
+          quote,
+          caption: message.hasGeneratedEmailAttachmentCaption
+              ? null
+              : message.body,
+        ) ??
         (throw const FormatException('Forwarded email quote is too large.'));
   }
   if (message.hasGeneratedEmailAttachmentCaption) return '';

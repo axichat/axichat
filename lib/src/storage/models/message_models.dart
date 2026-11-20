@@ -1170,9 +1170,13 @@ extension MessageContent on Message {
 
   bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
 
-  bool needsNativeForwardPreparation(Chat chat) =>
+  bool get needsEmailBodyForForward =>
       needsEmailAttachmentQuoteRefresh ||
       rfc822BodyStatus.isPendingDownload ||
+      (rfc822BodyContentUnavailable && hasCurrentEmailBodyProjection);
+
+  bool needsNativeForwardPreparation(Chat chat) =>
+      needsEmailBodyForForward ||
       (!chat.isDetachedArchive &&
           deltaAccountId != null &&
           deltaMsgId != null &&
@@ -1297,34 +1301,39 @@ extension MessageContent on Message {
       pseudoMessageData?['emailBodyProjectionVersion'] == 2 ||
       hasMimeSectionProjection;
 
-  static const _quoteAwareEmailProjectionVersion = 6;
+  static const _currentEmailProjectionVersion = 7;
 
   bool get hasMimeSectionProjection =>
       switch (pseudoMessageData?['emailBodyProjectionVersion']) {
-        5 || _quoteAwareEmailProjectionVersion => true,
+        5 || 6 || _currentEmailProjectionVersion => true,
         _ => false,
       };
 
   bool get needsEmailAttachmentQuoteRefresh {
-    if (!isEmailBacked ||
-        !hasCurrentRfc822BodyContent ||
-        pseudoMessageData?['emailBodyProjectionVersion'] ==
-            _quoteAwareEmailProjectionVersion ||
-        (body?.trim().isNotEmpty == true &&
-            !hasGeneratedEmailAttachmentCaption) ||
-        htmlBody?.trim().isNotEmpty == true) {
+    final version = pseudoMessageData?['emailBodyProjectionVersion'];
+    if (!isEmailBacked || version == _currentEmailProjectionVersion) {
       return false;
     }
-    final hasFile = pseudoMessageData?['emailPartHasFile'];
-    if (hasFile is bool) return hasFile;
-    final accountId = deltaAccountId;
-    final id = deltaMsgId;
-    return accountId != null &&
-        id != null &&
-        accountId > 0 &&
-        id > 0 &&
-        fileMetadataID ==
-            deviceLocalDeltaFileMetadataId(accountId: accountId, messageId: id);
+
+    final empty =
+        (hasGeneratedEmailAttachmentCaption ||
+            body?.trim().isNotEmpty != true) &&
+        htmlBody?.trim().isNotEmpty != true;
+    final hasFile =
+        pseudoMessageData?['emailPartHasFile'] == true ||
+        (fileMetadataID?.trim().isNotEmpty == true &&
+            !isLinkMediaFileMetadata(fileMetadataID));
+    final quote = emailAttachmentQuote;
+    if (quote != null) {
+      return !((version == 5 || version == 6) &&
+          hasRfc822BodyContent &&
+          empty &&
+          emailPartRoot != null &&
+          pseudoMessageData?['emailPartHasFile'] == true &&
+          boundedQuotedEmailPlainText(quote) != null);
+    }
+    if (hasFile) return !(version == 6 && hasRfc822BodyContent && empty);
+    return hasRfc822BodyContent && empty && version != 6;
   }
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
@@ -1344,7 +1353,7 @@ extension MessageContent on Message {
     String? attachmentQuote,
   }) => {
     ...pseudoMessageDataWithoutEmailBodyProjection,
-    'emailBodyProjectionVersion': _quoteAwareEmailProjectionVersion,
+    'emailBodyProjectionVersion': _currentEmailProjectionVersion,
     if (mixedBody) 'emailMixedBody': true,
     'emailAttachmentQuote': ?attachmentQuote,
   };
@@ -2891,13 +2900,7 @@ final class EmailMessageView {
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 
   bool get canForwardContent =>
-      !parts.any(
-        (part) =>
-            part.needsEmailAttachmentQuoteRefresh ||
-            part.rfc822BodyStatus.isPendingDownload ||
-            (part.rfc822BodyContentUnavailable &&
-                part.hasCurrentEmailBodyProjection),
-      ) &&
+      !parts.any((part) => part.needsEmailBodyForForward) &&
       (hasReadableContent || attachments.isNotEmpty);
 }
 

@@ -351,11 +351,31 @@ abstract interface class DeltaEventCore {
   Future<DeltaChat?> getChat(int chatId);
 }
 
-extension EmailProjectionLimits on DeltaMessageRfc822Body {
+extension EmailBodyProjection on DeltaMessageRfc822Body {
   bool get exceedsStoredTextLimit {
     final quote = attachmentQuote;
     return !isMessageTextWithinLimit(plainText) ||
-        (quote != null && boundedQuotedEmailPlainText(quote) == null);
+        (quote != null &&
+            boundedQuotedEmailPlainText(quote, caption: plainText) == null);
+  }
+
+  Message? projectEmptyOrQuotedAttachmentBody(Message message) {
+    final caption = plainText;
+    if (htmlBody?.trim().isNotEmpty == true ||
+        (attachmentQuote == null && caption?.trim().isNotEmpty == true)) {
+      return null;
+    }
+    return message.copyWith(
+      body: attachmentQuote != null && caption?.isNotEmpty == true
+          ? caption
+          : null,
+      htmlBody: null,
+      rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
+      pseudoMessageData: message.emailBodyProjectionData(
+        mixedBody: isMixedBody,
+        attachmentQuote: attachmentQuote,
+      )..remove('emailAttachmentCaption'),
+    );
   }
 }
 
@@ -4964,18 +4984,8 @@ class DeltaEventConsumer {
         rfc822Body.htmlBody,
       );
     }
-    if (rfc822Body.plainText?.trim().isNotEmpty != true &&
-        rfc822Body.htmlBody?.trim().isNotEmpty != true) {
-      return message.copyWith(
-        body: null,
-        htmlBody: null,
-        rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-        pseudoMessageData: message.emailBodyProjectionData(
-          mixedBody: rfc822Body.isMixedBody,
-          attachmentQuote: rfc822Body.attachmentQuote,
-        ),
-      );
-    }
+    final projected = rfc822Body.projectEmptyOrQuotedAttachmentBody(message);
+    if (projected != null) return projected;
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
     final visibleHtmlText = _visibleEmailHtmlText(
       normalizedHtml,

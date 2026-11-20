@@ -40,12 +40,16 @@ String? clampUtf8Value(String? value, {required int maxBytes}) =>
 bool isMessageTextWithinLimit(String? value) =>
     _isWithinLimit(value, maxBytes: _maxMessageTextBytes);
 
-String? boundedQuotedEmailPlainText(String quote) {
-  if (quote.length > maxMessageTextBytes || !isMessageTextWithinLimit(quote)) {
+String? boundedQuotedEmailPlainText(String quote, {String? caption}) {
+  if (quote.length + (caption?.length ?? 0) > maxMessageTextBytes ||
+      !isMessageTextWithinLimit(quote)) {
     return null;
   }
   final quoted = quotedEmailPlainText(quote);
-  return isMessageTextWithinLimit(quoted) ? quoted : null;
+  final body = caption == null || caption.isEmpty
+      ? quoted
+      : '$quoted\n\n$caption';
+  return isMessageTextWithinLimit(body) ? body : null;
 }
 
 bool isMessageHtmlWithinLimit(String? value) =>

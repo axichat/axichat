@@ -18031,24 +18031,18 @@ class EmailService {
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
     }
-    final projectionData = message.emailBodyProjectionData(
-      mixedBody: rfc822Body.isMixedBody,
-      attachmentQuote: rfc822Body.attachmentQuote,
-    );
-    if (rfc822Body.plainText?.trim().isNotEmpty != true &&
-        rfc822Body.htmlBody?.trim().isNotEmpty != true) {
+    final projected = rfc822Body.projectEmptyOrQuotedAttachmentBody(message);
+    if (projected != null) {
       return (
-        message: message.copyWith(
-          body: null,
-          htmlBody: null,
-          rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-          pseudoMessageData: projectionData,
-        ),
+        message: projected,
         timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
       );
     }
+    final projectionData = message.emailBodyProjectionData(
+      mixedBody: rfc822Body.isMixedBody,
+    );
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
     final plainBody = rfc822Body.plainText?.trim();
     final safePlainBody =
