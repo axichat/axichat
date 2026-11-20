@@ -407,13 +407,6 @@ class _DraftListTileState extends State<_DraftListTile> {
     } else {
       title = context.l10n.draftEmptyTitle;
     }
-    final titleText = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.textTheme.chatTitle,
-    );
-    final accounts = draft.recipients.accountAddresses;
     final timestamp = widget.draft.draftUpdatedAt.toLocal();
     final now = DateTime.now();
     final material = MaterialLocalizations.of(context);
@@ -530,13 +523,12 @@ class _DraftListTileState extends State<_DraftListTile> {
                     top: textScaler.scale(spacing.xs),
                     bottom: textScaler.scale(spacing.xs),
                   ),
-                  titleWidget: accounts.isEmpty
-                      ? titleText
-                      : AxiAdaptiveRow(
-                          wrapWhenBothLong: true,
-                          leading: titleText,
-                          trailing: _DraftSendingAccounts(accounts: accounts),
-                        ),
+                  titleWidget: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.chatTitle,
+                  ),
                   minTileHeight: sizing.chatTileMinHeight,
                   minVerticalPadding: spacing.xs,
                   subtitleWidget: _DraftPreview(draft: widget.draft),
@@ -547,29 +539,6 @@ class _DraftListTileState extends State<_DraftListTile> {
           ),
         ),
       ).withTapBounce(),
-    );
-  }
-}
-
-class _DraftSendingAccounts extends StatelessWidget {
-  const _DraftSendingAccounts({required this.accounts});
-
-  final List<String> accounts;
-
-  @override
-  Widget build(BuildContext context) {
-    if (accounts.length == 1) {
-      return AccountAddressLabel(address: accounts.single);
-    }
-    return AxiTooltip(
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [for (final account in accounts) Text(account)],
-      ),
-      child: Text(
-        context.l10n.draftSendingAccountsCount(accounts.length),
-        style: context.textTheme.metadata,
-      ),
     );
   }
 }
