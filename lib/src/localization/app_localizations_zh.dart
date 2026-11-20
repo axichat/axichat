@@ -1123,18 +1123,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatReportSpam => '标记为垃圾信息';
 
   @override
-  String get chatSignatureToggleLabel => '为邮件添加分享令牌页脚';
-
-  @override
-  String get chatSignatureHintEnabled => '帮助保持多收件人的邮件线程。';
-
-  @override
-  String get chatSignatureHintDisabled => '已全局禁用；回复可能无法在线程中。';
-
-  @override
-  String get chatSignatureHintWarning => '关闭可能导致线程和附件分组异常。';
-
-  @override
   String get chatInvite => '邀请';
 
   @override
@@ -3317,13 +3305,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsTypingIndicatorsDescription => '让聊天中的其他人看到你正在输入。';
-
-  @override
-  String get settingsShareTokenFooter => '邮件会话标记';
-
-  @override
-  String get settingsShareTokenFooterDescription =>
-      '添加 Axichat 标记，帮助将多收件人邮件及其回复归入同一会话。';
 
   @override
   String get authCustomServerTitle => '自定义服务器';
@@ -5779,9 +5760,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fanOutErrorEmptyMessage => '发送前请添加消息或附件。';
 
   @override
-  String get fanOutErrorInvalidShareToken => '分享令牌无效。';
-
-  @override
   String get emailForwardingGuideTitle => '转发现有邮件';
 
   @override
@@ -5865,9 +5843,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notificationWebxdcFallback => '新更新';
-
-  @override
-  String get shareTokenFooterLabel => '请勿删除：';
 
   @override
   String get notificationBackgroundConnectionDisabledTitle => '后台连接已禁用';
@@ -11199,18 +11174,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatReportSpam => '標記為垃圾郵件';
 
   @override
-  String get chatSignatureToggleLabel => '為電郵加入分享權杖頁腳';
-
-  @override
-  String get chatSignatureHintEnabled => '有助保持多收件人的電郵串。';
-
-  @override
-  String get chatSignatureHintDisabled => '已全域停用；回覆可能無法串接。';
-
-  @override
-  String get chatSignatureHintWarning => '停用可能會影響串接和附件分組。';
-
-  @override
   String get chatInvite => '邀請';
 
   @override
@@ -13394,13 +13357,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsTypingIndicatorsDescription => '讓聊天中的其他人看到你正在輸入。';
-
-  @override
-  String get settingsShareTokenFooter => '郵件對話串標記';
-
-  @override
-  String get settingsShareTokenFooterDescription =>
-      '加入 Axichat 標記，協助將多收件人郵件及其回覆歸入同一對話串。';
 
   @override
   String get authCustomServerTitle => '自訂伺服器';
@@ -15857,9 +15813,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get fanOutErrorEmptyMessage => '傳送前請加入訊息或附件。';
 
   @override
-  String get fanOutErrorInvalidShareToken => '分享權杖無效。';
-
-  @override
   String get emailForwardingGuideTitle => '轉寄現有郵件';
 
   @override
@@ -15943,9 +15896,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get notificationWebxdcFallback => '新更新';
-
-  @override
-  String get shareTokenFooterLabel => '請勿移除：';
 
   @override
   String get notificationBackgroundConnectionDisabledTitle => '背景連線已停用';

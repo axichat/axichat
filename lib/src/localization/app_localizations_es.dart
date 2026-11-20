@@ -1223,22 +1223,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatReportSpam => 'Marcar como spam';
 
   @override
-  String get chatSignatureToggleLabel =>
-      'Incluir pie de firma de token para correo';
-
-  @override
-  String get chatSignatureHintEnabled =>
-      'Ayuda a mantener los hilos de correo con varios destinatarios.';
-
-  @override
-  String get chatSignatureHintDisabled =>
-      'Desactivado globalmente; las respuestas pueden perder el hilo.';
-
-  @override
-  String get chatSignatureHintWarning =>
-      'Desactivarlo puede romper el hilo y los grupos de adjuntos.';
-
-  @override
   String get chatInvite => 'Invitación';
 
   @override
@@ -3571,13 +3555,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsTypingIndicatorsDescription =>
       'Permite que otros en el chat vean cuando estás escribiendo.';
-
-  @override
-  String get settingsShareTokenFooter => 'Marcador de hilo de correo';
-
-  @override
-  String get settingsShareTokenFooterDescription =>
-      'Añade un marcador de Axichat para mantener juntos los correos con varios destinatarios y sus respuestas.';
 
   @override
   String get authCustomServerTitle => 'Servidor personalizado';
@@ -6180,10 +6157,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Agrega un mensaje o un adjunto antes de enviar.';
 
   @override
-  String get fanOutErrorInvalidShareToken =>
-      'El token de uso compartido no es válido.';
-
-  @override
   String get emailForwardingGuideTitle => 'Reenviar correo existente';
 
   @override
@@ -6274,9 +6247,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get notificationWebxdcFallback => 'Nueva actualización';
-
-  @override
-  String get shareTokenFooterLabel => 'Por favor no lo elimines:';
 
   @override
   String get notificationBackgroundConnectionDisabledTitle =>

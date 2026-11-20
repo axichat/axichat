@@ -239,7 +239,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.supportsReceipts,
     required this.messageById,
     required this.shareContexts,
-    required this.shareReplies,
     required this.revokedInviteTokens,
     required this.acceptedInviteTokens,
     required this.availabilityCoordinator,
@@ -333,7 +332,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
-    required this.onRecipientTap,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
     required this.onOpenCalendarTask,
@@ -367,7 +365,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool supportsReceipts;
   final Map<String, Message> messageById;
   final Map<String, ShareContext> shareContexts;
-  final Map<String, List<chat_models.Chat>> shareReplies;
   final Set<String> revokedInviteTokens;
   final Set<String> acceptedInviteTokens;
   final CalendarAvailabilityShareCoordinator? availabilityCoordinator;
@@ -496,10 +493,8 @@ class _ChatMainConversationSection extends StatelessWidget {
   resolveViewData;
   final ({
     List<ReactionPreview> reactions,
-    List<chat_models.Chat> replyParticipants,
     List<chat_models.Chat> recipientCutoutParticipants,
     List<String> attachmentIds,
-    bool showReplyStrip,
     bool canReact,
     bool requiresMucReference,
     bool loadingMucReference,
@@ -516,7 +511,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required ChatState state,
     required ChatTimelineMessageItem timelineMessageItem,
     required Message messageModel,
-    required bool isEmailMessage,
     required bool isEmailChat,
     required bool isGroupChat,
     required String? selfXmppJid,
@@ -546,7 +540,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required bool isWelcomeChat,
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
-    required bool showReplyStrip,
     required bool showRecipientCutout,
     required String? availabilityActorId,
     required Map<String, String> availabilityShareOwnersById,
@@ -614,7 +607,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
-  final void Function(chat_models.Chat chat) onRecipientTap;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
   final ValueChanged<String> onBubbleLayoutAnimationEnd;
   final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
@@ -672,7 +664,6 @@ class _ChatMainConversationSection extends StatelessWidget {
           chat: state.chat,
           messageById: messageById,
           shareContexts: shareContexts,
-          shareReplies: shareReplies,
           emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
           emailFullHtmlUnavailable: state.emailFullHtmlUnavailable,
           emailFullMessageLoading: state.emailFullMessageLoading,
@@ -778,7 +769,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onToggleMultiSelectRequested: onToggleMultiSelectRequested,
             onToggleQuickReactionRequested: onToggleQuickReactionRequested,
             onReactionSelectionRequested: onReactionSelectionRequested,
-            onRecipientTap: onRecipientTap,
             onBubbleSizeChanged: onBubbleSizeChanged,
             onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
           ),
@@ -976,7 +966,6 @@ class _ChatPinnedPanelSection extends StatelessWidget {
     required this.chat,
     required this.messageById,
     required this.shareContexts,
-    required this.shareReplies,
     required this.emailFullHtmlByDeltaId,
     required this.emailFullHtmlUnavailable,
     required this.emailFullMessageLoading,
@@ -1054,7 +1043,6 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   final chat_models.Chat? chat;
   final Map<String, Message> messageById;
   final Map<String, ShareContext> shareContexts;
-  final Map<String, List<chat_models.Chat>> shareReplies;
   final Map<int, String> emailFullHtmlByDeltaId;
   final Set<int> emailFullHtmlUnavailable;
   final Set<int> emailFullMessageLoading;
@@ -1132,7 +1120,6 @@ class _ChatPinnedPanelSection extends StatelessWidget {
           chat: chat,
           messageById: messageById,
           shareContexts: shareContexts,
-          shareReplies: shareReplies,
           emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
           emailFullHtmlUnavailable: emailFullHtmlUnavailable,
           emailFullMessageLoading: emailFullMessageLoading,

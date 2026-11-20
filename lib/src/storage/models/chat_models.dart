@@ -908,7 +908,6 @@ class Contact extends Equatable implements Insertable<Contact> {
     required this.chat,
     required this.address,
     required this.providedDisplayName,
-    required this.shareSignatureEnabled,
     required this.transport,
   });
 
@@ -921,27 +920,21 @@ class Contact extends Equatable implements Insertable<Contact> {
     chat: null,
     address: jid,
     providedDisplayName: displayName,
-    shareSignatureEnabled: false,
     transport: null,
   );
 
-  factory Contact.chat({
-    required Chat chat,
-    required bool shareSignatureEnabled,
-    MessageTransport? transport,
-  }) => Contact._(
-    chat: chat,
-    address: chat.emailAddress,
-    providedDisplayName: chat.contactDisplayName,
-    shareSignatureEnabled: shareSignatureEnabled,
-    transport: transport ?? chat.defaultTransport,
-  );
+  factory Contact.chat({required Chat chat, MessageTransport? transport}) =>
+      Contact._(
+        chat: chat,
+        address: chat.emailAddress,
+        providedDisplayName: chat.contactDisplayName,
+        transport: transport ?? chat.defaultTransport,
+      );
 
   Contact.address({
     this.nativeID,
     required String address,
     String? displayName,
-    this.shareSignatureEnabled = false,
     this.transport,
   }) : address = address.trim(),
        chat = null,
@@ -953,7 +946,6 @@ class Contact extends Equatable implements Insertable<Contact> {
   final Chat? chat;
   final String? address;
   final String? providedDisplayName;
-  final bool shareSignatureEnabled;
   final MessageTransport? transport;
 
   bool get hasBackingChat => chat != null;
@@ -1154,7 +1146,6 @@ class Contact extends Equatable implements Insertable<Contact> {
       nativeID: nativeID,
       address: candidate,
       displayName: providedDisplayName,
-      shareSignatureEnabled: shareSignatureEnabled,
       transport: nextTransport,
     );
   }
@@ -1194,7 +1185,6 @@ class Contact extends Equatable implements Insertable<Contact> {
     chat?.chatId,
     address,
     providedDisplayName,
-    shareSignatureEnabled,
     transport,
   ];
 }

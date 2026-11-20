@@ -12924,12 +12924,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<List<Message>> loadMessagesForShare(String shareId) async {
-    return _dbOpReturning<XmppDatabase, List<Message>>(
-      (db) => db.getMessagesForShare(shareId),
-    );
-  }
-
   Future<void> markMessagesDisplayedLocally({
     required Iterable<Message> messages,
     required String chatId,

@@ -108,7 +108,6 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.quotedMessage,
     required this.reactions,
     required this.shareParticipants,
-    required this.replyParticipants,
     required this.showSubject,
     required this.subjectLabel,
     required this.emailRfcGroupKey,
@@ -154,7 +153,6 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final Message? quotedMessage;
   final List<ReactionPreview> reactions;
   final List<chat_models.Chat> shareParticipants;
-  final List<chat_models.Chat> replyParticipants;
   final bool showSubject;
   final String? subjectLabel;
   final String? emailRfcGroupKey;

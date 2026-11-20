@@ -1042,12 +1042,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         if (transport.isEmail
             ? stored.supportsEmail
             : stored.defaultTransport.isXmpp) {
-          return Contact.chat(
-            chat: stored,
-            shareSignatureEnabled:
-                stored.shareSignatureEnabled ?? target.shareSignatureEnabled,
-            transport: transport,
-          );
+          return Contact.chat(chat: stored, transport: transport);
         }
       }
       if (stored.type != ChatType.chat) throw XmppMessageException();
@@ -1086,12 +1081,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         selected.peerJid != conversation.peerJid) {
       throw XmppMessageException();
     }
-    return Contact.chat(
-      chat: selected,
-      shareSignatureEnabled:
-          selected.shareSignatureEnabled ?? target.shareSignatureEnabled,
-      transport: transport,
-    );
+    return Contact.chat(chat: selected, transport: transport);
   }
 
   Future<List<String>> sendingAccountsForRecipients(

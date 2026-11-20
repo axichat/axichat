@@ -24,12 +24,6 @@ class _ChatSettingsButtons extends StatelessWidget {
     }
     final AppLocalizations l10n = context.l10n;
     final settingsState = context.watch<SettingsCubit>().state;
-    final bool signatureActive =
-        chat.shareSignatureEnabled ?? settingsState.shareTokenSignatureEnabled;
-    final String signatureHint = signatureActive
-        ? l10n.chatSignatureHintEnabled
-        : l10n.chatSignatureHintDisabled;
-    final String signatureWarning = l10n.chatSignatureHintWarning;
     final bool showAttachmentToggle =
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
     final bool canRenameContact =
@@ -231,21 +225,6 @@ class _ChatSettingsButtons extends StatelessWidget {
                     chatId: chat.chatId,
                     enabled: value,
                   ),
-                ),
-              ),
-            ),
-          if (chat.defaultTransport.isEmail)
-            Padding(
-              padding: itemPadding,
-              child: _ChatInheritedBoolControl(
-                state: state,
-                settingId: ChatSettingId.shareSignature,
-                title: l10n.chatSignatureToggleLabel,
-                subtitle: '$signatureHint $signatureWarning',
-                inheritedValue: settingsState.shareTokenSignatureEnabled,
-                value: chat.shareSignatureEnabled,
-                onChanged: (enabled) => context.read<ChatBloc>().add(
-                  ChatShareSignatureToggled(chat: chat, enabled: enabled),
                 ),
               ),
             ),

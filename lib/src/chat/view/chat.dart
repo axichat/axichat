@@ -1000,7 +1000,6 @@ class _ChatState extends State<Chat> {
         language: settings.language,
         chatReadReceipts: settings.chatReadReceipts,
         emailReadReceipts: settings.emailReadReceipts,
-        shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
         autoLoadEmailImages: settings.autoLoadEmailImages,
         autoDownloadImages: settings.autoDownloadImages,
         autoDownloadVideos: settings.autoDownloadVideos,
@@ -1197,9 +1196,6 @@ class _ChatState extends State<Chat> {
             transport: _quotedDraft?.chatId == chat.chatId
                 ? _handoffReplyTransport ?? widget.composerTransport
                 : widget.composerTransport,
-            shareSignatureEnabled:
-                chat.shareSignatureEnabled ??
-                context.read<SettingsCubit>().state.shareTokenSignatureEnabled,
           );
     if (jid == _recipientsChatId) {
       if (pinnedTarget == null) {
@@ -1242,14 +1238,7 @@ class _ChatState extends State<Chat> {
     String address, [
     MessageTransport? transport,
   ]) async {
-    final target = Contact.address(
-      address: address,
-      transport: transport,
-      shareSignatureEnabled: context
-          .read<SettingsCubit>()
-          .state
-          .shareTokenSignatureEnabled,
-    );
+    final target = Contact.address(address: address, transport: transport);
     if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
@@ -4299,10 +4288,8 @@ class _ChatState extends State<Chat> {
 
   ({
     List<ReactionPreview> reactions,
-    List<chat_models.Chat> replyParticipants,
     List<chat_models.Chat> recipientCutoutParticipants,
     List<String> attachmentIds,
-    bool showReplyStrip,
     bool canReact,
     bool requiresMucReference,
     bool loadingMucReference,
@@ -4319,17 +4306,14 @@ class _ChatState extends State<Chat> {
     required ChatState state,
     required ChatTimelineMessageItem timelineMessageItem,
     required Message messageModel,
-    required bool isEmailMessage,
     required bool isEmailChat,
     required bool isGroupChat,
     required String? selfXmppJid,
     required String? myOccupantJid,
   }) {
     final reactions = timelineMessageItem.reactions;
-    final replyParticipants = timelineMessageItem.replyParticipants;
     final recipientCutoutParticipants = timelineMessageItem.shareParticipants;
     final attachmentIds = timelineMessageItem.attachmentIds;
-    final showReplyStrip = isEmailMessage && replyParticipants.isNotEmpty;
     final chatDefaultTransport = isEmailChat
         ? MessageTransport.email
         : MessageTransport.xmpp;
@@ -4353,7 +4337,7 @@ class _ChatState extends State<Chat> {
         _multiSelectActive &&
         _multiSelectedMessageIds.contains(messageModel.stanzaID);
     final isSelected = isSingleSelection || isMultiSelection;
-    final showCompactReactions = !showReplyStrip && reactions.isNotEmpty;
+    final showCompactReactions = reactions.isNotEmpty;
     final isInviteMessage = timelineMessageItem.isInvite;
     final isInviteRevocationMessage = timelineMessageItem.isInviteRevocation;
     final inviteRevoked = timelineMessageItem.inviteRevoked;
@@ -4363,10 +4347,8 @@ class _ChatState extends State<Chat> {
         recipientCutoutParticipants.length > 1;
     return (
       reactions: reactions,
-      replyParticipants: replyParticipants,
       recipientCutoutParticipants: recipientCutoutParticipants,
       attachmentIds: attachmentIds,
-      showReplyStrip: showReplyStrip,
       canReact: canReact,
       requiresMucReference: requiresMucReference,
       loadingMucReference: loadingMucReference,
@@ -4404,7 +4386,6 @@ class _ChatState extends State<Chat> {
     required bool isWelcomeChat,
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
-    required bool showReplyStrip,
     required bool showRecipientCutout,
     required String? availabilityActorId,
     required Map<String, String> availabilityShareOwnersById,
@@ -4560,10 +4541,7 @@ class _ChatState extends State<Chat> {
     final hasBubbleText = bubbleTextChildren.isNotEmpty;
     if (attachmentIds.isNotEmpty) {
       final hasBubbleAnchor =
-          hasBubbleText ||
-          showCompactReactions ||
-          showReplyStrip ||
-          showRecipientCutout;
+          hasBubbleText || showCompactReactions || showRecipientCutout;
       _appendAttachmentBubbleExtras(
         context: context,
         attachmentIds: attachmentIds,
@@ -4831,11 +4809,7 @@ class _ChatState extends State<Chat> {
         if (recipient.target.chat case final targetChat?
             when targetChat.chatId == chat.chatId)
           recipient.withTarget(
-            Contact.chat(
-              chat: targetChat,
-              transport: transport,
-              shareSignatureEnabled: recipient.target.shareSignatureEnabled,
-            ),
+            Contact.chat(chat: targetChat, transport: transport),
           )
         else
           recipient,
@@ -5046,10 +5020,6 @@ class _ChatState extends State<Chat> {
         },
       ),
     );
-  }
-
-  void _openChatFromParticipant(chat_models.Chat chat) {
-    context.read<ChatsCubit>().pushChat(jid: chat.chatId);
   }
 
   void _setViewFilter(MessageTimelineFilter filter) {
@@ -5927,7 +5897,6 @@ class _ChatState extends State<Chat> {
 
   Future<void> _handleSendMessage({
     required ChatState chatState,
-    required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
   }) {
     _clearInlineComposerError();
@@ -5944,7 +5913,6 @@ class _ChatState extends State<Chat> {
     _emojiPopoverController.hide(restoreFocus: false);
     final operation = _handleSendMessageUnlocked(
       chatState: chatState,
-      settingsSnapshot: settingsSnapshot,
       composerHadInputFocus: composerHadInputFocus,
       restoreComposerExpanded: composerWasExpanded,
     );
@@ -5964,7 +5932,6 @@ class _ChatState extends State<Chat> {
 
   Future<void> _handleSendMessageUnlocked({
     required ChatState chatState,
-    required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
     required bool restoreComposerExpanded,
   }) async {
@@ -6067,7 +6034,6 @@ class _ChatState extends State<Chat> {
         text: resolvedText,
         recipients: sendRecipients,
         pendingAttachments: pendingAttachments,
-        settings: settingsSnapshot,
         attachmentFallbackLabel: l10n.chatAttachmentFallbackLabel,
         subject: submittedSubject,
         quotedDraft: submittedQuote,
@@ -6274,7 +6240,7 @@ class _ChatState extends State<Chat> {
     if (chat == null || !chat.canChooseConversationAccount) return;
     final selected = await selectConversationRecipient(
       context,
-      target: Contact.chat(chat: chat, shareSignatureEnabled: false),
+      target: Contact.chat(chat: chat),
       chooseAccount: true,
       accountPicker: picker,
     );
@@ -6971,7 +6937,6 @@ class _ChatState extends State<Chat> {
     required TextEditingController textController,
     required FocusNode attachmentButtonFocusNode,
     required ChatState chatState,
-    required ChatSettingsSnapshot settingsSnapshot,
   }) {
     final accessories = <ChatComposerAccessory>[
       ChatComposerAccessory.leading(
@@ -7003,7 +6968,6 @@ class _ChatState extends State<Chat> {
             loading: sending,
             onPressed: () => _handleSendMessage(
               chatState: chatState,
-              settingsSnapshot: settingsSnapshot,
               composerHadInputFocus: _inlineComposerController.hasInputFocus,
             ),
             contextMenuActions: widget.readOnly || sending
@@ -7427,7 +7391,6 @@ class _ChatState extends State<Chat> {
     PendingAttachment pending, {
     required chat_models.Chat? chat,
     required Message? quotedDraft,
-    required ChatSettingsSnapshot settingsSnapshot,
   }) async {
     if (chat == null || _inlineComposerEditingLocked) {
       return;
@@ -7457,7 +7420,6 @@ class _ChatState extends State<Chat> {
         chat: chat,
         quotedDraft: quotedDraft,
         subject: _inlineComposerController.subject,
-        settings: settingsSnapshot,
         completer: completer,
       ),
     );
@@ -7518,7 +7480,6 @@ class _ChatState extends State<Chat> {
     PendingAttachment pending, {
     required chat_models.Chat? chat,
     required Message? quotedDraft,
-    required ChatSettingsSnapshot settingsSnapshot,
   }) {
     final l10n = context.l10n;
     final actions = <AxiMenuAction>[];
@@ -7541,7 +7502,6 @@ class _ChatState extends State<Chat> {
             pending,
             chat: chat,
             quotedDraft: quotedDraft,
-            settingsSnapshot: settingsSnapshot,
           ),
         ),
       );
@@ -8969,13 +8929,7 @@ class _ChatState extends State<Chat> {
     } else if (chat != null) {
       _recipients = [
         ComposerRecipient(
-          target: Contact.chat(
-            chat: chat,
-            transport: widget.composerTransport,
-            shareSignatureEnabled:
-                chat.shareSignatureEnabled ??
-                settings.shareTokenSignatureEnabled,
-          ),
+          target: Contact.chat(chat: chat, transport: widget.composerTransport),
           included: true,
           pinned: true,
         ),
@@ -9101,8 +9055,6 @@ class _ChatState extends State<Chat> {
                         current.autoDownloadDocuments ||
                     previous.autoDownloadArchives !=
                         current.autoDownloadArchives ||
-                    previous.shareTokenSignatureEnabled !=
-                        current.shareTokenSignatureEnabled ||
                     previous.emailComposerWatermarkEnabled !=
                         current.emailComposerWatermarkEnabled,
                 listener: (context, settings) {
@@ -9532,7 +9484,6 @@ class _ChatState extends State<Chat> {
                     : null;
                 final roomJoinFailed = roomJoinFailureState != null;
                 final shareContexts = state.shareContexts;
-                final shareReplies = state.shareReplies;
                 final recipients = _recipients;
                 final isEmailComposer = _isEmailComposerActive(
                   chatState: state,
@@ -9541,9 +9492,6 @@ class _ChatState extends State<Chat> {
                 );
                 final pendingAttachments = _pendingAttachments;
                 final settingsState = context.watch<SettingsCubit>().state;
-                final settingsSnapshot = _settingsSnapshotFromState(
-                  settingsState,
-                );
                 final composerSendOnEnter = _resolveComposerSendOnEnter(
                   chatState: state,
                   quotedMessage: _quotedDraft,
@@ -9767,13 +9715,11 @@ class _ChatState extends State<Chat> {
                   searchFiltering: searchFiltering,
                   searchResults: searchResults,
                   shareContexts: shareContexts,
-                  shareReplies: shareReplies,
                   showAttachmentWarning: showAttachmentWarning,
                   availableChats: availableChats,
                   recipients: recipients,
                   pendingAttachments: pendingAttachments,
                   settingsState: settingsState,
-                  settingsSnapshot: settingsSnapshot,
                   composerSendOnEnter: composerSendOnEnter,
                   attachmentsEnabled: attachmentsEnabled,
                   canTogglePins: canTogglePins,

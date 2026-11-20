@@ -156,13 +156,7 @@ Future<Contact?> composeTargetForProtocol(
       address,
     );
     if (!context.mounted) return null;
-    return room == null
-        ? target
-        : Contact.chat(
-            chat: room,
-            transport: method,
-            shareSignatureEnabled: target.shareSignatureEnabled,
-          );
+    return room == null ? target : Contact.chat(chat: room, transport: method);
   } on XmppException {
     if (context.mounted) {
       ShadToaster.maybeOf(context)?.show(
@@ -254,11 +248,7 @@ Future<Contact?> selectConversationRecipient(
       final chat = candidate.chat;
       candidate = chat == null
           ? candidate.withTransport(transport)
-          : Contact.chat(
-              chat: chat,
-              shareSignatureEnabled: candidate.shareSignatureEnabled,
-              transport: transport,
-            );
+          : Contact.chat(chat: chat, transport: transport);
     }
     final endpoint = context.read<SettingsCubit>().state.endpointConfig;
     final transport = candidate.configuredTransport;

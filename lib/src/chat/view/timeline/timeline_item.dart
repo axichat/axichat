@@ -388,7 +388,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
-    required this.onRecipientTap,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
   });
@@ -476,10 +475,8 @@ class _ChatTimelineItemView extends StatelessWidget {
   resolveViewData;
   final ({
     List<ReactionPreview> reactions,
-    List<chat_models.Chat> replyParticipants,
     List<chat_models.Chat> recipientCutoutParticipants,
     List<String> attachmentIds,
-    bool showReplyStrip,
     bool canReact,
     bool requiresMucReference,
     bool loadingMucReference,
@@ -496,7 +493,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required ChatState state,
     required ChatTimelineMessageItem timelineMessageItem,
     required Message messageModel,
-    required bool isEmailMessage,
     required bool isEmailChat,
     required bool isGroupChat,
     required String? selfXmppJid,
@@ -526,7 +522,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required bool isWelcomeChat,
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
-    required bool showReplyStrip,
     required bool showRecipientCutout,
     required String? availabilityActorId,
     required Map<String, String> availabilityShareOwnersById,
@@ -594,7 +589,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
-  final void Function(chat_models.Chat chat) onRecipientTap;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
   final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
@@ -715,7 +709,6 @@ class _ChatTimelineItemView extends StatelessWidget {
         onToggleMultiSelectRequested: onToggleMultiSelectRequested,
         onToggleQuickReactionRequested: onToggleQuickReactionRequested,
         onReactionSelectionRequested: onReactionSelectionRequested,
-        onRecipientTap: onRecipientTap,
         onBubbleSizeChanged: onBubbleSizeChanged,
         onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
       );

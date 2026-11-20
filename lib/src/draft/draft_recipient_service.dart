@@ -106,13 +106,7 @@ extension DraftRecipientResolution on MessageService {
           normalizedAddressValue(stored.peerJid) != peer) {
         throw XmppMessageException();
       }
-      final target = Contact.chat(
-        chat: stored,
-        transport: transport,
-        shareSignatureEnabled:
-            stored.shareSignatureEnabled ??
-            recipient.target.shareSignatureEnabled,
-      );
+      final target = Contact.chat(chat: stored, transport: transport);
       if (!sameNormalizedAddressValue(target.composeAddress, peer) ||
           !destinations.add((transport, stored.chatId))) {
         throw XmppMessageException();

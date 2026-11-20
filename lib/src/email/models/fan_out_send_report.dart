@@ -10,13 +10,11 @@ class FanOutSendReport extends Equatable {
   FanOutSendReport({
     required this.shareId,
     required List<FanOutRecipientStatus> statuses,
-    this.subjectToken,
     this.subject,
     this.attachmentWarning = false,
   }) : statuses = List.unmodifiable(statuses);
 
   final String shareId;
-  final String? subjectToken;
   final String? subject;
   final bool attachmentWarning;
   final List<FanOutRecipientStatus> statuses;
@@ -53,11 +51,5 @@ class FanOutSendReport extends Equatable {
   }
 
   @override
-  List<Object?> get props => [
-    shareId,
-    subjectToken,
-    subject,
-    attachmentWarning,
-    statuses,
-  ];
+  List<Object?> get props => [shareId, subject, attachmentWarning, statuses];
 }

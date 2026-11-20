@@ -2865,7 +2865,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           (attendee) => EmailRecipientIntent(
             address: attendee.address,
             displayName: attendee.commonName ?? '',
-            shareSignatureEnabled: false,
             recipientKey: ComposerRecipientKey(
               normalizedAddressKeyOrEmpty(attendee.address),
             ),

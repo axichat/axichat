@@ -118,10 +118,6 @@ class MessageSharesAccessor
     table,
   )..where((tbl) => tbl.shareId.equals(shareId))).getSingleOrNull();
 
-  Future<MessageShareData?> selectByToken(String token) => (select(
-    table,
-  )..where((tbl) => tbl.subjectToken.equals(token))).getSingleOrNull();
-
   Future<void> updateOriginator(
     String shareId, {
     required int originatorDcAccountId,
@@ -207,17 +203,6 @@ class MessageCopiesAccessor
                 tbl.dcAccountId.equals(deltaAccountId),
           ))
           .getSingleOrNull();
-
-  Future<String?> selectShareIdForDeltaMsg(
-    int deltaMsgId, {
-    required int deltaAccountId,
-  }) async => (await selectByDeltaMsgId(
-    deltaMsgId,
-    deltaAccountId: deltaAccountId,
-  ))?.shareId;
-
-  Future<List<MessageCopyData>> selectByShare(String shareId) =>
-      (select(table)..where((tbl) => tbl.shareId.equals(shareId))).get();
 }
 
 @DriftAccessor(tables: [Reactions, ReactionStates, Messages])

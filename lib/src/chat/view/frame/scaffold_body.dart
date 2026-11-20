@@ -414,13 +414,11 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.searchFiltering,
     required this.searchResults,
     required this.shareContexts,
-    required this.shareReplies,
     required this.showAttachmentWarning,
     required this.availableChats,
     required this.recipients,
     required this.pendingAttachments,
     required this.settingsState,
-    required this.settingsSnapshot,
     required this.composerSendOnEnter,
     required this.attachmentsEnabled,
     required this.canTogglePins,
@@ -467,13 +465,11 @@ class _ChatScaffoldBody extends StatelessWidget {
   final bool searchFiltering;
   final List<Message>? searchResults;
   final Map<String, ShareContext> shareContexts;
-  final Map<String, List<chat_models.Chat>> shareReplies;
   final bool showAttachmentWarning;
   final List<chat_models.Chat> availableChats;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
   final SettingsState settingsState;
-  final ChatSettingsSnapshot settingsSnapshot;
   final bool composerSendOnEnter;
   final bool attachmentsEnabled;
   final bool canTogglePins;
@@ -628,7 +624,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                 chat: state.chat,
                 messageById: messageById,
                 shareContexts: shareContexts,
-                shareReplies: shareReplies,
                 emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
                 emailFullHtmlUnavailable: state.emailFullHtmlUnavailable,
                 emailFullMessageLoading: state.emailFullMessageLoading,
@@ -1149,7 +1144,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                             pending,
                             chat: chat,
                             quotedDraft: owner._quotedDraft,
-                            settingsSnapshot: settingsSnapshot,
                           ),
                         );
                       },
@@ -1161,12 +1155,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                             pending,
                             chat: chatEntity,
                             quotedDraft: owner._quotedDraft,
-                            settingsSnapshot: settingsSnapshot,
                           ),
                       onSend: (composerHadInputFocus) =>
                           owner._handleSendMessage(
                             chatState: state,
-                            settingsSnapshot: settingsSnapshot,
                             composerHadInputFocus: composerHadInputFocus,
                           ),
                       onSave: owner._handleInlineComposerSavePressed,
@@ -1244,7 +1236,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                             pending,
                             chat: chat,
                             quotedDraft: owner._quotedDraft,
-                            settingsSnapshot: settingsSnapshot,
                           ),
                         );
                       },
@@ -1256,7 +1247,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                             pending,
                             chat: chatEntity,
                             quotedDraft: owner._quotedDraft,
-                            settingsSnapshot: settingsSnapshot,
                           ),
                       buildComposerAccessories:
                           ({
@@ -1272,7 +1262,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                             attachmentButtonFocusNode:
                                 attachmentButtonFocusNode,
                             chatState: state,
-                            settingsSnapshot: settingsSnapshot,
                           ),
                       onTaskDropped:
                           attachmentsEnabled && !owner._sendingAttachment
@@ -1282,7 +1271,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                       onSend: (composerHadInputFocus) =>
                           owner._handleSendMessage(
                             chatState: state,
-                            settingsSnapshot: settingsSnapshot,
                             composerHadInputFocus: composerHadInputFocus,
                           ),
                     );
@@ -1388,7 +1376,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   supportsReceipts: supportsReceipts,
                   messageById: messageById,
                   shareContexts: shareContexts,
-                  shareReplies: shareReplies,
                   revokedInviteTokens: inviteLifecycle.revokedInviteTokens,
                   acceptedInviteTokens: inviteLifecycle.acceptedInviteTokens,
                   availabilityCoordinator: availabilityCoordinator,
@@ -1520,7 +1507,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onToggleMultiSelectRequested: owner._toggleMultiSelectMessage,
                   onToggleQuickReactionRequested: owner._toggleQuickReaction,
                   onReactionSelectionRequested: owner._handleReactionSelection,
-                  onRecipientTap: owner._openChatFromParticipant,
                   onBubbleSizeChanged: owner._updateMessageBubbleWidth,
                   onBubbleLayoutAnimationEnd:
                       owner._handleBubbleLayoutAnimationEnd,

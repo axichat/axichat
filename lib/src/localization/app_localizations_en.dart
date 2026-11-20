@@ -1199,21 +1199,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatReportSpam => 'Mark as spam';
 
   @override
-  String get chatSignatureToggleLabel => 'Include share token footer for email';
-
-  @override
-  String get chatSignatureHintEnabled =>
-      'Helps keep multi-recipient email threads intact.';
-
-  @override
-  String get chatSignatureHintDisabled =>
-      'Disabled globally; replies may not thread.';
-
-  @override
-  String get chatSignatureHintWarning =>
-      'Disabling can break threading and attachment grouping.';
-
-  @override
   String get chatInvite => 'Invite';
 
   @override
@@ -3505,13 +3490,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsTypingIndicatorsDescription =>
       'Let other people in a chat see when you are typing.';
-
-  @override
-  String get settingsShareTokenFooter => 'Email thread marker';
-
-  @override
-  String get settingsShareTokenFooterDescription =>
-      'Adds an Axichat marker to help keep multi-recipient emails and replies together.';
 
   @override
   String get authCustomServerTitle => 'Custom server';
@@ -6069,9 +6047,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Add a message or attachment before sending.';
 
   @override
-  String get fanOutErrorInvalidShareToken => 'Share token is invalid.';
-
-  @override
   String get emailForwardingGuideTitle => 'Forward existing email';
 
   @override
@@ -6161,9 +6136,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationWebxdcFallback => 'New update';
-
-  @override
-  String get shareTokenFooterLabel => 'Please do not remove:';
 
   @override
   String get notificationBackgroundConnectionDisabledTitle =>

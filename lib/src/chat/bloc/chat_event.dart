@@ -571,7 +571,6 @@ final class ChatMessageSent extends ChatEvent {
     required this.text,
     required List<ComposerRecipient> recipients,
     required List<PendingAttachment> pendingAttachments,
-    required this.settings,
     required this.attachmentFallbackLabel,
     this.subject,
     this.quotedDraft,
@@ -587,7 +586,6 @@ final class ChatMessageSent extends ChatEvent {
   final String text;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
-  final ChatSettingsSnapshot settings;
   final String attachmentFallbackLabel;
   final String? subject;
   final Message? quotedDraft;
@@ -603,7 +601,6 @@ final class ChatMessageSent extends ChatEvent {
     text,
     recipients,
     pendingAttachments,
-    settings,
     attachmentFallbackLabel,
     subject,
     quotedDraft,
@@ -656,16 +653,6 @@ final class ChatLoadEarlier extends ChatEvent {
 
   @override
   List<Object?> get props => [];
-}
-
-final class ChatShareSignatureToggled extends ChatEvent {
-  const ChatShareSignatureToggled({required this.chat, required this.enabled});
-
-  final Chat chat;
-  final bool? enabled;
-
-  @override
-  List<Object?> get props => [chat, enabled];
 }
 
 final class ChatAttachmentAutoDownloadToggled extends ChatEvent {
@@ -974,7 +961,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
     required this.chat,
     required this.quotedDraft,
     required this.subject,
-    required this.settings,
     required this.completer,
   }) : recipients = List.unmodifiable(recipients);
 
@@ -983,7 +969,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
   final Chat chat;
   final Message? quotedDraft;
   final String? subject;
-  final ChatSettingsSnapshot settings;
   final Completer<PendingAttachment?> completer;
 
   @override
@@ -993,7 +978,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
     chat,
     quotedDraft,
     subject,
-    settings,
     completer,
   ];
 }

@@ -312,7 +312,6 @@ final class EmailRecipientIntent extends RecipientIntent {
   const EmailRecipientIntent({
     required this.address,
     required this.displayName,
-    required this.shareSignatureEnabled,
     required this.recipientKey,
     this.sourceChatId,
     this.nativeID,
@@ -320,7 +319,6 @@ final class EmailRecipientIntent extends RecipientIntent {
 
   final String address;
   final String displayName;
-  final bool shareSignatureEnabled;
   final ComposerRecipientKey recipientKey;
   final String? sourceChatId;
   final String? nativeID;
@@ -329,7 +327,6 @@ final class EmailRecipientIntent extends RecipientIntent {
   List<Object?> get props => [
     address,
     displayName,
-    shareSignatureEnabled,
     recipientKey,
     sourceChatId,
     nativeID,
@@ -377,26 +374,19 @@ extension ComposeContactAddress on Contact {
       address: peer,
       displayName: displayName,
       transport: configuredTransport,
-      shareSignatureEnabled: shareSignatureEnabled,
     );
   }
 }
 
 extension ChatRecipientSuggestions on Iterable<Chat> {
-  List<Contact> recipientSuggestionContacts({
-    required bool shareSignatureEnabled,
-  }) {
+  List<Contact> recipientSuggestionContacts() {
     final targets = <String, Contact>{};
     for (final chat in this) {
       final address = chat.defaultTransport.validatedAddress(chat.peerJid);
       if (address == null) continue;
       targets.putIfAbsent(
         address,
-        () => Contact.address(
-          address: address,
-          displayName: chat.displayName,
-          shareSignatureEnabled: shareSignatureEnabled,
-        ),
+        () => Contact.address(address: address, displayName: chat.displayName),
       );
     }
     return targets.values.toList(growable: false);
@@ -479,7 +469,6 @@ class ComposerRecipient extends Equatable {
     return EmailRecipientIntent(
       address: address,
       displayName: target.displayName,
-      shareSignatureEnabled: target.shareSignatureEnabled,
       recipientKey: recipientKey,
       sourceChatId: target.chat?.chatId,
       nativeID: target.nativeID,
@@ -498,32 +487,6 @@ class ComposerRecipient extends Equatable {
       sameNormalizedAddressValue(target.composeAddress, other.composeAddress);
 
   ComposerRecipient withTarget(Contact target) => copyWith(target: target);
-
-  ComposerRecipient withShareSignatureDefault(bool enabled) {
-    final resolvedChat = target.chat;
-    if (resolvedChat != null) {
-      return withTarget(
-        Contact.chat(
-          chat: resolvedChat,
-          shareSignatureEnabled: resolvedChat.shareSignatureEnabled ?? enabled,
-          transport: target.configuredTransport,
-        ),
-      );
-    }
-    final address = target.resolvedAddress;
-    if (address == null) {
-      throw StateError('The recipient has no address.');
-    }
-    return withTarget(
-      Contact.address(
-        nativeID: target.nativeID,
-        address: address,
-        displayName: target.providedDisplayName,
-        shareSignatureEnabled: enabled,
-        transport: target.transport,
-      ),
-    );
-  }
 
   ComposerRecipient copyWith({
     Contact? target,
@@ -557,7 +520,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
     ]),
   );
 
-  ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
+  ComposerRecipient toComposerRecipient() {
     final address = recipient.displayAddress;
     final destination = switch (recipient.transport) {
       final transport? => transport.validatedAddress(address),
@@ -572,15 +535,10 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
         : null;
     return ComposerRecipient(
       target: boundChat != null
-          ? Contact.chat(
-              chat: boundChat,
-              transport: recipient.transport,
-              shareSignatureEnabled: shareSignatureEnabled,
-            )
+          ? Contact.chat(chat: boundChat, transport: recipient.transport)
           : Contact.address(
               address: address,
               displayName: chat?.displayName,
-              shareSignatureEnabled: shareSignatureEnabled,
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,
@@ -594,17 +552,13 @@ extension ResolvedDraftRecipientsComposer on Iterable<ResolvedDraftRecipient> {
     List<ComposerRecipient> recipients,
     Map<ComposerRecipientKey, DraftRecipientData> draftRecipients,
   })
-  toComposerRecipientSnapshot({required bool shareSignatureEnabled}) {
+  toComposerRecipientSnapshot() {
     final composerRecipients = <ComposerRecipient>[];
     final draftRecipients = <ComposerRecipientKey, DraftRecipientData>{};
     for (final resolved in this) {
       final key = resolved.composerRecipientKey;
       if (draftRecipients.containsKey(key)) continue;
-      composerRecipients.add(
-        resolved.toComposerRecipient(
-          shareSignatureEnabled: shareSignatureEnabled,
-        ),
-      );
+      composerRecipients.add(resolved.toComposerRecipient());
       draftRecipients[key] = resolved.recipient;
     }
     return (

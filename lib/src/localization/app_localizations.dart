@@ -2161,30 +2161,6 @@ abstract class AppLocalizations {
   /// **'Mark as spam'**
   String get chatReportSpam;
 
-  /// No description provided for @chatSignatureToggleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Include share token footer for email'**
-  String get chatSignatureToggleLabel;
-
-  /// No description provided for @chatSignatureHintEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Helps keep multi-recipient email threads intact.'**
-  String get chatSignatureHintEnabled;
-
-  /// No description provided for @chatSignatureHintDisabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Disabled globally; replies may not thread.'**
-  String get chatSignatureHintDisabled;
-
-  /// No description provided for @chatSignatureHintWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Disabling can break threading and attachment grouping.'**
-  String get chatSignatureHintWarning;
-
   /// No description provided for @chatInvite.
   ///
   /// In en, this message translates to:
@@ -6153,18 +6129,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Let other people in a chat see when you are typing.'**
   String get settingsTypingIndicatorsDescription;
-
-  /// No description provided for @settingsShareTokenFooter.
-  ///
-  /// In en, this message translates to:
-  /// **'Email thread marker'**
-  String get settingsShareTokenFooter;
-
-  /// No description provided for @settingsShareTokenFooterDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Adds an Axichat marker to help keep multi-recipient emails and replies together.'**
-  String get settingsShareTokenFooterDescription;
 
   /// No description provided for @authCustomServerTitle.
   ///
@@ -10612,12 +10576,6 @@ abstract class AppLocalizations {
   /// **'Add a message or attachment before sending.'**
   String get fanOutErrorEmptyMessage;
 
-  /// No description provided for @fanOutErrorInvalidShareToken.
-  ///
-  /// In en, this message translates to:
-  /// **'Share token is invalid.'**
-  String get fanOutErrorInvalidShareToken;
-
   /// No description provided for @emailForwardingGuideTitle.
   ///
   /// In en, this message translates to:
@@ -10773,12 +10731,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New update'**
   String get notificationWebxdcFallback;
-
-  /// No description provided for @shareTokenFooterLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Please do not remove:'**
-  String get shareTokenFooterLabel;
 
   /// No description provided for @notificationBackgroundConnectionDisabledTitle.
   ///

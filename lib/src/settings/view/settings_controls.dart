@@ -964,18 +964,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .read<SettingsCubit>()
                   .setEmailComposerWatermark(enabled),
             ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsShareTokenFooter,
-              subtitle: context.l10n.settingsShareTokenFooterDescription,
-              state: state,
-              settingId: GlobalSettingId.shareSignature,
-              value: state.shareTokenSignatureEnabled,
-              enabled: emailEnabled,
-              chats: chatItems,
-              contentPadding: switchPadding,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setShareTokenSignature(enabled),
-            ),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.about,
               label: context.l10n.settingsSectionAbout,
@@ -2277,7 +2265,6 @@ ChatSettingId? _chatOverrideSettingFor(GlobalSettingId settingId) {
     GlobalSettingId.emailReadReceipts => ChatSettingId.emailReadReceipts,
     GlobalSettingId.emailComposerWatermark =>
       ChatSettingId.emailComposerWatermark,
-    GlobalSettingId.shareSignature => ChatSettingId.shareSignature,
     GlobalSettingId.notificationPreviews => ChatSettingId.notificationPreview,
     GlobalSettingId.chatNotificationsMuted ||
     GlobalSettingId.emailNotificationsMuted =>

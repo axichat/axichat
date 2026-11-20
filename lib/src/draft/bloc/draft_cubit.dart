@@ -27,7 +27,7 @@ import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/service/share_token_codec.dart';
+import 'package:uuid/uuid.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -739,7 +739,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required List<ComposerRecipient> recipients,
     required ComposerSendSource source,
     required String body,
-    required bool shareTokenSignatureEnabled,
     String? ownerId,
     String? subject,
     DraftQuoteTarget? quoteTarget,
@@ -749,7 +748,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     recipients: recipients,
     source: source,
     body: body,
-    shareTokenSignatureEnabled: shareTokenSignatureEnabled,
     ownerId: ownerId,
     subject: subject,
     quoteTarget: quoteTarget,
@@ -765,7 +763,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required List<ComposerRecipient> recipients,
     required ComposerSendSource source,
     required String body,
-    required bool shareTokenSignatureEnabled,
     required String ownerId,
     String? subject,
     DraftQuoteTarget? quoteTarget,
@@ -816,7 +813,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               recipients: recipients,
               source: source,
               body: body,
-              shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
               subject: subject,
               quoteTarget: quoteTarget,
@@ -933,7 +929,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               recipients: recipients,
               source: source,
               body: body,
-              shareTokenSignatureEnabled: shareTokenSignatureEnabled,
               ownerId: ownerId,
               subject: subject,
               quoteTarget: quoteTarget,
@@ -985,7 +980,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required List<ComposerRecipient> recipients,
     required ComposerSendSource source,
     required String body,
-    required bool shareTokenSignatureEnabled,
     String? ownerId,
     String? subject,
     DraftQuoteTarget? quoteTarget,
@@ -1147,7 +1141,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           targets: emailTargets,
           content: emailContent!,
           attachments: attachments,
-          shareTokenSignatureEnabled: shareTokenSignatureEnabled,
         );
         localPersistenceFailed = emailResult.localPersistenceFailed;
         latestEmailRecipientStatuses.addAll(
@@ -1383,13 +1376,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<
-    ({
-      String? subject,
-      String body,
-      String? htmlBody,
-      Message? quotedMessage,
-      bool hasQuotedHistory,
-    })
+    ({String? subject, String body, String? htmlBody, Message? quotedMessage})
   >
   _prepareEmailDraftContent({
     required List<EmailRecipientIntent> targets,
@@ -1485,11 +1472,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       body: trimmedBody,
       htmlBody: htmlBody,
       quotedMessage: quotedMessage,
-      hasQuotedHistory:
-          quoteTarget != null ||
-          forwardedBlocks.any(
-            (block) => block.hasContent && !block.isConverted,
-          ),
     );
   }
 
@@ -1501,11 +1483,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       String body,
       String? htmlBody,
       Message? quotedMessage,
-      bool hasQuotedHistory,
     })
     content,
     required List<Attachment> attachments,
-    required bool shareTokenSignatureEnabled,
   }) async {
     final emailService = _emailService;
     if (emailService == null) {
@@ -1516,11 +1496,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final htmlBody = content.htmlBody;
     final quotedMessage = content.quotedMessage;
     final hasAttachments = attachments.isNotEmpty;
-    final includeSignatureToken =
-        shareTokenSignatureEnabled &&
-        targets.every((target) => target.shareSignatureEnabled);
     var localPersistenceFailed = false;
-    final shareId = ShareTokenCodec.generateShareId();
+    final shareId = const Uuid().v4();
     var activeTargets = targets.toList(growable: false);
     final completedRecipientKeys = <ComposerRecipientKey>{};
     final latestRecipientStatuses =
@@ -1544,10 +1521,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         htmlCaption: htmlCaption,
         subject: effectiveSubject,
         quotedMessage: quotedMessage,
-        hasQuotedHistory: content.hasQuotedHistory,
         shareId: shareId,
-        useSubjectToken: includeSignatureToken,
-        tokenAsSignature: includeSignatureToken,
       );
       localPersistenceFailed =
           localPersistenceFailed || report.hasLocalPersistenceFailures;

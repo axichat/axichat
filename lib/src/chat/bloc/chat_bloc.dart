@@ -50,7 +50,6 @@ import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
-import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/xmpp/muc/occupant.dart';
 import 'package:axichat/src/xmpp/muc/room_state.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
@@ -108,7 +107,6 @@ const _xmppDraftSaveFailedLogMessage = 'Failed to save XMPP draft.';
 const int _pinnedMessagesFetchPageLimit = 4;
 const _emptyPinnedMessageItems = <PinnedMessageItem>[];
 const _emptyPinnedAttachmentIds = <String>[];
-const _emptyShareReplies = <String, List<Chat>>{};
 
 EventTransformer<ChatMessageResendRequested> _dedupeConcurrentResendRequests() {
   final activeMessageIds = <String>{};
@@ -254,7 +252,6 @@ class ChatSettingsSnapshot extends Equatable {
     required this.language,
     required this.chatReadReceipts,
     required this.emailReadReceipts,
-    required this.shareTokenSignatureEnabled,
     this.autoLoadEmailImages = false,
     required this.autoDownloadImages,
     required this.autoDownloadVideos,
@@ -265,7 +262,6 @@ class ChatSettingsSnapshot extends Equatable {
   final AppLanguage language;
   final bool chatReadReceipts;
   final bool emailReadReceipts;
-  final bool shareTokenSignatureEnabled;
   final bool autoLoadEmailImages;
   final bool autoDownloadImages;
   final bool autoDownloadVideos;
@@ -276,7 +272,6 @@ class ChatSettingsSnapshot extends Equatable {
     AppLanguage? language,
     bool? chatReadReceipts,
     bool? emailReadReceipts,
-    bool? shareTokenSignatureEnabled,
     bool? autoLoadEmailImages,
     bool? autoDownloadImages,
     bool? autoDownloadVideos,
@@ -286,8 +281,6 @@ class ChatSettingsSnapshot extends Equatable {
     language: language ?? this.language,
     chatReadReceipts: chatReadReceipts ?? this.chatReadReceipts,
     emailReadReceipts: emailReadReceipts ?? this.emailReadReceipts,
-    shareTokenSignatureEnabled:
-        shareTokenSignatureEnabled ?? this.shareTokenSignatureEnabled,
     autoLoadEmailImages: autoLoadEmailImages ?? this.autoLoadEmailImages,
     autoDownloadImages: autoDownloadImages ?? this.autoDownloadImages,
     autoDownloadVideos: autoDownloadVideos ?? this.autoDownloadVideos,
@@ -300,7 +293,6 @@ class ChatSettingsSnapshot extends Equatable {
     language,
     chatReadReceipts,
     emailReadReceipts,
-    shareTokenSignatureEnabled,
     autoLoadEmailImages,
     autoDownloadImages,
     autoDownloadVideos,
@@ -529,7 +521,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     on<ChatNotificationBehaviorChanged>(_onChatNotificationBehaviorChanged);
     on<ChatLoadEarlier>(_onChatLoadEarlier, transformer: droppable());
-    on<ChatShareSignatureToggled>(_onChatShareSignatureToggled);
     on<ChatAttachmentAutoDownloadToggled>(_onChatAttachmentAutoDownloadToggled);
     on<ChatAttachmentAutoDownloadRequested>(
       _onChatAttachmentAutoDownloadRequested,
@@ -4421,14 +4412,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           result = 'emitDoneAfterShareContexts';
           return;
         }
-        await _hydrateShareReplies(
-          _messagesForPresentationHydration(event),
-          emit,
-        );
-        if (emit.isDone) {
-          result = 'emitDoneAfterShareReplies';
-          return;
-        }
       }
 
       _queueAutoDownloadAttachments(
@@ -7318,7 +7301,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final subject = event.subject;
     final quotedDraft = event.quotedDraft;
-    final settings = event.settings;
     final attachments = List<PendingAttachment>.from(event.pendingAttachments);
     if (event.recipients.isEmpty) {
       emit(
@@ -7759,7 +7741,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               subject: effectiveEmailSubject,
               quotedMessage: quotedDraft,
               chat: chat,
-              settings: settings,
               emit: emit,
             );
             _applyEmailSendUnitResult(
@@ -7819,7 +7800,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                     emit: emit,
                     subject: subject,
                     quotedDraft: quotedDraft,
-                    settings: settings,
                     retainOnSuccess: attachmentsViaXmpp,
                     captionForBundle: captionForAttachments,
                     progress: sendProgress,
@@ -7833,7 +7813,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                     emit: emit,
                     subject: subject,
                     quotedDraft: quotedDraft,
-                    settings: settings,
                     retainOnSuccess: attachmentsViaXmpp,
                     captionForFirstAttachment: captionForAttachments,
                     progress: sendProgress,
@@ -8255,21 +8234,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       filter: state.viewFilter,
     );
     await _subscribeToPinnedMessages(chat);
-  }
-
-  Future<void> _onChatShareSignatureToggled(
-    ChatShareSignatureToggled event,
-    Emitter<ChatState> emit,
-  ) async {
-    final chat = event.chat;
-    await _runChatSettingMutation(
-      emit: emit,
-      settingId: ChatSettingId.shareSignature,
-      mutation: () => _chatsService.toggleChatShareSignature(
-        jid: chat.chatId,
-        enabled: event.enabled,
-      ),
-    );
   }
 
   Future<void> _onChatAttachmentAutoDownloadToggled(
@@ -9830,7 +9794,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           emit: emit,
           subject: event.subject,
           quotedDraft: event.quotedDraft,
-          settings: event.settings,
           retainOnSuccess: requiresXmpp,
         );
         if (!emailResult.succeeded || !requiresXmpp) return;
@@ -10091,7 +10054,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
-    required ChatSettingsSnapshot settings,
     bool retainOnSuccess = false,
     String? htmlCaption,
   }) async {
@@ -10131,7 +10093,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         subject: effectiveSubject,
         quotedMessage: quotedDraft,
         chat: chat,
-        settings: settings,
         emit: emit,
       );
       if (result.succeeded) {
@@ -10261,7 +10222,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
-    required ChatSettingsSnapshot settings,
     bool retainOnSuccess = false,
     String? captionForFirstAttachment,
     String? htmlCaptionForFirstAttachment,
@@ -10300,7 +10260,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         emit: emit,
         subject: subject,
         quotedDraft: quotedDraft,
-        settings: settings,
         retainOnSuccess: retainOnSuccess,
         htmlCaption: shouldApplyHtmlCaption
             ? htmlCaptionForFirstAttachment
@@ -10339,7 +10298,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
-    required ChatSettingsSnapshot settings,
     bool retainOnSuccess = false,
     String? captionForBundle,
     String? htmlCaptionForBundle,
@@ -10384,7 +10342,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           subject: effectiveSubject,
           quotedMessage: quotedDraft,
           chat: chat,
-          settings: settings,
           emit: emit,
         );
         if (progress != null) {
@@ -11518,8 +11475,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     FanOutTooManyRecipientsException() =>
       ChatMessageKey.fanOutErrorTooManyRecipients,
     FanOutEmptyMessageException() => ChatMessageKey.fanOutErrorEmptyMessage,
-    FanOutInvalidShareTokenException() =>
-      ChatMessageKey.fanOutErrorInvalidShareToken,
   };
 
   ChatMessageKey _chatMessageKeyForFanOutReportFailure(
@@ -11661,11 +11616,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     String? htmlBody,
     Attachment? attachment,
     String? htmlCaption,
-    String? shareId,
     String? subject,
     Message? quotedMessage,
     required Chat chat,
-    required ChatSettingsSnapshot settings,
     required Emitter<ChatState> emit,
   }) async {
     final service = _emailService;
@@ -11687,12 +11640,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       targets.add(intent);
     }
-    final chatShareSignatureEnabled =
-        chat.shareSignatureEnabled ?? settings.shareTokenSignatureEnabled;
-    final useSignatureToken =
-        chatShareSignatureEnabled &&
-        targets.every((target) => target.shareSignatureEnabled);
-    final effectiveShareId = shareId ?? ShareTokenCodec.generateShareId();
     try {
       final report = await service.fanOutSend(
         source: ExistingSendConversation(chat.chatId),
@@ -11701,11 +11648,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         htmlBody: htmlBody,
         attachment: attachment,
         htmlCaption: htmlCaption,
-        shareId: effectiveShareId,
         subject: subject,
         quotedMessage: quotedMessage,
-        useSubjectToken: useSignatureToken,
-        tokenAsSignature: useSignatureToken,
       );
       final reports =
           LinkedHashMap<String, FanOutSendReport>.from(state.fanOutReports)
@@ -12118,57 +12062,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ..addAll(pending);
     if (emit.isDone) return;
     emit(state.copyWith(shareContexts: contexts));
-  }
-
-  Future<void> _hydrateShareReplies(
-    List<Message> messages,
-    Emitter<ChatState> emit,
-  ) async {
-    final contexts = state.shareContexts;
-    if (contexts.isEmpty) return;
-    final shareContextsById = <String, ShareContext>{};
-    final shareBuckets = <String, List<String>>{};
-    for (final entry in contexts.entries) {
-      shareContextsById.putIfAbsent(entry.value.shareId, () => entry.value);
-    }
-    for (final message in messages) {
-      final shareId = contexts[message.stanzaID]?.shareId;
-      if (shareId == null) continue;
-      final bucket = shareBuckets.putIfAbsent(shareId, () => <String>[]);
-      bucket.add(message.stanzaID);
-    }
-    if (shareBuckets.isEmpty) return;
-    final myBare = _bareJid(_chatsService.myJid);
-    final currentChatId = chatId;
-    final replies = Map<String, List<Chat>>.from(state.shareReplies);
-    for (final entry in shareBuckets.entries) {
-      final shareId = entry.key;
-      final shareContext = shareContextsById[shareId];
-      if (shareContext == null) continue;
-      final shareMessages = await _messageService.loadMessagesForShare(shareId);
-      if (emit.isDone) return;
-      final responders = <String>{};
-      for (final shareMessage in shareMessages) {
-        final senderBare = _bareJid(shareMessage.senderJid);
-        if (senderBare != null && senderBare == myBare) continue;
-        if (currentChatId != null && shareMessage.chatId == currentChatId) {
-          continue;
-        }
-        responders.add(shareMessage.chatId);
-      }
-      final participants = shareContext.participants
-          .where((participant) => responders.contains(participant.chatId))
-          .toList(growable: false);
-      for (final stanzaId in entry.value) {
-        if (participants.isEmpty) {
-          replies.remove(stanzaId);
-        } else {
-          replies[stanzaId] = participants;
-        }
-      }
-    }
-    if (emit.isDone) return;
-    emit(state.copyWith(shareReplies: replies));
   }
 
   Future<bool> _resendEmailMessage(

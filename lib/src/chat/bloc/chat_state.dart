@@ -194,7 +194,6 @@ abstract class ChatState with _$ChatState {
     @Default(<String, FanOutSendReport>{})
     Map<String, FanOutSendReport> fanOutReports,
     @Default(<String, ShareContext>{}) Map<String, ShareContext> shareContexts,
-    @Default(_emptyShareReplies) Map<String, List<Chat>> shareReplies,
     @Default(<String>{}) Set<String> resendLoadingMessageIds,
     @Default(<int, String>{}) Map<int, String> emailRawHeadersByDeltaId,
     @Default(<int>{}) Set<int> emailRawHeadersLoading,

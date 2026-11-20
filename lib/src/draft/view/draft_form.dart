@@ -1101,14 +1101,7 @@ class DraftFormState extends State<DraftForm> {
     String address,
     MessageTransport transport,
   ) async {
-    final target = Contact.address(
-      address: address,
-      transport: transport,
-      shareSignatureEnabled: context
-          .read<SettingsCubit>()
-          .state
-          .shareTokenSignatureEnabled,
-    );
+    final target = Contact.address(address: address, transport: transport);
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
@@ -2990,7 +2983,6 @@ class DraftFormState extends State<DraftForm> {
         recipients: includedRecipients,
         source: source,
         body: _outgoingIntroText(),
-        shareTokenSignatureEnabled: settingsState.shareTokenSignatureEnabled,
         ownerId: _sendOwnerId,
         subject: _subjectTextController.text,
         quoteTarget: widget.quoteTarget,

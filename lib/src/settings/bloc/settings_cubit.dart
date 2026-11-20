@@ -1209,13 +1209,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  Future<void> setShareTokenSignature(bool enabled) async {
-    await _emitLocalSettingsState(
-      state.copyWith(shareTokenSignatureEnabled: enabled),
-      changedSettingIds: const {GlobalSettingId.shareSignature},
-    );
-  }
-
   Future<void> setEmailComposerWatermark(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(emailComposerWatermarkEnabled: enabled),
@@ -2354,7 +2347,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'indicateTyping': 'indicate_typing',
         'lowMotion': 'low_motion',
         'colorfulAvatars': 'colorful_avatars',
-        'shareTokenSignatureEnabled': 'share_token_signature_enabled',
         'emailComposerWatermarkEnabled': 'email_composer_watermark_enabled',
         'hideCompletedScheduled': 'hide_completed_scheduled',
         'hideCompletedUnscheduled': 'hide_completed_unscheduled',

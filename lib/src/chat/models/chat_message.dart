@@ -102,7 +102,6 @@ enum ChatMessageKey {
   fanOutErrorResolveFailed,
   fanOutErrorTooManyRecipients,
   fanOutErrorEmptyMessage,
-  fanOutErrorInvalidShareToken,
   calendarTaskShareSendFailed,
   chatSpamUpdateFailed,
   providerSpamMoveFailed,
@@ -267,8 +266,6 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.fanOutErrorTooManyRecipients =>
       l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
     ChatMessageKey.fanOutErrorEmptyMessage => l10n.fanOutErrorEmptyMessage,
-    ChatMessageKey.fanOutErrorInvalidShareToken =>
-      l10n.fanOutErrorInvalidShareToken,
     ChatMessageKey.calendarTaskShareSendFailed =>
       l10n.calendarTaskShareSendFailed,
   };

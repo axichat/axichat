@@ -383,7 +383,6 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         recipients: sendRecipients,
         source: source,
         body: body,
-        shareTokenSignatureEnabled: false,
         ownerId: _sendOwnerId,
         attachments: <Attachment>[attachment],
       );

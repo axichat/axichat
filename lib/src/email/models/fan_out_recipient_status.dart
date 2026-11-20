@@ -12,7 +12,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   const FanOutRecipientTargetSnapshot({
     required this.address,
     required this.displayName,
-    required this.shareSignatureEnabled,
     this.sourceChatId,
     this.nativeID,
   });
@@ -23,7 +22,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
     return FanOutRecipientTargetSnapshot(
       address: intent.address,
       displayName: intent.displayName,
-      shareSignatureEnabled: intent.shareSignatureEnabled,
       sourceChatId: intent.sourceChatId,
       nativeID: intent.nativeID,
     );
@@ -31,7 +29,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
 
   final String address;
   final String displayName;
-  final bool shareSignatureEnabled;
   final String? sourceChatId;
   final String? nativeID;
 
@@ -44,28 +41,18 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
             title: label.isNotEmpty ? label : address,
             contactDisplayName: label.isNotEmpty ? label : null,
           );
-      return Contact.chat(
-        chat: chat,
-        shareSignatureEnabled: shareSignatureEnabled,
-      );
+      return Contact.chat(chat: chat);
     }
     return Contact.address(
       nativeID: nativeID,
       address: address,
       displayName: displayName,
-      shareSignatureEnabled: shareSignatureEnabled,
       transport: MessageTransport.email,
     );
   }
 
   @override
-  List<Object?> get props => [
-    address,
-    displayName,
-    shareSignatureEnabled,
-    sourceChatId,
-    nativeID,
-  ];
+  List<Object?> get props => [address, displayName, sourceChatId, nativeID];
 }
 
 class FanOutRecipientStatus extends Equatable {

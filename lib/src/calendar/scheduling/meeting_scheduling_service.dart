@@ -1430,7 +1430,6 @@ final class MeetingSchedulingService {
         EmailRecipientIntent(
           address: recipient.address,
           displayName: recipient.displayName,
-          shareSignatureEnabled: recipient.shareSignatureEnabled,
           recipientKey: recipient.recipientKey,
           sourceChatId: chat.chatId,
           nativeID: recipient.nativeID,

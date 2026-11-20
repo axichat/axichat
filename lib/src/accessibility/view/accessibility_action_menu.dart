@@ -1393,14 +1393,9 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     }
   }
 
-  void _openDraft(
-    ResolvedDraft resolvedDraft, {
-    required bool shareSignatureEnabled,
-  }) {
+  void _openDraft(ResolvedDraft resolvedDraft) {
     final draft = resolvedDraft.draft;
-    final snapshot = resolvedDraft.recipients.toComposerRecipientSnapshot(
-      shareSignatureEnabled: shareSignatureEnabled,
-    );
+    final snapshot = resolvedDraft.recipients.toComposerRecipientSnapshot();
     final recipients = <AccessibilityContact>[];
     final remaining = {
       for (final recipient in snapshot.recipients)
@@ -3412,11 +3407,7 @@ class _AccessibilityComposerSurfaceState
           entry.authoritativeDraftRecipients,
         );
     var recipients = List<ComposerRecipient>.unmodifiable(
-      entry.recipients.map(
-        (contact) => contact.recipient.withShareSignatureDefault(
-          settings.shareTokenSignatureEnabled,
-        ),
-      ),
+      entry.recipients.map((contact) => contact.recipient),
     );
     final ComposerSendSource source;
     if (entry.kind == AccessibilityStepKind.composer) {
@@ -3475,7 +3466,6 @@ class _AccessibilityComposerSurfaceState
       recipients: recipients,
       source: source,
       body: body,
-      shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
       ownerId: _sendOwnerId,
     );
     if (!mounted || owner.state.composerRevision != composerRevision) return;
@@ -3969,13 +3959,7 @@ Future<void> _resumeDraft(BuildContext context, Draft draft) async {
           (resolvedRecipient) =>
               resolvedRecipient.recipient.role.trim().toLowerCase() != 'to',
         )) {
-      _AccessibilityMenuScope.of(context)._openDraft(
-        composeDraft,
-        shareSignatureEnabled: context
-            .read<SettingsCubit>()
-            .state
-            .shareTokenSignatureEnabled,
-      );
+      _AccessibilityMenuScope.of(context)._openDraft(composeDraft);
       return;
     }
     _AccessibilityMenuScope.of(context)._closeMenu();

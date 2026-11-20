@@ -226,13 +226,11 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.searchFiltering,
     required this.searchResults,
     required this.shareContexts,
-    required this.shareReplies,
     required this.showAttachmentWarning,
     required this.availableChats,
     required this.recipients,
     required this.pendingAttachments,
     required this.settingsState,
-    required this.settingsSnapshot,
     required this.composerSendOnEnter,
     required this.attachmentsEnabled,
     required this.canTogglePins,
@@ -289,13 +287,11 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final bool searchFiltering;
   final List<Message>? searchResults;
   final Map<String, ShareContext> shareContexts;
-  final Map<String, List<chat_models.Chat>> shareReplies;
   final bool showAttachmentWarning;
   final List<chat_models.Chat> availableChats;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
   final SettingsState settingsState;
-  final ChatSettingsSnapshot settingsSnapshot;
   final bool composerSendOnEnter;
   final bool attachmentsEnabled;
   final bool canTogglePins;
@@ -556,13 +552,11 @@ class _ChatScaffoldLayout extends StatelessWidget {
               searchFiltering: searchFiltering,
               searchResults: searchResults,
               shareContexts: shareContexts,
-              shareReplies: shareReplies,
               showAttachmentWarning: showAttachmentWarning,
               availableChats: availableChats,
               recipients: recipients,
               pendingAttachments: pendingAttachments,
               settingsState: settingsState,
-              settingsSnapshot: settingsSnapshot,
               composerSendOnEnter: composerSendOnEnter,
               attachmentsEnabled: attachmentsEnabled,
               canTogglePins: canTogglePins,

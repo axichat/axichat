@@ -195,9 +195,7 @@ class AccessibilityActionBloc
       address = chat.antiAbuseTargetAddress;
     }
     return AccessibilityContact(
-      recipient: ComposerRecipient(
-        target: Contact.chat(chat: chat, shareSignatureEnabled: false),
-      ),
+      recipient: ComposerRecipient(target: Contact.chat(chat: chat)),
       subtitle: address,
       source: AccessibilityContactSource.chat,
       unreadCount: chat.unreadCount,

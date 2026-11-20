@@ -1795,10 +1795,7 @@ class _ChatListTileState extends State<ChatListTile> {
                     () => openContactConversation(
                       context,
                       hintBehavior: AddressTransportHintBehavior.promptWithHint,
-                      target: Contact.chat(
-                        chat: chat,
-                        shareSignatureEnabled: false,
-                      ),
+                      target: Contact.chat(chat: chat),
                     ),
                   );
                 } else {

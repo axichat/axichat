@@ -52,7 +52,6 @@ import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_blocking_service.dart';
-import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
@@ -61,9 +60,9 @@ import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/history_import.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
+import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/util/email_link_media_metadata.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
-import 'package:axichat/src/email/util/share_token_html.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
@@ -947,7 +946,6 @@ sealed class FanOutValidationException implements Exception {
     FanOutTooManyRecipientsException(:final maxRecipients) =>
       l10n.fanOutErrorTooManyRecipients(maxRecipients),
     FanOutEmptyMessageException() => l10n.fanOutErrorEmptyMessage,
-    FanOutInvalidShareTokenException() => l10n.fanOutErrorInvalidShareToken,
   };
 
   @override
@@ -973,10 +971,6 @@ final class FanOutTooManyRecipientsException extends FanOutValidationException {
 
 final class FanOutEmptyMessageException extends FanOutValidationException {
   const FanOutEmptyMessageException();
-}
-
-final class FanOutInvalidShareTokenException extends FanOutValidationException {
-  const FanOutInvalidShareTokenException();
 }
 
 final class _ResolvedFanOutTarget {
@@ -1042,8 +1036,6 @@ class EmailService {
   static const String _emailLogIoRunningLabel = 'ioRunning';
   static const String _emailLogDetailLabel = 'detail';
   static const String _emailLogUnknownValue = 'unknown';
-  static const String _shareTokenInvalidLog =
-      'Rejected invalid share identifier for subject token.';
   static const int _connectivityDowngradeGraceSeconds = 2;
   static const Duration _connectivityDowngradeGrace = Duration(
     seconds: _connectivityDowngradeGraceSeconds,
@@ -6242,7 +6234,7 @@ class EmailService {
     final payload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
     String? shareId;
     if (normalizedSubject != null) {
-      shareId = ShareTokenCodec.generateShareId();
+      shareId = const Uuid().v4();
       final db = await _databaseBuilder();
       final participants = _shareParticipants(
         shareId: shareId,
@@ -6267,10 +6259,10 @@ class EmailService {
       accountId: binding.deltaAccountId,
       send: () => _transport.sendText(
         chatId: deltaChatId,
-        body: payload.transmitText,
+        body: payload.text,
         subject: normalizedSubject,
         shareId: shareId,
-        localBodyOverride: payload.displayText,
+        localBodyOverride: payload.text,
         htmlBody: payload.htmlBody,
         quotingStanzaId: localQuoteReference,
         replyToRfc724Mid: replyToRfc724Mid,
@@ -6400,7 +6392,7 @@ class EmailService {
     );
     String? shareId;
     if (normalizedSubject != null) {
-      shareId = ShareTokenCodec.generateShareId();
+      shareId = const Uuid().v4();
       final db = await _databaseBuilder();
       final participants = _shareParticipants(
         shareId: shareId,
@@ -6420,7 +6412,7 @@ class EmailService {
       );
     }
     final pendingAttachment = effectiveAttachment.copyWith(
-      caption: payload.transmitText,
+      caption: payload.text,
     );
     final result = await _sendAndRecordEmail(
       chatId: deltaChatId,
@@ -6432,7 +6424,7 @@ class EmailService {
               attachment: pendingAttachment,
               subject: normalizedSubject,
               shareId: shareId,
-              captionOverride: payload.displayText,
+              captionOverride: payload.text,
               htmlCaption: payload.htmlBody,
               quotingStanzaId: storedQuotedStanzaId,
               replyToRfc724Mid: replyToRfc724Mid,
@@ -6446,7 +6438,7 @@ class EmailService {
               attachment: pendingAttachment,
               subject: normalizedSubject,
               shareId: shareId,
-              captionOverride: payload.displayText,
+              captionOverride: payload.text,
               htmlCaption: payload.htmlBody,
               quotingStanzaId: storedQuotedStanzaId,
               replyToRfc724Mid: replyToRfc724Mid,
@@ -6471,9 +6463,6 @@ class EmailService {
     String? htmlBody,
     EmailAttachment? attachment,
     String? htmlCaption,
-    bool useSubjectToken = true,
-    bool tokenAsSignature = true,
-    bool hasQuotedHistory = false,
     String? shareId,
     String? subject,
     String? quotedStanzaId,
@@ -6527,7 +6516,7 @@ class EmailService {
     final hasSubject = normalizedSubject != null;
     final hasAttachment = attachment != null;
     final bodyPayload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
-    final hasBody = bodyPayload.displayText.isNotEmpty;
+    final hasBody = bodyPayload.text.isNotEmpty;
     if (!hasBody && !hasAttachment && !hasSubject) {
       throw const FanOutEmptyMessageException();
     }
@@ -6565,9 +6554,15 @@ class EmailService {
           ? _requiredEmailReplyWireId(source.message)
           : null;
     }
-    final existingShare = shareId == null
-        ? null
-        : await db.getMessageShareById(shareId);
+    final String effectiveShareId;
+    final MessageShareData? existingShare;
+    if (shareId == null) {
+      effectiveShareId = const Uuid().v4();
+      existingShare = null;
+    } else {
+      effectiveShareId = shareId;
+      existingShare = await db.getMessageShareById(shareId);
+    }
     final String? effectiveSubject;
     if (normalizedSubject == null) {
       _validateOutgoingSubject(existingShare?.subject);
@@ -6583,7 +6578,7 @@ class EmailService {
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
       return FanOutSendReport(
-        shareId: shareId ?? ShareTokenCodec.generateShareId(),
+        shareId: effectiveShareId,
         subject: normalizedSubject,
         statuses: [
           for (final resolved in resolution.unresolved)
@@ -6598,36 +6593,13 @@ class EmailService {
     }
     final existingParticipants = <MessageParticipantData>[];
     final existingCopies = <MessageCopyData>[];
-    final existingShareId = existingShare?.shareId ?? shareId;
-    if (existingShareId != null) {
-      existingParticipants.addAll(
-        await db.getParticipantsForShare(existingShareId),
-      );
-      existingCopies.addAll(await db.getMessageCopiesForShare(existingShareId));
+    if (shareId != null) {
+      existingParticipants.addAll(await db.getParticipantsForShare(shareId));
+      existingCopies.addAll(await db.getMessageCopiesForShare(shareId));
     }
-    final effectiveShareId =
-        shareId ?? existingShare?.shareId ?? ShareTokenCodec.generateShareId();
-    final shouldUseToken = useSubjectToken && targetChatsByJid.length > 1;
-    final subjectShareToken =
-        existingShare?.subjectToken ??
-        (shouldUseToken ? _shareTokenForShare(effectiveShareId) : null);
-    final effectiveBodyPayload = _outgoingTextPayload(
-      body: bodyPayload.displayText,
-      htmlBody: bodyPayload.htmlBody,
-      shareToken: subjectShareToken,
-      tokenAsSignature: tokenAsSignature,
-      tokenBeforeQuotedHistory: quotedChat != null || hasQuotedHistory,
-    );
     final captionPayload = _outgoingTextPayload(
-      body: calendarMethod == null
-          ? attachment?.caption
-          : effectiveBodyPayload.displayText,
-      htmlBody: calendarMethod == null
-          ? htmlCaption
-          : effectiveBodyPayload.htmlBody,
-      shareToken: subjectShareToken,
-      tokenAsSignature: tokenAsSignature,
-      tokenBeforeQuotedHistory: quotedChat != null || hasQuotedHistory,
+      body: calendarMethod == null ? attachment?.caption : bodyPayload.text,
+      htmlBody: calendarMethod == null ? htmlCaption : bodyPayload.htmlBody,
     );
     final participants = _shareParticipants(
       shareId: effectiveShareId,
@@ -6661,7 +6633,7 @@ class EmailService {
       shareId: effectiveShareId,
       originatorDcAccountId: existingShare?.originatorDcAccountId,
       originatorDcMsgId: existingShare?.originatorDcMsgId,
-      subjectToken: subjectShareToken,
+      subjectToken: existingShare?.subjectToken,
       subject: effectiveSubject,
       createdAt: existingShare?.createdAt ?? DateTime.timestamp(),
       participantCount: participants.length,
@@ -6694,7 +6666,7 @@ class EmailService {
     sendTo(Chat entry) async {
       _EmailChatBinding? binding;
       final EmailAttachment? outgoingAttachment = attachment?.copyWith(
-        caption: captionPayload.transmitText,
+        caption: captionPayload.text,
       );
       final submission = await _prepareSubmission(() async {
         if (quotedChat != null) {
@@ -6739,7 +6711,7 @@ class EmailService {
                     attachment: outgoingAttachment,
                     subject: effectiveSubject,
                     shareId: effectiveShareId,
-                    captionOverride: captionPayload.displayText,
+                    captionOverride: captionPayload.text,
                     htmlCaption: captionPayload.htmlBody,
                     quotingStanzaId: localQuoteReference,
                     replyToRfc724Mid: replyToRfc724Mid,
@@ -6753,7 +6725,7 @@ class EmailService {
                     method: calendarMethod,
                     subject: effectiveSubject,
                     shareId: effectiveShareId,
-                    captionOverride: captionPayload.displayText,
+                    captionOverride: captionPayload.text,
                     htmlCaption: captionPayload.htmlBody,
                     quotingStanzaId: localQuoteReference,
                     quotedMessageId: quotedDeltaMsgId,
@@ -6772,11 +6744,11 @@ class EmailService {
             quotingStanzaId: localQuoteReference,
             send: () => _transport.sendText(
               chatId: chatId,
-              body: effectiveBodyPayload.transmitText,
+              body: bodyPayload.text,
               subject: effectiveSubject,
               shareId: effectiveShareId,
-              localBodyOverride: effectiveBodyPayload.displayText,
-              htmlBody: effectiveBodyPayload.htmlBody,
+              localBodyOverride: bodyPayload.text,
+              htmlBody: bodyPayload.htmlBody,
               quotingStanzaId: localQuoteReference,
               replyToRfc724Mid: replyToRfc724Mid,
               accountId: resolvedBinding.deltaAccountId,
@@ -6890,7 +6862,6 @@ class EmailService {
 
     return FanOutSendReport(
       shareId: effectiveShareId,
-      subjectToken: subjectShareToken,
       subject: effectiveSubject,
       statuses: statuses,
       attachmentWarning: attachmentWarning,
@@ -6912,8 +6883,6 @@ class EmailService {
     targets: targets,
     attachment: attachment,
     htmlCaption: htmlBody,
-    useSubjectToken: false,
-    tokenAsSignature: false,
     subject: subject,
     body: body,
     quotedStanzaId: quotedStanzaId,
@@ -6939,12 +6908,12 @@ class EmailService {
     }
     final normalizedSubject = _normalizeSubject(subject);
     final bodyPayload = _outgoingTextPayload(body: body, htmlBody: htmlBody);
-    if (bodyPayload.displayText.isEmpty &&
+    if (bodyPayload.text.isEmpty &&
         attachment == null &&
         normalizedSubject == null) {
       throw const FanOutEmptyMessageException();
     }
-    final effectiveShareId = shareId ?? ShareTokenCodec.generateShareId();
+    final effectiveShareId = shareId ?? const Uuid().v4();
     final chatsByJid = <String, Chat>{};
     final targetsByChatJid = <String, List<EmailRecipientIntent>>{};
     for (final target in targets) {
@@ -6972,7 +6941,7 @@ class EmailService {
         } else {
           await _sendDemoEmailMessage(
             chat: chat,
-            body: bodyPayload.displayText,
+            body: bodyPayload.text,
             subject: normalizedSubject,
             htmlBody: bodyPayload.htmlBody,
             quotedStanzaId: quotedStanzaId,
@@ -7073,15 +7042,11 @@ class EmailService {
     }
   }
 
-  ({String displayText, String transmitText, String? htmlBody})
-  _outgoingTextPayload({
+  ({String text, String? htmlBody}) _outgoingTextPayload({
     required String? body,
     String? htmlBody,
-    String? shareToken,
-    bool tokenAsSignature = true,
-    bool tokenBeforeQuotedHistory = false,
   }) {
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
+    final normalizedHtml = LegacyShareMarker.stripInjectedToken(htmlBody);
     final trimmedBody = body?.trim() ?? '';
     final htmlText = normalizedHtml == null
         ? ''
@@ -7094,28 +7059,7 @@ class EmailService {
             : HtmlContentCodec.normalizeHtml(
                 HtmlContentCodec.fromPlainText(displayText),
               ));
-    final transmitText = shareToken == null
-        ? displayText
-        : ShareTokenCodec.injectToken(
-            token: shareToken,
-            body: displayText,
-            asSignature: tokenAsSignature,
-            footerLabel: _l10n.shareTokenFooterLabel,
-            beforeQuotedHistory: tokenBeforeQuotedHistory,
-          );
-    final transmitHtml = shareToken == null
-        ? resolvedHtml
-        : ShareTokenHtmlCodec.injectToken(
-            html: resolvedHtml,
-            token: shareToken,
-            asSignature: tokenAsSignature,
-            footerLabel: _l10n.shareTokenFooterLabel,
-          );
-    return (
-      displayText: displayText,
-      transmitText: transmitText,
-      htmlBody: transmitHtml,
-    );
+    return (text: displayText, htmlBody: resolvedHtml);
   }
 
   ({String subject, String body, String? htmlBody}) _syntheticReplyEnvelope(
@@ -7256,15 +7200,6 @@ class EmailService {
     if (attachment.isVideo) return DeltaMessageType.video;
     if (attachment.isAudio) return DeltaMessageType.audio;
     return DeltaMessageType.file;
-  }
-
-  String _shareTokenForShare(String shareId) {
-    try {
-      return ShareTokenCodec.subjectToken(shareId);
-    } on ArgumentError catch (error, stackTrace) {
-      _log.warning(_shareTokenInvalidLog, error, stackTrace);
-      throw const FanOutInvalidShareTokenException();
-    }
   }
 
   Future<ShareContext?> shareContextForMessage(Message message) async {
@@ -12281,7 +12216,7 @@ class EmailService {
       originID: stanzaId,
       senderJid: kDemoSelfJid,
       chatId: chat.chatId,
-      body: payload.displayText,
+      body: payload.text,
       htmlBody: payload.htmlBody,
       subject: normalizedSubject,
       replyStanzaId: quotedStanzaId,
@@ -12359,7 +12294,7 @@ class EmailService {
       originID: stanzaId,
       senderJid: kDemoSelfJid,
       chatId: chat.chatId,
-      body: payload.transmitText,
+      body: payload.text,
       htmlBody: payload.htmlBody,
       subject: normalizedSubject,
       replyStanzaId: quotedStanzaId,

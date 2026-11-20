@@ -28,7 +28,6 @@ import 'package:axichat/src/email/util/email_header_safety.dart'
 import 'package:axichat/src/email/util/email_link_media_metadata.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
-import 'package:axichat/src/email/util/share_token_html.dart';
 import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -4809,7 +4808,7 @@ class DeltaEventConsumer {
       },
     );
     next = await _timedDeltaTraceStep(
-      () => _applyShareMetadata(
+      () => _cleanLegacyShareMarker(
         db: db,
         message: next,
         rawBody: metadataRawBody,
@@ -5403,7 +5402,7 @@ class DeltaEventConsumer {
     }
   }
 
-  Future<Message> _applyShareMetadata({
+  Future<Message> _cleanLegacyShareMarker({
     required XmppDatabase db,
     required Message message,
     required String? rawBody,
@@ -5412,86 +5411,28 @@ class DeltaEventConsumer {
     required int msgId,
     required int deltaAccountId,
   }) async {
-    final match = ShareTokenHtmlCodec.parseToken(
+    final cleaned = LegacyShareMarker.cleanedBody(
       plainText: rawBody,
       html: rawHtml,
     );
-    if (match == null) {
-      final parentId = message.replyStanzaId;
-      if (parentId == null ||
-          message.isForwarded ||
-          sameNormalizedAddressValue(message.senderJid, _selfJid)) {
-        return message;
-      }
-      final parent = await db.getMessageByStanzaID(
-        parentId,
-        chatId: message.chatId,
-      );
-      if (parent == null ||
-          parent.retracted ||
-          parent.deltaAccountId != deltaAccountId ||
-          parent.deltaMsgId == null ||
-          !sameNormalizedAddressValue(parent.senderJid, _selfJid)) {
-        return message;
-      }
-      final shareId = await db.getShareIdForDeltaMessage(
-        parent.deltaMsgId!,
-        deltaAccountId: deltaAccountId,
-      );
-      if (shareId == null) return message;
-      final token = (await db.getMessageShareById(shareId))?.subjectToken;
-      if (token != null &&
-          ShareTokenCodec.quotesFooter(rawBody, token) &&
-          await db.getShareIdForDeltaMessage(
-                msgId,
-                deltaAccountId: deltaAccountId,
-              ) ==
-              null) {
-        await db.insertMessageCopy(
-          shareId: shareId,
-          dcMsgId: msgId,
-          dcChatId: chatId,
-          dcAccountId: deltaAccountId,
-        );
-      }
-      return message;
-    }
-    final share = await db.getMessageShareByToken(match.token);
-    final cleanedHtml = ShareTokenHtmlCodec.stripInjectedToken(
-      message.htmlBody,
-    );
-    String? body = match.cleanedBody;
-    if (share != null) {
-      final existingShareId = await db.getShareIdForDeltaMessage(
+    if (cleaned == null) return message;
+    final cleanedHtml = LegacyShareMarker.stripInjectedToken(message.htmlBody);
+    String? body = cleaned;
+    if (sameNormalizedAddressValue(message.senderJid, _selfJid) &&
+        message.subject != null &&
+        body == message.subject) {
+      final saved = await db.getMessageByDeltaId(
         msgId,
         deltaAccountId: deltaAccountId,
       );
-      if (existingShareId == share.shareId &&
-          share.subject != null &&
-          message.subject == share.subject &&
-          body == share.subject &&
-          sameNormalizedAddressValue(message.senderJid, _selfJid)) {
-        final saved = await db.getMessageByDeltaId(
-          msgId,
-          deltaAccountId: deltaAccountId,
-        );
-        if (saved != null &&
-            saved.chatId == message.chatId &&
-            saved.deltaChatId == chatId &&
-            saved.subject == share.subject &&
-            saved.body?.trim().isNotEmpty != true &&
-            sameNormalizedAddressValue(saved.senderJid, _selfJid) &&
-            HtmlContentCodec.toPlainText(saved.htmlBody ?? '').trim().isEmpty) {
-          body = saved.body;
-        }
-      }
-      if (existingShareId == null) {
-        await db.insertMessageCopy(
-          shareId: share.shareId,
-          dcMsgId: msgId,
-          dcChatId: chatId,
-          dcAccountId: deltaAccountId,
-        );
+      if (saved != null &&
+          saved.chatId == message.chatId &&
+          saved.deltaChatId == chatId &&
+          saved.subject == message.subject &&
+          saved.body?.trim().isNotEmpty != true &&
+          sameNormalizedAddressValue(saved.senderJid, _selfJid) &&
+          HtmlContentCodec.toPlainText(saved.htmlBody ?? '').trim().isEmpty) {
+        body = saved.body;
       }
     }
     return message.copyWith(body: body, htmlBody: cleanedHtml);

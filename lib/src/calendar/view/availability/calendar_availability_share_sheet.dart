@@ -202,17 +202,8 @@ class _CalendarAvailabilityShareScreenState
     if (lockedChat == null) {
       return;
     }
-    final bool shareSignatureEnabled =
-        lockedChat.shareSignatureEnabled ??
-        widget.locate<SettingsCubit>().state.shareTokenSignatureEnabled;
     _recipients = <ComposerRecipient>[
-      ComposerRecipient(
-        target: Contact.chat(
-          chat: lockedChat,
-          shareSignatureEnabled: shareSignatureEnabled,
-        ),
-        pinned: true,
-      ),
+      ComposerRecipient(target: Contact.chat(chat: lockedChat), pinned: true),
     ];
   }
 
@@ -682,7 +673,6 @@ class _CalendarAvailabilityShareScreenState
         recipients: sendRecipients,
         source: source,
         body: '',
-        shareTokenSignatureEnabled: false,
         ownerId: _sendOwnerId,
         attachments: <Attachment>[attachment],
       );

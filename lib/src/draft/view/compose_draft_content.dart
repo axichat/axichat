@@ -12,7 +12,6 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -90,7 +89,6 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
 
   @override
   Widget build(BuildContext context) {
-    final settingsState = context.watch<SettingsCubit>().state;
     final profileState = context.watch<ProfileCubit>().state;
     final profileJid = profileState.jid.trim();
     final String? myJid = profileJid.isEmpty ? null : profileJid;
@@ -102,15 +100,11 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
     final quoteTarget = _quoteTarget;
     final initial = widget.seed.resolvedRecipients.isEmpty
         ? (
-            recipients: _initialRecipients(
-              jids: widget.seed.jids,
-              shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
-            ),
+            recipients: _initialRecipients(jids: widget.seed.jids),
             draftRecipients: const <ComposerRecipientKey, DraftRecipientData>{},
           )
         : _initialResolvedRecipients(
             recipients: widget.seed.resolvedRecipients,
-            shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
           );
     return DraftForm(
       key: widget.draftFormKey,
@@ -159,24 +153,14 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
 })
 _initialResolvedRecipients({
   required Iterable<ResolvedDraftRecipient> recipients,
-  required bool shareSignatureEnabled,
-}) => recipients.toComposerRecipientSnapshot(
-  shareSignatureEnabled: shareSignatureEnabled,
-);
+}) => recipients.toComposerRecipientSnapshot();
 
-List<ComposerRecipient> _initialRecipients({
-  required Iterable<String> jids,
-  required bool shareSignatureEnabled,
-}) => [
-  for (final address in jids)
-    if (address.trim().isNotEmpty && !isAxiImServerAnnouncementJid(address))
-      ComposerRecipient(
-        target: Contact.address(
-          address: address,
-          shareSignatureEnabled: shareSignatureEnabled,
-        ),
-      ),
-];
+List<ComposerRecipient> _initialRecipients({required Iterable<String> jids}) =>
+    [
+      for (final address in jids)
+        if (address.trim().isNotEmpty && !isAxiImServerAnnouncementJid(address))
+          ComposerRecipient(target: Contact.address(address: address)),
+    ];
 
 String? _domainFromAddress(String? value) {
   final domain = addressDomainPart(value)?.toLowerCase();

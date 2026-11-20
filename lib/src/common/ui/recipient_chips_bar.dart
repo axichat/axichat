@@ -369,9 +369,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final arrowIcon = _barCollapsed
         ? Icons.keyboard_arrow_down
         : Icons.keyboard_arrow_up;
-    final shareTokenSignatureEnabled = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.state.shareTokenSignatureEnabled,
-    );
     final primaryDomain = context.select<SettingsCubit, String>(
       (cubit) => cubit.state.endpointConfig.domain,
     );
@@ -606,8 +603,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                           knownDomains,
                                           knownAddresses,
                                           primaryDomain: primaryDomain,
-                                          shareTokenSignatureEnabled:
-                                              shareTokenSignatureEnabled,
                                           excludedKeys:
                                               _recipientNormalizedKeys(),
                                         ),
@@ -837,10 +832,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleManualEntry(String value) async {
     final trimmed = value.trim();
-    final shareTokenSignatureEnabled = context
-        .read<SettingsCubit>()
-        .state
-        .shareTokenSignatureEnabled;
     if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
       if (_isRoomNick(trimmed)) {
         return false;
@@ -851,17 +842,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       if (_isWelcomeThreadAddress(trimmed)) {
         return false;
       }
-      return _handleRecipientAdded(
-        Contact.address(
-          address: trimmed,
-          shareSignatureEnabled: shareTokenSignatureEnabled,
-        ),
-      );
+      return _handleRecipientAdded(Contact.address(address: trimmed));
     }
-    final displayNameTargets = _exactDisplayNameTargets(
-      trimmed,
-      shareTokenSignatureEnabled: shareTokenSignatureEnabled,
-    );
+    final displayNameTargets = _exactDisplayNameTargets(trimmed);
     return displayNameTargets.length == 1 &&
         await _handleRecipientAdded(displayNameTargets.single);
   }
@@ -880,10 +863,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             ));
   }
 
-  List<Contact> _exactDisplayNameTargets(
-    String value, {
-    required bool shareTokenSignatureEnabled,
-  }) {
+  List<Contact> _exactDisplayNameTargets(String value) {
     final query = value.trim().toLowerCase();
     if (query.isEmpty) {
       return const <Contact>[];
@@ -903,9 +883,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     }
     if (matchingKeys.length != 1) return const [];
     return _availableAutocompleteChats
-        .recipientSuggestionContacts(
-          shareSignatureEnabled: shareTokenSignatureEnabled,
-        )
+        .recipientSuggestionContacts()
         .where((target) {
           final key = _suggestionKey(target);
           return matchingKeys.contains(key) && !excludedKeys.contains(key);
@@ -1269,13 +1247,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     Set<String> knownDomains,
     Set<String> knownAddresses, {
     required String primaryDomain,
-    required bool shareTokenSignatureEnabled,
     required Set<String> excludedKeys,
   }) {
     const maxSuggestions = 8;
-    final targets = candidates.recipientSuggestionContacts(
-      shareSignatureEnabled: shareTokenSignatureEnabled,
-    );
+    final targets = candidates.recipientSuggestionContacts();
 
     final trimmed = raw.trim();
     final query = trimmed.toLowerCase();
@@ -1305,12 +1280,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           return addTarget(target);
         }
       }
-      return addTarget(
-        Contact.address(
-          address: address,
-          shareSignatureEnabled: shareTokenSignatureEnabled,
-        ),
-      );
+      return addTarget(Contact.address(address: address));
     }
 
     if (query.isEmpty) {

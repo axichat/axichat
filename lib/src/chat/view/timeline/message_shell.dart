@@ -328,7 +328,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.bubbleWrapper,
     required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
-    required this.onRecipientTap,
     required this.onBubbleTap,
     required this.onTapOutside,
     required this.onBubbleSizeChanged,
@@ -371,9 +370,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   viewData;
   final ({
     List<ReactionPreview> reactions,
-    List<chat_models.Chat> replyParticipants,
     List<chat_models.Chat> recipientCutoutParticipants,
-    bool showReplyStrip,
     bool canReact,
     bool requiresMucReference,
     bool loadingMucReference,
@@ -402,7 +399,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
-  final void Function(chat_models.Chat chat) onRecipientTap;
   final VoidCallback? onBubbleTap;
   final TapRegionCallback? onTapOutside;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
@@ -429,7 +425,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       bubbleContentData: bubbleContentData,
       onToggleMultiSelectRequested: onToggleMultiSelectRequested,
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
-      onRecipientTap: onRecipientTap,
     );
     return _ChatTimelineMessageDecorationsView(
       currentItem: currentItem,

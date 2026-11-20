@@ -541,8 +541,6 @@ class PinnedMessageTile extends StatelessWidget {
         previewTimelineItem?.attachmentIds ?? item.attachmentMetadataIds;
     final shareParticipants =
         previewTimelineItem?.shareParticipants ?? const <chat_models.Chat>[];
-    final replyParticipants =
-        previewTimelineItem?.replyParticipants ?? const <chat_models.Chat>[];
     final quotedMessage = previewTimelineItem?.quotedMessage;
     final reactions =
         previewTimelineItem?.reactions ?? const <ReactionPreview>[];
@@ -1150,8 +1148,7 @@ class PinnedMessageTile extends StatelessWidget {
             loading: pinActionPending,
           )
         : null;
-    final showReplyStrip = isEmailMessage && replyParticipants.isNotEmpty;
-    final showCompactReactions = !showReplyStrip && reactions.isNotEmpty;
+    final showCompactReactions = reactions.isNotEmpty;
     final showRecipientCutout =
         !showCompactReactions && isEmailMessage && shareParticipants.length > 1;
     final reactionCutoutDepth = spacing.m;
@@ -1177,16 +1174,7 @@ class PinnedMessageTile extends StatelessWidget {
     final recipientCutoutMinThickness = spacing.xl;
     Widget? reactionOverlay;
     CutoutStyle? reactionStyle;
-    if (showReplyStrip) {
-      reactionOverlay = _ReplyStrip(participants: replyParticipants);
-      reactionStyle = CutoutStyle(
-        depth: recipientCutoutDepth,
-        cornerRadius: recipientCutoutRadius,
-        padding: recipientCutoutPadding,
-        offset: Offset.zero,
-        minThickness: recipientCutoutMinThickness,
-      );
-    } else if (showCompactReactions) {
+    if (showCompactReactions) {
       reactionOverlay = _ReactionStrip(reactions: reactions);
       reactionStyle = CutoutStyle(
         depth: reactionCutoutDepth,

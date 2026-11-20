@@ -201,7 +201,6 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                                                 displayName: context
                                                     .l10n
                                                     .emailDemoDisplayNameSelf,
-                                                shareSignatureEnabled: false,
                                               )
                                             : null,
                                         body: _messageController.text,

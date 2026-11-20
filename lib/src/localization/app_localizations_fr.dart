@@ -1235,22 +1235,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatReportSpam => 'Marquer comme spam';
 
   @override
-  String get chatSignatureToggleLabel =>
-      'Inclure le pied de page de signature pour l\'e-mail';
-
-  @override
-  String get chatSignatureHintEnabled =>
-      'Aide à garder les fils e-mail multi-destinataires intacts.';
-
-  @override
-  String get chatSignatureHintDisabled =>
-      'Désactivé globalement ; les réponses peuvent perdre le fil.';
-
-  @override
-  String get chatSignatureHintWarning =>
-      'La désactivation peut casser les fils et les regroupements de pièces jointes.';
-
-  @override
   String get chatInvite => 'Invitation';
 
   @override
@@ -3587,13 +3571,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsTypingIndicatorsDescription =>
       'Permet aux autres dans le chat de voir quand vous tapez.';
-
-  @override
-  String get settingsShareTokenFooter => 'Marqueur de fil d’e-mails';
-
-  @override
-  String get settingsShareTokenFooterDescription =>
-      'Ajoute un marqueur Axichat pour regrouper les e-mails à plusieurs destinataires et leurs réponses.';
 
   @override
   String get authCustomServerTitle => 'Serveur personnalisé';
@@ -6207,10 +6184,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ajoutez un message ou une pièce jointe avant l’envoi.';
 
   @override
-  String get fanOutErrorInvalidShareToken =>
-      'Le jeton de partage est invalide.';
-
-  @override
   String get emailForwardingGuideTitle => 'Transférer les e-mails existants';
 
   @override
@@ -6302,9 +6275,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get notificationWebxdcFallback => 'Nouvelle mise à jour';
-
-  @override
-  String get shareTokenFooterLabel => 'Merci de ne pas supprimer :';
 
   @override
   String get notificationBackgroundConnectionDisabledTitle =>

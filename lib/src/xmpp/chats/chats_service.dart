@@ -2094,17 +2094,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
-  Future<bool> toggleChatShareSignature({
-    required String jid,
-    required bool? enabled,
-  }) async {
-    return _updateLocalChatSetting(
-      settingId: ChatSettingId.shareSignature,
-      jid: jid,
-      value: enabled,
-    );
-  }
-
   Future<bool> toggleChatAttachmentAutoDownload({
     required String jid,
     required AttachmentAutoDownload? value,

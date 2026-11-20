@@ -1194,8 +1194,6 @@ abstract interface class XmppDatabase implements Database {
     required String? subject,
   });
 
-  Future<MessageShareData?> getMessageShareByToken(String token);
-
   Future<Chat?> emailGroupForShareOriginator(int accountId, int messageId);
   Future<bool> nativeChatHasOtherConversations(
     int accountId,
@@ -1207,8 +1205,6 @@ abstract interface class XmppDatabase implements Database {
   Future<List<MessageParticipantData>> getParticipantsForShare(String shareId);
 
   Future<List<MessageCopyData>> getMessageCopiesForShare(String shareId);
-
-  Future<List<Message>> getMessagesForShare(String shareId);
 
   Future<String?> getShareIdForDeltaMessage(
     int deltaMsgId, {
@@ -3588,9 +3584,7 @@ ORDER BY
       '''
       SELECT m.*
       FROM messages m
-      LEFT JOIN message_copies mc
-        ON mc.dc_msg_id = m.delta_msg_id
-       AND mc.dc_account_id = m.delta_account_id
+      $_timelineCopyJoinSql
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       LEFT JOIN message_participants mp
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
@@ -3670,13 +3664,42 @@ ORDER BY
     return query;
   }
 
+  Expression<bool> _copyLocator(
+    $MessageCopiesTable copy,
+    $MessagesTable message,
+  ) =>
+      copy.dcMsgId.equalsExp(message.deltaMsgId) &
+      copy.dcAccountId.equalsExp(message.deltaAccountId);
+
+  Expression<bool> _sentByChatAccount($MessagesTable message) => existsQuery(
+    selectOnly(chats)
+      ..addColumns([chats.chatId])
+      ..where(
+        chats.chatId.equalsExp(message.chatId) &
+            chats.accountJid.trim().equalsExp(const Constant('')).not() &
+            chats.accountJid.trim().lower().equalsExp(
+              message.senderJid.trim().lower(),
+            ),
+      ),
+  );
+
+  Expression<bool> _sentMessageCopy(
+    $MessageCopiesTable copy,
+    $MessagesTable message,
+  ) => _copyLocator(copy, message) & _sentByChatAccount(message);
+
+  String get _timelineCopyJoinSql {
+    final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
+    _sentMessageCopy(
+      alias(messageCopies, 'mc'),
+      alias(messages, 'm'),
+    ).writeInto(context);
+    return 'LEFT JOIN message_copies mc ON ${context.sql}';
+  }
+
   List<Join> _chatMessageShareJoins(String jid) {
     return [
-      leftOuterJoin(
-        messageCopies,
-        messageCopies.dcMsgId.equalsExp(messages.deltaMsgId) &
-            messageCopies.dcAccountId.equalsExp(messages.deltaAccountId),
-      ),
+      leftOuterJoin(messageCopies, _sentMessageCopy(messageCopies, messages)),
       leftOuterJoin(
         messageShares,
         messageShares.shareId.equalsExp(messageCopies.shareId),
@@ -4519,9 +4542,7 @@ ORDER BY
       SELECT $selectedColumns
       FROM messages m
       $ftsJoin
-      LEFT JOIN message_copies mc
-        ON mc.dc_msg_id = m.delta_msg_id
-       AND mc.dc_account_id = m.delta_account_id
+      $_timelineCopyJoinSql
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       LEFT JOIN message_participants mp
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
@@ -4602,9 +4623,7 @@ ORDER BY
       '''
       SELECT DISTINCT TRIM($subjectExpression) AS subject
       FROM messages m
-      LEFT JOIN message_copies mc
-        ON m.delta_msg_id = mc.dc_msg_id
-       AND m.delta_account_id = mc.dc_account_id
+      $_timelineCopyJoinSql
       LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
       WHERE m.chat_jid = ?
         AND m.retracted = 0
@@ -8756,10 +8775,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }) => messageSharesAccessor.updateSubject(shareId, subject);
 
   @override
-  Future<MessageShareData?> getMessageShareByToken(String token) =>
-      messageSharesAccessor.selectByToken(token);
-
-  @override
   Future<MessageShareData?> getMessageShareById(String shareId) =>
       messageSharesAccessor.selectOne(shareId);
 
@@ -8769,30 +8784,42 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   ) => messageParticipantsAccessor.selectByShare(shareId);
 
   @override
-  Future<List<MessageCopyData>> getMessageCopiesForShare(String shareId) =>
-      messageCopiesAccessor.selectByShare(shareId);
-
-  @override
-  Future<List<Message>> getMessagesForShare(String shareId) async {
-    final query = select(messages).join([
-      innerJoin(
-        messageCopies,
-        messageCopies.dcMsgId.equalsExp(messages.deltaMsgId) &
-            messageCopies.dcAccountId.equalsExp(messages.deltaAccountId),
-      ),
-    ])..where(messageCopies.shareId.equals(shareId));
-    final rows = await query.get();
-    return rows.map((row) => row.readTable(messages)).toList();
+  Future<List<MessageCopyData>> getMessageCopiesForShare(String shareId) {
+    final storedNonOutgoing = selectOnly(messages)
+      ..addColumns([messages.rowId])
+      ..where(
+        _copyLocator(messageCopies, messages) &
+            _sentByChatAccount(messages).not(),
+      );
+    return (select(messageCopies)..where(
+          (copy) =>
+              copy.shareId.equals(shareId) & notExistsQuery(storedNonOutgoing),
+        ))
+        .get();
   }
 
   @override
   Future<String?> getShareIdForDeltaMessage(
     int deltaMsgId, {
     required int deltaAccountId,
-  }) => messageCopiesAccessor.selectShareIdForDeltaMsg(
-    deltaMsgId,
-    deltaAccountId: deltaAccountId,
-  );
+  }) {
+    final query =
+        selectOnly(messageCopies).join([
+            innerJoin(
+              messages,
+              _sentMessageCopy(messageCopies, messages),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([messageCopies.shareId])
+          ..where(
+            messageCopies.dcMsgId.equals(deltaMsgId) &
+                messageCopies.dcAccountId.equals(deltaAccountId),
+          );
+    return query
+        .map((row) => row.read(messageCopies.shareId))
+        .getSingleOrNull();
+  }
 
   @override
   Stream<List<Draft>> watchDrafts({required int start, required int end}) {
