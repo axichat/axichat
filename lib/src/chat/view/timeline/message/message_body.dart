@@ -190,6 +190,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
       }
       if (node is! html_dom.Element || node.localName == 'br') return;
       if (hideUnquotedText && node.localName == 'axi-email-text') {
+        if (node.text.trim().isNotEmpty) run = [];
         node.remove();
       } else if (node.localName == 'blockquote') {
         if (run.isEmpty) runs.add(run);
