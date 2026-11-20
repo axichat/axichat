@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/message_links.dart';
@@ -146,7 +148,66 @@ extension FileMetadataDownloadCategoryTools on FileMetadataDownloadCategory {
   }
 }
 
+({String downloadUrl, String key, String iv})? parseXmppEncryptedFileLink(
+  String value,
+) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      (uri.scheme != 'aesgcm' && uri.scheme != 'https') ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  final fragment = uri.fragment;
+  if ((fragment.length != 88 && fragment.length != 96) ||
+      !RegExp(r'^[0-9a-fA-F]+$').hasMatch(fragment)) {
+    return null;
+  }
+  final bytes = <int>[
+    for (var i = 0; i < fragment.length; i += 2)
+      int.parse(fragment.substring(i, i + 2), radix: 16),
+  ];
+  final ivLength = bytes.length - 32;
+  return (
+    downloadUrl: uri.replace(scheme: 'https').removeFragment().toString(),
+    key: base64Encode(bytes.sublist(ivLength)),
+    iv: base64Encode(bytes.sublist(0, ivLength)),
+  );
+}
+
 extension FileMetadataTools on FileMetadataData {
+  String? xmppAttachmentCaption(String? body) {
+    final sources = sourceUrls;
+    if (body == null ||
+        sources == null ||
+        sources.isEmpty ||
+        isLinkMediaFileMetadata(id)) {
+      return body;
+    }
+    final text = body.trimLeft();
+    final newline = text.indexOf('\n');
+    final firstLine = (newline < 0 ? text : text.substring(0, newline))
+        .trimRight();
+    final scheme = Uri.tryParse(firstLine)?.scheme;
+    if (scheme != 'https' && scheme != 'http' && scheme != 'aesgcm') {
+      return body;
+    }
+    if (!sources.contains(firstLine)) {
+      final link = parseXmppEncryptedFileLink(firstLine);
+      if (link == null ||
+          link.key != encryptionKey ||
+          link.iv != encryptionIV ||
+          !sources.any(
+            (source) =>
+                source == link.downloadUrl || source == '${link.downloadUrl}#',
+          )) {
+        return body;
+      }
+    }
+    final caption = newline < 0 ? '' : text.substring(newline + 1);
+    return caption.trim().isEmpty ? null : caption;
+  }
+
   bool hasDeclaredMimeType(String value) =>
       mimeType?.split(';').first.trim().toLowerCase() == value.toLowerCase();
 

@@ -6047,7 +6047,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatType: chatType,
     );
     if (persistedMetadata != null) {
-      message = message.copyWith(fileMetadataID: persistedMetadata.id);
+      message = message.copyWith(
+        fileMetadataID: persistedMetadata.id,
+        body: persistedMetadata.xmppAttachmentCaption(message.body),
+      );
     }
     final axiWelcomeDuplicateKey = isPrincipalAccount
         ? _axiWelcomeDuplicateKeyForEvent(message, event)
@@ -19502,37 +19505,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (firstLine == null || firstLine.isEmpty) {
       return null;
     }
-    final uri = Uri.tryParse(firstLine);
-    if (uri == null ||
-        (uri.scheme.toLowerCase() != 'aesgcm' &&
-            uri.scheme.toLowerCase() != 'https') ||
-        uri.host.trim().isEmpty ||
-        uri.userInfo.trim().isNotEmpty) {
-      return null;
-    }
-    final anchor = uri.fragment.trim();
-    if ((anchor.length != 88 && anchor.length != 96) ||
-        !RegExp(r'^[0-9a-fA-F]+$').hasMatch(anchor)) {
-      return null;
-    }
-    final anchorBytes = <int>[];
-    try {
-      for (var index = 0; index < anchor.length; index += 2) {
-        anchorBytes.add(
-          int.parse(anchor.substring(index, index + 2), radix: 16),
-        );
-      }
-    } on FormatException {
-      return null;
-    }
-    final ivLength = anchorBytes.length == 44 ? 12 : 16;
-    final iv = anchorBytes.sublist(0, ivLength);
-    final key = anchorBytes.sublist(ivLength);
-    if (key.length != 32) {
-      return null;
-    }
-    final downloadUri = uri.replace(scheme: 'https', fragment: '');
-    final downloadUrl = _sanitizeAttachmentUrl(downloadUri.toString());
+    final link = parseXmppEncryptedFileLink(firstLine);
+    if (link == null) return null;
+    final downloadUrl = _sanitizeAttachmentUrl(link.downloadUrl);
     if (downloadUrl == null) {
       return null;
     }
@@ -19549,8 +19524,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sizeBytes: sizeBytes,
       width: width,
       height: height,
-      encryptionKey: base64Encode(key),
-      encryptionIV: base64Encode(iv),
+      encryptionKey: link.key,
+      encryptionIV: link.iv,
       encryptionScheme: mox.sfsEncryptionAes256GcmNoPaddingXmlns,
       plainTextHashes: plainTextHashes,
     );

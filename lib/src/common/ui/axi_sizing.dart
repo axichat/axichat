@@ -36,7 +36,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.compactControlSize = 32,
     this.compactControlTapTarget = 32,
     this.attachmentVignetteMaxHeightFraction = 0.3,
-    this.attachmentImageMaxHeight = 512,
+    this.attachmentImageMaxHeight = 1000,
 
     required this.iconButtonSize,
     required this.iconButtonTapTarget,

@@ -1147,6 +1147,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
           inviteActionLabel: l10n.chatInviteActionLabel,
           supportsMarkers: supportsMarkers,
           supportsReceipts: supportsReceipts,
+          metadataFor: metadataFor,
           attachmentsForMessage: attachmentsForMessage,
           reactionPreviewsForMessage: reactionPreviewsForMessage,
           participantsForBanner: participantsForBanner,

@@ -643,6 +643,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                 inviteActionLabel: context.l10n.chatInviteActionLabel,
                 supportsMarkers: supportsMarkers,
                 supportsReceipts: supportsReceipts,
+                metadataFor: (id) => state.fileMetadataById[id],
                 attachmentsForMessage: attachmentsForMessage,
                 reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
                 participantsForBanner: owner._participantsForBanner,

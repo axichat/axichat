@@ -4,6 +4,7 @@
 import 'package:axichat/src/chat/models/chat_timeline.dart';
 import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_links.dart';
@@ -466,6 +467,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
+  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -551,6 +553,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
       deriveEmailHtmlIfMissing: deriveEmailHtmlIfMissing,
       supportsMarkers: supportsMarkers,
       supportsReceipts: supportsReceipts,
+      metadataFor: metadataFor,
       attachmentsForMessage: attachmentsForMessage,
       reactionPreviewsForMessage: reactionPreviewsForMessage,
       participantsForBanner: participantsForBanner,
@@ -777,6 +780,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
+  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -943,6 +947,17 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final attachmentIds = message.retracted
       ? const <String>[]
       : attachmentsForMessage(message);
+  if (!isEmailMessage && bodyText.isNotEmpty && metadataFor != null) {
+    for (final id in attachmentIds) {
+      final metadata = metadataFor(id);
+      if (metadata == null) continue;
+      final caption = metadata.xmppAttachmentCaption(bodyText);
+      if (caption != bodyText) {
+        bodyText = caption ?? '';
+        break;
+      }
+    }
+  }
   final hasAttachment = attachmentIds.isNotEmpty;
   final hasRealEmailAttachment = attachmentIds.any(
     (id) => !isLinkMediaFileMetadata(id),
@@ -1179,6 +1194,7 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
+  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -1227,6 +1243,7 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
     deriveEmailHtmlIfMissing: deriveEmailHtmlIfMissing,
     supportsMarkers: supportsMarkers,
     supportsReceipts: supportsReceipts,
+    metadataFor: metadataFor,
     attachmentsForMessage: attachmentsForMessage,
     reactionPreviewsForMessage: reactionPreviewsForMessage,
     participantsForBanner: participantsForBanner,
