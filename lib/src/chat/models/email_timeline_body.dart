@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:collection';
-
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
@@ -19,10 +17,6 @@ final class EmailTimelineBody {
     required this.expandedText,
     required this.text,
     required this.preparedHtml,
-    required this.collapsedHtml,
-    required this.expandedHtml,
-    required this.expandedPreparedHtml,
-    required this.hasCollapsedHistory,
     required this.quotedPreparedHtml,
     required this.quotedTextHtml,
     required String? sourceFullHtml,
@@ -35,17 +29,12 @@ final class EmailTimelineBody {
   final String text;
   final String? preparedHtml;
 
-  final String? collapsedHtml;
-  final String? expandedHtml;
-  final String? expandedPreparedHtml;
-  final bool hasCollapsedHistory;
-
   final String? quotedPreparedHtml;
   final String? quotedTextHtml;
   final String? _sourceFullHtml;
 
-  bool hasCollapsedHistoryFor({required bool useHtml}) =>
-      useHtml ? collapsedHtml != null : text != expandedText;
+  bool get needsPlainQuoteToggle =>
+      quotedTextHtml == null && text != expandedText;
 
   static const int _maxSourceLength = 256 * 1024;
   static const int _maxParagraphNodes = 5000;
@@ -88,6 +77,7 @@ final class EmailTimelineBody {
           previous.storedReplyId == current.storedReplyId &&
           previous.body == current.body &&
           previous.htmlBody == current.htmlBody &&
+          previous.hasSameEmailTextSource(current) &&
           previous.subject == current.subject &&
           previous.edited == current.edited &&
           previous.retracted == current.retracted &&
@@ -133,251 +123,219 @@ final class EmailTimelineBody {
     String? sourceHtml,
     String? sourceFullHtml,
   ) {
-    final html = sourceHtml == null || sourceHtml.trim().isEmpty
-        ? null
-        : _withHtmlQuoteAttributions(sourceHtml);
-    final prepared = html == null
+    final prepared = sourceHtml == null
         ? null
         : HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-            html,
+            sourceHtml,
             allowRemoteImages: false,
+            prepareDisplayBody: _attachHtmlQuoteAttributions,
           );
-    final body = _cleanText(message.body ?? '', message, html: html);
-    final bodyContent = HtmlContentCodec.containsRecognizedHtml(body)
-        ? HtmlContentCodec.emailBodyDisplayContent(body)
-        : null;
-    var original = bodyContent?.text ?? body;
-    if (message.hasRfc822BodyContent &&
-        HtmlContentCodec.looksLikeCssBodyText(original)) {
-      original = '';
+    final body = _cleanText(message.body ?? '', message, html: sourceHtml);
+    String cleanPrefix(String text) =>
+        _cleanText(text, message, html: sourceHtml);
+    final source = message.emailTextSource;
+    var translated = switch (source) {
+      EmailTextSource.html when sourceHtml != null => _translateHtml(
+        sourceHtml,
+        bodyField: false,
+        cleanAuthoredPrefix: cleanPrefix,
+      ),
+      EmailTextSource.mixed => _translateSections(message, cleanPrefix),
+      null || EmailTextSource.unknown
+          when HtmlContentCodec.containsRecognizedHtml(body) =>
+        _translateHtml(body, bodyField: true),
+      _ => null,
+    };
+    var original = translated?.original ?? body;
+    if (original.isEmpty ||
+        message.hasRfc822BodyContent &&
+            HtmlContentCodec.looksLikeCssBodyText(original)) {
+      translated = sourceHtml == null
+          ? null
+          : _translateHtml(
+              sourceHtml,
+              bodyField: false,
+              cleanAuthoredPrefix: cleanPrefix,
+            );
+      original = translated?.original ?? '';
     }
-    final paragraphSource = original;
-    final hasPlainTextFormatting =
-        html != null && _hasPlainTextFormatting(html);
-    final htmlDisplayText = prepared == null
-        ? null
-        : _cleanText(
-            HtmlContentCodec.toEmailDisplayText(
-              prepared,
-              includeLinkTargets: false,
-            ),
-            message,
-            html: html,
-          );
-    if (prepared != null && hasPlainTextFormatting) {
-      final spaced = htmlDisplayText!;
-      if (original.isEmpty) {
-        original = spaced;
-      } else if (_comparison(original) == _comparison(spaced)) {
-        original = _restoreParagraphGaps(original, spaced);
-      }
-    }
-    if (original.isEmpty && prepared != null) {
-      original = _cleanText(
-        HtmlContentCodec.toPlainText(prepared),
-        message,
-        html: html,
-      );
-    }
-    var expandedHtml = html != sourceHtml ? html : null;
-    var expandedPreparedHtml = expandedHtml == null ? null : prepared;
-    if (hasPlainTextFormatting) {
-      expandedHtml =
-          _withLiteralParagraphGaps(
-            html,
-            plainText: paragraphSource,
-            fullDocument: true,
-          ) ??
-          expandedHtml;
-      expandedPreparedHtml =
-          _withLiteralParagraphGaps(prepared, plainText: paragraphSource) ??
-          expandedPreparedHtml;
-    }
-    var collapsedHtml = html == null ? null : _foldHtml(html);
-    String? foldedHtml;
-    String? htmlFoldedText;
-    if (collapsedHtml != null) {
-      foldedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-        collapsedHtml,
-        allowRemoteImages: false,
-      );
-      htmlFoldedText = _cleanText(
-        HtmlContentCodec.toEmailDisplayText(
-          foldedHtml,
+
+    String? spacedHtml;
+    if (prepared != null && _hasPlainTextFormatting(prepared)) {
+      spacedHtml = _withLiteralParagraphGaps(prepared, plainText: original);
+      if (translated == null) {
+        final spaced = HtmlContentCodec.toEmailDisplayText(
+          prepared,
           includeLinkTargets: false,
-        ),
-        message,
-        html: html,
-      );
-      if (expandedHtml != null) {
-        collapsedHtml = _foldHtml(expandedHtml) ?? collapsedHtml;
-      }
-      if (expandedPreparedHtml != null) {
-        foldedHtml =
-            _foldHtml(expandedPreparedHtml, fullDocument: false) ?? foldedHtml;
-      }
-    }
-    final quoteSource = prepared == null
-        ? bodyContent?.body
-        : _comparison(original) == _comparison(htmlDisplayText ?? '')
-        ? HtmlContentCodec.parseDocument(prepared).body
-        : null;
-    final htmlRanges = _htmlQuoteRangesInPlainText(
-      original,
-      quoteSource,
-      bodyField: prepared == null,
-    );
-    final plainRanges = htmlRanges?.folded ?? _foldingRanges(original);
-    final foldedText = _replaceRanges(original, plainRanges);
-    if (html != null && collapsedHtml == null && foldedText != original) {
-      collapsedHtml = _foldPlainTextQuotesInHtml(
-        expandedHtml ?? html,
-        original,
-        plainRanges,
-      );
-      if (collapsedHtml != null) {
-        foldedHtml = expandedPreparedHtml == null
-            ? null
-            : _foldPlainTextQuotesInHtml(
-                expandedPreparedHtml,
-                original,
-                plainRanges,
-                fullDocument: false,
-              );
-        foldedHtml ??= HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-          collapsedHtml,
-          allowRemoteImages: false,
         );
-      }
-    }
-    if (html != null && (collapsedHtml != null || plainRanges.isNotEmpty)) {
-      final reorderedHtml = _moveLeadingHtmlQuoteToEnd(
-        expandedHtml ?? html,
-        original,
-        plainRanges,
-      );
-      if (reorderedHtml != null) {
-        expandedHtml = reorderedHtml;
-        expandedPreparedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-          reorderedHtml,
-          allowRemoteImages: false,
-        );
-        collapsedHtml = _foldHtml(reorderedHtml);
-        if (collapsedHtml == null) {
-          final reorderedText = _timelineText(
-            original,
-            plainRanges,
-            expanded: true,
-          );
-          collapsedHtml = _foldPlainTextQuotesInHtml(
-            reorderedHtml,
-            reorderedText,
-            _foldingRanges(reorderedText),
-          );
-        }
-        if (collapsedHtml != null) {
-          foldedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-            collapsedHtml,
-            allowRemoteImages: false,
-          );
+        if (_comparable(original) == _comparable(spaced)) {
+          original = _restoreParagraphGaps(original, spaced);
         }
       }
     }
-    final quotedPreparedHtml = foldedHtml != null || foldedText != original
-        ? _quotedDisplayHtml(
-            prepared: expandedPreparedHtml ?? prepared,
-            text: _timelineText(original, plainRanges, expanded: true),
-          )
-        : null;
+
+    final richBody = spacedHtml ?? prepared;
+    final display = translated ?? _plainDisplay(original);
     return EmailTimelineBody._(
       source: message,
       sourceHtml: sourceHtml,
       sourceFullHtml: sourceFullHtml,
-      collapsedHtml: collapsedHtml,
-      expandedHtml: expandedHtml,
-      expandedPreparedHtml: expandedPreparedHtml,
       originalText: original,
-      expandedText: _timelineText(original, plainRanges, expanded: true),
-      text:
-          foldedText != original ||
-              htmlFoldedText == null ||
-              _comparable(htmlFoldedText) == _comparable(original) ||
-              _comparable(original) != _comparable(htmlDisplayText ?? '')
-          ? _timelineText(original, plainRanges, expanded: false)
-          : htmlFoldedText,
-      preparedHtml: foldedHtml ?? expandedPreparedHtml,
-      hasCollapsedHistory: foldedHtml != null || foldedText != original,
-      quotedPreparedHtml: quotedPreparedHtml,
-      quotedTextHtml: _plainQuoteHtml(
-        original,
-        plainRanges,
-        htmlRanges?.levels ?? const [],
-      ),
+      expandedText: display.expanded,
+      text: display.collapsed,
+      preparedHtml: spacedHtml,
+      quotedPreparedHtml: richBody != null && richBody.contains('<blockquote')
+          ? richBody
+          : null,
+      quotedTextHtml: display.quoteHtml,
     );
   }
 
-  static String? _quotedDisplayHtml({
-    required String? prepared,
-    required String text,
+  static _EmailTextDisplay _plainDisplay(String text) {
+    final ranges = _foldingRanges(text);
+    return _EmailTextDisplay(
+      original: text,
+      expanded: _timelineText(text, ranges, expanded: true),
+      collapsed: _timelineText(text, ranges, expanded: false),
+      quoteHtml: _plainQuoteHtml(text, ranges),
+    );
+  }
+
+  static _EmailTextDisplay _translateSections(
+    Message message,
+    String Function(String) cleanPrefix,
+  ) {
+    final parts = <_EmailTextDisplay>[];
+    for (final section in message.emailTextSections ?? const []) {
+      final part = switch (section) {
+        {'htmlBody': final String html} => _translateHtml(
+          html,
+          bodyField: false,
+          cleanAuthoredPrefix: parts.isEmpty ? cleanPrefix : null,
+        ),
+        {'plainText': final String text} => _plainDisplay(
+          parts.isEmpty ? cleanPrefix(text) : _normalizeLineEndings(text),
+        ),
+        _ => null,
+      };
+      if (part?.original.isNotEmpty == true) parts.add(part!);
+    }
+    if (parts.isEmpty) {
+      return _EmailTextDisplay.unfolded(cleanPrefix(message.body ?? ''));
+    }
+    final useBlocks =
+        parts.any((part) => part.quoteHtml != null) &&
+        parts.every(
+          (part) => part.quoteHtml != null || part.expanded == part.collapsed,
+        );
+    return _EmailTextDisplay(
+      original: parts.map((part) => part.original).join('\n\n'),
+      expanded: parts.map((part) => part.expanded).join('\n\n'),
+      collapsed: parts.map((part) => part.collapsed).join('\n\n'),
+      quoteHtml: useBlocks
+          ? parts.map((part) => part.asHtml).join('<br /><br />')
+          : null,
+    );
+  }
+
+  static _EmailTextDisplay _translateHtml(
+    String html, {
+    required bool bodyField,
+    String Function(String)? cleanAuthoredPrefix,
   }) {
-    var document = HtmlContentCodec.parseDocument(
-      prepared ?? emailQuotedTextHtml(text),
-    );
-    var body = document.body;
-    if (_EmailHtmlText.read(body) == null || body == null) return null;
-    var converted = false;
-    for (final quote
-        in document.querySelectorAll('blockquote, li, td, th').reversed) {
-      if (_EmailHtmlText.read(quote)?.nestMarkedQuotes(quote) == true) {
-        converted = true;
-      }
-    }
-    if (_EmailHtmlText.read(body)?.nestMarkedQuotes(body) == true) {
-      converted = true;
-    }
-    if (converted || prepared == null) {
-      document = HtmlContentCodec.parseDocument(
-        _withHtmlQuoteAttributions(document.outerHtml),
-      );
-      body = document.body;
-    }
-    final htmlText = _EmailHtmlText.read(body);
-    if (body == null || htmlText == null) return null;
-    final quotes = [
-      for (final entry in htmlText.quotes.entries)
-        if (entry.key is dom.Element &&
-            (entry.key as dom.Element).innerHtml.trim().isNotEmpty)
-          entry.value,
-    ]..sort((a, b) => a.start.compareTo(b.start));
-    final ranges = _foldingRanges(
-      htmlText.text,
-      markedRanges: quotes,
-      literalRanges: htmlText.literalRanges,
-    );
-    final unmarked = <({int start, int end})>[];
-    for (final range in ranges) {
-      var start = range.start;
-      for (final quote in quotes) {
-        if (quote.end <= start || quote.start >= range.end) continue;
-        if (quote.start > start) {
-          unmarked.add((start: start, end: quote.start));
+    final body = HtmlContentCodec.emailBodyDisplayDom(html);
+    if (body == null) return const _EmailTextDisplay.unfolded('');
+
+    if (bodyField) {
+      var container = body;
+      while (true) {
+        final visible = container.nodes.where(
+          (node) =>
+              node is dom.Element ||
+              node is dom.Text && node.text.trim().isNotEmpty,
+        );
+        if (visible.length != 1 || visible.first is! dom.Element) break;
+        final child = visible.first as dom.Element;
+        if (child.localName == 'blockquote') {
+          child.replaceWith(
+            dom.Element.tag('div')..nodes.addAll(child.nodes.toList()),
+          );
+          break;
         }
-        if (quote.end > start) start = quote.end;
+        if (!const {
+          'div',
+          'section',
+          'article',
+          'main',
+        }.contains(child.localName)) {
+          break;
+        }
+        container = child;
       }
-      if (start < range.end) unmarked.add((start: start, end: range.end));
     }
-    unmarked.removeWhere(
-      (range) => htmlText.text.substring(range.start, range.end).trim().isEmpty,
+    _attachHtmlQuoteAttributions(body);
+    final display = dom.Element.tag('div');
+    final stack = [display];
+    final original = StringBuffer();
+    final collapsed = StringBuffer();
+    final quoted = StringBuffer();
+    var hasQuotes = false;
+    HtmlContentCodec.visitEmailDisplayText(
+      body,
+      onText: (text) {
+        if (cleanAuthoredPrefix != null &&
+            original.isEmpty &&
+            stack.length == 1) {
+          final cleaned = cleanAuthoredPrefix(text);
+          if (cleaned != text.trim()) {
+            text = cleaned + text.substring(text.trimRight().length);
+          }
+        }
+        original.write(text);
+        (stack.length == 1 ? collapsed : quoted).write(text);
+        stack.last.append(dom.Element.tag('axi-email-text')..text = text);
+      },
+      onQuote: (opening) {
+        if (opening) {
+          if (stack.length == 1) quoted.clear();
+          final quote = dom.Element.tag('blockquote');
+          stack.last.append(quote);
+          stack.add(quote);
+        } else {
+          final quote = stack.removeLast();
+          final content = stack.length == 1 ? quoted.toString() : quote.text;
+          if (content.trim().isEmpty) {
+            quote.replaceWith(
+              dom.Element.tag('axi-email-text')..text = content,
+            );
+            if (stack.length == 1) collapsed.write(content);
+          } else if (stack.length == 1) {
+            collapsed
+              ..write(
+                content.substring(
+                  0,
+                  content.length - content.trimLeft().length,
+                ),
+              )
+              ..write('…')
+              ..write(content.substring(content.trimRight().length));
+            hasQuotes = true;
+          }
+        }
+      },
     );
-    if (quotes.isEmpty && unmarked.isEmpty) return null;
-    if (unmarked.isNotEmpty) htmlText.wrapQuotes(body, unmarked);
-    return document.outerHtml;
+    final text = original.toString().trim();
+    return _EmailTextDisplay(
+      original: text,
+      expanded: text,
+      collapsed: collapsed.toString().trim(),
+      quoteHtml: hasQuotes ? display.outerHtml : null,
+    );
   }
 
   static String? _plainQuoteHtml(
     String text,
     List<({int start, int end})> ranges,
-    List<List<({int start, int end})>> levels,
   ) {
     if (ranges.isEmpty) return null;
     final root = dom.Element.tag('div');
@@ -390,14 +348,6 @@ final class EmailTimelineBody {
       nodes++;
     }
 
-    final indices = List.filled(levels.length, 0);
-    final siblingStarts = SplayTreeMap<int, int>();
-    for (var level = 0; level < levels.length; level++) {
-      for (final interval in levels[level].skip(1)) {
-        final start = _literalLineStart(text, interval.start);
-        siblingStarts.putIfAbsent(start, () => level + 1);
-      }
-    }
     final leading =
         ranges.length == 1 &&
         text.substring(0, ranges.first.start).trim().isEmpty &&
@@ -411,29 +361,15 @@ final class EmailTimelineBody {
     }
     bool appendQuoteLines(int start, int end) {
       final lines = text.substring(start, end).split('\n');
-      var offset = start;
       var pending = <String>[];
       for (final line in lines) {
         final marker = _quotePrefix.firstMatch(line);
         if (marker == null && line.trim().isEmpty && stack.length > 1) {
           pending.add(line);
-          offset += line.length + 1;
           continue;
         }
         final rawPrefix = marker?.group(0);
-        var depth = rawPrefix == null ? 1 : '>'.allMatches(rawPrefix).length;
-        for (var i = 0; i < levels.length; i++) {
-          final intervals = levels[i];
-          while (indices[i] < intervals.length &&
-              intervals[indices[i]].end <= offset) {
-            indices[i]++;
-          }
-          if (indices[i] < intervals.length &&
-              intervals[indices[i]].start < offset + line.length &&
-              depth < i + 1) {
-            depth = i + 1;
-          }
-        }
+        final depth = rawPrefix == null ? 1 : '>'.allMatches(rawPrefix).length;
         if (depth > 32 || nodes > _maxParagraphNodes) return false;
         if (stack.length != depth + 1) {
           appendText(pending.join('\n'));
@@ -456,7 +392,6 @@ final class EmailTimelineBody {
           start++;
         }
         pending.add(line.substring(start));
-        offset += line.length + 1;
       }
       appendText(pending.join('\n'));
       return true;
@@ -471,173 +406,14 @@ final class EmailTimelineBody {
         );
       }
       cursor = range.end;
-      var start = range.start;
-      var boundary = siblingStarts.firstKeyAfter(start);
-      while (boundary != null && boundary < range.end) {
-        if (!appendQuoteLines(start, boundary)) return null;
-        final keep = siblingStarts[boundary]!;
-        if (stack.length > keep) stack.length = keep;
-        start = boundary;
-        boundary = siblingStarts.firstKeyAfter(start);
-      }
-      if (!appendQuoteLines(start, range.end)) return null;
+      if (!appendQuoteLines(range.start, range.end)) return null;
       stack.length = 1;
     }
     if (!leading) appendText(text.substring(cursor));
     return root.outerHtml;
   }
 
-  static ({
-    List<List<({int start, int end})>> levels,
-    List<({int start, int end})> folded,
-  })?
-  _htmlQuoteRangesInPlainText(
-    String original,
-    dom.Element? body, {
-    required bool bodyField,
-  }) {
-    if (body == null) return null;
-    if (bodyField) {
-      if (body.querySelector('blockquote') == null) return null;
-      _attachHtmlQuoteAttributions(body);
-    }
-    final htmlText = _EmailHtmlText.read(body, includeLinkTargets: bodyField);
-    if (htmlText == null) return null;
-    if (bodyField) {
-      final start = htmlText.text.length - htmlText.text.trimLeft().length;
-      final end = htmlText.text.trimRight().length;
-      htmlText.quotes.removeWhere(
-        (_, range) => range.start <= start && range.end >= end,
-      );
-      if (htmlText.quotes.isEmpty) return null;
-    }
-    final plainWords = _comparisonWords(original);
-    final htmlWords = _comparisonWords(htmlText.text);
-    if (htmlWords.length < plainWords.length ||
-        (bodyField && htmlWords.length != plainWords.length)) {
-      return null;
-    }
-    final marked = _mapQuoteRanges(
-      htmlWords,
-      plainWords,
-      _foldingRanges(
-        htmlText.text,
-        markedRanges: htmlText.blockQuotes,
-        literalRanges: htmlText.literalRanges,
-      ),
-    );
-    if (marked == null) return null;
-    final literals =
-        _mapQuoteRanges(htmlWords, plainWords, htmlText.literalRanges) ??
-        const [];
-    final levels = <int, List<({int start, int end})>>{};
-    for (final entry in htmlText.quotes.entries) {
-      var depth = 1;
-      for (
-        var parent = entry.key.parent;
-        parent != null;
-        parent = parent.parent
-      ) {
-        if (htmlText.quotes.containsKey(parent)) depth++;
-      }
-      (levels[depth] ??= []).add(entry.value);
-    }
-    return (
-      levels: [
-        for (var depth = 1; depth <= levels.length; depth++)
-          _includeQuoteAttributions(
-            original,
-            _mapQuoteRanges(
-                  htmlWords,
-                  plainWords,
-                  levels[depth]!..sort((a, b) => a.start.compareTo(b.start)),
-                ) ??
-                [],
-          ),
-      ],
-      folded: _foldingRanges(
-        original,
-        markedRanges: marked,
-        literalRanges: [
-          for (final r in literals)
-            (start: _literalLineStart(original, r.start), end: r.end),
-        ],
-      ),
-    );
-  }
-
-  static int _literalLineStart(String text, int start) {
-    final line = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
-    return RegExp(r'^[ \t>]*$').hasMatch(text.substring(line, start))
-        ? line
-        : start;
-  }
-
-  static String? _foldPlainTextQuotesInHtml(
-    String html,
-    String original,
-    List<({int start, int end})> plainRanges, {
-    bool fullDocument = true,
-  }) {
-    final document = HtmlContentCodec.parseDocument(html);
-    final htmlText = _EmailHtmlText.read(document.body);
-    if (htmlText == null) return null;
-    final plainWords = _comparisonWords(original);
-    final htmlWords = _comparisonWords(htmlText.text);
-    if (htmlWords.length < plainWords.length) return null;
-    final ranges = _mapQuoteRanges(plainWords, htmlWords, plainRanges);
-    if (ranges == null || ranges.isEmpty) return null;
-    htmlText.fold(_mergeRanges(htmlText.text, ranges));
-    return fullDocument ? document.outerHtml : document.body?.innerHtml;
-  }
-
-  static List<({int start, int end})>? _mapQuoteRanges(
-    List<RegExpMatch> sourceWords,
-    List<RegExpMatch> targetWords,
-    List<({int start, int end})> sourceRanges,
-  ) {
-    if (sourceWords.isEmpty || targetWords.isEmpty) return null;
-    final difference = sourceWords.length - targetWords.length;
-    final sourceOffset = difference > 0 ? difference : 0;
-    final targetOffset = difference < 0 ? -difference : 0;
-    for (var index = sourceOffset; index < sourceWords.length; index++) {
-      if (sourceWords[index].group(0) !=
-          targetWords[index - sourceOffset + targetOffset].group(0)) {
-        return null;
-      }
-    }
-    final ranges = <({int start, int end})>[];
-    var wordIndex = sourceOffset;
-    for (final range in sourceRanges) {
-      while (wordIndex < sourceWords.length &&
-          sourceWords[wordIndex].end <= range.start) {
-        wordIndex++;
-      }
-      final first = wordIndex;
-      while (wordIndex < sourceWords.length &&
-          sourceWords[wordIndex].start < range.end) {
-        wordIndex++;
-      }
-      if (first < wordIndex) {
-        ranges.add((
-          start: targetWords[first - sourceOffset + targetOffset].start,
-          end: targetWords[wordIndex - sourceOffset + targetOffset - 1].end,
-        ));
-      }
-    }
-    return ranges;
-  }
-
-  static String _withHtmlQuoteAttributions(String html) {
-    final document = HtmlContentCodec.parseDocument(html);
-    final body = document.body;
-    return body != null && _attachHtmlQuoteAttributions(body)
-        ? document.outerHtml
-        : html;
-  }
-
-  static bool _attachHtmlQuoteAttributions(dom.Element body) {
-    var changed = false;
+  static void _attachHtmlQuoteAttributions(dom.Element body) {
     final parents = {
       for (final quote in body.querySelectorAll('blockquote'))
         ?quote.parentNode,
@@ -672,11 +448,9 @@ final class EmailTimelineBody {
               node.nodes.insert(0, separator ?? dom.Element.tag('br'));
             }
             node.nodes.insert(0, attribution);
-            changed = true;
           } else {
             node.nodes.insert(0, separator ?? dom.Element.tag('br'));
             node.nodes.insert(0, attribution);
-            changed = true;
           }
         }
         separator = null;
@@ -691,44 +465,6 @@ final class EmailTimelineBody {
             : null;
       }
     }
-    return changed;
-  }
-
-  static String? _foldHtml(String html, {bool fullDocument = true}) {
-    final document = HtmlContentCodec.parseDocument(html);
-    final quotePlaceholders = <dom.Node>[];
-    var foldedQuote = false;
-    for (final quote in document.querySelectorAll('blockquote')) {
-      var parent = quote.parentNode;
-      while (parent != null &&
-          !(parent is dom.Element && parent.localName == 'blockquote')) {
-        parent = parent.parentNode;
-      }
-      if (parent != null) continue;
-      if (quote.innerHtml.trim().isEmpty) continue;
-      final placeholder = dom.Element.tag('div')..text = '…';
-      quotePlaceholders.add(placeholder.nodes.single);
-      quote.replaceWith(placeholder);
-      foldedQuote = true;
-    }
-    final htmlText = _EmailHtmlText.read(document.body);
-    if (htmlText != null) {
-      final placeholderRanges = [
-        for (final placeholder in quotePlaceholders)
-          ?htmlText.offsets[placeholder],
-      ];
-      final ranges = _foldingRanges(
-        htmlText.text,
-        markedRanges: placeholderRanges,
-        literalRanges: htmlText.literalRanges,
-      );
-      if (ranges.isNotEmpty) {
-        htmlText.fold(ranges);
-        foldedQuote = true;
-      }
-    }
-    if (!foldedQuote) return null;
-    return fullDocument ? document.outerHtml : document.body?.innerHtml;
   }
 
   static String _cleanText(String body, Message message, {String? html}) {
@@ -770,7 +506,6 @@ final class EmailTimelineBody {
   static String? _withLiteralParagraphGaps(
     String? prepared, {
     required String plainText,
-    bool fullDocument = false,
   }) {
     if (prepared == null) {
       return null;
@@ -778,7 +513,7 @@ final class EmailTimelineBody {
     final document = HtmlContentCodec.parseDocument(prepared);
     final body = document.body;
     if (body == null) return null;
-    final htmlText = _EmailHtmlText.read(body);
+    final htmlText = _ParagraphText.read(body);
     final htmlWords = htmlText == null
         ? const <RegExpMatch>[]
         : _words.allMatches(htmlText.text).toList();
@@ -857,14 +592,12 @@ final class EmailTimelineBody {
       node.replaceWith(span);
       changed = true;
     }
-    return changed
-        ? (fullDocument ? document.outerHtml : body.innerHtml)
-        : null;
+    return changed ? body.innerHtml : null;
   }
 
   static String _restoreParagraphGaps(String original, String spaced) {
-    final originalWords = _comparisonWords(original);
-    final spacedWords = _comparisonWords(spaced);
+    final originalWords = _words.allMatches(original).toList();
+    final spacedWords = _words.allMatches(spaced).toList();
     if (originalWords.length != spacedWords.length) return original;
     final result = StringBuffer();
     var cursor = 0;
@@ -890,31 +623,10 @@ final class EmailTimelineBody {
     return (result..write(original.substring(cursor))).toString();
   }
 
-  static String _comparison(String text) =>
-      _comparable(text.replaceAll(_quotePrefix, ''));
-
-  static List<RegExpMatch> _comparisonWords(String text) => _words
-      .allMatches(
-        text.replaceAllMapped(
-          _quotePrefix,
-          (match) => ' ' * match.group(0)!.length,
-        ),
-      )
-      .toList();
-
-  static List<({int start, int end})> _foldingRanges(
-    String text, {
-    List<({int start, int end})> markedRanges = const [],
-    List<({int start, int end})> literalRanges = const [],
-  }) {
+  static List<({int start, int end})> _foldingRanges(String text) {
     final marked = [
-      ...markedRanges,
       for (final match in _markedQuote.allMatches(text))
-        if (!literalRanges.any((range) {
-          final marker = match.start + match.group(1)!.length;
-          return marker >= range.start && marker < range.end;
-        }))
-          (start: match.start, end: match.end),
+        (start: match.start, end: match.end),
     ];
     return _mergeRanges(text, _includeQuoteAttributions(text, marked));
   }
@@ -975,72 +687,6 @@ final class EmailTimelineBody {
     return '$reply\n\n${expanded ? text.substring(0, leading.end).trim() : '…'}';
   }
 
-  static String? _moveLeadingHtmlQuoteToEnd(
-    String html,
-    String plainText,
-    List<({int start, int end})> plainRanges,
-  ) {
-    final document = HtmlContentCodec.parseDocument(html);
-    final body = document.body;
-    final htmlText = _EmailHtmlText.read(body);
-    if (body == null || htmlText == null) return null;
-    final ranges = _foldingRanges(
-      htmlText.text,
-      markedRanges: [
-        ...htmlText.blockQuotes,
-        ...?_mapQuoteRanges(
-          _comparisonWords(plainText),
-          _comparisonWords(htmlText.text),
-          plainRanges,
-        ),
-      ],
-      literalRanges: htmlText.literalRanges,
-    );
-    if (ranges.length != 1 ||
-        htmlText.text.substring(0, ranges.first.start).trim().isNotEmpty ||
-        htmlText.text.substring(ranges.first.end).trim().isEmpty) {
-      return null;
-    }
-    final range = ranges.single;
-    dom.Node? extract(dom.Node node) {
-      if (htmlText.quotes[node] case final quote?
-          when range.start <= quote.start && range.end >= quote.end) {
-        return node..remove();
-      }
-      final offset = htmlText.offsets[node];
-      if (offset != null) {
-        final start = range.start > offset.start ? range.start : offset.start;
-        final end = range.end < offset.end ? range.end : offset.end;
-        if (start >= end) return null;
-        if (node is dom.Text) {
-          final from = start - offset.start;
-          final to = end - offset.start;
-          final moved = dom.Text(node.text.substring(from, to));
-          node.text = node.text.substring(0, from) + node.text.substring(to);
-          if (node.text.isEmpty) node.remove();
-          return moved;
-        }
-        return node..remove();
-      }
-      if (node is! dom.Element) return null;
-      final moved = node.clone(false);
-      for (final child in node.nodes.toList()) {
-        if (extract(child) case final quoted?) moved.nodes.add(quoted);
-      }
-      if (moved.nodes.isEmpty) return null;
-      if (node.nodes.isEmpty) node.remove();
-      return moved;
-    }
-
-    final quoted = dom.Element.tag('div');
-    for (final child in body.nodes.toList()) {
-      if (extract(child) case final moved?) quoted.nodes.add(moved);
-    }
-    if (quoted.nodes.isEmpty) return null;
-    body.nodes.add(quoted);
-    return document.outerHtml;
-  }
-
   static List<({int start, int end})> _mergeRanges(
     String text,
     List<({int start, int end})> ranges,
@@ -1082,33 +728,40 @@ final class EmailTimelineBody {
   }
 }
 
-final class _EmailHtmlText {
-  const _EmailHtmlText(
-    this.text,
-    this.offsets,
-    this.quotes,
-    this.literalRanges,
-  );
+final class _EmailTextDisplay {
+  const _EmailTextDisplay({
+    required this.original,
+    required this.expanded,
+    required this.collapsed,
+    required this.quoteHtml,
+  });
+  const _EmailTextDisplay.unfolded(String text)
+    : original = text,
+      expanded = text,
+      collapsed = text,
+      quoteHtml = null;
+
+  final String original;
+  final String expanded;
+  final String collapsed;
+  final String? quoteHtml;
+
+  String get asHtml =>
+      quoteHtml ??
+      (dom.Element.tag('axi-email-text')..text = original).outerHtml;
+}
+
+final class _ParagraphText {
+  const _ParagraphText(this.text, this.offsets);
 
   static const int _maxDepth = 40;
 
   final String text;
   final Map<dom.Node, ({int start, int end})> offsets;
-  final Map<dom.Node, ({int start, int end})> quotes;
-
-  final List<({int start, int end})> literalRanges;
-
-  List<({int start, int end})> get blockQuotes => quotes.values.toList();
-
-  static _EmailHtmlText? read(
-    dom.Node? root, {
-    bool includeLinkTargets = false,
-  }) {
+  static _ParagraphText? read(dom.Node? root) {
     if (root == null) return null;
     final text = StringBuffer();
     final offsets = <dom.Node, ({int start, int end})>{};
-    final quotes = <dom.Node, ({int start, int end})>{};
-    final literals = <({int start, int end})>[];
     var visited = 0;
     bool visit(dom.Node node, int depth) {
       if (++visited > EmailTimelineBody._maxParagraphNodes ||
@@ -1143,245 +796,13 @@ final class _EmailHtmlText {
               node.localName == 'td' ||
               node.localName == 'th');
       if (block) text.write('\n\n');
-      final start = text.length;
       for (final child in node.nodes) {
         if (!visit(child, depth + 1)) return false;
-      }
-      if (node is dom.Element &&
-          (node.localName == 'pre' || node.localName == 'code')) {
-        literals.add((start: start, end: text.length));
-      }
-      if (includeLinkTargets && node is dom.Element && node.localName == 'a') {
-        final target = HtmlContentCodec.plainTextAnchorTarget(
-          node,
-          label: node.text,
-        );
-        if (target != null) text.write(' $target');
-      }
-      if (node is dom.Element && node.localName == 'blockquote') {
-        quotes[node] = (start: start, end: text.length);
       }
       if (block) text.write('\n\n');
       return true;
     }
 
-    return visit(root, 0)
-        ? _EmailHtmlText(text.toString(), offsets, quotes, literals)
-        : null;
-  }
-
-  void fold(List<({int start, int end})> ranges) {
-    var rangeIndex = 0;
-    for (final entry in offsets.entries) {
-      final node = entry.key;
-      final offset = entry.value;
-      while (rangeIndex < ranges.length &&
-          ranges[rangeIndex].end <= offset.start) {
-        rangeIndex++;
-      }
-      if (rangeIndex == ranges.length) break;
-      if (ranges[rangeIndex].start >= offset.end) {
-        continue;
-      }
-      if (node is dom.Text) {
-        final result = StringBuffer();
-        var cursor = 0;
-        for (
-          var index = rangeIndex;
-          index < ranges.length && ranges[index].start < offset.end;
-          index++
-        ) {
-          final range = ranges[index];
-          final start = range.start > offset.start
-              ? range.start - offset.start
-              : 0;
-          final end = range.end < offset.end
-              ? range.end - offset.start
-              : offset.end - offset.start;
-          result.write(node.text.substring(cursor, start));
-          if (range.start >= offset.start) {
-            result.write('…');
-          }
-          cursor = end;
-        }
-        result.write(node.text.substring(cursor));
-        if (result.isNotEmpty) {
-          node.text = result.toString();
-          continue;
-        }
-      }
-      var parent = node.parentNode;
-      node.remove();
-      while (parent is dom.Element &&
-          parent.localName != 'body' &&
-          parent.nodes.every(
-            (child) => child is dom.Text && child.text.trim().isEmpty,
-          )) {
-        final next = parent.parentNode;
-        parent.remove();
-        parent = next;
-      }
-    }
-  }
-
-  bool nestMarkedQuotes(dom.Element body) {
-    final existing = [
-      ...literalRanges,
-      for (final entry in quotes.entries)
-        if (entry.key != body) entry.value,
-    ];
-    final ranges = <({int start, int end})>[];
-    final prefixes = <({int start, int end})>[];
-    final starts = <int>[];
-    int? previousEnd;
-    void closeTo(int depth, int end) {
-      while (starts.length > depth) {
-        ranges.add((start: starts.removeLast(), end: end));
-      }
-    }
-
-    for (final prefix in EmailTimelineBody._quotePrefix.allMatches(text)) {
-      if (existing.any(
-        (range) => prefix.start >= range.start && prefix.end <= range.end,
-      )) {
-        continue;
-      }
-      final depth = prefix
-          .group(0)!
-          .codeUnits
-          .where((unit) => unit == 0x3e)
-          .length;
-      if (depth > _maxDepth) return false;
-      if (previousEnd != null &&
-          text.substring(previousEnd, prefix.start).trim().isNotEmpty) {
-        closeTo(0, previousEnd);
-      }
-      closeTo(depth, prefix.start);
-      while (starts.length < depth) {
-        starts.add(prefix.start);
-      }
-      var contentStart = prefix.start + prefix.group(0)!.lastIndexOf('>') + 1;
-      if (contentStart < prefix.end) contentStart++;
-      prefixes.add((start: prefix.start, end: contentStart));
-      final newline = text.indexOf('\n', prefix.end);
-      previousEnd = newline < 0 ? text.length : newline;
-    }
-    if (previousEnd == null) return false;
-    closeTo(0, previousEnd);
-    wrapQuotes(body, ranges, removedRanges: prefixes);
-    return true;
-  }
-
-  void wrapQuotes(
-    dom.Element body,
-    List<({int start, int end})> ranges, {
-    List<({int start, int end})> removedRanges = const [],
-  }) {
-    final ordered = ranges.toList()
-      ..sort((a, b) {
-        final start = a.start.compareTo(b.start);
-        return start == 0 ? b.end.compareTo(a.end) : start;
-      });
-    final boundaries = {
-      for (final range in ordered) ...[range.start, range.end],
-      for (final range in removedRanges) ...[range.start, range.end],
-    }.toList()..sort();
-    var position = 0;
-    var removalIndex = 0;
-    int segmentAt(int offset) {
-      var low = 0;
-      var high = boundaries.length;
-      while (low < high) {
-        final middle = (low + high) ~/ 2;
-        if (boundaries[middle] <= offset) {
-          low = middle + 1;
-        } else {
-          high = middle;
-        }
-      }
-      return low;
-    }
-
-    Map<int, List<dom.Node>> partition(dom.Node node) {
-      final offset = offsets[node];
-      if (node is dom.Text && offset != null) {
-        final result = <int, List<dom.Node>>{};
-        var start = offset.start;
-        while (start < offset.end) {
-          final segment = segmentAt(start);
-          final end =
-              segment < boundaries.length && boundaries[segment] < offset.end
-              ? boundaries[segment]
-              : offset.end;
-          while (removalIndex < removedRanges.length &&
-              removedRanges[removalIndex].end <= start) {
-            removalIndex++;
-          }
-          if (removalIndex == removedRanges.length ||
-              start < removedRanges[removalIndex].start ||
-              end > removedRanges[removalIndex].end) {
-            result[segment] = [
-              dom.Text(
-                node.text.substring(start - offset.start, end - offset.start),
-              ),
-            ];
-          }
-          start = end;
-        }
-        position = offset.end;
-        if (result.isEmpty) {
-          result[segmentAt(offset.end)] = [dom.Text('')];
-        }
-        return result;
-      }
-      if (offset != null) {
-        position = offset.end;
-        return {
-          segmentAt(offset.start): [node.clone(true)],
-        };
-      }
-      if (node is! dom.Element || node.nodes.isEmpty) {
-        return {
-          segmentAt(position): [node.clone(true)],
-        };
-      }
-      final children = <int, List<dom.Node>>{};
-      for (final child in node.nodes) {
-        for (final entry in partition(child).entries) {
-          children.putIfAbsent(entry.key, () => []).addAll(entry.value);
-        }
-      }
-      return {
-        for (final entry in children.entries)
-          entry.key: [node.clone(false)..nodes.addAll(entry.value)],
-      };
-    }
-
-    final segments = <int, List<dom.Node>>{};
-    for (final child in body.nodes) {
-      for (final entry in partition(child).entries) {
-        segments.putIfAbsent(entry.key, () => []).addAll(entry.value);
-      }
-    }
-    final result = <dom.Node>[];
-    final stack = <({int end, dom.Element quote})>[];
-    var nextRange = 0;
-    for (final entry in segments.entries) {
-      final start = entry.key == 0 ? 0 : boundaries[entry.key - 1];
-      while (stack.isNotEmpty && stack.last.end <= start) {
-        stack.removeLast();
-      }
-      while (nextRange < ordered.length && ordered[nextRange].start <= start) {
-        final range = ordered[nextRange++];
-        if (range.end <= start) continue;
-        final quote = dom.Element.tag('blockquote');
-        (stack.isEmpty ? result : stack.last.quote.nodes).add(quote);
-        stack.add((end: range.end, quote: quote));
-      }
-      (stack.isEmpty ? result : stack.last.quote.nodes).addAll(entry.value);
-    }
-    body.nodes
-      ..clear()
-      ..addAll(result);
+    return visit(root, 0) ? _ParagraphText(text.toString(), offsets) : null;
   }
 }

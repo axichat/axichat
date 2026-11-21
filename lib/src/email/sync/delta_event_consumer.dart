@@ -352,6 +352,38 @@ abstract interface class DeltaEventCore {
 }
 
 extension EmailBodyProjection on DeltaMessageRfc822Body {
+  String? get displayPlainBody {
+    final plain = plainText?.trim();
+    return plain == null ||
+            plain.isEmpty ||
+            HtmlContentCodec.looksLikeCssBodyText(plain)
+        ? null
+        : plain;
+  }
+
+  Map<String, dynamic> textSourceData(
+    String? selectedPlain, {
+    String? storedBody,
+  }) {
+    if (selectedPlain == null && htmlBody?.trim().isNotEmpty == true) {
+      return EmailTextSource.html.data();
+    }
+    if (plainSections.any((section) => section.html)) {
+      if (storedBody != null && storedBody.trim() != selectedPlain) {
+        return EmailTextSource.mixed.data();
+      }
+      var bytes = 0;
+      for (final section in plainSections) {
+        bytes += utf8ByteLength(section.text);
+        if (bytes > maxMessageHtmlBytes) {
+          return EmailTextSource.mixed.data();
+        }
+      }
+      return EmailTextSource.mixed.data(sections: encodedPlainSections);
+    }
+    return EmailTextSource.plain.data();
+  }
+
   bool get exceedsStoredTextLimit {
     final quote = attachmentQuote;
     return !isMessageTextWithinLimit(plainText) ||
@@ -371,10 +403,13 @@ extension EmailBodyProjection on DeltaMessageRfc822Body {
           : null,
       htmlBody: null,
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-      pseudoMessageData: message.emailBodyProjectionData(
-        mixedBody: isMixedBody,
-        attachmentQuote: attachmentQuote,
-      )..remove('emailAttachmentCaption'),
+      pseudoMessageData:
+          message.emailBodyProjectionData(
+              mixedBody: isMixedBody,
+              attachmentQuote: attachmentQuote,
+            )
+            ..addAll(textSourceData(caption))
+            ..remove('emailAttachmentCaption'),
     );
   }
 }
@@ -401,6 +436,9 @@ extension DeltaEmailBody on DeltaContextHandle {
                 .join('<br /><br />')
           : null,
       isMixedBody: true,
+      plainSections: body.plainSections.any((part) => part.html)
+          ? body.plainSections
+          : const [],
     );
   }
 }
@@ -4658,6 +4696,11 @@ class DeltaEventConsumer {
       body: inlineContent.body,
       htmlBody: inlineContent.htmlBody,
       subject: inlineContent.subject,
+      pseudoMessageData:
+          inlineContent.rawText?.trim().isNotEmpty != true &&
+              inlineContent.normalizedHtml != null
+          ? {...?message.pseudoMessageData, ...EmailTextSource.html.data()}
+          : message.pseudoMessageData,
     );
     final rfc822Body = deferRfc822BodyContent || msg.id <= _deltaMessageIdUnset
         ? null
@@ -4873,12 +4916,7 @@ class DeltaEventConsumer {
       normalizedHtml,
       timing: timing,
     );
-    final plainBody = rfc822Body.plainText?.trim();
-    final safePlainBody =
-        plainBody?.isNotEmpty == true &&
-            !HtmlContentCodec.looksLikeCssBodyText(plainBody!)
-        ? plainBody
-        : null;
+    final safePlainBody = rfc822Body.displayPlainBody;
     final resolvedBody = safePlainBody ?? visibleHtmlText ?? '';
     if (safePlainBody == null &&
         normalizedHtml == null &&
@@ -4899,7 +4937,7 @@ class DeltaEventConsumer {
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
       pseudoMessageData: message.emailBodyProjectionData(
         mixedBody: rfc822Body.isMixedBody,
-      ),
+      )..addAll(rfc822Body.textSourceData(safePlainBody)),
     );
   }
 
@@ -5327,7 +5365,15 @@ class DeltaEventConsumer {
         body = saved.body;
       }
     }
-    return message.copyWith(body: body, htmlBody: cleanedHtml);
+    final metadata = message.pseudoMessageData;
+    return message.copyWith(
+      body: body,
+      htmlBody: cleanedHtml,
+      pseudoMessageData:
+          message.emailTextSource == EmailTextSource.mixed && body != rawBody
+          ? (Map<String, dynamic>.of(metadata!)..remove('emailTextSections'))
+          : metadata,
+    );
   }
 
   bool _isDeltaMessageMarkerId(int msgId) =>

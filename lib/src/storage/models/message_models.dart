@@ -73,6 +73,20 @@ final class DeltaAccountDefaults {
   static const int singleContextId = 1;
 }
 
+enum EmailTextSource {
+  plain,
+  html,
+  mixed,
+  unknown;
+
+  static final _byName = values.asNameMap();
+
+  Map<String, dynamic> data({List<Map<String, String>>? sections}) => {
+    'emailTextSource': name,
+    'emailTextSections': ?sections,
+  };
+}
+
 enum EmailRfc822BodyStatus {
   unknown,
   hydrated,
@@ -1357,6 +1371,8 @@ extension MessageContent on Message {
 
   Map<String, dynamic> get pseudoMessageDataWithoutEmailBodyProjection =>
       {...?pseudoMessageDataWithoutRfc822BodyStatus}
+        ..remove('emailTextSource')
+        ..remove('emailTextSections')
         ..remove('emailBodyProjectionVersion')
         ..remove('emailMixedBody')
         ..remove('emailAttachmentQuote');
@@ -1366,6 +1382,33 @@ extension MessageContent on Message {
 
   String? get emailAttachmentQuote =>
       pseudoMessageData?['emailAttachmentQuote'] as String?;
+
+  EmailTextSource? get emailTextSource =>
+      EmailTextSource._byName[pseudoMessageData?['emailTextSource']];
+
+  String emailBodyDisplayText(String? value) => switch (emailTextSource) {
+    null || EmailTextSource.unknown => ChatSubjectCodec.previewBodyText(value),
+    _ => value?.trim() ?? '',
+  };
+
+  List<dynamic>? get emailTextSections =>
+      pseudoMessageData?['emailTextSections'] as List?;
+
+  bool hasSameEmailTextSource(Message other) =>
+      emailTextSource == other.emailTextSource &&
+      const DeepCollectionEquality().equals(
+        emailTextSections,
+        other.emailTextSections,
+      );
+
+  bool get needsEmailTextSource =>
+      emailTextSource == null &&
+      !retracted &&
+      !edited &&
+      hasRfc822BodyContent &&
+      body?.isNotEmpty == true &&
+      (htmlBody?.isNotEmpty == true ||
+          HtmlContentCodec.containsRecognizedHtml(body!));
 
   Map<String, dynamic> emailBodyProjectionData({
     required bool mixedBody,

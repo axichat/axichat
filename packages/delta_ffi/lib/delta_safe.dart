@@ -3642,7 +3642,8 @@ class DeltaMessageRfc822Body {
       attachmentQuote: json['attachmentQuote'] as String?,
       plainSections: plain,
       htmlSections: html,
-      isMixedBody: plain.isNotEmpty || html.isNotEmpty,
+      isMixedBody:
+          json['isMixedBody'] == true || plain.isNotEmpty || html.isNotEmpty,
     );
   }
 
@@ -3653,6 +3654,11 @@ class DeltaMessageRfc822Body {
   final List<({String text, bool html})> plainSections;
   final List<({String text, bool html})> htmlSections;
   final bool isMixedBody;
+
+  List<Map<String, String>> get encodedPlainSections => [
+        for (final part in plainSections)
+          {if (part.html) 'htmlBody': part.text else 'plainText': part.text},
+      ];
 
   bool get isAvailable => plainText != null || htmlBody != null || isMixedBody;
 

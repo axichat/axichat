@@ -420,6 +420,8 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       'htmlBody': value.htmlBody,
       'attachmentQuote': value.attachmentQuote,
       'isMixedBody': value.isMixedBody,
+      if (value.plainSections.isNotEmpty)
+        'plainSections': value.encodedPlainSections,
     };
   }
   if (value is DeltaQuotedMessage) {
@@ -595,12 +597,10 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       error: _nullableStringValue(map['error']),
       showPadlock: map['showPadlock'] == true,
     ),
-    'DeltaMessageRfc822Body' => DeltaMessageRfc822Body(
-      plainText: _nullableStringValue(map['plainText']),
-      htmlBody: _nullableStringValue(map['htmlBody']),
-      attachmentQuote: _nullableStringValue(map['attachmentQuote']),
-      isMixedBody: map['isMixedBody'] == true,
-    ),
+    'DeltaMessageRfc822Body' => DeltaMessageRfc822Body.fromJson({
+      ...map,
+      'ok': true,
+    }),
     'DeltaQuotedMessage' => DeltaQuotedMessage(
       id: _nullableIntValue(map['id']),
       text: _nullableStringValue(map['text']),

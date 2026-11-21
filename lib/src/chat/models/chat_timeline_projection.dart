@@ -926,7 +926,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     }
   }
   if (isEmailMessage) {
-    bodyText = ChatSubjectCodec.previewBodyText(bodyText);
+    bodyText = message.emailBodyDisplayText(bodyText);
     if (message.hasRfc822BodyContent &&
         HtmlContentCodec.looksLikeCssBodyText(bodyText)) {
       bodyText = rfcEmailBodyText(

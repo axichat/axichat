@@ -637,15 +637,14 @@ pre, code {
   static String toEmailBodyDisplayText(
     String html, {
     bool preserveParagraphs = true,
-  }) => emailBodyDisplayContent(
-    html,
-    preserveParagraphs: preserveParagraphs,
-  ).text;
+  }) => _normalizeEmailDisplayLines(
+    _emailTextFromNodes(
+      emailBodyDisplayDom(html)?.nodes ?? const [],
+      preserveParagraphs: preserveParagraphs,
+    ),
+  ).trim();
 
-  static ({String text, dom.Element? body}) emailBodyDisplayContent(
-    String html, {
-    bool preserveParagraphs = true,
-  }) {
+  static dom.Element? emailBodyDisplayDom(String html) {
     final document = parseDocument(_truncateHtmlInput(html));
     _limitEmailBodyNodes(
       document.nodes,
@@ -693,14 +692,7 @@ pre, code {
         );
       }
     }
-    final body = document.body;
-    return (
-      text: _emailDisplayTextFromNodes(
-        body?.nodes ?? const [],
-        preserveParagraphs: preserveParagraphs,
-      ),
-      body: body,
-    );
+    return document.body;
   }
 
   static void _limitEmailBodyNodes(
@@ -722,16 +714,45 @@ pre, code {
     bool includeLinkTargets = true,
   }) {
     final fragment = _parseHtmlFragment(_truncateHtmlInput(preparedHtml));
-    return _emailDisplayTextFromNodes(
-      fragment.nodes,
-      includeLinkTargets: includeLinkTargets,
-    );
+    return _normalizeEmailDisplayLines(
+      _emailTextFromNodes(
+        fragment.nodes,
+        includeLinkTargets: includeLinkTargets,
+      ),
+    ).trim();
   }
 
-  static String _emailDisplayTextFromNodes(
+  static void visitEmailDisplayText(
+    dom.Element body, {
+    required void Function(String) onText,
+    required void Function(bool opening) onQuote,
+  }) {
+    final boundaries = <({bool opening, int offset})>[];
+    final raw = _emailTextFromNodes(
+      body.nodes,
+      onQuoteBoundary: (opening, offset) =>
+          boundaries.add((opening: opening, offset: offset)),
+    );
+    var cursor = 0;
+    for (final boundary in boundaries) {
+      if (boundary.offset > cursor) {
+        onText(
+          _normalizeEmailDisplayLines(raw.substring(cursor, boundary.offset)),
+        );
+      }
+      onQuote(boundary.opening);
+      cursor = boundary.offset;
+    }
+    if (cursor < raw.length) {
+      onText(_normalizeEmailDisplayLines(raw.substring(cursor)));
+    }
+  }
+
+  static String _emailTextFromNodes(
     List<dom.Node> nodes, {
     bool includeLinkTargets = true,
     bool preserveParagraphs = true,
+    void Function(bool, int)? onQuoteBoundary,
   }) {
     final buffer = StringBuffer();
     _appendPlainText(
@@ -745,16 +766,17 @@ pre, code {
       0,
       includeLinkTargets: includeLinkTargets,
       preserveParagraphs: preserveParagraphs,
+      onQuoteBoundary: onQuoteBoundary,
     );
-    return buffer
-        .toString()
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .split('\n')
-        .map((line) => line.trim())
-        .join('\n')
-        .trim();
+    return buffer.toString();
   }
+
+  static String _normalizeEmailDisplayLines(String value) => value
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .join('\n');
 
   static const int _maxEmailDerivationEntries = 256;
   static const int _maxEmailDerivationCacheBytes = 4 * 1024 * 1024;
@@ -1072,11 +1094,13 @@ pre, code {
   static String prepareEmailHtmlForFlutterHtml(
     String html, {
     required bool allowRemoteImages,
+    void Function(dom.Element body)? prepareDisplayBody,
   }) {
     try {
       return _prepareEmailHtmlForFlutterHtmlWithBudget(
         html,
         allowRemoteImages: allowRemoteImages,
+        prepareDisplayBody: prepareDisplayBody,
       ).html;
     } on Exception {
       return sanitizeHtml(html);
@@ -1087,10 +1111,12 @@ pre, code {
   _prepareEmailHtmlForFlutterHtmlWithBudget(
     String html, {
     required bool allowRemoteImages,
+    void Function(dom.Element body)? prepareDisplayBody,
   }) {
     final prepared = _prepareFlutterHtmlDocument(
       html,
       allowRemoteImages: allowRemoteImages,
+      prepareDisplayBody: prepareDisplayBody,
     );
     for (final style in prepared.document.querySelectorAll('style')) {
       style.remove();
@@ -1189,7 +1215,11 @@ pre, code {
   }
 
   static ({dom.Document document, bool exceededBudget})
-  _prepareFlutterHtmlDocument(String html, {required bool allowRemoteImages}) {
+  _prepareFlutterHtmlDocument(
+    String html, {
+    required bool allowRemoteImages,
+    void Function(dom.Element body)? prepareDisplayBody,
+  }) {
     final document = parseDocument(_truncateHtmlInput(html));
     final structuralBudget = _HtmlNodeBudget(
       maxNodes: _maxHtmlNodeCount,
@@ -1210,6 +1240,8 @@ pre, code {
       0,
       restoreSubstantialHiddenEmailBody: restoreSubstantialHiddenEmailBody,
     );
+    final body = document.body;
+    if (prepareDisplayBody != null && body != null) prepareDisplayBody(body);
     _normalizeFlutterHtmlNodes(
       document.nodes,
       allowRemoteImages: allowRemoteImages,
@@ -3852,6 +3884,7 @@ pre, code {
     int depth, {
     required bool includeLinkTargets,
     bool preserveParagraphs = false,
+    void Function(bool opening, int offset)? onQuoteBoundary,
   }) {
     for (final node in nodes) {
       if (!budget.allow(depth)) {
@@ -3875,6 +3908,7 @@ pre, code {
             depth + 1,
             includeLinkTargets: includeLinkTargets,
             preserveParagraphs: preserveParagraphs,
+            onQuoteBoundary: onQuoteBoundary,
           );
           continue;
         }
@@ -3888,6 +3922,7 @@ pre, code {
             buffer.write('\n');
           }
         }
+        if (tag == 'blockquote') onQuoteBoundary?.call(true, buffer.length);
         _appendPlainText(
           buffer,
           node.nodes,
@@ -3895,7 +3930,9 @@ pre, code {
           depth + 1,
           includeLinkTargets: includeLinkTargets,
           preserveParagraphs: preserveParagraphs,
+          onQuoteBoundary: onQuoteBoundary,
         );
+        if (tag == 'blockquote') onQuoteBoundary?.call(false, buffer.length);
         if (isBlock) {
           _appendLineBreak(buffer);
           if (preserveParagraphs &&
@@ -3915,6 +3952,7 @@ pre, code {
           depth + 1,
           includeLinkTargets: includeLinkTargets,
           preserveParagraphs: preserveParagraphs,
+          onQuoteBoundary: onQuoteBoundary,
         );
       }
     }
@@ -3927,7 +3965,9 @@ pre, code {
     int depth, {
     required bool includeLinkTargets,
     bool preserveParagraphs = false,
+    void Function(bool opening, int offset)? onQuoteBoundary,
   }) {
+    final labelOffset = buffer.length;
     final labelBuffer = StringBuffer();
     _appendPlainText(
       labelBuffer,
@@ -3936,6 +3976,9 @@ pre, code {
       depth,
       includeLinkTargets: includeLinkTargets,
       preserveParagraphs: preserveParagraphs,
+      onQuoteBoundary: onQuoteBoundary == null
+          ? null
+          : (opening, offset) => onQuoteBoundary(opening, labelOffset + offset),
     );
     final label = labelBuffer.toString();
     buffer.write(label);

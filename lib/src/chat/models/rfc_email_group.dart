@@ -324,7 +324,7 @@ String rfcEmailBodyText({
   required String? resolvedHtmlBody,
   bool deriveHtmlIfMissing = true,
 }) {
-  final body = _plainEmailBodyCandidate(message);
+  final body = _plainEmailBodyCandidate(message, message.body);
   final html = resolvedHtmlBody ?? message.htmlBody;
   if (body.isNotEmpty &&
       !(message.hasRfc822BodyContent &&
@@ -342,25 +342,14 @@ String rfcEmailBodyText({
   return emailHtmlVisibleBodyText(html, deriveIfMissing: deriveHtmlIfMissing);
 }
 
-String _plainEmailBodyCandidate(Message message) {
-  return _plainEmailBodyCandidateFromValues(
-    body: message.body,
-    subject: message.subject,
-  );
-}
-
-String _plainEmailBodyCandidateFromValues({String? body, String? subject}) {
-  final split = ChatSubjectCodec.splitEmailBody(body: body, subject: subject);
-  final resolvedBody = split.body;
-  final previewBody = ChatSubjectCodec.previewBodyText(resolvedBody).trim();
+String _plainEmailBodyCandidate(Message message, String? body) {
   final forwardedContent = splitForwardedBodyContent(
-    resolvedBody,
+    body ?? '',
     decodeQuotedPrintable: false,
   );
-  if (forwardedContent.body.trim().isEmpty) {
-    return previewBody;
-  }
-  return ChatSubjectCodec.previewBodyText(forwardedContent.body).trim();
+  return message.emailBodyDisplayText(
+    forwardedContent.body.trim().isEmpty ? body : forwardedContent.body,
+  );
 }
 
 String? _displayTextForGeneratedHtmlBody({
@@ -368,6 +357,10 @@ String? _displayTextForGeneratedHtmlBody({
   required String body,
   required String? html,
 }) {
+  if (message.emailTextSource == EmailTextSource.plain ||
+      message.emailTextSource == EmailTextSource.mixed) {
+    return null;
+  }
   final normalizedHtml = HtmlContentCodec.normalizeHtml(html);
   if (normalizedHtml == null) {
     return null;
@@ -376,9 +369,9 @@ String? _displayTextForGeneratedHtmlBody({
     normalizedHtml,
     allowRemoteImages: false,
   );
-  final generatedBody = _plainEmailBodyCandidateFromValues(
-    body: HtmlContentCodec.toPlainText(preparedHtml, includeLinkTargets: true),
-    subject: message.subject,
+  final generatedBody = _plainEmailBodyCandidate(
+    message,
+    HtmlContentCodec.toPlainText(preparedHtml, includeLinkTargets: true),
   );
   if (generatedBody != body) {
     return null;

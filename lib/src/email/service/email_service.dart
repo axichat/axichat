@@ -23,6 +23,7 @@ import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
@@ -15580,7 +15581,10 @@ class EmailService {
         message.hasCurrentEmailBodyProjection) {
       return false;
     }
-    if (_emailContentPreparationComplete(message)) {
+    if (_emailContentPreparationComplete(
+      message,
+      includeTextSource: priority == EmailContentPreparationPriority.visible,
+    )) {
       _recordEmailContentPreparationSuccess(key);
       _completeEmailContentPreparationWaiters(key, true);
       return true;
@@ -15733,7 +15737,10 @@ class EmailService {
         return;
       }
       task.message = currentBeforeHydration;
-      if (_emailContentPreparationComplete(currentBeforeHydration)) {
+      if (_emailContentPreparationComplete(
+        currentBeforeHydration,
+        includeTextSource: true,
+      )) {
         usable = true;
         result = 'alreadyStored';
         return;
@@ -15761,7 +15768,8 @@ class EmailService {
         }
         return;
       }
-      task.loadingIndicatorVisible = true;
+      task.loadingIndicatorVisible =
+          !currentBeforeHydration.hasCurrentRfc822BodyContent;
       _emitEmailContentPreparationSnapshot();
       final EmailFullMessageHydrationResult hydration;
       if (currentBeforeHydration.rfc822BodyStatus.isPendingDownload) {
@@ -16126,16 +16134,30 @@ class EmailService {
       body: safePlainBody ?? (visibleHtmlText.isEmpty ? null : visibleHtmlText),
       htmlBody: message.normalizedHtmlBody,
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
-      pseudoMessageData: message.pseudoMessageDataWithoutRfc822BodyStatus,
+      pseudoMessageData: safePlainBody == null
+          ? {
+              ...?message.pseudoMessageDataWithoutRfc822BodyStatus,
+              ...EmailTextSource.html.data(),
+            }
+          : message.pseudoMessageDataWithoutRfc822BodyStatus,
     );
   }
 
   bool _emailContentNeedsBodyHydration(Message message) =>
       !message.hasCurrentEmailBodyProjection ||
+      (_acceptsRuntimeWork && message.needsEmailTextSource) ||
       message.rfc822BodyStatus.isPendingDownload;
 
-  bool _emailContentPreparationComplete(Message message) {
-    if (!message.hasCurrentEmailBodyProjection) return false;
+  bool _emailContentPreparationComplete(
+    Message message, {
+    bool includeTextSource = false,
+  }) {
+    if (!message.hasCurrentEmailBodyProjection ||
+        (includeTextSource &&
+            _acceptsRuntimeWork &&
+            message.needsEmailTextSource)) {
+      return false;
+    }
     if (message.rfc822BodyContentUnavailable) {
       return false;
     }
@@ -17801,7 +17823,8 @@ class EmailService {
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
       return (html: null, settled: false, timedOut: false);
     }
-    if (message.hasRfc822BodyContent && message.hasCurrentEmailBodyProjection) {
+    if (message.hasCurrentRfc822BodyContent &&
+        (!message.needsEmailTextSource || !_acceptsRuntimeWork)) {
       return (html: message.normalizedHtmlBody, settled: true, timedOut: false);
     }
     if (message.rfc822BodyContentUnavailable &&
@@ -17921,10 +17944,48 @@ class EmailService {
     final currentResult = await _withPendingEmailBodyDownloadBudgetResult(
       () async {
         final db = await _databaseBuilder();
-        return db.getMessageByStanzaID(
-          message.stanzaID,
-          chatId: message.chatId,
-        );
+        if (!message.needsEmailTextSource ||
+            !message.hasCurrentRfc822BodyContent) {
+          return db.getMessageByStanzaID(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
+        }
+        return db.transaction(() async {
+          final current = await db.getMessageByStanzaID(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
+          if (current == null ||
+              current.deltaAccountId != accountId ||
+              current.deltaChatId != message.deltaChatId ||
+              current.deltaMsgId != deltaId ||
+              current.originID != message.originID) {
+            return null;
+          }
+          if (!current.hasCurrentRfc822BodyContent ||
+              !current.needsEmailTextSource) {
+            return current;
+          }
+          final mime = resolvedRfc822Body;
+          final plain = mime?.displayPlainBody;
+          final recovered = current.copyWith(
+            htmlBody:
+                current.htmlBody == null &&
+                    plain == null &&
+                    isMessageHtmlWithinLimit(mime?.htmlBody)
+                ? HtmlContentCodec.normalizeHtml(mime?.htmlBody)
+                : current.htmlBody,
+            pseudoMessageData: {
+              ...?current.pseudoMessageData,
+              ...(mime != null && mime.isAvailable
+                  ? mime.textSourceData(plain, storedBody: current.body)
+                  : EmailTextSource.unknown.data()),
+            },
+          );
+          await db.updateMessage(recovered);
+          return recovered;
+        });
       },
       deadline: deadline,
       pendingHydrationGeneration: pendingHydrationGeneration,
@@ -18147,16 +18208,11 @@ class EmailService {
             _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
       );
     }
+    final safePlainBody = rfc822Body.displayPlainBody;
     final projectionData = message.emailBodyProjectionData(
       mixedBody: rfc822Body.isMixedBody,
-    );
+    )..addAll(rfc822Body.textSourceData(safePlainBody));
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
-    final plainBody = rfc822Body.plainText?.trim();
-    final safePlainBody =
-        plainBody?.isNotEmpty == true &&
-            !HtmlContentCodec.looksLikeCssBodyText(plainBody!)
-        ? plainBody
-        : null;
     final cachedDerivation = normalizedHtml == null
         ? null
         : HtmlContentCodec.cachedEmailDerivations(normalizedHtml);
