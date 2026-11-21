@@ -223,12 +223,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           ) ==
           true,
     );
-    if (chat.type == ChatType.archive) {
-      return chat.copyWith(
-        isMessageRequest:
-            chat.emailGroupPlacement == EmailGroupPlacement.request,
-      );
-    }
     if (chat.type != ChatType.chat ||
         chat.savedContact ||
         chat.spam ||
@@ -306,24 +300,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
     );
     _requireChatSettingsSession(operationEpoch);
-    if (chat != null &&
-        chat.type == ChatType.archive &&
-        chat.transport.isEmail &&
-        chat.peerJid == null &&
-        chat.emailGroupPlacement == EmailGroupPlacement.request &&
-        placement == ChatRequestPlacement.chats) {
-      await _dbOpReturning<XmppDatabase, void>((db) async {
-        await db.updateChat(
-          chatId: chatId,
-          changes: const ChatsCompanion(
-            emailGroupPlacement: Value(EmailGroupPlacement.shared),
-          ),
-        );
-        final archive = await db.getChat(chatId);
-        if (archive != null) await db.repairLegacyEmailArchive(archive);
-      });
-      return;
-    }
     if (chat == null ||
         chat.type != ChatType.chat ||
         chat.isDetachedArchive ||
@@ -3021,7 +2997,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 accountJid: deletionAccountJid,
                 peerJid: peer,
               ) &&
-              await db.getDirectChat(
+              await db.getAccountChat(
+                    type: item.isGroup ? ChatType.groupChat : ChatType.chat,
                     accountJid: deletionAccountJid,
                     peerJid: peer,
                   ) ==

@@ -102,6 +102,7 @@ enum MailboxHistoryPhase {
   scan,
   sent,
   chooseFolder,
+  requestFolder,
 }
 
 @DataClassName('MailboxHistory')

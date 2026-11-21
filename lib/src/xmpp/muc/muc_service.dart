@@ -5614,7 +5614,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
       try {
         await _dbOp<XmppDatabase>((db) async {
-          final existing = await db.getDirectChat(
+          final existing = await db.getAccountChat(
             accountJid: _requiredMucAccountJid(),
             peerJid: roomJid,
           );
@@ -5636,18 +5636,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             return;
           }
 
+          if (existing.type != ChatType.groupChat) return;
           final shouldUpdateTitle =
               title.isNotEmpty && existing.title.trim() != title;
           final shouldUpdateNickname =
               trimmedNick != null &&
               trimmedNick.isNotEmpty &&
               existing.myNickname?.trim() != trimmedNick;
-          final shouldUpdateType = existing.type != ChatType.groupChat;
           final shouldUpdateContactJid = existing.contactJid != roomJid;
 
           if (!shouldUpdateTitle &&
               !shouldUpdateNickname &&
-              !shouldUpdateType &&
               !shouldUpdateContactJid) {
             return;
           }
@@ -5655,7 +5654,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           await db.updateChat(
             chatId: existing.chatId,
             changes: ChatsCompanion(
-              type: const Value(ChatType.groupChat),
               title: shouldUpdateTitle ? Value(title) : const Value.absent(),
               myNickname: shouldUpdateNickname
                   ? Value(trimmedNick)

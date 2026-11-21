@@ -208,44 +208,40 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           const Constant<String>('.') +
           FunctionCallExpression<String>('json_quote', [table.peerJid]),
     ]);
-    return table.emailGroupPlacement.equals(EmailGroupPlacement.request.index) |
-        (table.type.equals(ChatType.chat.index) &
-            _savedContact.not() &
-            table.spam.equals(false) &
-            coalesce<bool>([
-              table.peerJid.equals(EndpointConfig.axiImDomain),
+    return (table.type.equals(ChatType.chat.index) &
+        _savedContact.not() &
+        table.spam.equals(false) &
+        coalesce<bool>([
+          table.peerJid.equals(EndpointConfig.axiImDomain),
+          const Constant(false),
+        ]).not() &
+        coalesce<bool>([
+          table.accountJid.equalsExp(table.peerJid),
+          const Constant(false),
+        ]).not() &
+        (coalesce<bool>([
+              placement.equals(ChatRequestPlacement.requests.name),
               const Constant(false),
-            ]).not() &
-            coalesce<bool>([
-              table.accountJid.equalsExp(table.peerJid),
-              const Constant(false),
-            ]).not() &
-            (coalesce<bool>([
-                  placement.equals(ChatRequestPlacement.requests.name),
+            ]) |
+            (placement.isNull() &
+                table.providerInboxHistory.not() &
+                coalesce<bool>([
+                  ownedSenderAddresses.entries.fold<Expression<bool>>(
+                    const Constant(false),
+                    (expression, entry) =>
+                        expression |
+                        (table.transport.equals(entry.key.index) &
+                            table.peerJid.isIn(entry.value)),
+                  ),
                   const Constant(false),
-                ]) |
-                (placement.isNull() &
-                    table.providerInboxHistory.not() &
-                    coalesce<bool>([
-                      ownedSenderAddresses.entries.fold<Expression<bool>>(
-                        const Constant(false),
-                        (expression, entry) =>
-                            expression |
-                            (table.transport.equals(entry.key.index) &
-                                table.peerJid.isIn(entry.value)),
-                      ),
-                      const Constant(false),
-                    ]).not() &
-                    _knownSender.not() &
-                    Constant(
-                      unknownSenderPolicy == UnknownSenderPolicy.requests,
-                    ))));
+                ]).not() &
+                _knownSender.not() &
+                Constant(
+                  unknownSenderPolicy == UnknownSenderPolicy.requests,
+                ))));
   }
 
   Expression<bool> get _visibleNonSpam =>
-      table.emailGroupPlacement
-          .equals(EmailGroupPlacement.blocked.index)
-          .not() &
       table.provisional.equals(false) &
       table.archived.equals(false) &
       table.hidden.equals(false) &
@@ -342,21 +338,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final recentArchivedJids = _recentJidsQuery(
       recentLimit: recentLimit,
-      predicate:
-          table.archived.equals(true) &
-          table.hidden.equals(false) &
-          ((table.type.equalsValue(ChatType.archive) &
-                      table.transport.equalsValue(MessageTransport.email) &
-                      table.peerJid.isNull())
-                  .not() |
-              existsQuery(
-                select(attachedDatabase.messages)
-                  ..where((row) => row.chatId.equalsExp(table.chatId)),
-              )),
+      predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
     return _orderedQuery(
       predicate:
-          table.emailGroupPlacement.equals(EmailGroupPlacement.shared.index) &
           table.provisional.equals(false) &
           ((table.unreadCount.isBiggerThanValue(0) & eligible) |
               table.chatId.isInQuery(recentJids) |
@@ -370,11 +355,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }) {
     return selectOnly(table)
       ..addColumns([table.chatId])
-      ..where(
-        predicate &
-            table.provisional.equals(false) &
-            table.emailGroupPlacement.equals(EmailGroupPlacement.shared.index),
-      )
+      ..where(predicate & table.provisional.equals(false))
       ..orderBy([
         OrderingTerm(
           expression: table.lastChangeTimestamp,
@@ -580,12 +561,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     predicate: table.open.equals(true) & table.provisional.equals(false),
   ).getSingleOrNull();
 
-  Future<Chat?> selectDirectChat({
+  Future<Chat?> selectAccountChat({
     required String accountJid,
     required String peerJid,
+    ChatType? type,
   }) => _orderedQuery(
     predicate:
-        table.accountJid.equals(accountJid) & table.peerJid.equals(peerJid),
+        table.accountJid.equals(accountJid) &
+        table.peerJid.equals(peerJid) &
+        (type == null ? const Constant(true) : table.type.equals(type.index)),
   ).getSingleOrNull();
 
   Future<List<Chat>> closeOpen() =>

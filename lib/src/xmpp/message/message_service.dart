@@ -549,7 +549,7 @@ extension _ChatTypeLogView on ChatType {
   String get logLabel => switch (this) {
     ChatType.chat => _outboundSummaryChatTypeChat,
     ChatType.groupChat => _outboundSummaryChatTypeGroup,
-    ChatType.note || ChatType.archive => _outboundSummaryChatTypeNote,
+    ChatType.note => _outboundSummaryChatTypeNote,
   };
 }
 
@@ -2288,7 +2288,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               !transport.isXmpp) {
             throw const FormatException('Invalid XMPP draft recipient.');
           }
-          final chat = await db.getDirectChat(
+          final chat = await db.getAccountChat(
             accountJid: accountJid,
             peerJid: peerJid,
           );
@@ -2359,7 +2359,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (peerJid != null &&
         principalJid != null &&
         recipient.transport?.isEmail != true) {
-      final chat = await db.getDirectChat(
+      final chat = await db.getAccountChat(
         accountJid: principalJid,
         peerJid: peerJid,
       );
@@ -2667,7 +2667,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final principal = normalizedBareAddressValue(myJid);
     final peer = validatedBareAddress(address);
     if (principal == null || peer == null) return null;
-    final chat = await db.getDirectChat(accountJid: principal, peerJid: peer);
+    final chat = await db.getAccountChat(
+      type: ChatType.groupChat,
+      accountJid: principal,
+      peerJid: peer,
+    );
     return chat?.type == ChatType.groupChat && chat!.defaultTransport.isXmpp
         ? chat
         : null;
@@ -5720,7 +5724,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final peerJid = normalizedBareAddressValue(event.data.stanza.to);
       if (stanzaId == null || stanzaId.isEmpty || peerJid == null) return;
       final message = await _dbOpReturning<XmppDatabase, Message?>((db) async {
-        final chat = await db.getDirectChat(
+        final chat = await db.getAccountChat(
           accountJid: normalizedAccountJid,
           peerJid: peerJid,
         );
@@ -5767,7 +5771,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return;
         }
         final chatId = await _dbOpReturning<XmppDatabase, String?>((db) async {
-          final chat = await db.getDirectChat(
+          final chat = await db.getAccountChat(
             accountJid: normalizedAccountJid,
             peerJid: to,
           );
@@ -5845,11 +5849,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) {
     return _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.transaction(() async {
-        final existing = await db.getDirectChat(
+        final existing = await db.getAccountChat(
           accountJid: accountJid,
           peerJid: peerJid,
         );
-        if (existing != null) return existing;
+        if (existing != null) {
+          return existing.type == chatType ? existing : null;
+        }
         final Chat persisted;
         if (chatType == ChatType.chat) {
           persisted = await db.ensureXmppChat(
@@ -5865,7 +5871,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             peerJid: peerJid,
           ).copyWith(type: chatType);
           await db.createChat(created);
-          final stored = await db.getDirectChat(
+          final stored = await db.getAccountChat(
+            type: chatType,
             accountJid: accountJid,
             peerJid: peerJid,
           );
@@ -6653,7 +6660,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         return chat.chatId;
       }
-      final chat = await db.getDirectChat(
+      final chat = await db.getAccountChat(
         accountJid: accountJid,
         peerJid: peerJid,
       );
@@ -6669,7 +6676,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) =>
-          db.getDirectChat(accountJid: accountJid, peerJid: normalizedPeerJid),
+          db.getAccountChat(accountJid: accountJid, peerJid: normalizedPeerJid),
     );
     return chat?.chatId;
   }
@@ -7491,7 +7498,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<Chat?> _principalRoomChat(XmppDatabase db, String roomJid) async {
     final accountJid = myJid;
     if (accountJid == null) return null;
-    final room = await db.getDirectChat(
+    final room = await db.getAccountChat(
+      type: ChatType.groupChat,
       accountJid: accountJid,
       peerJid: roomJid,
     );
@@ -9360,7 +9368,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (address == null || address == principalJid) return null;
       accountJid = address;
     }
-    final chat = await db.getDirectChat(
+    final chat = await db.getAccountChat(
       accountJid: accountJid,
       peerJid: peerJid,
     );
@@ -12795,7 +12803,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => chatId == null
-          ? db.getDirectChat(
+          ? db.getAccountChat(
               accountJid: snapshot.sourceAccountJid,
               peerJid: snapshot.sourcePeerJid,
             )
@@ -17073,7 +17081,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getDirectChat(accountJid: accountJid, peerJid: peerJid),
+      (db) => db.getAccountChat(accountJid: accountJid, peerJid: peerJid),
     );
     if (chat == null) {
       return true;

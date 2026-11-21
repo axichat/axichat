@@ -7,12 +7,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
   @override
   ChatsAccessor get chatsAccessor;
 
-  Future<void> _placeLegacyArchiveMessage(
-    Chat archive,
-    String account,
-    Message message,
-  );
-
   Future<Chat?> getChat(String chatId);
   Future<Message?> getMessageByStanzaID(
     String stanzaID, {
@@ -223,13 +217,6 @@ mixin _EmailRecipientQueries on _$XmppDrift {
           .go();
       for (final entry in recipients) {
         await into(emailRecipients).insertOnConflictUpdate(entry);
-      }
-      if (chat.type == ChatType.archive &&
-          chat.transport.isEmail &&
-          chat.peerJid == null &&
-          chat.archived &&
-          chat.emailGroupPlacement == EmailGroupPlacement.shared) {
-        await _placeLegacyArchiveMessage(chat, account, message);
       }
     });
   }

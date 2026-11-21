@@ -1963,477 +1963,9 @@
       "references": [],
       "type": "table",
       "data": {
-        "name": "chats",
-        "was_declared_in_moor": false,
-        "columns": [
-          {
-            "name": "jid",
-            "getter_name": "chatId",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "title",
-            "getter_name": "title",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "type",
-            "getter_name": "type",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const EnumIndexConverter<ChatType>(ChatType.values)",
-              "dart_type_name": "ChatType"
-            }
-          },
-          {
-            "name": "transport",
-            "getter_name": "transport",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const EnumIndexConverter<MessageTransport>(MessageTransport.values)",
-              "dart_type_name": "MessageTransport"
-            }
-          },
-          {
-            "name": "my_nickname",
-            "getter_name": "myNickname",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "avatar_path",
-            "getter_name": "avatarPath",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "avatar_hash",
-            "getter_name": "avatarHash",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "last_message",
-            "getter_name": "lastMessage",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "alert",
-            "getter_name": "alert",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "last_change_timestamp",
-            "getter_name": "lastChangeTimestamp",
-            "moor_type": "dateTime",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "unread_count",
-            "getter_name": "unreadCount",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "open",
-            "getter_name": "open",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"open\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"open\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "email_participants",
-            "getter_name": "emailParticipants",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": "const CustomExpression('\\'[]\\'')",
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const ListConverter<String>()",
-              "dart_type_name": "List<String>"
-            }
-          },
-          {
-            "name": "email_group_placement",
-            "getter_name": "emailGroupPlacement",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const EnumIndexConverter<EmailGroupPlacement>(EmailGroupPlacement.values)",
-              "dart_type_name": "EmailGroupPlacement"
-            }
-          },
-          {
-            "name": "provider_inbox_history",
-            "getter_name": "providerInboxHistory",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"provider_inbox_history\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"provider_inbox_history\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "muted",
-            "getter_name": "muted",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"muted\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"muted\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "invite_prompt_dismissed",
-            "getter_name": "invitePromptDismissed",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "favorited",
-            "getter_name": "favorited",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"favorited\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"favorited\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "archived",
-            "getter_name": "archived",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"archived\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"archived\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "archive_source_jid",
-            "getter_name": "archiveSourceChatId",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "hidden",
-            "getter_name": "hidden",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"hidden\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"hidden\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "provisional",
-            "getter_name": "provisional",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"provisional\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"provisional\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "spam",
-            "getter_name": "spam",
-            "moor_type": "bool",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "CHECK (\"spam\" IN (0, 1))",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "CHECK (\"spam\" IN (0, 1))"
-            },
-            "default_dart": "const CustomExpression('0')",
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "spam_updated_at",
-            "getter_name": "spamUpdatedAt",
-            "moor_type": "dateTime",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "encryption_protocol",
-            "getter_name": "encryptionProtocol",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": "const CustomExpression('1')",
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const EnumIndexConverter<EncryptionProtocol>(EncryptionProtocol.values)",
-              "dart_type_name": "EncryptionProtocol"
-            }
-          },
-          {
-            "name": "contact_i_d",
-            "getter_name": "contactID",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "contact_display_name",
-            "getter_name": "contactDisplayName",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "contact_avatar_path",
-            "getter_name": "contactAvatarPath",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "contact_avatar_hash",
-            "getter_name": "contactAvatarHash",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "contact_jid",
-            "getter_name": "contactJid",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "account_jid",
-            "getter_name": "accountJid",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "peer_jid",
-            "getter_name": "peerJid",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "chat_state",
-            "getter_name": "chatState",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": [],
-            "type_converter": {
-              "dart_expr": "const EnumNameConverter<ChatState>(ChatState.values)",
-              "dart_type_name": "ChatState"
-            }
-          },
-          {
-            "name": "delta_chat_id",
-            "getter_name": "deltaChatId",
-            "moor_type": "int",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "email_address",
-            "getter_name": "emailAddress",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "email_from_address",
-            "getter_name": "emailFromAddress",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          }
-        ],
-        "is_virtual": false,
-        "without_rowid": false,
-        "constraints": [
-          "CHECK ((transport = 1 AND type = 3 AND account_jid IS NOT NULL AND peer_jid IS NULL) OR (type != 3 AND ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL))))",
-          "CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL))"
-        ],
-        "explicit_pk": [
-          "jid"
-        ]
-      }
-    },
-    {
-      "id": 16,
-      "references": [
-        15
-      ],
-      "type": "table",
-      "data": {
         "name": "message_shares",
         "was_declared_in_moor": false,
         "columns": [
-          {
-            "name": "source_group_chat_id",
-            "getter_name": "sourceGroupChatId",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "defaultConstraints": "REFERENCES chats (jid) ON DELETE SET NULL",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES chats (jid) ON DELETE SET NULL"
-            },
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": [
-              {
-                "foreign_key": {
-                  "to": {
-                    "table": "chats",
-                    "column": "jid"
-                  },
-                  "initially_deferred": false,
-                  "on_update": null,
-                  "on_delete": "setNull"
-                }
-              }
-            ]
-          },
           {
             "name": "share_id",
             "getter_name": "shareId",
@@ -2516,9 +2048,9 @@
       }
     },
     {
-      "id": 17,
+      "id": 16,
       "references": [
-        16
+        15
       ],
       "type": "table",
       "data": {
@@ -2586,9 +2118,9 @@
       }
     },
     {
-      "id": 18,
+      "id": 17,
       "references": [
-        16
+        15
       ],
       "type": "table",
       "data": {
@@ -2676,7 +2208,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 18,
       "references": [],
       "type": "table",
       "data": {
@@ -2970,7 +2502,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 19,
       "references": [],
       "type": "table",
       "data": {
@@ -3127,7 +2659,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 20,
       "references": [],
       "type": "table",
       "data": {
@@ -3306,10 +2838,10 @@
       }
     },
     {
-      "id": 22,
+      "id": 21,
       "references": [
-        19,
-        21
+        18,
+        20
       ],
       "type": "table",
       "data": {
@@ -3379,10 +2911,10 @@
       }
     },
     {
-      "id": 23,
+      "id": 22,
       "references": [
-        20,
-        21
+        19,
+        20
       ],
       "type": "table",
       "data": {
@@ -3452,7 +2984,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 23,
       "references": [],
       "type": "table",
       "data": {
@@ -3540,7 +3072,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 24,
       "references": [],
       "type": "table",
       "data": {
@@ -3630,7 +3162,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 25,
       "references": [],
       "type": "table",
       "data": {
@@ -3671,7 +3203,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 26,
       "references": [],
       "type": "table",
       "data": {
@@ -3719,7 +3251,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 27,
       "references": [],
       "type": "table",
       "data": {
@@ -3777,7 +3309,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 28,
       "references": [
         5
       ],
@@ -3841,7 +3373,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 29,
       "references": [
         5
       ],
@@ -3918,7 +3450,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 30,
       "references": [],
       "type": "table",
       "data": {
@@ -4028,7 +3560,7 @@
       }
     },
     {
-      "id": 32,
+      "id": 31,
       "references": [],
       "type": "table",
       "data": {
@@ -4167,7 +3699,7 @@
       }
     },
     {
-      "id": 33,
+      "id": 32,
       "references": [],
       "type": "table",
       "data": {
@@ -4198,6 +3730,418 @@
         "is_virtual": false,
         "without_rowid": false,
         "constraints": [],
+        "explicit_pk": [
+          "jid"
+        ]
+      }
+    },
+    {
+      "id": 33,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "chats",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "jid",
+            "getter_name": "chatId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "title",
+            "getter_name": "title",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "type",
+            "getter_name": "type",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const EnumIndexConverter<ChatType>(ChatType.values)",
+              "dart_type_name": "ChatType"
+            }
+          },
+          {
+            "name": "transport",
+            "getter_name": "transport",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const EnumIndexConverter<MessageTransport>(MessageTransport.values)",
+              "dart_type_name": "MessageTransport"
+            }
+          },
+          {
+            "name": "my_nickname",
+            "getter_name": "myNickname",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "avatar_path",
+            "getter_name": "avatarPath",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "avatar_hash",
+            "getter_name": "avatarHash",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_message",
+            "getter_name": "lastMessage",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "alert",
+            "getter_name": "alert",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_change_timestamp",
+            "getter_name": "lastChangeTimestamp",
+            "moor_type": "dateTime",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "unread_count",
+            "getter_name": "unreadCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "open",
+            "getter_name": "open",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"open\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"open\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "provider_inbox_history",
+            "getter_name": "providerInboxHistory",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"provider_inbox_history\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"provider_inbox_history\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "muted",
+            "getter_name": "muted",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"muted\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"muted\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "invite_prompt_dismissed",
+            "getter_name": "invitePromptDismissed",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "favorited",
+            "getter_name": "favorited",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"favorited\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"favorited\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "archived",
+            "getter_name": "archived",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"archived\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"archived\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "archive_source_jid",
+            "getter_name": "archiveSourceChatId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "hidden",
+            "getter_name": "hidden",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"hidden\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"hidden\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "provisional",
+            "getter_name": "provisional",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"provisional\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"provisional\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "spam",
+            "getter_name": "spam",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"spam\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"spam\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "spam_updated_at",
+            "getter_name": "spamUpdatedAt",
+            "moor_type": "dateTime",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "encryption_protocol",
+            "getter_name": "encryptionProtocol",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const EnumIndexConverter<EncryptionProtocol>(EncryptionProtocol.values)",
+              "dart_type_name": "EncryptionProtocol"
+            }
+          },
+          {
+            "name": "contact_i_d",
+            "getter_name": "contactID",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "contact_display_name",
+            "getter_name": "contactDisplayName",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "contact_avatar_path",
+            "getter_name": "contactAvatarPath",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "contact_avatar_hash",
+            "getter_name": "contactAvatarHash",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "contact_jid",
+            "getter_name": "contactJid",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "account_jid",
+            "getter_name": "accountJid",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "peer_jid",
+            "getter_name": "peerJid",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "chat_state",
+            "getter_name": "chatState",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [],
+            "type_converter": {
+              "dart_expr": "const EnumNameConverter<ChatState>(ChatState.values)",
+              "dart_type_name": "ChatState"
+            }
+          },
+          {
+            "name": "delta_chat_id",
+            "getter_name": "deltaChatId",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "email_address",
+            "getter_name": "emailAddress",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "email_from_address",
+            "getter_name": "emailFromAddress",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL))",
+          "CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL))"
+        ],
         "explicit_pk": [
           "jid"
         ]
@@ -4243,7 +4187,7 @@
     {
       "id": 35,
       "references": [
-        15
+        33
       ],
       "type": "table",
       "data": {
@@ -6277,7 +6221,7 @@
     {
       "id": 56,
       "references": [
-        15
+        33
       ],
       "type": "table",
       "data": {
@@ -6832,11 +6776,11 @@
     {
       "id": 74,
       "references": [
-        20
+        19
       ],
       "type": "index",
       "data": {
-        "on": 20,
+        "on": 19,
         "name": "idx_draft_replica_values_draft_actor",
         "sql": null,
         "unique": true,
@@ -6855,11 +6799,11 @@
     {
       "id": 75,
       "references": [
-        15
+        33
       ],
       "type": "index",
       "data": {
-        "on": 15,
+        "on": 33,
         "name": "idx_chats_last_change",
         "sql": null,
         "unique": false,
@@ -6874,11 +6818,11 @@
     {
       "id": 76,
       "references": [
-        15
+        33
       ],
       "type": "index",
       "data": {
-        "on": 15,
+        "on": 33,
         "name": "idx_chats_xmpp_identity",
         "sql": null,
         "unique": true,
@@ -7148,20 +7092,11 @@
       ]
     },
     {
-      "name": "chats",
-      "sql": [
-        {
-          "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"last_message\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"email_participants\" TEXT NOT NULL DEFAULT '[]', \"email_group_placement\" INTEGER NOT NULL DEFAULT 0, \"provider_inbox_history\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provider_inbox_history\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"invite_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"invite_prompt_dismissed\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"provisional\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provisional\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((transport = 1 AND type = 3 AND account_jid IS NOT NULL AND peer_jid IS NULL) OR (type != 3 AND ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)))), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
-        }
-      ]
-    },
-    {
       "name": "message_shares",
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"message_shares\" (\"source_group_chat_id\" TEXT NULL REFERENCES chats (jid) ON DELETE SET NULL, \"share_id\" TEXT NOT NULL, \"originator_dc_account_id\" INTEGER NULL, \"originator_dc_msg_id\" INTEGER NULL, \"subject_token\" TEXT NULL, \"subject\" TEXT NULL, \"created_at\" TEXT NOT NULL, \"participant_count\" INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (\"share_id\"), UNIQUE(subject_token));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"message_shares\" (\"share_id\" TEXT NOT NULL, \"originator_dc_account_id\" INTEGER NULL, \"originator_dc_msg_id\" INTEGER NULL, \"subject_token\" TEXT NULL, \"subject\" TEXT NULL, \"created_at\" TEXT NOT NULL, \"participant_count\" INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (\"share_id\"), UNIQUE(subject_token));"
         }
       ]
     },
@@ -7315,6 +7250,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"invites\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, PRIMARY KEY (\"jid\"));"
+        }
+      ]
+    },
+    {
+      "name": "chats",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"last_message\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"provider_inbox_history\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provider_inbox_history\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"invite_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"invite_prompt_dismissed\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"provisional\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provisional\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
         }
       ]
     },

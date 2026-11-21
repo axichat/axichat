@@ -6,7 +6,6 @@ import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
-import 'package:axichat/src/storage/models/database_converters.dart';
 import 'package:axichat/src/storage/models/settings_sync_models.dart';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:equatable/equatable.dart';
@@ -282,13 +281,7 @@ class Invites extends Table {
   Set<Column<Object>>? get primaryKey => {jid};
 }
 
-enum ChatType {
-  chat,
-  groupChat,
-  note,
-
-  archive,
-}
+enum ChatType { chat, groupChat, note }
 
 enum AttachmentAutoDownload {
   blocked,
@@ -333,8 +326,6 @@ enum ChatNotificationBehavior {
 enum UnknownSenderPolicy { requests, chats }
 
 enum ChatRequestPlacement { requests, chats }
-
-enum EmailGroupPlacement { shared, blocked, request }
 
 enum ChatConversationSetting {
   favorited,
@@ -487,9 +478,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     ChatNotificationBehavior? notificationBehavior,
     ChatRequestPlacement? requestPlacement,
     @Default(false) bool providerInboxHistory,
-    @Default(EmailGroupPlacement.shared)
-    EmailGroupPlacement emailGroupPlacement,
-    @Default(<String>[]) List<String> emailParticipants,
     @Default(false) bool knownSender,
     @Default(false) bool ownedSender,
     @Default(false) bool savedContact,
@@ -545,9 +533,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(null) ChatNotificationBehavior? notificationBehavior,
     @Default(null) ChatRequestPlacement? requestPlacement,
     @Default(false) bool providerInboxHistory,
-    @Default(EmailGroupPlacement.shared)
-    EmailGroupPlacement emailGroupPlacement,
-    @Default(<String>[]) List<String> emailParticipants,
     @Default(false) bool knownSender,
     @Default(false) bool ownedSender,
     @Default(false) bool savedContact,
@@ -643,14 +628,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'spam': Variable<bool>(spam),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
-    if (emailParticipants.isNotEmpty) {
-      map['email_participants'] = Variable<String>(
-        const ListConverter<String>().toSql(emailParticipants),
-      );
-    }
-    if (emailGroupPlacement != EmailGroupPlacement.shared) {
-      map['email_group_placement'] = Variable<int>(emailGroupPlacement.index);
-    }
     if (providerInboxHistory) {
       map['provider_inbox_history'] = const Variable<bool>(true);
     }
@@ -742,13 +719,6 @@ class Chats extends Table {
 
   BoolColumn get open => boolean().withDefault(const Constant(false))();
 
-  TextColumn get emailParticipants => text()
-      .map(const ListConverter<String>())
-      .withDefault(const Constant('[]'))();
-
-  IntColumn get emailGroupPlacement =>
-      intEnum<EmailGroupPlacement>().withDefault(const Constant(0))();
-
   BoolColumn get providerInboxHistory =>
       boolean().withDefault(const Constant(false))();
 
@@ -802,9 +772,8 @@ class Chats extends Table {
 
   @override
   List<String> get customConstraints => const <String>[
-    'CHECK ((transport = 1 AND type = 3 AND account_jid IS NOT NULL AND peer_jid IS NULL) OR '
-        '(type != 3 AND ((account_jid IS NULL AND peer_jid IS NULL) OR '
-        '(account_jid IS NOT NULL AND peer_jid IS NOT NULL))))',
+    'CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR '
+        '(account_jid IS NOT NULL AND peer_jid IS NOT NULL))',
     'CHECK (transport != 0 OR type = 2 OR '
         '(account_jid IS NOT NULL AND peer_jid IS NOT NULL))',
   ];
@@ -1230,7 +1199,6 @@ class ContactPreferences extends Table {
 
 extension ChatThreadExtension on Chat {
   bool get isDetachedArchive =>
-      type == ChatType.archive ||
       archiveSourceChatId?.trim().isNotEmpty == true ||
       isInternalArchiveStorageJid(chatId);
 

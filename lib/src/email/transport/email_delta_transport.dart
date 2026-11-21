@@ -2376,13 +2376,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ),
       );
     }
-    await _requireReadyOutgoingChat(
+    final chat = await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
     );
     final coreSubject = subjectForDeltaCore(subject);
     return _sendAndRecordOutgoing(
+      localChatId: chat.chatId,
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
@@ -2511,12 +2512,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ),
       );
     }
-    await _requireReadyOutgoingChat(
+    final chat = await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
     );
     final result = await _sendAndRecordOutgoing(
+      localChatId: chat.chatId,
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
@@ -2612,6 +2614,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   Future<EmailSubmissionResult> _sendAndRecordOutgoing({
+    required String localChatId,
     required _DeltaAccountSession session,
     required int chatId,
     required int accountId,
@@ -2622,7 +2625,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final result = await _submitToCore(send);
     if (result is! EmailSubmissionAccepted) return result;
     return _recordAcceptedSubmission(result, () async {
-      await session.consumer?.hydrateMessage(result.messageId);
+      await session.consumer?.hydrateSubmittedMessage(
+        messageId: result.messageId,
+        nativeChatId: chatId,
+        localChatId: localChatId,
+      );
       final db = await _databaseBuilder();
       if (shareId != null) {
         await db.insertMessageCopy(
@@ -3292,13 +3299,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ),
       );
     }
-    await _requireReadyOutgoingChat(
+    final chat = await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
     );
     final coreSubject = subjectForDeltaCore(subject);
     return _sendAndRecordOutgoing(
+      localChatId: chat.chatId,
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,

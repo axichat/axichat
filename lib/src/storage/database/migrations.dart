@@ -4,17 +4,6 @@
 part of 'package:axichat/src/storage/database.dart';
 
 extension _XmppDriftUnreleasedMigration on XmppDrift {
-  Future<void> _repairStoredEmailArchives() async {
-    final pending = await getLegacyEmailArchives();
-    if (pending.isEmpty) return;
-    await transaction(() async {
-      await _repairLegacyEmailPage(pending.first);
-      for (final archive in pending.skip(1)) {
-        await _repairLegacyEmailPage(archive, initializeOnly: true);
-      }
-    });
-  }
-
   Future<void> _migrateReleasedFileReferences() async {
     if (_fileScope == null) return;
     final converted = <String, String>{};
@@ -1440,12 +1429,6 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.chats, schema.chats.provisional);
     await m.addColumn(schema.chats, schema.chats.providerInboxHistory);
-    await m.addColumn(schema.chats, schema.chats.emailParticipants);
-    await m.addColumn(schema.chats, schema.chats.emailGroupPlacement);
-    await m.addColumn(
-      schema.messageShares,
-      schema.messageShares.sourceGroupChatId,
-    );
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.messages, schema.messages.archiveTimestamp);
@@ -1598,7 +1581,6 @@ LIMIT 1
         await customStatement('PRAGMA foreign_keys = ON');
         if (!details.wasCreated) {
           await transaction(_canonicalizeBlocklistKeys);
-          await _repairStoredEmailArchives();
         }
       },
     );

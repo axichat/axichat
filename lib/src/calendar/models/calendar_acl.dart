@@ -104,7 +104,7 @@ extension ChatTypeCalendarAclX on ChatType {
   CalendarChatAcl get calendarDefaultAcl => switch (this) {
     ChatType.groupChat => _calendarAclForGroupChat,
     ChatType.chat => _calendarAclForDirectChat,
-    ChatType.note || ChatType.archive => _calendarAclForDirectChat,
+    ChatType.note => _calendarAclForDirectChat,
   };
 }
 

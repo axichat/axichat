@@ -2519,11 +2519,6 @@ class MessageAttachments extends Table {
 
 @DataClassName('MessageShareData')
 class MessageShares extends Table {
-  TextColumn get sourceGroupChatId => text().nullable().references(
-    Chats,
-    #chatId,
-    onDelete: KeyAction.setNull,
-  )();
   TextColumn get shareId => text()();
 
   IntColumn get originatorDcAccountId => integer().nullable()();

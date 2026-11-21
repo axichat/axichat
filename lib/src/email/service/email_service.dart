@@ -5972,17 +5972,14 @@ class EmailService {
       );
       _checkSubmissionRecordSession(record);
       if (stored == null) {
-        final hydrated = await _deltaConsumerForAccount(
+        await _deltaConsumerForAccount(
           record.accountId,
-        ).hydrateMessage(record.messageId);
+        ).hydrateSubmittedMessage(
+          messageId: record.messageId,
+          nativeChatId: record.chatId,
+          localChatId: record.localChatId,
+        );
         _checkSubmissionRecordSession(record);
-        if (hydrated == null) {
-          throw const DeltaOperationException(
-            'Accepted email is not projected.',
-          );
-        }
-      } else if (stored.chatId != record.localChatId) {
-        throw const EmailServiceMissingRecipientMetadataException();
       }
     }
     final shareId = record.shareId;
@@ -12924,12 +12921,27 @@ class EmailService {
   }
 
   Future<Chat> sharedSentMessageOwner(Message message, Chat viewer) async {
-    final source = await _storedReplySource(message);
-    await _requireSharedSentRecipient(source, viewer);
-    return source.chat;
+    final db = await _databaseBuilder();
+    return db.transaction(() async {
+      final stored = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
+      final owner = await db.getChat(message.chatId);
+      if (stored == null ||
+          owner == null ||
+          stored.retracted ||
+          stored.deltaAccountId != message.deltaAccountId ||
+          stored.deltaMsgId != message.deltaMsgId ||
+          await _sharedSentRecipient((chat: owner, message: stored), viewer) ==
+              null) {
+        throw const FormatException('Shared email recipient is unavailable.');
+      }
+      return owner;
+    });
   }
 
-  Future<void> _requireSharedSentRecipient(
+  Future<String?> _sharedSentRecipient(
     ({Chat chat, Message message}) source,
     Chat viewer,
   ) async {
@@ -12937,6 +12949,8 @@ class EmailService {
     final nativeId = source.message.deltaMsgId;
     if (accountId == null ||
         nativeId == null ||
+        source.chat.type != ChatType.chat ||
+        !source.chat.supportsEmail ||
         viewer.type != ChatType.chat ||
         !viewer.supportsEmail ||
         !sameNormalizedAddressValue(
@@ -12944,22 +12958,35 @@ class EmailService {
           viewer.accountJid,
         ) ||
         !source.message.isFromAccount(viewer.accountJid)) {
-      throw const FormatException('Shared email source is unavailable.');
+      return null;
     }
     final db = await _databaseBuilder();
     final share = await db.getShareIdForDeltaMessage(
       nativeId,
       deltaAccountId: accountId,
     );
-    if (share != 'mailbox:$accountId:$nativeId' ||
-        share == null ||
+    if (share == null ||
+        share != 'mailbox:$accountId:$nativeId' ||
         !(await db.getParticipantsForShare(share)).any(
           (p) =>
               p.contactJid == viewer.chatId &&
               p.role == MessageParticipantRole.recipient,
         )) {
-      throw const FormatException('Shared email recipient is unavailable.');
+      return null;
     }
+    final recipient = await db.getChat(viewer.chatId);
+    if (recipient == null ||
+        recipient.type != ChatType.chat ||
+        recipient.isDetachedArchive ||
+        !recipient.supportsEmail ||
+        !sameNormalizedAddressValue(
+          recipient.accountJid,
+          source.chat.accountJid,
+        ) ||
+        !sameNormalizedAddressValue(recipient.peerJid, viewer.peerJid)) {
+      return null;
+    }
+    return MessageTransport.email.addressKey(recipient.peerJid);
   }
 
   Future<void> _validateStoredReplyTarget(
@@ -12972,9 +12999,7 @@ class EmailService {
     )) {
       return;
     }
-    try {
-      await _requireSharedSentRecipient(source, target);
-    } on FormatException {
+    if (await _sharedSentRecipient(source, target) == null) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
     }
   }
@@ -17106,16 +17131,23 @@ class EmailService {
   Future<List<String>> replyAddressesForMessage(
     Message message, {
     required bool replyAll,
+    Chat? viewer,
   }) => _replyAddressesForMessage(
     message,
     replyAll: replyAll,
+    viewer: viewer,
   ).timeout(const Duration(seconds: 15));
 
   Future<List<String>> _replyAddressesForMessage(
     Message message, {
     required bool replyAll,
+    required Chat? viewer,
   }) async {
     final source = await _storedReplySource(message);
+    if (!replyAll && viewer != null) {
+      final peer = await _sharedSentRecipient(source, viewer);
+      if (peer != null) return [peer];
+    }
     final accountJid = validatedEmailAddress(source.chat.accountJid);
     if (accountJid == null) {
       throw const FormatException('Reply account is unavailable.');

@@ -69,11 +69,17 @@ extension _MailboxImport on EmailService {
       return result;
     }
 
-    Future<MailboxHistory> resumeSentWindow(MailboxHistory saved) async {
+    Future<MailboxHistory> resumeSentWindow(
+      MailboxHistory saved, {
+      bool requestFolder = false,
+    }) async {
       final oldest = await db.oldestLoadedEmail(id, address);
       final cutoff = saved.cutoff;
       final window = saved.copyWith(
-        phase: MailboxHistoryPhase.folders,
+        phase: requestFolder
+            ? MailboxHistoryPhase.requestFolder
+            : MailboxHistoryPhase.folders,
+        background: false,
         live: false,
         extendSent: false,
         cutoff: Value(
@@ -95,6 +101,12 @@ extension _MailboxImport on EmailService {
       final old = await db.readMailboxHistory(id, address);
       check();
       manual = old;
+      if (old?.phase == MailboxHistoryPhase.requestFolder) {
+        historyImports.restoreProgress(
+          _mailboxProgress(source, old!, HistoryStage.paused),
+        );
+        return;
+      }
       if (old?.phase == MailboxHistoryPhase.chooseFolder &&
           old?.folder != null &&
           historyImports.progress.any(
@@ -131,7 +143,36 @@ extension _MailboxImport on EmailService {
             if (starting && !live) await bind();
             check();
             if (starting) {
-              final saved = await db.readMailboxHistory(id, address);
+              var saved = await db.readMailboxHistory(id, address);
+              if (chooseSentFolder || (sentFolder != null && saved == null)) {
+                final previous =
+                    saved ??
+                    await db.readMailboxHistory(id, address, background: true);
+                final window =
+                    saved ??
+                    MailboxHistory(
+                      accountId: id,
+                      address: address,
+                      background: false,
+                      phase: MailboxHistoryPhase.idle,
+                      allowance: limit,
+                      inboxCursor: null,
+                      extendSent: false,
+                      live: false,
+                      folder: previous?.folder,
+                      validity: previous?.validity,
+                      indexedThrough: previous?.indexedThrough ?? 0,
+                      liveAfter: previous?.liveAfter,
+                      inboxChecked: 0,
+                      sentChecked: 0,
+                      added: 0,
+                      unplaced: 0,
+                    );
+                saved = await resumeSentWindow(window, requestFolder: true);
+              }
+              if (live && saved?.phase == MailboxHistoryPhase.requestFolder) {
+                return _mailboxProgress(source, saved!, HistoryStage.paused);
+              }
               final legacyInboxOnly =
                   await _transport.getCoreConfig(
                     _legacyInboxOnlyKey,
@@ -191,12 +232,6 @@ extension _MailboxImport on EmailService {
             check();
             if (starting) {
               starting = false;
-              if (background &&
-                  chooseSentFolder &&
-                  loaded != null &&
-                  loaded.phase == MailboxHistoryPhase.idle) {
-                loaded = await resumeSentWindow(loaded);
-              }
               if (confirmAlias != null) {
                 final alias = validatedEmailAddress(confirmAlias);
                 if (loaded == null ||
@@ -246,12 +281,12 @@ extension _MailboxImport on EmailService {
                       loaded!.phase != MailboxHistoryPhase.chooseFolder &&
                       loaded!.phase != MailboxHistoryPhase.folders)) {
                 final saved = loaded;
-                final legacy = saved == null
+                final legacy = saved?.inboxCursor == null
                     ? await _transport.getCoreConfig(
                         'ui.axichat.inbox_history_cursor',
                         accountId: id,
                       )
-                    : saved.inboxCursor;
+                    : saved!.inboxCursor;
                 final repair = live && loaded == null;
                 final encoded = legacy == null || legacy.isEmpty
                     ? null
@@ -353,6 +388,7 @@ extension _MailboxImport on EmailService {
                   check();
                   await db.writeMailboxHistory(next);
                 });
+              case MailboxHistoryPhase.requestFolder:
               case MailboxHistoryPhase.chooseFolder:
               case MailboxHistoryPhase.folders:
                 stage = HistoryStage.indexingSent;
@@ -362,6 +398,7 @@ extension _MailboxImport on EmailService {
                     .cast<String>();
                 var chosen = sentFolder;
                 if (chosen == null &&
+                    state.phase != MailboxHistoryPhase.requestFolder &&
                     !chooseSentFolder &&
                     !(state.folder != null &&
                         state.phase == MailboxHistoryPhase.chooseFolder)) {
@@ -388,7 +425,9 @@ extension _MailboxImport on EmailService {
                 } else if (chosen == null || !folders.contains(chosen)) {
                   choices = folders;
                   next = state.copyWith(
-                    phase: MailboxHistoryPhase.chooseFolder,
+                    phase: state.phase == MailboxHistoryPhase.requestFolder
+                        ? MailboxHistoryPhase.requestFolder
+                        : MailboxHistoryPhase.chooseFolder,
                   );
                   await db.writeMailboxHistory(next);
                   stage = HistoryStage.chooseFolder;

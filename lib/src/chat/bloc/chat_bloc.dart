@@ -697,7 +697,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       messageId,
       chatId: chatId,
     );
-    if (message == null) return;
+    if (state.chat?.chatId != viewerId ||
+        message == null ||
+        message.chatId != selected.chatId ||
+        message.deltaAccountId != selected.deltaAccountId ||
+        message.deltaMsgId != selected.deltaMsgId) {
+      throw XmppMessageException();
+    }
     if (message.isEmailBacked && !chat.isDetachedArchive) {
       final emailService = _emailService;
       if (emailService == null ||
@@ -3676,8 +3682,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return false;
     }
     final messagesByKey = <EmailContentJobKey, Message>{};
+    final visible = _timelineVisibility();
     void addMessage(Message message) {
-      if (!_messageVisibleInCurrentTimeline(message)) {
+      if (!visible(message)) {
         return;
       }
       if (!_messageNeedsVisibleEmailContentPreparation(message)) {
@@ -4200,24 +4207,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return ids;
   }
 
-  bool _messageVisibleInCurrentTimeline(Message message) {
-    if (_messageBelongsToCurrentChat(message)) return true;
+  bool Function(Message) _timelineVisibility() {
     final viewer = state.chat;
-    if (viewer == null ||
-        viewer.type != ChatType.chat ||
-        !viewer.supportsEmail ||
-        message.deltaAccountId == null ||
-        message.deltaMsgId == null ||
-        !message.isFromAccount(viewer.accountJid)) {
-      return false;
-    }
-    return state.items.any(
-      (stored) =>
-          stored.chatId == message.chatId &&
-          stored.stanzaID == message.stanzaID &&
-          stored.deltaAccountId == message.deltaAccountId &&
-          stored.deltaMsgId == message.deltaMsgId,
-    );
+    final chatId = _selectedChatId;
+    final items = state.items;
+    (String, String, int?, int?) identity(Message m) =>
+        (m.chatId, m.stanzaID, m.deltaAccountId, m.deltaMsgId);
+    late final projected = items
+        .where((m) => m.chatId != chatId)
+        .map(identity)
+        .toSet();
+    return (message) =>
+        message.chatId == chatId ||
+        viewer != null &&
+            viewer.chatId == chatId &&
+            viewer.type == ChatType.chat &&
+            viewer.supportsEmail &&
+            message.deltaAccountId != null &&
+            message.deltaMsgId != null &&
+            message.isFromAccount(viewer.accountJid) &&
+            projected.contains(identity(message));
   }
 
   bool _messageBelongsToCurrentChat(Message message) {
@@ -4237,7 +4246,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool syncFileMetadata = false,
   }) {
     final renderedMessages = messages
-        .where(_messageVisibleInCurrentTimeline)
+        .where(_timelineVisibility())
         .toList(growable: false);
     if (renderedMessages.isEmpty &&
         missingQuoteIds.isEmpty &&
@@ -4400,23 +4409,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     List<Message> renderedMessages,
   ) {
     return renderedMessages
-        .where(_messageVisibleInCurrentTimeline)
+        .where(_timelineVisibility())
         .toList(growable: false);
   }
 
   List<Message> _messagesForPresentationHydration(
     _ChatPresentationHydrationRequested event,
   ) {
-    final messages = <Message>[];
+    final messages = <Message>{};
+    final visible = _timelineVisibility();
     void addMessage(Message? message) {
       if (message == null) {
         return;
       }
-      if (!_messageVisibleInCurrentTimeline(message)) {
+      if (!visible(message)) {
         return;
       }
-      if (_messageMatchesPresentationHydration(message, event) &&
-          !messages.contains(message)) {
+      if (_messageMatchesPresentationHydration(message, event)) {
         messages.add(message);
       }
     }
@@ -4431,7 +4440,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     for (final message in event.renderedMessages) {
       addMessage(message);
     }
-    return messages;
+    return messages.toList(growable: false);
   }
 
   bool _messageMatchesPresentationHydration(
@@ -9085,7 +9094,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     ChatForwardDraft? draft;
+    final viewer = state.chat;
+    bool current() =>
+        viewer != null &&
+        state.chat?.chatId == viewer.chatId &&
+        _selectedChatId == viewer.chatId &&
+        event.completer?.isCompleted != true;
     try {
+      if (!current()) return;
       final message = event.message;
       if (message.pseudoMessageType != null) {
         emit(
@@ -9097,7 +9113,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
 
-      final viewer = state.chat;
       if (viewer == null) return;
       final chat = await _timelineActionOwner(viewer, message);
       final prepareInDraft = message.needsNativeForwardPreparation(chat);
@@ -9166,12 +9181,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ],
         );
       }
+      if (!current()) {
+        draft = null;
+        return;
+      }
       if (event.completer == null) {
         emit(state.copyWith(pendingForwardDraft: draft));
       }
     } on Exception catch (error) {
       if (error is! FormatException && error is! XmppException) rethrow;
-      if (state.chat?.chatId == event.message.chatId) {
+      if (current()) {
         emit(
           _attachToast(
             state,
@@ -9180,7 +9199,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
       }
     } finally {
-      event.completer?.complete(draft);
+      final completion = event.completer;
+      if (completion != null && !completion.isCompleted) {
+        completion.complete(draft);
+      }
     }
   }
 

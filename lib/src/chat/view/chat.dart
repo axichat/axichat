@@ -816,6 +816,7 @@ class _ChatState extends State<Chat> {
     if (pending != null) return pending;
     final viewerId = context.read<ChatBloc>().state.chat?.chatId;
     if (viewerId == null) return;
+    bool current() => context.read<ChatBloc>().state.chat?.chatId == viewerId;
     final delete = context.read<ChatBloc>().deleteMessageForMe;
     final completion = Completer<void>();
     setState(() {
@@ -832,17 +833,17 @@ class _ChatState extends State<Chat> {
             : context.l10n.chatDeleteForMeConfirm,
         confirmLabel: context.l10n.commonDelete,
       );
-      if (!mounted || confirmed != true) return;
+      if (!mounted || !current() || confirmed != true) return;
       await delete(viewerId: viewerId, selected: message);
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       _clearMultiSelection();
       FeedbackSystem.showInfo(context, context.l10n.chatDeletionSuccess);
     } on XmppMessageException {
-      if (mounted) {
+      if (mounted && current()) {
         FeedbackSystem.showError(context, context.l10n.chatDeletionFailed);
       }
     } on FormatException {
-      if (mounted) {
+      if (mounted && current()) {
         FeedbackSystem.showError(context, context.l10n.chatDeletionFailed);
       }
     } finally {
@@ -9831,6 +9832,7 @@ class _ChatState extends State<Chat> {
     try {
       draft = await completer.future.timeout(const Duration(seconds: 15));
     } on TimeoutException {
+      if (!completer.isCompleted) completer.complete(null);
       if (mounted &&
           surface() &&
           context.read<ChatBloc>().state.chat?.chatId == chatId) {

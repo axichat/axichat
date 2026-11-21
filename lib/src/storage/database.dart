@@ -122,11 +122,15 @@ String? _peerJidForUnreadMessage({
     throw StateError('Message ${message.stanzaID} has no owning chat.');
   }
   final peerJid = chat.peerJid;
-  if (chat.type == ChatType.archive && peerJid == null) return null;
   if (peerJid == null || peerJid.trim().isEmpty) {
     throw StateError('Chat ${chat.chatId} has no protocol peer.');
   }
   return peerJid;
+}
+
+class ChatIdentityConflict extends FormatException {
+  const ChatIdentityConflict()
+    : super('Address belongs to another conversation.');
 }
 
 class MessageDeltaSnapshot {
@@ -666,7 +670,7 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
     required String senderJid,
     String? selfJid,
-    String? emailSelfJid,
+    required String emailSelfJid,
   });
 
   Future<void> clearChatDeltaChatId(String jid);
@@ -1194,12 +1198,6 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> clearMessageHistory();
 
-  Future<List<Chat>> getLegacyEmailArchives({String? accountJid});
-  Future<void> repairLegacyEmailArchive(
-    Chat archive, {
-    bool Function()? isCurrent,
-  });
-
   Future<void> storeSharedSentEnvelope(
     Message message,
     Chat owner,
@@ -1479,6 +1477,12 @@ abstract interface class XmppDatabase implements Database {
   Future<Chat?> getDirectChat({
     required String accountJid,
     required String peerJid,
+  });
+
+  Future<Chat?> getAccountChat({
+    required String accountJid,
+    required String peerJid,
+    ChatType? type,
   });
 
   Future<Chat?> getOpenChat();
@@ -3668,6 +3672,7 @@ ORDER BY
             innerJoin(
               viewer,
               viewer.chatId.equalsExp(messageParticipants.contactJid) &
+                  viewer.type.equals(ChatType.chat.index) &
                   viewer.accountJid.equalsExp(sent.senderJid),
               useColumns: false,
             ),
@@ -3716,9 +3721,7 @@ ORDER BY
         AND ${_visibleMessageSqlPredicate('m')}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
-          CASE WHEN ms.source_group_chat_id = m.chat_jid
-            AND ms.originator_dc_account_id = m.delta_account_id AND ms.originator_dc_msg_id = m.delta_msg_id
-            THEN 1 WHEN ? = 0 THEN
+          CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
           ELSE
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
@@ -3892,20 +3895,14 @@ ORDER BY
   Expression<bool> _timelineShareFilterExpression(
     MessageTimelineFilter filter,
   ) {
-    final legacyOrigin =
-        messageShares.sourceGroupChatId.equalsExp(messages.chatId) &
-        messageShares.originatorDcAccountId.equalsExp(messages.deltaAccountId) &
-        messageShares.originatorDcMsgId.equalsExp(messages.deltaMsgId);
     if (filter.isDirect) {
-      return legacyOrigin |
-          messageCopies.shareId.isNull() |
+      return messageCopies.shareId.isNull() |
           coalesce<int>([
             messageShares.participantCount,
             const Constant(0),
           ]).isSmallerOrEqualValue(2);
     }
-    return legacyOrigin |
-        messageCopies.shareId.isNull() |
+    return messageCopies.shareId.isNull() |
         messageParticipants.contactJid.isNotNull();
   }
 
@@ -4695,9 +4692,7 @@ ORDER BY
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
-          CASE WHEN ms.source_group_chat_id = m.chat_jid
-            AND ms.originator_dc_account_id = m.delta_account_id AND ms.originator_dc_msg_id = m.delta_msg_id
-            THEN 1 WHEN ? = 0 THEN
+          CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
           ELSE
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
@@ -5659,7 +5654,7 @@ ORDER BY timestamp ASC, rowid ASC
     required String chatId,
     required String senderJid,
     String? selfJid,
-    String? emailSelfJid,
+    required String emailSelfJid,
   }) async {
     return transaction(() async {
       final existing = await getMessageByDeltaId(
@@ -5669,24 +5664,30 @@ ORDER BY timestamp ASC, rowid ASC
       if (existing == null) {
         return null;
       }
+      final destination = await getChat(chatId);
+      if (destination == null ||
+          destination.type != ChatType.chat ||
+          destination.isDetachedArchive ||
+          !destination.supportsEmail ||
+          !sameNormalizedAddressValue(destination.accountJid, emailSelfJid) ||
+          !(sameNormalizedAddressValue(senderJid, emailSelfJid) ||
+              sameNormalizedAddressValue(senderJid, destination.peerJid))) {
+        return null;
+      }
+      if (existing.chatId != chatId) {
+        final owner = await getChat(existing.chatId);
+        if (owner == null ||
+            !sameNormalizedAddressValue(owner.accountJid, emailSelfJid)) {
+          return null;
+        }
+      }
       if (existing.chatId == chatId &&
           existing.deltaChatId == deltaChatId &&
           sameNormalizedAddressValue(existing.senderJid, senderJid)) {
         return existing;
       }
       final fromChatJid = existing.chatId;
-      if (fromChatJid != chatId) {
-        final source = await getChat(fromChatJid);
-        if (source != null &&
-            source.type == ChatType.archive &&
-            source.transport.isEmail &&
-            source.peerJid == null &&
-            source.emailGroupPlacement != EmailGroupPlacement.shared) {
-          return null;
-        }
-      }
       final changedToOutgoing =
-          emailSelfJid != null &&
           sameNormalizedAddressValue(senderJid, emailSelfJid) &&
           !existing.isFromAccount(emailSelfJid);
       final updated = existing.copyWith(
@@ -8470,228 +8471,6 @@ WHERE delta_account_id = ?
           unreadCount: Value(nextUnreadCount),
         ),
       );
-    }
-  }
-
-  static const _legacyArchiveProgressPrefix = 'email_archive_placement_v1_';
-
-  @override
-  Future<List<Chat>> getLegacyEmailArchives({String? accountJid}) {
-    final query = select(chats)
-      ..where(
-        (c) =>
-            c.type.equalsValue(ChatType.archive) &
-            c.transport.equalsValue(MessageTransport.email) &
-            c.peerJid.isNull() &
-            c.accountJid.isNotNull() &
-            c.emailGroupPlacement.equalsValue(EmailGroupPlacement.shared) &
-            notExistsQuery(
-              select(localPromptStates)..where(
-                (state) =>
-                    state.accountJid.equalsExp(c.accountJid.lower()) &
-                    state.promptId.equalsExp(
-                      const Constant(_legacyArchiveProgressPrefix) + c.chatId,
-                    ) &
-                    state.status.equals('done'),
-              ),
-            ),
-      );
-    if (accountJid != null) query.where((c) => c.accountJid.equals(accountJid));
-    return query.get();
-  }
-
-  @override
-  Future<void> repairLegacyEmailArchive(
-    Chat archive, {
-    bool Function()? isCurrent,
-  }) async {
-    while (isCurrent?.call() != false &&
-        await _repairLegacyEmailPage(archive)) {}
-  }
-
-  Future<bool> _repairLegacyEmailPage(
-    Chat archive, {
-    bool initializeOnly = false,
-  }) async {
-    final account = MessageTransport.email.addressKey(archive.accountJid);
-    if (archive.type != ChatType.archive ||
-        !archive.transport.isEmail ||
-        archive.peerJid != null ||
-        account == null ||
-        archive.emailGroupPlacement != EmailGroupPlacement.shared) {
-      return false;
-    }
-    final progressId = '$_legacyArchiveProgressPrefix${archive.chatId}';
-    return transaction(() async {
-      final progress = await getLocalPromptState(
-        accountJid: account,
-        promptId: progressId,
-      );
-      if (progress == null) {
-        await (update(
-          chats,
-        )..where((c) => c.chatId.equals(archive.chatId))).write(
-          const ChatsCompanion(archived: Value(true), open: Value(false)),
-        );
-        await saveLocalPromptState(
-          accountJid: account,
-          promptId: progressId,
-          status: '0',
-        );
-      }
-      if (initializeOnly || progress == 'done') return false;
-      final afterRow = progress == null ? 0 : int.parse(progress);
-      final batch = await customSelect(
-        'SELECT rowid AS migration_row, * FROM messages '
-        'WHERE chat_jid = ? AND rowid > ? ORDER BY rowid LIMIT 32',
-        variables: [Variable(archive.chatId), Variable(afterRow)],
-      ).get();
-      for (final row in batch) {
-        await _placeLegacyArchiveMessage(
-          archive,
-          account,
-          messages.map(row.data),
-        );
-      }
-      await saveLocalPromptState(
-        accountJid: account,
-        promptId: progressId,
-        status: batch.length < 32
-            ? 'done'
-            : batch.last.read<int>('migration_row').toString(),
-      );
-      return batch.length == 32;
-    });
-  }
-
-  @override
-  Future<void> _placeLegacyArchiveMessage(
-    Chat archive,
-    String account,
-    Message message,
-  ) async {
-    final id = message.deltaMsgId;
-    final mailbox = message.deltaAccountId;
-    final nativeChat = message.deltaChatId;
-    final sender = MessageTransport.email.addressKey(message.senderJid);
-    if (id == null ||
-        mailbox == null ||
-        nativeChat == null ||
-        sender == null ||
-        id <= 0 ||
-        mailbox <= 0 ||
-        nativeChat <= 0 ||
-        message.providerSpam) {
-      return;
-    }
-    final members = archive.emailParticipants
-        .map(MessageTransport.email.addressKey)
-        .toSet();
-    final peers = <String>{};
-    final outgoing = sameNormalizedAddressValue(account, sender);
-    if (outgoing) {
-      final original = message.pseudoMessageData?['emailOriginalFrom'];
-      final aliases = await confirmedHistoryAliases(mailbox, account);
-      final self = {account, ...aliases.map(MessageTransport.email.addressKey)};
-      if (original is String) {
-        self.add(MessageTransport.email.addressKey(original));
-      }
-      final shareId = await getShareIdForDeltaMessage(
-        id,
-        deltaAccountId: mailbox,
-      );
-      if (shareId != null) {
-        final share = await getMessageShareById(shareId);
-        if (share?.sourceGroupChatId != archive.chatId ||
-            share?.originatorDcAccountId != mailbox ||
-            share?.originatorDcMsgId != id) {
-          return;
-        }
-        final direct = await getChatByDeltaChatId(
-          nativeChat,
-          accountId: mailbox,
-        );
-        final peer = MessageTransport.email.addressKey(direct?.peerJid);
-        if (direct == null ||
-            direct.type != ChatType.chat ||
-            direct.accountJid != account ||
-            peer == null ||
-            !members.contains(peer) ||
-            !(await getParticipantsForShare(shareId)).any(
-              (p) =>
-                  p.role == MessageParticipantRole.recipient &&
-                  p.contactJid == direct.chatId,
-            )) {
-          return;
-        }
-        peers.add(peer);
-      } else {
-        final recipients =
-            await (select(emailRecipients)
-                  ..where(
-                    (r) =>
-                        r.chatId.equals(archive.chatId) &
-                        r.messageId.equals(message.stanzaID),
-                  )
-                  ..orderBy([
-                    (r) => OrderingTerm.asc(r.kind),
-                    (r) => OrderingTerm.asc(r.rowId),
-                  ]))
-                .get();
-        for (final r in recipients) {
-          final peer = MessageTransport.email.addressKey(r.address);
-          if (peer == null) return;
-          if (self.contains(peer)) continue;
-          if (!members.contains(peer)) return;
-          peers.add(peer);
-        }
-      }
-    } else if (members.contains(sender)) {
-      peers.add(sender);
-    }
-    if (peers.isEmpty) return;
-    for (final peer in peers) {
-      final rule = EmailBlockRule.forMailbox(account, peer);
-      if (rule == null ||
-          await isEmailAddressBlocked(rule.id) ||
-          await isEmailAddressBlocked(peer)) {
-        return;
-      }
-    }
-    final stored = await getMessageByDeltaId(id, deltaAccountId: mailbox);
-    if (stored?.chatId != archive.chatId ||
-        stored?.stanzaID != message.stanzaID) {
-      return;
-    }
-    final target = await ensureDirectChat(
-      accountJid: account,
-      peerJid: peers.first,
-      transport: MessageTransport.email,
-      lastChangeTimestamp: message.timestamp,
-    );
-    if (await getMessageByStanzaID(message.stanzaID, chatId: target.chatId) !=
-        null) {
-      return;
-    }
-    final moved = await rehomeDeltaMessage(
-      deltaMsgId: id,
-      deltaAccountId: mailbox,
-      deltaChatId: nativeChat,
-      chatId: target.chatId,
-      senderJid: sender,
-      emailSelfJid: account,
-    );
-    if (moved == null) {
-      throw StateError('Archive message disappeared during repair.');
-    }
-    await (update(chats)..where((c) => c.chatId.equals(target.chatId))).write(
-      const ChatsCompanion(
-        provisional: Value(false),
-        providerInboxHistory: Value(true),
-      ),
-    );
-    if (outgoing && peers.length > 1) {
-      await storeSharedSentEnvelope(moved, target, peers.toList());
     }
   }
 
@@ -12578,13 +12357,28 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getDirectChat({
     required String accountJid,
     required String peerJid,
+  }) => getAccountChat(
+    accountJid: accountJid,
+    peerJid: peerJid,
+    type: ChatType.chat,
+  );
+
+  @override
+  Future<Chat?> getAccountChat({
+    required String accountJid,
+    required String peerJid,
+    ChatType? type,
   }) {
     final account = normalizedAddressValue(accountJid);
     final peer = normalizedAddressValue(peerJid);
     if (account == null || peer == null) {
-      throw const FormatException('Invalid direct chat identity.');
+      throw const FormatException('Invalid account or peer address.');
     }
-    return chatsAccessor.selectDirectChat(accountJid: account, peerJid: peer);
+    return chatsAccessor.selectAccountChat(
+      accountJid: account,
+      peerJid: peer,
+      type: type,
+    );
   }
 
   @override
@@ -12874,11 +12668,14 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           normalizedPeerJid,
         ], accountJid: normalizedAccountJid);
       }
-      final existing = await getDirectChat(
+      final existing = await getAccountChat(
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
       if (existing != null) {
+        if (existing.type != ChatType.chat || existing.isDetachedArchive) {
+          throw const ChatIdentityConflict();
+        }
         if (transport.isEmail && !existing.supportsEmail) {
           final updated = existing.copyWith(
             emailAddress: normalizedPeerJid,
@@ -12927,6 +12724,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         emailAddress: transport.isEmail ? normalizedPeerJid : null,
         emailFromAddress: transport.isEmail ? normalizedAccountJid : null,
       );
+      if (await getChat(chat.chatId) != null) {
+        throw const ChatIdentityConflict();
+      }
       await createChat(chat);
       final persisted = await getDirectChat(
         accountJid: normalizedAccountJid,
@@ -12999,14 +12799,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         );
       }
       return chat;
-    }
-    if (chat.type == ChatType.archive &&
-        chat.transport.isEmail &&
-        peerJid == null &&
-        accountJid != null) {
-      return chat.copyWith(
-        accountJid: _requiredDirectChatAddress(accountJid, chat.transport),
-      );
     }
     if (accountJid == null || peerJid == null) {
       throw const FormatException(
