@@ -218,7 +218,7 @@ String _folderMessagePreviewText(
   final body = message.body;
   final subject = message.subject;
   final preview = isEmailMessage
-      ? ChatSubjectCodec.previewEmailText(body: body, subject: subject)
+      ? message.emailPreviewText
       : ChatSubjectCodec.previewText(body: body, subject: subject);
   final normalized = preview?.trim();
   if (normalized == null || normalized.isEmpty) {

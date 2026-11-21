@@ -682,10 +682,11 @@ pre, code {
     for (final element in document.querySelectorAll('*')) {
       if (_isBlockedWebViewElement(element) ||
           _plainTextHtmlIgnoredTags.contains(element.localName) ||
-          element.localName == 'img' ||
           _isHiddenEmailElement(element) ||
           _hasRecoverableEmailHidingStyle(element.attributes['style'])) {
         element.replaceWith(dom.Text(' '));
+      } else if (element.localName == 'img') {
+        element.replaceWith(_imageAlternative(element) ?? dom.Text(' '));
       } else if (_flutterTableCellTags.contains(element.localName)) {
         element.replaceWith(
           dom.Element.tag('div')..nodes.addAll(element.nodes.toList()),
@@ -2826,6 +2827,14 @@ pre, code {
     return tag == 'br' || tag == 'hr';
   }
 
+  static dom.Element? _imageAlternative(dom.Element image) {
+    final label = image.attributes[_altAttribute]?.trim();
+    if (label == null || label.isEmpty) return null;
+    return dom.Element.tag('span')
+      ..attributes['data-axi-image-alt'] = label
+      ..text = label;
+  }
+
   static void _removeFlutterPreviewVisualNodes(List<dom.Node> nodes) {
     _promoteFlutterPreviewSeparatorWrappers(nodes);
     var index = 0;
@@ -2837,11 +2846,9 @@ pre, code {
       }
       final tag = (node.localName ?? '').toLowerCase();
       if (tag == 'img') {
-        final alternative = node.attributes[_altAttribute]?.trim();
-        if (alternative != null && alternative.isNotEmpty) {
-          nodes[index] = dom.Element.tag('span')
-            ..attributes['data-axi-image-alt'] = alternative
-            ..text = alternative;
+        final alternative = _imageAlternative(node);
+        if (alternative != null) {
+          nodes[index] = alternative;
           index++;
           continue;
         }

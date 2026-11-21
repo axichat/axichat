@@ -4556,10 +4556,7 @@ class DeltaEventConsumer {
     if (chat != null && _isHiddenStoredMultiDeviceSyncMessage(message, chat)) {
       return null;
     }
-    final preview = ChatSubjectCodec.previewEmailText(
-      body: message.body,
-      subject: message.subject,
-    );
+    final preview = message.emailPreviewText;
     if (preview != null) {
       return preview;
     }

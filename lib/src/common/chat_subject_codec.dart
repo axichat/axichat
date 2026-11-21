@@ -95,10 +95,14 @@ class ChatSubjectCodec {
   static String? previewEmailText({
     required String? body,
     required String? subject,
+  }) => previewEmailDisplayText(body: previewBodyText(body), subject: subject);
+
+  static String? previewEmailDisplayText({
+    required String body,
+    required String? subject,
   }) {
-    final split = splitEmailBody(body: body, subject: subject);
-    final explicitSubject = split.subject?.trim();
-    final trimmedBody = previewBodyText(split.body).trim();
+    final explicitSubject = subject?.trim();
+    final trimmedBody = body.trim();
     if (explicitSubject?.isNotEmpty == true && trimmedBody.isNotEmpty) {
       return '$explicitSubject — $trimmedBody';
     }

@@ -29,7 +29,6 @@ import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -12431,10 +12430,7 @@ class EmailService {
     required Message message,
     required AppLocalizations l10n,
   }) async {
-    final text = ChatSubjectCodec.previewEmailText(
-      body: message.body,
-      subject: message.subject,
-    );
+    final text = message.emailPreviewText;
     if (text != null) {
       return text;
     }
@@ -15603,7 +15599,7 @@ class EmailService {
       message,
       includeTextSource: priority == EmailContentPreparationPriority.visible,
     )) {
-      _recordEmailContentPreparationSuccess(key);
+      _recordEmailContentPreparationSuccess(key, message);
       _completeEmailContentPreparationWaiters(key, true);
       return true;
     }
@@ -15630,14 +15626,14 @@ class EmailService {
           normalizedHtml: normalizedHtml,
         );
         if (_emailContentBodyUsable(message)) {
-          _recordEmailContentPreparationSuccess(key);
+          _recordEmailContentPreparationSuccess(key, message);
           _completeEmailContentPreparationWaiters(key, true);
         }
         return true;
       }
     }
     if (_emailContentBodyUsable(message)) {
-      _recordEmailContentPreparationSuccess(key);
+      _recordEmailContentPreparationSuccess(key, message);
       _completeEmailContentPreparationWaiters(key, true);
       return true;
     }
@@ -15870,9 +15866,10 @@ class EmailService {
           final htmlDerivationPending = _emailHtmlDerivationTaskContains(
             task.key,
           );
-          if (usable) {
-            _recordEmailContentPreparationSuccess(task.key);
-          } else if (!htmlDerivationPending && retryFailure) {
+          if (usable && !task.message.needsEmailTextSource) {
+            _recordEmailContentPreparationSuccess(task.key, task.message);
+          } else if (retryFailure &&
+              (!htmlDerivationPending || task.message.needsEmailTextSource)) {
             _recordEmailContentPreparationFailure(task.key, task.message);
           }
           if (usable || !htmlDerivationPending) {
@@ -15991,7 +15988,7 @@ class EmailService {
           for (final entry in task.messagesByKey.entries) {
             final usable = usableByKey[entry.key] ?? false;
             if (usable) {
-              _recordEmailContentPreparationSuccess(entry.key);
+              _recordEmailContentPreparationSuccess(entry.key, entry.value);
             } else {
               _recordEmailContentPreparationFailure(entry.key, entry.value);
             }
@@ -16251,7 +16248,11 @@ class EmailService {
         deferral.fingerprint != _emailContentRetryFingerprint(message);
   }
 
-  void _recordEmailContentPreparationSuccess(EmailContentJobKey key) {
+  void _recordEmailContentPreparationSuccess(
+    EmailContentJobKey key,
+    Message message,
+  ) {
+    if (message.needsEmailTextSource) return;
     if (_emailContentRetryDeferrals.remove(key) != null) {
       _scheduleEmailContentRetryTimer();
     }
@@ -17968,48 +17969,58 @@ class EmailService {
     String? hydratedHtml;
     final currentResult = await _withPendingEmailBodyDownloadBudgetResult(
       () async {
-        final db = await _databaseBuilder();
         if (!message.needsEmailTextSource ||
             !message.hasCurrentRfc822BodyContent) {
+          final db = await _databaseBuilder();
           return db.getMessageByStanzaID(
             message.stanzaID,
             chatId: message.chatId,
           );
         }
-        return db.transaction(() async {
-          final current = await db.getMessageByStanzaID(
-            message.stanzaID,
-            chatId: message.chatId,
-          );
-          if (current == null ||
-              current.deltaAccountId != accountId ||
-              current.deltaChatId != message.deltaChatId ||
-              current.deltaMsgId != deltaId ||
-              current.originID != message.originID) {
-            return null;
-          }
-          if (!current.hasCurrentRfc822BodyContent ||
-              !current.needsEmailTextSource) {
-            return current;
-          }
-          final mime = resolvedRfc822Body;
-          final plain = mime?.displayPlainBody;
-          final recovered = current.copyWith(
-            htmlBody:
-                current.htmlBody == null &&
-                    plain == null &&
-                    isMessageHtmlWithinLimit(mime?.htmlBody)
-                ? HtmlContentCodec.normalizeHtml(mime?.htmlBody)
-                : current.htmlBody,
-            pseudoMessageData: {
-              ...?current.pseudoMessageData,
-              ...(mime != null && mime.isAvailable
-                  ? mime.textSourceData(plain, storedBody: current.body)
-                  : EmailTextSource.unknown.data()),
-            },
-          );
-          await db.updateMessage(recovered);
-          return recovered;
+        return _trackAppDatabaseOperation(() async {
+          final db = await _databaseBuilder();
+          return db.transaction(() async {
+            final current = await db.getMessageByStanzaID(
+              message.stanzaID,
+              chatId: message.chatId,
+            );
+            if (current == null ||
+                current.deltaAccountId != accountId ||
+                current.deltaChatId != message.deltaChatId ||
+                current.deltaMsgId != deltaId ||
+                current.originID != message.originID) {
+              return null;
+            }
+            if (!current.hasCurrentRfc822BodyContent ||
+                !current.needsEmailTextSource) {
+              return current;
+            }
+            final mime = resolvedRfc822Body;
+            final plain = mime?.displayPlainBody;
+            final recovered = current.copyWith(
+              htmlBody:
+                  current.htmlBody == null &&
+                      plain == null &&
+                      isMessageHtmlWithinLimit(mime?.htmlBody)
+                  ? HtmlContentCodec.normalizeHtml(mime?.htmlBody)
+                  : current.htmlBody,
+              pseudoMessageData: {
+                ...?current.pseudoMessageData,
+                ...(mime != null && mime.isAvailable
+                    ? mime.textSourceData(plain, storedBody: current.body)
+                    : EmailTextSource.unknown.data()),
+              },
+            );
+            if (!_pendingEmailBodyHydrationCanContinue(
+              deadline: deadline,
+              pendingHydrationGeneration: pendingHydrationGeneration,
+              isCanceled: isCanceled,
+            )) {
+              return null;
+            }
+            await db.updateMessage(recovered);
+            return recovered;
+          });
         });
       },
       deadline: deadline,

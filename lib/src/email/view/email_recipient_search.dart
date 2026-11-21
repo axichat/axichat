@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
@@ -408,11 +407,7 @@ class EmailRecipientResults extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      ChatSubjectCodec.previewEmailText(
-                            body: result.message.body,
-                            subject: result.message.subject,
-                          ) ??
-                          '',
+                      result.message.emailPreviewText ?? '',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

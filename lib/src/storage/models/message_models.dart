@@ -81,6 +81,17 @@ enum EmailTextSource {
 
   static final _byName = values.asNameMap();
 
+  static EmailTextSource? fromStoredName(Object? value) => _byName[value];
+
+  static String displayBody(String? body, EmailTextSource? source) {
+    final text = body?.trim() ?? '';
+    if ((source == null || source == EmailTextSource.unknown) &&
+        HtmlContentCodec.containsRecognizedHtml(text)) {
+      return HtmlContentCodec.toEmailBodyDisplayText(text);
+    }
+    return text;
+  }
+
   Map<String, dynamic> data({List<Map<String, String>>? sections}) => {
     'emailTextSource': name,
     'emailTextSections': ?sections,
@@ -1384,12 +1395,15 @@ extension MessageContent on Message {
       pseudoMessageData?['emailAttachmentQuote'] as String?;
 
   EmailTextSource? get emailTextSource =>
-      EmailTextSource._byName[pseudoMessageData?['emailTextSource']];
+      EmailTextSource.fromStoredName(pseudoMessageData?['emailTextSource']);
 
-  String emailBodyDisplayText(String? value) => switch (emailTextSource) {
-    null || EmailTextSource.unknown => ChatSubjectCodec.previewBodyText(value),
-    _ => value?.trim() ?? '',
-  };
+  String emailBodyDisplayText(String? value) =>
+      EmailTextSource.displayBody(value, emailTextSource);
+
+  String? get emailPreviewText => ChatSubjectCodec.previewEmailDisplayText(
+    body: emailBodyDisplayText(body),
+    subject: subject,
+  );
 
   List<dynamic>? get emailTextSections =>
       pseudoMessageData?['emailTextSections'] as List?;

@@ -185,6 +185,7 @@ SELECT ranked.*,
   CASE WHEN ranked.source = 2 THEN (${savedContactContext.sql}) END AS contact_saved,
   CASE WHEN ranked.source = 2 THEN (${nonSpamContext.sql}) END AS contact_has_non_spam,
   folder_preview.subject AS preview_subject, folder_preview.body AS preview_body,
+  json_extract(folder_preview.pseudo_message_data, '\$.emailTextSource') AS preview_text_source,
   folder_preview.delta_msg_id AS preview_delta_msg_id,
   folder_preview.delta_chat_id AS preview_delta_chat_id
 FROM ranked
@@ -274,6 +275,9 @@ ${limit == null ? '' : 'LIMIT ?'}
                     row.readNullable<bool>('contact_has_non_spam') == true,
                 subject: row.readNullable<String>('preview_subject'),
                 body: row.readNullable<String>('preview_body'),
+                source: EmailTextSource.fromStoredName(
+                  row.readNullable<String>('preview_text_source'),
+                ),
                 previewDeltaMsgId: row.readNullable<int>(
                   'preview_delta_msg_id',
                 ),

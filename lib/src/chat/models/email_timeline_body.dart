@@ -17,6 +17,7 @@ final class EmailTimelineBody {
     required this.expandedText,
     required this.text,
     required this.preparedHtml,
+    required this.selectedDisplayHtml,
     required this.quotedPreparedHtml,
     required this.quotedTextHtml,
     required String? sourceFullHtml,
@@ -28,6 +29,7 @@ final class EmailTimelineBody {
   final String expandedText;
   final String text;
   final String? preparedHtml;
+  final String? selectedDisplayHtml;
 
   final String? quotedPreparedHtml;
   final String? quotedTextHtml;
@@ -128,7 +130,7 @@ final class EmailTimelineBody {
         : HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
             sourceHtml,
             allowRemoteImages: false,
-            prepareDisplayBody: _attachHtmlQuoteAttributions,
+            prepareDisplayBody: _prepareBubbleQuotes,
           );
     final body = _cleanText(message.body ?? '', message, html: sourceHtml);
     String cleanPrefix(String text) =>
@@ -184,6 +186,13 @@ final class EmailTimelineBody {
       expandedText: display.expanded,
       text: display.collapsed,
       preparedHtml: spacedHtml,
+      selectedDisplayHtml: spacedHtml != null
+          ? _withLiteralParagraphGaps(
+              sourceHtml,
+              plainText: original,
+              preserveDocument: true,
+            )
+          : null,
       quotedPreparedHtml: richBody != null && richBody.contains('<blockquote')
           ? richBody
           : null,
@@ -273,7 +282,7 @@ final class EmailTimelineBody {
         container = child;
       }
     }
-    _attachHtmlQuoteAttributions(body);
+    _prepareBubbleQuotes(body, preserveTextMarkers: true);
     final display = dom.Element.tag('div');
     final stack = [display];
     final original = StringBuffer();
@@ -413,6 +422,24 @@ final class EmailTimelineBody {
     return root.outerHtml;
   }
 
+  static void _prepareBubbleQuotes(
+    dom.Element body, {
+    bool preserveTextMarkers = false,
+  }) {
+    if (body.text.contains('>')) {
+      for (final container in [
+        ...body.querySelectorAll('blockquote').reversed,
+        body,
+      ]) {
+        _ParagraphText.read(container, forQuoteMarkers: true)?.nestMarkedQuotes(
+          container,
+          preserveTextMarkers: preserveTextMarkers,
+        );
+      }
+    }
+    _attachHtmlQuoteAttributions(body);
+  }
+
   static void _attachHtmlQuoteAttributions(dom.Element body) {
     final parents = {
       for (final quote in body.querySelectorAll('blockquote'))
@@ -506,6 +533,7 @@ final class EmailTimelineBody {
   static String? _withLiteralParagraphGaps(
     String? prepared, {
     required String plainText,
+    bool preserveDocument = false,
   }) {
     if (prepared == null) {
       return null;
@@ -592,7 +620,8 @@ final class EmailTimelineBody {
       node.replaceWith(span);
       changed = true;
     }
-    return changed ? body.innerHtml : null;
+    if (!changed) return null;
+    return preserveDocument ? document.outerHtml : body.innerHtml;
   }
 
   static String _restoreParagraphGaps(String original, String spaced) {
@@ -758,7 +787,8 @@ final class _ParagraphText {
 
   final String text;
   final Map<dom.Node, ({int start, int end})> offsets;
-  static _ParagraphText? read(dom.Node? root) {
+
+  static _ParagraphText? read(dom.Node? root, {bool forQuoteMarkers = false}) {
     if (root == null) return null;
     final text = StringBuffer();
     final offsets = <dom.Node, ({int start, int end})>{};
@@ -790,6 +820,19 @@ final class _ParagraphText {
           return true;
         }
       }
+      if (forQuoteMarkers &&
+          node != root &&
+          node is dom.Element &&
+          (const {'pre', 'code', 'blockquote'}.contains(node.localName) ||
+              node.nodes.isEmpty)) {
+        final block = HtmlContentCodec.isBlockTagForText(node.localName);
+        if (block) text.write('\n');
+        final start = text.length;
+        text.write('\uFFFC');
+        offsets[node] = (start: start, end: text.length);
+        if (block) text.write('\n');
+        return true;
+      }
       final block =
           node is dom.Element &&
           (HtmlContentCodec.isBlockTagForText(node.localName) ||
@@ -804,5 +847,103 @@ final class _ParagraphText {
     }
 
     return visit(root, 0) ? _ParagraphText(text.toString(), offsets) : null;
+  }
+
+  void nestMarkedQuotes(dom.Element body, {required bool preserveTextMarkers}) {
+    final runs = <({int end, int depth, bool omit})>[];
+    var lastEnd = 0;
+    var lastDepth = 0;
+    for (final prefix in EmailTimelineBody._quotePrefix.allMatches(text)) {
+      final marker = prefix.group(0)!;
+      final depth = '>'.allMatches(marker).length;
+      if (depth > _maxDepth ||
+          runs.length >= EmailTimelineBody._maxParagraphNodes) {
+        return;
+      }
+      if (lastEnd < prefix.start) {
+        final sharedDepth = lastDepth < depth ? lastDepth : depth;
+        runs.add((
+          end: prefix.start,
+          depth: text.substring(lastEnd, prefix.start).trim().isEmpty
+              ? sharedDepth
+              : 0,
+          omit: false,
+        ));
+      }
+      final lastMarker = marker.lastIndexOf('>') + 1;
+      final contentStart =
+          prefix.start + lastMarker + (lastMarker < marker.length ? 1 : 0);
+      runs.add((end: contentStart, depth: depth, omit: !preserveTextMarkers));
+      final newline = text.indexOf('\n', prefix.end);
+      lastEnd = newline < 0 ? text.length : newline;
+      if (contentStart < lastEnd) {
+        runs.add((end: lastEnd, depth: depth, omit: false));
+      }
+      lastDepth = depth;
+    }
+    if (runs.isEmpty) return;
+    runs.add((end: text.length + 1, depth: 0, omit: false));
+
+    var runIndex = 0;
+    Iterable<({int depth, dom.Node node})> split(dom.Node node) sync* {
+      final offset = offsets[node];
+      if (offset != null) {
+        var start = offset.start;
+        while (start < offset.end) {
+          while (runs[runIndex].end <= start) {
+            runIndex++;
+          }
+          final run = runs[runIndex];
+          final end = run.end < offset.end ? run.end : offset.end;
+          if (!run.omit) {
+            yield (
+              depth: run.depth,
+              node: node is dom.Text
+                  ? dom.Text(
+                      node.text.substring(
+                        start - offset.start,
+                        end - offset.start,
+                      ),
+                    )
+                  : node.clone(true),
+            );
+          }
+          start = end;
+        }
+        return;
+      }
+      if (node is! dom.Element || node.nodes.isEmpty) {
+        yield (depth: runs[runIndex].depth, node: node.clone(true));
+        return;
+      }
+      dom.Element? container;
+      var depth = 0;
+      for (final part in node.nodes.expand(split)) {
+        if (container == null || part.depth != depth) {
+          if (container != null) yield (depth: depth, node: container);
+          container = node.clone(false);
+          depth = part.depth;
+        }
+        container.append(part.node);
+      }
+      if (container != null) yield (depth: depth, node: container);
+    }
+
+    final output = dom.Element.tag('div');
+    final parents = [output];
+    for (final part in body.nodes.expand(split)) {
+      while (parents.length > part.depth + 1) {
+        parents.removeLast();
+      }
+      while (parents.length <= part.depth) {
+        final quote = dom.Element.tag('blockquote');
+        parents.last.append(quote);
+        parents.add(quote);
+      }
+      parents.last.append(part.node);
+    }
+    body.nodes
+      ..clear()
+      ..addAll(output.nodes.toList());
   }
 }

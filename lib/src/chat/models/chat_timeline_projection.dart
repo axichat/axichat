@@ -42,10 +42,7 @@ String? previewTextForMessage(
 }) {
   if (message.retracted) return null;
   if (message.isEmailBacked) {
-    return ChatSubjectCodec.previewEmailText(
-          body: message.body,
-          subject: message.subject,
-        ) ??
+    return message.emailPreviewText ??
         _normalizedAttachmentPreviewFallback(attachmentPreviewFallback);
   }
   return ChatSubjectCodec.previewText(

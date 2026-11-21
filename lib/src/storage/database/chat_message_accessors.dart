@@ -455,6 +455,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
     final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
+    const previewSource = CustomExpression<String>(
+      r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
+    );
     const previewRowId = CustomExpression<int>(
       '(SELECT rowid FROM messages WHERE chat_jid = chats.jid AND timestamp = chats.last_change_timestamp ORDER BY rowid DESC LIMIT 1)',
     );
@@ -469,6 +472,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           knownSender,
           savedContact,
           hasNonSpamMessages,
+          previewSource,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.deltaMsgId,
@@ -489,15 +493,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     }
     return query.map((row) {
       final chat = row.readTable(table);
-      final subject = row.read(previewMessage.subject);
-      final body = row.read(previewMessage.body);
       return _withReadModel(
         chat: chat,
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-        subject: subject,
-        body: body,
+        subject: row.read(previewMessage.subject),
+        body: row.read(previewMessage.body),
+        source: EmailTextSource.fromStoredName(row.read(previewSource)),
         previewDeltaMsgId: row.read(previewMessage.deltaMsgId),
         previewDeltaChatId: row.read(previewMessage.deltaChatId),
       );
@@ -511,22 +514,28 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required bool hasNonSpamMessages,
     required String? subject,
     required String? body,
+    required EmailTextSource? source,
     required int? previewDeltaMsgId,
     required int? previewDeltaChatId,
-  }) => chat.copyWith(
-    knownSender: knownSender,
-    savedContact: savedContact,
-    hasNonSpamMessages: hasNonSpamMessages,
-    lastMessagePreview:
-        (previewDeltaMsgId != null || previewDeltaChatId != null) &&
-            ChatSubjectCodec.previewEmailText(
-                  body: body?.trim(),
-                  subject: subject,
-                ) ==
-                chat.lastMessage
-        ? (subject: subject, body: ChatSubjectCodec.previewBodyText(body))
-        : null,
-  );
+  }) {
+    ({String? subject, String body})? preview;
+    if (previewDeltaMsgId != null || previewDeltaChatId != null) {
+      final text = EmailTextSource.displayBody(body, source);
+      if (ChatSubjectCodec.previewEmailDisplayText(
+            body: text,
+            subject: subject,
+          ) ==
+          chat.lastMessage) {
+        preview = (subject: subject, body: text);
+      }
+    }
+    return chat.copyWith(
+      knownSender: knownSender,
+      savedContact: savedContact,
+      hasNonSpamMessages: hasNonSpamMessages,
+      lastMessagePreview: preview,
+    );
+  }
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {
     if (end > start) {

@@ -248,7 +248,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                   ),
                 if (widget.chat.lastMessagePreview case final preview?)
                   Text(
-                    ChatSubjectCodec.previewEmailText(
+                    ChatSubjectCodec.previewEmailDisplayText(
                           subject: preview.subject,
                           body: preview.body,
                         ) ??

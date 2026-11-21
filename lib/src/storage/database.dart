@@ -7538,8 +7538,11 @@ ORDER BY timestamp ASC, rowid ASC
 
     final bool isEmailMessage = deltaChatId != null || deltaMsgId != null;
     if (isEmailMessage) {
-      final preview = ChatSubjectCodec.previewEmailText(
-        body: trimmedBody,
+      final preview = ChatSubjectCodec.previewEmailDisplayText(
+        body: EmailTextSource.displayBody(
+          trimmedBody,
+          EmailTextSource.fromStoredName(pseudoMessageData?['emailTextSource']),
+        ),
         subject: subject,
       );
       if (preview != null) {

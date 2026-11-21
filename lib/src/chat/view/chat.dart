@@ -3334,7 +3334,8 @@ class _ChatState extends State<Chat> {
           autoLoadEmailImages: autoLoadEmailImages,
           hasRemoteHtmlImages: emailDerivation.containsRemoteImages,
           rawHtmlBody: block.resolvedHtmlBody,
-          normalizedHtmlBody: normalizedHtmlBody,
+          normalizedHtmlBody:
+              block.emailDisplayBody?.selectedDisplayHtml ?? normalizedHtmlBody,
           normalizedHtmlText: block.emailDisplayBody == null
               ? visibleSanitizedHtmlText
               : displayMessageText,
@@ -3880,7 +3881,9 @@ class _ChatState extends State<Chat> {
           autoLoadEmailImages: autoLoadEmailImages,
           hasRemoteHtmlImages: inlineEmailDerivation.containsRemoteImages,
           rawHtmlBody: resolvedHtmlBody,
-          normalizedHtmlBody: normalizedHtmlBody,
+          normalizedHtmlBody:
+              timelineMessageItem.emailDisplayBody?.selectedDisplayHtml ??
+              normalizedHtmlBody,
           normalizedHtmlText: timelineMessageItem.emailDisplayBody == null
               ? visibleSanitizedHtmlText
               : displayMessageText,
@@ -8146,7 +8149,8 @@ class _ChatState extends State<Chat> {
       addContentKey(
         bubbleContentKey:
             '${timelineItem.id}_email_block_${block.sourceMessageId}',
-        normalizedHtmlBody: normalizedHtmlBody,
+        normalizedHtmlBody:
+            block.emailDisplayBody?.selectedDisplayHtml ?? normalizedHtmlBody,
         emailDerivation: emailDerivation,
         originalContentKey: _emailOriginalContentKeyForBlock(block),
         messageDatabaseId: block.sourceMessageId,
@@ -8178,7 +8182,9 @@ class _ChatState extends State<Chat> {
     }
     addContentKey(
       bubbleContentKey: timelineItem.id,
-      normalizedHtmlBody: normalizedHtmlBody,
+      normalizedHtmlBody:
+          timelineItem.emailDisplayBody?.selectedDisplayHtml ??
+          normalizedHtmlBody,
       emailDerivation: emailDerivation,
       originalContentKey: _emailOriginalContentKeyForMessage(
         timelineItem.messageModel,

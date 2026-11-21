@@ -9306,10 +9306,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return null;
     }
     final plainText = quotedMessage.isEmailBacked
-        ? ChatSubjectCodec.previewEmailText(
-            body: quotedMessage.body,
-            subject: quotedMessage.subject,
-          )
+        ? quotedMessage.emailPreviewText
         : ChatSubjectCodec.previewText(
             body: quotedMessage.body,
             subject: quotedMessage.subject,
