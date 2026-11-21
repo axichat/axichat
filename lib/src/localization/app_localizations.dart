@@ -147,6 +147,18 @@ abstract class AppLocalizations {
   /// **'Addresses'**
   String get blocklistAddresses;
 
+  /// No description provided for @historySentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get historySentLabel;
+
+  /// No description provided for @historyImportedTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} imported'**
+  String historyImportedTotal(int n);
+
   /// No description provided for @historyInboxLabel.
   ///
   /// In en, this message translates to:

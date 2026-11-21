@@ -2751,6 +2751,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<List<Message>> loadOwnedEmailExportPage({
+    required String jid,
+    required int offset,
+    required int limit,
+  }) => _dbOpReturning<XmppDatabase, List<Message>>(
+    (db) => db.getOwnedEmailExportPage(jid, offset, limit),
+  );
+
+  Future<int> countOwnedEmailExportRows(String jid) =>
+      _dbOpReturning<XmppDatabase, int>(
+        (db) => db.countOwnedEmailExportRows(jid),
+      );
+
   Future<int> countChatMessages(
     String jid, {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,

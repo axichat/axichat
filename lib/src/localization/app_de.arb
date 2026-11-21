@@ -6,6 +6,8 @@
   "blocklistOwnXmppAddress": "Du kannst deine eigene XMPP-Adresse in diesem Konto nicht blockieren.",
   "blocklistAllMyAccounts": "Alle meine Konten",
   "blocklistAddresses": "Adressen",
+  "historySentLabel": "Gesendet",
+  "historyImportedTotal": "{n} importiert",
   "historyInboxLabel": "Posteingang",
   "historyNoSentFolder": "Gesendet-Ordner nicht verfügbar",
   "historyReviewAliases": "Aliasse prüfen",

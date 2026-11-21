@@ -35,6 +35,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get blocklistAddresses => 'Direcciones';
 
   @override
+  String get historySentLabel => 'Enviados';
+
+  @override
+  String historyImportedTotal(int n) {
+    return '$n importados';
+  }
+
+  @override
   String get historyInboxLabel => 'Bandeja de entrada';
 
   @override

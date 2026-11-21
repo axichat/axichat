@@ -299,6 +299,24 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
     );
     _requireChatSettingsSession(operationEpoch);
+    if (chat != null &&
+        chat.type == ChatType.archive &&
+        chat.transport.isEmail &&
+        chat.peerJid == null &&
+        chat.emailGroupPlacement == EmailGroupPlacement.request &&
+        placement == ChatRequestPlacement.chats) {
+      await _dbOpReturning<XmppDatabase, void>((db) async {
+        await db.updateChat(
+          chatId: chatId,
+          changes: const ChatsCompanion(
+            emailGroupPlacement: Value(EmailGroupPlacement.shared),
+          ),
+        );
+        final archive = await db.getChat(chatId);
+        if (archive != null) await db.repairLegacyEmailArchive(archive);
+      });
+      return;
+    }
     if (chat == null ||
         chat.type != ChatType.chat ||
         chat.isDetachedArchive ||

@@ -179,9 +179,8 @@ class MessageExporter {
       final exportResult = await EmailEmlExporter.exportMessages(
         chats: selectedChats,
         loadHistory: (jid) => _xmppService.loadCompleteChatHistory(jid: jid),
-        countHistory: _xmppService.countChatMessages,
-        loadHistoryPage: ({required jid, required offset, required limit}) =>
-            _xmppService.loadChatMessagesPage(jid, start: offset, end: limit),
+        countHistory: _xmppService.countOwnedEmailExportRows,
+        loadHistoryPage: _xmppService.loadOwnedEmailExportPage,
         prepareEmailContentPage: _prepareEmailEmlPage,
         loadRfcEmailGroup: _xmppService.loadEmailMessagesByRfcGroup,
         loadMessageAttachmentsForMessages:

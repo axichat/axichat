@@ -32,6 +32,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistAddresses => '地址';
 
   @override
+  String get historySentLabel => '已发送';
+
+  @override
+  String historyImportedTotal(int n) {
+    return '已导入 $n';
+  }
+
+  @override
   String get historyInboxLabel => '收件箱';
 
   @override
@@ -10090,6 +10098,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get blocklistAddresses => '地址';
+
+  @override
+  String get historySentLabel => '已傳送';
+
+  @override
+  String historyImportedTotal(int n) {
+    return '已匯入 $n';
+  }
 
   @override
   String get historyInboxLabel => '收件匣';

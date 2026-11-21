@@ -672,7 +672,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (message.chatId != chat.chatId && message.isEmailBacked) {
       final service = _emailService;
       if (service == null) throw const FormatException('Email is unavailable.');
-      owner = await service.sharedSentReplyOwner(message, chat);
+      owner = await service.sharedSentMessageOwner(message, chat);
     }
     final quote = DraftQuoteTarget.fromMessage(
       message: message,
@@ -689,10 +689,19 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (message.isEmailBacked) {
       final service = _emailService;
       if (service == null) throw const FormatException('Email is unavailable.');
-      final addresses = await service.replyAddressesForMessage(
-        message,
-        replyAll: replyAll,
-      );
+      final List<String> addresses;
+      if (!replyAll && message.isFromAccount(chat.accountJid)) {
+        final peer = MessageTransport.email.addressKey(chat.peerJid);
+        if (peer == null) {
+          throw const FormatException('Reply recipient is unavailable.');
+        }
+        addresses = [peer];
+      } else {
+        addresses = await service.replyAddressesForMessage(
+          message,
+          replyAll: replyAll,
+        );
+      }
       for (final address in addresses) {
         if (address.isDeltaPlaceholderJid ||
             isAxiImServerAnnouncementJid(address)) {

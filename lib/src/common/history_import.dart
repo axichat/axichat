@@ -203,7 +203,19 @@ final class HistoryImports {
 
     final previous = _progress[source];
     if (!live) {
-      publish(HistoryProgress(source, limit, HistoryStage.queued, 0, 0));
+      final continuing =
+          previous != null &&
+          switch (previous.stage) {
+            HistoryStage.paused ||
+            HistoryStage.failed ||
+            HistoryStage.chooseFolder => true,
+            _ => false,
+          };
+      publish(
+        continuing
+            ? previous.atStage(HistoryStage.queued)
+            : HistoryProgress(source, limit, HistoryStage.queued, 0, 0),
+      );
     }
     Future<void> run() async {
       try {

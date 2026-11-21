@@ -7,6 +7,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -276,44 +277,13 @@ class _HistoryProgressText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final stage = switch (progress.stage) {
-      HistoryStage.paused => l10n.historyImportPaused,
-      HistoryStage.sentUnavailable => l10n.historySentUnavailable,
-      HistoryStage.chooseFolder => l10n.historyChooseSentFolder,
-      HistoryStage.indexingSent => l10n.historyIndexingSent,
-      HistoryStage.importingSent => l10n.historyImportingSent,
-      HistoryStage.more when progress.source.transport.isEmail =>
-        l10n.historyWindowComplete,
-      HistoryStage.queued => l10n.historyImportQueued,
-      HistoryStage.checking => l10n.historyImportChecking,
-      HistoryStage.saving => l10n.historyImportSaving,
-      HistoryStage.more => l10n.historyImportMore,
-      HistoryStage.exhausted when progress.checked == 0 =>
-        l10n.historyImportEmpty,
-      HistoryStage.exhausted => l10n.historyImportExhausted,
-      HistoryStage.failed => l10n.historyImportFailed,
-    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(stage, style: context.textTheme.small.strong),
+        Text(progress.stageLabel(l10n), style: context.textTheme.small.strong),
+        HistoryImportCounts(progress),
         if (progress.source.transport.isEmail) ...[
-          if (!progress.live)
-            Text(
-              l10n.historyInboxCount(progress.checked, progress.limit),
-              style: context.textTheme.small,
-            ),
-          if (progress.sentIndex case final index?)
-            Text(
-              l10n.historySentCount(index.checked, index.total),
-              style: context.textTheme.small,
-            )
-          else if (progress.sentTotal != null)
-            Text(
-              l10n.historySentCount(progress.sentChecked, progress.sentTotal!),
-              style: context.textTheme.small,
-            ),
           if (progress.cutoff != null &&
               !progress.live &&
               progress.stage != HistoryStage.chooseFolder &&
@@ -326,25 +296,57 @@ class _HistoryProgressText extends StatelessWidget {
               ),
               style: context.textTheme.small,
             ),
-          Text(
-            l10n.historyAddedCount(progress.added),
-            style: context.textTheme.small,
-          ),
           if (progress.unplaced > 0)
             Text(
               l10n.historyUnplacedCount(progress.unplaced),
               style: context.textTheme.small,
             ),
-        ] else
-          Text(
-            l10n.historyImportCounts(
-              progress.checked,
-              progress.limit,
-              progress.added,
-            ),
-            style: context.textTheme.small,
-          ),
+        ],
       ],
     );
+  }
+}
+
+extension HistoryStageLabel on HistoryProgress {
+  String stageLabel(AppLocalizations l10n) {
+    return switch (stage) {
+      HistoryStage.paused => l10n.historyImportPaused,
+      HistoryStage.sentUnavailable => l10n.historySentUnavailable,
+      HistoryStage.chooseFolder => l10n.historyChooseSentFolder,
+      HistoryStage.indexingSent => l10n.historyIndexingSent,
+      HistoryStage.importingSent => l10n.historyImportingSent,
+      HistoryStage.more when source.transport.isEmail =>
+        l10n.historyWindowComplete,
+      HistoryStage.queued => l10n.historyImportQueued,
+      HistoryStage.checking => l10n.historyImportChecking,
+      HistoryStage.saving => l10n.historyImportSaving,
+      HistoryStage.more => l10n.historyImportMore,
+      HistoryStage.exhausted when checked == 0 => l10n.historyImportEmpty,
+      HistoryStage.exhausted => l10n.historyImportExhausted,
+      HistoryStage.failed => l10n.historyImportFailed,
+    };
+  }
+}
+
+class HistoryImportCounts extends StatelessWidget {
+  const HistoryImportCounts(this.progress, {super.key});
+
+  final HistoryProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final parts = <String>[
+      if (progress.source.transport.isXmpp)
+        '${progress.checked}/${progress.limit}'
+      else if (!progress.live)
+        '${l10n.historyInboxLabel} ${progress.checked}/${progress.limit}',
+      if (progress.sentIndex case final index?)
+        '${l10n.historyIndexingSent} ${index.checked}/${index.total}'
+      else if (progress.sentTotal case final total?)
+        '${l10n.historySentLabel} ${progress.sentChecked}/$total',
+      l10n.historyImportedTotal(progress.added),
+    ];
+    return Text(parts.join(' · '), style: context.textTheme.metadata);
   }
 }

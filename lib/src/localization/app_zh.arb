@@ -6,6 +6,8 @@
   "blocklistOwnXmppAddress": "无法在此账户中屏蔽自己的 XMPP 地址。",
   "blocklistAllMyAccounts": "我的所有账号",
   "blocklistAddresses": "地址",
+  "historySentLabel": "已发送",
+  "historyImportedTotal": "已导入 {n}",
   "historyInboxLabel": "收件箱",
   "historyNoSentFolder": "已发送文件夹不可用",
   "historyReviewAliases": "检查别名",

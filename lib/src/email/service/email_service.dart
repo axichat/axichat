@@ -6209,10 +6209,7 @@ class EmailService {
     }
     final String? replyToRfc724Mid;
     if (source != null) {
-      _validateEmailReplyTarget(
-        targetChat: targetChat,
-        sourceChat: source.chat,
-      );
+      await _validateStoredReplyTarget(targetChat, source);
       localQuoteReference = source.message.stanzaID;
       replyToRfc724Mid = source.message.isEmailBacked
           ? _requiredEmailReplyWireId(source.message)
@@ -6361,10 +6358,7 @@ class EmailService {
     }
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
     if (source != null) {
-      _validateEmailReplyTarget(
-        targetChat: targetChat,
-        sourceChat: source.chat,
-      );
+      await _validateStoredReplyTarget(targetChat, source);
     }
     final String? replyToRfc724Mid;
     if (source != null) {
@@ -12884,8 +12878,16 @@ class EmailService {
     return chat;
   }
 
-  Future<Chat> sharedSentReplyOwner(Message message, Chat viewer) async {
+  Future<Chat> sharedSentMessageOwner(Message message, Chat viewer) async {
     final source = await _storedReplySource(message);
+    await _requireSharedSentRecipient(source, viewer);
+    return source.chat;
+  }
+
+  Future<void> _requireSharedSentRecipient(
+    ({Chat chat, Message message}) source,
+    Chat viewer,
+  ) async {
     final accountId = source.message.deltaAccountId;
     final nativeId = source.message.deltaMsgId;
     if (accountId == null ||
@@ -12913,7 +12915,23 @@ class EmailService {
         )) {
       throw const FormatException('Shared email recipient is unavailable.');
     }
-    return source.chat;
+  }
+
+  Future<void> _validateStoredReplyTarget(
+    Chat target,
+    ({Chat chat, Message message}) source,
+  ) async {
+    if (target.canReceiveReplyFrom(
+      sourceChat: source.chat,
+      principalAccountJid: _requiredPrincipalAddress(),
+    )) {
+      return;
+    }
+    try {
+      await _requireSharedSentRecipient(source, target);
+    } on FormatException {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
   }
 
   Future<({Chat chat, Message message})> _storedReplySource(
@@ -16960,7 +16978,7 @@ class EmailService {
     }
     final source = await _storedReplySource(quotedMessage);
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
-    _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
+    await _validateStoredReplyTarget(targetChat, source);
     final storedQuotedMessage = source.message;
     final syntheticReply = _syntheticReplyEnvelope(
       storedQuotedMessage.isEmailBacked &&

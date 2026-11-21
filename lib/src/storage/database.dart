@@ -373,6 +373,13 @@ abstract interface class XmppDatabase implements Database {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   });
 
+  Future<List<Message>> getOwnedEmailExportPage(
+    String chatId,
+    int offset,
+    int limit,
+  );
+  Future<int> countOwnedEmailExportRows(String chatId);
+
   Future<List<Message>> getChatMessages(
     String jid, {
     required int start,
@@ -1179,6 +1186,12 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> clearMessageHistory();
+
+  Future<List<Chat>> getLegacyEmailArchives({String? accountJid});
+  Future<void> repairLegacyEmailArchive(
+    Chat archive, {
+    bool Function()? isCurrent,
+  });
 
   Future<void> storeSharedSentEnvelope(
     Message message,
@@ -3158,6 +3171,33 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     ).watch().map(_filterMessagesForDisplay);
   }
 
+  Expression<bool> _emailExportOwner(String chatId) =>
+      messages.chatId.equals(chatId) &
+      _timelineDisplayableMessageExpression(messages);
+
+  @override
+  Future<List<Message>> getOwnedEmailExportPage(
+    String chatId,
+    int offset,
+    int limit,
+  ) =>
+      (select(messages)
+            ..where((_) => _emailExportOwner(chatId))
+            ..orderBy(_timelineMessageOrdering(newestFirst: true))
+            ..limit(limit, offset: offset))
+          .get();
+
+  @override
+  Future<int> countOwnedEmailExportRows(String chatId) async {
+    final count = messages.rowId.count();
+    final row =
+        await (selectOnly(messages)
+              ..addColumns([count])
+              ..where(_emailExportOwner(chatId)))
+            .getSingle();
+    return row.read(count)!;
+  }
+
   @override
   Future<List<Message>> getChatMessages(
     String jid, {
@@ -3669,7 +3709,9 @@ ORDER BY
         AND ${_visibleMessageSqlPredicate('m')}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
-          CASE WHEN ? = 0 THEN
+          CASE WHEN ms.source_group_chat_id = m.chat_jid
+            AND ms.originator_dc_account_id = m.delta_account_id AND ms.originator_dc_msg_id = m.delta_msg_id
+            THEN 1 WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
           ELSE
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
@@ -3843,14 +3885,20 @@ ORDER BY
   Expression<bool> _timelineShareFilterExpression(
     MessageTimelineFilter filter,
   ) {
+    final legacyOrigin =
+        messageShares.sourceGroupChatId.equalsExp(messages.chatId) &
+        messageShares.originatorDcAccountId.equalsExp(messages.deltaAccountId) &
+        messageShares.originatorDcMsgId.equalsExp(messages.deltaMsgId);
     if (filter.isDirect) {
-      return messageCopies.shareId.isNull() |
+      return legacyOrigin |
+          messageCopies.shareId.isNull() |
           coalesce<int>([
             messageShares.participantCount,
             const Constant(0),
           ]).isSmallerOrEqualValue(2);
     }
-    return messageCopies.shareId.isNull() |
+    return legacyOrigin |
+        messageCopies.shareId.isNull() |
         messageParticipants.contactJid.isNotNull();
   }
 
@@ -4277,6 +4325,7 @@ ORDER BY
   ) async {
     final metadataIds = <String>{};
     final shareIds = <String>{};
+    final affectedChats = {chatId};
     for (final batch in _messageDeletionBatches(selected)) {
       final ids = batch.map((message) => message.stanzaID).toList();
       final references = batch
@@ -4415,6 +4464,16 @@ ORDER BY
       final expired = batch.toSet().difference(
         remaining.map((copy) => copy.shareId).toSet(),
       );
+      final projected =
+          await (select(messageParticipants)..where(
+                (p) =>
+                    p.shareId.isIn(
+                      expired.where((id) => id.startsWith('mailbox:')),
+                    ) &
+                    p.role.equalsValue(MessageParticipantRole.recipient),
+              ))
+              .get();
+      affectedChats.addAll(projected.map((p) => p.contactJid));
       await (delete(
         messageParticipants,
       )..where((row) => row.shareId.isIn(expired))).go();
@@ -4422,7 +4481,9 @@ ORDER BY
         messageShares,
       )..where((row) => row.shareId.isIn(expired))).go();
     }
-    await _refreshChatSummaryAfterMessageRemoval(jid: chatId);
+    for (final id in affectedChats) {
+      await _refreshChatSummaryAfterMessageRemoval(jid: id);
+    }
     return metadataIds;
   }
 
@@ -4627,7 +4688,9 @@ ORDER BY
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
         AND (
-          CASE WHEN ? = 0 THEN
+          CASE WHEN ms.source_group_chat_id = m.chat_jid
+            AND ms.originator_dc_account_id = m.delta_account_id AND ms.originator_dc_msg_id = m.delta_msg_id
+            THEN 1 WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
           ELSE
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
@@ -5438,7 +5501,8 @@ ORDER BY timestamp ASC, rowid ASC
         (tbl) =>
             tbl.deltaMsgId.isNotNull() &
             tbl.displayed.equals(true) &
-            tbl.deltaSeenSynced.equals(false),
+            tbl.deltaSeenSynced.equals(false) &
+            _sentByChatAccount(tbl).not(),
       );
     if (scopedChatJids.isNotEmpty) {
       query.where((tbl) => tbl.chatId.isIn(scopedChatJids));
@@ -5566,10 +5630,26 @@ ORDER BY timestamp ASC, rowid ASC
         return existing;
       }
       final fromChatJid = existing.chatId;
+      if (fromChatJid != chatId) {
+        final source = await getChat(fromChatJid);
+        if (source != null &&
+            source.type == ChatType.archive &&
+            source.transport.isEmail &&
+            source.peerJid == null &&
+            source.emailGroupPlacement != EmailGroupPlacement.shared) {
+          return null;
+        }
+      }
+      final changedToOutgoing =
+          emailSelfJid != null &&
+          sameNormalizedAddressValue(senderJid, emailSelfJid) &&
+          !existing.isFromAccount(emailSelfJid);
       final updated = existing.copyWith(
         chatId: chatId,
         deltaChatId: deltaChatId,
         senderJid: senderJid,
+        displayed: changedToOutgoing ? false : existing.displayed,
+        deltaSeenSynced: changedToOutgoing ? false : existing.deltaSeenSynced,
       );
       await (update(messages)..where(
             (row) =>
@@ -5581,8 +5661,14 @@ ORDER BY timestamp ASC, rowid ASC
               chatId: Value(chatId),
               deltaChatId: Value(deltaChatId),
               senderJid: Value(senderJid),
+              displayed: Value(updated.displayed),
+              deltaSeenSynced: Value(updated.deltaSeenSynced),
             ),
           );
+      await (update(chats)..where(
+            (row) => row.chatId.equals(chatId) & row.provisional.equals(true),
+          ))
+          .write(const ChatsCompanion(provisional: Value(false)));
       if (fromChatJid == chatId) {
         await repairUnreadCountForChat(chatId);
         return updated;
@@ -8339,6 +8425,228 @@ WHERE delta_account_id = ?
           unreadCount: Value(nextUnreadCount),
         ),
       );
+    }
+  }
+
+  static const _legacyArchiveProgressPrefix = 'email_archive_placement_v1_';
+
+  @override
+  Future<List<Chat>> getLegacyEmailArchives({String? accountJid}) {
+    final query = select(chats)
+      ..where(
+        (c) =>
+            c.type.equalsValue(ChatType.archive) &
+            c.transport.equalsValue(MessageTransport.email) &
+            c.peerJid.isNull() &
+            c.accountJid.isNotNull() &
+            c.emailGroupPlacement.equalsValue(EmailGroupPlacement.shared) &
+            notExistsQuery(
+              select(localPromptStates)..where(
+                (state) =>
+                    state.accountJid.equalsExp(c.accountJid.lower()) &
+                    state.promptId.equalsExp(
+                      const Constant(_legacyArchiveProgressPrefix) + c.chatId,
+                    ) &
+                    state.status.equals('done'),
+              ),
+            ),
+      );
+    if (accountJid != null) query.where((c) => c.accountJid.equals(accountJid));
+    return query.get();
+  }
+
+  @override
+  Future<void> repairLegacyEmailArchive(
+    Chat archive, {
+    bool Function()? isCurrent,
+  }) async {
+    while (isCurrent?.call() != false &&
+        await _repairLegacyEmailPage(archive)) {}
+  }
+
+  Future<bool> _repairLegacyEmailPage(
+    Chat archive, {
+    bool initializeOnly = false,
+  }) async {
+    final account = MessageTransport.email.addressKey(archive.accountJid);
+    if (archive.type != ChatType.archive ||
+        !archive.transport.isEmail ||
+        archive.peerJid != null ||
+        account == null ||
+        archive.emailGroupPlacement != EmailGroupPlacement.shared) {
+      return false;
+    }
+    final progressId = '$_legacyArchiveProgressPrefix${archive.chatId}';
+    return transaction(() async {
+      final progress = await getLocalPromptState(
+        accountJid: account,
+        promptId: progressId,
+      );
+      if (progress == null) {
+        await (update(
+          chats,
+        )..where((c) => c.chatId.equals(archive.chatId))).write(
+          const ChatsCompanion(archived: Value(true), open: Value(false)),
+        );
+        await saveLocalPromptState(
+          accountJid: account,
+          promptId: progressId,
+          status: '0',
+        );
+      }
+      if (initializeOnly || progress == 'done') return false;
+      final afterRow = progress == null ? 0 : int.parse(progress);
+      final batch = await customSelect(
+        'SELECT rowid AS migration_row, * FROM messages '
+        'WHERE chat_jid = ? AND rowid > ? ORDER BY rowid LIMIT 32',
+        variables: [Variable(archive.chatId), Variable(afterRow)],
+      ).get();
+      for (final row in batch) {
+        await _placeLegacyArchiveMessage(
+          archive,
+          account,
+          messages.map(row.data),
+        );
+      }
+      await saveLocalPromptState(
+        accountJid: account,
+        promptId: progressId,
+        status: batch.length < 32
+            ? 'done'
+            : batch.last.read<int>('migration_row').toString(),
+      );
+      return batch.length == 32;
+    });
+  }
+
+  @override
+  Future<void> _placeLegacyArchiveMessage(
+    Chat archive,
+    String account,
+    Message message,
+  ) async {
+    final id = message.deltaMsgId;
+    final mailbox = message.deltaAccountId;
+    final nativeChat = message.deltaChatId;
+    final sender = MessageTransport.email.addressKey(message.senderJid);
+    if (id == null ||
+        mailbox == null ||
+        nativeChat == null ||
+        sender == null ||
+        id <= 0 ||
+        mailbox <= 0 ||
+        nativeChat <= 0 ||
+        message.providerSpam) {
+      return;
+    }
+    final members = archive.emailParticipants
+        .map(MessageTransport.email.addressKey)
+        .toSet();
+    final peers = <String>{};
+    final outgoing = sameNormalizedAddressValue(account, sender);
+    if (outgoing) {
+      final original = message.pseudoMessageData?['emailOriginalFrom'];
+      final aliases = await confirmedHistoryAliases(mailbox, account);
+      final self = {account, ...aliases.map(MessageTransport.email.addressKey)};
+      if (original is String) {
+        self.add(MessageTransport.email.addressKey(original));
+      }
+      final shareId = await getShareIdForDeltaMessage(
+        id,
+        deltaAccountId: mailbox,
+      );
+      if (shareId != null) {
+        final share = await getMessageShareById(shareId);
+        if (share?.sourceGroupChatId != archive.chatId ||
+            share?.originatorDcAccountId != mailbox ||
+            share?.originatorDcMsgId != id) {
+          return;
+        }
+        final direct = await getChatByDeltaChatId(
+          nativeChat,
+          accountId: mailbox,
+        );
+        final peer = MessageTransport.email.addressKey(direct?.peerJid);
+        if (direct == null ||
+            direct.type != ChatType.chat ||
+            direct.accountJid != account ||
+            peer == null ||
+            !members.contains(peer) ||
+            !(await getParticipantsForShare(shareId)).any(
+              (p) =>
+                  p.role == MessageParticipantRole.recipient &&
+                  p.contactJid == direct.chatId,
+            )) {
+          return;
+        }
+        peers.add(peer);
+      } else {
+        final recipients =
+            await (select(emailRecipients)
+                  ..where(
+                    (r) =>
+                        r.chatId.equals(archive.chatId) &
+                        r.messageId.equals(message.stanzaID),
+                  )
+                  ..orderBy([
+                    (r) => OrderingTerm.asc(r.kind),
+                    (r) => OrderingTerm.asc(r.rowId),
+                  ]))
+                .get();
+        for (final r in recipients) {
+          final peer = MessageTransport.email.addressKey(r.address);
+          if (peer == null) return;
+          if (self.contains(peer)) continue;
+          if (!members.contains(peer)) return;
+          peers.add(peer);
+        }
+      }
+    } else if (members.contains(sender)) {
+      peers.add(sender);
+    }
+    if (peers.isEmpty) return;
+    for (final peer in peers) {
+      final rule = EmailBlockRule.forMailbox(account, peer);
+      if (rule == null ||
+          await isEmailAddressBlocked(rule.id) ||
+          await isEmailAddressBlocked(peer)) {
+        return;
+      }
+    }
+    final stored = await getMessageByDeltaId(id, deltaAccountId: mailbox);
+    if (stored?.chatId != archive.chatId ||
+        stored?.stanzaID != message.stanzaID) {
+      return;
+    }
+    final target = await ensureDirectChat(
+      accountJid: account,
+      peerJid: peers.first,
+      transport: MessageTransport.email,
+      lastChangeTimestamp: message.timestamp,
+    );
+    if (await getMessageByStanzaID(message.stanzaID, chatId: target.chatId) !=
+        null) {
+      return;
+    }
+    final moved = await rehomeDeltaMessage(
+      deltaMsgId: id,
+      deltaAccountId: mailbox,
+      deltaChatId: nativeChat,
+      chatId: target.chatId,
+      senderJid: sender,
+      emailSelfJid: account,
+    );
+    if (moved == null) {
+      throw StateError('Archive message disappeared during repair.');
+    }
+    await (update(chats)..where((c) => c.chatId.equals(target.chatId))).write(
+      const ChatsCompanion(
+        provisional: Value(false),
+        providerInboxHistory: Value(true),
+      ),
+    );
+    if (outgoing && peers.length > 1) {
+      await storeSharedSentEnvelope(moved, target, peers.toList());
     }
   }
 
@@ -12602,6 +12910,14 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         );
       }
       return chat;
+    }
+    if (chat.type == ChatType.archive &&
+        chat.transport.isEmail &&
+        peerJid == null &&
+        accountJid != null) {
+      return chat.copyWith(
+        accountJid: _requiredDirectChatAddress(accountJid, chat.transport),
+      );
     }
     if (accountJid == null || peerJid == null) {
       throw const FormatException(

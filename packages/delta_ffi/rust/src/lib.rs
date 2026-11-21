@@ -487,49 +487,65 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
 }
 
 struct HistoryJob {
+    _slot: tokio::sync::SemaphorePermit<'static>,
     operation: _NativeOperation,
     deadline: std::time::Instant,
     reply: std::sync::mpsc::SyncSender<String>,
 }
 
-static HISTORY_WORKER: LazyLock<std::io::Result<tokio::sync::mpsc::Sender<HistoryJob>>> =
-    LazyLock::new(|| {
-        let (sender, mut jobs) = tokio::sync::mpsc::channel::<HistoryJob>(1);
-        std::thread::Builder::new()
-            .name("axi-mail-history".into())
-            .stack_size(16 * 1024 * 1024)
-            .spawn(move || {
-                while let Some(job) = jobs.blocking_recv() {
-                    let result = _block_on(run_history_page(&job));
-                    let _ = job.reply.send(result);
-                }
-            })?;
-        Ok(sender)
-    });
+static HISTORY_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+static HISTORY_WORKER: Mutex<Option<std::sync::mpsc::Sender<HistoryJob>>> = Mutex::new(None);
+
+fn history_worker() -> std::io::Result<std::sync::mpsc::Sender<HistoryJob>> {
+    let mut worker = HISTORY_WORKER.lock().unwrap();
+    if let Some(sender) = worker.as_ref() {
+        return Ok(sender.clone());
+    }
+    let (sender, jobs) = std::sync::mpsc::channel::<HistoryJob>();
+    std::thread::Builder::new()
+        .name("axi-mail-history".into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            for job in jobs {
+                let result = _block_on(run_history_page(&job));
+                let _ = job.reply.send(result);
+            }
+        })?;
+    *worker = Some(sender.clone());
+    Ok(sender)
+}
 
 fn run_history_on_worker(operation: _NativeOperation) -> String {
-    let sender = match &*HISTORY_WORKER {
-        Ok(sender) => sender,
-        Err(error) => return format!("Cannot start mailbox history worker: {error}"),
-    };
     let deadline = std::time::Instant::now() + Duration::from_secs(90);
-    let (reply, result) = std::sync::mpsc::sync_channel(1);
-    let cancellation = operation.cancellation.clone();
+    let cancellation = &operation.cancellation;
     let slot = _block_on(async {
         tokio::select! {
             biased;
             _ = cancellation.signal.notified() => Err("Canceled"),
             _ = tokio::time::sleep_until(deadline.into()) => Err("Mailbox history timed out"),
-            slot = sender.reserve() => slot.map_err(|_| "Mailbox history worker stopped"),
+            slot = HISTORY_SLOT.acquire() => slot.map_err(|_| "Mailbox history worker stopped"),
         }
     });
-    match slot {
-        Ok(slot) => slot.send(HistoryJob {
-            operation,
-            deadline,
-            reply,
-        }),
+    let permit = match slot {
+        Ok(permit) => permit,
         Err(error) => return error.to_string(),
+    };
+    if cancellation.stopped.load(Ordering::Acquire) {
+        return "Canceled".to_string();
+    }
+    let sender = match history_worker() {
+        Ok(sender) => sender,
+        Err(error) => return format!("Cannot start mailbox history worker: {error}"),
+    };
+    let (reply, result) = std::sync::mpsc::sync_channel(1);
+    let job = HistoryJob {
+        operation,
+        deadline,
+        reply,
+        _slot: permit,
+    };
+    if sender.send(job).is_err() {
+        return "Mailbox history worker stopped".to_string();
     }
     result
         .recv()

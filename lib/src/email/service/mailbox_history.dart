@@ -191,6 +191,12 @@ extension _MailboxImport on EmailService {
             check();
             if (starting) {
               starting = false;
+              if (background &&
+                  chooseSentFolder &&
+                  loaded != null &&
+                  loaded.phase == MailboxHistoryPhase.idle) {
+                loaded = await resumeSentWindow(loaded);
+              }
               if (confirmAlias != null) {
                 final alias = validatedEmailAddress(confirmAlias);
                 if (loaded == null ||
@@ -258,7 +264,9 @@ extension _MailboxImport on EmailService {
                   accountId: id,
                   address: address,
                   background: background,
-                  phase: live
+                  phase: chooseSentFolder || sentFolder != null
+                      ? MailboxHistoryPhase.folders
+                      : live
                       ? (loaded?.folder == null
                             ? MailboxHistoryPhase.folders
                             : MailboxHistoryPhase.snapshot)
@@ -354,9 +362,9 @@ extension _MailboxImport on EmailService {
                     .cast<String>();
                 var chosen = sentFolder;
                 if (chosen == null &&
+                    !chooseSentFolder &&
                     !(state.folder != null &&
-                        (chooseSentFolder ||
-                            state.phase == MailboxHistoryPhase.chooseFolder))) {
+                        state.phase == MailboxHistoryPhase.chooseFolder)) {
                   chosen = designated.singleOrNull;
                 }
                 if (folders.isEmpty) {
@@ -433,6 +441,8 @@ extension _MailboxImport on EmailService {
                   live: state.live && (same || state.validity == null),
                   validity: Value(validity),
                   upper: Value(upper),
+                  sentChecked: 0,
+                  sentTotal: const Value(null),
                   beforeUid: Value(upper + 1),
                   indexedThrough: oldUpper,
                   liveAfter: Value(same ? state.liveAfter! : upper),
@@ -494,6 +504,12 @@ extension _MailboxImport on EmailService {
                 await db.transaction(() async {
                   await db.indexSentEntries(entries);
                   next = state.copyWith(beforeUid: Value(cursor.last as int));
+                  if (sentIndex case final index?) {
+                    next = next.copyWith(
+                      sentChecked: index.checked,
+                      sentTotal: Value(index.total),
+                    );
+                  }
                   if (result['complete'] == true) {
                     int? cutoff = state.cutoff;
                     if (!state.live && (state.extendSent || cutoff == null)) {
@@ -508,6 +524,7 @@ extension _MailboxImport on EmailService {
                     next = next.copyWith(
                       cutoff: Value(cutoff),
                       indexedThrough: state.upper!,
+                      sentChecked: 0,
                       phase: MailboxHistoryPhase.sent,
                     );
                     next = next.copyWith(
@@ -670,7 +687,10 @@ extension _MailboxImport on EmailService {
       next.added,
       sentChecked: next.sentChecked,
       sentTotal: next.sentTotal,
-      sentIndex: sentIndex,
+      sentIndex:
+          next.phase == MailboxHistoryPhase.scan && next.sentTotal != null
+          ? (checked: next.sentChecked, total: next.sentTotal!)
+          : sentIndex,
       unplaced: next.unplaced,
       folders: folders,
       aliases: aliases,
@@ -738,7 +758,10 @@ extension _MailboxImport on EmailService {
         if (touched.add(chatId)) {
           await db.updateChat(
             chatId: chatId,
-            changes: const ChatsCompanion(providerInboxHistory: Value(true)),
+            changes: const ChatsCompanion(
+              providerInboxHistory: Value(true),
+              provisional: Value(false),
+            ),
           );
         }
         placed = true;

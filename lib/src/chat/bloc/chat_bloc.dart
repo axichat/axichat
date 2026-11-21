@@ -669,20 +669,33 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Stream<bool> watchMailboxDeletion(Message message) =>
       _emailService?.watchMailboxDeletion(message) ?? Stream.value(false);
 
+  Future<Chat> _timelineActionOwner(Chat viewer, Message message) async {
+    if (viewer.chatId == message.chatId) return viewer;
+    final service = _emailService;
+    if (service == null || !message.isEmailBacked) {
+      throw const FormatException('Message is outside this conversation.');
+    }
+    return service.sharedSentMessageOwner(message, viewer);
+  }
+
   Future<void> deleteMessageForMe({
-    required String chatId,
-    required String messageId,
+    required String viewerId,
+    required Message selected,
   }) async {
-    if (_selectedChatId != chatId || state.chat?.chatId != chatId) {
+    final viewer = state.chat;
+    if (viewer == null ||
+        viewer.chatId != viewerId ||
+        _selectedChatId != viewerId) {
       throw XmppMessageException();
     }
+    final chat = await _timelineActionOwner(viewer, selected);
+    final chatId = chat.chatId;
+    final messageId = selected.stanzaID;
     final message = await _messageService.loadMessageByStanzaId(
       messageId,
       chatId: chatId,
     );
     if (message == null) return;
-    final chat = await _messageService.loadChat(chatId);
-    if (chat == null) throw XmppMessageException();
     if (message.isEmailBacked && !chat.isDetachedArchive) {
       final emailService = _emailService;
       if (emailService == null ||
@@ -3635,7 +3648,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final messagesByKey = <EmailContentJobKey, Message>{};
     void addMessage(Message message) {
-      if (!_messageBelongsToCurrentChat(message)) {
+      if (!_messageVisibleInCurrentTimeline(message)) {
         return;
       }
       if (!_messageNeedsVisibleEmailContentPreparation(message)) {
@@ -4158,6 +4171,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return ids;
   }
 
+  bool _messageVisibleInCurrentTimeline(Message message) {
+    if (_messageBelongsToCurrentChat(message)) return true;
+    final viewer = state.chat;
+    if (viewer == null ||
+        viewer.type != ChatType.chat ||
+        !viewer.supportsEmail ||
+        message.deltaAccountId == null ||
+        message.deltaMsgId == null ||
+        !message.isFromAccount(viewer.accountJid)) {
+      return false;
+    }
+    return state.items.any(
+      (stored) =>
+          stored.chatId == message.chatId &&
+          stored.stanzaID == message.stanzaID &&
+          stored.deltaAccountId == message.deltaAccountId &&
+          stored.deltaMsgId == message.deltaMsgId,
+    );
+  }
+
   bool _messageBelongsToCurrentChat(Message message) {
     final chatId = state.chat?.chatId ?? _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
@@ -4175,7 +4208,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool syncFileMetadata = false,
   }) {
     final renderedMessages = messages
-        .where(_messageBelongsToCurrentChat)
+        .where(_messageVisibleInCurrentTimeline)
         .toList(growable: false);
     if (renderedMessages.isEmpty &&
         missingQuoteIds.isEmpty &&
@@ -4338,7 +4371,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     List<Message> renderedMessages,
   ) {
     return renderedMessages
-        .where(_messageBelongsToCurrentChat)
+        .where(_messageVisibleInCurrentTimeline)
         .toList(growable: false);
   }
 
@@ -4350,7 +4383,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (message == null) {
         return;
       }
-      if (!_messageBelongsToCurrentChat(message)) {
+      if (!_messageVisibleInCurrentTimeline(message)) {
         return;
       }
       if (_messageMatchesPresentationHydration(message, event) &&
@@ -9031,8 +9064,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
 
-      final chat = state.chat;
-      if (chat == null || chat.chatId != message.chatId) return;
+      final viewer = state.chat;
+      if (viewer == null) return;
+      final chat = await _timelineActionOwner(viewer, message);
       final prepareInDraft = message.needsNativeForwardPreparation(chat);
       final group = prepareInDraft || message.emailPartRoot != null
           ? null

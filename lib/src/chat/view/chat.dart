@@ -816,11 +816,13 @@ class _ChatState extends State<Chat> {
   }) async {
     final pending = _messageDeletionAction;
     if (pending != null) return pending;
+    final viewerId = context.read<ChatBloc>().state.chat?.chatId;
+    if (viewerId == null) return;
+    final delete = context.read<ChatBloc>().deleteMessageForMe;
     final completion = Completer<void>();
     setState(() {
       _messageDeletionAction = completion.future;
     });
-    final delete = context.read<ChatBloc>().deleteMessageForMe;
     try {
       final confirmed = await confirm(
         context,
@@ -833,7 +835,7 @@ class _ChatState extends State<Chat> {
         confirmLabel: context.l10n.commonDelete,
       );
       if (!mounted || confirmed != true) return;
-      await delete(chatId: message.chatId, messageId: message.stanzaID);
+      await delete(viewerId: viewerId, selected: message);
       if (!mounted) return;
       _clearMultiSelection();
       FeedbackSystem.showInfo(context, context.l10n.chatDeletionSuccess);
@@ -4595,7 +4597,11 @@ class _ChatState extends State<Chat> {
 
   void _handleReplyRequested(Message message, {bool replyAll = false}) {
     final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null || chat.chatId != message.chatId) return;
+    if (chat == null ||
+        _timelineItemForMessage(message) == null &&
+            chat.chatId != message.chatId) {
+      return;
+    }
     unawaited(
       _openIndependentDraft(
         () => _openReplyDraft(message, chat: chat, replyAll: replyAll),
@@ -5603,6 +5609,7 @@ class _ChatState extends State<Chat> {
   );
 
   String? _resolveChatBlockAddress({required chat_models.Chat chat}) {
+    if (chat.isDetachedArchive && chat.peerJid == null) return null;
     if (chat.defaultTransport.isEmail) {
       final candidate = chat.antiAbuseTargetAddress.trim();
       if (candidate.isEmpty) {
@@ -9864,7 +9871,10 @@ class _ChatState extends State<Chat> {
 
   Future<void> _openForwardDraft(Message message) async {
     final chatId = context.read<ChatBloc>().state.chat?.chatId;
-    if (chatId == null || message.chatId != chatId) return;
+    if (chatId == null ||
+        _timelineItemForMessage(message) == null && message.chatId != chatId) {
+      return;
+    }
     final sourceItemKey = _timelineItemForMessage(message)?.id;
     final surface = _draftLaunchSurface();
     final completer = Completer<ChatForwardDraft?>();
@@ -10575,7 +10585,9 @@ class _ChatState extends State<Chat> {
     String? chatId,
     String? selfJid,
   ) {
-    if (context == null) return const [];
+    if (context == null || context.shareId.startsWith('mailbox:')) {
+      return const [];
+    }
     return context.participants.where((chat_models.Chat participant) {
       final jid = participant.chatId;
       if (chatId != null && jid == chatId) return false;

@@ -333,7 +333,17 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final recentArchivedJids = _recentJidsQuery(
       recentLimit: recentLimit,
-      predicate: table.archived.equals(true) & table.hidden.equals(false),
+      predicate:
+          table.archived.equals(true) &
+          table.hidden.equals(false) &
+          ((table.type.equalsValue(ChatType.archive) &
+                      table.transport.equalsValue(MessageTransport.email) &
+                      table.peerJid.isNull())
+                  .not() |
+              existsQuery(
+                select(attachedDatabase.messages)
+                  ..where((row) => row.chatId.equalsExp(table.chatId)),
+              )),
     );
     return _orderedQuery(
       predicate:

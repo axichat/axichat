@@ -557,7 +557,15 @@
  pub mod location;
 --- a/src/mimeparser.rs
 +++ b/src/mimeparser.rs
-@@ -237,6 +237,82 @@
+@@ -58,6 +58,7 @@
+ /// using the [MimeMessage::from_bytes] constructor.
+ #[derive(Debug)]
+ pub(crate) struct MimeMessage {
++    history_parts_remaining: Option<usize>,
+     /// Parsed MIME parts.
+     pub parts: Vec<Part>,
+
+@@ -237,6 +238,72 @@
 
  const MIME_AC_SETUP_FILE: &str = "application/autocrypt-setup";
 
@@ -582,17 +590,7 @@
 +        None if digest => mailparse::parse_content_type("message/rfc822"),
 +        None => return Ok(()),
 +    };
-+    if content_type.mimetype == "message/rfc822" {
-+        let mail = mailparse::parse_mail(raw)?;
-+        if !is_attachment_disposition(&mail) {
-+            let Ok(forwarded) = mail.get_body_raw() else {
-+                return Ok(());
-+            };
-+            if !forwarded.is_empty() {
-+                check_history_part(&forwarded, depth - 1, parts, false)?;
-+            }
-+        }
-+    } else if content_type.mimetype.starts_with("multipart/") {
++    if content_type.mimetype.starts_with("multipart/") {
 +        let Some(value) = content_type.params.get("boundary") else {
 +            return Ok(());
 +        };
@@ -627,12 +625,12 @@
 +    Ok(())
 +}
 +
-+fn parse_import_mail(raw: &[u8], history: bool) -> Result<mailparse::ParsedMail<'_>> {
-+    if history {
-+        const MAX_DEPTH: usize = 16;
-+        const MAX_PARTS: usize = 2048;
-+        let mut parts = MAX_PARTS;
-+        check_history_part(raw, MAX_DEPTH, &mut parts, false)?;
++const HISTORY_MIME_DEPTH: usize = 16;
++const HISTORY_MIME_PARTS: usize = 2048;
++
++fn parse_import_mail<'a>(raw: &'a [u8], depth: usize, remaining: &mut Option<usize>) -> Result<mailparse::ParsedMail<'a>> {
++    if let Some(parts) = remaining {
++        check_history_part(raw, HISTORY_MIME_DEPTH.saturating_sub(depth), parts, false)?;
 +    }
 +    Ok(mailparse::parse_mail(raw)?)
 +}
@@ -640,7 +638,7 @@
  impl MimeMessage {
      /// Parse a mime message.
      ///
-@@ -247,7 +323,11 @@
+@@ -247,7 +314,12 @@
          body: &[u8],
          partial: Option<(u32, Option<String>)>,
      ) -> Result<Self> {
@@ -649,11 +647,12 @@
 +    }
 +
 +    pub(crate) async fn parse_for_import(context: &Context, body: &[u8], partial: Option<(u32, Option<String>)>, history: bool) -> Result<Self> {
-+        let mail = parse_import_mail(body, history)?;
++        let mut remaining_parts = history.then_some(HISTORY_MIME_PARTS);
++        let mail = parse_import_mail(body, 0, &mut remaining_parts)?;
 
          let timestamp_rcvd = smeared_time(context);
          let mut timestamp_sent =
-@@ -343,11 +423,11 @@
+@@ -343,11 +415,11 @@
          let mut from = from.context("No from in message")?;
          let private_keyring = load_self_secret_keyring(context).await?;
 
@@ -667,16 +666,16 @@
 
          let incoming = !context.is_self_addr(&from.addr).await?;
 
-@@ -361,7 +441,7 @@
+@@ -361,7 +433,7 @@
                  Ok(Some(mut msg)) => {
                      mail_raw = msg.as_data_vec().unwrap_or_default();
 
 -                    let decrypted_mail = mailparse::parse_mail(&mail_raw)?;
-+                    let decrypted_mail = parse_import_mail(&mail_raw, history)?;
++                    let decrypted_mail = parse_import_mail(&mail_raw, 0, &mut remaining_parts)?;
                      if std::env::var(crate::DCC_MIME_DEBUG).is_ok() {
                          info!(
                              context,
-@@ -424,7 +504,7 @@
+@@ -424,7 +496,7 @@
 
          let autocrypt_fingerprint = if let Some(autocrypt_header) = &autocrypt_header {
              let fingerprint = autocrypt_header.public_key.dc_fingerprint().hex();
@@ -685,7 +684,7 @@
                  .sql
                  .execute(
                      "INSERT INTO public_keys (fingerprint, public_key)
-@@ -433,7 +513,7 @@
+@@ -433,7 +505,7 @@
                                   DO NOTHING",
                      (&fingerprint, autocrypt_header.public_key.to_bytes()),
                  )
@@ -694,7 +693,7 @@
              if inserted > 0 {
                  info!(
                      context,
-@@ -538,8 +618,8 @@
+@@ -538,8 +610,8 @@
                  // but only if the mail was correctly signed. Probably it's ok to not require
                  // encryption here, but let's follow the standard.
                  let gossip_headers = mail.headers.get_all_values("Autocrypt-Gossip");
@@ -705,6 +704,128 @@
              }
 
              if let Some(inner_from) = inner_from {
+@@ -574,6 +646,7 @@
+         }
+
+         let mut parser = MimeMessage {
++            history_parts_remaining: remaining_parts,
+             parts: Vec::new(),
+             headers,
+             #[cfg(test)]
+@@ -618,7 +691,7 @@
+             }
+             None => match mail {
+                 Ok(mail) => {
+-                    parser.parse_mime_recursive(context, mail, false).await?;
++                    parser.parse_mime_recursive(context, mail, false, 0).await?;
+                 }
+                 Err(err) => {
+                     let txt = "[This message cannot be decrypted.\n\n• It might already help to simply reply to this message and ask the sender to send the message again.\n\n• If you just re-installed Delta Chat then it is best if you re-setup Delta Chat now and choose \"Add as second device\" or import a backup.]";
+@@ -1007,6 +1080,7 @@
+         context: &'a Context,
+         mail: &'a mailparse::ParsedMail<'a>,
+         is_related: bool,
++        depth: usize,
+     ) -> Result<bool> {
+         enum MimeS {
+             Multiple,
+@@ -1034,15 +1108,15 @@
+
+         let is_related = is_related || mimetype == "multipart/related";
+         match m {
+-            MimeS::Multiple => Box::pin(self.handle_multiple(context, mail, is_related)).await,
++            MimeS::Multiple => Box::pin(self.handle_multiple(context, mail, is_related, depth)).await,
+             MimeS::Message => {
+                 let raw = mail.get_body_raw()?;
+                 if raw.is_empty() {
+                     return Ok(false);
+                 }
+-                let mail = mailparse::parse_mail(&raw).context("failed to parse mail")?;
+-
+-                Box::pin(self.parse_mime_recursive(context, &mail, is_related)).await
++                let mail = parse_import_mail(&raw, depth + 1, &mut self.history_parts_remaining).context("failed to parse mail")?;
++
++                Box::pin(self.parse_mime_recursive(context, &mail, is_related, depth + 1)).await
+             }
+             MimeS::Single => {
+                 self.add_single_part_if_known(context, mail, is_related)
+@@ -1056,6 +1130,7 @@
+         context: &Context,
+         mail: &mailparse::ParsedMail<'_>,
+         is_related: bool,
++        depth: usize,
+     ) -> Result<bool> {
+         let mut any_part_added = false;
+         let mimetype = get_mime_type(
+@@ -1086,7 +1161,7 @@
+
+                     if mime_type == mime::TEXT_PLAIN || mime_type.type_() == mime::MULTIPART {
+                         any_part_added = self
+-                            .parse_mime_recursive(context, cur_data, is_related)
++                            .parse_mime_recursive(context, cur_data, is_related, depth + 1)
+                             .await?;
+                         break;
+                     }
+@@ -1125,7 +1200,7 @@
+                 if !any_part_added {
+                     for cur_part in mail.subparts.iter().rev() {
+                         if self
+-                            .parse_mime_recursive(context, cur_part, is_related)
++                            .parse_mime_recursive(context, cur_part, is_related, depth + 1)
+                             .await?
+                         {
+                             any_part_added = true;
+@@ -1151,7 +1226,7 @@
+                 for background information why we use encrypted+signed) */
+                 if let Some(first) = mail.subparts.first() {
+                     any_part_added = self
+-                        .parse_mime_recursive(context, first, is_related)
++                        .parse_mime_recursive(context, first, is_related, depth + 1)
+                         .await?;
+                 }
+             }
+@@ -1185,7 +1260,7 @@
+                             // Add all parts (we need another part, preferably text/plain, to show as an error message)
+                             for cur_data in &mail.subparts {
+                                 if self
+-                                    .parse_mime_recursive(context, cur_data, is_related)
++                                    .parse_mime_recursive(context, cur_data, is_related, depth + 1)
+                                     .await?
+                                 {
+                                     any_part_added = true;
+@@ -1194,20 +1269,20 @@
+                         }
+                         Some("multi-device-sync") => {
+                             if let Some(second) = mail.subparts.get(1) {
+-                                self.add_single_part_if_known(context, second, is_related)
++                                self.add_single_part_if_known(context, second, is_related)
+                                     .await?;
+                             }
+                         }
+                         Some("status-update") => {
+                             if let Some(second) = mail.subparts.get(1) {
+-                                self.add_single_part_if_known(context, second, is_related)
++                                self.add_single_part_if_known(context, second, is_related)
+                                     .await?;
+                             }
+                         }
+                         Some(_) => {
+                             for cur_data in &mail.subparts {
+                                 if self
+-                                    .parse_mime_recursive(context, cur_data, is_related)
++                                    .parse_mime_recursive(context, cur_data, is_related, depth + 1)
+                                     .await?
+                                 {
+                                     any_part_added = true;
+@@ -1222,7 +1297,7 @@
+                 // the parts are really supported)
+                 for cur_data in &mail.subparts {
+                     if self
+-                        .parse_mime_recursive(context, cur_data, is_related)
++                        .parse_mime_recursive(context, cur_data, is_related, depth + 1)
+                         .await?
+                     {
+                         any_part_added = true;
 --- a/src/receive_imf.rs
 +++ b/src/receive_imf.rs
 @@ -496,6 +496,18 @@
