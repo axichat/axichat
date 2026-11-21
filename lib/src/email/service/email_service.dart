@@ -8988,19 +8988,10 @@ class EmailService {
       filter: filter,
     );
     yield initial;
-    var previousMessages = List<Message>.unmodifiable(initial);
-    await for (final messages in db.watchChatMessages(
-      jid,
-      start: start,
-      end: end,
-      filter: filter,
-    )) {
-      if (listEquals(previousMessages, messages)) {
-        continue;
-      }
-      previousMessages = List<Message>.unmodifiable(messages);
-      yield messages;
-    }
+    yield* db
+        .watchChatMessages(jid, start: start, end: end, filter: filter)
+        .skipWhile((messages) => listEquals(initial, messages))
+        .distinct(listEquals);
   }
 
   Future<List<Message>> loadChatMessagesBefore({
@@ -9110,6 +9101,7 @@ class EmailService {
     Chat chat, {
     int? unreadCount,
     ({int accountId, Set<int> ids})? openingUnread,
+    Set<String> displayedDuringOpening = const {},
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     if ((unreadCount ?? chat.unreadCount) <= _emptyUnreadCount) {
@@ -9119,6 +9111,7 @@ class EmailService {
     return db.getOldestUnreadEmailBackedBoundaryForChat(
       chat.chatId,
       openingUnread: openingUnread,
+      displayedDuringOpening: displayedDuringOpening,
       filter: filter,
     );
   }

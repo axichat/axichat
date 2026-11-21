@@ -24,6 +24,7 @@ import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/app_storage.dart';
 import 'package:drift/drift.dart';
+import 'package:drift/extensions/json1.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -629,6 +630,7 @@ abstract interface class XmppDatabase implements Database {
     String jid, {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     ({int accountId, Set<int> ids})? openingUnread,
+    Set<String> displayedDuringOpening = const {},
   });
 
   Future<Message?> getOldestUnreadMessageForChat(
@@ -5355,13 +5357,23 @@ ORDER BY timestamp ASC, rowid ASC
     String jid, {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     ({int accountId, Set<int> ids})? openingUnread,
+    Set<String> displayedDuringOpening = const {},
   }) async {
     final normalizedJid = jid.trim();
-    if (normalizedJid.isEmpty) {
+    if (normalizedJid.isEmpty || openingUnread?.ids.isEmpty == true) {
       return null;
     }
     final chat = await getChat(normalizedJid);
     final owner = MessageTransport.email.addressKey(chat?.accountJid);
+    var unread = messages.displayed.equals(false);
+    if (openingUnread != null && displayedDuringOpening.isNotEmpty) {
+      final ids = Variable.withString(
+        jsonEncode(displayedDuringOpening.toList(growable: false)),
+      ).jsonEach(this);
+      unread =
+          unread |
+          messages.stanzaID.isInQuery(selectOnly(ids)..addColumns([ids.value]));
+    }
     const pageSize = 128;
     var offset = 0;
     while (true) {
@@ -5370,7 +5382,7 @@ ORDER BY timestamp ASC, rowid ASC
                 ..where(
                   (messages.deltaChatId.isNotNull() |
                           messages.deltaMsgId.isNotNull()) &
-                      messages.displayed.equals(false) &
+                      unread &
                       (owner == null
                           ? const Constant(true)
                           : messages.senderJid

@@ -814,6 +814,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   String? _unreadBoundaryMessageId;
   _OpeningEmailUnreadRequested? _openingEmailUnreadRequest;
   ({int accountId, Set<int> ids})? _openingUnreadEmailIds;
+  final _emailMessagesDisplayedDuringOpening = <String>{};
   bool _needsUnreadBootstrap = false;
   int? _pendingUnreadBoundaryCount;
   int? _unreadBootstrapRefreshLimit;
@@ -1079,6 +1080,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
 
       if (localEmailDisplayedCandidates.isNotEmpty) {
+        if (!_sessionUnreadBoundaryResolved &&
+            (_openingEmailUnreadRequest != null ||
+                state.initialUnreadBootstrapStatus.isLoading)) {
+          _emailMessagesDisplayedDuringOpening.addAll(
+            localEmailDisplayedCandidates.map((message) => message.stanzaID),
+          );
+        }
         await markLocalEmailDisplayedCandidates();
       }
 
@@ -2037,22 +2045,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     int? generationOverride,
   }) async {
     final targetChatId = _selectedChatId;
-    if (targetChatId == null ||
+    if (_isClosing ||
+        targetChatId == null ||
         generationOverride != null &&
             generationOverride != _messageSubscriptionGeneration) {
       return;
     }
+    final generation =
+        generationOverride ?? (_messageSubscriptionGeneration += 1);
     final previousSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(previousSubscription);
-    if (isClosed ||
-        generationOverride != null &&
-            generationOverride != _messageSubscriptionGeneration) {
+    if (_isClosing || generation != _messageSubscriptionGeneration) {
       return;
     }
     _currentMessageLimit = limit;
-    final generation =
-        generationOverride ?? (_messageSubscriptionGeneration += 1);
     final chat = state.chat;
     final emailService = _emailService;
     final useEmailService =
@@ -2304,6 +2311,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null) {
       _openingEmailUnreadRequest = null;
       _openingUnreadEmailIds = null;
+      _emailMessagesDisplayedDuringOpening.clear();
       _referencedMessagesGeneration += 1;
       final referencedSubscription = _referencedMessagesSubscription;
       _referencedMessagesSubscription = null;
@@ -2535,12 +2543,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _OpeningEmailUnreadRequested event,
     Emitter<ChatState> emit,
   ) async {
-    final snapshot = await _emailService
-        ?.openingUnreadEmailIds(
-          event.chat,
-          includeStoredUnread: event.localUnreadCount > 0,
-        )
-        .timeout(initialTimelineReadinessTimeout, onTimeout: () => null);
+    final snapshot = await _emailService?.openingUnreadEmailIds(
+      event.chat,
+      includeStoredUnread: event.localUnreadCount > 0,
+    );
     if (_isClosing ||
         emit.isDone ||
         !identical(event, _openingEmailUnreadRequest) ||
@@ -4737,6 +4743,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chat,
             unreadCount: targetUnreadCount,
             openingUnread: _openingUnreadEmailIds,
+            displayedDuringOpening: _emailMessagesDisplayedDuringOpening,
             filter: state.viewFilter,
           );
       final oldestEmailUnread = boundaryResolution?.boundaryMessage;
@@ -4805,6 +4812,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chat,
             unreadCount: unreadTargetCount,
             openingUnread: _openingUnreadEmailIds,
+            displayedDuringOpening: _emailMessagesDisplayedDuringOpening,
             filter: state.viewFilter,
           );
       final boundary = boundaryResolution?.boundaryMessage;
