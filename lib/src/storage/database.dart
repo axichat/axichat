@@ -485,7 +485,7 @@ abstract interface class XmppDatabase implements Database {
     EmailRecipientFilter? recipient,
     EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -503,7 +503,7 @@ abstract interface class XmppDatabase implements Database {
     EmailRecipientFilter? recipient,
     EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -595,6 +595,11 @@ abstract interface class XmppDatabase implements Database {
     required String senderJid,
     required DateTime since,
     required int limit,
+  });
+
+  Future<Set<int>> getMissingDeltaMessageIds(
+    Set<int> ids, {
+    required int deltaAccountId,
   });
 
   Future<List<Message>> getMessagesByDeltaIds(
@@ -921,7 +926,7 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<EmailRecipientSuggestion>> watchEmailRecipientSuggestions({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -932,7 +937,7 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -952,14 +957,14 @@ abstract interface class XmppDatabase implements Database {
     required String chatId,
     required String messageId,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
   });
   Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -995,7 +1000,7 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<FolderMessageItem>> watchFolderMessageItems(
     String collectionId, {
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -1016,7 +1021,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<FolderMessageItem>> getFolderMessageItems(
     String collectionId, {
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -1413,7 +1418,7 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<Chat>> watchHomeChats({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -1422,7 +1427,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Chat>> getHomeChats({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -1430,14 +1435,14 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<Chat>> watchMessageRequests({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   });
 
   Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   });
@@ -4498,7 +4503,7 @@ ORDER BY
     EmailRecipientFilter? recipient,
     EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -4552,7 +4557,7 @@ ORDER BY
     EmailRecipientFilter? recipient,
     EmailRecipientFilter? sender,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -5234,6 +5239,26 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
+  Future<Set<int>> getMissingDeltaMessageIds(
+    Set<int> ids, {
+    required int deltaAccountId,
+  }) async {
+    final missing = {...ids};
+    for (final batch in _chunked(ids.toList(), batchSize: 900)) {
+      final query = selectOnly(messages)
+        ..addColumns([messages.deltaMsgId])
+        ..where(
+          messages.deltaAccountId.equals(deltaAccountId) &
+              messages.deltaMsgId.isIn(batch),
+        );
+      for (final row in await query.get()) {
+        missing.remove(row.read(messages.deltaMsgId));
+      }
+    }
+    return missing;
+  }
+
+  @override
   Future<List<Message>> getMessagesByDeltaIds(
     Iterable<int> deltaMsgIds, {
     int? deltaAccountId,
@@ -5336,6 +5361,7 @@ ORDER BY timestamp ASC, rowid ASC
       return null;
     }
     final chat = await getChat(normalizedJid);
+    final owner = MessageTransport.email.addressKey(chat?.accountJid);
     const pageSize = 128;
     var offset = 0;
     while (true) {
@@ -5344,7 +5370,14 @@ ORDER BY timestamp ASC, rowid ASC
                 ..where(
                   (messages.deltaChatId.isNotNull() |
                           messages.deltaMsgId.isNotNull()) &
-                      messages.displayed.equals(false),
+                      messages.displayed.equals(false) &
+                      (owner == null
+                          ? const Constant(true)
+                          : messages.senderJid
+                                .trim()
+                                .lower()
+                                .equals(owner)
+                                .not()),
                 )
                 ..orderBy([..._timelineOrdering(newestFirst: false)])
                 ..limit(pageSize, offset: offset))
@@ -8896,41 +8929,85 @@ WHERE delta_account_id = ?
       return 0;
     }
     final chat = await getChat(normalizedJid);
-    final candidates =
-        await (select(messages)..where(
-              (tbl) =>
-                  tbl.chatId.equals(normalizedJid) &
-                  tbl.displayed.equals(false) &
-                  (!activeEmailSourcesOnly
-                      ? const Constant(true)
-                      : existsQuery(
-                              select(emailChatAccounts)..where(
-                                (source) =>
-                                    source.chatId.equalsExp(tbl.chatId) &
-                                    source.deltaAccountId.equalsExp(
-                                      tbl.deltaAccountId,
-                                    ) &
-                                    source.deltaChatId.equalsExp(
-                                      tbl.deltaChatId,
-                                    ),
-                              ),
-                            ) |
-                            const CustomExpression<int>(
-                              r"json_extract(pseudo_message_data, '$.emailNativeGroupId')",
-                            ).equalsExp(tbl.deltaChatId)) &
-                  (chat?.spam == true
-                      ? const Constant(true)
-                      : tbl.providerSpam.equals(false)),
-            ))
-            .get();
+    var scope =
+        messages.chatId.equals(normalizedJid) &
+        messages.displayed.equals(false) &
+        (!activeEmailSourcesOnly
+            ? const Constant(true)
+            : existsQuery(
+                    select(emailChatAccounts)..where(
+                      (source) =>
+                          source.chatId.equalsExp(messages.chatId) &
+                          source.deltaAccountId.equalsExp(
+                            messages.deltaAccountId,
+                          ) &
+                          source.deltaChatId.equalsExp(messages.deltaChatId),
+                    ),
+                  ) |
+                  const CustomExpression<int>(
+                    r"json_extract(pseudo_message_data, '$.emailNativeGroupId')",
+                  ).equalsExp(messages.deltaChatId)) &
+        (chat?.spam == true
+            ? const Constant(true)
+            : messages.providerSpam.equals(false));
+    if (excludeNativeChat != null) {
+      scope =
+          scope &
+          coalesce<bool>([
+            messages.deltaAccountId.equals(excludeNativeChat.accountId) &
+                messages.deltaChatId.equals(excludeNativeChat.chatId),
+            const Constant(false),
+          ]).not();
+    }
     var unreadCount = 0;
     final unreadEmailGroups = <String>{};
-    for (final message in candidates) {
-      if (excludeNativeChat != null &&
-          message.deltaAccountId == excludeNativeChat.accountId &&
-          message.deltaChatId == excludeNativeChat.chatId) {
-        continue;
+    final owner = MessageTransport.email.addressKey(chat?.accountJid);
+    if (owner != null && chat?.peerJid?.trim().isNotEmpty == true) {
+      final email =
+          messages.deltaMsgId.isNotNull() | messages.deltaChatId.isNotNull();
+      final rowCount = messages.rowId.count();
+      const whitespace =
+          '\u0009\u000a\u000b\u000c\u000d\u0020\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+      Expression<bool> hasText(Expression<String> column) =>
+          FunctionCallExpression<String>('trim', [
+            column,
+            const Variable<String>(whitespace),
+          ]).equals('').not();
+      final emailCounts = selectOnly(messages)
+        ..addColumns([messages.senderJid, messages.originID, rowCount])
+        ..where(
+          scope &
+              email &
+              messages.senderJid.trim().lower().equals(owner).not() &
+              (messages.pseudoMessageType.isNull() |
+                  messages.pseudoMessageType.isIn(
+                    PseudoMessageType.values
+                        .where((type) => type.isInvite)
+                        .map((type) => type.index),
+                  )) &
+              (hasText(messages.body) |
+                  hasText(messages.subject) |
+                  hasText(messages.fileMetadataID)),
+        )
+        ..groupBy([messages.senderJid, messages.originID]);
+      for (final row in await emailCounts.get()) {
+        final sender = normalizedAddressValue(row.read(messages.senderJid));
+        if (sender == owner) continue;
+        final group = MessageContent.rfcGroupKey(
+          chatId: normalizedJid,
+          senderJid: sender,
+          originID: row.read(messages.originID),
+        );
+        if (group == null) {
+          unreadCount += row.read(rowCount)!;
+        } else {
+          unreadEmailGroups.add(group);
+        }
       }
+      scope = scope & email.not();
+    }
+    final candidates = await (select(messages)..where((_) => scope)).get();
+    for (final message in candidates) {
       if (!message.hasUnreadContent) {
         continue;
       }
@@ -11227,7 +11304,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   Stream<List<FolderMessageItem>> watchFolderMessageItems(
     String collectionId, {
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -11278,7 +11355,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   Future<List<FolderMessageItem>> getFolderMessageItems(
     String collectionId, {
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -12275,7 +12352,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Stream<List<Chat>> watchHomeChats({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -12292,7 +12369,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<List<Chat>> getHomeChats({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -12308,7 +12385,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   @override
   Stream<List<Chat>> watchMessageRequests({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => chatsAccessor.watchMessageRequests(
@@ -12320,7 +12397,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   @override
   Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => chatsAccessor.watchUnreadCounts(

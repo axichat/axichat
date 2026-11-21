@@ -7475,7 +7475,10 @@ class EmailService {
       fields: <String, Object?>{'elapsedMs': notifyWatch.elapsedMilliseconds},
     );
     final bootstrapWatch = Stopwatch()..start();
-    await _bootstrapActiveAccountIfNeeded();
+    await _bootstrapActiveAccountIfNeeded(
+      projectUnread:
+          restartPolicy != _EmailReconnectRestartPolicy.foregroundResume,
+    );
     _traceEmailOperation(
       'email.networkAvailable.bootstrap',
       'end',
@@ -9019,29 +9022,66 @@ class EmailService {
   }
 
   Future<({int accountId, Set<int> ids})?> openingUnreadEmailIds(
-    Chat chat,
-  ) async {
+    Chat chat, {
+    bool includeStoredUnread = false,
+  }) async {
     if (!_canProcessDeltaWork || chat.type != ChatType.chat) return null;
     final epoch = _deltaOperationQueueEpoch;
+    bool isCurrent() =>
+        epoch == _deltaOperationQueueEpoch && _canProcessDeltaWork;
+    final peer = MessageTransport.email.addressKey(chat.peerJid);
+    if (peer == null) return null;
     try {
       final account = await _accountBindingForChat(chat);
-      if (epoch != _deltaOperationQueueEpoch) return null;
-      final db = await _databaseBuilder();
-      final chats = await db.getDeltaChatIdsForAccount(
-        chatId: chat.chatId,
-        deltaAccountId: account.deltaAccountId,
+      if (!isCurrent()) return null;
+      final storedBoundary = includeStoredUnread
+          ? await _trackAppDatabaseOperation(() async {
+              final db = await _databaseBuilder();
+              if (!isCurrent()) return null;
+              return db.getOldestUnreadEmailBackedMessageForChat(
+                chat.chatId,
+                filter: MessageTimelineFilter.allWithContact,
+              );
+            })
+          : null;
+      if (!isCurrent()) return null;
+      final unread = await _transport.getUnreadMessageIdsByChat(
+        accountId: account.deltaAccountId,
+        senderAddress: peer,
       );
-      final ids = <int>{};
-      for (final chatId in chats) {
-        if (epoch != _deltaOperationQueueEpoch) return null;
-        final unread = await _transport.getUnreadMessageIdsByChat(
-          accountId: account.deltaAccountId,
-          chatId: chatId,
-        );
-        ids.addAll(unread[chatId] ?? const <int>[]);
+      final ids = unread.values.expand((messages) => messages).toSet();
+      if (!isCurrent()) return null;
+      if (ids.isNotEmpty) {
+        await _trackAppDatabaseOperation(() async {
+          final db = await _databaseBuilder();
+          if (!isCurrent()) return;
+          final missing = await db.getMissingDeltaMessageIds(
+            ids,
+            deltaAccountId: account.deltaAccountId,
+          );
+          if (missing.isNotEmpty && isCurrent()) {
+            await _deltaConsumerForAccount(
+              account.deltaAccountId,
+            ).syncFreshMessages(missing, isCurrent: isCurrent);
+          }
+        });
       }
-      if (epoch != _deltaOperationQueueEpoch) return null;
+      if (!isCurrent()) return null;
+      if (storedBoundary != null) {
+        final id = storedBoundary.deltaMsgId;
+        if (id == null ||
+            storedBoundary.deltaAccountId != account.deltaAccountId) {
+          return null;
+        }
+        ids.add(id);
+      }
       return (accountId: account.deltaAccountId, ids: ids);
+    } on EmailServiceStoppingException {
+      return null;
+    } on DeltaChatException {
+      return null;
+    } on TimeoutException {
+      return null;
     } on EmailProvisioningException {
       return null;
     } on EmailDeltaWorkerRuntimeException {
@@ -9154,7 +9194,10 @@ class EmailService {
     );
   }
 
-  Future<bool> _bootstrapFromCoreOnMain({bool includeMessages = false}) async {
+  Future<bool> _bootstrapFromCoreOnMain({
+    bool includeMessages = false,
+    required bool projectUnread,
+  }) async {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
         epoch == _deltaOperationQueueEpoch && _acceptsRuntimeWork;
@@ -9190,6 +9233,7 @@ class EmailService {
           if (await consumer.bootstrapFromCore(
             isCurrent: isCurrent,
             includeMessages: includeMessages,
+            projectUnread: projectUnread,
           )) {
             didBootstrap = true;
           }
@@ -11605,7 +11649,9 @@ class EmailService {
   bool _isForegroundKeepaliveOpCurrent(int operationId) =>
       operationId == _foregroundKeepaliveOperationId;
 
-  Future<void> _bootstrapActiveAccountIfNeeded() async {
+  Future<void> _bootstrapActiveAccountIfNeeded({
+    bool projectUnread = true,
+  }) async {
     final traceId = _nextTraceId('email.bootstrapActiveAccount');
     final stopwatch = Stopwatch()..start();
     if (!_acceptsRuntimeWork) {
@@ -11640,6 +11686,7 @@ class EmailService {
     await _bootstrapFromCoreIfNeeded(
       scope: scope,
       databasePrefix: prefix,
+      projectUnread: projectUnread,
       includeMessages: false,
     );
     _traceEmailOperation(
@@ -11656,6 +11703,7 @@ class EmailService {
   Future<void> _bootstrapFromCoreIfNeeded({
     required String scope,
     required String databasePrefix,
+    required bool projectUnread,
     bool includeMessages = false,
   }) async {
     final traceId = _nextTraceId('email.bootstrapFromCore');
@@ -11698,6 +11746,7 @@ class EmailService {
     final operationId = _nextBootstrapOperationIdForScope(scope);
     final future = _runBootstrapFromCore(
       scope: scope,
+      projectUnread: projectUnread,
       operationId: operationId,
       bootstrapKey: bootstrapKey,
       includeMessages: includeMessages,
@@ -11724,6 +11773,7 @@ class EmailService {
 
   Future<void> _runBootstrapFromCore({
     required String scope,
+    required bool projectUnread,
     required int operationId,
     required RegisteredCredentialKey bootstrapKey,
     required bool includeMessages,
@@ -11740,6 +11790,7 @@ class EmailService {
     try {
       final didBootstrap = await _bootstrapFromCoreOnMain(
         includeMessages: includeMessages,
+        projectUnread: projectUnread,
       );
       if (operationId != _bootstrapOperationIdForScope(scope) ||
           !_acceptsRuntimeWork) {

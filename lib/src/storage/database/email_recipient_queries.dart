@@ -246,7 +246,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   JoinedSelectStatement<HasResultSet, dynamic> _recipientMessages({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -351,7 +351,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   Stream<List<EmailRecipientSuggestion>> watchEmailRecipientSuggestions({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -392,7 +392,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
 
   Stream<List<EmailRecipientSearchResult>> watchEmailRecipientSearch({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -592,7 +592,7 @@ LIMIT ?
     required String chatId,
     required String messageId,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -627,7 +627,7 @@ LIMIT ?
 
   Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},

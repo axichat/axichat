@@ -331,6 +331,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<Map<int, List<int>>> getUnreadMessageIdsByChat({
     required int accountId,
     int? chatId,
+    String? senderAddress,
   });
   Future<List<int>> getFreshMessageIds({int? accountId});
   Future<String> fetchMailboxHistory({
@@ -3085,13 +3086,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   Future<Map<int, List<int>>> getUnreadMessageIdsByChat({
     required int accountId,
     int? chatId,
+    String? senderAddress,
   }) async {
     await _ensureContextReady();
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
       throw DeltaOperationException('Unread mailbox unavailable');
     }
-    return session.context.getUnreadMessageIdsByChat(chatId: chatId);
+    return session.context.getUnreadMessageIdsByChat(
+      chatId: chatId,
+      senderAddress: senderAddress,
+    );
   }
 
   @override

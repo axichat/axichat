@@ -311,6 +311,7 @@ enum ChatSessionMode {
 class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static final Set<String> _seededDemoPendingAttachmentJids = <String>{};
   static const unreadDividerScrollTargetMessageId = '__unread_divider__';
+  static const initialTimelineReadinessTimeout = Duration(seconds: 10);
   static const Duration _emailContentProfileTraceSlowThreshold = Duration(
     milliseconds: 50,
   );
@@ -400,6 +401,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
          ),
        ) {
     on<_ChatUpdated>(_onChatUpdated, transformer: restartable());
+    on<_OpeningEmailUnreadRequested>(_onOpeningEmailUnreadRequested);
     on<_ChatReferencedMessagesUpdated>((event, emit) {
       if (event.generation != _referencedMessagesGeneration ||
           state.chat?.chatId != event.chatId) {
@@ -810,7 +812,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Map<String, String>? _roomChatsAvatarSnapshot;
   String? _roomSelfAvatarPath;
   String? _unreadBoundaryMessageId;
-  Future<({int accountId, Set<int> ids})?>? _openingUnreadEmailSnapshot;
+  _OpeningEmailUnreadRequested? _openingEmailUnreadRequest;
   ({int accountId, Set<int> ids})? _openingUnreadEmailIds;
   bool _needsUnreadBootstrap = false;
   int? _pendingUnreadBoundaryCount;
@@ -2300,6 +2302,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final chat = event.chat;
     if (chat == null) {
+      _openingEmailUnreadRequest = null;
+      _openingUnreadEmailIds = null;
       _referencedMessagesGeneration += 1;
       final referencedSubscription = _referencedMessagesSubscription;
       _referencedMessagesSubscription = null;
@@ -2326,15 +2330,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _assertOwnsChat(chat);
-    if (state.chat == null &&
-        chat.defaultTransport.isEmail &&
-        sessionMode.allowsRemoteActivity &&
-        chat.unreadCount == 0 &&
-        (_chatsService.peekOpenChatUnreadBoundarySeed(chat.chatId) ?? 0) == 0) {
-      _openingUnreadEmailSnapshot ??= _emailService?.openingUnreadEmailIds(
-        chat,
-      );
-    }
     if (_encryptionDevicesSubscription == null &&
         _omemoService != null &&
         sessionMode.allowsRemoteActivity &&
@@ -2423,25 +2418,36 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               ? _chatsService.consumeOpenChatUnreadBoundarySeed(chat.chatId)
               : _chatsService.peekOpenChatUnreadBoundarySeed(chat.chatId)
         : null;
-    if (chatWasUninitialized && _openingUnreadEmailSnapshot != null) {
-      final openingUnread = await _openingUnreadEmailSnapshot;
-      if (_isClosing || emit.isDone) return;
-      _openingUnreadEmailIds = openingUnread;
-    }
-    final seededUnreadCount =
-        _pendingUnreadBoundaryCount ??
-        (stagedUnreadCount != null && stagedUnreadCount > _emptyMessageCount
+    if (chatWasUninitialized &&
+        chat.defaultTransport.isEmail &&
+        sessionMode.allowsRemoteActivity &&
+        _emailService != null) {
+      final request = _OpeningEmailUnreadRequested(
+        chat,
+        stagedUnreadCount != null && stagedUnreadCount > unreadCount
             ? stagedUnreadCount
-            : chatWasUninitialized &&
-                  _openingUnreadEmailIds == null &&
-                  unreadCount > _emptyMessageCount
-            ? unreadCount
-            : null);
+            : unreadCount,
+      );
+      _openingEmailUnreadRequest = request;
+      add(request);
+    }
+    final seededUnreadCount = _openingEmailUnreadRequest != null
+        ? null
+        : _pendingUnreadBoundaryCount ??
+              (stagedUnreadCount != null &&
+                      stagedUnreadCount > _emptyMessageCount
+                  ? stagedUnreadCount
+                  : chatWasUninitialized &&
+                        _openingUnreadEmailIds == null &&
+                        unreadCount > _emptyMessageCount
+                  ? unreadCount
+                  : null);
     if (chatWasUninitialized) {
       _needsUnreadBootstrap =
           seededUnreadCount != null && seededUnreadCount > _emptyMessageCount;
       _pendingUnreadBoundaryCount = seededUnreadCount;
-    } else if (!_sessionUnreadBoundaryResolved &&
+    } else if (_openingEmailUnreadRequest == null &&
+        !_sessionUnreadBoundaryResolved &&
         _pendingUnreadBoundaryCount == null &&
         stagedUnreadCount != null &&
         stagedUnreadCount > _emptyMessageCount) {
@@ -2494,7 +2500,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           : state.lastSeenPinnedMessageAt,
       unreadBoundaryMessageId: state.unreadBoundaryMessageId,
       initialUnreadBootstrapStatus:
-          seededUnreadCount != null && seededUnreadCount > _emptyMessageCount
+          _openingEmailUnreadRequest != null ||
+              (seededUnreadCount != null &&
+                  seededUnreadCount > _emptyMessageCount)
           ? ChatInitialUnreadBootstrapStatus.loading
           : paginationContextChanged
           ? ChatInitialUnreadBootstrapStatus.idle
@@ -2521,6 +2529,45 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       showXmppCapabilities: showXmppCapabilities,
       nextViewFilter: nextViewFilter,
     );
+  }
+
+  Future<void> _onOpeningEmailUnreadRequested(
+    _OpeningEmailUnreadRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    final snapshot = await _emailService
+        ?.openingUnreadEmailIds(
+          event.chat,
+          includeStoredUnread: event.localUnreadCount > 0,
+        )
+        .timeout(initialTimelineReadinessTimeout, onTimeout: () => null);
+    if (_isClosing ||
+        emit.isDone ||
+        !identical(event, _openingEmailUnreadRequest) ||
+        state.chat?.chatId != event.chat.chatId) {
+      return;
+    }
+    _openingEmailUnreadRequest = null;
+    _openingUnreadEmailIds = snapshot;
+    final count = snapshot?.ids.length ?? event.localUnreadCount;
+    _pendingUnreadBoundaryCount = count > 0 ? count : null;
+    _needsUnreadBootstrap = count > 0;
+    if (count == 0) {
+      _emitInitialUnreadBootstrapStatus(
+        ChatInitialUnreadBootstrapStatus.idle,
+        emit,
+      );
+      await _syncEmailChatNoticeForActiveChat();
+      return;
+    }
+    if (_initialChatSideEffectsStarted) {
+      await _maybeBootstrapUnreadWindow(
+        chat: event.chat,
+        filteredOutCount: 0,
+        pseudoCount: 0,
+        emit: emit,
+      );
+    }
   }
 
   Future<void> _syncRelatedChatHistorySubscription(
@@ -3258,30 +3305,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       filteredItems,
     ).where((id) => !updatedQuotedMessages.containsKey(id)).toSet();
     missingQuoteCount = missingQuoteIds.length;
-    final openingUnread = _openingUnreadEmailIds;
-    if (chat != null &&
-        openingUnread != null &&
-        openingUnread.ids.isNotEmpty &&
-        !_sessionUnreadBoundaryResolved &&
-        _unreadBoundaryMessageId == null) {
-      final boundary = await _emailService
-          ?.loadOldestUnreadEmailBackedBoundaryForChat(
-            chat,
-            unreadCount: openingUnread.ids.length,
-            openingUnread: openingUnread,
-            filter: state.viewFilter,
-          );
-      if (_isClosing ||
-          emit.isDone ||
-          event.generation != _messageSubscriptionGeneration) {
-        return;
-      }
-      if (boundary != null && !_sessionUnreadBoundaryResolved) {
-        _unreadBoundaryMessageId = boundary.boundaryMessage.stanzaID;
-        _pendingUnreadBoundaryCount = openingUnread.ids.length;
-        _needsUnreadBootstrap = true;
-      }
-    }
     final storedBoundaryMessageId = _unreadBoundaryMessageId;
     final rawUnreadBoundary = _resolveStickyUnreadBoundaryMessageId(
       chat: state.chat,
@@ -4585,7 +4608,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (storedBoundary != null && storedBoundary.isNotEmpty) {
       return storedBoundary;
     }
-    if (_openingUnreadEmailIds != null) return null;
+    if (chat?.defaultTransport.isEmail == true && _emailService != null) {
+      return null;
+    }
     final countBoundary = _resolveUnreadBoundaryFromCount(
       messages: messages,
       unreadCount: pendingCount,

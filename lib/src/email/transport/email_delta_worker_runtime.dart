@@ -2082,10 +2082,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<Map<int, List<int>>> getUnreadMessageIdsByChat({
     required int accountId,
     int? chatId,
+    String? senderAddress,
   }) async {
     final result = await _invoke<Map<String, Object?>>(
       'getUnreadMessageIdsByChat',
-      {'accountId': accountId, 'chatId': chatId},
+      {
+        'accountId': accountId,
+        'chatId': chatId,
+        'senderAddress': senderAddress,
+      },
     );
     return {
       for (final entry in result.entries)
@@ -3007,6 +3012,7 @@ final class _EmailDeltaWorkerServer {
         return _transport.getUnreadMessageIdsByChat(
           accountId: payload['accountId'] as int,
           chatId: payload['chatId'] as int?,
+          senderAddress: payload['senderAddress'] as String?,
         );
       case 'getFreshMessageIds':
         return _transport.getFreshMessageIds(

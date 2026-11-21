@@ -700,8 +700,6 @@ class Chat extends StatefulWidget {
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
 
-  static const Duration _loadingSpinnerTimeout = Duration(seconds: 10);
-
   @override
   State<Chat> createState() => _ChatState();
 }
@@ -2016,7 +2014,7 @@ class _ChatState extends State<Chat> {
       return;
     }
     _chatTimelineLoadingTimer = Timer(
-      Chat._loadingSpinnerTimeout,
+      ChatBloc.initialTimelineReadinessTimeout,
       _handleChatTimelineLoadingTimedOut,
     );
   }

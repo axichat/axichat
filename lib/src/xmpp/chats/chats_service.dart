@@ -109,13 +109,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   String? _ownedAddressesPrincipal;
   final _linkedSenderAddresses = <MessageTransport, Set<String>>{};
 
-  Set<String> get _ownedSenderAddresses {
+  Map<MessageTransport, Set<String>> get _ownedSenderAddresses {
     final principal = validatedBareAddress(myJid);
     if (principal == null) return const {};
     return {
-      principal,
-      if (principal == _ownedAddressesPrincipal)
-        for (final addresses in _linkedSenderAddresses.values) ...addresses,
+      for (final transport in MessageTransport.values)
+        transport: {
+          principal,
+          if (principal == _ownedAddressesPrincipal)
+            ...?_linkedSenderAddresses[transport],
+        },
     };
   }
 
@@ -214,7 +217,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Chat _resolveMessageRequest(Chat chat, UnknownSenderPolicy policy) {
     chat = chat.copyWith(
-      ownedSender: _ownedSenderAddresses.contains(chat.peerJid),
+      ownedSender:
+          _ownedSenderAddresses[chat.defaultTransport]?.contains(
+            chat.peerJid,
+          ) ==
+          true,
     );
     if (chat.type == ChatType.archive) {
       return chat.copyWith(
@@ -1692,7 +1699,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Stream<
     ({
       UnknownSenderPolicy policy,
-      Set<String> ownedSenderAddresses,
+      Map<MessageTransport, Set<String>> ownedSenderAddresses,
       Map<({String accountJid, String peerJid}), ChatRequestPlacement>
       placements,
       Map<String, ChatSettingsSyncState> states,

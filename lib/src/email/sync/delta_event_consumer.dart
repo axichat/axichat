@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -1005,10 +1006,12 @@ class DeltaEventConsumer {
 
   Future<bool> bootstrapFromCore({
     bool includeMessages = false,
+    bool projectUnread = true,
     bool Function()? isCurrent,
   }) => _refreshChatlistSnapshotInternal(
     isCurrent: isCurrent,
     bootstrap: true,
+    projectUnread: projectUnread,
     includeMessages: includeMessages,
   );
 
@@ -1081,6 +1084,7 @@ class DeltaEventConsumer {
     bool Function()? isCurrent,
     bool bootstrap = false,
     bool includeMessages = false,
+    bool projectUnread = true,
   }) async {
     bool cancelled() => isCurrent?.call() == false;
     final int deltaAccountId = _deltaAccountId;
@@ -1108,7 +1112,9 @@ class DeltaEventConsumer {
 
     register(chatlist);
     register(archivedChatlist);
-    final unreadIdsByChatId = await _core.getUnreadMessageIdsByChat();
+    final unreadIdsByChatId = projectUnread
+        ? await _core.getUnreadMessageIdsByChat()
+        : const <int, List<int>>{};
     if (cancelled()) return false;
 
     var hasUserChats = false;
@@ -1164,6 +1170,11 @@ class DeltaEventConsumer {
         }
         if (cancelled()) return;
         hasUserChats = true;
+        final unreadIds = unreadIdsByChatId[chatId];
+        if (unreadIds != null && unreadIds.isNotEmpty) {
+          await syncFreshMessages(unreadIds, isCurrent: isCurrent);
+          if (cancelled()) return;
+        }
         if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
           if (entry.msgId > _deltaMessageIdUnset &&
               !_isDeltaMessageMarkerId(entry.msgId)) {
@@ -1174,11 +1185,6 @@ class DeltaEventConsumer {
                 source: 'chatlistSnapshot',
               ),
             );
-          }
-          if (cancelled()) return;
-          final unreadIds = unreadIdsByChatId[chatId];
-          if (unreadIds != null && unreadIds.isNotEmpty) {
-            await syncFreshMessages(unreadIds, isCurrent: isCurrent);
           }
           continue;
         }
@@ -1191,10 +1197,6 @@ class DeltaEventConsumer {
           if (last == null ||
               last.chatId != chatId ||
               last.isEncryptionStatusSystemMessage) {
-            final unreadIds = unreadIdsByChatId[chatId];
-            if (unreadIds != null && unreadIds.isNotEmpty) {
-              await syncFreshMessages(unreadIds, isCurrent: isCurrent);
-            }
             continue;
           }
         }
@@ -1269,24 +1271,7 @@ class DeltaEventConsumer {
         } else {
           await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
         }
-        var storedUnreadCount = await db.countUnreadMessagesForChat(
-          updated.chatId,
-        );
-        final unreadIds = unreadIdsByChatId[chatId] ?? const <int>[];
-        if (unreadIds.isNotEmpty) {
-          final freshSync = await syncFreshMessages(
-            unreadIds,
-            isCurrent: isCurrent,
-          );
-          if (cancelled()) return;
-          if (freshSync.projectedLocalState) {
-            await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
-            storedUnreadCount = await db.countUnreadMessagesForChat(
-              updated.chatId,
-            );
-          }
-        }
-        final unreadCount = storedUnreadCount;
+        final unreadCount = await db.countUnreadMessagesForChat(updated.chatId);
         final refreshed = await db.getChat(updated.chatId);
         if (refreshed == null) {
           final nextUpdated = updated.unreadCount == unreadCount
@@ -2189,58 +2174,56 @@ class DeltaEventConsumer {
     final affectedChatIds = <int>{};
     final affectedLocalChatIds = <String>{};
     final db = await _db();
-    final storedByDeltaId = <int, Message>{};
-    for (final message in await db.getMessagesByDeltaIds(
-      freshIds,
-      deltaAccountId: _deltaAccountId,
-    )) {
-      final deltaMsgId = message.deltaMsgId;
-      if (deltaMsgId != null) {
-        storedByDeltaId.putIfAbsent(deltaMsgId, () => message);
-      }
-    }
-    final existingFileMetadataIds = await _existingFreshFileMetadataIds(
-      db: db,
-      messages: storedByDeltaId.values,
-    );
     var storedExactCount = 0;
     var storedMissingContentCount = 0;
-    final idsToHydrate = <int>[];
-    for (final freshId in freshIds) {
-      final stored = storedByDeltaId[freshId];
-      if (stored == null) {
-        idsToHydrate.add(freshId);
-        continue;
-      }
-      if (!_hasLocallyCompleteDeltaProjection(
-        message: stored,
-        existingFileMetadataIds: existingFileMetadataIds,
-      )) {
-        storedMissingContentCount += 1;
-        idsToHydrate.add(freshId);
-        continue;
-      }
-      storedExactCount += 1;
-      final deltaChatId = stored.deltaChatId;
-      affectedLocalChatIds.add(stored.chatId);
-      if (deltaChatId != null && deltaChatId > _deltaChatLastSpecialId) {
-        affectedChatIds.add(deltaChatId);
-      }
-    }
-
     var hydratedCount = 0;
     var ignoredFreshCount = 0;
     const int batchSize = 32;
-    for (var index = 0; index < idsToHydrate.length; index += batchSize) {
-      if (cancelled()) {
-        break;
-      }
-      final end = index + batchSize > idsToHydrate.length
-          ? idsToHydrate.length
-          : index + batchSize;
-      final messages = await _core.getMessages(
-        idsToHydrate.sublist(index, end),
+    for (var start = 0; start < freshIds.length; start += batchSize) {
+      if (cancelled()) break;
+      final batch = freshIds.sublist(
+        start,
+        min(start + batchSize, freshIds.length),
       );
+      final storedByDeltaId = <int, Message>{};
+      for (final message in await db.getMessagesByDeltaIds(
+        batch,
+        deltaAccountId: _deltaAccountId,
+      )) {
+        final deltaMsgId = message.deltaMsgId;
+        if (deltaMsgId != null) {
+          storedByDeltaId.putIfAbsent(deltaMsgId, () => message);
+        }
+      }
+      final existingFileMetadataIds = await _existingFreshFileMetadataIds(
+        db: db,
+        messages: storedByDeltaId.values,
+      );
+      final idsToHydrate = <int>[];
+      for (final freshId in batch) {
+        final stored = storedByDeltaId[freshId];
+        if (stored == null) {
+          idsToHydrate.add(freshId);
+          continue;
+        }
+        if (!_hasLocallyCompleteDeltaProjection(
+          message: stored,
+          existingFileMetadataIds: existingFileMetadataIds,
+        )) {
+          storedMissingContentCount += 1;
+          idsToHydrate.add(freshId);
+          continue;
+        }
+        storedExactCount += 1;
+        final deltaChatId = stored.deltaChatId;
+        affectedLocalChatIds.add(stored.chatId);
+        if (deltaChatId != null && deltaChatId > _deltaChatLastSpecialId) {
+          affectedChatIds.add(deltaChatId);
+        }
+      }
+
+      if (idsToHydrate.isEmpty || cancelled()) continue;
+      final messages = await _core.getMessages(idsToHydrate);
       if (cancelled()) {
         break;
       }

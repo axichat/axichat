@@ -14,7 +14,7 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
   Future<List<FolderMessageItem>> _folderMessageItemsSnapshot(
     String collectionId, {
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
     String? chatId,

@@ -163,7 +163,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Stream<List<Chat>> watchHome({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -177,7 +177,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectHome({
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
@@ -190,7 +190,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Expression<bool> _requestExpression({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
@@ -226,7 +226,16 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 ]) |
                 (placement.isNull() &
                     table.providerInboxHistory.not() &
-                    table.peerJid.isIn(ownedSenderAddresses).not() &
+                    coalesce<bool>([
+                      ownedSenderAddresses.entries.fold<Expression<bool>>(
+                        const Constant(false),
+                        (expression, entry) =>
+                            expression |
+                            (table.transport.equals(entry.key.index) &
+                                table.peerJid.isIn(entry.value)),
+                      ),
+                      const Constant(false),
+                    ]).not() &
                     _knownSender.not() &
                     Constant(
                       unknownSenderPolicy == UnknownSenderPolicy.requests,
@@ -245,7 +254,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Stream<List<Chat>> watchMessageRequests({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => _orderedQuery(
@@ -260,7 +269,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
@@ -312,7 +321,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Selectable<Chat> _homeQuery({
     required int recentLimit,
     required UnknownSenderPolicy unknownSenderPolicy,
-    Set<String> ownedSenderAddresses = const {},
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {

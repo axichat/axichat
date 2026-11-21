@@ -2380,15 +2380,31 @@ class DeltaContextHandle implements ffi.Finalizable {
     );
   }
 
-  Future<Map<int, List<int>>> getUnreadMessageIdsByChat({int? chatId}) async {
+  Future<Map<int, List<int>>> getUnreadMessageIdsByChat(
+      {int? chatId, String? senderAddress}) async {
     _ensureState(_opened, 'get unread messages');
-    final read = loadDeltaLibrary().lookupFunction<
-        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32),
-        ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>(
-      'axichat_dc_get_unread_messages',
-    );
-    if (chatId != null && chatId <= 0) throw ArgumentError.value(chatId);
-    final raw = _takeString(read(_context, chatId ?? 0), bindings: _bindings);
+    if (chatId != null && (chatId <= 0 || senderAddress != null)) {
+      throw ArgumentError.value(chatId);
+    }
+    final String? raw;
+    if (senderAddress != null) {
+      final read = loadDeltaLibrary().lookupFunction<
+          ffi.Pointer<ffi.Char> Function(
+              ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>),
+          ffi.Pointer<ffi.Char> Function(
+              ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>)>(
+        'axichat_dc_get_unread_messages_from',
+      );
+      raw = _withCString(senderAddress,
+          (ptr) => _takeString(read(_context, ptr), bindings: _bindings));
+    } else {
+      final read = loadDeltaLibrary().lookupFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32),
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>(
+        'axichat_dc_get_unread_messages',
+      );
+      raw = _takeString(read(_context, chatId ?? 0), bindings: _bindings);
+    }
     final result =
         _parseAxichatJsonResult(raw, operation: 'get unread messages');
     final byChat = <int, List<int>>{};

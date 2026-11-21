@@ -1935,7 +1935,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Stream<
     ({
       UnknownSenderPolicy policy,
-      Set<String> ownedSenderAddresses,
+      Map<MessageTransport, Set<String>> ownedSenderAddresses,
       Map<({String accountJid, String peerJid}), ChatRequestPlacement>
       placements,
       Map<String, ChatSettingsSyncState> states,

@@ -53,6 +53,14 @@ final class ChatAxichatInvitePromptDismissed extends ChatEvent {
   List<Object?> get props => [chatId];
 }
 
+final class _OpeningEmailUnreadRequested extends ChatEvent {
+  const _OpeningEmailUnreadRequested(this.chat, this.localUnreadCount);
+  final Chat chat;
+  final int localUnreadCount;
+  @override
+  List<Object?> get props => [chat, localUnreadCount];
+}
+
 final class _ChatUpdated extends ChatEvent {
   const _ChatUpdated(this.chat);
 

@@ -2055,19 +2055,45 @@ pub unsafe extern "C" fn axichat_dc_get_unread_messages(
     context: *mut dc_context_t,
     chat_id: u32,
 ) -> *mut c_char {
+    read_unread_messages(context, chat_id, None)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn axichat_dc_get_unread_messages_from(
+    context: *mut dc_context_t,
+    sender: *const c_char,
+) -> *mut c_char {
+    let Some(sender) = _c_string_arg(sender).filter(|s| !s.trim().is_empty()) else {
+        return _string_to_c(_json_error("missing sender"));
+    };
+    read_unread_messages(context, 0, Some(sender))
+}
+
+unsafe fn read_unread_messages(
+    context: *mut dc_context_t,
+    chat_id: u32,
+    sender: Option<String>,
+) -> *mut c_char {
     use deltachat_core::message::MessageState;
     if context.is_null() {
         return _string_to_c(json!({"ok": false, "reason": "missing context"}).to_string());
     }
     let ctx = &*context;
-    let query = "SELECT m.chat_id, m.id FROM msgs m
+    let sender_predicate = if sender.is_some() {
+        "a.addr = ?7 COLLATE NOCASE"
+    } else {
+        "?7 IS NULL"
+    };
+    let query = format!(
+        "SELECT m.chat_id, m.id FROM msgs m
          JOIN chats c ON c.id=m.chat_id JOIN contacts a ON a.id=m.from_id
          WHERE m.state IN (?1,?2) AND m.hidden=0 AND m.chat_id>?3
          AND c.blocked!=?4 AND a.blocked=0 AND m.chat_id BETWEEN ?5 AND ?6
-         ORDER BY m.timestamp, m.id";
+         AND {sender_predicate} ORDER BY m.timestamp, m.id"
+    );
     let last_chat_id = if chat_id == 0 { u32::MAX } else { chat_id };
     let rows = _block_on(ctx.sql().query_map_vec(
-        query,
+        &query,
         (
             MessageState::InFresh,
             MessageState::InNoticed,
@@ -2075,6 +2101,7 @@ pub unsafe extern "C" fn axichat_dc_get_unread_messages(
             Blocked::Yes,
             chat_id,
             last_chat_id,
+            sender,
         ),
         |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)),
     ));
@@ -2533,6 +2560,59 @@ mod tests {
             assert_eq!(read(chat), expected);
             assert_eq!(read(chat + 1), json!([]));
         }
+        drop(context);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn opening_unread_matches_the_author_across_direct_and_cc_mail() {
+        let (context, direct, dir) = receive_reply_fixture("sender-unread", "owner@example.org",
+            b"From: alice@example.org\r\nTo: owner@example.org\r\nSubject: Direct\r\nMessage-ID: <direct@example.org>\r\n\r\nDirect");
+        let receive = |raw: &[u8]| {
+            _block_on(deltachat_core::receive_imf::receive_imf(
+                &context, raw, false,
+            ))
+            .unwrap()
+            .unwrap()
+            .msg_ids[0]
+                .to_u32()
+        };
+        let cc = receive(b"From: alice@example.org\r\nTo: owner@example.org\r\nCc: bob@example.org\r\nSubject: Shared\r\nMessage-ID: <cc@example.org>\r\n\r\nHello");
+        let reply = receive(b"From: bob@example.org\r\nTo: owner@example.org\r\nCc: alice@example.org\r\nSubject: Re: Shared\r\nIn-Reply-To: <cc@example.org>\r\nMessage-ID: <reply@example.org>\r\n\r\nHello");
+        let read = |address| {
+            let address = CString::new(address).unwrap();
+            let raw = unsafe {
+                axichat_dc_get_unread_messages_from(
+                    (&context as *const Context).cast_mut(),
+                    address.as_ptr(),
+                )
+            };
+            let result: Value =
+                serde_json::from_slice(unsafe { CStr::from_ptr(raw) }.to_bytes()).unwrap();
+            unsafe {
+                dc_str_unref(raw);
+            }
+            assert_eq!(result["ok"], true);
+            result["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| (row[0].as_u64().unwrap(), row[1].as_u64().unwrap() as u32))
+                .collect::<Vec<_>>()
+        };
+        let alice = read("ALICE@example.org");
+        let bob = read("bob@example.org");
+        assert_eq!(alice.len(), 2);
+        assert_eq!(bob.len(), 1);
+        let direct_chat = alice
+            .iter()
+            .find(|(_, id)| *id == direct[0].to_u32())
+            .unwrap()
+            .0;
+        let cc_chat = alice.iter().find(|(_, id)| *id == cc).unwrap().0;
+        assert_ne!(direct_chat, cc_chat);
+        assert_eq!(bob, vec![(cc_chat, reply)]);
+        assert!(read("stranger@example.org").is_empty());
         drop(context);
         std::fs::remove_dir_all(dir).unwrap();
     }

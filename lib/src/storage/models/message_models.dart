@@ -1213,6 +1213,18 @@ extension MessageContent on Message {
     if (!isEmailBacked) {
       return null;
     }
+    return rfcGroupKey(
+      chatId: chatId,
+      senderJid: senderJid,
+      originID: originID,
+    );
+  }
+
+  static String? rfcGroupKey({
+    required String chatId,
+    required String? senderJid,
+    required String? originID,
+  }) {
     final originId = genuineEmailMessageId(originID);
     if (originId == null || originId.isEmpty) {
       return null;
