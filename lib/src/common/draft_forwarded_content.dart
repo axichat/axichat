@@ -17,6 +17,7 @@ final class DraftForwardedContent {
     required String introText,
     required List<DraftForwardedBlock> forwardedBlocks,
     bool quoteEmailOriginals = false,
+    String? subject,
   }) {
     final trimmedIntro = introText.trim();
     if (!forwardedBlocks.any((block) => block.hasContent)) {
@@ -41,28 +42,38 @@ final class DraftForwardedContent {
         htmlParts.add(HtmlContentCodec.fromPlainText(convertedText));
         continue;
       }
-      final plainBlock = plainForwardedBlock(block);
       if (quoteEmailOriginals) {
         plainParts.add(
-          composeSyntheticReplyBody(body: '', quotedText: plainBlock),
+          composeSyntheticReplyBody(
+            body: '',
+            quotedText: plainForwardedBlock(block),
+          ),
         );
         htmlParts.add(_quotedEmailBlock(block));
         continue;
       }
-      if (plainBlock.isNotEmpty) {
-        plainParts.add(plainBlock);
-      }
-      final htmlHeader = _htmlForwardedHeader(block);
-      final normalizedOriginalHtml = HtmlContentCodec.normalizeHtml(
-        block.originalHtml,
+      final heading = compactForwardHeading(
+        sender: block.senderLabel,
+        originalSubject: block.originalSubject,
+        subject: subject,
       );
-      final htmlBlock = normalizedOriginalHtml == null
-          ? HtmlContentCodec.fromPlainText(plainBlock)
-          : '$htmlHeader${_htmlQuotedContext(block)}<br /><br />'
-                '${injectSyntheticForwardHtmlMarker(normalizedOriginalHtml)}';
-      if (htmlBlock.trim().isNotEmpty) {
-        htmlParts.add(htmlBlock);
-      }
+      final context = _plainQuotedContext(block).trimRight();
+      final text = [
+        heading,
+        if (context.isNotEmpty) context,
+        block.originalPlainText.trim(),
+      ].where((part) => part.isNotEmpty).join('\n\n');
+      plainParts.add(text);
+      final originalHtml = stripSyntheticForwardHtmlMarker(block.originalHtml);
+      htmlParts.add(
+        originalHtml == null
+            ? HtmlContentCodec.fromPlainText(text)
+            : [
+                HtmlContentCodec.fromPlainText(heading),
+                if (context.isNotEmpty) HtmlContentCodec.fromPlainText(context),
+                HtmlContentCodec.toHtmlFragment(originalHtml),
+              ].join('<br /><br />'),
+      );
     }
     final html = htmlParts
         .map((part) => part.trim())
@@ -135,21 +146,6 @@ final class DraftForwardedContent {
       if (block.originalSubject?.trim().isNotEmpty == true)
         'Subject: ${block.originalSubject!.trim()}',
     ];
-  }
-
-  static String _htmlForwardedHeader(DraftForwardedBlock block) {
-    return HtmlContentCodec.fromPlainText(
-      _plainForwardedHeaderLines(block).join('\n'),
-    );
-  }
-
-  static String _htmlQuotedContext(DraftForwardedBlock block) {
-    final quotedContext = block.quotedContext;
-    if (quotedContext == null) {
-      return '';
-    }
-    return '<br /><br />${HtmlContentCodec.fromPlainText('Quoted reply from ${quotedContext.senderLabel.trim()}:\n'
-    '${quotedContext.plainText.trim()}')}';
   }
 
   static String _senderLine(DraftForwardedBlock block) {

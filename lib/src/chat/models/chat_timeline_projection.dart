@@ -911,7 +911,18 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
       ) ??
       forwardedBodySenderLabel(rawBodyText) ??
       forwardedBodySenderLabel(forwardedHtmlText);
-  if (forwardedSubjectSenderLabel != null) {
+  final compactXmppBody = isEmailMessage
+      ? bodyText
+      : compactLegacyXmppForwards(bodyText, subject: subjectLabel);
+  final hasInlineXmppAttribution =
+      !isEmailMessage && hasCompactForwardHeading(compactXmppBody);
+  if (hasInlineXmppAttribution) {
+    bodyText = compactXmppBody;
+    if (isEmptyForwardSubject(subjectLabel)) {
+      subjectLabel = null;
+      showSubjectHeader = false;
+    }
+  } else if (forwardedSubjectSenderLabel != null) {
     final forwardedContent = splitForwardedBodyContent(
       bodyText,
       decodeQuotedPrintable: false,
@@ -987,6 +998,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
           (bodyText.trim().isNotEmpty || resolvedForwardHtml != null) &&
           !(hasRealEmailAttachment && bodyText.trim().isEmpty) &&
           (!isForwardedMessage ||
+              candidateEmailDisplay?.hasForwardEnvelope == true ||
               candidateEmailDisplay?.originalText
                       .replaceAll(RegExp(r'\s+'), ' ')
                       .trim() ==
@@ -1131,6 +1143,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     emailVisualKind: emailVisualKind,
     isForwarded:
         isForwardedMessage &&
+        !hasInlineXmppAttribution &&
         (rfcEmailGroup == null || rfcEmailGroup.isLeader(message)),
     forwardedFromJid: message.forwardedFromJid,
     forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
@@ -1442,6 +1455,7 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
     final emailDisplayBody =
         plainText.trim().isNotEmpty &&
             (!isForwarded ||
+                candidateEmailDisplay?.hasForwardEnvelope == true ||
                 candidateEmailDisplay?.originalText
                         .replaceAll(RegExp(r'\s+'), ' ')
                         .trim() ==

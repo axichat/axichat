@@ -110,6 +110,66 @@ final _emptyForwardSubject = RegExp(
   caseSensitive: false,
 );
 
+const _compactForwardPrefix = 'Forwarded from ';
+final _compactForwardLine = RegExp(
+  r'^Forwarded from [^\r\n]+$',
+  multiLine: true,
+);
+final _legacyXmppHeader = RegExp(
+  r'(^|\n)-------- Forwarded message --------\nFrom: ([^\n]+)'
+  r'(?:\nDate: [^\n]+)?(?:\nSubject: ([^\n]+))?(?=\n\n|$)',
+);
+
+bool hasCompactForwardHeading(String body) =>
+    _compactForwardLine.hasMatch(body);
+
+bool isEmptyForwardSubject(String? subject) =>
+    subject != null && _emptyForwardSubject.hasMatch(subject.trim());
+
+String compactForwardHeading({
+  required String sender,
+  required String? originalSubject,
+  required String? subject,
+}) {
+  final label = sender.trim();
+  final heading = label.isEmpty
+      ? 'Forwarded message'
+      : '$_compactForwardPrefix$label';
+  final title = originalSubject?.trim();
+  if (title == null || title.isEmpty || isEmptyForwardSubject(title)) {
+    return heading;
+  }
+  final outer = stripSyntheticForwardSubjectMarker(subject);
+  if (outer == title ||
+      outer?.replaceFirst(
+            RegExp(r'^(?:fwd|fw):\s*', caseSensitive: false),
+            '',
+          ) ==
+          title) {
+    return heading;
+  }
+  return '$heading\n$title';
+}
+
+String compactLegacyXmppForwards(String body, {required String? subject}) {
+  if (!body.contains(forwardedMessageDivider)) return body;
+  return body.replaceAll('\r\n', '\n').replaceAllMapped(_legacyXmppHeader, (
+    match,
+  ) {
+    final from = match.group(2)!.trim();
+    final label = RegExp(r'^(.+) <[^<>]+>$').firstMatch(from)?.group(1);
+    final heading = compactForwardHeading(
+      sender: label ?? from,
+      originalSubject: match.group(3),
+      subject: subject,
+    );
+    return match.group(1)! + heading;
+  });
+}
+
+bool startsWithUnquotedForwardHeader(String text) =>
+    _chatForwardHeader.matchAsPrefix(text)?.group(1) == '';
+
 ({String? subject, String body})? forwardedChatPreview({
   required String? subject,
   required String body,
@@ -131,11 +191,23 @@ final _emptyForwardSubject = RegExp(
     }
   }
   final header = _chatForwardHeader.firstMatch(text);
-  if (header == null) return null;
+  final compact = _compactForwardLine.firstMatch(text);
+  if (header == null && compact == null) return null;
   title = stripSyntheticForwardSubjectMarker(title);
-  if (title != null && _emptyForwardSubject.hasMatch(title.trim())) {
+  if (isEmptyForwardSubject(title)) {
     title = null;
   }
+  if (compact != null && (header == null || compact.start < header.start)) {
+    final intro = text.substring(0, compact.start).trim();
+    final firstLine = LineSplitter.split(text, compact.end)
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    if (intro.isEmpty && firstLine.isEmpty && !isEmptyForwardSubject(subject)) {
+      return (subject: title, body: text);
+    }
+    return (subject: title, body: intro.isEmpty ? firstLine : intro);
+  }
+  if (header == null) return null;
   final intro = text.substring(0, header.start).trim();
   if (intro.isNotEmpty) return (subject: title, body: intro);
 
@@ -246,9 +318,14 @@ String? forwardedBodySenderLabel(String? body) {
   final subject = _forwardedBodyHeaders(
     lines.skip(headerLinesStartIndex),
   )['subject']?.trim();
+  final intro = lines.take(headerIndex).join('\n').trimRight();
+  final original = lines.skip(headerBlockEndIndex + 1).join('\n');
   return (
     subject: subject?.isEmpty == true ? null : subject,
-    body: lines.skip(headerBlockEndIndex + 1).join('\n'),
+    body: [
+      if (intro.isNotEmpty) intro,
+      if (original.isNotEmpty) original,
+    ].join('\n\n'),
   );
 }
 

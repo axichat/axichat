@@ -18,6 +18,7 @@ final class EmailTimelineBody {
     required this.text,
     required this.preparedHtml,
     required this.selectedDisplayHtml,
+    required this.hasForwardEnvelope,
     required this.quotedPreparedHtml,
     required this.quotedTextHtml,
     required String? sourceFullHtml,
@@ -30,6 +31,7 @@ final class EmailTimelineBody {
   final String text;
   final String? preparedHtml;
   final String? selectedDisplayHtml;
+  final bool hasForwardEnvelope;
 
   final String? quotedPreparedHtml;
   final String? quotedTextHtml;
@@ -125,12 +127,15 @@ final class EmailTimelineBody {
     String? sourceHtml,
     String? sourceFullHtml,
   ) {
+    var hasRichForward = false;
     final prepared = sourceHtml == null
         ? null
         : HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
             sourceHtml,
             allowRemoteImages: false,
-            prepareDisplayBody: _prepareBubbleQuotes,
+            prepareDisplayBody: (body) {
+              hasRichForward = _prepareBubbleQuotes(body);
+            },
           );
     final body = _cleanText(message.body ?? '', message, html: sourceHtml);
     String cleanPrefix(String text) =>
@@ -185,7 +190,8 @@ final class EmailTimelineBody {
       originalText: original,
       expandedText: display.expanded,
       text: display.collapsed,
-      preparedHtml: spacedHtml,
+      hasForwardEnvelope: hasRichForward,
+      preparedHtml: hasRichForward ? richBody : spacedHtml,
       selectedDisplayHtml: spacedHtml != null
           ? _withLiteralParagraphGaps(
               sourceHtml,
@@ -201,13 +207,51 @@ final class EmailTimelineBody {
   }
 
   static _EmailTextDisplay _plainDisplay(String text) {
-    final ranges = _foldingRanges(text);
+    final displayed = _openPlainForward(text);
+    final ranges = _foldingRanges(displayed);
     return _EmailTextDisplay(
       original: text,
-      expanded: _timelineText(text, ranges, expanded: true),
-      collapsed: _timelineText(text, ranges, expanded: false),
-      quoteHtml: _plainQuoteHtml(text, ranges),
+      expanded: _timelineText(displayed, ranges, expanded: true),
+      collapsed: _timelineText(displayed, ranges, expanded: false),
+      quoteHtml: _plainQuoteHtml(displayed, ranges),
     );
+  }
+
+  static String _openPlainForward(String text) {
+    if (!text.contains('>') || !text.toLowerCase().contains('message')) {
+      return text;
+    }
+    String unquote(String value) =>
+        value.startsWith('> ') ? value.substring(2) : value.substring(1);
+    final lines = text.split('\n');
+    var inForward = false;
+    var previous = '';
+    var changed = false;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (line.startsWith('>')) {
+        if (!inForward &&
+            !previous.startsWith('>') &&
+            i + 1 < lines.length &&
+            lines[i + 1].startsWith('>') &&
+            startsWithUnquotedForwardHeader(
+              '${unquote(line)}\n${unquote(lines[i + 1])}',
+            ) &&
+            !(previous.startsWith('On ') && previous.endsWith(' wrote:')) &&
+            !isEmailQuoteAttribution(previous)) {
+          inForward = true;
+        }
+        if (inForward) {
+          lines[i] = unquote(line);
+          changed = true;
+        }
+      } else {
+        if (inForward) previous = '';
+        inForward = false;
+      }
+      if (line.trim().isNotEmpty) previous = line.trim();
+    }
+    return changed ? lines.join('\n') : text;
   }
 
   static _EmailTextDisplay _translateSections(
@@ -282,7 +326,7 @@ final class EmailTimelineBody {
         container = child;
       }
     }
-    _prepareBubbleQuotes(body, preserveTextMarkers: true);
+    final hasForward = _prepareBubbleQuotes(body, preserveTextMarkers: true);
     final display = dom.Element.tag('div');
     final stack = [display];
     final original = StringBuffer();
@@ -292,7 +336,8 @@ final class EmailTimelineBody {
     HtmlContentCodec.visitEmailDisplayText(
       body,
       onText: (text) {
-        if (cleanAuthoredPrefix != null &&
+        if (!hasForward &&
+            cleanAuthoredPrefix != null &&
             original.isEmpty &&
             stack.length == 1) {
           final cleaned = cleanAuthoredPrefix(text);
@@ -422,10 +467,41 @@ final class EmailTimelineBody {
     return root.outerHtml;
   }
 
-  static void _prepareBubbleQuotes(
+  static bool _prepareBubbleQuotes(
     dom.Element body, {
     bool preserveTextMarkers = false,
   }) {
+    var openedForward = false;
+    final nestedQuotes = body.querySelectorAll('blockquote blockquote').toSet();
+    for (final quote in body.querySelectorAll('blockquote')) {
+      if (nestedQuotes.contains(quote)) continue;
+      final attribution = quote.previousElementSibling;
+      final dom.Element header;
+      if (attribution != null && attribution.classes.contains('gmail_attr')) {
+        header = attribution;
+      } else if (attribution == null &&
+          quote.parent?.classes.contains('gmail_quote_container') == true &&
+          quote.text.trimLeft().startsWith(forwardedMessageDivider)) {
+        header = quote;
+      } else {
+        continue;
+      }
+      final label = StringBuffer();
+      HtmlContentCodec.visitEmailDisplayText(
+        header,
+        onText: label.write,
+        onQuote: (_) {},
+      );
+      if (!startsWithUnquotedForwardHeader(
+        label.toString().trim().replaceAll(_paragraphGap, '\n'),
+      )) {
+        continue;
+      }
+      quote.replaceWith(
+        dom.Element.tag('div')..nodes.addAll(quote.nodes.toList()),
+      );
+      openedForward = true;
+    }
     if (body.text.contains('>')) {
       for (final container in [
         ...body.querySelectorAll('blockquote').reversed,
@@ -438,6 +514,7 @@ final class EmailTimelineBody {
       }
     }
     _attachHtmlQuoteAttributions(body);
+    return openedForward;
   }
 
   static void _attachHtmlQuoteAttributions(dom.Element body) {
@@ -779,7 +856,7 @@ final class _EmailTextDisplay {
 
   String get asHtml =>
       quoteHtml ??
-      (dom.Element.tag('axi-email-text')..text = original).outerHtml;
+      (dom.Element.tag('axi-email-text')..text = expanded).outerHtml;
 }
 
 final class _ParagraphText {

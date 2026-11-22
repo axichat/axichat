@@ -274,14 +274,11 @@ class DraftFormState extends State<DraftForm> {
     var initialBodyText = widget.body;
     _forwardedBlocks = [];
     for (final block in widget.forwardedBlocks) {
-      if (block.pendingSource != null ||
-          !block.isConverted && block.originalHtml?.trim().isNotEmpty == true) {
+      if (!block.isConverted) {
         _forwardedBlocks.add(block);
         continue;
       }
-      final text = block.isConverted
-          ? block.activePlainText
-          : DraftForwardedContent.plainForwardedBlock(block);
+      final text = block.activePlainText;
       if (text.isNotEmpty) {
         initialBodyText = _appendForwardText(initialBodyText, text);
       }
@@ -533,26 +530,13 @@ class DraftFormState extends State<DraftForm> {
       setState(() {
         _forwardedBlocks = [
           for (final existing in _forwardedBlocks)
-            existing == block
-                ? (result.block.originalHtml?.trim().isNotEmpty == true
-                      ? result.block
-                      : result.block.asConverted(''))
-                : existing,
+            existing == block ? result.block : existing,
         ];
         _pendingAttachments = [..._pendingAttachments, ...snapshots];
         _seedAttachmentMetadataIds = [..._seedAttachmentMetadataIds, ...clones];
         _unhydratedAttachmentMetadataIds.addAll(failed.map((item) => item.id));
         if (failed.isNotEmpty) _attachmentHydrationComplete = false;
       });
-      if (result.block.originalHtml?.trim().isNotEmpty != true) {
-        final current = _bodyTextController.value;
-        _bodyTextController.value = current.copyWith(
-          text: _appendForwardText(
-            current.text,
-            DraftForwardedContent.plainForwardedBlock(result.block),
-          ),
-        );
-      }
       snapshots = [];
       clones = [];
       _scheduleAutosave();
@@ -2354,6 +2338,7 @@ class DraftFormState extends State<DraftForm> {
     return DraftForwardedContent.compose(
       introText: _outgoingIntroText(),
       forwardedBlocks: _forwardedBlocks,
+      quoteEmailOriginals: true,
     ).plainText;
   }
 
@@ -3282,7 +3267,7 @@ class DraftFormState extends State<DraftForm> {
   String _nextPendingAttachmentId() => const Uuid().v4();
 
   bool _hasContent() {
-    return _hasMeaningfulBodyText(_outgoingPreviewText().trim()) ||
+    return _hasMeaningfulBodyText(_outgoingIntroText().trim()) ||
         _subjectTextController.text.trim().isNotEmpty ||
         widget.quoteTarget != null ||
         _forwardedBlocks.any((block) => block.hasContent) ||

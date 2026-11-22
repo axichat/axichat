@@ -808,13 +808,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               failureType: DraftSendFailureType.forwardDownloadRequired,
             );
           }
-          final assembled = DraftForwardedContent.compose(
-            introText: body,
-            forwardedBlocks: forwardedBlocks,
-          );
           if (submittedRecipientKeys.isEmpty ||
               (subject?.trim().isNotEmpty != true &&
-                  assembled.plainText.trim().isEmpty &&
+                  body.trim().isEmpty &&
+                  !forwardedBlocks.any((block) => block.hasContent) &&
                   attachments.isEmpty)) {
             return _sendDraftTransport(
               recipients: recipients,
@@ -1075,12 +1072,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (submittedRecipientKeys.isEmpty) {
       return finishWithFailure(DraftSendFailureType.noRecipients);
     }
-    final assembled = DraftForwardedContent.compose(
-      introText: body,
-      forwardedBlocks: forwardedBlocks,
-    );
     final hasSubject = subject?.trim().isNotEmpty == true;
-    final hasBody = assembled.plainText.trim().isNotEmpty;
+    final hasBody =
+        body.trim().isNotEmpty ||
+        forwardedBlocks.any((block) => block.hasContent);
     if (!hasSubject && !hasBody && attachments.isEmpty) {
       return finishWithFailure(DraftSendFailureType.noContent);
     }
@@ -1600,6 +1595,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final assembled = DraftForwardedContent.compose(
       introText: body,
       forwardedBlocks: forwardedBlocks,
+      subject: subject,
     );
     final trimmedBody = ChatSubjectCodec.composeXmppBody(
       body: assembled.plainText,
