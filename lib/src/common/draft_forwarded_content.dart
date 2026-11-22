@@ -109,7 +109,7 @@ final class DraftForwardedContent {
     final context = block.quotedContext;
     if (context == null) return '';
     return [
-      'Quoted reply from ${context.senderLabel.trim()}:',
+      '$forwardedReplyAttributionPrefix${context.senderLabel.trim()}:',
       for (final line in context.plainText.trim().split('\n'))
         '> ${line.trimRight()}',
       '',

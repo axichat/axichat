@@ -71,19 +71,62 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     with _$ChatsAccessorMixin {
   ChatsAccessor(super.attachedDatabase);
 
-  static final _previewRowIdSql =
-      """
-    CASE WHEN chats.last_message IS NULL THEN (
-      SELECT rowid FROM messages WHERE chat_jid = chats.jid
-        AND (provider_spam = 0 OR chats.spam = 1)
-        AND (pseudo_message_type IS NULL OR pseudo_message_type NOT IN
-          (${PseudoMessageType.emailEncryptionStatus.index}, ${PseudoMessageType.mucInviteAccepted.index}))
-      ORDER BY timestamp DESC, rowid DESC LIMIT 1
-    ) ELSE (
-      SELECT rowid FROM messages WHERE chat_jid = chats.jid
-        AND timestamp = chats.last_change_timestamp ORDER BY rowid DESC LIMIT 1
-    ) END
-  """;
+  Set<TableInfo> get _previewTables => {
+    attachedDatabase.messageCopies,
+    attachedDatabase.messageParticipants,
+    attachedDatabase.messageShares,
+    attachedDatabase.messageAttachments,
+    attachedDatabase.fileMetadata,
+  };
+
+  late final String _previewRowIdSql = _latestPreviewRowSql();
+
+  String _latestPreviewRowSql() {
+    final db = attachedDatabase;
+    final shared = GenerationContext.fromDb(db, supportsVariables: false)
+      ..hasMultipleTables = true;
+    db._sharedSentRowIds(chats.chatId).writeInto(shared);
+    final excludedTypes = PseudoMessageType.values
+        .where((type) => type.isSystemStatus || type.isHiddenInviteLifecycle)
+        .map((type) => type.index)
+        .join(', ');
+    final snapshotSuffix = RegExp.escape(CalendarSnapshotCodec.fileExtension);
+    final snapshotPath =
+        '^(?:(?:[a-z][a-z0-9+.-]*:)?//[^/?#]*/|(?!([a-z][a-z0-9+.-]*:)?//))'
+        '[^?#]*$snapshotSuffix(?:[?#]|\$)';
+    String candidates(String scope) =>
+        '''
+      SELECT m.rowid AS id, m.timestamp AS time FROM messages m
+      ${db._timelineCopyJoinSql}
+      WHERE $scope
+        AND (m.provider_spam = 0 OR chats.spam = 1)
+        AND (mc.share_id IS NULL OR EXISTS (
+          SELECT 1 FROM message_participants p
+          WHERE p.share_id = mc.share_id AND p.contact_jid = chats.jid))
+        AND (m.pseudo_message_type IS NULL OR m.pseudo_message_type NOT IN ($excludedTypes))
+        AND NOT (lower(trim(coalesce(m.subject,''))) = '$multiDeviceSyncSubject'
+          AND lower(trim(coalesce(m.body,''))) LIKE '$multiDeviceSyncBodyPrefix%')
+        AND NOT EXISTS (SELECT 1 FROM file_metadata f WHERE f.id = trim(m.file_metadata_i_d)
+          AND (lower(trim(f.mime_type)) = '${CalendarSnapshotCodec.mimeType}'
+            OR lower(trim(f.filename)) LIKE '%${CalendarSnapshotCodec.fileExtension}'
+            OR EXISTS (SELECT 1 FROM json_each(f.source_urls) url
+              WHERE lower(trim(url.value)) REGEXP '$snapshotPath')))
+    ''';
+    return '''SELECT id FROM (
+      ${candidates('m.chat_jid = chats.jid')}
+      UNION ALL
+      ${candidates('m.rowid IN (${shared.sql})')}
+      ORDER BY time DESC, id DESC LIMIT 1
+    )''';
+  }
+
+  static String _hasPreviewMediaSql(String alias) =>
+      '''
+    ($alias.file_metadata_i_d IS NOT NULL OR
+     nullif(trim($alias.html_body), '') IS NOT NULL OR EXISTS (
+       SELECT 1 FROM message_attachments a
+       WHERE a.chat_jid = $alias.chat_jid AND a.message_id = $alias.stanza_i_d))
+  ''';
 
   @override
   $ChatsTable get table => chats;
@@ -472,7 +515,13 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     const previewSource = CustomExpression<String>(
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
-    final previewRowId = CustomExpression<int>(_previewRowIdSql);
+    final previewRowId = CustomExpression<int>(
+      '($_previewRowIdSql)',
+      watchedTables: _previewTables,
+    );
+    final hasPreviewMedia = CustomExpression<bool>(
+      _hasPreviewMediaSql('chat_preview'),
+    );
     final query =
         select(table).join([
           leftOuterJoin(
@@ -488,7 +537,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           previewMessage.error,
           previewMessage.retracted,
           previewMessage.timestamp,
-          previewMessage.fileMetadataID,
+          hasPreviewMedia,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.deltaMsgId,
@@ -517,7 +566,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         errorIndex: row.read(previewMessage.error),
         retracted: row.read(previewMessage.retracted) == true,
         previewTimestamp: row.read(previewMessage.timestamp),
-        fileMetadataId: row.read(previewMessage.fileMetadataID),
+        hasPreviewMedia: row.read(hasPreviewMedia) == true,
         subject: row.read(previewMessage.subject),
         body: row.read(previewMessage.body),
         source: EmailTextSource.fromStoredName(row.read(previewSource)),
@@ -535,7 +584,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required int? errorIndex,
     required bool retracted,
     required DateTime? previewTimestamp,
-    required String? fileMetadataId,
+    required bool hasPreviewMedia,
     required String? subject,
     required String? body,
     required EmailTextSource? source,
@@ -553,13 +602,22 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           chat.lastMessage) {
         preview = (subject: subject, body: text);
       }
+    } else if (subject?.trim().isNotEmpty == true && chat.lastMessage != null) {
+      final split = ChatSubjectCodec.splitDisplayBody(
+        subject: subject,
+        body: body,
+      );
+      final text = ChatSubjectCodec.previewBodyText(split.body);
+      if (chat.lastMessage == '${split.subject} — $text' &&
+          hasChatForwardHeading(text)) {
+        preview = (subject: split.subject, body: text);
+      }
     }
 
     ({MessageError error, bool retracted, DateTime timestamp})? withoutText;
     if (chat.lastMessage == null &&
         previewTimestamp != null &&
-        errorIndex != null &&
-        !isMultiDeviceSyncMessage(subject: subject, body: body)) {
+        errorIndex != null) {
       final error = attachedDatabase.messages.error.converter.fromSql(
         errorIndex,
       );
@@ -568,7 +626,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           : ChatSubjectCodec.previewBodyText(body).isEmpty;
       if (retracted ||
           error.isNotNone ||
-          (fileMetadataId == null &&
+          (!hasPreviewMedia &&
               emptyBody &&
               subject?.trim().isNotEmpty != true)) {
         withoutText = (

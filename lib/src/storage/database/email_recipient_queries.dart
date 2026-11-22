@@ -105,10 +105,12 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     emailBlocklist,
   };
 
-  Stream<T> _watchRecipientReadModel<T>(Future<T> Function() read) =>
-      tableUpdates(
-        TableUpdateQuery.onAllTables(_recipientReadTables),
-      ).startWith(const <TableUpdate>{}).asyncMapSample((_) => read());
+  Stream<T> _watchRecipientReadModel<T>(
+    Future<T> Function() read, {
+    Set<TableInfo> alsoWatch = const {},
+  }) => tableUpdates(
+    TableUpdateQuery.onAllTables({..._recipientReadTables, ...alsoWatch}),
+  ).startWith(const <TableUpdate>{}).asyncMapSample((_) => read());
 
   Future<String> _canonicalMessageCandidates(
     String sql, {

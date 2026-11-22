@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
+import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/draft_limits.dart';
@@ -18,6 +19,7 @@ import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/delta_message_ids.dart';
@@ -3655,41 +3657,43 @@ ORDER BY
   }) {
     final own = table.chatId.equals(jid);
     if (filter.isDirect) return own;
+    return own | table.rowId.isInQuery(_sharedSentRowIds(Variable(jid)));
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _sharedSentRowIds(
+    Expression<String> chatId,
+  ) {
     final sent = alias(messages, 'shared_sent');
     final viewer = alias(chats, 'shared_viewer');
-    final shared =
-        selectOnly(messageParticipants).join([
-            innerJoin(
-              messageShares,
-              messageShares.shareId.equalsExp(messageParticipants.shareId),
-              useColumns: false,
-            ),
-            innerJoin(
-              sent,
-              sent.deltaAccountId.equalsExp(
-                    messageShares.originatorDcAccountId,
-                  ) &
-                  sent.deltaMsgId.equalsExp(messageShares.originatorDcMsgId),
-              useColumns: false,
-            ),
-            innerJoin(
-              viewer,
-              viewer.chatId.equalsExp(messageParticipants.contactJid) &
-                  viewer.type.equals(ChatType.chat.index) &
-                  viewer.accountJid.equalsExp(sent.senderJid),
-              useColumns: false,
-            ),
-          ])
-          ..addColumns([sent.rowId])
-          ..where(
-            messageParticipants.contactJid.equals(jid) &
-                messageParticipants.role.equalsValue(
-                  MessageParticipantRole.recipient,
-                ) &
-                messageShares.shareId.like('mailbox:%') &
-                sent.providerSpam.equals(false),
-          );
-    return own | table.rowId.isInQuery(shared);
+    return selectOnly(messageParticipants).join([
+        innerJoin(
+          messageShares,
+          messageShares.shareId.equalsExp(messageParticipants.shareId),
+          useColumns: false,
+        ),
+        innerJoin(
+          sent,
+          sent.deltaAccountId.equalsExp(messageShares.originatorDcAccountId) &
+              sent.deltaMsgId.equalsExp(messageShares.originatorDcMsgId),
+          useColumns: false,
+        ),
+        innerJoin(
+          viewer,
+          viewer.chatId.equalsExp(messageParticipants.contactJid) &
+              viewer.type.equals(ChatType.chat.index) &
+              viewer.accountJid.equalsExp(sent.senderJid),
+          useColumns: false,
+        ),
+      ])
+      ..addColumns([sent.rowId])
+      ..where(
+        messageParticipants.contactJid.equalsExp(chatId) &
+            messageParticipants.role.equalsValue(
+              MessageParticipantRole.recipient,
+            ) &
+            messageShares.shareId.like('mailbox:%') &
+            sent.providerSpam.equals(false),
+      );
   }
 
   GenerationContext _timelineConversationSql(
@@ -7200,14 +7204,15 @@ ORDER BY timestamp ASC, rowid ASC
     final Message? previousStoredLastMessage =
         currentChat != null &&
             shouldUpdateChatSummary &&
-            messageTimestamp.isBefore(currentChat.lastChangeTimestamp)
+            (currentChat.lastMessage == null ||
+                messageTimestamp.isBefore(currentChat.lastChangeTimestamp))
         ? await getLastMessageForChat(
             message.chatId,
             filter: MessageTimelineFilter.allWithContact,
           )
         : null;
     final String? previousStoredLastMessagePreview =
-        previousStoredLastMessage == null
+        previousStoredLastMessage == null || currentChat?.lastMessage == null
         ? null
         : await _messagePreview(
             trimmedBody: previousStoredLastMessage.body?.trim(),
@@ -7653,6 +7658,10 @@ ORDER BY timestamp ASC, rowid ASC
     if (chat == null) {
       return;
     }
+    final previousTimestamp = previousStoredLastMessageTimestamp;
+    if (previousTimestamp != null && timestamp.isBefore(previousTimestamp)) {
+      return;
+    }
     if (!timestamp.isBefore(chat.lastChangeTimestamp)) {
       await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
         ChatsCompanion(
@@ -7664,10 +7673,6 @@ ORDER BY timestamp ASC, rowid ASC
     }
 
     final previousPreview = previousStoredLastMessagePreview;
-    final previousTimestamp = previousStoredLastMessageTimestamp;
-    if (previousTimestamp != null && timestamp.isBefore(previousTimestamp)) {
-      return;
-    }
     final canAdvanceBackfilledPreview =
         previousPreview != null &&
         previousTimestamp != null &&
@@ -11202,6 +11207,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       ascending: ascending,
       limit: limit,
     ),
+    alsoWatch: chatsAccessor._previewTables,
   ).distinct(listEquals);
 
   @override

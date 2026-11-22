@@ -185,7 +185,7 @@ SELECT ranked.*,
   CASE WHEN ranked.source = 2 THEN (${savedContactContext.sql}) END AS contact_saved,
   CASE WHEN ranked.source = 2 THEN (${nonSpamContext.sql}) END AS contact_has_non_spam,
   folder_preview.error AS preview_error, folder_preview.retracted AS preview_retracted,
-  folder_preview.timestamp AS preview_timestamp, folder_preview.file_metadata_i_d AS preview_file,
+  folder_preview.timestamp AS preview_timestamp, ${ChatsAccessor._hasPreviewMediaSql('folder_preview')} AS preview_has_media,
   folder_preview.subject AS preview_subject, folder_preview.body AS preview_body,
   json_extract(folder_preview.pseudo_message_data, '\$.emailTextSource') AS preview_text_source,
   folder_preview.delta_msg_id AS preview_delta_msg_id,
@@ -195,7 +195,7 @@ LEFT JOIN messages ON messages.stanza_i_d = ranked.message_stanza_id
   AND messages.chat_jid = ranked.chat_id
 LEFT JOIN chats ON chats.jid = ranked.chat_id
 LEFT JOIN messages folder_preview ON ranked.source = 2 AND folder_preview.rowid = (
-  ${ChatsAccessor._previewRowIdSql}
+  ${chatsAccessor._previewRowIdSql}
 )
 WHERE folder_rank = 1
   ${search.isEmpty ? '' : '''AND (
@@ -215,7 +215,7 @@ ${limit == null ? '' : 'LIMIT ?'}
           for (var index = 0; index < 5; index++) Variable<String>(search),
         if (limit != null) Variable<int>(limit),
       ],
-      readsFrom: _recipientReadTables,
+      readsFrom: {..._recipientReadTables, ...chatsAccessor._previewTables},
     );
     return selectable.map((row) {
       final source = row.read<int>('source');
@@ -279,7 +279,8 @@ ${limit == null ? '' : 'LIMIT ?'}
                 previewTimestamp: row.readNullable<DateTime>(
                   'preview_timestamp',
                 ),
-                fileMetadataId: row.readNullable<String>('preview_file'),
+                hasPreviewMedia:
+                    row.readNullable<bool>('preview_has_media') == true,
                 subject: row.readNullable<String>('preview_subject'),
                 body: row.readNullable<String>('preview_body'),
                 source: EmailTextSource.fromStoredName(

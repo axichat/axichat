@@ -110,6 +110,7 @@ final _emptyForwardSubject = RegExp(
   caseSensitive: false,
 );
 
+const forwardedReplyAttributionPrefix = 'Quoted reply from ';
 const _compactForwardPrefix = 'Forwarded from ';
 final _compactForwardLine = RegExp(
   r'^Forwarded from [^\r\n]+$',
@@ -119,6 +120,9 @@ final _legacyXmppHeader = RegExp(
   r'(^|\n)-------- Forwarded message --------\nFrom: ([^\n]+)'
   r'(?:\nDate: [^\n]+)?(?:\nSubject: ([^\n]+))?(?=\n\n|$)',
 );
+
+bool hasChatForwardHeading(String body) =>
+    _chatForwardHeader.hasMatch(body) || hasCompactForwardHeading(body);
 
 bool hasCompactForwardHeading(String body) =>
     _compactForwardLine.hasMatch(body);
@@ -199,10 +203,13 @@ bool startsWithUnquotedForwardHeader(String text) =>
   }
   if (compact != null && (header == null || compact.start < header.start)) {
     final intro = text.substring(0, compact.start).trim();
-    final firstLine = LineSplitter.split(text, compact.end)
-        .map((line) => line.trim())
-        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-    if (intro.isEmpty && firstLine.isEmpty && !isEmptyForwardSubject(subject)) {
+    final firstLine = _forwardedPreviewLine(
+      LineSplitter.split(text, compact.end).iterator,
+    );
+    if (intro.isEmpty &&
+        firstLine.isEmpty &&
+        !isEmptyForwardSubject(subject) &&
+        !text.contains(RegExp(r'\S'), compact.end)) {
       return (subject: title, body: text);
     }
     return (subject: title, body: intro.isEmpty ? firstLine : intro);
@@ -234,17 +241,30 @@ bool startsWithUnquotedForwardHeader(String text) =>
       }
     }
   }
-  while (contents.moveNext()) {
-    final line = contents.current.trim();
+  return (subject: title, body: _forwardedPreviewLine(contents));
+}
+
+String _forwardedPreviewLine(Iterator<String> lines) {
+  while (lines.moveNext()) {
+    final line = lines.current.trim();
     if (line.isEmpty) continue;
     if (_isForwardedBodyHeaderLine(
       line.replaceFirst(RegExp(r'^(?:>\s*)+'), ''),
     )) {
+      return '';
+    }
+    if (!line.startsWith(forwardedReplyAttributionPrefix) ||
+        !line.endsWith(':')) {
+      return line;
+    }
+    if (!lines.moveNext() || !lines.current.startsWith('>')) return line;
+    while (lines.moveNext()) {
+      if (lines.current.startsWith('>')) continue;
+      if (lines.current.trim().isNotEmpty) return line;
       break;
     }
-    return (subject: title, body: line);
   }
-  return (subject: title, body: '');
+  return '';
 }
 
 bool hasForwardedBodyHeader(String? body) {

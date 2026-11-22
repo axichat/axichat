@@ -35,19 +35,20 @@ part 'message_models.freezed.dart';
 
 const uuid = Uuid();
 
+const multiDeviceSyncSubject = 'multi device synchronization';
+const multiDeviceSyncBodyPrefix =
+    'this message is used to synchronize data between your devices';
+
 bool isMultiDeviceSyncMessage({
   required String? subject,
   required String? body,
 }) {
   final normalizedSubject = subject?.trim().toLowerCase();
-  if (normalizedSubject != 'multi device synchronization') {
+  if (normalizedSubject != multiDeviceSyncSubject) {
     return false;
   }
   final normalizedBody = body?.trim().toLowerCase();
-  return normalizedBody?.startsWith(
-        'this message is used to synchronize data between your devices',
-      ) ==
-      true;
+  return normalizedBody?.startsWith(multiDeviceSyncBodyPrefix) == true;
 }
 
 bool isHiddenInternalMultiDeviceSyncMessage({
@@ -2576,6 +2577,10 @@ class MessageShares extends Table {
   List<String> get customConstraints => const ['UNIQUE(subject_token)'];
 }
 
+@TableIndex(
+  name: 'idx_message_participants_contact_role_share',
+  columns: {#contactJid, #role, #shareId},
+)
 @DataClassName('MessageParticipantData')
 class MessageParticipants extends Table {
   TextColumn get shareId => text().references(MessageShares, #shareId)();
