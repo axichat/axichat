@@ -57,7 +57,6 @@
   "conversationAccountXmppOnly": "XMPP uniquement",
   "recipientTransportsMixed": "Mixte",
   "noSendingAccountForRecipients": "Aucun compte ne peut joindre tous les destinataires.",
-  "confirmChangedSendingAccount": "Envoyer depuis {chosen} au lieu de {original} ?",
   "conversationAccountEmailOnly": "E-mail uniquement",
   "conversationAccountMixedTransports": "Destinataires mixtes non pris en charge",
   "conversationAccountDisabled": "Désactivé dans les paramètres",

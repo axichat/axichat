@@ -197,11 +197,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Ninguna cuenta puede contactar con todos los destinatarios.';
 
   @override
-  String confirmChangedSendingAccount(String original, String chosen) {
-    return '¿Enviar desde $chosen en lugar de $original?';
-  }
-
-  @override
   String get conversationAccountEmailOnly => 'Solo correo';
 
   @override

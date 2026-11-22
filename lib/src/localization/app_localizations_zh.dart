@@ -169,11 +169,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noSendingAccountForRecipients => '没有账户可以联系所有收件人。';
 
   @override
-  String confirmChangedSendingAccount(String original, String chosen) {
-    return '使用 $chosen 而非 $original 发送？';
-  }
-
-  @override
   String get conversationAccountEmailOnly => '仅电子邮件';
 
   @override
@@ -10235,11 +10230,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get noSendingAccountForRecipients => '沒有帳戶可以聯絡所有收件人。';
-
-  @override
-  String confirmChangedSendingAccount(String original, String chosen) {
-    return '使用 $chosen 而非 $original 傳送？';
-  }
 
   @override
   String get conversationAccountEmailOnly => '只限電郵';

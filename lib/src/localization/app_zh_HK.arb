@@ -57,7 +57,6 @@
   "conversationAccountXmppOnly": "只限 XMPP",
   "recipientTransportsMixed": "混合",
   "noSendingAccountForRecipients": "沒有帳戶可以聯絡所有收件人。",
-  "confirmChangedSendingAccount": "使用 {chosen} 而非 {original} 傳送？",
   "conversationAccountEmailOnly": "只限電郵",
   "conversationAccountMixedTransports": "不支援混合收件人",
   "conversationAccountDisabled": "已在設定中停用",

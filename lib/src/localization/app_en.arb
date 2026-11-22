@@ -60,8 +60,6 @@
   "conversationAccountXmppOnly": "XMPP only",
   "recipientTransportsMixed": "Mixed",
   "noSendingAccountForRecipients": "No account can reach all recipients.",
-  "confirmChangedSendingAccount": "Send from {chosen} instead of {original}?",
-  "@confirmChangedSendingAccount": {"placeholders":{"original":{"type":"String"},"chosen":{"type":"String"}}},
   "conversationAccountEmailOnly": "Email only",
   "conversationAccountMixedTransports": "Mixed recipients not supported",
   "conversationAccountDisabled": "Disabled in Settings",

@@ -134,7 +134,6 @@ prepareMessageSend(
   final account = await showConversationAccountDialog(
     context,
     confirmSend: true,
-    sourceAccount: confirmSourceAccount ? suggestedAccount : null,
     selectedAccount: suggestedAccount,
     accounts: scoped,
   );
@@ -506,7 +505,6 @@ Future<String?> showConversationAccountDialog(
   MessageTransport? transport,
   String? title,
   bool confirmSend = false,
-  String? sourceAccount,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
@@ -540,22 +538,6 @@ Future<String?> showConversationAccountDialog(
                 : title ?? context.l10n.chatForwardedFromLabel,
             style: context.modalHeaderTextStyle,
           ),
-          description:
-              confirmSend &&
-                  sourceAccount != null &&
-                  selected != null &&
-                  !sameNormalizedAddressValue(sourceAccount, selected)
-              ? Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    context.l10n.confirmChangedSendingAccount(
-                      sourceAccount,
-                      selected!,
-                    ),
-                    style: context.textTheme.small,
-                  ),
-                )
-              : null,
           actions: [
             AxiButton.outline(
               onPressed: () => Navigator.of(context).pop(),

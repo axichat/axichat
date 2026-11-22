@@ -385,12 +385,6 @@ abstract class AppLocalizations {
   /// **'No account can reach all recipients.'**
   String get noSendingAccountForRecipients;
 
-  /// No description provided for @confirmChangedSendingAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Send from {chosen} instead of {original}?'**
-  String confirmChangedSendingAccount(String original, String chosen);
-
   /// No description provided for @conversationAccountEmailOnly.
   ///
   /// In en, this message translates to:
