@@ -100,6 +100,81 @@ String? preferredForwardedPreviewSenderLabel({
   return null;
 }
 
+final _chatForwardHeader = RegExp(
+  r'^((?:>[ \t]*)*)-{2,}[ \t]*(?:forwarded|original) message[ \t]*-{2,}[ \t]*\r?\n\1From:[ \t]*\S',
+  caseSensitive: false,
+  multiLine: true,
+);
+final _emptyForwardSubject = RegExp(
+  r'^(?:(?:fwd|fw):\s*)+$',
+  caseSensitive: false,
+);
+
+({String? subject, String body})? forwardedChatPreview({
+  required String? subject,
+  required String body,
+  bool storedSummary = false,
+}) {
+  var text = body;
+  var title = subject;
+  if (storedSummary && title == null) {
+    final separator = text.indexOf(' — ');
+    if (separator > 0) {
+      final prefix = text.substring(0, separator);
+      if (!prefix.contains('\n') &&
+          _syntheticForwardSubjectPrefixes.any(
+            prefix.toLowerCase().startsWith,
+          )) {
+        title = prefix;
+        text = text.substring(separator + 3);
+      }
+    }
+  }
+  final header = _chatForwardHeader.firstMatch(text);
+  if (header == null) return null;
+  title = stripSyntheticForwardSubjectMarker(title);
+  if (title != null && _emptyForwardSubject.hasMatch(title.trim())) {
+    title = null;
+  }
+  final intro = text.substring(0, header.start).trim();
+  if (intro.isNotEmpty) return (subject: title, body: intro);
+
+  final prefix = header.group(1)!;
+  final lines = LineSplitter.split(text, header.start);
+  String unquote(String line) => line.startsWith(prefix)
+      ? line.substring(prefix.length)
+      : line.trimRight() == prefix.trimRight()
+      ? ''
+      : line;
+  final contents = lines.skip(1).map(unquote).iterator;
+  while (contents.moveNext() && contents.current.trim().isNotEmpty) {
+    final line = contents.current;
+    if (!_isInlineForwardedHeaderStart(line) &&
+        !line.startsWith(' ') &&
+        !line.startsWith('\t')) {
+      return null;
+    }
+    if (title?.isNotEmpty != true &&
+        line.toLowerCase().startsWith('subject:')) {
+      final original = line.substring('subject:'.length).trim();
+      if (original.isNotEmpty && !_emptyForwardSubject.hasMatch(original)) {
+        title = original;
+      }
+    }
+  }
+  while (contents.moveNext()) {
+    final line = contents.current.trim();
+    if (line.isEmpty) continue;
+    if (_isForwardedBodyHeaderLine(
+      line.replaceFirst(RegExp(r'^(?:>\s*)+'), ''),
+    )) {
+      break;
+    }
+    return (subject: title, body: line);
+  }
+  return (subject: title, body: '');
+}
+
 bool hasForwardedBodyHeader(String? body) {
   final normalizedBody = _normalizedForwardedBody(body);
   if (normalizedBody == null || normalizedBody.trim().isEmpty) {

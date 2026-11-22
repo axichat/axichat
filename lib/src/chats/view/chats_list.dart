@@ -9,7 +9,6 @@ import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chat/view/chat.dart' show ChatReadingEntryScope;
@@ -1210,13 +1209,10 @@ class _ChatListTileState extends State<ChatListTile> {
     final AxiCountBadgeMetrics? unreadBadgeMetrics = showUnreadBadge
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
-    final subtitlePreview = _subtitlePreview(
-      item.lastMessage,
-      preview: item.lastMessagePreview,
-    );
-    final timestampLabel = item.lastMessage == null
+    final subtitlePreview = item.subtitlePreview(l10n);
+    final timestampLabel = subtitlePreview == null
         ? null
-        : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
+        : _chatListTimestampLabel(context, item.subtitleTimestamp, now);
     final timestampCutoutSideGap = spacing.xs;
     final timestampSize = timestampLabel == null
         ? null
@@ -1359,7 +1355,6 @@ class _ChatListTileState extends State<ChatListTile> {
       subtitleWidget: subtitlePreview == null
           ? null
           : _ChatSubtitlePreview(preview: subtitlePreview),
-      subtitlePlaceholder: l10n.chatNoMessagePreview,
       actions: tileActions.isEmpty ? null : tileActions,
     );
 
@@ -1538,44 +1533,6 @@ class _ChatListTileState extends State<ChatListTile> {
     _cachedTimestampLabel = label;
     _cachedTimestampSize = painter.size;
     return painter.size;
-  }
-
-  ({String subject, String body})? _subtitlePreview(
-    String? rawMessage, {
-    ({String? subject, String body})? preview,
-  }) {
-    if (preview == null) {
-      final trimmed = rawMessage?.trim();
-      if (trimmed == null || trimmed.isEmpty) {
-        return null;
-      }
-      if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {
-        return (subject: '', body: context.l10n.chatInviteBodyLabel);
-      }
-      if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
-        return (subject: '', body: context.l10n.chatInviteRevokedLabel);
-      }
-      final split = ChatSubjectCodec.splitXmppBody(trimmed);
-      preview = (
-        subject: split.subject,
-        body: ChatSubjectCodec.previewBodyText(split.body),
-      );
-    }
-    final subject = _collapsePreviewText(preview.subject);
-    final body = _collapsePreviewText(preview.body);
-    return subject.isEmpty && body.isEmpty
-        ? null
-        : (subject: subject, body: body);
-  }
-
-  String _collapsePreviewText(String? value) {
-    if (value == null) {
-      return '';
-    }
-    return value
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .replaceFirst(RegExp(r'\s+[—–]$'), '')
-        .trim();
   }
 
   Future<void> _handleTap(Chat chat) async {

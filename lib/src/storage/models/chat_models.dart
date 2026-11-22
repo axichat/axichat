@@ -3,8 +3,11 @@
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/storage/models/settings_sync_models.dart';
 import 'package:drift/drift.dart' hide JsonKey;
@@ -469,6 +472,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? avatarHash,
     String? lastMessage,
     ({String? subject, String body})? lastMessagePreview,
+    ({MessageError error, bool retracted, DateTime timestamp})?
+    lastMessageWithoutText,
     String? alert,
     @Default(0) int unreadCount,
     @Default(false) bool open,
@@ -522,6 +527,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? avatarHash,
     required String? lastMessage,
     @Default(null) ({String? subject, String body})? lastMessagePreview,
+    ({MessageError error, bool retracted, DateTime timestamp})?
+    lastMessageWithoutText,
     required String? alert,
     required DateTime lastChangeTimestamp,
     required MessageTransport transport,
@@ -1371,6 +1378,56 @@ extension ChatTransportExtension on Chat {
 }
 
 extension ChatLabelExtension on Chat {
+  DateTime get subtitleTimestamp =>
+      lastMessageWithoutText?.timestamp ?? lastChangeTimestamp;
+
+  ({String subject, String body})? subtitlePreview(AppLocalizations l10n) {
+    final status = lastMessageWithoutText;
+    if (status != null) {
+      final label = status.retracted
+          ? l10n.chatMessageRetracted
+          : status.error.isNotNone
+          ? status.error.label(l10n)
+          : l10n.accessibilityMessageNoContent;
+      return (subject: '', body: label);
+    }
+    var preview = lastMessagePreview;
+    if (preview == null) {
+      final raw = lastMessage?.trim();
+      if (raw == null || raw.isEmpty) return null;
+      if (ChatSubjectCodec.containsInviteEnvelope(raw)) {
+        return (subject: '', body: l10n.chatInviteBodyLabel);
+      }
+      if (ChatSubjectCodec.containsInviteRevocationEnvelope(raw)) {
+        return (subject: '', body: l10n.chatInviteRevokedLabel);
+      }
+      final parts = ChatSubjectCodec.splitXmppBody(raw);
+      preview = (
+        subject: parts.subject,
+        body: ChatSubjectCodec.previewBodyText(parts.body),
+      );
+    }
+    final forward = forwardedChatPreview(
+      subject: preview.subject,
+      body: preview.body,
+      storedSummary: lastMessagePreview == null,
+    );
+    final content = forward ?? preview;
+    final subject = _collapsePreviewText(content.subject);
+    final body = _collapsePreviewText(content.body);
+    if (subject.isNotEmpty || body.isNotEmpty) {
+      return (subject: subject, body: body);
+    }
+    return forward == null
+        ? null
+        : (subject: '', body: l10n.chatForwardedMessageHeader);
+  }
+
+  static String _collapsePreviewText(String? value) => (value ?? '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceFirst(RegExp(r'\s+[—–]$'), '')
+      .trim();
+
   String get displayName {
     final display = contactDisplayName?.trim();
     if (display?.isNotEmpty == true) {

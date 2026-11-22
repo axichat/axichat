@@ -71,6 +71,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     with _$ChatsAccessorMixin {
   ChatsAccessor(super.attachedDatabase);
 
+  static final _previewRowIdSql =
+      """
+    CASE WHEN chats.last_message IS NULL THEN (
+      SELECT rowid FROM messages WHERE chat_jid = chats.jid
+        AND (provider_spam = 0 OR chats.spam = 1)
+        AND (pseudo_message_type IS NULL OR pseudo_message_type NOT IN
+          (${PseudoMessageType.emailEncryptionStatus.index}, ${PseudoMessageType.mucInviteAccepted.index}))
+      ORDER BY timestamp DESC, rowid DESC LIMIT 1
+    ) ELSE (
+      SELECT rowid FROM messages WHERE chat_jid = chats.jid
+        AND timestamp = chats.last_change_timestamp ORDER BY rowid DESC LIMIT 1
+    ) END
+  """;
+
   @override
   $ChatsTable get table => chats;
 
@@ -458,9 +472,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     const previewSource = CustomExpression<String>(
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
-    const previewRowId = CustomExpression<int>(
-      '(SELECT rowid FROM messages WHERE chat_jid = chats.jid AND timestamp = chats.last_change_timestamp ORDER BY rowid DESC LIMIT 1)',
-    );
+    final previewRowId = CustomExpression<int>(_previewRowIdSql);
     final query =
         select(table).join([
           leftOuterJoin(
@@ -473,6 +485,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           savedContact,
           hasNonSpamMessages,
           previewSource,
+          previewMessage.error,
+          previewMessage.retracted,
+          previewMessage.timestamp,
+          previewMessage.fileMetadataID,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.deltaMsgId,
@@ -498,6 +514,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
+        errorIndex: row.read(previewMessage.error),
+        retracted: row.read(previewMessage.retracted) == true,
+        previewTimestamp: row.read(previewMessage.timestamp),
+        fileMetadataId: row.read(previewMessage.fileMetadataID),
         subject: row.read(previewMessage.subject),
         body: row.read(previewMessage.body),
         source: EmailTextSource.fromStoredName(row.read(previewSource)),
@@ -512,14 +532,19 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required bool knownSender,
     required bool savedContact,
     required bool hasNonSpamMessages,
+    required int? errorIndex,
+    required bool retracted,
+    required DateTime? previewTimestamp,
+    required String? fileMetadataId,
     required String? subject,
     required String? body,
     required EmailTextSource? source,
     required int? previewDeltaMsgId,
     required int? previewDeltaChatId,
   }) {
+    final isEmail = previewDeltaMsgId != null || previewDeltaChatId != null;
     ({String? subject, String body})? preview;
-    if (previewDeltaMsgId != null || previewDeltaChatId != null) {
+    if (isEmail) {
       final text = EmailTextSource.displayBody(body, source);
       if (ChatSubjectCodec.previewEmailDisplayText(
             body: text,
@@ -529,11 +554,36 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         preview = (subject: subject, body: text);
       }
     }
+
+    ({MessageError error, bool retracted, DateTime timestamp})? withoutText;
+    if (chat.lastMessage == null &&
+        previewTimestamp != null &&
+        errorIndex != null &&
+        !isMultiDeviceSyncMessage(subject: subject, body: body)) {
+      final error = attachedDatabase.messages.error.converter.fromSql(
+        errorIndex,
+      );
+      final emptyBody = isEmail
+          ? preview?.body.isEmpty == true
+          : ChatSubjectCodec.previewBodyText(body).isEmpty;
+      if (retracted ||
+          error.isNotNone ||
+          (fileMetadataId == null &&
+              emptyBody &&
+              subject?.trim().isNotEmpty != true)) {
+        withoutText = (
+          error: error,
+          retracted: retracted,
+          timestamp: previewTimestamp,
+        );
+      }
+    }
     return chat.copyWith(
       knownSender: knownSender,
       savedContact: savedContact,
       hasNonSpamMessages: hasNonSpamMessages,
       lastMessagePreview: preview,
+      lastMessageWithoutText: withoutText,
     );
   }
 

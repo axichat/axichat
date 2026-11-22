@@ -7671,11 +7671,13 @@ ORDER BY timestamp ASC, rowid ASC
 
     final previousPreview = previousStoredLastMessagePreview;
     final previousTimestamp = previousStoredLastMessageTimestamp;
+    if (previousTimestamp != null && timestamp.isBefore(previousTimestamp)) {
+      return;
+    }
     final canAdvanceBackfilledPreview =
         previousPreview != null &&
         previousTimestamp != null &&
-        chat.lastMessage == previousPreview &&
-        !timestamp.isBefore(previousTimestamp);
+        chat.lastMessage == previousPreview;
     if (chat.lastMessage != null && !canAdvanceBackfilledPreview) {
       return;
     }

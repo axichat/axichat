@@ -217,7 +217,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                           child: Text(
                             _chatListTimestampLabel(
                               context,
-                              widget.chat.lastChangeTimestamp.toLocal(),
+                              widget.chat.subtitleTimestamp.toLocal(),
                               DateTime.now(),
                             ),
                             maxLines: 1,
@@ -246,24 +246,9 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                     overflow: TextOverflow.ellipsis,
                     style: context.textTheme.metadata,
                   ),
-                if (widget.chat.lastMessagePreview case final preview?)
-                  Text(
-                    ChatSubjectCodec.previewEmailDisplayText(
-                          subject: preview.subject,
-                          body: preview.body,
-                        ) ??
-                        '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.supporting,
-                  )
-                else if (widget.chat.lastMessage case final String preview)
-                  Text(
-                    preview,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.supporting,
-                  ),
+                if (widget.chat.subtitlePreview(context.l10n)
+                    case final preview?)
+                  _ChatSubtitlePreview(preview: preview),
                 if (widget.chat.accountJid case final String account)
                   Text(
                     context.l10n.chatReceivedThroughLabel(account),
