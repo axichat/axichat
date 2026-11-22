@@ -621,7 +621,9 @@ final class EmailTimelineBody {
       changed = true;
     }
     if (!changed) return null;
-    return preserveDocument ? document.outerHtml : body.innerHtml;
+    return preserveDocument
+        ? HtmlContentCodec.serializeHtml(document)
+        : body.innerHtml;
   }
 
   static String _restoreParagraphGaps(String original, String spaced) {

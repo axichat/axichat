@@ -7536,6 +7536,7 @@ ORDER BY timestamp ASC, rowid ASC
       };
     }
 
+    String? trimmedSubject;
     final bool isEmailMessage = deltaChatId != null || deltaMsgId != null;
     if (isEmailMessage) {
       final preview = ChatSubjectCodec.previewEmailDisplayText(
@@ -7548,44 +7549,45 @@ ORDER BY timestamp ASC, rowid ASC
       if (preview != null) {
         return preview;
       }
-    }
-    final split = ChatSubjectCodec.splitDisplayBody(
-      body: trimmedBody,
-      subject: subject,
-    );
-    final String? trimmedSubject = split.subject?.trim();
-    final previewBody = ChatSubjectCodec.previewBodyText(split.body).trim();
-    if (ChatSubjectCodec.containsInviteEnvelope(previewBody)) {
-      return 'You have been invited to a group chat';
-    }
-    if (ChatSubjectCodec.containsInviteRevocationEnvelope(previewBody)) {
-      return 'Invite revoked';
-    }
-    if (previewBody.isNotEmpty) {
-      final lines = previewBody.split('\n');
-      final filtered = lines
-          .where(
-            (line) =>
-                !ChatSubjectCodec.containsInviteEnvelope(line) &&
-                !ChatSubjectCodec.containsInviteRevocationEnvelope(line),
-          )
-          .toList();
-      final cleaned = filtered.join('\n').trim();
-      if (cleaned.startsWith('Join ')) {
-        final joinLine = cleaned.split('\n').first.trim();
-        final withoutPrefix = joinLine.substring('Join '.length);
-        final cutoffIndex = withoutPrefix.indexOf(' (');
-        final extractedName = cutoffIndex == -1
-            ? withoutPrefix.trim()
-            : withoutPrefix.substring(0, cutoffIndex).trim();
-        if (extractedName.isNotEmpty) {
-          return extractedName;
-        }
+    } else {
+      final split = ChatSubjectCodec.splitDisplayBody(
+        body: trimmedBody,
+        subject: subject,
+      );
+      trimmedSubject = split.subject?.trim();
+      final previewBody = ChatSubjectCodec.previewBodyText(split.body).trim();
+      if (ChatSubjectCodec.containsInviteEnvelope(previewBody)) {
+        return 'You have been invited to a group chat';
       }
-      if (cleaned.isNotEmpty) {
-        return trimmedSubject?.isNotEmpty == true
-            ? '$trimmedSubject — $cleaned'
-            : cleaned;
+      if (ChatSubjectCodec.containsInviteRevocationEnvelope(previewBody)) {
+        return 'Invite revoked';
+      }
+      if (previewBody.isNotEmpty) {
+        final lines = previewBody.split('\n');
+        final filtered = lines
+            .where(
+              (line) =>
+                  !ChatSubjectCodec.containsInviteEnvelope(line) &&
+                  !ChatSubjectCodec.containsInviteRevocationEnvelope(line),
+            )
+            .toList();
+        final cleaned = filtered.join('\n').trim();
+        if (cleaned.startsWith('Join ')) {
+          final joinLine = cleaned.split('\n').first.trim();
+          final withoutPrefix = joinLine.substring('Join '.length);
+          final cutoffIndex = withoutPrefix.indexOf(' (');
+          final extractedName = cutoffIndex == -1
+              ? withoutPrefix.trim()
+              : withoutPrefix.substring(0, cutoffIndex).trim();
+          if (extractedName.isNotEmpty) {
+            return extractedName;
+          }
+        }
+        if (cleaned.isNotEmpty) {
+          return trimmedSubject?.isNotEmpty == true
+              ? '$trimmedSubject — $cleaned'
+              : cleaned;
+        }
       }
     }
     if (pseudoMessageType == PseudoMessageType.calendarTaskIcs) {

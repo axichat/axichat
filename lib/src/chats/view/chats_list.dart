@@ -1544,21 +1544,25 @@ class _ChatListTileState extends State<ChatListTile> {
     String? rawMessage, {
     ({String? subject, String body})? preview,
   }) {
-    final String? trimmed = rawMessage?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return null;
+    if (preview == null) {
+      final trimmed = rawMessage?.trim();
+      if (trimmed == null || trimmed.isEmpty) {
+        return null;
+      }
+      if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {
+        return (subject: '', body: context.l10n.chatInviteBodyLabel);
+      }
+      if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
+        return (subject: '', body: context.l10n.chatInviteRevokedLabel);
+      }
+      final split = ChatSubjectCodec.splitXmppBody(trimmed);
+      preview = (
+        subject: split.subject,
+        body: ChatSubjectCodec.previewBodyText(split.body),
+      );
     }
-    if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {
-      return (subject: '', body: context.l10n.chatInviteBodyLabel);
-    }
-    if (ChatSubjectCodec.containsInviteRevocationEnvelope(trimmed)) {
-      return (subject: '', body: context.l10n.chatInviteRevokedLabel);
-    }
-    final split = preview ?? ChatSubjectCodec.splitXmppBody(trimmed);
-    final subject = _collapsePreviewText(split.subject);
-    final body = _collapsePreviewText(
-      ChatSubjectCodec.previewBodyText(split.body),
-    );
+    final subject = _collapsePreviewText(preview.subject);
+    final body = _collapsePreviewText(preview.body);
     return subject.isEmpty && body.isEmpty
         ? null
         : (subject: subject, body: body);
