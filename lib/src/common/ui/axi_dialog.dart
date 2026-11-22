@@ -16,6 +16,8 @@ class AxiDialog extends StatelessWidget {
     this.child,
     this.actions = const [],
     this.constraints,
+    this.insetPadding,
+    this.edgeToEdgeBody = false,
     this.scrollable,
     this.canPop = true,
     this.variant = ShadDialogVariant.primary,
@@ -26,16 +28,14 @@ class AxiDialog extends StatelessWidget {
   final Widget? child;
   final List<Widget> actions;
   final BoxConstraints? constraints;
+  final EdgeInsets? insetPadding;
+  final bool edgeToEdgeBody;
   final bool? scrollable;
   final bool canPop;
   final ShadDialogVariant variant;
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets dialogInsets = EdgeInsets.symmetric(
-      horizontal: context.spacing.l,
-      vertical: context.spacing.l,
-    );
     final bool hasHeader = title != null || description != null;
     final Widget header = hasHeader
         ? AxiDialogHeader(
@@ -65,12 +65,22 @@ class AxiDialog extends StatelessWidget {
             scrollPhysics: scrollable == false
                 ? const NeverScrollableScrollPhysics()
                 : null,
-            sections: [AxiModalSection.compact(child: child!)],
+            sections: [
+              if (edgeToEdgeBody)
+                AxiModalSection.edge(child: child!)
+              else
+                AxiModalSection.compact(child: child!),
+            ],
           );
     return PopScope(
       canPop: canPop,
       child: Dialog(
-        insetPadding: dialogInsets,
+        insetPadding:
+            insetPadding ??
+            EdgeInsets.symmetric(
+              horizontal: context.spacing.l,
+              vertical: context.spacing.l,
+            ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         shadowColor: Colors.transparent,

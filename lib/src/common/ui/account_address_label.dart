@@ -49,6 +49,77 @@ class AccountAddressLabel extends StatelessWidget {
   );
 }
 
+class ConversationAccountChoiceAvatar extends StatelessWidget {
+  const ConversationAccountChoiceAvatar({super.key, required this.account});
+
+  final ConversationAccountChoice account;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = AccountAxiAvatar(
+      accountJid: account.address,
+      size: context.sizing.iconButtonSize,
+    );
+    if (account.isAvailable) return avatar;
+    return Opacity(
+      opacity: ShadTheme.of(context).disabledOpacity,
+      child: avatar,
+    );
+  }
+}
+
+class ConversationAccountChoiceAddress extends StatelessWidget {
+  const ConversationAccountChoiceAddress({super.key, required this.account});
+
+  final ConversationAccountChoice account;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    account.address,
+    style: account.isAvailable
+        ? null
+        : context.textTheme.menuLabel.copyWith(
+            color: context.colorScheme.mutedForeground,
+          ),
+    softWrap: true,
+    overflow: TextOverflow.clip,
+  );
+}
+
+class ConversationAccountChoiceDetails extends StatelessWidget {
+  const ConversationAccountChoiceDetails({
+    super.key,
+    required this.account,
+    this.transport,
+    this.current = false,
+  });
+
+  final ConversationAccountChoice account;
+  final MessageTransport? transport;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final transportLabel = transport?.menuLabel(l10n);
+    final detail = current
+        ? [l10n.conversationAccountCurrent, ?transportLabel].join(' · ')
+        : account.isAvailable
+        ? transportLabel
+        : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xxs,
+      children: [
+        if (detail != null) Text(detail, style: context.textTheme.metadata),
+        if (account.unavailableReason case final reason?)
+          Text(reason.resolve(l10n), style: context.textTheme.metadata),
+      ],
+    );
+  }
+}
+
 abstract interface class ConversationAccountPicker {
   Future<String?> pick({
     required List<ConversationAccountChoice> accounts,
@@ -184,19 +255,28 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                   sectionLabel: identical(account, _accounts.first)
                       ? context.l10n.chatForwardedFromLabel
                       : null,
-                  description:
-                      account.unavailableReason?.resolve(context.l10n) ??
-                      _transport?.menuLabel(context.l10n),
-                  leading: AccountAxiAvatar(
-                    accountJid: account.address,
-                    size: context.sizing.iconButtonSize,
-                  ),
+                  child: ConversationAccountChoiceAddress(account: account),
+                  descriptionChild:
+                      account.address == _selectedAccount ||
+                          !account.isAvailable ||
+                          _transport != null
+                      ? ConversationAccountChoiceDetails(
+                          account: account,
+                          transport: _transport,
+                          current: account.address == _selectedAccount,
+                        )
+                      : null,
+                  leading: ConversationAccountChoiceAvatar(account: account),
                   selected: account.address == _selectedAccount,
-                  trailing: account.isAvailable
-                      ? account.address == _selectedAccount
-                            ? const Icon(LucideIcons.check)
-                            : null
-                      : const Icon(LucideIcons.lock),
+                  trailing:
+                      account.unavailableReason ==
+                          ConversationAccountUnavailableReason
+                              .subscriptionRequired
+                      ? Icon(
+                          LucideIcons.lock,
+                          color: context.colorScheme.mutedForeground,
+                        )
+                      : null,
                   enabled: account.isAvailable,
                   dismissOnPressed: false,
                   dimWhenDisabled: false,

@@ -135,6 +135,8 @@ prepareMessageSend(
     context,
     confirmSend: true,
     selectedAccount: suggestedAccount,
+    preselectSingleAvailableAccount:
+        !confirmSourceAccount || suggestedAccount == null,
     accounts: scoped,
   );
   if (!context.mounted || account == null) return null;
@@ -276,6 +278,7 @@ Future<Contact?> selectConversationRecipient(
                 accounts: accounts,
                 selectedAccount: chat?.accountJid,
                 transport: candidate.configuredTransport,
+                title: context.l10n.conversationOpenWith,
               )
             : await accountPicker.pick(
                 accounts: accounts,
@@ -505,11 +508,12 @@ Future<String?> showConversationAccountDialog(
   MessageTransport? transport,
   String? title,
   bool confirmSend = false,
+  bool preselectSingleAvailableAccount = true,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
       .toList(growable: false);
-  if (!confirmSend && available.length == 1) {
+  if (!confirmSend && accounts.length == 1 && available.length == 1) {
     return Future.value(available.single.address);
   }
   String? selected = available
@@ -519,7 +523,9 @@ Future<String?> showConversationAccountDialog(
       )
       .firstOrNull
       ?.address;
-  if (selected == null && available.length == 1) {
+  if (selected == null &&
+      available.length == 1 &&
+      preselectSingleAvailableAccount) {
     selected = available.single.address;
   }
   final locate = context.read;
@@ -528,92 +534,213 @@ Future<String?> showConversationAccountDialog(
     builder: (context) => BlocProvider.value(
       value: locate<ProfileCubit>(),
       child: StatefulBuilder(
-        builder: (context, setSelection) => AxiDialog(
-          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-          title: Text(
-            available.isEmpty
-                ? (confirmSend
-                      ? context.l10n.noSendingAccountForRecipients
-                      : context.l10n.conversationAccountUnavailable)
-                : title ?? context.l10n.chatForwardedFromLabel,
-            style: context.modalHeaderTextStyle,
-          ),
-          actions: [
-            AxiButton.outline(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.l10n.commonCancel),
-            ),
-            if (confirmSend && available.isNotEmpty)
-              AxiButton.primary(
-                onPressed: selected == null
-                    ? null
-                    : () => Navigator.of(context).pop(selected),
-                child: Text(context.l10n.commonSend),
-              ),
-          ],
-          child: accounts.isEmpty
-              ? (confirmSend
-                    ? const SizedBox.shrink()
-                    : AxiErrorText(context.l10n.conversationAccountUnavailable))
-              : SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final account in accounts)
-                        AxiListButton(
-                          onPressed: account.isAvailable
-                              ? () {
-                                  if (confirmSend) {
-                                    setSelection(
-                                      () => selected = account.address,
-                                    );
-                                  } else {
-                                    Navigator.of(context).pop(account.address);
-                                  }
-                                }
-                              : null,
-                          selected: confirmSend
-                              ? selected == account.address
-                              : null,
-                          dimWhenDisabled: false,
-                          leading: AccountAxiAvatar(
-                            accountJid: account.address,
-                            size: context.sizing.iconButtonSize,
-                          ),
-                          trailing: !account.isAvailable
-                              ? const Icon(LucideIcons.lock)
-                              : (confirmSend ? selected : selectedAccount) ==
-                                    account.address
-                              ? const Icon(LucideIcons.check)
-                              : null,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: context.spacing.xs,
-                            children: [
-                              Text(
-                                account.address,
-                                style: context.textTheme.menuLabel,
-                              ),
-                              if (account.unavailableReason case final reason?)
-                                Text(
-                                  reason.resolve(context.l10n),
-                                  style: context.textTheme.metadata,
-                                )
-                              else if (transport != null)
-                                Text(
-                                  transport.menuLabel(context.l10n),
-                                  style: context.textTheme.metadata,
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
+        builder: (context, setSelection) {
+          final options = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final account in accounts)
+                _ConversationAccountDialogOption(
+                  key: ValueKey(account.address),
+                  account: account,
+                  transport: transport,
+                  current:
+                      !confirmSend &&
+                      sameNormalizedAddressValue(
+                        account.address,
+                        selectedAccount,
+                      ),
+                  confirmSend: confirmSend,
+                  onOpen: confirmSend
+                      ? null
+                      : () => Navigator.of(context).pop(account.address),
                 ),
-        ),
+            ],
+          );
+          return AxiDialog(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.accountMenuMaxWidth,
+            ),
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.l,
+            ),
+            edgeToEdgeBody: accounts.isNotEmpty,
+            title: Text(
+              available.isEmpty
+                  ? (confirmSend
+                        ? context.l10n.noSendingAccountForRecipients
+                        : context.l10n.conversationAccountUnavailable)
+                  : title ?? context.l10n.chatForwardedFromLabel,
+              style: context.modalHeaderTextStyle,
+            ),
+            actions: [
+              AxiButton.outline(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(context.l10n.commonCancel),
+              ),
+              if (confirmSend && available.isNotEmpty)
+                AxiButton.primary(
+                  onPressed: selected == null
+                      ? null
+                      : () => Navigator.of(context).pop(selected),
+                  child: Text(context.l10n.commonSend),
+                ),
+            ],
+            child: accounts.isEmpty
+                ? (confirmSend
+                      ? const SizedBox.shrink()
+                      : AxiErrorText(
+                          context.l10n.conversationAccountUnavailable,
+                        ))
+                : Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.xs,
+                      vertical: context.spacing.s,
+                    ),
+                    child: confirmSend && available.isNotEmpty
+                        ? RadioGroup<String>(
+                            groupValue: selected,
+                            onChanged: (address) =>
+                                setSelection(() => selected = address),
+                            child: options,
+                          )
+                        : options,
+                  ),
+          );
+        },
       ),
     ),
   );
+}
+
+class _ConversationAccountDialogOption extends StatefulWidget {
+  const _ConversationAccountDialogOption({
+    super.key,
+    required this.account,
+    required this.transport,
+    required this.current,
+    required this.confirmSend,
+    required this.onOpen,
+  });
+
+  final ConversationAccountChoice account;
+  final MessageTransport? transport;
+  final bool current;
+  final bool confirmSend;
+  final VoidCallback? onOpen;
+
+  @override
+  State<_ConversationAccountDialogOption> createState() =>
+      _ConversationAccountDialogOptionState();
+}
+
+class _ConversationAccountDialogOptionState
+    extends State<_ConversationAccountDialogOption>
+    with RadioClient<String> {
+  FocusNode? _focusNode;
+
+  @override
+  FocusNode get focusNode =>
+      _focusNode ??= (FocusNode()..addListener(_revealFocusedRow));
+
+  void _revealFocusedRow() {
+    if (focusNode.hasPrimaryFocus) {
+      context.findRenderObject()?.showOnScreen();
+    }
+  }
+
+  @override
+  String get radioValue => widget.account.address;
+
+  @override
+  bool get enabled => widget.account.isAvailable;
+
+  @override
+  bool get tristate => false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateRegistry();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConversationAccountDialogOption oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.confirmSend != oldWidget.confirmSend ||
+        enabled != oldWidget.account.isAvailable) {
+      _updateRegistry();
+    }
+  }
+
+  void _updateRegistry() {
+    registry = widget.confirmSend && enabled
+        ? RadioGroup.maybeOf<String>(context)
+        : null;
+  }
+
+  @override
+  void dispose() {
+    registry = null;
+    _focusNode?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = widget.account;
+    final group = registry;
+    final radioSelected = group == null ? null : group.groupValue == radioValue;
+    final Widget? indicator = switch (radioSelected) {
+      final selected? => Icon(
+        selected ? LucideIcons.circleDot : LucideIcons.circle,
+        size: context.sizing.popupMenuItemIconSize,
+        color: selected
+            ? context.colorScheme.primary
+            : context.colorScheme.mutedForeground,
+      ),
+      null
+          when account.unavailableReason ==
+              ConversationAccountUnavailableReason.subscriptionRequired =>
+        Icon(
+          LucideIcons.lock,
+          size: context.sizing.popupMenuItemIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+      null => null,
+    };
+    return AxiListButton(
+      padding: EdgeInsets.all(context.spacing.s),
+      textStyle: context.textTheme.menuLabel,
+      onPressed: enabled
+          ? group == null
+                ? widget.onOpen
+                : () {
+                    focusNode.requestFocus();
+                    group.onChanged(radioValue);
+                  }
+          : null,
+      focusNode: group == null ? null : focusNode,
+      radioSelected: radioSelected,
+      selected: widget.current ? true : null,
+      dimWhenDisabled: false,
+      leading: ConversationAccountChoiceAvatar(account: account),
+      trailing: indicator,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.xxs,
+        children: [
+          ConversationAccountChoiceAddress(account: account),
+          if (widget.current || !enabled || widget.transport != null)
+            ConversationAccountChoiceDetails(
+              account: account,
+              transport: widget.transport,
+              current: widget.current,
+            ),
+        ],
+      ),
+    );
+  }
 }

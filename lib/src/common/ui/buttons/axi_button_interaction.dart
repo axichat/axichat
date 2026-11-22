@@ -5,6 +5,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -49,6 +50,7 @@ class AxiButtonInteraction extends StatefulWidget {
     this.semanticLink,
     this.checked,
     this.mixed,
+    this.inMutuallyExclusiveGroup,
     this.secondaryShortcuts = true,
   });
 
@@ -68,6 +70,7 @@ class AxiButtonInteraction extends StatefulWidget {
   final Uri? semanticLink;
   final bool? checked;
   final bool? mixed;
+  final bool? inMutuallyExclusiveGroup;
   final bool secondaryShortcuts;
 
   @override
@@ -161,6 +164,12 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
       widget.semanticLabel == null || widget.semanticLabel!.trim().isNotEmpty,
       'An explicit Axi accessible name must not be blank.',
     );
+    final appleRadioSelection = switch (defaultTargetPlatform) {
+      TargetPlatform.iOS || TargetPlatform.macOS
+          when widget.inMutuallyExclusiveGroup == true =>
+        widget.checked,
+      _ => null,
+    };
     return Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{
         const SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
@@ -212,12 +221,17 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
               widget.mixed != true,
           checked: widget.checked,
           mixed: widget.mixed,
+          inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
           link: widget.semanticLink != null,
           linkUrl: widget.semanticLink,
           enabled: _enabled,
-          selected: widget.selected,
+          selected: appleRadioSelection ?? widget.selected,
           label: widget.semanticLabel,
-          hint: !_enabled ? widget.disabledReason : null,
+          hint: !_enabled
+              ? widget.disabledReason
+              : appleRadioSelection == false
+              ? WidgetsLocalizations.of(context).radioButtonUnselectedLabel
+              : null,
           value: widget.loading
               ? AppLocalizations.of(context)?.accessibilityLoadingLabel
               : widget.busy

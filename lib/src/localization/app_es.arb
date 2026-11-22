@@ -63,6 +63,7 @@
   "conversationAccountSignInRequired": "Vuelve a iniciar sesión",
   "conversationAccountAccessUnknown": "No se pudo confirmar el permiso para enviar correo",
   "conversationAccountPlanRestricted": "Se requiere Pro",
+  "conversationAccountCurrent": "Actual",
   "chatsRemoveConfirmMessage": "¿Quitar {chatTitle} de la lista de chats? Los mensajes se conservarán salvo que elijas eliminarlos también.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {¿Quitar 1 chat de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.} other {¿Quitar # chats de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.}}",
   "settingsCurrentPlan": "Plan actual",

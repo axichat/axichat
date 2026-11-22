@@ -187,6 +187,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountPlanRestricted => '需要 Pro';
 
   @override
+  String get conversationAccountCurrent => '当前';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return '从聊天列表中移除 $chatTitle？除非你同时选择删除消息，否则消息将保留。';
   }
@@ -10248,6 +10251,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get conversationAccountPlanRestricted => '需要 Pro';
+
+  @override
+  String get conversationAccountCurrent => '目前';
 
   @override
   String chatsRemoveConfirmMessage(Object chatTitle) {

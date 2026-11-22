@@ -66,6 +66,8 @@
   "conversationAccountSignInRequired": "Sign in again",
   "conversationAccountAccessUnknown": "Could not confirm email sending access",
   "conversationAccountPlanRestricted": "Pro required",
+  "conversationAccountCurrent": "Current",
+  "@conversationAccountCurrent": {"description": "Label below the address of the account the conversation currently uses."},
   "chatsRemoveConfirmMessage": "Remove {chatTitle} from the chat list? Messages will be kept unless you also choose to delete them.",
   "@chatsRemoveConfirmMessage": {"placeholders": {"chatTitle": {}}},
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}",

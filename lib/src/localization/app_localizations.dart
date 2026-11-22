@@ -421,6 +421,12 @@ abstract class AppLocalizations {
   /// **'Pro required'**
   String get conversationAccountPlanRestricted;
 
+  /// Label below the address of the account the conversation currently uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get conversationAccountCurrent;
+
   /// No description provided for @chatsRemoveConfirmMessage.
   ///
   /// In en, this message translates to:

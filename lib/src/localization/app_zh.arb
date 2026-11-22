@@ -63,6 +63,7 @@
   "conversationAccountSignInRequired": "请重新登录",
   "conversationAccountAccessUnknown": "无法确认邮件发送权限",
   "conversationAccountPlanRestricted": "需要 Pro",
+  "conversationAccountCurrent": "当前",
   "chatsRemoveConfirmMessage": "从聊天列表中移除 {chatTitle}？除非你同时选择删除消息，否则消息将保留。",
   "chatSelectionRemoveConfirmMessage": "{count, plural, other {从聊天列表中移除 # 个聊天？除非你同时选择删除消息，否则消息将保留。}}",
   "settingsCurrentPlan": "当前套餐",

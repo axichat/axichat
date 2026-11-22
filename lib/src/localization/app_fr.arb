@@ -63,6 +63,7 @@
   "conversationAccountSignInRequired": "Reconnectez-vous",
   "conversationAccountAccessUnknown": "Impossible de confirmer l’autorisation d’envoyer des e-mails",
   "conversationAccountPlanRestricted": "Pro requis",
+  "conversationAccountCurrent": "Actuel",
   "chatsRemoveConfirmMessage": "Retirer {chatTitle} de la liste des discussions ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {Retirer 1 discussion de la liste ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.} other {Retirer # discussions de la liste ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.}}",
   "settingsCurrentPlan": "Offre actuelle",

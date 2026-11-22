@@ -217,6 +217,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get conversationAccountPlanRestricted => 'Pro erforderlich';
 
   @override
+  String get conversationAccountCurrent => 'Aktuell';
+
+  @override
   String chatsRemoveConfirmMessage(Object chatTitle) {
     return '$chatTitle aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.';
   }

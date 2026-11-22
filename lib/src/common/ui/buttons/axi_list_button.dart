@@ -34,6 +34,8 @@ class AxiListButton extends StatefulWidget {
     this.autofocus = false,
     this.skipTraversal = false,
     this.selected,
+    this.radioSelected,
+    this.padding,
     this.semanticLabel,
     this.focusNode,
     this.textStyle,
@@ -42,7 +44,8 @@ class AxiListButton extends StatefulWidget {
   }) : assert(
          !collapsed || collapsedIconData != null || collapsedIcon != null,
          'Collapsed list buttons require an icon.',
-       );
+       ),
+       assert(!collapsed || radioSelected == null);
 
   const AxiListButton.destructive({
     super.key,
@@ -75,6 +78,8 @@ class AxiListButton extends StatefulWidget {
     this.foregroundColor,
     this.backgroundColor,
   }) : variant = AxiButtonVariant.destructive,
+       radioSelected = null,
+       padding = null,
        assert(
          !collapsed || collapsedIconData != null || collapsedIcon != null,
          'Collapsed list buttons require an icon.',
@@ -111,6 +116,8 @@ class AxiListButton extends StatefulWidget {
     this.backgroundColor,
   }) : variant = AxiButtonVariant.ghost,
        destructiveGhost = true,
+       radioSelected = null,
+       padding = null,
        assert(
          !collapsed || collapsedIconData != null || collapsedIcon != null,
          'Collapsed list buttons require an icon.',
@@ -141,6 +148,8 @@ class AxiListButton extends StatefulWidget {
   final bool autofocus;
   final bool skipTraversal;
   final bool? selected;
+  final bool? radioSelected;
+  final EdgeInsetsGeometry? padding;
   final String? semanticLabel;
   final FocusNode? focusNode;
   final TextStyle? textStyle;
@@ -259,7 +268,11 @@ class _AxiListButtonState extends State<AxiListButton> {
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
-        final bool hoverOrFocus = hovered || focused || widget.selected == true;
+        final bool hoverOrFocus =
+            hovered ||
+            focused ||
+            widget.selected == true ||
+            widget.radioSelected == true;
         final ShadButtonTheme buttonTheme = widget.variant.themeFor(
           ShadTheme.of(context),
         );
@@ -326,10 +339,12 @@ class _AxiListButtonState extends State<AxiListButton> {
             minHeight: context.sizing.listButtonHeight,
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
-            ),
+            padding:
+                widget.padding ??
+                EdgeInsets.symmetric(
+                  horizontal: context.spacing.m,
+                  vertical: context.spacing.s,
+                ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -462,6 +477,8 @@ class _AxiListButtonState extends State<AxiListButton> {
           skipTraversal: widget.skipTraversal,
           onFocusChange: (value) => _updateState(WidgetState.focused, value),
           selected: widget.selected,
+          checked: widget.radioSelected,
+          inMutuallyExclusiveGroup: widget.radioSelected == null ? null : true,
           semanticLabel: widget.semanticLabel,
           onPressed: onTap,
           onLongPress: onLongPress,
