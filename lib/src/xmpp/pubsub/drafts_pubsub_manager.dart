@@ -17,7 +17,6 @@ import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
-import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
@@ -355,6 +354,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
   DraftReplicaSyncPayload({
     required String draftSyncId,
     required this.replicaItemId,
+    this.fromEncryptedSnapshot = false,
     required this.actorId,
     required this.counter,
     required this.causalContext,
@@ -382,6 +382,14 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
   static const String _base64Encoding = 'base64';
 
   final String replicaItemId;
+  final bool fromEncryptedSnapshot;
+
+  bool get isSendCheckpoint =>
+      document?.lastSendAttempt == DraftDot(actorId: actorId, counter: counter);
+
+  bool get containsAttachmentSecrets =>
+      attachmentMetadata.any((file) => file.hasEncryptedSource);
+
   final String actorId;
   final int counter;
   final DraftCausalContext causalContext;
@@ -437,7 +445,11 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     return _sameOrderedStrings(document!.attachmentMetadataIds, metadataIds);
   }
 
-  static DraftReplicaSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
+  static DraftReplicaSyncPayload? fromXml(
+    mox.XMLNode node, {
+    String? itemId,
+    bool fromEncryptedSnapshot = false,
+  }) {
     if (node.tag != tag ||
         node.attributes['xmlns']?.toString() != draftsPubSubNode) {
       return null;
@@ -539,6 +551,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     final payload = DraftReplicaSyncPayload(
       draftSyncId: draftSyncId,
       replicaItemId: payloadItemId,
+      fromEncryptedSnapshot: fromEncryptedSnapshot,
       actorId: actorId,
       counter: counter,
       causalContext: causalContext,
@@ -1520,116 +1533,28 @@ enum DraftReplicaPublishStatus {
 final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     implements PubSubHubDelegate {
   DraftsPubSubManager({
-    required Future<LegacyOmemoSnapshot> Function(
-      String context,
-      String plaintext,
-    )
-    encryptSnapshot,
     required Future<String> Function(
       String context,
       LegacyOmemoSnapshot envelope,
     )
     decryptSnapshot,
-    required Future<bool> Function(String context) hasCurrentSnapshot,
-    required Future<void> Function(LegacyOmemoEnvelope envelope)
-    refreshSnapshotKey,
     String? maxItems,
   }) : _maxItems = maxItems ?? _defaultMaxItems,
-       _encryptSnapshot = encryptSnapshot,
        _decryptSnapshot = decryptSnapshot,
-       _hasCurrentSnapshot = hasCurrentSnapshot,
-       _refreshSnapshotKey = refreshSnapshotKey,
        super(managerId);
 
   static const String managerId = 'axi.drafts';
   static const String encryptedNamespace = 'urn:axi:drafts:encrypted:1';
-  static const String keyRequestsNode = 'urn:axi:drafts:key-requests:1';
-  static const String keyRequestsNotifyFeature = '$keyRequestsNode+notify';
-  static const int _maxKeyRequests = 1000;
-  static const int _stanzaOverheadBytes = 64 * 1024;
-  static const int _maxEncryptedSnapshotBytes =
-      maxXmppStanzaBytes - _stanzaOverheadBytes;
   static const String _keyRequestTag = 'draft-key-request';
   static const String _keyRequestIdPrefix = 'key-request:';
-
+  static const int _stanzaOverheadBytes = 64 * 1024;
+  static const int _maxSnapshotBytes =
+      maxXmppStanzaBytes - _stanzaOverheadBytes;
   final String _maxItems;
-  final Future<LegacyOmemoSnapshot> Function(String, String) _encryptSnapshot;
+  Set<String>? _changedDuringSnapshot;
+  final _pendingNotificationReads = <String, Object>{};
+  final _unreadableEncryptedItems = <String, Object>{};
   final Future<String> Function(String, LegacyOmemoSnapshot) _decryptSnapshot;
-  final Future<bool> Function(String) _hasCurrentSnapshot;
-  final Future<void> Function(LegacyOmemoEnvelope) _refreshSnapshotKey;
-  final Map<String, Future<bool>?> _keyRequests = {};
-  Future<void>? _keyRequestRefresh;
-
-  @override
-  bool handlesPubSubEvent(mox.XmppEvent event) =>
-      super.handlesPubSubEvent(event) ||
-      (event is mox.PubSubNotificationEvent &&
-          event.item.node == keyRequestsNode &&
-          event.isFromPepOwner(
-            getAttributes().getConnectionSettings().jid.toBare(),
-          ));
-
-  @override
-  Future<void> onXmppEvent(mox.XmppEvent event) async {
-    if (event is mox.PubSubNotificationEvent &&
-        event.item.node == keyRequestsNode) {
-      if (!handlesPubSubEvent(event)) return;
-      final payload = event.item.payload;
-      if (payload == null) {
-        _refreshKeyRequests();
-      } else {
-        fireAndForget(() async {
-          final envelope = _keyRequestEnvelope(payload, itemId: event.item.id);
-          if (envelope != null) await _applyKeyRequest(envelope);
-        }, operationName: 'DraftsPubSubManager.applyKeyRequest');
-      }
-      return;
-    }
-    await super.onXmppEvent(event);
-  }
-
-  Future<void> _applyKeyRequest(LegacyOmemoEnvelope envelope) async {
-    try {
-      await _refreshSnapshotKey(envelope);
-    } on LegacyOmemoException {
-    }
-  }
-
-  void _refreshKeyRequests() {
-    if (_keyRequestRefresh != null) return;
-    final refresh = _fetchKeyRequests();
-    _keyRequestRefresh = refresh;
-    fireAndForget(() async {
-      try {
-        await refresh;
-      } finally {
-        if (identical(_keyRequestRefresh, refresh)) _keyRequestRefresh = null;
-      }
-    }, operationName: 'DraftsPubSubManager.refreshKeyRequests');
-  }
-
-  Future<void> _fetchKeyRequests() async {
-    final pubsub = getAttributes().getManagerById<PubSubManager>(
-      mox.pubsubManager,
-    );
-    if (pubsub == null) return;
-    try {
-      final host = getAttributes().getConnectionSettings().jid.toBare();
-      final inventory = await pubsub.getItemIds(host, keyRequestsNode);
-      for (final itemId in inventory.itemIds) {
-        final result = await pubsub
-            .getItem(host, keyRequestsNode, itemId, emitOperationEvents: false)
-            .timeout(PubSubManager.itemRequestTimeout);
-        if (result.isType<mox.PubSubError>()) continue;
-        final item = result.get<mox.PubSubItem>();
-        final payload = item.payload;
-        if (item.node != keyRequestsNode || payload == null) continue;
-        final envelope = _keyRequestEnvelope(payload, itemId: item.id);
-        if (envelope != null) await _applyKeyRequest(envelope);
-      }
-    } on TimeoutException {
-    }
-  }
 
   @override
   bool get fetchItemsIndividually => true;
@@ -1640,8 +1565,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   @override
   Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
   fetchAllWithStatus({bool emitOperationEvents = true}) async {
-    _keyRequests.removeWhere((_, request) => request == null);
-    _refreshKeyRequests();
     if (emitOperationEvents) {
       getAttributes().sendEvent(
         XmppOperationEvent(
@@ -1651,11 +1574,45 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       );
     }
     var success = false;
+    final changed = <String>{};
+    _changedDuringSnapshot = changed;
+    bool current(String? id) =>
+        identical(_changedDuringSnapshot, changed) && !changed.contains(id);
     try {
-      final result = await super.fetchAllWithStatus(emitOperationEvents: false);
+      final unreadableAtStart = Map.of(_unreadableEncryptedItems);
+      final pendingAtStart = Map.of(_pendingNotificationReads);
+      final result = await readItemSnapshot(
+        emitOperationEvents: false,
+        clearCacheOnMissingNode: false,
+        parseItem: (payload, {itemId}) {
+          if (!current(itemId)) return null;
+          _pendingNotificationReads.remove(itemId);
+          return _parsePayload(
+            payload,
+            itemId: itemId,
+            stillCurrent: () => current(itemId),
+          );
+        },
+      );
+      final complete = result.isComplete && current(null) && changed.isEmpty;
+      if (complete) {
+        _pendingNotificationReads.removeWhere(
+          (id, read) => identical(pendingAtStart[id], read),
+        );
+        _unreadableEncryptedItems.removeWhere(
+          (id, read) => identical(unreadableAtStart[id], read),
+        );
+      }
       success = result.isSuccess;
-      return result;
+      return (
+        items: result.items.where((item) => current(item.itemId)).toList(),
+        isSuccess: success,
+        isComplete: complete,
+      );
     } finally {
+      if (identical(_changedDuringSnapshot, changed)) {
+        _changedDuringSnapshot = null;
+      }
       if (emitOperationEvents) {
         getAttributes().sendEvent(
           XmppOperationEvent(
@@ -1679,7 +1636,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     if (payload.tag != _keyRequestTag ||
         payload.xmlns != encryptedNamespace ||
         payload.children.length != 1 ||
-        utf8.encode(payload.toXml()).length > _maxEncryptedSnapshotBytes) {
+        utf8.encode(payload.toXml()).length > _maxSnapshotBytes) {
       return null;
     }
     try {
@@ -1700,9 +1657,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     final digest = crypto.sha256.convert(utf8.encode(key));
     return '$_keyRequestIdPrefix${envelope.senderDeviceId}:$digest';
   }
-
-  Future<bool> hasCurrentSnapshot(String itemId) =>
-      _hasCurrentSnapshot('$encryptedNamespace/$itemId');
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(draftSyncRateLimit);
@@ -1729,15 +1683,15 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   XmppOperationKind get operationKind => XmppOperationKind.pubSubDrafts;
 
   @override
-  bool get publishAutoCreate => true;
+  bool get allowReadableNodeFallback => false;
+
+  @override
+  List<mox.AccessModel> get candidateAccessModels => const [
+    mox.AccessModel.whitelist,
+  ];
 
   @override
   bool get treatMissingNodeAsEmptySnapshot => true;
-
-  Future<bool> publishDraft(
-    DraftSyncItem payload, {
-    bool emitOperationEvents = true,
-  }) => publishItem(payload, emitOperationEvents: emitOperationEvents);
 
   Future<DraftReplicaPublishStatus> publishDraftReplica(
     DraftReplicaSyncPayload payload, {
@@ -1757,6 +1711,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       mox.PayloadTooBigError() => DraftReplicaPublishStatus.payloadTooLarge,
       mox.InvalidPayloadError() ||
       mox.ItemForbiddenError() ||
+      mox.PreconditionsNotMetError() ||
       mox.PersistentItemsUnsupportedError() ||
       mox.UnsupportedAccessModelError() ||
       mox.MaxPublishAttemptsExceededError() =>
@@ -1765,34 +1720,62 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     };
   }
 
-  Future<bool> retractDraft(String itemId) => retractItem(itemId);
+  Future<bool> retractDraft(String itemId) async =>
+      !_unreadableEncryptedItems.containsKey(itemId) &&
+      !_pendingNotificationReads.containsKey(itemId) &&
+      await retractItem(itemId);
 
   @override
-  Future<DraftSyncItem?> parsePayload(
-    mox.XMLNode payload, {
-    String? itemId,
-  }) async {
-    final requestEnvelope = _keyRequestEnvelope(payload, itemId: itemId);
-    if (requestEnvelope != null) {
-      await _applyKeyRequest(requestEnvelope);
-      return null;
+  bool Function() beginNotificationRead(String itemId) {
+    _changedDuringSnapshot?.add(itemId);
+    final token = Object();
+    _pendingNotificationReads[itemId] = token;
+    if (_unreadableEncryptedItems.containsKey(itemId)) {
+      _unreadableEncryptedItems[itemId] = token;
     }
+    return () => identical(_pendingNotificationReads[itemId], token);
+  }
+
+  @override
+  Future<DraftSyncItem?> parsePayload(mox.XMLNode payload, {String? itemId}) {
+    if (itemId != null) {
+      _changedDuringSnapshot?.add(itemId);
+      _pendingNotificationReads.remove(itemId);
+    }
+    return _parsePayload(payload, itemId: itemId);
+  }
+
+  Future<DraftSyncItem?> _parsePayload(
+    mox.XMLNode payload, {
+    required String? itemId,
+    bool Function()? stillCurrent,
+  }) async {
     if (itemId == null ||
         itemId.isEmpty ||
-        !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes) ||
-        utf8.encode(payload.toXml()).length > _maxEncryptedSnapshotBytes) {
+        !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes)) {
       return null;
     }
+    final isEncrypted =
+        payload.tag == 'encrypted-draft' && payload.xmlns == encryptedNamespace;
+    late final Object encryptedRead;
+    if (isEncrypted) {
+      encryptedRead = Object();
+      _unreadableEncryptedItems[itemId] = encryptedRead;
+    }
+    if (utf8.encode(payload.toXml()).length > _maxSnapshotBytes) return null;
     if (payload.tag == _draftTag && payload.xmlns == draftsPubSubNode) {
       if (payload.attributes[_draftSyncIdAttr] != itemId) return null;
-      return DraftSyncPayload.fromXml(payload, itemId: itemId);
+      final draft = DraftSyncPayload.fromXml(payload, itemId: itemId);
+      if (draft != null) _unreadableEncryptedItems.remove(itemId);
+      return draft;
     }
-    if (payload.tag != 'encrypted-draft' ||
-        payload.xmlns != encryptedNamespace ||
-        payload.children.length != 2) {
-      return null;
+    if (payload.tag == DraftReplicaSyncPayload.tag) {
+      final replica = DraftReplicaSyncPayload.fromXml(payload, itemId: itemId);
+      if (replica == null || replica.containsAttachmentSecrets) return null;
+      _unreadableEncryptedItems.remove(itemId);
+      return replica;
     }
-    LegacyOmemoSnapshot? snapshot;
+    if (!isEncrypted || payload.children.length != 2) return null;
     try {
       final keys = payload.findTags(
         'encrypted',
@@ -1804,7 +1787,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
           data.single.attributes['iv'] is! String) {
         return null;
       }
-      snapshot = LegacyOmemoSnapshot(
+      final snapshot = LegacyOmemoSnapshot(
         keyEnvelope: const LegacyOmemoCodec().decode(keys.single),
         iv: base64Decode(data.single.attributes['iv'] as String),
         payload: base64Decode(data.single.text ?? ''),
@@ -1813,46 +1796,24 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         '$encryptedNamespace/$itemId',
         snapshot,
       );
-      if (utf8.encode(plaintext).length > _maxEncryptedSnapshotBytes) {
+      if (stillCurrent?.call() == false ||
+          !identical(_unreadableEncryptedItems[itemId], encryptedRead) ||
+          utf8.encode(plaintext).length > _maxSnapshotBytes) {
         return null;
       }
       final node = _decodeSnapshotNode(jsonDecode(plaintext));
       if (node == null) return null;
-      final decoded = DraftSyncItem.fromXml(node, itemId: itemId);
-      return decoded?.itemId == itemId ? decoded : null;
-    } on LegacyOmemoException catch (error) {
-      if (snapshot != null &&
-          error.failure == LegacyOmemoFailure.snapshotKeyUnavailable) {
-        final key = const LegacyOmemoCodec().encode(snapshot.keyEnvelope);
-        final requestKey = _keyRequestItemId(snapshot.keyEnvelope);
-        if (!_keyRequests.containsKey(requestKey)) {
-          final pubsub = getAttributes().getManagerById<PubSubManager>(
-            mox.pubsubManager,
-          );
-          if (pubsub == null) return null;
-          final request = pubsub.publishControlItem(
-            getAttributes().getConnectionSettings().jid.toBare(),
-            keyRequestsNode,
-            requestKey,
-            mox.XMLNode.xmlns(
-              tag: _keyRequestTag,
-              xmlns: encryptedNamespace,
-              children: [key],
-            ),
-            maxItems: _maxKeyRequests,
-          );
-          _keyRequests[requestKey] = request;
-          fireAndForget(() async {
-            try {
-              await request;
-            } finally {
-              if (identical(_keyRequests[requestKey], request)) {
-                _keyRequests[requestKey] = null;
-              }
-            }
-          }, operationName: 'DraftsPubSubManager.requestSnapshotKey');
-        }
-      }
+      final decoded = node.tag == DraftReplicaSyncPayload.tag
+          ? DraftReplicaSyncPayload.fromXml(
+              node,
+              itemId: itemId,
+              fromEncryptedSnapshot: true,
+            )
+          : DraftSyncItem.fromXml(node, itemId: itemId);
+      if (decoded == null || decoded.itemId != itemId) return null;
+      _unreadableEncryptedItems.remove(itemId);
+      return decoded;
+    } on LegacyOmemoException {
       return null;
     } on FormatException {
       return null;
@@ -1863,31 +1824,38 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   String itemIdOf(DraftSyncItem payload) => payload.itemId;
 
   @override
-  Future<mox.XMLNode> payloadToXml(DraftSyncItem payload) async {
-    final plaintext = jsonEncode(_encodeSnapshotNode(payload.toXml()));
-    if (utf8.encode(plaintext).length > _maxEncryptedSnapshotBytes) {
+  mox.XMLNode payloadToXml(DraftSyncItem payload) {
+    if (payload is! DraftReplicaSyncPayload ||
+        !payload.isValid ||
+        payload.isSendCheckpoint ||
+        payload.containsAttachmentSecrets) {
+      throw mox.InvalidPayloadError();
+    }
+    final node = payload.toXml();
+    if (utf8.encode(node.toXml()).length > _maxSnapshotBytes) {
       throw mox.PayloadTooBigError();
     }
-    final envelope = await _encryptSnapshot(
-      '$encryptedNamespace/${payload.itemId}',
-      plaintext,
+    return node;
+  }
+
+  bool _canWriteItem(String itemId) =>
+      !_unreadableEncryptedItems.containsKey(itemId) &&
+      !_pendingNotificationReads.containsKey(itemId);
+
+  Future<PrivatePepNodeStatus> draftPrivacyStatus(String itemId) async {
+    final pubsub = getAttributes().getManagerById<PubSubManager>(
+      mox.pubsubManager,
     );
-    final result = mox.XMLNode.xmlns(
-      tag: 'encrypted-draft',
-      xmlns: encryptedNamespace,
-      children: <mox.XMLNode>[
-        const LegacyOmemoCodec().encode(envelope.keyEnvelope),
-        mox.XMLNode(
-          tag: 'data',
-          attributes: {'iv': base64Encode(envelope.iv)},
-          text: base64Encode(envelope.payload),
-        ),
-      ],
-    );
-    if (utf8.encode(result.toXml()).length > _maxEncryptedSnapshotBytes) {
-      throw mox.PayloadTooBigError();
+    if (pubsub == null || !_canWriteItem(itemId)) {
+      return PrivatePepNodeStatus.retryable;
     }
-    return result;
+    final host = getAttributes().getConnectionSettings().jid.toBare();
+    final status = await pubsub.privatePepNodeStatus(host, nodeId);
+    if (host != getAttributes().getConnectionSettings().jid.toBare() ||
+        !_canWriteItem(itemId)) {
+      return PrivatePepNodeStatus.retryable;
+    }
+    return status;
   }
 
   @override
@@ -1895,26 +1863,71 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     DraftSyncItem payload, {
     bool emitOperationEvents = true,
   }) async {
-    try {
-      return await super.publishItemWithStatus(
-        payload,
-        emitOperationEvents: emitOperationEvents,
-      );
-    } on LegacyOmemoException {
+    if (_unreadableEncryptedItems.containsKey(payload.itemId)) {
       return (isSuccess: false, error: null);
+    }
+    try {
+      final xml = payloadToXml(payload);
+      final pubsub = getAttributes().getManagerById<PubSubManager>(
+        mox.pubsubManager,
+      );
+      final host = getAttributes().getConnectionSettings().jid.toBare();
+      final privacy = await draftPrivacyStatus(payload.itemId);
+      if (privacy == PrivatePepNodeStatus.rejected) {
+        return (isSuccess: false, error: mox.UnsupportedAccessModelError());
+      }
+      if (privacy != PrivatePepNodeStatus.ready ||
+          pubsub == null ||
+          payload is! DraftReplicaSyncPayload) {
+        return (isSuccess: false, error: null);
+      }
+      bool current() {
+        final latest = cache[payload.itemId];
+        return host == getAttributes().getConnectionSettings().jid.toBare() &&
+            _canWriteItem(payload.itemId) &&
+            (latest is! DraftReplicaSyncPayload ||
+                latest.counter <= payload.counter);
+      }
+
+      if (!current()) return (isSuccess: false, error: null);
+      final result = await pubsub.publishPrivateItem(
+        host,
+        nodeId,
+        payload.itemId,
+        xml,
+        maxItems: maxItemsValue,
+        stillCurrent: current,
+        reconcile: (previous) {
+          final replica = DraftReplicaSyncPayload.fromXml(
+            previous,
+            itemId: payload.itemId,
+          );
+          if (replica == null ||
+              replica.syncId != payload.syncId ||
+              replica.actorId != payload.actorId) {
+            return PrivateItemDisposition.conflict;
+          }
+          if (replica.counter < payload.counter) {
+            return PrivateItemDisposition.replace;
+          }
+          return replica.counter == payload.counter &&
+                  replica.toXml().toXml() == xml.toXml()
+              ? PrivateItemDisposition.alreadyPublished
+              : PrivateItemDisposition.conflict;
+        },
+      );
+      if (result != null || !current()) {
+        return (isSuccess: false, error: result);
+      }
+      cache[payload.itemId] = payload;
+      emitUpdatePayload(payload);
+      return (isSuccess: true, error: null);
+    } on mox.InvalidPayloadError catch (error) {
+      return (isSuccess: false, error: error);
     } on mox.PayloadTooBigError catch (error) {
       return (isSuccess: false, error: error);
     }
   }
-
-  static Map<String, Object?> _encodeSnapshotNode(
-    mox.XMLNode node,
-  ) => <String, Object?>{
-    'tag': node.tag,
-    'attributes': node.attributes,
-    'text': node.text,
-    'children': node.children.map(_encodeSnapshotNode).toList(growable: false),
-  };
 
   static mox.XMLNode? _decodeSnapshotNode(Object? value, [int depth = 0]) {
     if (depth > 8 || value is! Map<String, dynamic>) return null;
@@ -2015,6 +2028,35 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     return first.sourceId.trim().compareTo(second.sourceId.trim());
   }
 
+  Timer? _trailingRefresh;
+
+  @override
+  void onRefreshDeferred() {
+    final host = getAttributes().getConnectionSettings().jid.toBare();
+    _trailingRefresh ??= Timer(rateLimiter.limit.refreshCooldown, () {
+      _trailingRefresh = null;
+      if (_pendingNotificationReads.isNotEmpty &&
+          host == getAttributes().getConnectionSettings().jid.toBare()) {
+        fireAndForget(refreshFromServer, operationName: refreshOperationName);
+      }
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    onNodeCleared();
+    await super.close();
+  }
+
+  @override
+  void onNodeCleared() {
+    _trailingRefresh?.cancel();
+    _trailingRefresh = null;
+    _changedDuringSnapshot = null;
+    _pendingNotificationReads.clear();
+    _unreadableEncryptedItems.clear();
+  }
+
   @override
   void emitRetractionId(String itemId) {
     emitRetraction(itemId);
@@ -2022,6 +2064,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   void emitRetraction(String itemId, {DraftSyncItem? previous}) {
+    _changedDuringSnapshot?.add(itemId);
+    _pendingNotificationReads.remove(itemId);
+    _unreadableEncryptedItems.remove(itemId);
     getAttributes().sendEvent(
       DraftSyncRetractedEvent(itemId, previous: previous),
     );

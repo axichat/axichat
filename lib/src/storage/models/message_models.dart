@@ -477,6 +477,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     bool? trusted,
     int? deviceID,
     String? omemoFingerprint,
+    String? omemoEnvelopeDigest,
     @Default(false) bool noStore,
     @Default(false) bool acked,
     @Default(false) bool received,
@@ -530,6 +531,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required bool? trusted,
     required int? deviceID,
     required String? omemoFingerprint,
+    String? omemoEnvelopeDigest,
     required bool noStore,
     required bool acked,
     required bool received,
@@ -717,6 +719,7 @@ abstract class Message with _$Message implements Insertable<Message> {
               ? get<OmemoDeviceData>()?.id
               : legacyOmemoData.sender.deviceId,
       },
+      omemoEnvelopeDigest: get<LegacyOmemoEnvelopeDigest>()?.value,
       omemoFingerprint:
           legacyOmemoFingerprint == null || legacyOmemoFingerprint.isEmpty
           ? null
@@ -980,14 +983,24 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
 
     if (noStore) {
-      extensions.add(
-        const mox.MessageProcessingHintData([
-          mox.MessageProcessingHint.noStore,
-        ]),
-      );
+      final hints = <mox.MessageProcessingHint>{
+        mox.MessageProcessingHint.noStore,
+      };
+      for (final extra in extraExtensions) {
+        if (extra is mox.MessageProcessingHintData) {
+          hints.addAll(
+            extra.hints.where(
+              (hint) => hint != mox.MessageProcessingHint.store,
+            ),
+          );
+        } else {
+          extensions.add(extra);
+        }
+      }
+      extensions.add(mox.MessageProcessingHintData(hints.toList()));
+    } else {
+      extensions.addAll(extraExtensions);
     }
-
-    extensions.addAll(extraExtensions);
 
     final fromJid = mox.JID.fromString(senderJid);
     return mox.MessageEvent(
@@ -1075,6 +1088,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
     if (deviceID != null) {
       map['device_i_d'] = Variable<int>(deviceID);
+    }
+    if (omemoEnvelopeDigest != null) {
+      map['omemo_envelope_digest'] = Variable<String>(omemoEnvelopeDigest);
     }
     if (omemoFingerprint != null) {
       map['omemo_fingerprint'] = Variable<String>(omemoFingerprint);
@@ -2359,6 +2375,9 @@ class _ParsedInvite {
 
 @UseRowClass(Message)
 @TableIndex.sql(
+  'CREATE INDEX idx_messages_omemo_envelope ON messages(chat_jid, sender_jid, omemo_envelope_digest) WHERE omemo_envelope_digest IS NOT NULL',
+)
+@TableIndex.sql(
   'CREATE INDEX idx_messages_pending_provider_moves ON messages(delta_account_id, delta_msg_id) WHERE provider_spam_move_target IS NOT NULL AND delta_account_id IS NOT NULL AND delta_msg_id IS NOT NULL',
 )
 @TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
@@ -2420,6 +2439,8 @@ class Messages extends Table {
   BoolColumn get trusted => boolean().nullable()();
 
   IntColumn get deviceID => integer().nullable()();
+
+  TextColumn get omemoEnvelopeDigest => text().nullable()();
 
   TextColumn get omemoFingerprint => text().nullable()();
 

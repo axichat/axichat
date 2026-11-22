@@ -23,12 +23,6 @@ final class LegacyOmemoData implements mox.StanzaHandlerExtension {
   final LegacyOmemoTrust trust;
 }
 
-final class LegacyOmemoOwnDevicesChangedEvent extends mox.XmppEvent {
-  LegacyOmemoOwnDevicesChangedEvent(this.accountJid);
-
-  final String accountJid;
-}
-
 final class LegacyOmemoPublicationChangedEvent extends mox.XmppEvent {
   LegacyOmemoPublicationChangedEvent(this.manager, this.streamRevision);
 
@@ -243,9 +237,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     _refreshedDeviceLists.add(from);
     if (sameBareAddress(from, _engine.accountJid)) {
-      getAttributes().sendEvent(
-        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
-      );
       if (await _engine.ownDeviceRetirementPending()) {
         await retireOwnDevice(publishedDeviceList: deviceList);
       } else if (_engine.shouldReannounceOwnDevice(deviceList)) {
@@ -749,18 +740,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
   });
 
-  Future<LegacyOmemoSnapshot> encryptSnapshot(
-    String context,
-    String plaintext,
-  ) => _withPreparationDeadline(
-    () async => _engine.encryptSnapshot(
-      context: context,
-      plaintext: plaintext,
-      recipients: await _snapshotRecipients(),
-      checkActive: _checkPreparationActive,
-    ),
-  );
-
   Future<String> decryptSnapshot(
     String context,
     LegacyOmemoSnapshot envelope,
@@ -777,58 +756,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     return decryption.plaintext;
   }
 
-  Future<bool> hasCurrentSnapshot(String context) =>
-      _withPreparationDeadline(() async {
-        final recipients = await _snapshotRecipients();
-        return _engine.hasSnapshotForDevices(context, <int>{
-          _engine.deviceId,
-          ...recipients.map((address) => address.deviceId),
-        }, checkActive: _checkPreparationActive);
-      });
-
-  Future<void> refreshSnapshotKey(LegacyOmemoEnvelope envelope) =>
-      _withPreparationDeadline(() async {
-        if (envelope.senderDeviceId != _engine.deviceId) return;
-        if (await _engine.refreshSnapshotKey(
-          envelope: envelope,
-          recipients: await _snapshotRecipients(),
-          checkActive: _checkPreparationActive,
-        )) {
-          getAttributes().sendEvent(
-            LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
-          );
-        }
-      });
-
-  Future<Set<LegacyOmemoDeviceAddress>> _snapshotRecipients() =>
-      _withPreparationDeadline(() async {
-        final recipients = <LegacyOmemoDeviceAddress>{};
-        final devices = await _deviceListForRecipients(
-          _engine.accountJid,
-          allowMissing: true,
-        );
-        for (final deviceId in devices.deviceIds) {
-          _checkPreparationActive();
-          if (deviceId == _engine.deviceId) continue;
-          final address = LegacyOmemoDeviceAddress(
-            jid: _engine.accountJid,
-            deviceId: deviceId,
-          );
-          if (await _prepareRecipientSession(address) &&
-              (await _engine.trustFor(address))?.permitsEncryption == true) {
-            recipients.add(address);
-          }
-        }
-        if (!await _engine.hasSession(_engine.ownAddress)) {
-          await _engine.buildSession(
-            address: _engine.ownAddress,
-            bundle: await _engine.ownBundle(),
-            checkActive: _checkPreparationActive,
-          );
-        }
-        return recipients..add(_engine.ownAddress);
-      });
-
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
     required String expectedFingerprint,
@@ -839,11 +766,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       expectedFingerprint: expectedFingerprint,
       level: level,
     );
-    if (address.jid == _engine.accountJid) {
-      getAttributes().sendEvent(
-        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
-      );
-    }
   }
 
   Future<void> setLabel({
@@ -1291,6 +1213,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
 
     try {
       final envelope = _codec.decode(encrypted);
+      if (!isKeyTransport) {
+        state.extensions.set(
+          LegacyOmemoEnvelopeDigest(
+            crypto.sha256
+                .convert(utf8.encode(_codec.encode(envelope).toXml()))
+                .toString(),
+          ),
+        );
+      }
       final decryption = await _engine.decrypt(
         senderJid: fromJid.toBare().toString(),
         envelope: envelope,
@@ -1357,7 +1288,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         false,
         false,
         stanza.copyWith(children: const <mox.XMLNode>[]),
-        legacyOmemoFailureContext(state.extensions),
+        legacyOmemoFailureContext(state.extensions, stanza: stanza),
         encrypted: true,
         encryptionError: error,
       );

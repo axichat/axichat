@@ -191,7 +191,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 xmppCapabilities?.supportsMarkers == true;
             final supportsXmppReceipts =
                 xmppCapabilities?.supportsReceipts == true;
-            final hasDeliveryFailure = message.hasTimelineError;
+            final hasDeliveryFailure = message.hasDeliveryFailure;
             final showsReceivedStatus =
                 isEmailTransport ||
                 message.received ||

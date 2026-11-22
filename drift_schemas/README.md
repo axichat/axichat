@@ -22,6 +22,23 @@ Retry is idempotent and does not overwrite newer Hive values. The SQL migration,
 including Drift's schema-version write and final integrity checks, runs in one
 transaction. Ordinary opens do not run migration repair passes.
 
+### OMEMO replay and draft attachment handoff for v77
+
+The release migration needs three nullable TEXT columns. Leave existing rows
+NULL because v76 stored neither ciphertext digests nor separate draft URLs.
+
+| Table | Column | Meaning |
+| --- | --- | --- |
+| `messages` | `omemo_envelope_digest` | Digest of the received OMEMO envelope. |
+| `message_deletions` | `omemo_envelope_digest` | Digest retained when deleting a successfully decrypted message. |
+| `file_metadata` | `draft_source_urls` | Separately serialized URLs for the draft attachment. |
+
+Create `idx_messages_omemo_envelope` on
+`messages(chat_jid, sender_jid, omemo_envelope_digest)` with
+`WHERE omemo_envelope_digest IS NOT NULL`. On a seeded v76 upgrade, verify
+the columns and index exist, read the original message and attachment, and
+confirm their body, chat encryption metadata, and attachment references survive.
+
 After final model changes, the assigned migration owner runs:
 
 ```sh

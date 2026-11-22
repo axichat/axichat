@@ -46,6 +46,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     mox.AccessModel.authorize,
   ];
 
+  bool get allowReadableNodeFallback => true;
   bool get publishAutoCreate => false;
   bool get treatMissingNodeAsEmptySnapshot => false;
   bool get rebuildNodeOnPurge => true;
@@ -111,14 +112,19 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       mox.PubSubItemsRetractedEvent(:final node) =>
         node == nodeId && event.isFromPepOwner(host),
       PubSubItemsRefreshedEvent(:final node, :final from) =>
-        node == nodeId && from.toBare().toString() == host.toString(),
-      PubSubSubscriptionChangedEvent(:final node, :final subscriberJid) =>
+        node == nodeId && from == host,
+      PubSubSubscriptionChangedEvent(
+        :final node,
+        :final from,
+        :final subscriberJid,
+      ) =>
         node == nodeId &&
+            from == host &&
             _matchesSubscriberHost(subscriberJid: subscriberJid, host: host),
       mox.PubSubNodeDeletedEvent(:final node, :final from) =>
-        node == nodeId && _isFromHost(from, host),
+        node == nodeId && isOwnPepEventOrigin(from, host),
       mox.PubSubNodePurgedEvent(:final node, :final from) =>
-        node == nodeId && _isFromHost(from, host),
+        node == nodeId && isOwnPepEventOrigin(from, host),
       _ => false,
     };
   }
@@ -204,11 +210,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         (error) => error.indicatesMissingNode,
       );
       if (!shouldCreateNode) {
-        if (await _canReadExistingNode(
-          pubsub,
-          host,
-          emitOperationEvents: emitOperationEvents,
-        )) {
+        if (allowReadableNodeFallback &&
+            await _canReadExistingNode(
+              pubsub,
+              host,
+              emitOperationEvents: emitOperationEvents,
+            )) {
           nodeSession.markNodeUsableWithoutConfig();
           success = true;
         }
@@ -307,7 +314,18 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus({bool emitOperationEvents = true}) async {
+  fetchAllWithStatus({bool emitOperationEvents = true}) => readItemSnapshot(
+    emitOperationEvents: emitOperationEvents,
+    parseItem: parsePayload,
+  );
+
+  Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
+  readItemSnapshot({
+    required bool emitOperationEvents,
+    required FutureOr<TPayload?> Function(mox.XMLNode, {String? itemId})
+    parseItem,
+    bool clearCacheOnMissingNode = true,
+  }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
@@ -327,7 +345,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     );
     if (result.error != null && result.items.isEmpty) {
       if (result.nodeMissing && treatMissingNodeAsEmptySnapshot) {
-        cache.clear();
+        if (clearCacheOnMissingNode) cache.clear();
         return (items: <TPayload>[], isSuccess: true, isComplete: true);
       }
       return (items: <TPayload>[], isSuccess: false, isComplete: false);
@@ -338,11 +356,13 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final parsed = <TPayload>[];
     for (final item in items) {
       final payload = item.payload;
-      if (payload == null) {
+      if (payload == null ||
+          item.node != nodeId ||
+          !item.hasValidOwnerPublisher(host)) {
         hadParseFailure = true;
         continue;
       }
-      final parsedPayload = await parsePayload(payload, itemId: item.id);
+      final parsedPayload = await parseItem(payload, itemId: item.id);
       if (parsedPayload == null) {
         if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
           hadParseFailure = true;
@@ -683,9 +703,16 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     if (rateLimiter.shouldRefreshNow()) {
       fireAndForget(_refreshFromServer, operationName: refreshOperationName);
+    } else {
+      onRefreshDeferred();
     }
     return false;
   }
+
+  void onRefreshDeferred() {}
+
+  bool Function() beginNotificationRead(String itemId) =>
+      () => true;
 
   Future<void> _handleNotification(mox.PubSubNotificationEvent event) async {
     if (event.item.node != nodeId) {
@@ -695,6 +722,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (host == null || !event.isFromPepOwner(host)) {
       return;
     }
+    final isCurrent = beginNotificationRead(event.item.id);
     if (!_shouldProcessSyncEvent()) {
       return;
     }
@@ -714,7 +742,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         if (!itemResult.isType<mox.PubSubError>()) {
           final item = itemResult.get<mox.PubSubItem>();
           final payload = item.payload;
-          if (payload != null) {
+          if (payload != null &&
+              item.id == itemId &&
+              item.node == nodeId &&
+              item.hasValidOwnerPublisher(host) &&
+              isCurrent()) {
             parsed = await parsePayload(payload, itemId: itemId);
           }
         }
@@ -773,7 +805,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return;
     }
     final host = _selfPepHost();
-    if (host == null || event.from.toBare().toString() != host.toString()) {
+    if (host == null || event.from != host) {
       return;
     }
     await _refreshFromServer();
@@ -787,7 +819,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     final host = _selfPepHost();
     final subscriber = event.subscriberJid?.trim();
-    if (host == null || subscriber == null || subscriber.isEmpty) {
+    if (host == null ||
+        event.from != host ||
+        subscriber == null ||
+        subscriber.isEmpty) {
       return;
     }
 
@@ -814,7 +849,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return;
     }
     final host = _selfPepHost();
-    if (host == null || !_isFromHost(event.from, host)) {
+    if (host == null || !isOwnPepEventOrigin(event.from, host)) {
       return;
     }
     _clearCache();
@@ -829,7 +864,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return;
     }
     final host = _selfPepHost();
-    if (host == null || !_isFromHost(event.from, host)) {
+    if (host == null || !isOwnPepEventOrigin(event.from, host)) {
       return;
     }
     _clearCache();
@@ -873,7 +908,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
   }
 
+  void onNodeCleared() {}
+
   void _clearCache() {
+    onNodeCleared();
     if (cache.isEmpty) {
       return;
     }
@@ -885,18 +923,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     cache.clear();
     for (final entry in previousCache.entries) {
       emitRetraction(entry.key, previous: entry.value);
-    }
-  }
-
-  bool _isFromHost(String? from, mox.JID host) {
-    final raw = from?.trim();
-    if (raw == null || raw.isEmpty) {
-      return false;
-    }
-    try {
-      return mox.JID.fromString(raw).toBare().toString() == host.toString();
-    } on Exception {
-      return false;
     }
   }
 

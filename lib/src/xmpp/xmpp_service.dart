@@ -2825,9 +2825,7 @@ class XmppService extends XmppBase
     required bool Function() isCurrent,
   }) async {
     if (!isCurrent()) return;
-    if (_consumeSuppressedNotificationForMessage(message) ||
-        message.displayed ||
-        message.isMailPushNotifyMarker) {
+    if (message.displayed || message.isMailPushNotifyMarker) {
       return;
     }
     final storedChat = await _dbOpReturning<XmppDatabase, Chat?>(

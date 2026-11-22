@@ -20,6 +20,7 @@ class Attachment {
     this.caption,
     this.metadataId,
     this.sourceMetadata,
+    this.fromDraftCopy = false,
   });
 
   final String path;
@@ -32,6 +33,8 @@ class Attachment {
   final String? metadataId;
 
   final FileMetadataData? sourceMetadata;
+
+  final bool fromDraftCopy;
 
   Attachment forNewUpload({required String metadataId}) => Attachment(
     path: path,
@@ -66,6 +69,7 @@ class Attachment {
       final id? => id,
       null => this.metadataId,
     },
+    fromDraftCopy: fromDraftCopy,
     sourceMetadata: switch ((sourceMetadata, metadataId)) {
       (final metadata?, _) => metadata,
       (null, final id?) => this.sourceMetadata?.copyWith(id: id),

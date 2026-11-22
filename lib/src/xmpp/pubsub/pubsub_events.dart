@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 final class PubSubItemsRefreshedEvent extends mox.XmppEvent {
@@ -38,27 +40,28 @@ final class PubSubSubscriptionConfigChangedEvent extends mox.XmppEvent {
   final mox.XMLNode? dataForm;
 }
 
-extension PubSubPepNotificationAuthorization on mox.PubSubNotificationEvent {
-  bool isFromPepOwner(mox.JID owner) {
-    final publisher = item.publisher?.trim();
-    if (publisher != null && publisher.isNotEmpty) {
-      return _matchesPepOwner(publisher, owner);
-    }
-    return _matchesPepOwner(from, owner);
+extension PubSubPepItemAuthorization on mox.PubSubItem {
+  bool hasValidOwnerPublisher(mox.JID owner) {
+    final jid = publisher;
+    return jid == null ||
+        (jid == jid.trim() &&
+            validatedBareAddress(jid) == owner.toBare().toString());
   }
+}
+
+extension PubSubPepNotificationAuthorization on mox.PubSubNotificationEvent {
+  bool isFromPepOwner(mox.JID owner) =>
+      isOwnPepEventOrigin(from, owner) && item.hasValidOwnerPublisher(owner);
 }
 
 extension PubSubPepRetractionAuthorization on mox.PubSubItemsRetractedEvent {
-  bool isFromPepOwner(mox.JID owner) => _matchesPepOwner(from, owner);
+  bool isFromPepOwner(mox.JID owner) => isOwnPepEventOrigin(from, owner);
 }
 
-bool _matchesPepOwner(String raw, mox.JID owner) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return false;
-  final ownerBare = owner.toBare().toString();
-  try {
-    return mox.JID.fromString(trimmed).toBare().toString() == ownerBare;
-  } on Exception {
-    return trimmed == ownerBare;
-  }
+bool isOwnPepEventOrigin(String from, mox.JID owner) {
+  if (from.isEmpty || from == owner.toBare().toString()) return true;
+  Logger(
+    'PubSubManager',
+  ).warning('Ignoring private PEP event from a different JID.');
+  return false;
 }

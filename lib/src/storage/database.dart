@@ -1396,6 +1396,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> relocateFileMetadataPaths(Map<String, String> paths);
 
+  Future<bool> hasDecryptedOmemoEnvelope({
+    required String chatId,
+    required String senderJid,
+    required String digest,
+  });
+
   Future<FileMetadataData?> getFileMetadata(String id);
 
   Future<T> transaction<T>(
@@ -4109,6 +4115,11 @@ ORDER BY
               peerJid: scope.peerJid,
               senderJid: Value(_messageDeletionSenderKey(message.senderJid)),
               stanzaId: Value(message.stanzaID),
+              omemoEnvelopeDigest: Value(
+                message.omemoFingerprint == null
+                    ? null
+                    : message.omemoEnvelopeDigest,
+              ),
               originId: Value(message.trimmedOriginId),
               mucStanzaId: Value(message.trimmedMucStanzaId),
               serverStanzaId: Value(message.serverStanzaId),
@@ -4218,6 +4229,11 @@ ORDER BY
                 Expression<bool> reference = row.stanzaId.equals(
                   message.stanzaID,
                 );
+                final digest = message.omemoEnvelopeDigest;
+                if (digest != null && digest.isNotEmpty) {
+                  reference =
+                      reference | row.omemoEnvelopeDigest.equals(digest);
+                }
                 final originId = message.trimmedOriginId;
                 if (originId != null) {
                   reference = reference | row.originId.equals(originId);
@@ -7927,11 +7943,18 @@ LIMIT 1
   Future<void> _withdrawReplicaQuote(DraftReplicaValue head) async {
     final redacted = head.copyWith(
       document: head.document!.withWithdrawnQuote(),
-      publicationState: 'pending',
+      publicationState: head.isLocalCheckpoint
+          ? head.publicationState
+          : 'pending',
       clearSyncIssue: true,
     );
-    if (head.fullContext.counters.length >= draftSyncMaxCausalActors) {
-      await update(draftReplicaValues).replace(redacted);
+    if (head.isLocalCheckpoint ||
+        head.fullContext.counters.length >= draftSyncMaxCausalActors) {
+      await update(draftReplicaValues).replace(
+        head.publicationState == 'encryptedSource'
+            ? redacted.copyWith(publicationState: 'encryptedSource')
+            : redacted,
+      );
       return;
     }
     final actor = DraftReplicaValue.quoteWithdrawalActor(
@@ -8144,6 +8167,10 @@ SET acked = CASE WHEN ? = 1 THEN 1 ELSE acked END,
     displayed = CASE WHEN ? = 1 THEN 1 ELSE displayed END
 WHERE chat_jid = ?
   AND LOWER(sender_jid) = LOWER(?)
+  AND (
+    error NOT IN (${MessageError.omemoCompromisedDevice.index}, ${MessageError.omemoSessionRepairRequired.index})
+    OR omemo_envelope_digest IS NOT NULL
+  )
   AND (
     ? = 1
     OR (delta_chat_id IS NULL AND delta_msg_id IS NULL)
@@ -9173,9 +9200,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final countExpression = messages.stanzaID.count();
     final query = selectOnly(messages)
       ..addColumns([countExpression])
-      ..where(
-        messages.noStore.equals(false) & messages.pseudoMessageType.isNull(),
-      );
+      ..where(messages.pseudoMessageType.isNull());
     return query.watchSingle().map((row) => row.read(countExpression) ?? 0);
   }
 
@@ -9184,9 +9209,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final countExpression = messages.stanzaID.count();
     final query = selectOnly(messages)
       ..addColumns([countExpression])
-      ..where(
-        messages.noStore.equals(false) & messages.pseudoMessageType.isNull(),
-      );
+      ..where(messages.pseudoMessageType.isNull());
     final row = await query.getSingle();
     return row.read(countExpression) ?? 0;
   }
@@ -9385,7 +9408,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         createdAt: createdAt.toUtc(),
         document: document,
         attachmentMetadataIds: document.attachmentMetadataIds,
-        publicationState: 'pending',
+        publicationState: !preparingSend
+            ? 'pending'
+            : heads.every((head) => head.isLocalOnly)
+            ? 'localOnly'
+            : 'localCheckpoint',
         syncIssue: null,
       );
       await _storeDraftReplicaValue(
@@ -9662,7 +9689,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         createdAt: createdAt.toUtc(),
         document: null,
         attachmentMetadataIds: const <String>[],
-        publicationState: 'pending',
+        publicationState:
+            current.isNotEmpty && current.every((head) => head.isLocalOnly)
+            ? 'localOnly'
+            : 'pending',
         syncIssue: null,
       );
       await _storeDraftReplicaValue(
@@ -9796,7 +9826,20 @@ WHERE chat_jid = ? AND stanza_i_d = ?
           !value.attachmentMetadataIds.contains(metadata.id)) {
         return false;
       }
-      await saveFileMetadata(metadata);
+      final original = await getFileMetadata(metadata.id);
+      if (metadata.hasEncryptedSource ||
+          metadata.sourceUrls?.isNotEmpty != true) {
+        return false;
+      }
+      if (original?.hasEncryptedSource == true) {
+        await saveFileMetadata(
+          original!.copyWith(draftSourceUrls: metadata.sourceUrls),
+        );
+      } else {
+        await saveFileMetadata(
+          metadata.copyWith(draftSourceUrls: metadata.sourceUrls),
+        );
+      }
       return true;
     });
   }
@@ -9887,6 +9930,17 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         }
         if (value.publicationState == 'published') {
           await markDraftReplicaValuePublished(value.itemId, value.counter);
+        } else if ((value.publicationState == 'encryptedSource' ||
+                value.isLocalCheckpoint) &&
+            !existing.isLocalCheckpoint) {
+          await (update(
+            draftReplicaValues,
+          )..where((row) => row.itemId.equals(value.itemId))).write(
+            DraftReplicaValuesCompanion(
+              publicationState: Value(value.publicationState),
+              syncIssue: const Value(null),
+            ),
+          );
         }
         return false;
       }
@@ -9985,7 +10039,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         'Draft replica attachments do not match its document.',
       );
     }
-    if (value.publicationState != 'pending' &&
+    if (!value.isLocalCheckpoint &&
+        value.publicationState != 'encryptedSource' &&
+        value.publicationState != 'pending' &&
         value.publicationState != 'published' &&
         value.publicationState != 'blocked') {
       throw const FormatException('Invalid draft publication state.');
@@ -10163,6 +10219,14 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   Future<void> _saveIncomingDraftMetadata(FileMetadataData incoming) async {
     final existing = await getFileMetadata(incoming.id);
+    if (existing?.hasEncryptedSource == true && !incoming.hasEncryptedSource) {
+      if (incoming.sourceUrls?.isNotEmpty == true) {
+        await saveFileMetadata(
+          existing!.copyWith(draftSourceUrls: incoming.sourceUrls),
+        );
+      }
+      return;
+    }
     final sameEncryption =
         (
           existing?.encryptionScheme,
@@ -10200,6 +10264,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         sizeBytes: incoming.sizeBytes ?? existing?.sizeBytes,
         width: incoming.width ?? existing?.width,
         height: incoming.height ?? existing?.height,
+        draftSourceUrls:
+            !incoming.hasEncryptedSource &&
+                incoming.sourceUrls?.isNotEmpty == true
+            ? incoming.sourceUrls
+            : incoming.draftSourceUrls ?? existing?.draftSourceUrls,
         encryptionKey: incoming.encryptionKey,
         encryptionIV: incoming.encryptionIV,
         encryptionScheme: incoming.encryptionScheme,
@@ -10511,6 +10580,24 @@ WHERE chat_jid = ? AND stanza_i_d = ?
               );
         }
       });
+
+  @override
+  Future<bool> hasDecryptedOmemoEnvelope({
+    required String chatId,
+    required String senderJid,
+    required String digest,
+  }) async {
+    final query = selectOnly(messages)
+      ..addColumns([messages.stanzaID])
+      ..where(
+        messages.chatId.equals(chatId) &
+            messages.senderJid.equals(senderJid) &
+            messages.omemoEnvelopeDigest.equals(digest) &
+            messages.omemoFingerprint.isNotNull(),
+      )
+      ..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
 
   @override
   Future<FileMetadataData?> getFileMetadata(String id) {

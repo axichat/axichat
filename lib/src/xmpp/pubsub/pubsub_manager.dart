@@ -20,6 +20,10 @@ const String bookmarks2CompatFeature = 'urn:xmpp:bookmarks:1#compat';
 const String bookmarks2CompatPepFeature = 'urn:xmpp:bookmarks:1#compat-pep';
 const String bookmarks2ConversionFeature = 'urn:xmpp:bookmarks-conversion:0';
 
+enum PrivatePepNodeStatus { ready, retryable, rejected }
+
+enum PrivateItemDisposition { alreadyPublished, replace, conflict }
+
 enum CapabilityDecisionKind { allowed, unsupported, unknown, error }
 
 class CapabilityDecision {
@@ -47,12 +51,46 @@ class PubSubManager extends mox.PubSubManager {
     String,
     ({
       String host,
-      String node,
-      String itemId,
+      String? node,
+      String? itemId,
       Completer<mox.XMLNode?> response,
     })
   >
   _controlReplies = {};
+
+  mox.XMLNode _privatePublication(
+    String node,
+    String itemId,
+    mox.XMLNode payload, {
+    required String maxItems,
+  }) => mox.XMLNode.xmlns(
+    tag: 'pubsub',
+    xmlns: mox.pubsubXmlns,
+    children: [
+      mox.XMLNode(
+        tag: 'publish',
+        attributes: {'node': node},
+        children: [
+          mox.XMLNode(
+            tag: 'item',
+            attributes: {'id': itemId},
+            children: [payload],
+          ),
+        ],
+      ),
+      mox.XMLNode(
+        tag: 'publish-options',
+        children: [
+          mox.PubSubPublishOptions(
+            accessModel: 'whitelist',
+            publishModel: 'publishers',
+            persistItems: true,
+            maxItems: maxItems,
+          ).toXml(),
+        ],
+      ),
+    ],
+  );
 
   Future<bool> publishControlItem(
     mox.JID host,
@@ -73,90 +111,23 @@ class PubSubManager extends mox.PubSubManager {
     )) {
       return false;
     }
-    final stream = getAttributes().getManagerById<mox.StreamManagementManager>(
-      mox.smManager,
-    );
-    // ignore: invalid_use_of_visible_for_testing_member
-    if (stream?.getUnackedStanzas().values.any((entry) {
-          final stanza = entry.stanza;
-          if (stanza.tag != 'iq' ||
-              stanza.type != 'set' ||
-              stanza.to != host.toString()) {
-            return false;
-          }
-          final publish = stanza
-              .firstTag('pubsub', xmlns: mox.pubsubXmlns)
-              ?.firstTag('publish');
-          return publish?.attributes['node'] == node &&
-              publish?.firstTag('item')?.attributes['id'] == itemId;
-        }) ==
-        true) {
+    final key = (host.toString(), node, itemId);
+    if (_dispatchingPrivateWrites.containsKey(key) ||
+        _hasUnacknowledgedPublish(host, node, itemId)) {
       return false;
     }
-    final id = const Uuid().v4();
-    final response = Completer<mox.XMLNode?>();
-    _controlReplies[id] = (
-      host: host.toString(),
-      node: node,
-      itemId: itemId,
-      response: response,
+    final response = await _privateIq(
+      host,
+      mox.Stanza.iq(
+        type: 'set',
+        to: host.toString(),
+        children: [
+          _privatePublication(node, itemId, payload, maxItems: '$maxItems'),
+        ],
+      ),
+      write: key,
     );
-    try {
-      await getAttributes().sendStanza(
-        mox.StanzaDetails(
-          mox.Stanza.iq(
-            type: 'set',
-            to: host.toString(),
-            id: id,
-            children: [
-              mox.XMLNode.xmlns(
-                tag: 'pubsub',
-                xmlns: mox.pubsubXmlns,
-                children: [
-                  mox.XMLNode(
-                    tag: 'publish',
-                    attributes: {'node': node},
-                    children: [
-                      mox.XMLNode(
-                        tag: 'item',
-                        attributes: {'id': itemId},
-                        children: [payload],
-                      ),
-                    ],
-                  ),
-                  mox.XMLNode(
-                    tag: 'publish-options',
-                    children: [
-                      mox.PubSubPublishOptions(
-                        accessModel: 'whitelist',
-                        publishModel: 'publishers',
-                        persistItems: true,
-                        maxItems: '$maxItems',
-                      ).toXml(),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-          addId: false,
-          shouldEncrypt: false,
-          awaitable: false,
-          bypassQueue: true,
-        ),
-      );
-      final result = await response.future.timeout(
-        itemRequestTimeout,
-        onTimeout: () => null,
-      );
-      if (result?.attributes['type'] != 'result') {
-        logger.fine('PubSub control publication failed or received no reply.');
-        return false;
-      }
-      return true;
-    } finally {
-      _controlReplies.remove(id);
-    }
+    return response?.attributes['type'] == 'result';
   }
 
   Future<mox.StanzaHandlerData> _onControlReply(
@@ -173,7 +144,34 @@ class PubSubManager extends mox.PubSubManager {
     return state..done = true;
   }
 
+  bool _hasUnacknowledgedPublish(mox.JID host, String node, String itemId) {
+    final stream = getAttributes().getManagerById<mox.StreamManagementManager>(
+      mox.smManager,
+    );
+    // ignore: invalid_use_of_visible_for_testing_member
+    return stream?.getUnackedStanzas().values.any((entry) {
+          final stanza = entry.stanza;
+          if (stanza.tag != 'iq' ||
+              stanza.type != 'set' ||
+              stanza.to != host.toString()) {
+            return false;
+          }
+          final publish = stanza
+              .firstTag('pubsub', xmlns: mox.pubsubXmlns)
+              ?.firstTag('publish');
+          return publish?.attributes['node'] == node &&
+              publish?.firstTag('item')?.attributes['id'] == itemId;
+        }) ==
+        true;
+  }
+
+  int _privateSession = 0;
+  final _privatePublications = <(String, String, String)>{};
+  final _dispatchingPrivateWrites = <(String, String, String), Object>{};
+
   void _cancelControlReplies() {
+    _privateSession++;
+    _dispatchingPrivateWrites.clear();
     for (final pending in _controlReplies.values) {
       if (!pending.response.isCompleted) pending.response.complete(null);
     }
@@ -361,32 +359,33 @@ class PubSubManager extends mox.PubSubManager {
   Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> _requestItem(
     mox.JID jid,
     String node,
-    String id,
-  ) async {
-    final response = await getAttributes().sendStanza(
-      mox.StanzaDetails(
-        mox.Stanza.iq(
-          type: _iqGet,
-          to: jid.toString(),
+    String id, {
+    bool privateRequest = false,
+  }) async {
+    final stanza = mox.Stanza.iq(
+      type: _iqGet,
+      to: jid.toString(),
+      children: [
+        mox.XMLNode.xmlns(
+          tag: _pubsubTag,
+          xmlns: mox.pubsubXmlns,
           children: [
-            mox.XMLNode.xmlns(
-              tag: _pubsubTag,
-              xmlns: mox.pubsubXmlns,
+            mox.XMLNode(
+              tag: _itemsTag,
+              attributes: {_nodeAttr: node, 'max_items': '1'},
               children: [
-                mox.XMLNode(
-                  tag: _itemsTag,
-                  attributes: {_nodeAttr: node, 'max_items': '1'},
-                  children: [
-                    mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
-                  ],
-                ),
+                mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
               ],
             ),
           ],
         ),
-        shouldEncrypt: false,
-      ),
+      ],
     );
+    final response = privateRequest
+        ? await _privateIq(jid, stanza)
+        : await getAttributes().sendStanza(
+            mox.StanzaDetails(stanza, shouldEncrypt: false),
+          );
     if (response == null) return moxlib.Result(mox.UnknownPubSubError());
     if (response.attributes['type'] != _iqResult) {
       return moxlib.Result(mox.getPubSubError(response));
@@ -398,6 +397,9 @@ class PubSubManager extends mox.PubSubManager {
       return moxlib.Result(mox.MalformedResponseError());
     }
     final matches = items.findTags(_itemTag);
+    if (privateRequest && items.children.length != matches.length) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
     if (matches.isEmpty) return moxlib.Result(mox.NoItemReturnedError());
     if (matches.length != 1 ||
         matches.single.attributes['id'] != id ||
@@ -662,6 +664,7 @@ class PubSubManager extends mox.PubSubManager {
         stanzaTag: _messageTag,
         tagName: _eventTag,
         tagXmlns: _pubsubEventXmlns,
+        priority: 1,
         callback: _onPubSubEvent,
       ),
       ...super.getIncomingStanzaHandlers(),
@@ -1011,6 +1014,225 @@ class PubSubManager extends mox.PubSubManager {
     final nodeForm = await _fetchNodeConfigForm(host: host, node: node);
     if (nodeForm == null) return null;
     return resolveAccessModelValue(nodeForm);
+  }
+
+  Duration get privateRequestTimeout => itemRequestTimeout;
+
+  Future<mox.XMLNode?> _privateIq(
+    mox.JID host,
+    mox.Stanza stanza, {
+    (String, String, String)? write,
+  }) async {
+    final id = const Uuid().v4();
+    final response = Completer<mox.XMLNode?>();
+    final token = Object();
+    if (write != null) _dispatchingPrivateWrites[write] = token;
+    _controlReplies[id] = (
+      host: host.toString(),
+      node: write?.$2,
+      itemId: write?.$3,
+      response: response,
+    );
+    Future<void> dispatch() async {
+      try {
+        await getAttributes().sendStanza(
+          mox.StanzaDetails(
+            stanza.copyWith(id: id),
+            awaitable: false,
+            addId: false,
+            bypassQueue: true,
+            shouldEncrypt: false,
+          ),
+        );
+      } on Exception {
+        if (!response.isCompleted) response.complete(null);
+      } finally {
+        if (identical(_dispatchingPrivateWrites[write], token)) {
+          _dispatchingPrivateWrites.remove(write);
+        }
+      }
+    }
+
+    try {
+      unawaited(dispatch());
+      return await response.future.timeout(
+        privateRequestTimeout,
+        onTimeout: () => null,
+      );
+    } finally {
+      _controlReplies.remove(id);
+    }
+  }
+
+  Future<PrivatePepNodeStatus> privatePepNodeStatus(
+    mox.JID host,
+    String node,
+  ) async {
+    final session = _privateSession;
+    if (host != getAttributes().getConnectionSettings().jid.toBare()) {
+      return PrivatePepNodeStatus.rejected;
+    }
+
+    Future<mox.XMLNode?> read(mox.XMLNode child) => _privateIq(
+      host,
+      mox.Stanza.iq(type: 'get', to: host.toString(), children: [child]),
+    );
+    PrivatePepNodeStatus failure(mox.XMLNode? iq) =>
+        iq?.attributes['type'] == 'error' &&
+            mox.getPubSubError(iq!) is mox.ItemForbiddenError
+        ? PrivatePepNodeStatus.rejected
+        : PrivatePepNodeStatus.retryable;
+
+    final discovery = await read(
+      mox.XMLNode.xmlns(tag: 'query', xmlns: mox.discoInfoXmlns),
+    );
+    if (session != _privateSession) return PrivatePepNodeStatus.retryable;
+    if (discovery?.attributes['type'] != 'result') return failure(discovery);
+    final info = discovery!.firstTag('query', xmlns: mox.discoInfoXmlns);
+    if (info == null || info.attributes['node'] != null) {
+      return PrivatePepNodeStatus.retryable;
+    }
+    if (!info
+            .findTags('identity')
+            .any(
+              (id) =>
+                  id.attributes['category'] == 'pubsub' &&
+                  id.attributes['type'] == 'pep',
+            ) ||
+        !info
+            .findTags('feature')
+            .any((f) => f.attributes['var'] == mox.pubsubPublishOptionsXmlns)) {
+      return PrivatePepNodeStatus.rejected;
+    }
+    for (final name in ['configure', 'affiliations', 'subscriptions']) {
+      final response = await read(
+        mox.XMLNode.xmlns(
+          tag: 'pubsub',
+          xmlns: mox.pubsubOwnerXmlns,
+          children: [
+            mox.XMLNode(tag: name, attributes: {'node': node}),
+          ],
+        ),
+      );
+      if (session != _privateSession) return PrivatePepNodeStatus.retryable;
+      if (response?.attributes['type'] != 'result') return failure(response);
+      final entries = response!
+          .firstTag('pubsub', xmlns: mox.pubsubOwnerXmlns)
+          ?.firstTag(name);
+      if (entries == null || entries.attributes['node'] != node) {
+        return PrivatePepNodeStatus.retryable;
+      }
+      if (name == 'configure') {
+        final form = entries.firstTag(_dataFormTag, xmlns: _dataFormXmlns);
+        final access = form == null ? null : resolveAccessModelValue(form);
+        if (access == null) return PrivatePepNodeStatus.retryable;
+        if (access != mox.AccessModel.whitelist) {
+          return PrivatePepNodeStatus.rejected;
+        }
+        continue;
+      }
+      for (final entry in entries.children) {
+        final jid = entry.attributes['jid'];
+        final tag = name == 'affiliations' ? 'affiliation' : 'subscription';
+        if (entry.tag != tag ||
+            jid is! String ||
+            validatedBareAddress(jid) == null) {
+          return PrivatePepNodeStatus.retryable;
+        }
+        if (validatedBareAddress(jid) == host.toString()) continue;
+        final state = entry.attributes[tag];
+        if (state != 'none' && !(tag == 'affiliation' && state == 'outcast')) {
+          return PrivatePepNodeStatus.rejected;
+        }
+      }
+    }
+    return PrivatePepNodeStatus.ready;
+  }
+
+  Future<mox.PubSubError?> publishPrivateItem(
+    mox.JID host,
+    String node,
+    String itemId,
+    mox.XMLNode payload, {
+    required String maxItems,
+    required PrivateItemDisposition Function(mox.XMLNode) reconcile,
+    required bool Function() stillCurrent,
+  }) async {
+    if (host != getAttributes().getConnectionSettings().jid.toBare()) {
+      return mox.ItemForbiddenError();
+    }
+    final key = (host.toString(), node, itemId);
+    final session = _privateSession;
+    if (!_privatePublications.add(key)) return mox.UnknownPubSubError();
+    try {
+      final result = await _requestItem(
+        host,
+        node,
+        itemId,
+        privateRequest: true,
+      );
+      if (session != _privateSession || !stillCurrent()) {
+        return mox.UnknownPubSubError();
+      }
+      if (result.isType<mox.PubSubError>()) {
+        final error = result.get<mox.PubSubError>();
+        if (error is! mox.ItemNotFoundError &&
+            error is! mox.NoItemReturnedError) {
+          return error;
+        }
+      } else {
+        final item = result.get<mox.PubSubItem>();
+        if (!item.hasValidOwnerPublisher(host)) return mox.ItemForbiddenError();
+        final current = item.payload;
+        if (current == null) return mox.MalformedResponseError();
+        switch (reconcile(current)) {
+          case PrivateItemDisposition.alreadyPublished:
+            return null;
+          case PrivateItemDisposition.conflict:
+            return mox.UnknownPubSubError();
+          case PrivateItemDisposition.replace:
+            break;
+        }
+      }
+      if (_dispatchingPrivateWrites.containsKey(key) ||
+          _hasUnacknowledgedPublish(host, node, itemId)) {
+        return mox.UnknownPubSubError();
+      }
+      final response = await _privateIq(
+        host,
+        mox.Stanza.iq(
+          type: 'set',
+          to: host.toString(),
+          children: [
+            _privatePublication(node, itemId, payload, maxItems: maxItems),
+          ],
+        ),
+        write: key,
+      );
+      if (response == null || session != _privateSession) {
+        return mox.UnknownPubSubError();
+      }
+      if (response.attributes['type'] == 'error') {
+        return mox.getPubSubError(response);
+      }
+      if (response.attributes['type'] != 'result') {
+        return mox.MalformedResponseError();
+      }
+      if (response.children.isEmpty) return null;
+      final pubsub = response.firstTag('pubsub', xmlns: mox.pubsubXmlns);
+      final published = pubsub?.firstTag('publish');
+      if (response.children.length != 1 ||
+          pubsub?.children.length != 1 ||
+          published == null ||
+          published.attributes['node'] != node ||
+          published.children.length != 1 ||
+          published.firstTag('item')?.attributes['id'] != itemId) {
+        return mox.MalformedResponseError();
+      }
+      return null;
+    } finally {
+      _privatePublications.remove(key);
+    }
   }
 
   Future<String?> _resolveSendLastPublishedItemForNode({
@@ -1371,13 +1593,12 @@ class PubSubManager extends mox.PubSubManager {
     if (event == null) return state;
 
     final fromRaw = message.from;
-    if (fromRaw == null || fromRaw.trim().isEmpty) return state;
-
-    late final mox.JID from;
-    try {
-      from = mox.JID.fromString(fromRaw);
-    } on Exception {
-      return state;
+    final from = fromRaw == null
+        ? getAttributes().getConnectionSettings().jid.toBare()
+        : parseJid(fromRaw);
+    if (from == null || (fromRaw != null && fromRaw != fromRaw.trim())) {
+      logger.warning('Ignoring PubSub event with an invalid sender.');
+      return state..done = true;
     }
 
     final subscription = event.firstTag(_subscriptionTag);

@@ -27,10 +27,24 @@ part 'legacy_omemo_engine.dart';
 part 'legacy_omemo_store.dart';
 part 'legacy_omemo_types.dart';
 
+final class LegacyOmemoEnvelopeDigest implements mox.StanzaHandlerExtension {
+  const LegacyOmemoEnvelopeDigest(this.value);
+  final String value;
+}
+
 mox.TypedMap<mox.StanzaHandlerExtension> legacyOmemoFailureContext(
-  mox.TypedMap<mox.StanzaHandlerExtension> extensions,
-) => mox.TypedMap<mox.StanzaHandlerExtension>.fromList(
+  mox.TypedMap<mox.StanzaHandlerExtension> extensions, {
+  mox.Stanza? stanza,
+}) => mox.TypedMap<mox.StanzaHandlerExtension>.fromList(
   <mox.StanzaHandlerExtension>[
+    if (stanza?.firstTag('no-store', xmlns: mox.messageProcessingHintsXmlns) !=
+            null ||
+        extensions.get<mox.MessageProcessingHintData>()?.hints.contains(
+              mox.MessageProcessingHint.noStore,
+            ) ==
+            true)
+      const mox.MessageProcessingHintData([mox.MessageProcessingHint.noStore]),
+    ?extensions.get<LegacyOmemoEnvelopeDigest>(),
     ?extensions.get<mox.MAMContextData>(),
     ?extensions.get<mox.CarbonsData>(),
     ?extensions.get<mox.DelayedDeliveryData>(),

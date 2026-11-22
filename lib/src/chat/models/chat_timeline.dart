@@ -10,6 +10,14 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 
 extension ChatTimelineMessageStatus on Message {
+  bool get hasDeliveryFailure =>
+      hasTimelineError &&
+      !(isUndecryptedOmemoPlaceholder &&
+          (received || displayed) &&
+          (omemoEnvelopeDigest != null ||
+              (error != MessageError.omemoSessionRepairRequired &&
+                  error != MessageError.omemoCompromisedDevice)));
+
   bool get hasTimelineError =>
       error.isNotNone &&
       !isUnavailableEncryptedHistory &&

@@ -558,169 +558,6 @@ final class LegacyOmemoEngine {
     );
   }
 
-  Future<bool> hasSnapshotForDevices(
-    String context,
-    Set<int> deviceIds, {
-    void Function()? checkActive,
-  }) => _run(() async {
-    final cached = await _store.loadSnapshotKey('item:$context');
-    if (cached == null) return false;
-    if (cached.envelope.senderDeviceId == deviceId) {
-      final publisher = await _store.loadSnapshotKey('publisher');
-      if (publisher == null || publisher.digest != cached.digest) {
-        return false;
-      }
-    }
-    final fingerprints = await _snapshotFingerprints(
-      deviceIds,
-      checkActive: checkActive,
-    );
-    return cached.deviceFingerprints.length == fingerprints.length &&
-        fingerprints.entries.every(
-          (entry) => cached.deviceFingerprints[entry.key] == entry.value,
-        );
-  }, checkActive: checkActive);
-
-  Future<Map<int, String>> _snapshotFingerprints(
-    Set<int> deviceIds, {
-    void Function()? checkActive,
-  }) async {
-    LegacyOmemoDeviceList(deviceIds).requireSupportedSize();
-    final fingerprints = <int, String>{};
-    for (final id in deviceIds) {
-      checkActive?.call();
-      if (id == deviceId) {
-        fingerprints[id] = ownFingerprint;
-      } else {
-        final address = LegacyOmemoDeviceAddress(jid: accountJid, deviceId: id);
-        final identity = await _signalStore.getIdentity(address.signalAddress);
-        if (identity == null) {
-          throw LegacyOmemoException(
-            LegacyOmemoFailure.missingSession,
-            address: address,
-          );
-        }
-        fingerprints[id] = identity.getFingerprint();
-      }
-    }
-    return fingerprints;
-  }
-
-  Future<LegacyOmemoSnapshot> encryptSnapshot({
-    required String context,
-    required String plaintext,
-    required Iterable<LegacyOmemoDeviceAddress> recipients,
-    void Function()? checkActive,
-  }) => _run(() async {
-    final ownRecipients = recipients.toSet();
-    _requireSupportedRecipientCounts(ownRecipients);
-    if (ownRecipients.isEmpty) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
-    }
-    if (context.isEmpty ||
-        ownRecipients.any((address) => address.jid != accountJid)) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-    }
-    for (final recipient in ownRecipients) {
-      checkActive?.call();
-      await _validateRecipient(recipient);
-    }
-    final fingerprints = await _snapshotFingerprints(<int>{
-      deviceId,
-      ...ownRecipients.map((address) => address.deviceId),
-    }, checkActive: checkActive);
-    var key = await _store.loadSnapshotKey('publisher');
-    if (key == null ||
-        key.fingerprint != ownFingerprint ||
-        !_sameSnapshotAudience(key.deviceFingerprints, fingerprints)) {
-      key = await _createSnapshotKey(
-        ownRecipients,
-        fingerprints,
-        checkActive: checkActive,
-      );
-    }
-    final iv = signal.generateRandomBytes(LegacyOmemoCodec.ivLength);
-    final encrypted = await cryptography.AesGcm.with256bits().encrypt(
-      utf8.encode(plaintext),
-      secretKey: cryptography.SecretKey(key._keyMaterial),
-      nonce: iv,
-      aad: _snapshotAad(context, key.digest),
-    );
-    await _store.saveSnapshotKey('item:$context', key);
-    return LegacyOmemoSnapshot(
-      keyEnvelope: key.envelope,
-      iv: iv,
-      payload: _copyLegacyOmemoBytes([
-        ...encrypted.cipherText,
-        ...encrypted.mac.bytes,
-      ]),
-    );
-  }, checkActive: checkActive);
-
-  Future<LegacyOmemoSnapshotKey> _createSnapshotKey(
-    Set<LegacyOmemoDeviceAddress> recipients,
-    Map<int, String> fingerprints, {
-    void Function()? checkActive,
-  }) async {
-    final keyMaterial = signal.generateRandomBytes(_snapshotKeyLength);
-    final envelope = await _encryptText(
-      plaintext: jsonEncode(<String, Object>{
-        'account': accountJid,
-        'scope': _snapshotKeyScope,
-        'key': base64Encode(keyMaterial),
-        'devices': fingerprints.map(
-          (id, fingerprint) => MapEntry(id.toString(), fingerprint),
-        ),
-      }),
-      recipients: recipients,
-      checkActive: checkActive,
-    );
-    final key = LegacyOmemoSnapshotKey(
-      digest: await _snapshotDigest(envelope),
-      fingerprint: ownFingerprint,
-      deviceFingerprints: fingerprints,
-      keyMaterial: keyMaterial,
-      envelope: envelope,
-    );
-    await _store.saveSnapshotKey('publisher', key);
-    await _store.saveSnapshotKey('key:${key.digest}', key);
-    return key;
-  }
-
-  Future<bool> refreshSnapshotKey({
-    required LegacyOmemoEnvelope envelope,
-    required Iterable<LegacyOmemoDeviceAddress> recipients,
-    void Function()? checkActive,
-  }) => _run(() async {
-    if (envelope.senderDeviceId != deviceId) return false;
-    final publisher = await _store.loadSnapshotKey('publisher');
-    if (publisher == null ||
-        publisher.digest != await _snapshotDigest(envelope)) {
-      return false;
-    }
-    final ownRecipients = recipients.toSet();
-    _requireSupportedRecipientCounts(ownRecipients);
-    if (ownRecipients.isEmpty) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
-    }
-    if (ownRecipients.any((address) => address.jid != accountJid)) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
-    }
-    for (final recipient in ownRecipients) {
-      checkActive?.call();
-      await _validateRecipient(recipient);
-    }
-    await _createSnapshotKey(
-      ownRecipients,
-      await _snapshotFingerprints({
-        deviceId,
-        ...ownRecipients.map((address) => address.deviceId),
-      }, checkActive: checkActive),
-      checkActive: checkActive,
-    );
-    return true;
-  }, checkActive: checkActive);
-
   Future<({String plaintext, int? consumedPreKeyId})> decryptSnapshot({
     required String context,
     required LegacyOmemoSnapshot envelope,
@@ -842,10 +679,6 @@ final class LegacyOmemoEngine {
       if (retainedKey == null) {
         await _store.saveSnapshotKey('key:$digest', key);
       }
-      final itemKey = await _store.loadSnapshotKey('item:$context');
-      if (itemKey?.digest != digest) {
-        await _store.saveSnapshotKey('item:$context', key);
-      }
       return (plaintext: result, consumedPreKeyId: consumedPreKeyId);
     } on cryptography.SecretBoxAuthenticationError catch (error) {
       throw LegacyOmemoException(
@@ -859,10 +692,6 @@ final class LegacyOmemoEngine {
       );
     }
   });
-
-  bool _sameSnapshotAudience(Map<int, String> first, Map<int, String> second) =>
-      first.length == second.length &&
-      first.entries.every((entry) => second[entry.key] == entry.value);
 
   List<int> _snapshotAad(String context, String digest) =>
       utf8.encode(jsonEncode([_snapshotKeyScope, accountJid, context, digest]));

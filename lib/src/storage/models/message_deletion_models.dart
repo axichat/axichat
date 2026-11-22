@@ -28,6 +28,7 @@ class MessageDeletions extends Table {
   TextColumn get peerJid => text()();
   TextColumn get senderJid => text().nullable()();
   TextColumn get stanzaId => text().nullable()();
+  TextColumn get omemoEnvelopeDigest => text().nullable()();
   TextColumn get originId => text().nullable()();
   TextColumn get mucStanzaId => text().nullable()();
   TextColumn get serverStanzaId => text().nullable()();

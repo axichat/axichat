@@ -2155,11 +2155,22 @@ class DraftDocumentConverter extends TypeConverter<DraftDocument, String> {
 sealed class FileMetadataData
     with _$FileMetadataData
     implements Insertable<FileMetadataData> {
+  bool get hasEncryptedSource =>
+      encryptionKey != null ||
+      encryptionIV != null ||
+      encryptionScheme != null ||
+      (sourceUrls?.any((url) {
+            final uri = Uri.tryParse(url);
+            return uri?.scheme == 'aesgcm' || uri?.hasFragment == true;
+          }) ??
+          false);
+
   factory FileMetadataData({
     required String id,
     required String filename,
     String? path,
     List<String>? sourceUrls,
+    List<String>? draftSourceUrls,
     String? mimeType,
     int? sizeBytes,
     int? width,
@@ -2176,6 +2187,7 @@ sealed class FileMetadataData
     filename: filename,
     file: path == null ? null : AppOwnedFileLocation.fromStorage(path),
     sourceUrls: sourceUrls,
+    draftSourceUrls: draftSourceUrls,
     mimeType: mimeType,
     sizeBytes: sizeBytes,
     width: width,
@@ -2194,6 +2206,7 @@ sealed class FileMetadataData
     required String filename,
     AppOwnedFileLocation? file,
     List<String>? sourceUrls,
+    List<String>? draftSourceUrls,
     String? mimeType,
     int? sizeBytes,
     int? width,
@@ -2208,6 +2221,18 @@ sealed class FileMetadataData
   }) = _FileMetadataData;
 
   const FileMetadataData._();
+
+  FileMetadataData get draftDownloadMetadata {
+    final urls = draftSourceUrls;
+    if (urls == null || urls.isEmpty) return this;
+    return copyWith(
+      sourceUrls: urls,
+      encryptionKey: null,
+      encryptionIV: null,
+      encryptionScheme: null,
+      cipherTextHashes: null,
+    );
+  }
 
   String? get path => file?.path;
 
@@ -2229,6 +2254,7 @@ sealed class FileMetadataData
       filename: Value(filename),
       path: nullableValue(file?.reference.storageValue),
       sourceUrls: nullableValue(sourceUrls),
+      draftSourceUrls: nullableValue(draftSourceUrls),
       mimeType: nullableValue(mimeType),
       sizeBytes: nullableValue(sizeBytes),
       width: nullableValue(width),
@@ -2263,6 +2289,9 @@ class FileMetadata extends Table {
   TextColumn get filename => text()();
 
   TextColumn get path => text().nullable()();
+
+  TextColumn get draftSourceUrls =>
+      text().map(ListConverter<String>()).nullable()();
 
   TextColumn get sourceUrls => text().map(ListConverter<String>()).nullable()();
 
@@ -2749,7 +2778,31 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     );
   }
 
-  bool dominates(DraftReplicaValue other) => fullContext.contains(other.dot);
+  bool dominates(DraftReplicaValue other) {
+    if (fullContext.contains(other.dot)) return true;
+    final source = other.migratedRevision;
+    return source != null && causalContext.contains(source);
+  }
+
+  bool get isLocalOnly => publicationState == 'localOnly';
+  bool get isLocalCheckpoint =>
+      isLocalOnly || publicationState == 'localCheckpoint';
+
+  static String migrationActor(String itemId, int counter) => const Uuid().v5(
+    Namespace.url.value,
+    jsonEncode(['urn:axi:drafts/plaintext-migration', itemId, counter]),
+  );
+
+  DraftDot? get migratedRevision {
+    if (counter != 1) return null;
+    for (final entry in causalContext.counters.entries) {
+      final parent = itemIdFor(draftSyncId: draftSyncId, actorId: entry.key);
+      if (actorId == migrationActor(parent, entry.value)) {
+        return DraftDot(actorId: entry.key, counter: entry.value);
+      }
+    }
+    return null;
+  }
 
   bool get isPending => publicationState == 'pending';
 

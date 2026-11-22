@@ -1492,7 +1492,7 @@ ChatTimelineMessageDelivery _messageDelivery(
   required bool supportsMarkers,
   required bool supportsReceipts,
 }) {
-  if (message.hasTimelineError) {
+  if (message.hasDeliveryFailure) {
     return ChatTimelineMessageDelivery.failed;
   }
   if (isEmailChat) {
