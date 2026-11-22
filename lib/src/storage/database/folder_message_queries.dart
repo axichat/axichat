@@ -104,15 +104,6 @@ FROM (${contactContext.sql})
       ],
       timestampColumn: 'added_at',
     );
-    final knownSenderContext = GenerationContext.fromDb(this)
-      ..hasMultipleTables = true;
-    chatsAccessor._knownSender.writeInto(knownSenderContext);
-    final savedContactContext = GenerationContext.fromDb(this)
-      ..hasMultipleTables = true;
-    chatsAccessor._savedContact.writeInto(savedContactContext);
-    final nonSpamContext = GenerationContext.fromDb(this)
-      ..hasMultipleTables = true;
-    chatsAccessor._hasNonSpamMessages.writeInto(nonSpamContext);
     final order = ascending ? 'ASC' : 'DESC';
     final search = query.trim().toLowerCase();
     final messageColumns = messages.$columns.map(
@@ -180,23 +171,11 @@ WITH candidates AS (
 )
 SELECT ranked.*,
   ${messageColumns.join(', ')},
-  ${chatColumns.join(', ')},
-  CASE WHEN ranked.source = 2 THEN (${knownSenderContext.sql}) END AS contact_known_sender,
-  CASE WHEN ranked.source = 2 THEN (${savedContactContext.sql}) END AS contact_saved,
-  CASE WHEN ranked.source = 2 THEN (${nonSpamContext.sql}) END AS contact_has_non_spam,
-  folder_preview.error AS preview_error, folder_preview.retracted AS preview_retracted,
-  folder_preview.timestamp AS preview_timestamp, ${ChatsAccessor._hasPreviewMediaSql('folder_preview')} AS preview_has_media,
-  folder_preview.subject AS preview_subject, folder_preview.body AS preview_body,
-  json_extract(folder_preview.pseudo_message_data, '\$.emailTextSource') AS preview_text_source,
-  folder_preview.delta_msg_id AS preview_delta_msg_id,
-  folder_preview.delta_chat_id AS preview_delta_chat_id
+  ${chatColumns.join(', ')}
 FROM ranked
 LEFT JOIN messages ON messages.stanza_i_d = ranked.message_stanza_id
   AND messages.chat_jid = ranked.chat_id
 LEFT JOIN chats ON chats.jid = ranked.chat_id
-LEFT JOIN messages folder_preview ON ranked.source = 2 AND folder_preview.rowid = (
-  ${chatsAccessor._previewRowIdSql}
-)
 WHERE folder_rank = 1
   ${search.isEmpty ? '' : '''AND (
     moor_contains(messages.subject, ?) OR moor_contains(messages.body, ?)
@@ -208,21 +187,29 @@ ${limit == null ? '' : 'LIMIT ?'}
 ''',
       variables: [
         Variable<String>(candidates),
-        ...knownSenderContext.introducedVariables,
-        ...savedContactContext.introducedVariables,
-        ...nonSpamContext.introducedVariables,
         if (search.isNotEmpty)
           for (var index = 0; index < 5; index++) Variable<String>(search),
         if (limit != null) Variable<int>(limit),
       ],
-      readsFrom: {..._recipientReadTables, ...chatsAccessor._previewTables},
+      readsFrom: _recipientReadTables,
     );
-    return selectable.map((row) {
+    final rows = await selectable.get();
+    final contactIds = {
+      for (final row in rows)
+        if (row.read<int>('source') == 2) row.read<String>('chat_id'),
+    };
+    final contactChats = {
+      for (final chat in await chatsAccessor.selectForJids(contactIds.toList()))
+        chat.chatId: chat,
+    };
+    FolderMessageItem itemFromRow(QueryRow row) {
       final source = row.read<int>('source');
       final message = row.readNullable<String>('message_stanza_id') == null
           ? null
           : messages.map(row.data, tablePrefix: 'messages');
-      final chat = row.readNullable<String>('chats.jid') == null
+      final chat = source == 2
+          ? contactChats[row.read<String>('chat_id')]
+          : row.readNullable<String>('chats.jid') == null
           ? null
           : chats.map(row.data, tablePrefix: 'chats');
       if (source == 0) {
@@ -266,36 +253,11 @@ ${limit == null ? '' : 'LIMIT ?'}
         addedAt: row.read<DateTime>('added_at').toUtc(),
         active: true,
         message: message,
-        chat: source == 2
-            ? chatsAccessor._withReadModel(
-                chat: chat,
-                knownSender:
-                    row.readNullable<bool>('contact_known_sender') == true,
-                savedContact: row.readNullable<bool>('contact_saved') == true,
-                hasNonSpamMessages:
-                    row.readNullable<bool>('contact_has_non_spam') == true,
-                errorIndex: row.readNullable<int>('preview_error'),
-                retracted: row.readNullable<bool>('preview_retracted') == true,
-                previewTimestamp: row.readNullable<DateTime>(
-                  'preview_timestamp',
-                ),
-                hasPreviewMedia:
-                    row.readNullable<bool>('preview_has_media') == true,
-                subject: row.readNullable<String>('preview_subject'),
-                body: row.readNullable<String>('preview_body'),
-                source: EmailTextSource.fromStoredName(
-                  row.readNullable<String>('preview_text_source'),
-                ),
-                previewDeltaMsgId: row.readNullable<int>(
-                  'preview_delta_msg_id',
-                ),
-                previewDeltaChatId: row.readNullable<int>(
-                  'preview_delta_chat_id',
-                ),
-              )
-            : chat,
+        chat: chat,
         isContactRuleDerived: source == 2,
       );
-    }).get();
+    }
+
+    return rows.map(itemFromRow).toList(growable: false);
   });
 }

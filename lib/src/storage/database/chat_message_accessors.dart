@@ -96,7 +96,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         '[^?#]*$snapshotSuffix(?:[?#]|\$)';
     String candidates(String scope) =>
         '''
-      SELECT m.rowid AS id, m.timestamp AS time FROM messages m
+      SELECT m.rowid AS id, ${Messages.timestampMicrosSql} AS time FROM messages m
       ${db._timelineCopyJoinSql}
       WHERE $scope
         AND (m.provider_spam = 0 OR chats.spam = 1)
@@ -119,14 +119,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       ORDER BY time DESC, id DESC LIMIT 1
     )''';
   }
-
-  static String _hasPreviewMediaSql(String alias) =>
-      '''
-    ($alias.file_metadata_i_d IS NOT NULL OR
-     nullif(trim($alias.html_body), '') IS NOT NULL OR EXISTS (
-       SELECT 1 FROM message_attachments a
-       WHERE a.chat_jid = $alias.chat_jid AND a.message_id = $alias.stanza_i_d))
-  ''';
 
   @override
   $ChatsTable get table => chats;
@@ -519,8 +511,19 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       '($_previewRowIdSql)',
       watchedTables: _previewTables,
     );
-    final hasPreviewMedia = CustomExpression<bool>(
-      _hasPreviewMediaSql('chat_preview'),
+    final attachments = attachedDatabase.messageAttachments;
+    final hasAttachments =
+        previewMessage.fileMetadataID.isNotNull() |
+        existsQuery(
+          select(attachments)..where(
+            (attachment) =>
+                attachment.chatId.equalsExp(previewMessage.chatId) &
+                attachment.messageId.equalsExp(previewMessage.stanzaID),
+          ),
+        );
+    final previewHtml = previewMessage.htmlBody.iif<String>(
+      table.lastMessage.isNull(),
+      const Constant<String>(null),
     );
     final query =
         select(table).join([
@@ -537,7 +540,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           previewMessage.error,
           previewMessage.retracted,
           previewMessage.timestamp,
-          hasPreviewMedia,
+          hasAttachments,
+          previewHtml,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.deltaMsgId,
@@ -566,7 +570,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         errorIndex: row.read(previewMessage.error),
         retracted: row.read(previewMessage.retracted) == true,
         previewTimestamp: row.read(previewMessage.timestamp),
-        hasPreviewMedia: row.read(hasPreviewMedia) == true,
+        hasAttachments: row.read(hasAttachments) == true,
+        html: row.read(previewHtml),
         subject: row.read(previewMessage.subject),
         body: row.read(previewMessage.body),
         source: EmailTextSource.fromStoredName(row.read(previewSource)),
@@ -584,7 +589,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required int? errorIndex,
     required bool retracted,
     required DateTime? previewTimestamp,
-    required bool hasPreviewMedia,
+    required bool hasAttachments,
+    required String? html,
     required String? subject,
     required String? body,
     required EmailTextSource? source,
@@ -626,9 +632,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           : ChatSubjectCodec.previewBodyText(body).isEmpty;
       if (retracted ||
           error.isNotNone ||
-          (!hasPreviewMedia &&
+          (!hasAttachments &&
               emptyBody &&
-              subject?.trim().isNotEmpty != true)) {
+              subject?.trim().isNotEmpty != true &&
+              !HtmlContentCodec.hasVisibleEmailBody(html))) {
         withoutText = (
           error: error,
           retracted: retracted,
@@ -671,7 +678,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Future<List<Chat>> selectForJids(List<String> jids) {
     if (jids.isEmpty) return Future.value(const []);
-    return _orderedQuery(predicate: table.chatId.isIn(jids)).get();
+    final ids = Variable.withString(
+      jsonEncode(jids),
+    ).jsonEach(attachedDatabase);
+    return _orderedQuery(
+      predicate: table.chatId.isInQuery(
+        selectOnly(ids)..addColumns([ids.value]),
+      ),
+    ).get();
   }
 
   Future<Chat?> selectOpen() => _orderedQuery(

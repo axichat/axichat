@@ -251,7 +251,11 @@ String _forwardedPreviewLine(Iterator<String> lines) {
     if (_isForwardedBodyHeaderLine(
       line.replaceFirst(RegExp(r'^(?:>\s*)+'), ''),
     )) {
-      return '';
+      return lines.moveNext() &&
+              _chatForwardHeader.matchAsPrefix('$line\n${lines.current}') !=
+                  null
+          ? ''
+          : line;
     }
     if (!line.startsWith(forwardedReplyAttributionPrefix) ||
         !line.endsWith(':')) {

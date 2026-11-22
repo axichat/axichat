@@ -644,7 +644,24 @@ pre, code {
     ),
   ).trim();
 
-  static dom.Element? emailBodyDisplayDom(String html) {
+  static dom.Element? emailBodyDisplayDom(String html) =>
+      _emailBodyDisplayDom(html, retainImages: false);
+
+  static bool hasVisibleEmailBody(String? html) {
+    if (html == null || html.trim().isEmpty) return false;
+    final body = _emailBodyDisplayDom(html, retainImages: true);
+    if (body == null) return false;
+    return body.querySelector('img,hr') != null ||
+        _emailTextFromNodes(
+          body.nodes,
+          preserveParagraphs: false,
+        ).trim().isNotEmpty;
+  }
+
+  static dom.Element? _emailBodyDisplayDom(
+    String html, {
+    required bool retainImages,
+  }) {
     final document = parseDocument(_truncateHtmlInput(html));
     _limitEmailBodyNodes(
       document.nodes,
@@ -686,6 +703,14 @@ pre, code {
           _hasRecoverableEmailHidingStyle(element.attributes['style'])) {
         element.replaceWith(dom.Text(' '));
       } else if (element.localName == 'img') {
+        if (retainImages && !_isTrackerOrSpacerEmailImage(element)) {
+          final src = element.attributes[_srcAttribute] ?? '';
+          final uri = Uri.tryParse(src.trim());
+          if ((uri != null && uri.isScheme('cid') && uri.path.isNotEmpty) ||
+              _sanitizeUriValue(src, _sanitizedImageSchemes) != null) {
+            continue;
+          }
+        }
         element.replaceWith(_imageAlternative(element) ?? dom.Text(' '));
       } else if (_flutterTableCellTags.contains(element.localName)) {
         element.replaceWith(

@@ -2382,6 +2382,9 @@ class _ParsedInvite {
   'CREATE INDEX idx_messages_pending_provider_moves ON messages(delta_account_id, delta_msg_id) WHERE provider_spam_move_target IS NOT NULL AND delta_account_id IS NOT NULL AND delta_msg_id IS NOT NULL',
 )
 @TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
+@TableIndex.sql(
+  'CREATE INDEX idx_messages_chat_instant ON messages(chat_jid, ${Messages.timestampMicrosSql})',
+)
 @TableIndex(name: 'idx_messages_stanza_id', columns: {#stanzaID})
 @TableIndex(
   name: 'idx_messages_chat_sender_pseudo',
@@ -2398,6 +2401,11 @@ class _ParsedInvite {
   unique: true,
 )
 class Messages extends Table {
+  static const timestampMicrosSql =
+      "CAST(strftime('%s', substr(timestamp, 1, 19) || "
+      "ltrim(substr(timestamp, 20), '.0123456789')) AS INTEGER) * 1000000 + "
+      "CAST(round(CAST('0' || substr(timestamp, 20) AS REAL) * 1000000) AS INTEGER)";
+
   DateTimeColumn get archiveTimestamp => dateTime().nullable()();
   TextColumn get stanzaID => text()();
 

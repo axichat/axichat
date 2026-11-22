@@ -14,6 +14,7 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
@@ -3714,8 +3715,12 @@ ORDER BY
     required MessageTimelineFilter filter,
     required int limit,
     required int offset,
+    bool orderByInstant = false,
   }) {
     final conversation = _timelineConversationSql(jid, filter);
+    final order = orderByInstant
+        ? '${Messages.timestampMicrosSql} DESC, m.rowid DESC'
+        : _timelineOrderSql('m', newestFirst: true);
     final query = customSelect(
       '''
       SELECT m.*
@@ -3734,7 +3739,7 @@ ORDER BY
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
           END
         )
-      ORDER BY ${_timelineOrderSql('m', newestFirst: true)}
+      ORDER BY $order
       LIMIT ?
       OFFSET ?
       ''',
@@ -4822,11 +4827,14 @@ ORDER BY
     const int pageSize = 25;
     int offset = startOffset;
     while (true) {
-      final messages = await getChatMessages(
-        jid,
-        start: offset,
-        end: pageSize,
-        filter: filter,
+      final messages = _filterMessagesForDisplay(
+        await _chatMessagesSelectable(
+          jid: jid,
+          filter: filter,
+          limit: pageSize,
+          offset: offset,
+          orderByInstant: true,
+        ).get(),
       );
       if (messages.isEmpty) {
         return null;
