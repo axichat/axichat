@@ -45,7 +45,7 @@ class DraftComposerView extends StatelessWidget {
     required this.availableChats,
     required this.rosterItems,
     required this.databaseSuggestionAddresses,
-    required this.selfJid,
+    this.selfJid,
     required this.selfIdentity,
     required this.latestStatuses,
     required this.collapsedRecipientsByDefault,

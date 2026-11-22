@@ -1731,8 +1731,7 @@ class DeltaContextHandle implements ffi.Finalizable {
         bindings: _bindings,
       );
       final type = _bindings.dc_chat_get_type(chatPtr);
-      final contactId = _deltaOptionalChatContactId.read(chatPtr) ??
-          _primaryContactIdForChat(chatId);
+      final contactId = _primaryContactIdForChat(chatPtr, chatId, type);
       String? contactAddress;
       String? contactName;
       if (contactId != null) {
@@ -1933,7 +1932,13 @@ class DeltaContextHandle implements ffi.Finalizable {
     return ids;
   }
 
-  int? _primaryContactIdForChat(int chatId) {
+  int? _primaryContactIdForChat(
+    ffi.Pointer<dc_chat_t> chat,
+    int chatId,
+    int type,
+  ) {
+    final contactId = _deltaOptionalChatContactId.read(chat);
+    if (contactId != null) return contactId;
     final array = _bindings.dc_get_chat_contacts(_context, chatId);
     if (array == ffi.nullptr) {
       return null;
@@ -1943,6 +1948,11 @@ class DeltaContextHandle implements ffi.Finalizable {
       for (var i = 0; i < count; i++) {
         final id = _bindings.dc_array_get_id(array, i);
         if (id > _lastSpecialContactId) {
+          return id;
+        }
+        if (type == DeltaChatType.single &&
+            count == 1 &&
+            id == DeltaContactId.self) {
           return id;
         }
       }

@@ -803,7 +803,6 @@ class DraftFormState extends State<DraftForm> {
                         rosterItems: rosterItems,
                         databaseSuggestionAddresses:
                             chatsState.recipientAddressSuggestions,
-                        selfJid: selfJid,
                         selfIdentity: selfIdentity,
                         latestStatuses: _latestEmailRecipientStatuses,
                         collapsedRecipientsByDefault: false,
