@@ -2183,13 +2183,10 @@ class XmppDrift extends _$XmppDrift
   String? _normalizeBlocklistJid(String jid) =>
       normalizedBlockJid(jid)?.toString();
 
-  String _chatTitleForIdentifier(String identifier, {String? selfJid}) {
+  String _chatTitleForIdentifier(String identifier) {
     final trimmed = identifier.trim();
     if (trimmed.isEmpty) {
       return identifier;
-    }
-    if (sameNormalizedAddressValue(trimmed, selfJid)) {
-      return 'Saved Messages';
     }
     try {
       return addressDisplayLabel(trimmed) ?? mox.JID.fromString(trimmed).local;
@@ -7169,14 +7166,9 @@ ORDER BY timestamp ASC, rowid ASC
     final isAxiImServerAnnouncement =
         currentChat?.isAxiImServerAnnouncementThread == true;
     final bool isSelfMessage = message.isFromAccount(selfJid);
-    final bool isSelfChat = sameNormalizedAddressValue(
-      currentChat?.peerJid,
-      selfJid,
-    );
     final bool shouldNormalizeSelfChatTitle =
-        isSelfChat &&
-        currentChat?.contactDisplayName?.trim().isNotEmpty != true &&
-        currentChat?.title.trim() != 'Saved Messages';
+        currentChat?.isSelfChat == true &&
+        currentChat?.title != ChatLabelExtension.defaultSelfTitle;
     final int unreadIncrement = existingMessage == null
         ? await _unreadIncrementForIncomingMessage(
             message: message,
@@ -7229,8 +7221,7 @@ ORDER BY timestamp ASC, rowid ASC
             pseudoMessageData: previousStoredLastMessage.pseudoMessageData,
           );
     final chatTitle =
-        currentChat?.title ??
-        _chatTitleForIdentifier(message.chatId, selfJid: selfJid);
+        currentChat?.title ?? _chatTitleForIdentifier(message.chatId);
     return transaction(() async {
       var chatSummaryChanged = false;
 
@@ -7303,8 +7294,11 @@ ORDER BY timestamp ASC, rowid ASC
       );
       await messagesAccessor.insertOne(messageToSave);
       if (shouldNormalizeSelfChatTitle) {
-        await (update(chats)..where((tbl) => tbl.chatId.equals(message.chatId)))
-            .write(ChatsCompanion(title: Value(chatTitle)));
+        await (update(
+          chats,
+        )..where((tbl) => tbl.chatId.equals(message.chatId))).write(
+          ChatsCompanion(title: Value(ChatLabelExtension.defaultSelfTitle)),
+        );
       }
       if (isAxiImServerAnnouncement && currentChat?.favorited == false) {
         await (update(chats)..where((tbl) => tbl.chatId.equals(message.chatId)))
@@ -12804,7 +12798,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             )
             ? normalizedPeerJid
             : const Uuid().v4(),
-        title: transport.isEmail
+        title: normalizedAccountJid == normalizedPeerJid
+            ? ChatLabelExtension.defaultSelfTitle
+            : transport.isEmail
             ? addressAutocompleteParts(normalizedPeerJid)!.localPart
             : addressDisplayLabel(normalizedPeerJid) ??
                   mox.JID.fromString(normalizedPeerJid).local,

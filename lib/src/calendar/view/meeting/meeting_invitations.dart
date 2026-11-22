@@ -24,6 +24,7 @@ import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -416,8 +417,11 @@ class _MeetingDetailsContent extends StatelessWidget {
             recipientLabels:
                 action!.kind == MeetingActionKind.response &&
                     responseRecipient != null
-                ? meetingComposerRecipientLabels([responseRecipient!])
+                ? meetingComposerRecipientLabels(context.l10n, [
+                    responseRecipient!,
+                  ])
                 : meetingComposerRecipientLabels(
+                    context.l10n,
                     attendees.map(_recipientFromAttendee),
                   ),
           )
@@ -1424,9 +1428,10 @@ class _CompactMeetingCard extends StatelessWidget {
               action: action!,
               recipientLabels: responseRecipient == null
                   ? const <ComposerRecipientKey, String>{}
-                  : meetingComposerRecipientLabels(<ComposerRecipient>[
-                      responseRecipient!,
-                    ]),
+                  : meetingComposerRecipientLabels(
+                      context.l10n,
+                      <ComposerRecipient>[responseRecipient!],
+                    ),
             ),
         ],
       ),
@@ -1853,12 +1858,15 @@ class _MeetingRecipientsSummary extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      recipient.target.displayName,
+                      recipient.target.localizedDisplayName(context.l10n),
                       style: context.textTheme.label,
                     ),
                     if (recipient.target.preferredEmailAddress
                         case final String address
-                        when address != recipient.target.displayName) ...[
+                        when address !=
+                            recipient.target.localizedDisplayName(
+                              context.l10n,
+                            )) ...[
                       SizedBox(height: context.spacing.xxs),
                       Text(address, style: context.textTheme.small),
                     ],
@@ -2244,11 +2252,12 @@ Map<ComposerRecipientKey, String> meetingRecipientLabels(
 });
 
 Map<ComposerRecipientKey, String> meetingComposerRecipientLabels(
+  AppLocalizations l10n,
   Iterable<ComposerRecipient> recipients,
 ) => Map<ComposerRecipientKey, String>.unmodifiable({
   for (final ComposerRecipient recipient in recipients)
     recipient.recipientKey: switch ((
-      recipient.target.displayName.trim(),
+      recipient.target.localizedDisplayName(l10n).trim(),
       recipient.target.preferredEmailAddress?.trim(),
     )) {
       (final String name, final String? address)

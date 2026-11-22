@@ -81,7 +81,7 @@ class _ChatSettingsButtons extends StatelessWidget {
               onPressed: () => showFolderRuleSheet(
                 context,
                 address: chat.peerJid!,
-                displayName: chat.title,
+                displayName: chat.localizedDisplayName(l10n),
                 title: l10n.contactFolderRuleTitle,
               ),
               child: Text(l10n.contactFolderRuleTitle),

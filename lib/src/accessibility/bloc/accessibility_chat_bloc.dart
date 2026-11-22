@@ -4,10 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/accessibility/accessibility_flow.dart';
-import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/safe_logging.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -25,13 +22,11 @@ class AccessibilityChatBloc
     required MessageService messageService,
     required ChatsService chatsService,
     required List<AccessibilityContact> contacts,
-    required String? myJid,
     required int initialUnreadCount,
   }) : _conversationId = conversationId,
        _messageService = messageService,
        _chatsService = chatsService,
        _contacts = contacts,
-       _myJid = myJid,
        _log = Logger('AccessibilityChatBloc'),
        super(AccessibilityChatState.initial(conversationId: conversationId)) {
     on<AccessibilityChatContactsUpdated>(_onContactsUpdated);
@@ -46,8 +41,6 @@ class AccessibilityChatBloc
   final Logger _log;
 
   List<AccessibilityContact> _contacts;
-  String? _myJid;
-  String? _accountJid;
   StreamSubscription<List<Message>>? _messageSubscription;
   int _messageStreamLimit = 0;
 
@@ -84,9 +77,6 @@ class AccessibilityChatBloc
       return null;
     }
   }
-
-  bool isSelfMessage(Message message) =>
-      message.isFromAccount(message.isEmailBacked ? _myJid : _accountJid);
 
   Future<Chat?> loadChat() async {
     try {
@@ -128,7 +118,6 @@ class AccessibilityChatBloc
     Emitter<AccessibilityChatState> emit,
   ) {
     _contacts = event.contacts;
-    _myJid = event.myJid;
   }
 
   Future<void> _onUnreadUpdated(
@@ -175,7 +164,6 @@ class AccessibilityChatBloc
   ) async {
     if (_conversationId != event.conversationId) return;
     final chat = await loadChat();
-    _accountJid = chat?.accountJid;
     final previousIds = state.messages.map(_messageId).toSet();
     final ordered = List<Message>.of(event.messages)
       ..sort(
@@ -187,14 +175,15 @@ class AccessibilityChatBloc
         .where((message) => !previousIds.contains(_messageId(message)))
         .toList();
     final latest = newMessages.isNotEmpty ? newMessages.last : null;
-    final incomingStatus = latest == null
-        ? null
-        : AccessibilityChatStatusIncomingMessage(
-            senderJid: _senderJidFor(latest),
-            senderDisplayName: _senderDisplayNameFor(latest),
-            isSelf: _isFromSelf(latest),
-            timestamp: latest.timestamp,
-          );
+    AccessibilityChatStatusIncomingMessage? incomingStatus;
+    if (latest != null) {
+      final sender = _contacts.senderFor(latest, chat);
+      incomingStatus = AccessibilityChatStatusIncomingMessage(
+        sender: sender.contact,
+        isSelf: sender.isSelf,
+        timestamp: latest.timestamp,
+      );
+    }
     emit(
       state.copyWith(
         messages: ordered,
@@ -270,41 +259,6 @@ class AccessibilityChatBloc
   int _messageWindowForUnread(int unreadCount) {
     const basePageSize = 50;
     return unreadCount > basePageSize ? unreadCount : basePageSize;
-  }
-
-  bool _isFromSelf(Message message) {
-    return message.isFromAccount(message.isEmailBacked ? _myJid : _accountJid);
-  }
-
-  String _senderJidFor(Message message) {
-    return _requiredBareSenderAddress(message);
-  }
-
-  String _senderDisplayNameFor(Message message) {
-    final senderBare = _requiredBareSenderAddress(message);
-    final matching = _contacts.firstWhere(
-      (contact) => sameBareAddress(contact.address, senderBare),
-      orElse: () => AccessibilityContact(
-        recipient: ComposerRecipient(
-          target: Contact.address(
-            address: senderBare,
-            transport: MessageTransport.xmpp,
-          ),
-        ),
-        subtitle: senderBare,
-        source: AccessibilityContactSource.chat,
-        unreadCount: 0,
-      ),
-    );
-    return matching.displayName;
-  }
-
-  String _requiredBareSenderAddress(Message message) {
-    final senderBare = bareAddress(message.senderJid);
-    if (senderBare == null) {
-      throw const FormatException('Message sender address is invalid.');
-    }
-    return senderBare;
   }
 
   String _messageId(Message message) => message.stanzaID;

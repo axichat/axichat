@@ -617,6 +617,7 @@
   "draftTaskUntitled": "Untitled task",
   "chatBack": "Back",
   "chatErrorLabel": "Error!",
+  "chatSelfTitle": "Me",
   "chatSenderYou": "You",
   "chatInviteAlreadyInRoom": "Already in this room.",
   "chatInviteWrongAccount": "Invite is not for this account.",

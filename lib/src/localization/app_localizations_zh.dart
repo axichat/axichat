@@ -1534,6 +1534,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatErrorLabel => '错误！';
 
   @override
+  String get chatSelfTitle => '我';
+
+  @override
   String get chatSenderYou => '你';
 
   @override
@@ -11604,6 +11607,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatErrorLabel => '錯誤！';
+
+  @override
+  String get chatSelfTitle => '我';
 
   @override
   String get chatSenderYou => '你';

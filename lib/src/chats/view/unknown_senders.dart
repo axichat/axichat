@@ -172,6 +172,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   @override
   Widget build(BuildContext context) {
     final blocking = context.watch<BlocklistCubit>().state;
+    final title = widget.chat.localizedDisplayName(context.l10n);
     final entry = blocking.entryForConversation(widget.chat);
     final restriction = entry != null
         ? entry.chatManagementReason(context.l10n) ??
@@ -203,7 +204,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                   spacing: context.spacing.s,
                   children: [
                     Text(
-                      widget.chat.title,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: widget.chat.unreadCount > 0
@@ -239,7 +240,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                   ],
                 ),
                 if (widget.chat.peerJid case final String peer
-                    when peer != widget.chat.title)
+                    when peer != title)
                   Text(
                     peer,
                     maxLines: 1,

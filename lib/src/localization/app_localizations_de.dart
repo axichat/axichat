@@ -1676,6 +1676,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatErrorLabel => 'Fehler!';
 
   @override
+  String get chatSelfTitle => 'Ich';
+
+  @override
   String get chatSenderYou => 'Du';
 
   @override

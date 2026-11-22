@@ -33,7 +33,6 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
     _controller = TextEditingController(text: widget.initialValue);
     _focusNode = FocusNode();
     _controller.addListener(_handleChanged);
-    _canSubmit = widget.initialValue.trim().isNotEmpty;
   }
 
   @override
@@ -46,7 +45,8 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
   }
 
   void _handleChanged() {
-    final enabled = _controller.text.trim().isNotEmpty;
+    final value = _controller.text.trim();
+    final enabled = value.isNotEmpty && value != widget.initialValue.trim();
     if (enabled == _canSubmit) return;
     setState(() {
       _canSubmit = enabled;

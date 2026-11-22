@@ -1323,7 +1323,7 @@ class XmppService extends XmppBase
         accountJid: chat.accountJid,
         suppressed: chat.spam,
         addressKeys: addressKeys,
-        title: chat.displayName,
+        title: chat.localizedDisplayName(localizations),
         threadKey: _notificationPayloadCodec.encodeChatId(chat.chatId) ?? '',
         isGroupConversation: chat.type == ChatType.groupChat,
         myNickname: chat.myNickname,
@@ -2865,7 +2865,7 @@ class XmppService extends XmppBase
     final notificationBody = await _notificationBodyForMessage(message);
     if (!isCurrent()) return;
     await _notificationService.sendMessageNotification(
-      title: chat?.displayName ?? message.senderJid,
+      title: chat?.localizedDisplayName(localizations) ?? message.senderJid,
       body: notificationBody,
       senderName: _notificationSenderName(chat: chat, message: message),
       senderKey: message.senderJid,
@@ -3006,7 +3006,7 @@ class XmppService extends XmppBase
     required Chat? chat,
     required Message message,
   }) {
-    final displayName = chat?.displayName.trim();
+    final displayName = chat?.localizedDisplayName(localizations).trim();
     if (displayName?.isNotEmpty == true) {
       return displayName!;
     }
@@ -3024,7 +3024,7 @@ class XmppService extends XmppBase
       }
     }
     if (chat?.type == ChatType.chat) {
-      final displayName = chat?.displayName.trim();
+      final displayName = chat?.localizedDisplayName(localizations).trim();
       if (displayName?.isNotEmpty == true) {
         return displayName!;
       }

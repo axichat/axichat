@@ -91,6 +91,7 @@ class SystemShareTargetService {
   Future<void> publishTargets({
     required List<Chat> chats,
     required bool smtpEnabled,
+    String? selfTitle,
     Future<Uint8List?> Function(String path)? loadAvatarBytes,
     bool force = false,
   }) async {
@@ -105,6 +106,7 @@ class SystemShareTargetService {
     _pendingRequests.add(
       _PublishSystemShareTargets(
         chats: List<Chat>.unmodifiable(chats),
+        selfTitle: selfTitle ?? ChatLabelExtension.defaultSelfTitle,
         smtpEnabled: smtpEnabled,
         loadAvatarBytes: loadAvatarBytes,
         force: shouldForce,
@@ -171,6 +173,7 @@ class SystemShareTargetService {
     }
     final targets = deriveTargets(
       chats: request.chats,
+      selfTitle: request.selfTitle,
       smtpEnabled: request.smtpEnabled,
       maxCount: maxCount,
     );
@@ -310,6 +313,7 @@ class SystemShareTargetService {
     required List<Chat> chats,
     required bool smtpEnabled,
     required int maxCount,
+    String? selfTitle,
   }) {
     if (maxCount <= 0) {
       return const <SystemShareTarget>[];
@@ -334,7 +338,10 @@ class SystemShareTargetService {
           final chat = entry.$2;
           return SystemShareTarget(
             jid: chat.chatId,
-            label: _targetLabelFor(chat),
+            label: _targetLabelFor(
+              chat,
+              selfTitle ?? ChatLabelExtension.defaultSelfTitle,
+            ),
             avatarPath: _targetAvatarPathFor(chat),
             rank: entry.$1,
           );
@@ -407,8 +414,8 @@ class SystemShareTargetService {
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  static String _targetLabelFor(Chat chat) {
-    final label = chat.displayName.trim();
+  static String _targetLabelFor(Chat chat, String selfTitle) {
+    final label = chat.displayNameWithSelfTitle(selfTitle).trim();
     if (label.isNotEmpty) {
       return '$label · ${chat.accountJid}';
     }
@@ -435,18 +442,21 @@ sealed class _SystemShareTargetSyncRequest {
 final class _PublishSystemShareTargets extends _SystemShareTargetSyncRequest {
   const _PublishSystemShareTargets({
     required this.chats,
+    required this.selfTitle,
     required this.smtpEnabled,
     required this.loadAvatarBytes,
     required this.force,
   });
 
   final List<Chat> chats;
+  final String selfTitle;
   final bool smtpEnabled;
   final Future<Uint8List?> Function(String path)? loadAvatarBytes;
   final bool force;
 
   _PublishSystemShareTargets forced() => _PublishSystemShareTargets(
     chats: chats,
+    selfTitle: selfTitle,
     smtpEnabled: smtpEnabled,
     loadAvatarBytes: loadAvatarBytes,
     force: true,

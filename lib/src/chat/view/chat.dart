@@ -92,7 +92,6 @@ import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
-import 'package:axichat/src/common/share_position.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -150,7 +149,6 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:axichat/src/storage/models.dart' as storage_models;
@@ -3546,7 +3544,7 @@ class _ChatState extends State<Chat> {
                     chatCalendarAvailable: chatCalendarAvailable,
                     locate: context.read,
                     ownerLabel: resolvedOwnerLabel,
-                    chatLabel: chatEntity?.displayName,
+                    chatLabel: chatEntity?.localizedDisplayName(context.l10n),
                   );
             return CalendarAvailabilityMessageCard(
               message: availabilityMessage,
@@ -4520,7 +4518,7 @@ class _ChatState extends State<Chat> {
     required chat_models.Chat? chat,
     required ChatsState? chatsState,
   }) {
-    final currentDisplayName = chat?.displayName.trim();
+    final currentDisplayName = chat?.localizedDisplayName(context.l10n).trim();
     if (currentDisplayName != null && currentDisplayName.isNotEmpty) {
       return currentDisplayName;
     }
@@ -4532,7 +4530,7 @@ class _ChatState extends State<Chat> {
       if (item.chatId != chatId) {
         continue;
       }
-      final displayName = item.displayName.trim();
+      final displayName = item.localizedDisplayName(context.l10n).trim();
       if (displayName.isNotEmpty) {
         return displayName;
       }
@@ -5263,7 +5261,7 @@ class _ChatState extends State<Chat> {
     final l10n = context.l10n;
     await showContactRenameDialog(
       context: context,
-      initialValue: chat.displayName,
+      initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {
         if (!mounted ||
             context.read<ChatBloc>().state.chat?.chatId != chat.chatId) {
@@ -9963,16 +9961,7 @@ class _ChatState extends State<Chat> {
         _showSnackbar(l10n.chatShareNoText);
         return;
       }
-      await SharePlus.instance.share(
-        shareParamsForContext(
-          context,
-          text: content,
-          subject: l10n.chatShareSubjectPrefix(
-            context.read<ChatBloc>().state.chat?.title ??
-                l10n.chatShareFallbackSubject,
-          ),
-        ),
-      );
+      await shareMessageText(context, content);
     });
   }
 
@@ -10177,16 +10166,7 @@ class _ChatState extends State<Chat> {
         _showSnackbar(l10n.chatShareSelectedNoText);
         return;
       }
-      await SharePlus.instance.share(
-        shareParamsForContext(
-          context,
-          text: joined,
-          subject: l10n.chatShareSubjectPrefix(
-            context.read<ChatBloc>().state.chat?.title ??
-                l10n.chatShareFallbackSubject,
-          ),
-        ),
-      );
+      await shareMessageText(context, joined);
       _clearMultiSelection();
     });
   }

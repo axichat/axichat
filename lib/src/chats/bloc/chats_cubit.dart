@@ -158,6 +158,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       rosterContacts: const <String>{},
       contactFolderRules: const <String, String>{},
+      selfTitle: ChatLabelExtension.defaultSelfTitle,
       searchQuery: '',
       searchActive: false,
       unreadOnly: false,
@@ -185,6 +186,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   StreamSubscription<ProviderSpamMoveUpdate>? _providerSpamMoveSubscription;
 
   static const int _chatListPageSize = 50;
+  String _searchSelfTitle = ChatLabelExtension.defaultSelfTitle;
   int _chatListLimit = _chatListPageSize;
   late StreamSubscription<List<Chat>> _chatsSubscription;
   Future<void>? _chatListResubscribeTask;
@@ -357,6 +359,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       searchFilter: state.searchFilter,
@@ -389,23 +392,28 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   void updateSearchSnapshot({
+    String? selfTitle,
     required bool active,
     required String query,
     required SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
   }) {
     final normalizedQuery = active ? query.trim() : '';
-    if (state.searchActive == active &&
+    final title = selfTitle ?? _searchSelfTitle;
+    if (_searchSelfTitle == title &&
+        state.searchActive == active &&
         state.searchQuery == normalizedQuery &&
         state.searchFilter == filterId &&
         state.searchSortOrder == sortOrder) {
       return;
     }
+    _searchSelfTitle = title;
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: normalizedQuery,
       searchActive: active,
       unreadOnly: state.unreadOnly,
@@ -440,6 +448,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: unreadOnly,
@@ -676,6 +685,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: contacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -702,6 +712,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: rules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -723,6 +734,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     required List<Chat> items,
     required Set<String> rosterContacts,
     required Map<String, String> contactFolderRules,
+    required String selfTitle,
     required String searchQuery,
     required bool searchActive,
     required bool unreadOnly,
@@ -786,9 +798,11 @@ class ChatsCubit extends Cubit<ChatsState> {
 
     bool matchesQuery(Chat chat) {
       if (normalizedQuery.isEmpty) return true;
-      final alias = chat.contactDisplayName?.toLowerCase() ?? '';
-      return chat.title.toLowerCase().contains(normalizedQuery) ||
-          alias.contains(normalizedQuery) ||
+      final name = chat.displayNameWithSelfTitle(selfTitle).toLowerCase();
+      return name.contains(normalizedQuery) ||
+          (!chat.isSelfChat &&
+              chat.title.toLowerCase().contains(normalizedQuery)) ||
+          chat.peerJid?.toLowerCase().contains(normalizedQuery) == true ||
           chat.chatId.toLowerCase().contains(normalizedQuery) ||
           (chat.lastMessage?.toLowerCase().contains(normalizedQuery) ??
               false) ||
@@ -865,6 +879,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -1012,6 +1027,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (account == null || transport == null) throw XmppMessageException();
     final sourceChat = target.chat;
     final String? peer;
+    final String? contactName;
     if (sourceChat != null) {
       final stored = await _xmppService.loadChat(sourceChat.chatId);
       if (stored == null ||
@@ -1025,6 +1041,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         throw XmppMessageException();
       }
       final owner = transport.addressKey(stored.accountJid);
+      contactName = stored.contactDisplayName;
       peer = transport.addressKey(stored.peerJid);
       if (owner == null || peer == null) throw XmppMessageException();
       if (owner == account) {
@@ -1047,6 +1064,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       }
       if (stored.type != ChatType.chat) throw XmppMessageException();
     } else {
+      contactName = target.providedDisplayName;
       peer = transport.addressKey(target.address);
       if (peer == null) throw XmppMessageException();
     }
@@ -1064,7 +1082,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         conversation = await emailService.ensureChatForAccountAddress(
           accountAddress: account,
           address: peer,
-          displayName: target.displayName,
+          displayName: contactName,
           provisional: provisional,
         );
     }
@@ -1483,6 +1501,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
+      selfTitle: _searchSelfTitle,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,

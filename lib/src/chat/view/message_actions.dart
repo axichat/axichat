@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/share_position.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+Future<ShareResult> shareMessageText(BuildContext context, String text) =>
+    SharePlus.instance.share(
+      shareParamsForContext(
+        context,
+        text: text,
+        subject: context.l10n.chatShareFallbackSubject,
+      ),
+    );
 
 List<AxiMenuAction> messageActions(
   BuildContext context, {

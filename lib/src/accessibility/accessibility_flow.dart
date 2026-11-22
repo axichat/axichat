@@ -111,19 +111,17 @@ sealed class AccessibilityChatStatus extends Equatable {
 
 class AccessibilityChatStatusIncomingMessage extends AccessibilityChatStatus {
   const AccessibilityChatStatusIncomingMessage({
-    required this.senderJid,
-    required this.senderDisplayName,
+    required this.sender,
     required this.isSelf,
     required this.timestamp,
   });
 
-  final String senderJid;
-  final String senderDisplayName;
-  final bool isSelf;
+  final Contact? sender;
+  final bool? isSelf;
   final DateTime? timestamp;
 
   @override
-  List<Object?> get props => [senderJid, senderDisplayName, isSelf, timestamp];
+  List<Object?> get props => [sender, isSelf, timestamp];
 }
 
 class AccessibilityMenuSection extends Equatable {
@@ -281,6 +279,102 @@ class AccessibilityNoopAction extends AccessibilityMenuAction {
 }
 
 enum AccessibilityContactSource { chat, roster, manual }
+
+extension AccessibilityMessageIdentity on Message {
+  String? get accessibilitySenderAddress => isEmailBacked
+      ? validatedEmailAddress(senderJid)
+      : validatedBareAddress(senderJid);
+
+  bool? isFromAccessibilityChatOwner(Chat? chat) {
+    if (chat == null ||
+        chat.chatId != chatId ||
+        accessibilitySenderAddress == null) {
+      return null;
+    }
+    final owner = isEmailBacked
+        ? validatedEmailAddress(chat.accountJid)
+        : validatedAccountAddress(chat.accountJid);
+    return owner == null ? null : isFromAccount(owner);
+  }
+}
+
+extension AccessibilityContactLabels on Iterable<AccessibilityContact> {
+  String draftRecipientLabel(
+    DraftRecipientData recipient,
+    AppLocalizations l10n,
+  ) {
+    if (recipient.kind == DraftRecipientKind.legacy) {
+      final id = recipient.displayAddress.trim();
+      for (final contact in this) {
+        if (contact.chatId == id) {
+          return contact.target.localizedDisplayName(l10n);
+        }
+      }
+      if (isInternalArchiveStorageJid(id)) {
+        return l10n.accessibilityUnknownContact;
+      }
+      if (validatedEmailAddress(id) != null) return id;
+      if (recipient.transport != MessageTransport.email) {
+        final peer = MessageTransport.xmpp.addressKey(id);
+        if (peer != null &&
+            (validatedAccountAddress(peer) != null ||
+                isAxiImServerAnnouncementJid(peer))) {
+          return peer;
+        }
+      }
+      return l10n.accessibilityUnknownContact;
+    }
+    final account = switch ((recipient.kind, recipient.transport)) {
+      (DraftRecipientKind.xmpp, MessageTransport.xmpp) => recipient.accountJid,
+      (DraftRecipientKind.email, MessageTransport.email) =>
+        recipient.accountAddress,
+      _ => null,
+    };
+    if (account == null) return recipient.displayAddress;
+    for (final contact in this) {
+      final chat = contact.target.chat;
+      if (chat == null ||
+          chat.isDetachedArchive ||
+          !sameNormalizedAddressValue(chat.accountJid, account) ||
+          !sameNormalizedAddressValue(chat.peerJid, recipient.displayAddress)) {
+        continue;
+      }
+      if (recipient.kind == DraftRecipientKind.xmpp
+          ? chat.defaultTransport.isXmpp
+          : chat.type == ChatType.chat) {
+        return chat.localizedDisplayName(l10n);
+      }
+    }
+    return recipient.displayAddress;
+  }
+
+  ({bool? isSelf, Contact? contact}) senderFor(Message message, Chat? chat) {
+    final isSelf = message.isFromAccessibilityChatOwner(chat);
+    return (
+      isSelf: isSelf,
+      contact: isSelf == false
+          ? _incomingSenderFor(message, chat?.accountJid)
+          : null,
+    );
+  }
+
+  Contact? _incomingSenderFor(Message message, String? accountJid) {
+    final sender = message.accessibilitySenderAddress;
+    if (sender == null) return null;
+    Contact? other;
+    for (final contact in this) {
+      if (!sameNormalizedAddressValue(contact.address, sender)) continue;
+      final chat = contact.target.chat;
+      if (chat?.chatId == message.chatId) return contact.target;
+      if (chat == null ||
+          (!chat.isSelfChat &&
+              sameNormalizedAddressValue(chat.accountJid, accountJid))) {
+        other ??= contact.target;
+      }
+    }
+    return other ?? Contact.address(address: sender);
+  }
+}
 
 class AccessibilityContact extends Equatable {
   const AccessibilityContact({

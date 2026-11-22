@@ -12,8 +12,10 @@ abstract class AttachmentGalleryEvent with _$AttachmentGalleryEvent {
   const factory AttachmentGalleryEvent.loadFailed({required String error}) =
       AttachmentGalleryLoadFailed;
 
-  const factory AttachmentGalleryEvent.queryChanged({required String query}) =
-      AttachmentGalleryQueryChanged;
+  const factory AttachmentGalleryEvent.queryChanged({
+    required String query,
+    required String selfTitle,
+  }) = AttachmentGalleryQueryChanged;
 
   const factory AttachmentGalleryEvent.sortChanged({
     required AttachmentGallerySortOption sortOption,

@@ -372,7 +372,7 @@ extension ComposeContactAddress on Contact {
     }
     return Contact.address(
       address: peer,
-      displayName: displayName,
+      displayName: chat?.recipientSuggestionName ?? providedDisplayName,
       transport: configuredTransport,
     );
   }
@@ -380,16 +380,24 @@ extension ComposeContactAddress on Contact {
 
 extension ChatRecipientSuggestions on Iterable<Chat> {
   List<Contact> recipientSuggestionContacts() {
-    final targets = <String, Contact>{};
+    final chatsByAddress = <String, Chat?>{};
     for (final chat in this) {
       final address = chat.defaultTransport.validatedAddress(chat.peerJid);
       if (address == null) continue;
-      targets.putIfAbsent(
+      chatsByAddress.update(
         address,
-        () => Contact.address(address: address, displayName: chat.displayName),
+        (previous) => previous?.isSelfChat == chat.isSelfChat ? previous : null,
+        ifAbsent: () => chat,
       );
     }
-    return targets.values.toList(growable: false);
+    return chatsByAddress.entries
+        .map(
+          (entry) => Contact.address(
+            address: entry.key,
+            displayName: entry.value?.recipientSuggestionName,
+          ),
+        )
+        .toList(growable: false);
   }
 }
 
@@ -468,7 +476,7 @@ class ComposerRecipient extends Equatable {
     }
     return EmailRecipientIntent(
       address: address,
-      displayName: target.displayName,
+      displayName: target.providedDisplayName ?? address,
       recipientKey: recipientKey,
       sourceChatId: target.chat?.chatId,
       nativeID: target.nativeID,
@@ -538,7 +546,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
           ? Contact.chat(chat: boundChat, transport: recipient.transport)
           : Contact.address(
               address: address,
-              displayName: chat?.displayName,
+              displayName: chat?.recipientSuggestionName,
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,

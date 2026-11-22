@@ -3071,12 +3071,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             chatIds.add(current.chatId);
             await db.updateChat(
               chatId: created.chatId,
-              changes: ChatsCompanion(
-                title: isSelfChat
-                    ? const Value('Saved Messages')
-                    : const Value.absent(),
-                muted: Value(current.muted),
-              ),
+              changes: ChatsCompanion(muted: Value(current.muted)),
             );
             continue;
           }
@@ -3125,9 +3120,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
               desiredContactJid != null &&
               target.contactJid != desiredContactJid;
           final shouldNormalizeSelfTitle =
-              isSelfChat &&
-              target.contactDisplayName?.trim().isNotEmpty != true &&
-              target.title.trim() != 'Saved Messages';
+              target.isSelfChat &&
+              target.title != ChatLabelExtension.defaultSelfTitle;
 
           if (!shouldUpdateMuted &&
               !shouldUpdateTimestamp &&
@@ -3141,7 +3135,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             lastChangeTimestamp: effectiveLastChange,
             muted: target.muted,
             contactJid: desiredContactJid,
-            title: shouldNormalizeSelfTitle ? 'Saved Messages' : null,
+            title: shouldNormalizeSelfTitle
+                ? ChatLabelExtension.defaultSelfTitle
+                : null,
             replaceLastChangeTimestamp: shouldNormalizeSelfTitle,
             markDirectXmppCapable: item.isDirect,
           );

@@ -442,7 +442,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                       ),
                     if (transport?.isXmpp ?? false)
                       _RecipientsRow(
-                        sender: state.chat?.displayName,
+                        sender: state.chat?.localizedDisplayName(context.l10n),
                         recipients: shareParticipants,
                       ),
                     if (isEmailMessage)
@@ -1073,11 +1073,7 @@ class _RecipientChip extends StatelessWidget {
         children: [
           Icon(LucideIcons.mail, size: sizing.menuItemIconSize),
           SizedBox(width: spacing.xs),
-          Text(
-            chat.contactDisplayName?.isNotEmpty == true
-                ? chat.contactDisplayName!
-                : chat.title,
-          ),
+          Text(chat.localizedDisplayName(context.l10n)),
         ],
       ),
     );
@@ -1115,7 +1111,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final recipientName = widget.chat.contactDisplayName ?? widget.chat.title;
+    final recipientName = widget.chat.localizedDisplayName(context.l10n);
     final actions = <AxiMenuAction>[
       if (widget.onAddRecipient != null)
         AxiMenuAction(

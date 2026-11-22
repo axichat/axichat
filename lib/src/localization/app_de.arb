@@ -515,6 +515,7 @@
   "draftTaskUntitled": "Unbenannte Aufgabe",
   "chatBack": "Zurück",
   "chatErrorLabel": "Fehler!",
+  "chatSelfTitle": "Ich",
   "chatSenderYou": "Du",
   "chatInviteAlreadyInRoom": "Bereits in diesem Raum.",
   "chatInviteWrongAccount": "Die Einladung gilt nicht für dieses Konto.",

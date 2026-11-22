@@ -324,6 +324,8 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final titleMinWidth = context.sizing.iconButtonTapTarget * 3;
         final canToggleEncryption =
             !readOnly && state.encryptionControlAvailability.canConfigure;
+        final chatTitle =
+            state.chat?.localizedDisplayName(context.l10n) ?? _emptyText;
         final principalAccountJid = normalizedBareAddressValue(profileJid);
         final isLinkedChat =
             chatEntity != null &&
@@ -362,7 +364,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final secondaryLabel = switch ((
           addressLabel.isNotEmpty &&
               (!context.designMode.isRefined ||
-                  addressLabel != chatEntity?.displayName.trim()),
+                  addressLabel != chatTitle.trim()),
           statusLabel.isNotEmpty,
         )) {
           (true, true) => '$addressLabel$addressStatusSeparator$statusLabel',
@@ -407,10 +409,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             : (context.sizing.iconButtonTapTarget * chatActionCount) +
                   (actionSpacing * math.max(0, chatActionCount - 1));
         final canShowTitleAvatar = !isEmailBacked && chatEntity != null;
-        final titleSize = measureText(
-          state.chat?.displayName ?? _emptyText,
-          titleStyle,
-        );
+        final titleSize = measureText(chatTitle, titleStyle);
         final subtitleSize = measureText(
           secondaryLabel.isNotEmpty ? secondaryLabel : linkedAccountLabel,
           subtitleStyle,
@@ -486,6 +485,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
           child: Scaffold(
             backgroundColor: context.colorScheme.background,
             appBar: _ChatScaffoldAppBar(
+              chatTitle: chatTitle,
               toolbarHeight: toolbarHeight,
               owner: owner,
               state: state,
@@ -600,6 +600,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.toolbarHeight,
     required this.owner,
     required this.state,
+    required this.chatTitle,
     required this.chatEntity,
     required this.jid,
     required this.selfIdentity,
@@ -638,6 +639,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final double toolbarHeight;
   final _ChatState owner;
   final ChatState state;
+  final String chatTitle;
   final chat_models.Chat? chatEntity;
   final String? jid;
   final SelfAvatar selfIdentity;
@@ -805,10 +807,9 @@ class _ChatScaffoldAppBar extends StatelessWidget
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             AxiTooltip(
-                              builder: (context) =>
-                                  Text(state.chat?.displayName ?? ''),
+                              builder: (context) => Text(chatTitle),
                               child: _ChatTitleLine(
-                                title: state.chat?.displayName ?? '',
+                                title: chatTitle,
                                 style: titleStyle,
                                 canRenameContact: canRenameContact,
                                 verified:

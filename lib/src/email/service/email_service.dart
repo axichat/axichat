@@ -5751,7 +5751,12 @@ class EmailService {
             transport: MessageTransport.email,
             provisional: true,
           );
-          if (existing != null || name == null || name.isEmpty) return chat;
+          if (existing != null ||
+              chat.isSelfChat ||
+              name == null ||
+              name.isEmpty) {
+            return chat;
+          }
           await db.updateChat(
             chatId: chat.chatId,
             changes: ChatsCompanion(title: Value(name)),
@@ -5852,7 +5857,7 @@ class EmailService {
     }
     return ensureChatForAddress(
       address: address,
-      displayName: target.displayName,
+      displayName: target.providedDisplayName,
     );
   }
 
@@ -10511,7 +10516,7 @@ class EmailService {
     required Message message,
     required Chat? chat,
   }) {
-    final displayName = chat?.displayName.trim();
+    final displayName = chat?.localizedDisplayName(_l10n).trim();
     if (displayName?.isNotEmpty == true) {
       return displayName!;
     }
@@ -10530,7 +10535,7 @@ class EmailService {
     final sender = normalizeAddress(message.senderJid);
     if (sender != null && sender.isNotEmpty) {
       final preferredDisplayName = chat?.type == ChatType.chat
-          ? chat?.contactDisplayName ?? chat?.title
+          ? chat?.localizedDisplayName(_l10n)
           : null;
       return _displayNameForAddress(sender, displayName: preferredDisplayName);
     }
@@ -10641,7 +10646,7 @@ class EmailService {
         return;
       }
       await notificationService.sendMessageNotification(
-        title: target.title,
+        title: target.localizedTitle(_l10n),
         body: delivery.body,
         senderName: target.senderName,
         senderKey: target.senderKey,
@@ -10732,7 +10737,7 @@ class EmailService {
       }
       final target = delivery.target;
       await notificationService.sendMessageNotification(
-        title: target.title,
+        title: target.localizedTitle(_l10n),
         body: delivery.body,
         senderName: target.senderName,
         senderKey: target.senderKey,
@@ -10801,7 +10806,7 @@ class EmailService {
       }
       final target = delivery.target;
       await notificationService.sendMessageNotification(
-        title: target.title,
+        title: target.localizedTitle(_l10n),
         body: delivery.body,
         senderName: target.senderName,
         senderKey: target.senderKey,
@@ -18912,7 +18917,8 @@ final class _EmailNotificationTarget {
   NotificationPreviewSetting? get previewSetting =>
       chat?.notificationPreviewSetting;
 
-  String get title => chat?.displayName ?? message.senderJid;
+  String localizedTitle(AppLocalizations l10n) =>
+      chat?.localizedDisplayName(l10n) ?? message.senderJid;
 
   String get senderKey => message.senderJid;
 

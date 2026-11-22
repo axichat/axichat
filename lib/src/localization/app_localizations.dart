@@ -2923,6 +2923,12 @@ abstract class AppLocalizations {
   /// **'Error!'**
   String get chatErrorLabel;
 
+  /// No description provided for @chatSelfTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Me'**
+  String get chatSelfTitle;
+
   /// No description provided for @chatSenderYou.
   ///
   /// In en, this message translates to:

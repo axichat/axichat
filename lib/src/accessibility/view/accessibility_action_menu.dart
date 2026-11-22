@@ -39,16 +39,26 @@ part 'accessibility_menu_state.dart';
 extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
   String label(AppLocalizations l10n) => switch (this) {
     AccessibilityChatStatusIncomingMessage(
-      :final senderDisplayName,
+      :final sender,
       :final isSelf,
       :final timestamp,
     ) =>
       l10n.accessibilityIncomingMessageStatus(
-        isSelf ? l10n.chatSenderYou : senderDisplayName,
+        _accessibilitySenderLabel(l10n, isSelf, sender),
         _formatAccessibilityTimestamp(l10n, timestamp),
       ),
   };
 }
+
+String _accessibilitySenderLabel(
+  AppLocalizations l10n,
+  bool? isSelf,
+  Contact? sender,
+) => switch (isSelf) {
+  true => l10n.chatSenderYou,
+  false => sender?.localizedDisplayName(l10n) ?? l10n.unknownSenderTitle,
+  null => l10n.unknownSenderTitle,
+};
 
 String _formatAccessibilityTimestamp(
   AppLocalizations l10n,
@@ -75,14 +85,14 @@ String _stepLabelFor(BuildContext context, _AccessibilityStepEntry entry) {
       return l10n.accessibilityStartNewAddress;
     case AccessibilityStepKind.chatMessages:
       final name = entry.recipients.isNotEmpty
-          ? entry.recipients.first.displayName
+          ? entry.recipients.first.target.localizedDisplayName(l10n)
           : '';
       return name.isNotEmpty
           ? l10n.accessibilityMessagesWithContact(name)
           : l10n.accessibilityMessagesTitle;
     case AccessibilityStepKind.conversation:
       final conversationName = entry.recipients.isNotEmpty
-          ? entry.recipients.first.displayName
+          ? entry.recipients.first.target.localizedDisplayName(l10n)
           : '';
       return conversationName.isNotEmpty
           ? l10n.accessibilityConversationWith(conversationName)
@@ -249,7 +259,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
       .map(
         (contact) => AccessibilityMenuItem(
           id: 'chat-${contact.recipientKey}',
-          label: contact.displayName,
+          label: contact.target.localizedDisplayName(l10n),
           description: _contactSubtitleFor(context, contact),
           kind: AccessibilityMenuItemKind.command,
           action: AccessibilityCommandAction(
@@ -304,15 +314,16 @@ List<AccessibilityMenuItem> _draftMenuItemsFor(
 ) {
   final l10n = context.l10n;
   return drafts.take(10).map((draft) {
-    final description = _draftDescriptionFor(context, state, draft);
-    final recipientsLabel = _draftRecipientsLabelFor(state, draft.jids);
+    final recipientsLabel = draft.recipients.values
+        .map((recipient) => state.contacts.draftRecipientLabel(recipient, l10n))
+        .join(', ');
     final label = recipientsLabel.isEmpty
         ? l10n.accessibilityDraftLabel(draft.id)
         : l10n.accessibilityDraftLabelWithRecipients(recipientsLabel);
     return AccessibilityMenuItem(
       id: 'draft-${draft.id}',
       label: label,
-      description: description,
+      description: _draftDescriptionFor(l10n, draft, recipientsLabel),
       kind: AccessibilityMenuItemKind.command,
       action: AccessibilityCommandAction(
         command: AccessibilityCommand.resumeDraft,
@@ -324,29 +335,16 @@ List<AccessibilityMenuItem> _draftMenuItemsFor(
 }
 
 String _draftDescriptionFor(
-  BuildContext context,
-  _AccessibilityMenuState state,
+  AppLocalizations l10n,
   Draft draft,
+  String recipientsLabel,
 ) {
-  final l10n = context.l10n;
-  final recipientsLabel = _draftRecipientsLabelFor(state, draft.jids);
   final body = (draft.body ?? '').trim();
   final preview = body.isEmpty
       ? l10n.accessibilityMessageNoContent
       : (body.length > 80 ? '${body.substring(0, 80)}…' : body);
   if (recipientsLabel.isEmpty) return preview;
   return l10n.accessibilityDraftPreview(recipientsLabel, preview);
-}
-
-String _draftRecipientsLabelFor(
-  _AccessibilityMenuState state,
-  List<String> jids,
-) {
-  if (jids.isEmpty) return '';
-  final names = jids.map(
-    (recipientId) => _contactForRecipientId(state, recipientId).displayName,
-  );
-  return names.join(', ');
 }
 
 List<AccessibilityMenuSection> _contactSectionsFor(
@@ -362,7 +360,11 @@ List<AccessibilityMenuSection> _contactSectionsFor(
       .map(
         (contact) => AccessibilityMenuItem(
           id: 'contact-${contact.recipientKey}',
-          label: contact.displayName,
+          label:
+              purpose == AccessibilityFlowPurpose.sendMessage &&
+                  contact.target.chat?.isSelfChat == true
+              ? contact.target.providedDisplayName ?? contact.address
+              : contact.target.localizedDisplayName(l10n),
           description: _contactSubtitleFor(context, contact),
           kind: purpose == AccessibilityFlowPurpose.sendMessage
               ? AccessibilityMenuItemKind.selectContact
@@ -411,7 +413,7 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
     final dismissId = 'unread-${contact.recipientKey}-${contact.unreadCount}';
     return AccessibilityMenuItem(
       id: 'unread-${contact.recipientKey}',
-      label: contact.displayName,
+      label: contact.target.localizedDisplayName(l10n),
       description: _unreadDescriptionFor(context, contact),
       kind: AccessibilityMenuItemKind.command,
       action: AccessibilityCommandAction(
@@ -576,9 +578,15 @@ AccessibilityMenuSection _messageSectionFor(
   var lastSender = '';
   final attachmentIndex = chatState?.attachments ?? const {};
   final messages = chatState?.messages ?? const <Message>[];
+  final chat = contact.target.chat;
   for (final message in messages) {
     final messageId = _messageId(message);
-    final senderLabel = _senderLabelFor(context, state, message);
+    final sender = state.contacts.senderFor(message, chat);
+    final senderLabel = _accessibilitySenderLabel(
+      l10n,
+      sender.isSelf,
+      sender.contact,
+    );
     final timestampLabel = _formatTimestamp(context, message.timestamp);
     final attachments = attachmentIndex[messageId] ?? const [];
     final attachment = attachments.isNotEmpty ? attachments.first : null;
@@ -623,9 +631,10 @@ AccessibilityMenuSection _messageSectionFor(
       ),
     );
   }
-  final title = contact.displayName.isEmpty
+  final name = contact.target.localizedDisplayName(l10n);
+  final title = name.isEmpty
       ? l10n.accessibilityMessagesTitle
-      : l10n.accessibilityMessagesWithContact(contact.displayName);
+      : l10n.accessibilityMessagesWithContact(name);
   return AccessibilityMenuSection(
     id: 'chat-messages',
     title: title,
@@ -682,64 +691,6 @@ AccessibilityContact _contactFor(
     }
   }
   throw StateError('Accessibility conversation identity is unavailable.');
-}
-
-AccessibilityContact _contactForRecipientId(
-  _AccessibilityMenuState state,
-  String recipientId,
-) {
-  for (final contact in state.contacts) {
-    if (contact.recipientKey == recipientId) {
-      return contact;
-    }
-  }
-  final address = normalizedAddressValue(recipientId);
-  if (address == null) {
-    throw StateError('Draft recipient identity is unavailable.');
-  }
-  return AccessibilityContact(
-    recipient: ComposerRecipient(
-      target: Contact.address(
-        address: address,
-        transport: MessageTransport.xmpp,
-      ),
-    ),
-    subtitle: address,
-    source: AccessibilityContactSource.manual,
-    unreadCount: 0,
-  );
-}
-
-String _senderLabelFor(
-  BuildContext context,
-  _AccessibilityMenuState state,
-  Message message,
-) {
-  final l10n = context.l10n;
-  final senderBare = bareAddress(message.senderJid);
-  if (senderBare == null) {
-    throw const FormatException('Message sender address is invalid.');
-  }
-  final myJid = state.myJid;
-  if (myJid != null && sameBareAddress(senderBare, myJid)) {
-    return l10n.chatSenderYou;
-  }
-  final matching = state.contacts.firstWhere(
-    (contact) => sameBareAddress(contact.address, senderBare),
-    orElse: () => AccessibilityContact(
-      recipient: ComposerRecipient(
-        target: Contact.address(
-          address: senderBare,
-          displayName: senderBare,
-          transport: MessageTransport.xmpp,
-        ),
-      ),
-      subtitle: senderBare,
-      source: AccessibilityContactSource.chat,
-      unreadCount: 0,
-    ),
-  );
-  return matching.displayName;
 }
 
 String _formatTimestamp(BuildContext context, DateTime? timestamp) {
@@ -1222,11 +1173,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       await _handleContactSelection(
         contact.copyWith(
           recipient: contact.recipient.withTarget(
-            Contact.address(
-              address: address,
-              transport: method,
-              displayName: contact.displayName,
-            ),
+            contact.target.asComposeAddress.withTransport(method),
           ),
         ),
       );
@@ -2293,7 +2240,6 @@ class _AccessibilityChatScope extends StatelessWidget {
         messageService: context.read<XmppService>(),
         chatsService: context.read<XmppService>(),
         contacts: state.contacts,
-        myJid: state.myJid,
         initialUnreadCount: unreadCount,
       ),
       child: _AccessibilityChatSync(
@@ -2323,29 +2269,22 @@ class _AccessibilityChatSync extends StatefulWidget {
 
 class _AccessibilityChatSyncState extends State<_AccessibilityChatSync> {
   List<AccessibilityContact>? _contacts;
-  String? _myJid;
   int? _unreadCount;
 
   @override
   void initState() {
     super.initState();
     _contacts = widget.state.contacts;
-    _myJid = widget.state.myJid;
     _unreadCount = widget.unreadCount;
   }
 
   @override
   void didUpdateWidget(covariant _AccessibilityChatSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(_contacts, widget.state.contacts) ||
-        _myJid != widget.state.myJid) {
+    if (!identical(_contacts, widget.state.contacts)) {
       _contacts = widget.state.contacts;
-      _myJid = widget.state.myJid;
       context.read<AccessibilityChatBloc>().add(
-        AccessibilityChatContactsUpdated(
-          contacts: widget.state.contacts,
-          myJid: widget.state.myJid,
-        ),
+        AccessibilityChatContactsUpdated(contacts: widget.state.contacts),
       );
     }
     if (_unreadCount != widget.unreadCount) {
@@ -3612,7 +3551,9 @@ class _ComposerSection extends StatelessWidget {
                           semanticLabel: context.l10n
                               .accessibilityRecipientLabel(
                                 {
-                                  recipient.displayName,
+                                  recipient.target.localizedDisplayName(
+                                    context.l10n,
+                                  ),
                                   ?recipient.target.composeAddress,
                                   ?recipient.target.configuredTransport
                                       ?.protocolLabel(context.l10n),
@@ -3633,7 +3574,9 @@ class _ComposerSection extends StatelessWidget {
                                   context,
                                 )._removeRecipient(recipient.recipientKey)
                               : null,
-                          child: Text(recipient.displayName),
+                          child: Text(
+                            recipient.target.localizedDisplayName(context.l10n),
+                          ),
                         ),
                       )
                       .toList(),
@@ -4233,7 +4176,9 @@ class _MessageCarouselState extends State<_MessageCarousel> {
     final chat = await accessibilityChat.loadChat();
     if (!mounted) return false;
     final canTrustChat =
-        !accessibilityChat.isSelfMessage(message) && chat != null && !chat.spam;
+        chat != null &&
+        !chat.spam &&
+        message.isFromAccessibilityChatOwner(chat) == false;
     final displaySender = senderLabel.trim().isNotEmpty
         ? senderLabel
         : message.senderJid;

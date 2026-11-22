@@ -2286,7 +2286,7 @@ List<Chat> _chatOverridesFor(ChatSettingId settingId, List<Chat> chats) {
 }
 
 String _chatOverrideLabel(Chat chat, AppLocalizations l10n) {
-  final displayName = chat.displayName.trim();
+  final displayName = chat.localizedDisplayName(l10n).trim();
   final peer = chat.peerJid?.trim();
   final account = chat.accountJid?.trim();
   return [

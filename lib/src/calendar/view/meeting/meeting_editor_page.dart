@@ -734,6 +734,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                       action: presentation.action!,
                                       recipientLabels:
                                           meetingComposerRecipientLabels(
+                                            context.l10n,
                                             <ComposerRecipient>[
                                               ..._guests,
                                               ..._removedGuests,
@@ -2162,7 +2163,7 @@ class _MeetingGuestRoleRow extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            guest.target.displayName,
+            guest.target.localizedDisplayName(context.l10n),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.textTheme.small,
@@ -2240,7 +2241,7 @@ class _RemovedMeetingGuests extends StatelessWidget {
             ),
             trailing: Text(context.l10n.commonUndo),
             child: Text(
-              guest.target.displayName,
+              guest.target.localizedDisplayName(context.l10n),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

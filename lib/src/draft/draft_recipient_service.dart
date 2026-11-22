@@ -94,7 +94,7 @@ extension DraftRecipientResolution on MessageService {
                 : await emailService.ensureChatForAccountAddress(
                     accountAddress: account,
                     address: peer,
-                    displayName: recipient.target.displayName,
+                    displayName: recipient.target.providedDisplayName,
                     provisional: true,
                   ),
         };

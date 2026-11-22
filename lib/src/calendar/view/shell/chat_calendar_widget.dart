@@ -66,7 +66,8 @@ class _ChatCalendarWidgetState
       widget.chat.type.calendarDefaultAcl;
 
   @override
-  String? buildNavigationChatTitle(CalendarState state) => widget.chat.title;
+  String? buildNavigationChatTitle(CalendarState state) =>
+      widget.chat.localizedDisplayName(context.l10n);
 
   @override
   void didUpdateWidget(covariant ChatCalendarWidget oldWidget) {

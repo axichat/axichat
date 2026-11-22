@@ -57,6 +57,7 @@ class ChatsList extends StatelessWidget {
                     as List<RosterItem>?) ??
                 const <RosterItem>[];
             return _ChatsListSync(
+              selfTitle: context.l10n.chatSelfTitle,
               searchState: searchState,
               rosterItems: rosterItems,
               isDesktopPlatform: isDesktopPlatform,
@@ -70,11 +71,13 @@ class ChatsList extends StatelessWidget {
 
 class _ChatsListSync extends StatefulWidget {
   const _ChatsListSync({
+    required this.selfTitle,
     required this.searchState,
     required this.rosterItems,
     required this.isDesktopPlatform,
   });
 
+  final String selfTitle;
   final HomeState searchState;
   final List<RosterItem> rosterItems;
   final bool isDesktopPlatform;
@@ -94,7 +97,8 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
   @override
   void didUpdateWidget(covariant _ChatsListSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.searchState != widget.searchState) {
+    if (oldWidget.searchState != widget.searchState ||
+        oldWidget.selfTitle != widget.selfTitle) {
       _syncSearch();
     }
     if (!listEquals(oldWidget.rosterItems, widget.rosterItems)) {
@@ -106,6 +110,7 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
     final tabState = widget.searchState.stateFor(HomeTab.chats);
     final query = widget.searchState.active ? tabState.query : '';
     context.read<ChatsCubit>().updateSearchSnapshot(
+      selfTitle: widget.selfTitle,
       active: widget.searchState.active,
       query: query,
       filterId: tabState.filterId,
@@ -1196,7 +1201,7 @@ class _ChatListTileState extends State<ChatListTile> {
       return scaledValue;
     }
 
-    final displayName = item.displayName;
+    final displayName = item.localizedDisplayName(l10n);
     final isEmailChatRow = item.defaultTransport.isEmail;
     final editContact = widget.archivedContext || widget.spamContext
         ? null
@@ -1587,7 +1592,7 @@ class _ChatListTileState extends State<ChatListTile> {
     final l10n = context.l10n;
     final result = await showContactRenameDialog(
       context: context,
-      initialValue: chat.displayName,
+      initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {
         if (!mounted) return false;
         return context.read<ChatsCubit>().renameContact(
@@ -1607,13 +1612,14 @@ class _ChatListTileState extends State<ChatListTile> {
         chat.chatId,
       );
       if (!mounted) return;
+      final displayName = chat.localizedDisplayName(context.l10n);
       final confirmed = await confirm(
         context,
-        message: context.l10n.chatsRemoveConfirmMessage(chat.displayName),
+        message: context.l10n.chatsRemoveConfirmMessage(displayName),
         checkboxLabel: context.l10n.chatsDeleteMessagesOption,
         checkedMessage: selection.deletesFromMailbox
-            ? context.l10n.chatsDeleteConfirmMessage(chat.displayName)
-            : context.l10n.chatsDeleteLocalConfirmMessage(chat.displayName),
+            ? context.l10n.chatsDeleteConfirmMessage(displayName)
+            : context.l10n.chatsDeleteLocalConfirmMessage(displayName),
         onCheckboxChanged: (value) => deleteMessages = value,
         confirmLabel: context.l10n.commonDelete,
       );
@@ -1674,15 +1680,16 @@ class _ChatListTileState extends State<ChatListTile> {
     FeedbackTone tone = FeedbackTone.success,
   }) {
     if (!mounted) return;
+    final displayName = chat.localizedDisplayName(context.l10n);
     if (chat.type == ChatType.note ||
         chat.isDetachedArchive ||
         chat.isAxichatWelcomeThread) {
-      _showMessage(context.l10n.commonLabeledValue(message, chat.displayName));
+      _showMessage(context.l10n.commonLabeledValue(message, displayName));
       return;
     }
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast(tone: tone, title: chat.displayName, message: message),
-    );
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast(tone: tone, title: displayName, message: message));
   }
 
   Future<void> _exportChatFromContextMenu(Chat chat) async {

@@ -516,6 +516,7 @@
   "draftTaskUntitled": "Tâche sans titre",
   "chatBack": "Retour",
   "chatErrorLabel": "Erreur !",
+  "chatSelfTitle": "Moi",
   "chatSenderYou": "Vous",
   "chatInviteAlreadyInRoom": "Déjà dans cette discussion.",
   "chatInviteWrongAccount": "L’invitation ne concerne pas ce compte.",

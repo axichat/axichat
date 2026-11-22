@@ -7,6 +7,7 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/storage/models/settings_sync_models.dart';
@@ -1085,8 +1086,10 @@ class Contact extends Equatable implements Insertable<Contact> {
     return values;
   }
 
-  String get displayName {
-    final chatDisplayName = chat?.displayName.trim();
+  String get displayName => localizedDisplayName();
+
+  String localizedDisplayName([AppLocalizations? l10n]) {
+    final chatDisplayName = chat?.localizedDisplayName(l10n).trim();
     if (chatDisplayName != null && chatDisplayName.isNotEmpty) {
       return chatDisplayName;
     }
@@ -1208,6 +1211,11 @@ extension ChatThreadExtension on Chat {
   bool get isDetachedArchive =>
       archiveSourceChatId?.trim().isNotEmpty == true ||
       isInternalArchiveStorageJid(chatId);
+
+  bool get isSelfChat =>
+      type == ChatType.chat &&
+      !isDetachedArchive &&
+      sameNormalizedAddressValue(accountJid, peerJid);
 
   bool ownsXmppAccount(String principalAccountJid) =>
       accountJid != null &&
@@ -1428,11 +1436,24 @@ extension ChatLabelExtension on Chat {
       .replaceFirst(RegExp(r'\s+[—–]$'), '')
       .trim();
 
-  String get displayName {
+  String? get recipientSuggestionName =>
+      isSelfChat ? contactDisplayName : displayName;
+
+  static final defaultSelfTitle = lookupAppLocalizations(
+    appDefaultLocale,
+  ).chatSelfTitle;
+
+  String get displayName => localizedDisplayName();
+
+  String localizedDisplayName([AppLocalizations? l10n]) =>
+      displayNameWithSelfTitle(l10n?.chatSelfTitle ?? defaultSelfTitle);
+
+  String displayNameWithSelfTitle(String selfTitle) {
     final display = contactDisplayName?.trim();
     if (display?.isNotEmpty == true) {
       return display!;
     }
+    if (isSelfChat) return selfTitle;
     final titleText = title.trim();
     if (titleText.isNotEmpty) {
       return titleText;

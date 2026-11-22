@@ -401,7 +401,7 @@ class EmailRecipientResults extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      result.chat.title,
+                      result.chat.localizedDisplayName(context.l10n),
                       style: context.textTheme.small.strong,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

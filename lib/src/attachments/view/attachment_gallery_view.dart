@@ -43,7 +43,7 @@ String? _resolveMetaText({
 }) {
   final parts = <String>[];
   if (showChatLabel && chat != null) {
-    final label = chat.displayName.trim();
+    final label = chat.localizedDisplayName(l10n).trim();
     if (label.isNotEmpty) {
       parts.add(label);
     }
@@ -93,7 +93,7 @@ class AttachmentGalleryPanel extends StatelessWidget {
       child: AxiSheetScaffold(
         header: AxiSheetHeader(
           title: Text(title),
-          subtitle: Text(chat!.displayName),
+          subtitle: Text(chat!.localizedDisplayName(context.l10n)),
           onClose: onClose,
         ),
         body: AttachmentGalleryView(chatOverride: chat!, showChatLabel: false),
@@ -122,6 +122,12 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
   final ScrollController _galleryScroll = ScrollController();
   late final TextEditingController _searchController = TextEditingController()
     ..addListener(_handleSearchChanged);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _handleSearchChanged();
+  }
 
   Future<bool> _approveAttachment({
     required Message message,
@@ -177,7 +183,10 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
   void _handleSearchChanged() {
     if (!mounted) return;
     context.read<AttachmentGalleryBloc>().add(
-      AttachmentGalleryQueryChanged(query: _searchController.text),
+      AttachmentGalleryQueryChanged(
+        query: _searchController.text,
+        selfTitle: context.l10n.chatSelfTitle,
+      ),
     );
   }
 

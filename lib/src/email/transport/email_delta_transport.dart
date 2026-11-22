@@ -2788,7 +2788,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         'Delta chat $chatId is mapped to a different account conversation.',
       );
     }
-    final title = remote?.contactName?.trim().isNotEmpty == true
+    final title = chat.isSelfChat
+        ? ChatLabelExtension.defaultSelfTitle
+        : remote?.contactName?.trim().isNotEmpty == true
         ? remote!.contactName!.trim()
         : remote?.name?.trim().isNotEmpty == true
         ? remote!.name!.trim()

@@ -515,6 +515,7 @@
   "draftTaskUntitled": "未命名任务",
   "chatBack": "返回",
   "chatErrorLabel": "错误！",
+  "chatSelfTitle": "我",
   "chatSenderYou": "你",
   "chatInviteAlreadyInRoom": "已在此房间。",
   "chatInviteWrongAccount": "此邀请不适用于该账号。",

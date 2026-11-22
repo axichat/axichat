@@ -1330,7 +1330,8 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 BlocListener<SettingsCubit, SettingsState>(
                   listenWhen: (previous, current) =>
                       previous.endpointConfig.smtpEnabled !=
-                      current.endpointConfig.smtpEnabled,
+                          current.endpointConfig.smtpEnabled ||
+                      previous.language != current.language,
                   listener: _syncSystemShareTargets,
                 ),
                 BlocListener<SettingsCubit, SettingsState>(
@@ -1885,13 +1886,20 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     if (chats == null) {
       return;
     }
-    final smtpEnabled =
-        locate<SettingsCubit>().state.endpointConfig.smtpEnabled;
+    final settings = locate<SettingsCubit>().state;
+    final language = settings.language.locale;
+    final locale =
+        language ??
+        resolveAppLocale(
+          WidgetsBinding.instance.platformDispatcher.locales,
+          AppLocalizations.supportedLocales,
+        );
     final xmppService = locate<XmppService>();
     fireAndForget(
       () => shareTargetService.publishTargets(
         chats: List<Chat>.unmodifiable(chats),
-        smtpEnabled: smtpEnabled,
+        selfTitle: lookupAppLocalizations(locale).chatSelfTitle,
+        smtpEnabled: settings.endpointConfig.smtpEnabled,
         loadAvatarBytes: (path) =>
             xmppService.resolveSafeAvatarBytes(avatarPath: path),
         force: force,

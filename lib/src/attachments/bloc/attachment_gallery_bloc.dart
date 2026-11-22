@@ -201,6 +201,7 @@ class AttachmentGalleryBloc
   EmailService? _emailService;
   final Chat? _chatOverride;
   final bool _showChatLabel;
+  String _searchSelfTitle = ChatLabelExtension.defaultSelfTitle;
   bool _autoLoadEmailImages;
   StreamSubscription<List<AttachmentGalleryItem>>? _itemsSubscription;
   StreamSubscription<Map<String, FileMetadataData?>>? _fileMetadataSubscription;
@@ -295,6 +296,10 @@ class AttachmentGalleryBloc
     Emitter<AttachmentGalleryState> emit,
   ) {
     final normalizedQuery = event.query.trim().toLowerCase();
+    if (normalizedQuery == state.query && event.selfTitle == _searchSelfTitle) {
+      return;
+    }
+    _searchSelfTitle = event.selfTitle;
     emit(
       state.copyWith(
         query: normalizedQuery,
@@ -476,7 +481,12 @@ class AttachmentGalleryBloc
           if (!_showChatLabel) {
             continue;
           }
-          final chatLabel = chat?.displayName.trim().toLowerCase() ?? '';
+          final chatLabel =
+              chat
+                  ?.displayNameWithSelfTitle(_searchSelfTitle)
+                  .trim()
+                  .toLowerCase() ??
+              '';
           if (chatLabel.isEmpty || !chatLabel.contains(normalizedQuery)) {
             continue;
           }

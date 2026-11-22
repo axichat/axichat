@@ -871,11 +871,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final excludedKeys = _recipientNormalizedKeys();
     final matchingKeys = <String>{};
     for (final chat in _availableAutocompleteChats) {
-      final displayNames = <String>{chat.displayName, chat.title};
-      final contactDisplayName = chat.contactDisplayName;
-      if (contactDisplayName != null) {
-        displayNames.add(contactDisplayName);
-      }
+      final displayNames = <String>{
+        ?chat.recipientSuggestionName,
+        if (!chat.isSelfChat) chat.title,
+      };
       if (displayNames.any((name) => name.trim().toLowerCase() == query)) {
         final key = _chatSuggestionKey(chat);
         if (key != null) matchingKeys.add(key);
@@ -1346,12 +1345,12 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   String? _chatSuggestionKey(Chat chat) => _normalizeAddress(chat.peerJid);
 
   bool _chatMatchesQuery(Chat chat, String query) {
-    final title = chat.title.toLowerCase();
-    final display = chat.contactDisplayName?.toLowerCase() ?? '';
+    final title = chat.isSelfChat ? null : chat.title.toLowerCase();
+    final display = chat.recipientSuggestionName?.toLowerCase();
     final remote = chat.peerJid?.toLowerCase() ?? '';
-    return title.startsWith(query) ||
-        remote.startsWith(query) ||
-        (display.isNotEmpty && display.startsWith(query));
+    return remote.startsWith(query) ||
+        title?.startsWith(query) == true ||
+        display?.startsWith(query) == true;
   }
 }
 
@@ -1489,7 +1488,7 @@ class _RecipientChip extends StatelessWidget {
   String _label(BuildContext context) {
     final label = showAddress
         ? recipient.target.composeAddress
-        : recipient.target.displayName.trim();
+        : recipient.target.localizedDisplayName(context.l10n).trim();
     final name = label == null || label.isEmpty
         ? context.l10n.recipientsFallbackLabel
         : label;
@@ -2646,7 +2645,7 @@ class _AutocompleteOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = option.displayName;
+    final title = option.localizedDisplayName(context.l10n);
     final subtitle = option.address;
     return DecoratedBox(
       decoration: BoxDecoration(

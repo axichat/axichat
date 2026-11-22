@@ -298,9 +298,12 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
     );
     final message = widget.item.message;
     final trusted = message?.trusted;
-    final chatLabel = widget.item.chat?.title.trim().isNotEmpty == true
-        ? widget.item.chat!.title
-        : widget.item.chatId;
+    final chatLabel = switch (widget.item.chat?.localizedDisplayName(
+      context.l10n,
+    )) {
+      final name? when name.isNotEmpty => name,
+      _ => widget.item.chatId,
+    };
     final previewStyle = context.textTheme.small.copyWith(
       color: message == null ? colors.mutedForeground : colors.foreground,
     );

@@ -392,23 +392,25 @@ class PinnedMessageTile extends StatelessWidget {
     final l10n = context.l10n;
     final trimmedSelfLabel = l10n.chatSenderYou.trim();
     if (isSelf) {
-      return trimmedSelfLabel.isNotEmpty ? trimmedSelfLabel : chat.displayName;
+      return trimmedSelfLabel.isNotEmpty
+          ? trimmedSelfLabel
+          : chat.localizedDisplayName(l10n);
     }
     if (message == null) {
-      return chat.displayName;
+      return chat.localizedDisplayName(l10n);
     }
     final isGroupChat = chat.type == ChatType.groupChat;
     String? label;
     if (isGroupChat) {
       label = nickFromSender(message.senderJid);
     } else {
-      final displayName = chat.displayName.trim();
+      final displayName = chat.localizedDisplayName(l10n).trim();
       label = displayName.isNotEmpty ? displayName : null;
     }
     final senderFallback = message.senderJid.trim();
     final fallback = senderFallback.isNotEmpty
         ? senderFallback
-        : chat.displayName;
+        : chat.localizedDisplayName(l10n);
     final hasLabel = label != null && label.isNotEmpty;
     final candidate = hasLabel ? label : fallback;
     final sanitized = sanitizeUnicodeControls(candidate);
