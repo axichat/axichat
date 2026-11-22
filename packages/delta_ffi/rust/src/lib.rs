@@ -2513,6 +2513,92 @@ mod tests {
         (context, msg_ids, db_dir)
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn explicit_self_attachment_is_queued_once_regardless_of_bcc_self(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use deltachat_core::chat::{forward_msgs, resend_msgs, send_msg};
+        use deltachat_core::config::Config;
+        use deltachat_core::contact::{Contact, ContactId};
+        use deltachat_core::message::{Message, MessageState, Viewtype};
+
+        let address = "owner@example.org";
+        let peer = "recipient@example.org";
+        let db_path = unique_db_path("explicit-self-attachment");
+        let directory = db_path.parent().unwrap().to_owned();
+        let context = ContextBuilder::new(db_path).open().await?;
+        context.set_config(Config::Addr, Some(address)).await?;
+        context
+            .set_config(Config::ConfiguredAddr, Some(address))
+            .await?;
+        context
+            .set_config(Config::DeleteServerAfter, Some("0"))
+            .await?;
+        let self_chat = ChatId::create_for_contact(&context, ContactId::SELF).await?;
+        let contact = Contact::create(&context, "", peer).await?;
+        let peer_chat = ChatId::create_for_contact(&context, contact).await?;
+        let path = directory.join("forwarded.txt");
+        std::fs::write(&path, b"forwarded attachment")?;
+
+        context.set_config_bool(Config::BccSelf, false).await?;
+        let mut local = Message::new_text("local note".to_owned());
+        let local_id = send_msg(&context, self_chat, &mut local).await?;
+        assert_eq!(
+            context
+                .sql()
+                .count("SELECT COUNT(*) FROM smtp WHERE msg_id=?", (local_id,))
+                .await?,
+            0
+        );
+
+        forward_msgs(&context, &[local_id], self_chat).await?;
+        resend_msgs(&context, &[local_id]).await?;
+        let copies = context
+            .sql()
+            .query_map_vec("SELECT recipients FROM smtp", (), |row| {
+                row.get::<_, String>(0)
+            })
+            .await?;
+        assert_eq!(copies, [address, address]);
+
+        for (chat_id, bcc_self, envelope) in [
+            (self_chat, false, address.to_owned()),
+            (peer_chat, false, peer.to_owned()),
+            (self_chat, true, address.to_owned()),
+            (peer_chat, true, format!("{peer} {address}")),
+        ] {
+            context.set_config_bool(Config::BccSelf, bcc_self).await?;
+            let id = tokio::task::block_in_place(|| {
+                let mut context = context.clone();
+                let file = CString::new(path.to_str().unwrap()).unwrap();
+                unsafe {
+                    let message = dc_msg_new(&mut context, Viewtype::File as i32);
+                    assert!(!message.is_null());
+                    dc_msg_set_file_and_deduplicate(
+                        message,
+                        file.as_ptr(),
+                        ptr::null(),
+                        ptr::null(),
+                    );
+                    let id = dc_send_msg(&mut context, chat_id.to_u32(), message);
+                    dc_msg_unref(message);
+                    assert_ne!(id, 0);
+                    MsgId::new(id)
+                }
+            });
+            let recipients = context
+                .sql()
+                .query_map_vec("SELECT recipients FROM smtp WHERE msg_id=?", (id,), |row| {
+                    row.get::<_, String>(0)
+                })
+                .await?;
+            assert_eq!(recipients, [envelope]);
+            assert_eq!(id.get_state(&context).await?, MessageState::OutPending);
+        }
+        drop(context);
+        std::fs::remove_dir_all(directory)?;
+        Ok(())
+    }
+
     #[test]
     fn unread_snapshot_includes_noticed_mail_and_respects_chat_scope() {
         use deltachat_core::message::MessageState;
