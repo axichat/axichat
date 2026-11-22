@@ -86,9 +86,8 @@ final class _LinkedXmppSession {
   final _mamQueries = <String, _LinkedXmppArchivePage>{};
   late final _LinkedXmppMamIngestionBarrier _mamIngestionBarrier =
       _LinkedXmppMamIngestionBarrier(isActiveQuery: _mamQueries.containsKey);
-  late final _LinkedXmppMamResultGate _mamResultGate = _LinkedXmppMamResultGate(
-    accountJid: account.accountJid,
-    isActiveQuery: _mamQueries.containsKey,
+  late final AccountMamQueryGate _mamResultGate = AccountMamQueryGate(
+    accountJid: () => account.accountJid,
   );
   final Map<String, Completer<void>> _mamPageCompletions =
       <String, Completer<void>>{};
@@ -536,7 +535,9 @@ final class _LinkedXmppSession {
         return;
       }
       final archiveMamId = mam?.mamId?.trim();
-      if (archiveMamId == null || archiveMamId.isEmpty) {
+      if (archiveMamId == null ||
+          archiveMamId.isEmpty ||
+          page.handled.contains(archiveMamId)) {
         return;
       }
       mamId = archiveMamId;
@@ -1067,6 +1068,7 @@ final class _LinkedXmppSession {
     final pageCompletion = Completer<void>();
     final page = _LinkedXmppArchivePage(purpose, onProgress);
     _mamQueries[queryId] = page;
+    _mamResultGate.beginQuery(queryId);
     _mamPageCompletions[queryId] = pageCompletion;
     final omemoManager = connection.getManager<LegacyOmemoManager>();
     omemoManager?.beginArchiveQuery(queryId);
@@ -1091,7 +1093,7 @@ final class _LinkedXmppSession {
             )
             .timeout(_mamQueryTimeout),
       );
-      if (result == null || result.messages.length > pageSize) {
+      if (result == null) {
         throw const LinkedXmppAccountException(
           LinkedXmppAccountFailure.archive,
         );
@@ -1100,11 +1102,12 @@ final class _LinkedXmppSession {
       final seenIds = <String>{};
       for (final message in result.messages) {
         final mamId = message.id.trim();
-        if (mamId.isEmpty || !seenIds.add(mamId)) {
+        if (mamId.isEmpty) {
           throw const LinkedXmppAccountException(
             LinkedXmppAccountFailure.archive,
           );
         }
+        if (!seenIds.add(mamId)) continue;
         if (page.handled.contains(mamId)) continue;
         if (!const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
           message.message,
@@ -1116,7 +1119,7 @@ final class _LinkedXmppSession {
         }
         page.record(mamId, LinkedXmppIngestionOutcome.protocolOnly);
       }
-      if (_mamResultGate.isUnstable(queryId)) {
+      if (seenIds.length > pageSize || _mamResultGate.isUnusable(queryId)) {
         throw const LinkedXmppAccountException(
           LinkedXmppAccountFailure.archive,
         );
@@ -1135,7 +1138,7 @@ final class _LinkedXmppSession {
           firstId: rsm?.first,
           lastId: rsm?.last,
           count: rsm?.count,
-          checked: result.messages.length,
+          checked: seenIds.length,
           added: page.inserted.length,
         ),
         hasMessages: result.messages.isNotEmpty,
@@ -1329,177 +1332,5 @@ final class _LinkedXmppMamIngestionBarrier extends mox.XmppManagerBase {
     }
     _ingestionAcknowledgements.clear();
     _queryTails.clear();
-  }
-}
-
-final class _LinkedXmppMamResultGate extends mox.XmppManagerBase {
-  _LinkedXmppMamResultGate({
-    required this.accountJid,
-    required this.isActiveQuery,
-  }) : super('axi.linked.mam_result_gate');
-
-  static const int _observerPriority = 0x7fffffff;
-  static const int _handlerPriority = _observerPriority - 1;
-
-  final String accountJid;
-  final bool Function(String queryId) isActiveQuery;
-  final Map<String, String> _queryIdsByStanzaId = <String, String>{};
-  final Map<String, String> _stanzaIdsByQueryId = <String, String>{};
-  final Set<String> _unstableQueryIds = <String>{};
-  final Set<String> _cursorNotFoundQueryIds = <String>{};
-
-  @override
-  List<mox.StanzaHandler> getOutgoingPreStanzaHandlers() => <mox.StanzaHandler>[
-    mox.StanzaHandler(
-      stanzaTag: 'iq',
-      priority: _observerPriority,
-      callback: _observeQuery,
-    ),
-  ];
-
-  @override
-  List<mox.StanzaHandler> getIncomingStanzaHandlers() => <mox.StanzaHandler>[
-    mox.StanzaHandler(
-      stanzaTag: 'iq',
-      priority: _observerPriority,
-      callback: _observeQueryTerminal,
-    ),
-    mox.StanzaHandler(
-      stanzaTag: 'message',
-      tagName: 'result',
-      tagXmlns: mox.mamXmlns,
-      priority: _handlerPriority,
-      callback: _gateResult,
-    ),
-    mox.StanzaHandler(
-      stanzaTag: 'iq',
-      tagName: 'fin',
-      tagXmlns: mox.mamXmlns,
-      priority: _handlerPriority,
-      callback: _gateFin,
-    ),
-  ];
-
-  @override
-  Future<bool> isSupported() async => true;
-
-  bool isUnstable(String queryId) => _unstableQueryIds.contains(queryId);
-
-  bool isCursorNotFound(String queryId) =>
-      _cursorNotFoundQueryIds.contains(queryId);
-
-  void finishQuery(String queryId) {
-    final stanzaId = _stanzaIdsByQueryId.remove(queryId);
-    if (stanzaId != null) {
-      _queryIdsByStanzaId.remove(stanzaId);
-    }
-    _unstableQueryIds.remove(queryId);
-    _cursorNotFoundQueryIds.remove(queryId);
-  }
-
-  void reset() {
-    _queryIdsByStanzaId.clear();
-    _stanzaIdsByQueryId.clear();
-    _unstableQueryIds.clear();
-    _cursorNotFoundQueryIds.clear();
-  }
-
-  Future<mox.StanzaHandlerData> _observeQuery(
-    mox.Stanza stanza,
-    mox.StanzaHandlerData state,
-  ) async {
-    final query = stanza.firstTag('query', xmlns: mox.mamXmlns);
-    final queryId = query?.attributes['queryid'] as String?;
-    final stanzaId = stanza.id?.trim();
-    if (queryId == null ||
-        queryId.isEmpty ||
-        stanzaId == null ||
-        stanzaId.isEmpty ||
-        !isActiveQuery(queryId)) {
-      return state;
-    }
-    _queryIdsByStanzaId[stanzaId] = queryId;
-    _stanzaIdsByQueryId[queryId] = stanzaId;
-    return state;
-  }
-
-  Future<mox.StanzaHandlerData> _observeQueryTerminal(
-    mox.Stanza stanza,
-    mox.StanzaHandlerData state,
-  ) async {
-    final fin = stanza.firstTag('fin', xmlns: mox.mamXmlns);
-    final queryIdFromFin = fin?.attributes['queryid'] as String?;
-    final stanzaId = stanza.id?.trim();
-    final queryId =
-        queryIdFromFin ??
-        (stanzaId == null ? null : _queryIdsByStanzaId[stanzaId]);
-    if (queryId == null ||
-        queryId.isEmpty ||
-        !isActiveQuery(queryId) ||
-        !_hasExpectedArchiveEnvelope(stanza)) {
-      return state;
-    }
-    final stable = fin?.attributes['stable'] as String?;
-    if (stable == 'false' || stable == '0') {
-      _unstableQueryIds.add(queryId);
-    }
-    final error = stanza.firstTag('error');
-    if (stanza.type == 'error' &&
-        error?.firstTag('item-not-found', xmlns: mox.fullStanzaXmlns) != null) {
-      _cursorNotFoundQueryIds.add(queryId);
-    }
-    return state;
-  }
-
-  Future<mox.StanzaHandlerData> _gateResult(
-    mox.Stanza stanza,
-    mox.StanzaHandlerData state,
-  ) async {
-    final result = stanza.firstTag('result', xmlns: mox.mamXmlns);
-    final queryId = result?.attributes['queryid'] as String?;
-    final archiveId = result?.attributes['id'] as String?;
-    if (!_hasExpectedArchiveEnvelope(stanza) ||
-        queryId == null ||
-        queryId.isEmpty ||
-        archiveId == null ||
-        archiveId.isEmpty ||
-        !isActiveQuery(queryId)) {
-      state.done = true;
-    }
-    return state;
-  }
-
-  Future<mox.StanzaHandlerData> _gateFin(
-    mox.Stanza stanza,
-    mox.StanzaHandlerData state,
-  ) async {
-    final fin = stanza.firstTag('fin', xmlns: mox.mamXmlns);
-    final queryId = fin?.attributes['queryid'] as String?;
-    if (!_hasExpectedArchiveEnvelope(stanza) ||
-        (queryId != null && queryId.isNotEmpty && !isActiveQuery(queryId))) {
-      state.done = true;
-    }
-    return state;
-  }
-
-  bool _hasExpectedArchiveEnvelope(mox.Stanza stanza) {
-    final recipient = stanza.to?.trim();
-    if (recipient != null &&
-        recipient.isNotEmpty &&
-        !sameBareAddress(recipient, accountJid)) {
-      return false;
-    }
-    final sender = stanza.from?.trim();
-    if (sender == null ||
-        sender.isEmpty ||
-        sameBareAddress(sender, accountJid)) {
-      return true;
-    }
-    final senderJid = parseJid(sender);
-    final account = parseJid(accountJid);
-    return senderJid != null &&
-        account != null &&
-        senderJid.local.isEmpty &&
-        senderJid.domain.toLowerCase() == account.domain.toLowerCase();
   }
 }

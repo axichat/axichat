@@ -21,12 +21,14 @@ part 'connectivity_state.dart';
 class ConnectivityCubit extends Cubit<ConnectivityState> {
   ConnectivityCubit({
     required XmppBase xmppBase,
+    bool xmppEnabled = true,
     required bool emailEnabled,
     LinkedXmppAccountService? linkedXmpp,
     EmailService? emailService,
     Stream<NetworkAvailability>? networkAvailabilityStream,
     NetworkAvailability? initialNetworkAvailability,
   }) : _linkedXmpp = linkedXmpp,
+       _xmppEnabled = xmppEnabled,
        _xmppBase = xmppBase,
        _emailEnabled = emailEnabled,
        _emailService = emailService,
@@ -123,6 +125,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   }
 
   final XmppBase _xmppBase;
+  bool _xmppEnabled;
   EmailService? _emailService;
   final LinkedXmppAccountService? _linkedXmpp;
 
@@ -131,13 +134,13 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     final linked = _linkedXmpp;
     return StreamGroup.merge<void>([
       Stream<void>.value(null),
-      if (_xmppBase case final MessageService service)
+      if (_xmppBase case final MessageService service when _xmppEnabled)
         service.principalHistoryImports.updates,
       if (_emailEnabled && email != null) ...[
         email.historyImports.updates,
         email.externalAccountsStream.map<void>((_) {}),
       ],
-      if (linked != null) ...[
+      if (_xmppEnabled && linked != null) ...[
         linked.historyImports.updates,
         linked.statusStream.map<void>((_) {}),
         linked.archiveDiscoveryPhaseStream.map<void>((_) {}),
@@ -146,10 +149,11 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   });
 
   List<HistoryProgress> get historyProgress => [
-    if (_xmppBase case final MessageService service)
+    if (_xmppBase case final MessageService service when _xmppEnabled)
       ...service.principalHistoryImports.progress,
     if (_emailEnabled) ...?_emailService?.historyImports.progress,
-    if (_linkedXmpp case final linked?) ...linked.historyImports.progress,
+    if (_linkedXmpp case final linked? when _xmppEnabled)
+      ...linked.historyImports.progress,
   ];
 
   Map<HistorySource, bool> get historySources {
@@ -157,10 +161,10 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     final linked = _linkedXmpp;
     final principal = _xmppBase.myJid;
     return {
-      if (_xmppBase is MessageService && principal != null)
+      if (_xmppEnabled && _xmppBase is MessageService && principal != null)
         HistorySource(MessageTransport.xmpp, principal):
             state is ConnectivityConnected,
-      if (linked != null)
+      if (_xmppEnabled && linked != null)
         for (final e in linked.statuses.entries)
           HistorySource(MessageTransport.xmpp, e.key):
               linked.canImportHistory(e.key) &&
@@ -285,15 +289,18 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     );
   }
 
-  Future<void> updateEmailContext({
+  Future<void> updateTransportContext({
+    required bool xmppEnabled,
     required bool emailEnabled,
     EmailService? emailService,
   }) async {
-    if (_emailEnabled == emailEnabled &&
+    if (_xmppEnabled == xmppEnabled &&
+        _emailEnabled == emailEnabled &&
         identical(_emailService, emailService)) {
       return;
     }
     _emailEnabled = emailEnabled;
+    _xmppEnabled = xmppEnabled;
     final emailSub = _emailSyncSubscription;
     _emailSyncSubscription = null;
     final emailReadySub = _emailReadySubscription;

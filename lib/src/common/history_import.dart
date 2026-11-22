@@ -163,23 +163,13 @@ final class HistoryImports {
     bool preserveProgress = false,
   }) {
     final active = _active[source];
-    if (active != null) {
-      if (!live && _liveSources.contains(source)) {
-        return active.then(
-          (_) => runMailbox(source, limit, step),
-          onError: (Object error, StackTrace trace) {
-            if (error is! HistoryImportUnavailable) {
-              Error.throwWithStackTrace(error, trace);
-            }
-            return runMailbox(source, limit, step);
-          },
-        );
-      }
+    if (active != null && (live || !_liveSources.contains(source))) {
       return active;
     }
     if (live) {
       _liveSources.add(source);
     } else {
+      _liveSources.remove(source);
       _dismissed.remove(source);
     }
     final owner = Object();
@@ -222,6 +212,15 @@ final class HistoryImports {
     }
     Future<void> run() async {
       try {
+        if (active != null) {
+          try {
+            await active;
+          } on HistoryImportUnavailable {
+          }
+          if (!identical(_owners[source], owner)) {
+            throw const HistoryImportUnavailable();
+          }
+        }
         while (identical(_owners[source], owner)) {
           final next = await _queue.run(() async {
             if (!identical(_owners[source], owner)) {
@@ -232,6 +231,7 @@ final class HistoryImports {
             }
             return await step();
           });
+          if (!identical(_owners[source], owner)) return;
           if (!preserveProgress &&
               live &&
               next.live &&

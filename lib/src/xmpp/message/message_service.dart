@@ -992,6 +992,8 @@ final class _PinChatSyncSession {
       pendingClearAllRetractions.toList(growable: false);
 }
 
+final class _MamCursorExpired extends XmppMessageException {}
+
 final class _PrincipalHistoryPage {
   _PrincipalHistoryPage(this.onProgress);
   final void Function(int checked, int added)? onProgress;
@@ -9441,7 +9443,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
   Future<MamGlobalSyncOutcome>? _mamGlobalSyncFuture;
   Completer<MamGlobalSyncOutcome>? _scheduledMamCatchUp;
-  Future<MamGlobalSyncOutcome>? _activeMamBootstrapResult;
+  Completer<MamGlobalSyncOutcome>? _activeMamBootstrapResult;
   Future<MamGlobalSyncOutcome>? get _activeGlobalMamSync =>
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
@@ -10280,7 +10282,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             runEpoch,
             historyStart,
           );
-          _activeMamBootstrapResult = sync;
+          final handoff = Completer<MamGlobalSyncOutcome>();
+          _activeMamBootstrapResult = handoff;
+          unawaited(
+            sync.then<void>(
+              handoff.complete,
+              onError: (Object error, StackTrace trace) {
+                handoff.complete(MamGlobalSyncOutcome.failed);
+              },
+            ),
+          );
           _joinScheduledMamCatchUp();
           if (previous != null) {
             await Future.any<MamGlobalSyncOutcome>([
@@ -10300,6 +10311,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           if (outcome == MamGlobalSyncOutcome.completed &&
               await historyStart is Map &&
+              await _dbOpReturning<XmppStateStore, bool>((store) {
+                final current = store.read(
+                  key: _principalHistoryCursorKey(account),
+                );
+                return current is Map &&
+                    (current.containsKey('before') ||
+                        current.containsKey('end'));
+              }) &&
               !_bootstrapRunAborted(runEpoch)) {
             await _tryInitialPrincipalHistory(account);
           }
@@ -10613,10 +10632,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return MamGlobalSyncOutcome.skippedDenied;
       }
 
-      started = true;
-      final privateCalendarHadCompleteCoverage =
-          _readPersonalCalendarSyncState().hasCompleteCoverage;
-      emitXmppOperation(_mamGlobalStartEvent);
       String? after = await _loadMamGlobalLastId();
       final anchor = after == null ? await _loadMamGlobalLastSync() : null;
       final forwardFromStartKey = _mamScopedKey(_mamForwardFromStartKeyName);
@@ -10630,6 +10645,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationEpoch: operationEpoch,
         syncOwner: syncOwner,
       );
+      if (queryLatest) {
+        final account = myJid;
+        if (account == null) throw XmppAbortedException();
+        final history = await _dbOpReturning<XmppStateStore, Object?>(
+          (store) => store.read(key: _principalHistoryCursorKey(account)),
+        );
+        if (history != true && !(history is String && history.isNotEmpty)) {
+          return MamGlobalSyncOutcome.failed;
+        }
+        _throwIfMamGlobalSyncOwnerChanged(
+          operationEpoch: operationEpoch,
+          syncOwner: syncOwner,
+        );
+      }
+      started = true;
+      final privateCalendarHadCompleteCoverage =
+          _readPersonalCalendarSyncState().hasCompleteCoverage;
+      emitXmppOperation(_mamGlobalStartEvent);
       DateTime? start = after == null ? anchor : null;
       String? before = queryLatest ? '' : null;
       _log.info(
@@ -10950,6 +10983,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DateTime? end;
     switch (boundary) {
       case null:
+      case {'expired': String()}:
         break;
       case String cursor when cursor.isNotEmpty:
         before = cursor;
@@ -10974,21 +11008,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         showProgress: false,
       );
       check();
-      if (result.messages.length > limit ||
-          !result.complete &&
-              (result.rsm?.first == null ||
-                  result.rsm!.first!.isEmpty ||
-                  result.rsm!.first == before ||
-                  result.messages.isEmpty)) {
+      if (!result.complete &&
+          (result.rsm?.first == null ||
+              result.rsm!.first!.isEmpty ||
+              result.rsm!.first == before ||
+              result.messages.isEmpty)) {
         throw XmppMessageException();
       }
       final waits = <Future<LinkedXmppIngestionOutcome?>>[];
       final isMucJid = _connection.getManager<LegacyOmemoManager>()?.isMucJid;
       final seen = <String>{};
       for (final entry in result.messages) {
-        if (entry.id.trim().isEmpty || !seen.add(entry.id)) {
+        if (entry.id.trim().isEmpty) {
           throw XmppMessageException();
         }
+        if (!seen.add(entry.id)) continue;
         if (outcomes.containsKey(entry.id) ||
             !const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
               entry.message,
@@ -11006,47 +11040,66 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           progress.complete(entry.id, LinkedXmppIngestionOutcome.protocolOnly);
         }
       }
+      if (seen.length > limit) throw XmppMessageException();
       final saved = await _untilMamDisconnect(
         () => Future.wait(waits).timeout(_mamQueryTimeout),
       );
       check();
       if (saved.contains(null)) throw XmppMessageException();
-      final initializeCatchUp =
-          boundary == null &&
-          await _loadMamGlobalLastId() == null &&
-          await _loadMamGlobalLastSync() == null;
-      final head = result.rsm?.last;
-      if (initializeCatchUp &&
-          result.messages.isNotEmpty &&
-          (head == null || head.isEmpty)) {
-        throw XmppMessageException();
-      }
-      await _dbOp<XmppStateStore>((store) async {
+      final expired = switch (boundary) {
+        {'expired': final String id} => id,
+        _ => null,
+      };
+      await _dbOpReturning<XmppStateStore, void>((store) async {
         check();
+        final headKey = _mamScopedKey(_mamGlobalLastIdKeyName);
+        final timeKey = _mamScopedKey(_mamGlobalLastSyncKeyName);
+        final emptyKey = _mamScopedKey(_mamForwardFromStartKeyName);
+        final head = store.read(key: headKey);
         final updates = <RegisteredStateKey, Object?>{
           key: result.complete ? true : result.rsm!.first!,
-          if (initializeCatchUp &&
-              store.read(key: _mamScopedKey(_mamGlobalLastIdKeyName)) == null &&
-              store.read(key: _mamScopedKey(_mamGlobalLastSyncKeyName)) ==
-                  null &&
-              store.read(key: _mamScopedKey(_mamForwardFromStartKeyName)) !=
-                  true)
-            if (result.messages.isEmpty)
-              _mamScopedKey(_mamForwardFromStartKeyName): true
-            else
-              _mamScopedKey(_mamGlobalLastIdKeyName): head!,
         };
-        if (!await store.writeAll(data: updates)) {
-          throw XmppMessageException();
+        if ((boundary == null &&
+                head == null &&
+                store.read(key: timeKey) == null &&
+                store.read(key: emptyKey) != true) ||
+            (expired != null && head == expired)) {
+          if (result.messages.isEmpty) {
+            updates[emptyKey] = true;
+            if (expired != null) {
+              updates[headKey] = null;
+              updates[timeKey] = null;
+            }
+          } else {
+            final last = result.rsm?.last;
+            if (last == null || last.isEmpty) throw XmppMessageException();
+            updates[headKey] = last;
+          }
         }
-      }, awaitDatabase: true);
+        if (!await store.writeAll(data: updates)) throw XmppMessageException();
+      });
+      check();
       return MamPageResult(
         complete: result.complete,
-        checked: result.messages.length,
+        checked: seen.length,
         added: saved
             .where((e) => e == LinkedXmppIngestionOutcome.insertedMessage)
             .length,
       );
+    } on _MamCursorExpired {
+      if (before.isNotEmpty) {
+        await _dbOpReturning<XmppStateStore, void>((store) async {
+          check();
+          final current = store.read(key: key);
+          if (current == before ||
+              (current is Map && current['before'] == before)) {
+            if (!await store.write(key: key, value: {'expired': before})) {
+              throw XmppMessageException();
+            }
+          }
+        });
+      }
+      rethrow;
     } finally {
       _manualHistoryQueries.remove(queryId);
     }
@@ -11061,10 +11114,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DateTime? end,
     int pageSize = mamLoginBackfillMessageLimit,
   }) async {
+    final connection = _connection;
+    final gate = connection.getManagerById<AccountMamQueryGate>(
+      AccountMamQueryGate.managerId,
+    );
+    if (gate == null) throw XmppMessageException();
+    gate.beginQuery(queryId);
     var success = false;
     if (showProgress) emitXmppOperation(_mamFetchStartEvent);
     try {
-      final mamManager = _connection.getManager<mox.MAMManager>();
+      final mamManager = connection.getManager<mox.MAMManager>();
       if (mamManager == null) {
         _log.warning('MAM manager unavailable; ensure it is registered.');
         throw XmppMessageException();
@@ -11087,14 +11146,37 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           max: pageSize,
         ),
       );
+      if (gate.isCursorNotFound(queryId)) throw _MamCursorExpired();
+      if (gate.isUnusable(queryId)) throw XmppMessageException();
       if (result == null) {
         _log.warning('Global MAM query failed.');
         throw XmppMessageException();
       }
+      final bounds = result.rsm;
+      if (result.messages.isEmpty &&
+          (bounds?.first != null ||
+              bounds?.last != null ||
+              (before == '' && end == null && (bounds?.count ?? 0) > 0))) {
+        throw XmppMessageException();
+      }
+      if (result.messages.isNotEmpty && bounds != null) {
+        final received = result.messages.map((entry) => entry.id).toSet();
+        if ((bounds.first != null && bounds.first != received.first) ||
+            (bounds.last != null && bounds.last != received.last)) {
+          throw XmppMessageException();
+        }
+      }
       await _waitForCalendarSyncMamResults(queryId: queryId, result: result);
       success = true;
       return result;
+    } on TimeoutException {
+      if (gate.isCursorNotFound(queryId)) throw _MamCursorExpired();
+      rethrow;
+    } on mox.StanzaError catch (error) {
+      if (gate.isCursorNotFound(queryId)) throw _MamCursorExpired();
+      throw XmppMessageException(error);
     } finally {
+      gate.finishQuery(queryId);
       if (showProgress) {
         emitXmppOperation(
           success ? _mamFetchSuccessEvent : _mamFetchFailureEvent,
@@ -11107,6 +11189,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   List<mox.XmppManagerBase> get featureManagers => <mox.XmppManagerBase>[
     ...super.featureManagers,
     ...buildDirectMessageManagers(),
+    AccountMamQueryGate(accountJid: () => myJid, allowOtherArchives: true),
     MUCManager(),
   ];
 
@@ -14477,9 +14560,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   void _joinScheduledMamCatchUp() {
     final result = _activeMamBootstrapResult;
     if (result == null) return;
-    _scheduledMamCatchUp?.complete(
-      result.onError<Exception>((_, _) => MamGlobalSyncOutcome.failed),
-    );
+    _scheduledMamCatchUp?.complete(result.future);
     _scheduledMamCatchUp = null;
   }
 
@@ -14489,8 +14570,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     try {
       return await _untilMamDisconnect(() {
+        final handoff = _activeMamBootstrapResult;
         final sync =
             _scheduledMamCatchUp?.future ??
+            (handoff != null && !handoff.isCompleted ? handoff.future : null) ??
             _syncMamForNegotiatedStream(
               pageSize: pageSize,
               manualHandoffTimeout: handoffTimeout,

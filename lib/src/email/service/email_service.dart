@@ -8388,11 +8388,11 @@ class EmailService {
                     );
                     final saved = await db.readMailboxHistory(id, address);
                     if (!current()) return;
-                    if (_initialInboxAttempts.add(id) &&
-                        (saved == null ||
+                    if ((saved == null ||
                             saved.phase == MailboxHistoryPhase.idle) &&
                         saved?.inboxCursor == null &&
-                        (legacy == null || legacy.isEmpty)) {
+                        (legacy == null || legacy.isEmpty) &&
+                        !_initialInboxAttempts.contains(id)) {
                       await importInboxHistory(
                         address,
                         HistoryImports.defaultLimit,

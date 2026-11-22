@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'package:axichat/src/xmpp/message/account_mam_query_gate.dart';
 import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
