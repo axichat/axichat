@@ -1650,6 +1650,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
     required Completer<void> stream,
     required Stopwatch elapsed,
     Duration limit = _httpUploadSlotTimeout,
+    Set<String>? probeIds,
   }) async {
     if (!stream.isCompleted || !identical(_streamReady, stream)) {
       throw XmppUploadUnavailableException();
@@ -1658,6 +1659,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
     final timeout = _remainingUploadTime(elapsed, limit);
     final pending = _PendingUploadIq(destination, elapsed, limit);
     _pendingIqs[id] = pending;
+    probeIds?.add(id);
     try {
       final send = getAttributes().sendStanza(
         mox.StanzaDetails(
@@ -1684,6 +1686,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       }
       return iq;
     } finally {
+      probeIds?.remove(id);
       _pendingIqs.remove(id)?.response.complete(null);
     }
   }
@@ -1815,69 +1818,168 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       return (jid: domain, maxBytes: server.maxBytes);
     }
 
-    final response = await _requestIq(
-      destination: domain,
-      query: mox.XMLNode.xmlns(tag: 'query', xmlns: mox.discoItemsXmlns),
-      stream: stream,
-      elapsed: elapsed,
-      limit: _serviceDiscoveryTimeout,
-    );
-    final items = _childrenInNamespace(
-      response,
-      'query',
-      mox.discoItemsXmlns,
-    ).singleOrNull;
-    if (response.type != 'result' || items == null) {
-      throw XmppUploadUnavailableException();
-    }
-    final queried = <mox.JID>{domain};
-    final entries = _childrenInNamespace(items, 'item', mox.discoItemsXmlns, [
-      response,
-    ]);
+    final visited = <mox.JID>{domain};
+    final cursors = <String>{};
+    String? after;
     var complete = server != null;
-    for (final item in entries) {
-      final rawJid = item.attributes['jid'];
-      final jid = rawJid is String ? parseJid(rawJid) : null;
-      if (jid == null || jid.domain.isEmpty) {
-        complete = false;
-        continue;
-      }
-      if (!queried.add(jid)) continue;
-      final info = await _queryUploadSupport(jid, stream, elapsed);
-      if (info == null) {
-        complete = false;
-      } else if (info.supported) {
-        return (jid: jid, maxBytes: info.maxBytes);
-      }
-    }
-    if (!complete) throw XmppUploadUnavailableException();
-    final pages = _childrenInNamespace(items, 'set', mox.rsmXmlns, [response]);
-    if (pages.isNotEmpty) {
-      final page = pages.singleOrNull;
-      if (page == null) throw XmppUploadUnavailableException();
-      final count = _childrenInNamespace(page, 'count', mox.rsmXmlns, [
-        items,
+    while (true) {
+      final response = await _requestIq(
+        destination: domain,
+        query: mox.XMLNode.xmlns(
+          tag: 'query',
+          xmlns: mox.discoItemsXmlns,
+          children: [
+            if (after != null) mox.ResultSetManagement(after: after).toXml(),
+          ],
+        ),
+        stream: stream,
+        elapsed: elapsed,
+        limit: _serviceDiscoveryTimeout,
+      );
+      final items = _childrenInNamespace(
         response,
-      ]).singleOrNull;
-      final first = _childrenInNamespace(page, 'first', mox.rsmXmlns, [
-        items,
-        response,
-      ]).firstOrNull;
-      final index = first?.attributes['index'];
-      if (int.tryParse(count?.innerText().trim() ?? '', radix: 10) !=
-              entries.length ||
-          (index != null && int.tryParse(index.toString(), radix: 10) != 0)) {
+        'query',
+        mox.discoItemsXmlns,
+      ).singleOrNull;
+      if (response.type != 'result' ||
+          items == null ||
+          items.attributes.containsKey('node')) {
         throw XmppUploadUnavailableException();
       }
+      final entries = _childrenInNamespace(items, 'item', mox.discoItemsXmlns, [
+        response,
+      ]);
+      final candidates = <mox.JID>{};
+      for (final item in entries) {
+        final rawJid = item.attributes['jid'];
+        final jid = rawJid is String ? parseJid(rawJid) : null;
+        if (jid == null || jid.domain.isEmpty) {
+          complete = false;
+        } else if (visited.add(jid)) {
+          candidates.add(jid);
+        }
+      }
+      if (candidates.isNotEmpty) {
+        try {
+          final service = await _probeUploadServices(
+            candidates,
+            stream,
+            elapsed,
+          );
+          if (service != null) return service;
+        } on XmppUploadUnavailableException {
+          complete = false;
+        }
+      }
+      final pages = _childrenInNamespace(items, 'set', mox.rsmXmlns, [
+        response,
+      ]);
+      if (pages.isEmpty) {
+        if (after != null && entries.isNotEmpty) complete = false;
+        break;
+      }
+      final page = pages.singleOrNull;
+      if (page == null) throw XmppUploadUnavailableException();
+      Iterable<mox.XMLNode> pageChildren(String name) =>
+          _childrenInNamespace(page, name, mox.rsmXmlns, [items, response]);
+      final first = pageChildren('first').firstOrNull;
+      final index = first?.attributes['index'];
+      if (after == null &&
+          index != null &&
+          int.tryParse(index.toString()) != 0) {
+        complete = false;
+      }
+      final last = pageChildren('last').singleOrNull?.innerText();
+      if (entries.isEmpty) {
+        final count = pageChildren('count').singleOrNull?.innerText().trim();
+        if (first != null ||
+            last != null ||
+            (after == null && count != null && int.tryParse(count) != 0)) {
+          complete = false;
+        }
+        break;
+      }
+      if (last == null || last.isEmpty || !cursors.add(last)) {
+        throw XmppUploadUnavailableException();
+      }
+      after = last;
     }
+    if (!complete) throw XmppUploadUnavailableException();
     return null;
+  }
+
+  Future<({mox.JID jid, int? maxBytes})?> _probeUploadServices(
+    Set<mox.JID> candidates,
+    Completer<void> stream,
+    Stopwatch elapsed,
+  ) async {
+    final result = Completer<({mox.JID jid, int? maxBytes})?>();
+    final remaining = candidates.iterator;
+    final probeIds = <String>{};
+    final start = elapsed.elapsed;
+    final deadline = start < _httpUploadSlotTimeout
+        ? _httpUploadSlotTimeout
+        : _serviceDiscoveryTimeout;
+    final stagger = (deadline - start) ~/ candidates.length;
+    var unanswered = candidates.length;
+    var complete = true;
+    Timer? nextProbe;
+    void startNext() {
+      nextProbe?.cancel();
+      if (result.isCompleted) return;
+      if (!remaining.moveNext()) {
+        if (unanswered == 0) {
+          if (complete) {
+            result.complete(null);
+          } else {
+            result.completeError(XmppUploadUnavailableException());
+          }
+        }
+        return;
+      }
+      final jid = remaining.current;
+      nextProbe = Timer(stagger, startNext);
+      unawaited(
+        _queryUploadSupport(
+          jid,
+          stream,
+          elapsed,
+          probeIds: probeIds,
+        ).then<void>(
+          (info) {
+            if (result.isCompleted) return;
+            if (info != null && info.supported) {
+              result.complete((jid: jid, maxBytes: info.maxBytes));
+              return;
+            }
+            unanswered--;
+            if (info == null) complete = false;
+            startNext();
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!result.isCompleted) result.completeError(error, stack);
+          },
+        ),
+      );
+    }
+
+    try {
+      startNext();
+      return await result.future;
+    } finally {
+      nextProbe?.cancel();
+      for (final id in probeIds) {
+        _pendingIqs.remove(id)?.response.complete(null);
+      }
+    }
   }
 
   Future<({bool supported, int? maxBytes})?> _queryUploadSupport(
     mox.JID jid,
     Completer<void> stream,
-    Stopwatch elapsed,
-  ) async {
+    Stopwatch elapsed, {
+    Set<String>? probeIds,
+  }) async {
     const namespace = mox.discoInfoXmlns;
     final response = await _requestIq(
       destination: jid,
@@ -1885,6 +1987,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       stream: stream,
       elapsed: elapsed,
       limit: _serviceDiscoveryTimeout,
+      probeIds: probeIds,
     );
     if (response.type != 'result') return null;
     final query = _childrenInNamespace(
@@ -1892,7 +1995,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       'query',
       namespace,
     ).singleOrNull;
-    if (query == null) return null;
+    if (query == null || query.attributes.containsKey('node')) return null;
     final identities = _childrenInNamespace(query, 'identity', namespace, [
       response,
     ]);
@@ -1924,16 +2027,35 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       }
       return (supported: false, maxBytes: null);
     }
-    final maxSize = query
-        .findTags('x', xmlns: mox.dataFormsXmlns)
-        .expand((form) => form.findTags('field'))
-        .where((field) => field.attributes['var'] == 'max-file-size')
-        .expand((field) => field.findTags('value'))
-        .firstOrNull;
-    return (
-      supported: true,
-      maxBytes: maxSize == null ? null : int.tryParse(maxSize.innerText()),
-    );
+    for (final form in _childrenInNamespace(query, 'x', mox.dataFormsXmlns, [
+      response,
+    ])) {
+      if (form.attributes['type'] != 'result') continue;
+      final fields = _childrenInNamespace(form, 'field', mox.dataFormsXmlns, [
+        query,
+        response,
+      ]);
+      String? valueOf(String name) {
+        final field = fields
+            .where((field) => field.attributes['var'] == name)
+            .singleOrNull;
+        if (field == null) return null;
+        return _childrenInNamespace(field, 'value', mox.dataFormsXmlns, [
+          form,
+          query,
+          response,
+        ]).singleOrNull?.innerText().trim();
+      }
+
+      if (valueOf('FORM_TYPE') == mox.httpFileUploadXmlns) {
+        final limit = int.tryParse(valueOf('max-file-size') ?? '', radix: 10);
+        return (
+          supported: true,
+          maxBytes: limit != null && limit >= 0 ? limit : null,
+        );
+      }
+    }
+    return (supported: true, maxBytes: null);
   }
 
   XmppUploadSlot _parseUploadSlot(mox.XMLNode response) {
@@ -12941,14 +13063,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ..maxRedirects = 0;
       _requireAttachmentSession(operationEpoch);
       final expiresValues = <String>[];
+      final cookies = <String>[];
       try {
         for (final header in upload._headers) {
+          if (header.name.toLowerCase() == HttpHeaders.cookieHeader) {
+            cookies.add(header.value);
+            continue;
+          }
           request.headers
             ..add(header.name, header.value)
             ..noFolding(header.name);
           if (header.name.toLowerCase() == HttpHeaders.expiresHeader) {
             expiresValues.add(header.value);
           }
+        }
+        if (cookies.isNotEmpty) {
+          request.headers.set(HttpHeaders.cookieHeader, cookies.join('; '));
         }
       } on FormatException {
         request.abort();
