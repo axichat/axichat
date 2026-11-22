@@ -8,6 +8,8 @@
   "blocklistAddresses": "Adresses",
   "historySentLabel": "Envoyés",
   "historyImportedTotal": "{n} importés",
+  "historySyncFailed": "Échec de la synchronisation de l’historique",
+  "historyRetry": "Réessayer l’importation",
   "historyInboxLabel": "Boîte de réception",
   "historyNoSentFolder": "Dossier des envois indisponible",
   "historyReviewAliases": "Vérifier les alias",

@@ -8328,13 +8328,24 @@ class EmailService {
     String? sentFolder,
     String? confirmAlias,
     bool chooseSentFolder = false,
-  }) => _runMailboxImport(
-    address,
-    limit,
-    sentFolder: sentFolder,
-    confirmAlias: confirmAlias,
-    chooseSentFolder: chooseSentFolder,
-  );
+  }) {
+    final principal = principalDeltaAccountId;
+    if (principal != null &&
+        sameNormalizedAddressValue(address, activeAccount?.address) &&
+        HistoryImports.limits.contains(limit) &&
+        sentFolder == null &&
+        confirmAlias == null &&
+        !chooseSentFolder) {
+      _initialInboxAttempts.add(principal);
+    }
+    return _runMailboxImport(
+      address,
+      limit,
+      sentFolder: sentFolder,
+      confirmAlias: confirmAlias,
+      chooseSentFolder: chooseSentFolder,
+    );
+  }
 
   Future<void> syncNewSentMail(String address) =>
       _runMailboxImport(address, HistoryImports.defaultLimit, live: true);
@@ -8363,6 +8374,27 @@ class EmailService {
                 final address = await _validatedDeltaAccountAddress(id);
                 if (!current()) return;
                 try {
+                  if (id == principalDeltaAccountId &&
+                      !_initialInboxAttempts.contains(id)) {
+                    final db = await _databaseBuilder();
+                    final legacy = await _transport.getCoreConfig(
+                      'ui.axichat.inbox_history_cursor',
+                      accountId: id,
+                    );
+                    final saved = await db.readMailboxHistory(id, address);
+                    if (!current()) return;
+                    if (_initialInboxAttempts.add(id) &&
+                        (saved == null ||
+                            saved.phase == MailboxHistoryPhase.idle) &&
+                        saved?.inboxCursor == null &&
+                        (legacy == null || legacy.isEmpty)) {
+                      await importInboxHistory(
+                        address,
+                        HistoryImports.defaultLimit,
+                      );
+                      return;
+                    }
+                  }
                   await syncNewSentMail(address);
                 } on HistoryImportUnavailable {
                   _log.fine('Sent folder check interrupted');

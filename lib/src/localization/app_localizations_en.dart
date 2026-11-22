@@ -43,6 +43,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get historySyncFailed => 'History sync failed';
+
+  @override
+  String get historyRetry => 'Retry history';
+
+  @override
   String get historyInboxLabel => 'Inbox';
 
   @override

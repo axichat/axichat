@@ -51,6 +51,7 @@ import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/history_import.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart' as anti_abuse;
 import 'package:axichat/src/common/async_queue.dart';

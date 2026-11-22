@@ -43,6 +43,12 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get historySyncFailed => 'Échec de la synchronisation de l’historique';
+
+  @override
+  String get historyRetry => 'Réessayer l’importation';
+
+  @override
   String get historyInboxLabel => 'Boîte de réception';
 
   @override

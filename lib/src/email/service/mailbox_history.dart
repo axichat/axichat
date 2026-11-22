@@ -733,7 +733,7 @@ extension _MailboxImport on EmailService {
       unplaced: next.unplaced,
       folders: folders,
       aliases: aliases,
-      live: next.live,
+      live: next.background || next.live,
       cutoff: next.cutoff == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(

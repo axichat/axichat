@@ -189,7 +189,10 @@ final class HistoryImports {
       if (!identical(_owners[source], owner)) {
         throw const HistoryImportUnavailable();
       }
-      if (preserveProgress) return;
+      if (preserveProgress ||
+          (live && next.live && next.busy && next.added == 0)) {
+        return;
+      }
       if (live &&
           _dismissed.containsKey(source) &&
           !_progress.containsKey(source) &&
@@ -235,8 +238,8 @@ final class HistoryImports {
               (next.aliases.isEmpty ||
                   (_dismissed[source]?.containsAll(next.aliases) == true &&
                       previous == null)) &&
-              next.sentChecked == 0 &&
               next.added == 0 &&
+              next.unplaced == 0 &&
               next.stage == HistoryStage.more) {
             if (previous != null) {
               publish(previous);

@@ -131,6 +131,8 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     final linked = _linkedXmpp;
     return StreamGroup.merge<void>([
       Stream<void>.value(null),
+      if (_xmppBase case final MessageService service)
+        service.principalHistoryImports.updates,
       if (_emailEnabled && email != null) ...[
         email.historyImports.updates,
         email.externalAccountsStream.map<void>((_) {}),
@@ -144,6 +146,8 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   });
 
   List<HistoryProgress> get historyProgress => [
+    if (_xmppBase case final MessageService service)
+      ...service.principalHistoryImports.progress,
     if (_emailEnabled) ...?_emailService?.historyImports.progress,
     if (_linkedXmpp case final linked?) ...linked.historyImports.progress,
   ];
@@ -153,7 +157,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     final linked = _linkedXmpp;
     final principal = _xmppBase.myJid;
     return {
-      if (linked != null && principal != null)
+      if (_xmppBase is MessageService && principal != null)
         HistorySource(MessageTransport.xmpp, principal):
             state is ConnectivityConnected,
       if (linked != null)
@@ -189,7 +193,11 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     if (historySources[source] != true) throw const HistoryImportUnavailable();
     switch (source.transport) {
       case MessageTransport.xmpp:
-        await _linkedXmpp!.importHistory(source.address, limit);
+        if (source.address == _xmppBase.myJid && _xmppBase is MessageService) {
+          await _xmppBase.importPrincipalHistory(source.address, limit);
+        } else {
+          await _linkedXmpp!.importHistory(source.address, limit);
+        }
       case MessageTransport.email:
         await _emailService!.importInboxHistory(
           source.address,
@@ -208,7 +216,11 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   void dismissHistory(HistorySource source) {
     switch (source.transport) {
       case MessageTransport.xmpp:
-        _linkedXmpp?.historyImports.dismiss(source);
+        if (source.address == _xmppBase.myJid && _xmppBase is MessageService) {
+          _xmppBase.principalHistoryImports.dismiss(source);
+        } else {
+          _linkedXmpp?.historyImports.dismiss(source);
+        }
       case MessageTransport.email:
         _emailService?.historyImports.dismiss(source);
     }

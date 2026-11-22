@@ -40,6 +40,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get historySyncFailed => '历史记录同步失败';
+
+  @override
+  String get historyRetry => '重试导入历史记录';
+
+  @override
   String get historyInboxLabel => '收件箱';
 
   @override
@@ -10104,6 +10110,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String historyImportedTotal(int n) {
     return '已匯入 $n';
   }
+
+  @override
+  String get historySyncFailed => '記錄同步失敗';
+
+  @override
+  String get historyRetry => '重試匯入記錄';
 
   @override
   String get historyInboxLabel => '收件匣';

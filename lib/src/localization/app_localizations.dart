@@ -159,6 +159,18 @@ abstract class AppLocalizations {
   /// **'{n} imported'**
   String historyImportedTotal(int n);
 
+  /// No description provided for @historySyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'History sync failed'**
+  String get historySyncFailed;
+
+  /// No description provided for @historyRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry history'**
+  String get historyRetry;
+
   /// No description provided for @historyInboxLabel.
   ///
   /// In en, this message translates to:

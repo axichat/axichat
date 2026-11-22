@@ -28,6 +28,22 @@ enum _LinkedXmppMamQueryPurpose {
   };
 }
 
+final class _LinkedXmppArchivePage {
+  _LinkedXmppArchivePage(this.purpose, this.onProgress);
+  final _LinkedXmppMamQueryPurpose purpose;
+  final void Function(int checked, int added)? onProgress;
+  final handled = <String>{};
+  final inserted = <String>{};
+
+  void record(String id, LinkedXmppIngestionOutcome outcome) {
+    final changed = handled.add(id);
+    final added =
+        outcome == LinkedXmppIngestionOutcome.insertedMessage &&
+        inserted.add(id);
+    if (changed || added) onProgress?.call(handled.length, inserted.length);
+  }
+}
+
 final class _LinkedXmppSession {
   _LinkedXmppSession({
     required this.principalJid,
@@ -67,8 +83,7 @@ final class _LinkedXmppSession {
   final AsyncQueue _bootstrapOperations = AsyncQueue();
   final AsyncQueue _archiveOperations = AsyncQueue();
   final Set<String> _accountDiscoveryUsedCursors = <String>{};
-  final Map<String, _LinkedXmppMamQueryPurpose> _mamQueries =
-      <String, _LinkedXmppMamQueryPurpose>{};
+  final _mamQueries = <String, _LinkedXmppArchivePage>{};
   late final _LinkedXmppMamIngestionBarrier _mamIngestionBarrier =
       _LinkedXmppMamIngestionBarrier(isActiveQuery: _mamQueries.containsKey);
   late final _LinkedXmppMamResultGate _mamResultGate = _LinkedXmppMamResultGate(
@@ -77,8 +92,6 @@ final class _LinkedXmppSession {
   );
   final Map<String, Completer<void>> _mamPageCompletions =
       <String, Completer<void>>{};
-  final _insertedMamIds = <String, Set<String>>{};
-  final Map<String, Set<String>> _handledMamIds = <String, Set<String>>{};
   final Completer<void> _stopped = Completer<void>();
   final Completer<void> _firstNegotiation = Completer<void>();
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
@@ -351,7 +364,6 @@ final class _LinkedXmppSession {
     _mamResultGate.reset();
     _mamQueries.clear();
     _mamPageCompletions.clear();
-    _handledMamIds.clear();
     try {
       if (iterator != null) {
         await iterator.cancel();
@@ -519,8 +531,8 @@ final class _LinkedXmppSession {
     final LinkedXmppMessageDelivery delivery;
     final String? mamId;
     if (mam?.isFromMAM == true) {
-      final archivePurpose = _mamQueries[queryId];
-      if (archivePurpose == null) {
+      final page = _mamQueries[queryId];
+      if (page == null) {
         return;
       }
       final archiveMamId = mam?.mamId?.trim();
@@ -528,7 +540,7 @@ final class _LinkedXmppSession {
         return;
       }
       mamId = archiveMamId;
-      delivery = archivePurpose.delivery;
+      delivery = page.purpose.delivery;
     } else {
       mamId = null;
       delivery = LinkedXmppMessageDelivery.live;
@@ -539,22 +551,7 @@ final class _LinkedXmppSession {
       delivery: delivery,
     );
 
-    if (queryId != null &&
-        queryId.isNotEmpty &&
-        _mamQueries.containsKey(queryId) &&
-        mamId != null &&
-        mamId.isNotEmpty) {
-      if (outcome == LinkedXmppIngestionOutcome.insertedMessage) {
-        _insertedMamIds.putIfAbsent(queryId, () => <String>{}).add(mamId);
-      }
-      switch (outcome) {
-        case LinkedXmppIngestionOutcome.insertedMessage:
-        case LinkedXmppIngestionOutcome.durableMessage:
-        case LinkedXmppIngestionOutcome.durableMutation:
-        case LinkedXmppIngestionOutcome.protocolOnly:
-          _handledMamIds.putIfAbsent(queryId, () => <String>{}).add(mamId);
-      }
-    }
+    if (mamId != null) _mamQueries[queryId]?.record(mamId, outcome);
   }
 
   Future<void> _bootstrap(
@@ -783,6 +780,7 @@ final class _LinkedXmppSession {
           final recentWindow = await _queryArchivePage(
             manager: manager,
             purpose: _LinkedXmppMamQueryPurpose.recentWindow,
+            onProgress: saving,
             before: state.phase.needsRecentWindow ? '' : state.archiveCursor!,
             pageSize: size,
             streamEpoch: streamEpoch,
@@ -791,7 +789,6 @@ final class _LinkedXmppSession {
             throw const HistoryImportUnavailable();
           }
           final recentPage = recentWindow.page;
-          saving(recentPage.checked, recentPage.added);
           final beforeCursor = recentPage.firstId?.trim();
           final catchUpCursor = recentPage.lastId?.trim();
           if (recentWindow.hasMessages &&
@@ -932,6 +929,7 @@ final class _LinkedXmppSession {
 
   Future<MamPageResult> loadOlderConversations({
     required int pageSize,
+    void Function(int checked, int added)? onProgress,
   }) => _archiveOperations.run(() async {
     if (!canQueryArchive) {
       throw const LinkedXmppAccountException(
@@ -960,6 +958,7 @@ final class _LinkedXmppSession {
     final result = await _fetchHistoricalArchivePage(
       before: beforeCursor,
       pageSize: pageSize,
+      onProgress: onProgress,
     );
     final nextCursor = result.firstId?.trim();
     if (!result.complete &&
@@ -1009,6 +1008,7 @@ final class _LinkedXmppSession {
     String? peerJid,
     required String before,
     required int pageSize,
+    void Function(int checked, int added)? onProgress,
   }) async {
     if (!canQueryArchive) {
       throw const LinkedXmppAccountException(
@@ -1030,6 +1030,7 @@ final class _LinkedXmppSession {
           : _LinkedXmppMamQueryPurpose.chatHistory,
       before: before,
       withJid: peerJid,
+      onProgress: onProgress,
       pageSize: pageSize,
       streamEpoch: streamEpoch,
     );
@@ -1047,6 +1048,7 @@ final class _LinkedXmppSession {
   _queryArchivePage({
     required mox.MAMManager manager,
     required _LinkedXmppMamQueryPurpose purpose,
+    void Function(int checked, int added)? onProgress,
     String? before,
     String? after,
     DateTime? start,
@@ -1063,7 +1065,8 @@ final class _LinkedXmppSession {
     }
     final queryId = 'axi-linked-${connection.generateId()}';
     final pageCompletion = Completer<void>();
-    _mamQueries[queryId] = purpose;
+    final page = _LinkedXmppArchivePage(purpose, onProgress);
+    _mamQueries[queryId] = page;
     _mamPageCompletions[queryId] = pageCompletion;
     final omemoManager = connection.getManager<LegacyOmemoManager>();
     omemoManager?.beginArchiveQuery(queryId);
@@ -1094,15 +1097,15 @@ final class _LinkedXmppSession {
         );
       }
       await _untilStopped(pageCompletion.future.timeout(_mamQueryTimeout));
-      final handledIds = _handledMamIds.putIfAbsent(queryId, () => <String>{});
+      final seenIds = <String>{};
       for (final message in result.messages) {
         final mamId = message.id.trim();
-        if (mamId.isEmpty) {
+        if (mamId.isEmpty || !seenIds.add(mamId)) {
           throw const LinkedXmppAccountException(
             LinkedXmppAccountFailure.archive,
           );
         }
-        if (handledIds.contains(mamId)) continue;
+        if (page.handled.contains(mamId)) continue;
         if (!const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
           message.message,
           isMucJid: omemoManager?.isMucJid,
@@ -1111,7 +1114,7 @@ final class _LinkedXmppSession {
             LinkedXmppAccountFailure.archive,
           );
         }
-        handledIds.add(mamId);
+        page.record(mamId, LinkedXmppIngestionOutcome.protocolOnly);
       }
       if (_mamResultGate.isUnstable(queryId)) {
         throw const LinkedXmppAccountException(
@@ -1133,7 +1136,7 @@ final class _LinkedXmppSession {
           lastId: rsm?.last,
           count: rsm?.count,
           checked: result.messages.length,
-          added: _insertedMamIds[queryId]?.length ?? 0,
+          added: page.inserted.length,
         ),
         hasMessages: result.messages.isNotEmpty,
         newestServerTimestamp: newestServerTimestamp,
@@ -1163,8 +1166,6 @@ final class _LinkedXmppSession {
       if (identical(_mamPageCompletions[queryId], pageCompletion)) {
         _mamPageCompletions.remove(queryId);
       }
-      _insertedMamIds.remove(queryId);
-      _handledMamIds.remove(queryId);
       _mamResultGate.finishQuery(queryId);
     }
   }

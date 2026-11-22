@@ -10,6 +10,8 @@
   "historySentLabel": "Sent",
   "historyImportedTotal": "{n} imported",
   "@historyImportedTotal": {"placeholders": {"n": {"type":"int"}}},
+  "historySyncFailed": "History sync failed",
+  "historyRetry": "Retry history",
   "historyInboxLabel": "Inbox",
   "historyNoSentFolder": "Sent folder unavailable",
   "historyReviewAliases": "Review aliases",

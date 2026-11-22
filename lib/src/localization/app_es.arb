@@ -8,6 +8,8 @@
   "blocklistAddresses": "Direcciones",
   "historySentLabel": "Enviados",
   "historyImportedTotal": "{n} importados",
+  "historySyncFailed": "Error al sincronizar el historial",
+  "historyRetry": "Reintentar la importación",
   "historyInboxLabel": "Bandeja de entrada",
   "historyNoSentFolder": "Carpeta de enviados no disponible",
   "historyReviewAliases": "Revisar alias",

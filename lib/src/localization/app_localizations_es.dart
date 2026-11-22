@@ -43,6 +43,12 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get historySyncFailed => 'Error al sincronizar el historial';
+
+  @override
+  String get historyRetry => 'Reintentar la importación';
+
+  @override
   String get historyInboxLabel => 'Bandeja de entrada';
 
   @override

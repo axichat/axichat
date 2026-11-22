@@ -308,20 +308,21 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
   Future<void> importHistory(String accountJid, int limit) async {
     final principal = _principalJid;
     if (principal == null) throw const HistoryImportUnavailable();
-    if (accountJid != principal) {
-      if (!canImportHistory(accountJid)) throw const HistoryImportUnavailable();
-      if (_archiveDiscoveryPhases[accountJid]?.needsRecentWindow != false) {
-        try {
-          await _archiveSessionFor(accountJid).retryInitialArchive(limit);
-          _ensureActivePrincipal(principal);
-          return;
-        } on XmppException {
-          throw const HistoryImportUnavailable();
-        } on LinkedXmppAccountException {
-          throw const HistoryImportUnavailable();
-        } on TimeoutException {
-          throw const HistoryImportUnavailable();
-        }
+    if (accountJid == principal) {
+      return _principalService.importPrincipalHistory(accountJid, limit);
+    }
+    if (!canImportHistory(accountJid)) throw const HistoryImportUnavailable();
+    if (_archiveDiscoveryPhases[accountJid]?.needsRecentWindow != false) {
+      try {
+        await _archiveSessionFor(accountJid).retryInitialArchive(limit);
+        _ensureActivePrincipal(principal);
+        return;
+      } on XmppException {
+        throw const HistoryImportUnavailable();
+      } on LinkedXmppAccountException {
+        throw const HistoryImportUnavailable();
+      } on TimeoutException {
+        throw const HistoryImportUnavailable();
       }
     }
     return historyImports.import(
@@ -330,16 +331,12 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       fetch: (size, saving) async {
         try {
           _ensureActivePrincipal(principal);
-          final page = accountJid == principal
-              ? await _principalService.importPrincipalHistoryPage(
-                  accountJid,
-                  size,
-                )
-              : await loadOlderConversations(
-                  principalJid: principal,
-                  accountJid: accountJid,
-                  pageSize: size,
-                );
+          final page = await loadOlderConversations(
+            principalJid: principal,
+            accountJid: accountJid,
+            pageSize: size,
+            onProgress: saving,
+          );
           _ensureActivePrincipal(principal);
           return HistoryPage(page.checked, page.added, page.complete);
         } on LinkedXmppAccountException {
@@ -357,6 +354,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     required String principalJid,
     required String accountJid,
     int pageSize = _archiveDiscoveryPageSize,
+    void Function(int checked, int added)? onProgress,
   }) async {
     RangeError.checkValueInInterval(pageSize, 1, _archiveDiscoveryPageSize);
     final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
@@ -368,6 +366,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     });
     final result = await linkedSession.loadOlderConversations(
       pageSize: pageSize,
+      onProgress: onProgress,
     );
     await _operations.run(() async {
       _ensureActivePrincipal(normalizedPrincipalJid);

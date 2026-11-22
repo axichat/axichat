@@ -43,6 +43,12 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get historySyncFailed => 'Verlauf konnte nicht synchronisiert werden';
+
+  @override
+  String get historyRetry => 'Verlauf erneut importieren';
+
+  @override
   String get historyInboxLabel => 'Posteingang';
 
   @override

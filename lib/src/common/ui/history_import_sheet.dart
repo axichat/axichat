@@ -257,7 +257,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                             : null,
                       ),
                 child: Text(switch (stage) {
-                  HistoryStage.failed => l10n.commonRetry,
+                  HistoryStage.failed => l10n.historyRetry,
                   HistoryStage.paused => l10n.commonContinue,
                   _ => l10n.emailHistoryImportBannerAction,
                 }),

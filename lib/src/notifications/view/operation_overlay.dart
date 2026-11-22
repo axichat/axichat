@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1352,12 +1353,27 @@ class _HistoryOperationSummary extends StatelessWidget {
               : switch (progress.stage) {
                   HistoryStage.chooseFolder => l10n.historySelectSentFolder,
                   HistoryStage.sentUnavailable => l10n.historyNoSentFolder,
-                  HistoryStage.failed => l10n.commonRetry,
+                  HistoryStage.failed => l10n.historySyncFailed,
                   _ => progress.stageLabel(l10n),
                 },
           style: context.textTheme.small,
         ),
-        HistoryImportCounts(progress),
+        Text(switch (progress.stage) {
+          HistoryStage.more ||
+          HistoryStage.exhausted ||
+          HistoryStage.sentUnavailable => l10n.historyImportedTotal(
+            progress.added,
+          ),
+          _ when progress.sentIndex != null =>
+            '${l10n.historySentLabel} ${progress.sentIndex!.checked}/${progress.sentIndex!.total}',
+          _ when progress.sentTotal != null =>
+            '${l10n.historySentLabel} ${progress.sentChecked}/${progress.sentTotal}',
+          _ when progress.source.transport.isEmail && !progress.live =>
+            '${l10n.historyInboxLabel} ${progress.checked}/${progress.limit}',
+          _ when progress.source.transport.isXmpp =>
+            '${progress.checked}/${progress.limit}',
+          _ => l10n.historyImportedTotal(progress.added),
+        }, style: context.textTheme.metadata),
       ],
     );
   }

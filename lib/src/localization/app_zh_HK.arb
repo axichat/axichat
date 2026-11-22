@@ -12,6 +12,8 @@
   "blocklistSaveFailed": "伺服器已套用更改，但無法在此裝置上儲存封鎖清單。",
   "historySentLabel": "已傳送",
   "historyImportedTotal": "已匯入 {n}",
+  "historySyncFailed": "記錄同步失敗",
+  "historyRetry": "重試匯入記錄",
   "historyInboxLabel": "收件匣",
   "historyNoSentFolder": "寄件備份資料夾無法使用",
   "historyReviewAliases": "檢查別名",

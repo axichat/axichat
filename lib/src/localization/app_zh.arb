@@ -8,6 +8,8 @@
   "blocklistAddresses": "地址",
   "historySentLabel": "已发送",
   "historyImportedTotal": "已导入 {n}",
+  "historySyncFailed": "历史记录同步失败",
+  "historyRetry": "重试导入历史记录",
   "historyInboxLabel": "收件箱",
   "historyNoSentFolder": "已发送文件夹不可用",
   "historyReviewAliases": "检查别名",

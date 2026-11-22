@@ -8,6 +8,8 @@
   "blocklistAddresses": "Adressen",
   "historySentLabel": "Gesendet",
   "historyImportedTotal": "{n} importiert",
+  "historySyncFailed": "Verlauf konnte nicht synchronisiert werden",
+  "historyRetry": "Verlauf erneut importieren",
   "historyInboxLabel": "Posteingang",
   "historyNoSentFolder": "Gesendet-Ordner nicht verfügbar",
   "historyReviewAliases": "Aliasse prüfen",
