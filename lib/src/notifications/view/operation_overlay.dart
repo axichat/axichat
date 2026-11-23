@@ -1346,7 +1346,10 @@ class _HistoryOperationSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(progress.source.address, style: context.textTheme.small.strong),
+        Text(
+          '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
+          style: context.textTheme.small.strong,
+        ),
         Text(
           progress.aliases.isNotEmpty && !progress.busy
               ? l10n.historyReviewAliases

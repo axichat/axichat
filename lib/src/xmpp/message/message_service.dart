@@ -11235,7 +11235,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (message == null) {
         progress.complete(entry.id, LinkedXmppIngestionOutcome.skipped);
       } else if (outcomes.containsKey(entry.id) ||
-          !const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
+          !MessageStanzaManager.consumesArchiveMessage(
             message,
             isMucJid: isMucJid,
           )) {

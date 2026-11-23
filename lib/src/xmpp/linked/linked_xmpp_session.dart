@@ -1153,7 +1153,7 @@ final class _LinkedXmppSession {
         final message = entry.message;
         if (message == null) {
           page.record(entry.id, LinkedXmppIngestionOutcome.skipped);
-        } else if (const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
+        } else if (MessageStanzaManager.consumesArchiveMessage(
           message,
           isMucJid: omemoManager?.isMucJid,
         )) {

@@ -948,11 +948,21 @@ class MessageStanzaManager extends mox.XmppManagerBase {
         ?.registerMessageSendingCallback(_messageSendingCallback);
   }
 
-  bool _isMucInvite(mox.Stanza stanza) {
+  static bool _isMucInvite(mox.Stanza stanza) {
     final mucUser = stanza.firstTag(_mucUserTag, xmlns: _mucUserXmlns);
     if (mucUser == null) return false;
     return mucUser.firstTag(_mucInviteTag) != null;
   }
+
+  static bool consumesArchiveMessage(
+    mox.Stanza stanza, {
+    required bool Function(String)? isMucJid,
+  }) =>
+      (stanza.from?.isNotEmpty == true && _isMucInvite(stanza)) ||
+      const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
+        stanza,
+        isMucJid: isMucJid,
+      );
 
   List<mox.XMLNode> _messageSendingCallback(
     mox.TypedMap<mox.StanzaHandlerExtension> extensions,
