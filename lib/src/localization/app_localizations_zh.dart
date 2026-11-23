@@ -9,6 +9,44 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get emailExternalImagesHidden => '外部图片已隐藏';
+
+  @override
+  String get emailShowImagesOnce => '仅显示一次';
+
+  @override
+  String get emailAlwaysShowSenderImages => '始终显示此发件人的图片';
+
+  @override
+  String get attachmentUseDefaults => '使用默认设置';
+
+  @override
+  String get attachmentDocumentsLabel => '文档';
+
+  @override
+  String get attachmentArchivesLabel => '压缩包';
+
+  @override
+  String attachmentDefaultTypes(String types) {
+    return '默认文件类型：$types';
+  }
+
+  @override
+  String get attachmentNoAutoDownloads => '不自动下载';
+
+  @override
+  String get attachmentRequestRestriction => '将此会话移到聊天以下载附件。';
+
+  @override
+  String get attachmentSpamRestriction => '垃圾邮件中的附件不可用。';
+
+  @override
+  String get attachmentBlockRestriction => '取消屏蔽此会话以下载附件。';
+
+  @override
+  String get attachmentImagesInChatsHint => '自动下载聊天中的图片，包括在此显示的新发件人发送的图片。';
+
+  @override
   String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式。';
 
   @override
@@ -10082,6 +10120,44 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get emailExternalImagesHidden => '外部圖片已隱藏';
+
+  @override
+  String get emailShowImagesOnce => '僅顯示一次';
+
+  @override
+  String get emailAlwaysShowSenderImages => '一律顯示此寄件者的圖片';
+
+  @override
+  String get attachmentUseDefaults => '使用預設設定';
+
+  @override
+  String get attachmentDocumentsLabel => '文件';
+
+  @override
+  String get attachmentArchivesLabel => '壓縮檔';
+
+  @override
+  String attachmentDefaultTypes(String types) {
+    return '預設檔案類型：$types';
+  }
+
+  @override
+  String get attachmentNoAutoDownloads => '不自動下載';
+
+  @override
+  String get attachmentRequestRestriction => '將此對話移至聊天以下載附件。';
+
+  @override
+  String get attachmentSpamRestriction => '垃圾郵件中的附件無法使用。';
+
+  @override
+  String get attachmentBlockRestriction => '解除封鎖此對話以下載附件。';
+
+  @override
+  String get attachmentImagesInChatsHint => '自動下載聊天中的圖片，包括在這裏顯示的新寄件者傳送的圖片。';
 
   @override
   String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式。';

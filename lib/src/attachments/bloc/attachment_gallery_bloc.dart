@@ -168,12 +168,10 @@ class AttachmentGalleryBloc
     required XmppService xmppService,
     EmailService? emailService,
     String? chatId,
-    Chat? chatOverride,
     required bool showChatLabel,
     required bool autoLoadEmailImages,
   }) : _xmppService = xmppService,
        _emailService = emailService,
-       _chatOverride = chatOverride,
        _showChatLabel = showChatLabel,
        _autoLoadEmailImages = autoLoadEmailImages,
        super(const AttachmentGalleryState(status: RequestStatus.loading)) {
@@ -185,7 +183,6 @@ class AttachmentGalleryBloc
     on<AttachmentGallerySourceFilterChanged>(_onSourceFilterChanged);
     on<AttachmentGalleryLayoutChanged>(_onLayoutChanged);
     on<AttachmentGalleryApprovalGranted>(_onApprovalGranted);
-    on<AttachmentGalleryEmailDownloadRequested>(_onEmailDownloadRequested);
     on<AttachmentGalleryEmailSettingsUpdated>(_onEmailSettingsUpdated);
     on<AttachmentGalleryFileMetadataBatchUpdated>(_onFileMetadataBatchUpdated);
     _itemsSubscription = _xmppService
@@ -199,7 +196,6 @@ class AttachmentGalleryBloc
 
   final XmppService _xmppService;
   EmailService? _emailService;
-  final Chat? _chatOverride;
   final bool _showChatLabel;
   String _searchSelfTitle = ChatLabelExtension.defaultSelfTitle;
   bool _autoLoadEmailImages;
@@ -229,6 +225,9 @@ class AttachmentGalleryBloc
     final accountJid = chat?.accountJid;
     return accountJid != null && message.isFromAccount(accountJid);
   }
+
+  Future<bool> allowSenderImages(Message message) =>
+      _xmppService.allowEmailImagesFromSender(message);
 
   Future<bool> downloadEmailMessage(Message message) async {
     final service = _emailService;
@@ -400,36 +399,6 @@ class AttachmentGalleryBloc
         ),
       ),
     );
-    if (event.updateAutoDownloadValue && event.chat != null) {
-      await _xmppService.toggleChatAttachmentAutoDownload(
-        jid: event.chat!.chatId,
-        value: event.autoDownloadValue,
-      );
-    }
-    final downloadResolution = resolveAttachmentDownloadResolution(
-      message: event.message,
-      metadataId: event.metadataId,
-      chat: event.chat,
-      isEmailChat: event.isEmailChat,
-    );
-    if (downloadResolution.usesFullEmailDownload) {
-      await downloadEmailMessage(event.message);
-    }
-  }
-
-  Future<void> _onEmailDownloadRequested(
-    AttachmentGalleryEmailDownloadRequested event,
-    Emitter<AttachmentGalleryState> emit,
-  ) async {
-    if (event.completer.isCompleted) return;
-    try {
-      final downloaded = await downloadEmailMessage(event.message);
-      if (event.completer.isCompleted) return;
-      event.completer.complete(downloaded);
-    } catch (error, stackTrace) {
-      if (event.completer.isCompleted) return;
-      event.completer.completeError(error, stackTrace);
-    }
   }
 
   void _onEmailSettingsUpdated(
@@ -471,7 +440,7 @@ class AttachmentGalleryBloc
       if (!typeFilter.matches(item.metadata)) {
         continue;
       }
-      final chat = _chatOverride ?? item.chat;
+      final chat = item.chat;
       final isSelf = _isSelfMessage(message: item.message, chat: chat);
       if (!sourceFilter.matches(isSelf: isSelf)) {
         continue;
@@ -553,7 +522,8 @@ class AttachmentGalleryBloc
     return switch (downloadResolution) {
       AttachmentDownloadResolution.emailAttachment => true,
       AttachmentDownloadResolution.emailLinkMedia =>
-        isSelf || (chat.emailRemoteImagesEnabled ?? _autoLoadEmailImages),
+        isSelf ||
+            chat.allowsEmailRemoteImages(globalEnabled: _autoLoadEmailImages),
       AttachmentDownloadResolution.attachment => _chatAllowsAutoDownload(
         chat,
         metadata: metadata,

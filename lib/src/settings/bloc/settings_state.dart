@@ -298,16 +298,19 @@ abstract class FeedbackEmailState with _$FeedbackEmailState {
 }
 
 extension SettingsStateAttachmentDefaults on SettingsState {
-  bool get anyAttachmentAutoDownloadEnabled =>
-      autoDownloadImages ||
-      autoDownloadVideos ||
-      autoDownloadDocuments ||
-      autoDownloadArchives;
-
-  AttachmentAutoDownload get defaultChatAttachmentAutoDownload =>
-      anyAttachmentAutoDownloadEnabled
-      ? AttachmentAutoDownload.allowed
-      : AttachmentAutoDownload.blocked;
+  String attachmentDownloadDefaultsLabel(AppLocalizations l10n) {
+    final types = [
+      if (autoDownloadImages) l10n.attachmentGalleryImagesLabel,
+      if (autoDownloadVideos) l10n.attachmentGalleryVideosLabel,
+      if (autoDownloadDocuments) l10n.attachmentDocumentsLabel,
+      if (autoDownloadArchives) l10n.attachmentArchivesLabel,
+    ];
+    return types.isEmpty
+        ? l10n.attachmentNoAutoDownloads
+        : l10n.attachmentDefaultTypes(
+            types.join(l10n.localeName.startsWith('zh') ? '、' : ', '),
+          );
+  }
 }
 
 extension SettingsStateNotificationSettings on SettingsState {

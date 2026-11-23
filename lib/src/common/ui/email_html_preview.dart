@@ -22,6 +22,7 @@ class AxiEmailHtmlPreview extends StatefulWidget {
     required this.baseFontSize,
     required this.onLinkTap,
     this.onRemoteImagesApproved,
+    this.onAlwaysLoadImages,
     this.onOriginalContentUnblocked,
   });
 
@@ -31,6 +32,7 @@ class AxiEmailHtmlPreview extends StatefulWidget {
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
   final VoidCallback? onRemoteImagesApproved;
+  final Future<bool> Function()? onAlwaysLoadImages;
   final Future<void> Function()? onOriginalContentUnblocked;
 
   @override
@@ -180,6 +182,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       children: [
         if (showEmailActionRow)
           EmailActionButtonRow(
+            onAlwaysLoadImages: widget.onAlwaysLoadImages,
             onLoadImages: hasBlockedRemoteHtmlImages
                 ? onRemoteImagesApproved
                 : null,

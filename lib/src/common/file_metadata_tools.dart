@@ -8,6 +8,7 @@ import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 
 class Attachment {
   const Attachment({
@@ -298,6 +299,9 @@ extension FileMetadataTools on FileMetadataData {
 
   String get normalizedFilename => filename.trim().toLowerCase();
 
+  bool get canRememberRemoteImagePermission =>
+      isImage && !isHighRiskForAutoDownload;
+
   bool get isHighRiskForAutoDownload {
     final report = buildDeclaredFileTypeReport(
       declaredMimeType: mimeType,
@@ -307,6 +311,21 @@ extension FileMetadataTools on FileMetadataData {
     final risk = assessFileOpenRisk(report: report, fileName: filename);
     return risk.isWarning;
   }
+}
+
+String? attachmentDownloadRestriction(
+  Chat? chat,
+  Message message, {
+  required bool blocked,
+  required AppLocalizations l10n,
+}) {
+  if (chat == null || chat.chatId != message.chatId || chat.isDetachedArchive) {
+    return l10n.chatAttachmentUnavailable;
+  }
+  if (chat.spam || message.providerSpam) return l10n.attachmentSpamRestriction;
+  if (chat.isMessageRequest) return l10n.attachmentRequestRestriction;
+  if (blocked) return l10n.attachmentBlockRestriction;
+  return null;
 }
 
 bool allowsAttachmentAutoDownload({

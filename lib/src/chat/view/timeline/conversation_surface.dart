@@ -294,10 +294,8 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onClosePinnedMessages,
     required this.metadataFor,
     required this.metadataPendingFor,
-    required this.isOneTimeAttachmentAllowed,
-    required this.shouldAllowAttachment,
-    required this.onConfirmAttachmentDownload,
-    required this.onApproveAttachment,
+    required this.loadedEmailImageMessageIds,
+    required this.onEmailImagesApproved,
     required this.attachmentsForMessage,
     required this.reactionPreviewsForMessage,
     required this.participantsForBanner,
@@ -421,30 +419,8 @@ class _ChatMainConversationSection extends StatelessWidget {
   final VoidCallback onClosePinnedMessages;
   final FileMetadataData? Function(String metadataId) metadataFor;
   final bool Function(String metadataId) metadataPendingFor;
-  final bool Function(String messageId) isOneTimeAttachmentAllowed;
-  final bool Function({
-    required bool isSelf,
-    required chat_models.Chat? chat,
-    required FileMetadataData? metadata,
-    required bool chatBlocked,
-  })
-  shouldAllowAttachment;
-  final Future<bool> Function({
-    required String chatId,
-    required String senderJid,
-    required bool isSelf,
-    String? senderEmail,
-  })
-  onConfirmAttachmentDownload;
-  final Future<void> Function({
-    required Message message,
-    required String senderJid,
-    required String messageId,
-    required bool isSelf,
-    required bool isEmailChat,
-    String? senderEmail,
-  })
-  onApproveAttachment;
+  final Set<String> loadedEmailImageMessageIds;
+  final ValueChanged<String> onEmailImagesApproved;
   final List<String> Function(Message message) attachmentsForMessage;
   final List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage;
@@ -646,10 +622,8 @@ class _ChatMainConversationSection extends StatelessWidget {
           metadataFor: metadataFor,
           metadataPendingFor: metadataPendingFor,
           attachmentsBlocked: attachmentsBlockedForChat,
-          isOneTimeAttachmentAllowed: isOneTimeAttachmentAllowed,
-          shouldAllowAttachment: shouldAllowAttachment,
-          onConfirmAttachmentDownload: onConfirmAttachmentDownload,
-          onApproveAttachment: onApproveAttachment,
+          loadedEmailImageMessageIds: loadedEmailImageMessageIds,
+          onEmailImagesApproved: onEmailImagesApproved,
           previewMessageIdPrefix: pinnedPreviewMessagePrefix,
           isGroupChat: isGroupChat,
           isEmailChat: isEmailChat,
@@ -948,10 +922,8 @@ class _ChatPinnedPanelSection extends StatelessWidget {
     required this.metadataFor,
     required this.metadataPendingFor,
     required this.attachmentsBlocked,
-    required this.isOneTimeAttachmentAllowed,
-    required this.shouldAllowAttachment,
-    required this.onConfirmAttachmentDownload,
-    required this.onApproveAttachment,
+    required this.loadedEmailImageMessageIds,
+    required this.onEmailImagesApproved,
     required this.previewMessageIdPrefix,
     required this.isGroupChat,
     required this.isEmailChat,
@@ -1005,30 +977,8 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   final FileMetadataData? Function(String metadataId) metadataFor;
   final bool Function(String metadataId) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String messageId) isOneTimeAttachmentAllowed;
-  final bool Function({
-    required bool isSelf,
-    required chat_models.Chat? chat,
-    required FileMetadataData? metadata,
-    required bool chatBlocked,
-  })
-  shouldAllowAttachment;
-  final Future<bool> Function({
-    required String chatId,
-    required String senderJid,
-    required bool isSelf,
-    String? senderEmail,
-  })
-  onConfirmAttachmentDownload;
-  final Future<void> Function({
-    required Message message,
-    required String senderJid,
-    required String messageId,
-    required bool isSelf,
-    required bool isEmailChat,
-    String? senderEmail,
-  })
-  onApproveAttachment;
+  final Set<String> loadedEmailImageMessageIds;
+  final ValueChanged<String> onEmailImagesApproved;
   final String previewMessageIdPrefix;
   final bool isGroupChat;
   final bool isEmailChat;
@@ -1092,10 +1042,8 @@ class _ChatPinnedPanelSection extends StatelessWidget {
       metadataFor: metadataFor,
       metadataPendingFor: metadataPendingFor,
       attachmentsBlocked: attachmentsBlocked,
-      isOneTimeAttachmentAllowed: isOneTimeAttachmentAllowed,
-      shouldAllowAttachment: shouldAllowAttachment,
-      onConfirmAttachmentDownload: onConfirmAttachmentDownload,
-      onApproveAttachment: onApproveAttachment,
+      loadedEmailImageMessageIds: loadedEmailImageMessageIds,
+      onEmailImagesApproved: onEmailImagesApproved,
       previewTimelineItemForItem: (item) {
         final message = item.message;
         if (message == null) {

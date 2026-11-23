@@ -8,7 +8,9 @@ import 'package:axichat/src/accessibility/bloc/accessibility_chat_bloc.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
+import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
+import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
+import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
@@ -2239,6 +2241,7 @@ class _AccessibilityChatScope extends StatelessWidget {
         conversationId: conversationId,
         messageService: context.read<XmppService>(),
         chatsService: context.read<XmppService>(),
+        emailService: context.read<EmailService?>(),
         contacts: state.contacts,
         initialUnreadCount: unreadCount,
       ),
@@ -2489,6 +2492,13 @@ class _AccessibilityActionContent extends StatelessWidget {
               child: _MessageCarousel(
                 key: messageCarouselKey,
                 section: messageSection,
+                chat: chatState == null
+                    ? null
+                    : _contactFor(
+                        state,
+                        context,
+                        chatState!.conversationId,
+                      ).target.chat,
                 focusNode: messageFocusNode,
                 initialIndex: messageInitialIndex(
                   messageSection.items,
@@ -4086,11 +4096,13 @@ class _MessageCarousel extends StatefulWidget {
   const _MessageCarousel({
     super.key,
     required this.section,
+    required this.chat,
     required this.focusNode,
     required this.initialIndex,
   });
 
   final AccessibilityMenuSection section;
+  final Chat? chat;
   final FocusNode focusNode;
   final int initialIndex;
 
@@ -4101,6 +4113,7 @@ class _MessageCarousel extends StatefulWidget {
 class _MessageCarouselState extends State<_MessageCarousel> {
   late int _currentIndex = _clampIndex(widget.initialIndex);
   bool _appliedInitial = false;
+  final _shownImages = <(String, String)>{};
 
   List<AccessibilityMenuItem> get _items => widget.section.items;
 
@@ -4167,50 +4180,6 @@ class _MessageCarouselState extends State<_MessageCarousel> {
     }
   }
 
-  Future<bool> _confirmAttachmentDownload({
-    required Message message,
-    required String senderLabel,
-  }) async {
-    final locate = context.read;
-    final accessibilityChat = locate<AccessibilityChatBloc>();
-    final chat = await accessibilityChat.loadChat();
-    if (!mounted) return false;
-    final canTrustChat =
-        chat != null &&
-        !chat.spam &&
-        message.isFromAccessibilityChatOwner(chat) == false;
-    final displaySender = senderLabel.trim().isNotEmpty
-        ? senderLabel
-        : message.senderJid;
-    final inheritedAutoDownloadEnabled =
-        locate<SettingsCubit>().state.anyAttachmentAutoDownloadEnabled;
-    final decision = await showFadeScaleDialog<AttachmentApprovalDecision>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AttachmentApprovalDialog(
-          title: l10n.chatAttachmentConfirmTitle,
-          message: l10n.chatAttachmentConfirmMessage(displaySender),
-          confirmLabel: l10n.chatAttachmentConfirmButton,
-          cancelLabel: l10n.commonCancel,
-          showAutoTrustToggle: canTrustChat,
-          autoDownloadValue: chat?.attachmentAutoDownload,
-          inheritedAutoDownloadEnabled: inheritedAutoDownloadEnabled,
-          autoTrustLabel: l10n.attachmentGalleryChatTrustLabel,
-          autoTrustHint: l10n.attachmentGalleryChatTrustHint,
-        );
-      },
-    );
-    if (!mounted || decision == null || !decision.approved) return false;
-    if (decision.updateAutoDownloadValue && canTrustChat) {
-      await locate<AccessibilityChatBloc>().setAttachmentAutoDownload(
-        decision.autoDownloadValue,
-      );
-    }
-    return true;
-  }
-
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final logicalKey = event.logicalKey;
@@ -4257,6 +4226,52 @@ class _MessageCarouselState extends State<_MessageCarousel> {
     final currentItem = hasItems ? items[clampedIndex] : null;
     final currentMessage = currentItem?.message;
     final attachment = currentItem?.attachment;
+    final chat = widget.chat;
+    final blocked = context.select<BlocklistCubit?, bool>(
+      (bloc) => chat != null && bloc?.state.entryForConversation(chat) != null,
+    );
+    final restriction = currentMessage == null
+        ? null
+        : attachmentDownloadRestriction(
+            chat,
+            currentMessage,
+            blocked: blocked,
+            l10n: context.l10n,
+          );
+    final settings = context.watch<SettingsCubit>().state;
+    final resolution = currentMessage == null
+        ? null
+        : resolveAttachmentDownloadResolution(
+            message: currentMessage,
+            metadataId: attachment?.id,
+            chat: chat,
+          );
+    final imageKey = (currentMessage?.chatId, currentMessage?.stanzaID);
+    final needsPermission =
+        resolution?.usesEmailRemoteContentPolicy == true &&
+        chat?.allowsEmailRemoteImages(
+              globalEnabled: settings.autoLoadEmailImages,
+            ) !=
+            true &&
+        !_shownImages.contains(imageKey);
+    final download = AttachmentDownloadDelegate(() async {
+      if (currentMessage == null ||
+          attachment == null ||
+          chat?.chatId != currentMessage.chatId ||
+          restriction != null) {
+        return false;
+      }
+      if (resolution?.usesFullEmailDownload == true) {
+        return locate<AccessibilityChatBloc>().downloadEmailMessage(
+          currentMessage,
+        );
+      }
+      return locate<AccessibilityChatBloc>().downloadInboundAttachment(
+        metadataId: attachment.id,
+        messageId: currentMessage.stanzaID,
+        chatId: currentMessage.chatId,
+      );
+    });
     final showMetadata = currentItem?.showMetadata ?? false;
     final senderLabel = currentItem?.senderLabel ?? '';
     final timestampLabel = currentItem?.timestampLabel ?? '';
@@ -4351,21 +4366,34 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                           context.l10n.accessibilityAttachmentGeneric,
                       child: ChatAttachmentPreview(
                         metadata: attachment,
-                        allowed: true,
-                        downloadDelegate: AttachmentDownloadDelegate(() async {
-                          final approved = await _confirmAttachmentDownload(
-                            message: currentMessage,
-                            senderLabel: senderLabel,
-                          );
-                          if (!approved || !mounted) return false;
-                          final messageId = _messageId(currentMessage);
-                          return locate<AccessibilityChatBloc>()
-                              .downloadInboundAttachment(
-                                metadataId: attachment.id,
-                                messageId: messageId,
-                                chatId: currentMessage.chatId,
-                              );
-                        }),
+                        allowed: restriction == null && !needsPermission,
+                        restrictionReason: restriction,
+                        permissionActions:
+                            restriction == null && needsPermission
+                            ? EmailImagePermissionActions(
+                                onShowOnce: () => setState(
+                                  () => _shownImages.add((
+                                    currentMessage.chatId,
+                                    currentMessage.stanzaID,
+                                  )),
+                                ),
+                                onAlwaysShow:
+                                    attachment
+                                            .canRememberRemoteImagePermission &&
+                                        chat?.canRememberEmailImagesFor(
+                                              currentMessage,
+                                            ) ==
+                                            true
+                                    ? () => locate<AccessibilityChatBloc>()
+                                          .allowSenderImages(currentMessage)
+                                    : null,
+                                download: () => download.downloadIfAllowed(
+                                  context,
+                                  attachment,
+                                ),
+                              )
+                            : null,
+                        downloadDelegate: download,
                         metadataReloadDelegate:
                             AttachmentMetadataReloadDelegate(
                               () => locate<AccessibilityChatBloc>()

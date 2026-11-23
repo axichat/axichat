@@ -1019,19 +1019,15 @@ class _ChatAttachmentTrustToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final settings = context.watch<SettingsCubit>().state;
-    final effectiveEnabled = switch (chat.attachmentAutoDownload) {
-      AttachmentAutoDownload.allowed => true,
-      AttachmentAutoDownload.blocked => false,
-      null => settings.anyAttachmentAutoDownloadEnabled,
+    final hint = switch (chat.attachmentAutoDownload) {
+      AttachmentAutoDownload.allowed => l10n.chatAttachmentAutoDownloadHintOn,
+      AttachmentAutoDownload.blocked => l10n.attachmentNoAutoDownloads,
+      null => settings.attachmentDownloadDefaultsLabel(l10n),
     };
-    final hint = effectiveEnabled
-        ? l10n.chatAttachmentAutoDownloadHintOn
-        : l10n.chatAttachmentAutoDownloadHintOff;
     return _ChatInheritedAttachmentAutoDownloadControl(
       state: state,
       title: l10n.chatAttachmentAutoDownloadLabel,
       subtitle: hint,
-      inheritedEnabled: settings.anyAttachmentAutoDownloadEnabled,
       value: chat.attachmentAutoDownload,
       onChanged: (value) => context.read<ChatBloc>().add(
         ChatAttachmentAutoDownloadToggled(chat: chat, value: value),
@@ -1045,7 +1041,6 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
     required this.state,
     required this.title,
     required this.subtitle,
-    required this.inheritedEnabled,
     required this.value,
     required this.onChanged,
   });
@@ -1053,7 +1048,6 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
   final ChatState state;
   final String title;
   final String subtitle;
-  final bool inheritedEnabled;
   final AttachmentAutoDownload? value;
   final ValueChanged<AttachmentAutoDownload?> onChanged;
 
@@ -1107,9 +1101,7 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
     AttachmentAutoDownload? option,
   ) {
     return switch (option) {
-      null => l10n.chatSettingInheritOption(
-        inheritedEnabled ? l10n.chatSettingStateOn : l10n.chatSettingStateOff,
-      ),
+      null => l10n.attachmentUseDefaults,
       AttachmentAutoDownload.allowed => l10n.settingsAutoDownloadScopeAlways,
       AttachmentAutoDownload.blocked => l10n.sessionCapabilityStatusOff,
     };

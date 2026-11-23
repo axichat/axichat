@@ -9,6 +9,48 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get emailExternalImagesHidden => 'External images are hidden';
+
+  @override
+  String get emailShowImagesOnce => 'Show once';
+
+  @override
+  String get emailAlwaysShowSenderImages => 'Always show for this sender';
+
+  @override
+  String get attachmentUseDefaults => 'Use defaults';
+
+  @override
+  String get attachmentDocumentsLabel => 'Documents';
+
+  @override
+  String get attachmentArchivesLabel => 'Archives';
+
+  @override
+  String attachmentDefaultTypes(String types) {
+    return 'Default file types: $types';
+  }
+
+  @override
+  String get attachmentNoAutoDownloads => 'No automatic downloads';
+
+  @override
+  String get attachmentRequestRestriction =>
+      'Move this conversation to Chats to download attachments.';
+
+  @override
+  String get attachmentSpamRestriction =>
+      'Attachments are unavailable in Spam.';
+
+  @override
+  String get attachmentBlockRestriction =>
+      'Unblock this conversation to download attachments.';
+
+  @override
+  String get attachmentImagesInChatsHint =>
+      'Auto-download images in Chats, including new senders shown there.';
+
+  @override
   String get recipientProtocolConflict =>
       'Remove this recipient before choosing a different delivery method.';
 

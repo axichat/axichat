@@ -855,10 +855,24 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           },
         );
     if (!includeChat) {
-      return items;
+      return items.combineLatest(
+        chatStream(trimmedChatId),
+        (gallery, chat) => List<AttachmentGalleryItem>.unmodifiable(
+          gallery.map(
+            (item) => AttachmentGalleryItem(
+              message: item.message,
+              metadata: item.metadata,
+              chat: chat,
+            ),
+          ),
+        ),
+      );
     }
     return items.combineLatest(
-      _chatSettingsStatesStream(),
+      _chatSettingsStatesStream().combineLatest(
+        _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
+        (states, _) => states,
+      ),
       (galleryItems, states) => List<AttachmentGalleryItem>.unmodifiable(
         galleryItems.map(
           (item) => item.chat == null
@@ -2113,6 +2127,21 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       jid: jid,
       value: value?.name,
     );
+  }
+
+  Future<bool> allowEmailImagesFromSender(Message message) async {
+    final epoch = lifecycleEpoch;
+    final chat = await loadChat(message.chatId);
+    if (epoch != lifecycleEpoch ||
+        chat?.canRememberEmailImagesFor(message) != true) {
+      return false;
+    }
+    if (await setChatEmailRemoteImages(jid: message.chatId, enabled: true)) {
+      return true;
+    }
+    if (epoch != lifecycleEpoch) return false;
+    final saved = await loadChat(message.chatId);
+    return epoch == lifecycleEpoch && saved?.emailRemoteImagesEnabled == true;
   }
 
   Future<bool> setChatEmailRemoteImages({

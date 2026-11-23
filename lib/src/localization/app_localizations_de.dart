@@ -9,6 +9,49 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get emailExternalImagesHidden => 'Externe Bilder sind ausgeblendet';
+
+  @override
+  String get emailShowImagesOnce => 'Einmal anzeigen';
+
+  @override
+  String get emailAlwaysShowSenderImages =>
+      'Für diesen Absender immer anzeigen';
+
+  @override
+  String get attachmentUseDefaults => 'Standard verwenden';
+
+  @override
+  String get attachmentDocumentsLabel => 'Dokumente';
+
+  @override
+  String get attachmentArchivesLabel => 'Archive';
+
+  @override
+  String attachmentDefaultTypes(String types) {
+    return 'Standard-Dateitypen: $types';
+  }
+
+  @override
+  String get attachmentNoAutoDownloads => 'Keine automatischen Downloads';
+
+  @override
+  String get attachmentRequestRestriction =>
+      'Verschiebe diese Unterhaltung in Chats, um Anhänge herunterzuladen.';
+
+  @override
+  String get attachmentSpamRestriction =>
+      'Anhänge sind im Spam nicht verfügbar.';
+
+  @override
+  String get attachmentBlockRestriction =>
+      'Hebe die Sperre dieser Unterhaltung auf, um Anhänge herunterzuladen.';
+
+  @override
+  String get attachmentImagesInChatsHint =>
+      'Bilder in Chats automatisch herunterladen, auch bei neuen Absendern, die dort angezeigt werden.';
+
+  @override
   String get recipientProtocolConflict =>
       'Entferne diesen Empfänger, bevor du eine andere Versandart wählst.';
 

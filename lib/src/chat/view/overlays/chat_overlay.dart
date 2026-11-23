@@ -305,7 +305,6 @@ class _ChatGalleryOverlay extends StatelessWidget {
           xmppService: context.read<XmppService>(),
           emailService: emailService,
           chatId: currentChat.chatId,
-          chatOverride: currentChat,
           showChatLabel: false,
           autoLoadEmailImages: settings.autoLoadEmailImages,
         );

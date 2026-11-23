@@ -105,6 +105,78 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @emailExternalImagesHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'External images are hidden'**
+  String get emailExternalImagesHidden;
+
+  /// No description provided for @emailShowImagesOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Show once'**
+  String get emailShowImagesOnce;
+
+  /// No description provided for @emailAlwaysShowSenderImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Always show for this sender'**
+  String get emailAlwaysShowSenderImages;
+
+  /// No description provided for @attachmentUseDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Use defaults'**
+  String get attachmentUseDefaults;
+
+  /// No description provided for @attachmentDocumentsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get attachmentDocumentsLabel;
+
+  /// No description provided for @attachmentArchivesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Archives'**
+  String get attachmentArchivesLabel;
+
+  /// No description provided for @attachmentDefaultTypes.
+  ///
+  /// In en, this message translates to:
+  /// **'Default file types: {types}'**
+  String attachmentDefaultTypes(String types);
+
+  /// No description provided for @attachmentNoAutoDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'No automatic downloads'**
+  String get attachmentNoAutoDownloads;
+
+  /// No description provided for @attachmentRequestRestriction.
+  ///
+  /// In en, this message translates to:
+  /// **'Move this conversation to Chats to download attachments.'**
+  String get attachmentRequestRestriction;
+
+  /// No description provided for @attachmentSpamRestriction.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments are unavailable in Spam.'**
+  String get attachmentSpamRestriction;
+
+  /// No description provided for @attachmentBlockRestriction.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock this conversation to download attachments.'**
+  String get attachmentBlockRestriction;
+
+  /// No description provided for @attachmentImagesInChatsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-download images in Chats, including new senders shown there.'**
+  String get attachmentImagesInChatsHint;
+
   /// No description provided for @recipientProtocolConflict.
   ///
   /// In en, this message translates to:

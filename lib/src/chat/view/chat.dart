@@ -62,7 +62,6 @@ import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
-import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/chat/view/timeline/message/bubble_surface.dart';
 import 'package:axichat/src/chat/view/composer/cutout_composer.dart';
@@ -86,8 +85,6 @@ import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/legal_urls.dart';
-import 'package:axichat/src/common/message_links.dart';
-import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/request_status.dart';
@@ -880,7 +877,6 @@ class _ChatState extends State<Chat> {
   List<Object?>? _lastSavedInlineDraftSignature;
   bool _savingInlineDraft = false;
   bool _discardingInlineDraft = false;
-  final _oneTimeAllowedAttachmentMessageIds = <String>{};
   final _loadedEmailImageMessageIds = <String>{};
   final _originalEmailContentKeys = <String>{};
   final _expandedEmailQuoteMessageIds = <String>{};
@@ -2785,9 +2781,6 @@ class _ChatState extends State<Chat> {
     required _MessageBubbleExtraAdder addExtra,
   }) {
     final settings = context.watch<SettingsCubit>().state;
-    final allowAttachmentOnce = attachmentsBlockedForChat
-        ? false
-        : _isOneTimeAttachmentAllowed(messageModel.stanzaID);
     final locate = context.read;
     final visibleAttachmentIds = renderedMeetingAttachmentId == null
         ? attachmentIds
@@ -2805,47 +2798,32 @@ class _ChatState extends State<Chat> {
         isEmailChat: isEmailChat,
       );
       final metadata = _metadataFor(state: state, metadataId: attachmentId);
-      final allowAttachmentByTrust = _shouldAllowAttachment(
-        isSelf: isSelfBubble,
-        chat: state.chat,
-        settings: settings,
-        metadata: metadata,
-        chatBlocked: attachmentsBlockedForChat,
+      final chat = state.chat;
+      final restriction = attachmentDownloadRestriction(
+        chat,
+        messageModel,
+        blocked: attachmentsBlockedForChat,
+        l10n: context.l10n,
       );
-      final allowAttachment =
-          !attachmentsBlockedForChat &&
-          (switch (downloadResolution) {
-            AttachmentDownloadResolution.emailAttachment => true,
-            AttachmentDownloadResolution.emailLinkMedia =>
-              isSelfBubble ||
-                  _emailRemoteContentAllowed(state, settings) ||
-                  allowAttachmentOnce,
-            AttachmentDownloadResolution.attachment =>
-              allowAttachmentByTrust || allowAttachmentOnce,
-          });
-      final downloadDelegate = downloadResolution.usesFullEmailDownload
-          ? AttachmentDownloadDelegate(() async {
-              return locate<ChatBloc>().downloadFullEmailMessage(messageModel);
-            })
-          : AttachmentDownloadDelegate(() async {
-              final approved = await _confirmManualAttachmentDownload(
-                chatId: messageModel.chatId,
-                senderJid: messageModel.senderJid,
-                isSelf: isSelfBubble,
-                senderEmail: state.chat?.emailAddress,
-              );
-              if (!approved ||
-                  !mounted ||
-                  locate<ChatBloc>().state.chat?.chatId !=
-                      messageModel.chatId) {
-                return false;
-              }
-              return locate<ChatBloc>().downloadInboundAttachment(
-                metadataId: attachmentId,
-                messageId: messageModel.stanzaID,
-                chatId: messageModel.chatId,
-              );
-            });
+      final needsImagePermission =
+          downloadResolution.usesEmailRemoteContentPolicy &&
+          !isSelfBubble &&
+          !_emailRemoteContentAllowed(state, settings) &&
+          !_loadedEmailImageMessageIds.contains(messageModel.stanzaID);
+      final allowAttachment = restriction == null && !needsImagePermission;
+      final downloadDelegate = AttachmentDownloadDelegate(() async {
+        if (locate<ChatBloc>().state.chat?.chatId != messageModel.chatId) {
+          return false;
+        }
+        if (downloadResolution.usesFullEmailDownload) {
+          return locate<ChatBloc>().downloadFullEmailMessage(messageModel);
+        }
+        return locate<ChatBloc>().downloadInboundAttachment(
+          metadataId: attachmentId,
+          messageId: messageModel.stanzaID,
+          chatId: messageModel.chatId,
+        );
+      });
       final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
         () => context.read<ChatBloc>().reloadFileMetadata(attachmentId),
       );
@@ -2878,18 +2856,20 @@ class _ChatState extends State<Chat> {
         allowed: allowAttachment,
         downloadDelegate: downloadDelegate,
         metadataReloadDelegate: metadataReloadDelegate,
-        onAllowPressed: allowAttachment
-            ? null
-            : attachmentsBlockedForChat
-            ? null
-            : () => _approveAttachment(
-                message: messageModel,
-                senderJid: messageModel.senderJid,
-                messageId: messageModel.stanzaID,
-                isSelf: isSelfBubble,
-                isEmailChat: isEmailChat,
-                senderEmail: state.chat?.emailAddress,
-              ),
+        restrictionReason: restriction,
+        permissionActions: restriction == null && needsImagePermission
+            ? EmailImagePermissionActions(
+                onShowOnce: () =>
+                    _handleEmailImagesApproved(messageModel.stanzaID),
+                download: () =>
+                    downloadDelegate.downloadIfAllowed(context, metadata),
+                onAlwaysShow:
+                    metadata?.canRememberRemoteImagePermission == true &&
+                        chat?.canRememberEmailImagesFor(messageModel) == true
+                    ? () => locate<ChatBloc>().allowSenderImages(messageModel)
+                    : null,
+              )
+            : null,
         surfaceShape: attachmentShape,
         messageDetails: attachmentDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
@@ -2965,6 +2945,7 @@ class _ChatState extends State<Chat> {
 
   EmailActionButtonRow? _emailActionButtonRow({
     required VoidCallback? onLoadImages,
+    required Future<bool> Function()? onAlwaysLoadImages,
     required EmailOriginalContentAction originalContentAction,
     required Future<void> Function()? onViewOriginal,
   }) {
@@ -2973,6 +2954,7 @@ class _ChatState extends State<Chat> {
     }
     return EmailActionButtonRow(
       onLoadImages: onLoadImages,
+      onAlwaysLoadImages: onAlwaysLoadImages,
       originalContentAction: originalContentAction,
       onViewOriginal: originalContentAction.isAvailable ? onViewOriginal : null,
     );
@@ -2982,11 +2964,13 @@ class _ChatState extends State<Chat> {
     required List<Widget> bubbleTextChildren,
     required EdgeInsets padding,
     required VoidCallback? onLoadImages,
+    required Future<bool> Function()? onAlwaysLoadImages,
     required EmailOriginalContentAction originalContentAction,
     required Future<void> Function()? onViewOriginal,
   }) {
     final actionRow = _emailActionButtonRow(
       onLoadImages: onLoadImages,
+      onAlwaysLoadImages: onAlwaysLoadImages,
       originalContentAction: originalContentAction,
       onViewOriginal: onViewOriginal,
     );
@@ -3045,6 +3029,7 @@ class _ChatState extends State<Chat> {
     required bool isSelfBubble,
     required bool isSingleSelection,
     required bool autoLoadEmailImages,
+    required Message sourceMessage,
     required bool hasRemoteHtmlImages,
     required String? rawHtmlBody,
     required String normalizedHtmlBody,
@@ -3064,10 +3049,19 @@ class _ChatState extends State<Chat> {
     required List<Widget> bubbleTextChildren,
     bool collapseQuotes = false,
   }) {
+    final chat = context.read<ChatBloc>().state.chat;
+    final blocked = context.select<BlocklistCubit?, bool>(
+      (bloc) => chat != null && bloc?.state.entryForConversation(chat) != null,
+    );
+    final canShow =
+        !widget.readOnly &&
+        !blocked &&
+        chat?.canShowEmailImagesFor(sourceMessage) == true;
     final shouldLoadImagesInWebView =
-        autoLoadEmailImages ||
-        (sourceMessageId != null &&
-            _loadedEmailImageMessageIds.contains(sourceMessageId));
+        canShow &&
+        (autoLoadEmailImages ||
+            (sourceMessageId != null &&
+                _loadedEmailImageMessageIds.contains(sourceMessageId)));
     final originalContentApproved = _originalEmailContentKeys.contains(
       originalContentKey,
     );
@@ -3076,7 +3070,7 @@ class _ChatState extends State<Chat> {
         ? EmailHtmlContentMode.originalPassive
         : EmailHtmlContentMode.safe;
     final loadMessageId = sourceMessageId;
-    final onLoadRequested = loadMessageId == null
+    final onLoadRequested = loadMessageId == null || !canShow
         ? null
         : () {
             _clearMultiSelection();
@@ -3190,6 +3184,10 @@ class _ChatState extends State<Chat> {
         bubbleTextChildren: bubbleTextChildren,
         padding: EdgeInsets.only(bottom: context.spacing.xs),
         onLoadImages: shouldShowLoadImagesButton ? onLoadRequested : null,
+        onAlwaysLoadImages:
+            chat?.canRememberEmailImagesFor(sourceMessage) == true
+            ? () => context.read<ChatBloc>().allowSenderImages(sourceMessage)
+            : null,
         originalContentAction: originalContentAction,
         onViewOriginal: onViewOriginal,
       );
@@ -3255,6 +3253,7 @@ class _ChatState extends State<Chat> {
     required bool isSelfBubble,
     required bool isSingleSelection,
     required bool autoLoadEmailImages,
+    required Message sourceMessage,
     required String timelineMessageId,
     required Object bubbleContentKey,
     required TextStyle baseTextStyle,
@@ -3330,6 +3329,7 @@ class _ChatState extends State<Chat> {
           isSelfBubble: isSelfBubble,
           isSingleSelection: isSingleSelection,
           autoLoadEmailImages: autoLoadEmailImages,
+          sourceMessage: sourceMessage,
           hasRemoteHtmlImages: emailDerivation.containsRemoteImages,
           rawHtmlBody: block.resolvedHtmlBody,
           normalizedHtmlBody:
@@ -3843,6 +3843,7 @@ class _ChatState extends State<Chat> {
         collapsibleBody?.needsPlainQuoteToggle == true;
     if (groupedEmailBodyBlocks.isNotEmpty) {
       _appendGroupedEmailBodyBubbleContent(
+        sourceMessage: messageModel,
         context: context,
         isSelfBubble: isSelfBubble,
         isSingleSelection: isSingleSelection,
@@ -3877,6 +3878,7 @@ class _ChatState extends State<Chat> {
           isSelfBubble: isSelfBubble,
           isSingleSelection: isSingleSelection,
           autoLoadEmailImages: autoLoadEmailImages,
+          sourceMessage: messageModel,
           hasRemoteHtmlImages: inlineEmailDerivation.containsRemoteImages,
           rawHtmlBody: resolvedHtmlBody,
           normalizedHtmlBody:
@@ -5571,134 +5573,6 @@ class _ChatState extends State<Chat> {
     }
     final String jid = chat.peerJid?.trim() ?? _emptyText;
     return jid.isEmpty ? null : jid;
-  }
-
-  bool _shouldAllowAttachment({
-    required bool isSelf,
-    required chat_models.Chat? chat,
-    required SettingsState settings,
-    required FileMetadataData? metadata,
-    required bool chatBlocked,
-  }) {
-    if (isSelf) return true;
-    if (chat == null || metadata == null) return false;
-    return allowsAttachmentAutoDownload(
-      chat: chat,
-      metadata: metadata,
-      imagesEnabled: settings.autoDownloadImages,
-      videosEnabled: settings.autoDownloadVideos,
-      documentsEnabled: settings.autoDownloadDocuments,
-      archivesEnabled: settings.autoDownloadArchives,
-      chatBlocked: chatBlocked,
-      requireKnownSize: false,
-      maxBytes: maxAttachmentAutoDownloadBytes,
-    );
-  }
-
-  bool _isOneTimeAttachmentAllowed(String messageId) {
-    final trimmed = messageId.trim();
-    if (trimmed.isEmpty) return false;
-    return _oneTimeAllowedAttachmentMessageIds.contains(trimmed);
-  }
-
-  Future<bool> _confirmManualAttachmentDownload({
-    required String chatId,
-    required String senderJid,
-    required bool isSelf,
-    bool emailRemoteContentPolicy = false,
-    String? senderEmail,
-  }) async {
-    if (!mounted) return false;
-    final l10n = context.l10n;
-    final displaySender = senderEmail?.isNotEmpty == true
-        ? senderEmail!
-        : senderJid;
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null || chat.chatId != chatId) return false;
-    final canTrustChat = !emailRemoteContentPolicy && !isSelf;
-    final showAutoTrustToggle = canTrustChat;
-    final autoTrustLabel = l10n.attachmentGalleryChatTrustLabel;
-    final autoTrustHint = l10n.attachmentGalleryChatTrustHint;
-    final inheritedAutoDownloadEnabled = context
-        .read<SettingsCubit>()
-        .state
-        .anyAttachmentAutoDownloadEnabled;
-    final decision = await showFadeScaleDialog<AttachmentApprovalDecision>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        return AttachmentApprovalDialog(
-          title: emailRemoteContentPolicy
-              ? l10n.settingsAutoLoadEmailImages
-              : l10n.chatAttachmentConfirmTitle,
-          message: emailRemoteContentPolicy
-              ? l10n.settingsAutoLoadEmailImagesDescription
-              : l10n.chatAttachmentConfirmMessage(displaySender),
-          confirmLabel: emailRemoteContentPolicy
-              ? l10n.chatEmailLoadImagesButton
-              : l10n.chatAttachmentConfirmButton,
-          cancelLabel: l10n.commonCancel,
-          showAutoTrustToggle: showAutoTrustToggle,
-          autoDownloadValue: chat.attachmentAutoDownload,
-          inheritedAutoDownloadEnabled: inheritedAutoDownloadEnabled,
-          autoTrustLabel: autoTrustLabel,
-          autoTrustHint: autoTrustHint,
-        );
-      },
-    );
-    if (!mounted) return false;
-    if (decision == null || !decision.approved) return false;
-    if (context.read<ChatBloc>().state.chat?.chatId != chatId) return false;
-
-    if (decision.updateAutoDownloadValue && canTrustChat) {
-      context.read<ChatBloc>().add(
-        ChatAttachmentAutoDownloadToggled(
-          chat: chat,
-          value: decision.autoDownloadValue,
-        ),
-      );
-    }
-    return true;
-  }
-
-  Future<void> _approveAttachment({
-    required Message message,
-    required String senderJid,
-    required String messageId,
-    required bool isSelf,
-    required bool isEmailChat,
-    String? senderEmail,
-  }) async {
-    if (!mounted) return;
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null || chat.chatId != message.chatId) return;
-    final emailRemoteContentPolicy =
-        isEmailChat && isLinkMediaFileMetadata(message.fileMetadataID);
-    final approved = await _confirmManualAttachmentDownload(
-      chatId: chat.chatId,
-      senderJid: senderJid,
-      isSelf: isSelf,
-      emailRemoteContentPolicy: emailRemoteContentPolicy,
-      senderEmail: senderEmail,
-    );
-    if (!approved || !mounted) return;
-    final currentChat = context.read<ChatBloc>().state.chat;
-    if (currentChat == null || currentChat.chatId != chat.chatId) return;
-    if (emailRemoteContentPolicy &&
-        currentChat.emailRemoteImagesEnabled != true) {
-      context.read<ChatBloc>().add(
-        ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: true),
-      );
-    }
-    setState(() {
-      _oneTimeAllowedAttachmentMessageIds.add(messageId.trim());
-    });
-    context.read<ChatBloc>().add(
-      ChatAttachmentAutoDownloadRequested(
-        chatId: chat.chatId,
-        messageId: messageId.trim(),
-      ),
-    );
   }
 
   Future<void> _handleLinkTap(String url) async {
@@ -8923,6 +8797,7 @@ class _ChatState extends State<Chat> {
     }
     if (_lastScrollStorageKey != currentKey) {
       _persistScrollOffset(key: _lastScrollStorageKey);
+      _loadedEmailImageMessageIds.clear();
       _lastScrollStorageKey = currentKey;
       _restoreScrollOffsetForCurrentChat();
     }

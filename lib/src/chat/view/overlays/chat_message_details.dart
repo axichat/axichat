@@ -163,10 +163,28 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             final normalizedHtmlBody = resolvedHtmlBody?.trim();
             final hasHtmlBody =
                 normalizedHtmlBody != null && normalizedHtmlBody.isNotEmpty;
+            final blocked = context.select<BlocklistCubit?, bool>(
+              (bloc) => bloc?.state.entryForConversation(chat) != null,
+            );
+            final canShow =
+                locate<ChatBloc>().sessionMode.allowsRemoteActivity &&
+                !blocked &&
+                chat.canShowEmailImagesFor(message);
+            final autoLoad =
+                canShow &&
+                chat.allowsEmailRemoteImages(
+                  globalEnabled: settings.autoLoadEmailImages,
+                );
             final shouldLoadSafeRemoteImages =
-                (state.chat?.emailRemoteImagesEnabled ??
-                    settings.autoLoadEmailImages) ||
-                widget.loadedEmailImageMessageIds.contains(message.stanzaID);
+                canShow &&
+                (autoLoad ||
+                    widget.loadedEmailImageMessageIds.contains(
+                      message.stanzaID,
+                    ));
+            final alwaysShow =
+                canShow && chat.canRememberEmailImagesFor(message)
+                ? () => locate<ChatBloc>().allowSenderImages(message)
+                : null;
             void onRemoteImagesApproved() =>
                 widget.onEmailImagesApproved(message.stanzaID);
             final String? fallbackBodyText = switch (message.body?.trim()) {
@@ -298,12 +316,9 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                               AxiEmailHtmlPreview(
                                 html: entry.html!,
                                 shouldLoadSafeRemoteImages:
+                                    canShow &&
                                     _shouldLoadEmailDetailRemoteImages(
-                                      autoLoadEmailImages:
-                                          state
-                                              .chat
-                                              ?.emailRemoteImagesEnabled ??
-                                          settings.autoLoadEmailImages,
+                                      autoLoadEmailImages: autoLoad,
                                       loadedEmailImageMessageIds:
                                           widget.loadedEmailImageMessageIds,
                                       messageDatabaseId: entry.sourceMessageId,
@@ -312,10 +327,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                     .originalEmailContentKeys
                                     .contains(entry.originalContentKey),
                                 baseFontSize: settings.messageTextSize.fontSize,
-                                onRemoteImagesApproved: () =>
-                                    widget.onEmailImagesApproved(
-                                      entry.sourceMessageId,
-                                    ),
+                                onAlwaysLoadImages: alwaysShow,
+                                onRemoteImagesApproved: !canShow
+                                    ? null
+                                    : () => widget.onEmailImagesApproved(
+                                        entry.sourceMessageId,
+                                      ),
                                 onOriginalContentUnblocked: () =>
                                     widget.onOriginalEmailContentRequested(
                                       context,
@@ -336,7 +353,10 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                             .originalEmailContentKeys
                             .contains(emailContentKey),
                         baseFontSize: settings.messageTextSize.fontSize,
-                        onRemoteImagesApproved: onRemoteImagesApproved,
+                        onAlwaysLoadImages: alwaysShow,
+                        onRemoteImagesApproved: canShow
+                            ? onRemoteImagesApproved
+                            : null,
                         onOriginalContentUnblocked: () =>
                             widget.onOriginalEmailContentRequested(
                               context,

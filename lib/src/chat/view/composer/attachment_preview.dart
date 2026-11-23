@@ -201,7 +201,7 @@ final LinkedHashSet<String> _acknowledgedHighRiskAttachmentIds =
 final LinkedHashSet<Object> _allowedImagePreviewValidationKeys =
     LinkedHashSet<Object>();
 
-enum _FileAttachmentAction { save, share, preview, send }
+enum _FileAttachmentAction { download, save, share, preview }
 
 extension _FileMetadataRiskExtension on FileMetadataData {
   FileTypeReport get declaredTypeReport => buildDeclaredFileTypeReport(
@@ -340,6 +340,23 @@ Future<bool> confirmExportAllowed(
 class AttachmentDownloadDelegate {
   const AttachmentDownloadDelegate(this._download);
 
+  Future<bool?> downloadIfAllowed(
+    BuildContext context,
+    FileMetadataData? metadata,
+  ) async {
+    if (metadata == null) return false;
+    if (!await _confirmDownloadAllowed(
+          context,
+          metadata: metadata,
+          report: metadata.declaredTypeReport,
+          requireConfirmation: true,
+        ) ||
+        !context.mounted) {
+      return null;
+    }
+    return download();
+  }
+
   final Future<bool> Function() _download;
 
   Future<bool> download() => _download();
@@ -362,6 +379,8 @@ class ChatAttachmentPreview extends StatefulWidget {
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.onAllowPressed,
+    this.permissionActions,
+    this.restrictionReason,
     this.surfaceShape,
     this.maxWidthFraction,
     this.galleryTapMode = false,
@@ -375,6 +394,8 @@ class ChatAttachmentPreview extends StatefulWidget {
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
+  final Widget? permissionActions;
+  final String? restrictionReason;
   final OutlinedBorder? surfaceShape;
   final double? maxWidthFraction;
   final bool galleryTapMode;
@@ -625,6 +646,8 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                       metadata: metadata,
                       galleryTapMode: widget.galleryTapMode,
                       onAllowPressed: onAllowPressed,
+                      permissionActions: widget.permissionActions,
+                      restrictionReason: widget.restrictionReason,
                       messageDetails: widget.messageDetails,
                       detailOpticalOffsetFactors:
                           widget.detailOpticalOffsetFactors,
@@ -675,6 +698,8 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                 metadata: metadata,
                 galleryTapMode: widget.galleryTapMode,
                 onAllowPressed: onAllowPressed,
+                permissionActions: widget.permissionActions,
+                restrictionReason: widget.restrictionReason,
                 messageDetails: widget.messageDetails,
                 detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
               );
@@ -727,6 +752,8 @@ class _BlockedAttachment extends StatelessWidget {
     required this.detailOpticalOffsetFactors,
     this.galleryTapMode = false,
     this.onAllowPressed,
+    this.permissionActions,
+    this.restrictionReason,
   });
 
   final FileMetadataData metadata;
@@ -734,6 +761,8 @@ class _BlockedAttachment extends StatelessWidget {
   final Map<int, double> detailOpticalOffsetFactors;
   final bool galleryTapMode;
   final VoidCallback? onAllowPressed;
+  final Widget? permissionActions;
+  final String? restrictionReason;
 
   @override
   Widget build(BuildContext context) {
@@ -745,49 +774,36 @@ class _BlockedAttachment extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: spacing.s,
         children: [
-          Text(
-            l10n.chatAttachmentBlockedTitle,
-            style: context.textTheme.small.copyWith(
-              fontWeight: FontWeight.w600,
+          if (permissionActions == null)
+            Text(
+              l10n.chatAttachmentBlockedTitle,
+              style: context.textTheme.small.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
           _AttachmentFileNameText(
             filename: metadata.filename,
             style: context.textTheme.small.copyWith(
               color: colors.mutedForeground,
             ),
           ),
-          Text(
-            l10n.chatAttachmentBlockedDescription,
-            style: context.textTheme.small.copyWith(
-              color: colors.mutedForeground,
-            ),
-          ),
+          if (permissionActions case final actions?)
+            actions
+          else ...[
+            if (restrictionReason case final reason?)
+              Text(reason, style: context.textTheme.small),
+            if (onAllowPressed != null)
+              AxiButton.primary(
+                size: AxiButtonSize.sm,
+                onPressed: onAllowPressed,
+                child: Text(l10n.chatAttachmentLoad),
+              ),
+          ],
           if (messageDetails.isNotEmpty)
             _AttachmentTimelineDetails(
               details: messageDetails,
               detailOpticalOffsetFactors: detailOpticalOffsetFactors,
             ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              return Align(
-                alignment: Alignment.centerRight,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                  child: AxiButton(
-                    variant: AxiButtonVariant.secondary,
-                    constrainChild: true,
-                    onPressed: onAllowPressed,
-                    child: Text(
-                      l10n.chatAttachmentLoad,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
         ],
       ),
     );
@@ -2922,114 +2938,108 @@ class _FileAttachmentState extends State<_FileAttachment>
     final fileNameStyle = context.designMode.isRefined
         ? context.textTheme.fieldLabel
         : context.textTheme.small.copyWith(fontWeight: FontWeight.w600);
-    final actionSpacing = spacing.s;
-    final actionButtonCount = previewEnabled ? 4 : 3;
-    final actionRowMinWidth =
-        (sizing.iconButtonTapTarget * actionButtonCount) +
-        (actionSpacing * (actionButtonCount - 1));
-    final Widget attachmentActions = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AxiIconButton(
-          iconData: LucideIcons.save,
-          semanticLabel: saveTooltip,
-          tooltip: saveTooltip,
-          loading: _activeAction == _FileAttachmentAction.save,
-          onPressed: saveEnabled && !_busy ? _saveAttachment : null,
-        ),
-        SizedBox(width: actionSpacing),
-        AxiIconButton(
-          iconData: LucideIcons.share2,
-          semanticLabel: shareTooltip,
-          tooltip: shareTooltip,
-          loading: _activeAction == _FileAttachmentAction.share,
-          onPressed: shareEnabled && !_busy ? _shareAttachment : null,
-        ),
-        SizedBox(width: actionSpacing),
-        AxiIconButton(
-          iconData: LucideIcons.send,
-          semanticLabel: l10n.commonSend,
-          tooltip: l10n.commonSend,
-          loading: _activeAction == _FileAttachmentAction.send,
-          onPressed: sendEnabled && !_busy ? _sendAttachment : null,
-        ),
-        if (previewEnabled) ...[
-          SizedBox(width: actionSpacing),
-          AxiIconButton(
-            iconData: LucideIcons.eye,
-            semanticLabel: previewTooltip,
-            tooltip: previewTooltip,
-            loading: _activeAction == _FileAttachmentAction.preview,
-            onPressed: !_busy ? _previewAttachment : null,
-          ),
-        ],
-      ],
-    );
-    if (widget.galleryTapMode) {
-      final menuButton = AxiPopover(
-        controller: _actionsController,
-        closeOnTapOutside: true,
-        padding: EdgeInsets.zero,
-        decoration: ShadDecoration.none,
-        shadows: const <BoxShadow>[],
-        popover: (context) {
-          return AxiMenu(
-            actions: [
-              AxiMenuAction(
-                key: (metadata.id, 'save'),
-                icon: LucideIcons.save,
-                label: saveTooltip,
-                onPressed: () {
-                  _actionsController.hide();
-                  _saveAttachment();
-                },
-                enabled: saveEnabled && !_busy,
+    if (!hasLocalFile &&
+        widget.downloadDelegate != null &&
+        !widget.galleryTapMode) {
+      return _AttachmentSurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: spacing.xs,
+          children: [
+            _AttachmentFileNameText(
+              filename: metadata.filename,
+              style: fileNameStyle,
+            ),
+            Text(sizeLabel, style: context.textTheme.metadata),
+            if (_error case final error?)
+              Semantics(liveRegion: true, child: AxiErrorText(error)),
+            AxiButton.primary(
+              size: AxiButtonSize.sm,
+              leading: Icon(
+                LucideIcons.download,
+                size: sizing.menuItemIconSize,
               ),
-              AxiMenuAction(
-                key: (metadata.id, 'share'),
-                icon: LucideIcons.share2,
-                label: shareTooltip,
-                onPressed: () {
-                  _actionsController.hide();
-                  _shareAttachment();
-                },
-                enabled: shareEnabled && !_busy,
+              loading: _activeAction == _FileAttachmentAction.download,
+              onPressed: _busy ? null : _downloadFile,
+              child: Text(
+                _error == null ? l10n.commonDownload : l10n.commonRetry,
               ),
-              AxiMenuAction(
-                key: (metadata.id, 'send'),
-                icon: LucideIcons.send,
-                label: l10n.commonSend,
-                onPressed: () {
-                  _actionsController.hide();
-                  _sendAttachment();
-                },
-                enabled: sendEnabled && !_busy,
+            ),
+            if (widget.messageDetails.isNotEmpty)
+              _AttachmentTimelineDetails(
+                details: widget.messageDetails,
+                detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
               ),
-              if (previewEnabled)
-                AxiMenuAction(
-                  key: (metadata.id, 'preview'),
-                  icon: LucideIcons.eye,
-                  label: previewTooltip,
-                  onPressed: () {
-                    _actionsController.hide();
-                    _previewAttachment();
-                  },
-                  enabled: !_busy,
-                ),
-            ],
-          );
-        },
-        child: AxiIconButton.ghost(
-          iconData: Icons.more_horiz,
-          semanticLabel: l10n.commonMoreOptions,
-          tooltip: l10n.commonMoreOptions,
-          loading: _busy,
-          iconSize: sizing.menuItemIconSize,
-          buttonSize: sizing.menuItemHeight,
-          tapTargetSize: sizing.menuItemHeight,
-          onPressed: _busy ? null : _actionsController.toggle,
+          ],
         ),
       );
+    }
+    final menuButton = AxiPopover(
+      controller: _actionsController,
+      closeOnTapOutside: true,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) {
+        return AxiMenu(
+          actions: [
+            AxiMenuAction(
+              key: (metadata.id, 'save'),
+              icon: LucideIcons.save,
+              label: saveTooltip,
+              onPressed: () {
+                _actionsController.hide();
+                _saveAttachment();
+              },
+              enabled: saveEnabled && !_busy,
+            ),
+            AxiMenuAction(
+              key: (metadata.id, 'share'),
+              icon: LucideIcons.share2,
+              label: shareTooltip,
+              onPressed: () {
+                _actionsController.hide();
+                _shareAttachment();
+              },
+              enabled: shareEnabled && !_busy,
+            ),
+            AxiMenuAction(
+              key: (metadata.id, 'send'),
+              icon: LucideIcons.send,
+              label: l10n.commonSend,
+              onPressed: () {
+                _actionsController.hide();
+                _sendAttachment();
+              },
+              enabled: sendEnabled && !_busy,
+            ),
+            if (previewEnabled)
+              AxiMenuAction(
+                key: (metadata.id, 'preview'),
+                icon: LucideIcons.eye,
+                label: previewTooltip,
+                onPressed: () {
+                  _actionsController.hide();
+                  _previewAttachment();
+                },
+                enabled: !_busy,
+              ),
+          ],
+        );
+      },
+      child: AxiIconButton.ghost(
+        iconData: Icons.more_horiz,
+        semanticLabel: l10n.commonMoreOptions,
+        tooltip: l10n.commonMoreOptions,
+        loading: _busy,
+        iconSize: sizing.menuItemIconSize,
+        buttonSize: sizing.menuItemHeight,
+        tapTargetSize: sizing.menuItemHeight,
+        onPressed: _busy ? null : _actionsController.toggle,
+      ),
+    );
+    if (widget.galleryTapMode) {
       return AttachmentPreviewTapTarget(
         onTap: _busy ? null : _handleGalleryFileTap,
         label: previewEnabled ? previewTooltip : l10n.commonMoreOptions,
@@ -3041,21 +3051,16 @@ class _FileAttachmentState extends State<_FileAttachment>
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: spacing.s,
             children: [
-              Row(
-                children: [
-                  attachmentIcon,
-                  SizedBox(width: spacing.s),
-                  Expanded(
-                    child: _AttachmentFileNameText(
-                      filename: metadata.filename,
-                      style: fileNameStyle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  SizedBox(width: spacing.s),
-                  menuButton,
-                ],
+              Wrap(
+                spacing: spacing.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [attachmentIcon, menuButton],
+              ),
+              _AttachmentFileNameText(
+                filename: metadata.filename,
+                style: fileNameStyle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
               Text(
                 sizeLabel,
@@ -3082,175 +3087,81 @@ class _FileAttachmentState extends State<_FileAttachment>
       );
     }
     return _AttachmentSurface(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final availableWidth = constraints.maxWidth;
-          final detailsWidth =
-              availableWidth -
-              sizing.iconButtonTapTarget -
-              (spacing.m) -
-              actionRowMinWidth;
-          final shouldMeasureText = availableWidth.isFinite && detailsWidth > 0;
-          final TextPainter painter = TextPainter(
-            text: TextSpan(text: metadata.filename, style: fileNameStyle),
-            maxLines: 1,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            ellipsis: '…',
-          );
-          final bool stackActions =
-              !shouldMeasureText ||
-              detailsWidth <= 0 ||
-              (painter..layout(maxWidth: detailsWidth)).didExceedMaxLines;
-          painter.dispose();
-          final compactRowMinWidth =
-              (sizing.iconButtonTapTarget * 2) + (spacing.s * 2);
-          final placeActionsBelow =
-              stackActions && availableWidth < compactRowMinWidth;
-          final int filenameMaxLines = stackActions ? 2 : 1;
-          final Widget actionRow = stackActions
-              ? AxiPopover(
-                  controller: _actionsController,
-                  closeOnTapOutside: true,
-                  padding: EdgeInsets.zero,
-                  decoration: ShadDecoration.none,
-                  shadows: const <BoxShadow>[],
-                  popover: (context) {
-                    return AxiMenu(
-                      actions: [
-                        AxiMenuAction(
-                          key: (metadata.id, 'save'),
-                          icon: LucideIcons.save,
-                          label: saveTooltip,
-                          onPressed: () {
-                            _actionsController.hide();
-                            _saveAttachment();
-                          },
-                          enabled: saveEnabled && !_busy,
-                        ),
-                        AxiMenuAction(
-                          key: (metadata.id, 'share'),
-                          icon: LucideIcons.share2,
-                          label: shareTooltip,
-                          onPressed: () {
-                            _actionsController.hide();
-                            _shareAttachment();
-                          },
-                          enabled: shareEnabled && !_busy,
-                        ),
-                        AxiMenuAction(
-                          key: (metadata.id, 'send'),
-                          icon: LucideIcons.send,
-                          label: l10n.commonSend,
-                          onPressed: () {
-                            _actionsController.hide();
-                            _sendAttachment();
-                          },
-                          enabled: sendEnabled && !_busy,
-                        ),
-                        if (previewEnabled)
-                          AxiMenuAction(
-                            key: (metadata.id, 'preview'),
-                            icon: LucideIcons.eye,
-                            label: previewTooltip,
-                            onPressed: () {
-                              _actionsController.hide();
-                              _previewAttachment();
-                            },
-                            enabled: !_busy,
-                          ),
-                      ],
-                    );
-                  },
-                  child: AxiIconButton(
-                    semanticLabel: l10n.commonMoreOptions,
-                    tooltip: l10n.commonMoreOptions,
-                    iconData: _busy
-                        ? LucideIcons.loaderCircle
-                        : Icons.more_horiz,
-                    loading: _busy,
-                    onPressed: _busy ? null : _actionsController.toggle,
-                  ),
-                )
-              : attachmentActions;
-          final Widget attachmentDetails = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing.xs,
+        children: [
+          _AttachmentFileNameText(
+            filename: metadata.filename,
+            style: fileNameStyle,
+          ),
+          Text(sizeLabel, style: context.textTheme.metadata),
+          if (_error case final error?)
+            Semantics(liveRegion: true, child: AxiErrorText(error)),
+          Wrap(
             spacing: spacing.xs,
+            runSpacing: spacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _AttachmentFileNameText(
-                filename: metadata.filename,
-                style: fileNameStyle,
-                maxLines: filenameMaxLines,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                sizeLabel,
-                maxLines: context.designMode.isRefined ? null : 1,
-                overflow: context.designMode.isRefined
-                    ? TextOverflow.clip
-                    : TextOverflow.ellipsis,
-                style: context.designMode.isRefined
-                    ? context.textTheme.metadata
-                    : context.textTheme.small.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-              ),
-              if (_error case final error?)
-                Semantics(liveRegion: true, child: AxiErrorText(error)),
-              if (widget.messageDetails.isNotEmpty)
-                _AttachmentTimelineDetails(
-                  details: widget.messageDetails,
-                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+              if (previewEnabled)
+                AxiButton.outline(
+                  size: AxiButtonSize.sm,
+                  loading: _activeAction == _FileAttachmentAction.preview,
+                  onPressed: _busy ? null : _previewAttachment,
+                  child: Text(previewTooltip),
+                )
+              else if (saveEnabled)
+                AxiButton.outline(
+                  size: AxiButtonSize.sm,
+                  loading: _activeAction == _FileAttachmentAction.save,
+                  onPressed: _busy ? null : _saveAttachment,
+                  child: Text(saveTooltip),
                 ),
+              menuButton,
             ],
-          );
-          if (placeActionsBelow) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: spacing.s,
-              children: [
-                Row(
-                  children: [
-                    attachmentIcon,
-                    SizedBox(width: spacing.s),
-                    Expanded(child: attachmentDetails),
-                  ],
-                ),
-                Align(alignment: Alignment.centerRight, child: actionRow),
-              ],
-            );
-          }
-          if (stackActions) {
-            return Row(
-              children: [
-                attachmentIcon,
-                SizedBox(width: spacing.s),
-                Expanded(child: attachmentDetails),
-                SizedBox(width: spacing.s),
-                actionRow,
-              ],
-            );
-          }
-          return Row(
-            children: [
-              attachmentIcon,
-              SizedBox(width: spacing.s),
-              Expanded(child: attachmentDetails),
-              SizedBox(width: spacing.s),
-              ConstrainedBox(
-                constraints: BoxConstraints(minWidth: actionRowMinWidth),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: actionRow,
-                ),
-              ),
-            ],
-          );
-        },
+          ),
+          if (widget.messageDetails.isNotEmpty)
+            _AttachmentTimelineDetails(
+              details: widget.messageDetails,
+              detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+            ),
+        ],
       ),
     );
+  }
+
+  Future<void> _downloadFile() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    setState(() {
+      _activeAction = _FileAttachmentAction.download;
+      _error = null;
+    });
+    updateKeepAlive();
+    try {
+      final path = await _resolveLocalPath(
+        existingPath: null,
+        requireConfirmation: true,
+        typeReport: widget.typeReport,
+      );
+      if (path == null && mounted) {
+        _reportFailure(l10n.chatAttachmentUnavailable);
+      }
+    } on _AttachmentDownloadCancelledException {
+      return;
+    } on XmppFileTooBigException catch (error) {
+      if (mounted) {
+        _reportFailure(_attachmentTooLargeMessage(l10n, error.maxBytes));
+      }
+    } on Exception {
+      if (mounted) _reportFailure(l10n.chatAttachmentUnavailable);
+    } finally {
+      if (mounted) {
+        setState(() => _activeAction = null);
+        updateKeepAlive();
+      }
+    }
   }
 
   void _sendAttachment() {
@@ -3605,11 +3516,6 @@ class _EncryptedAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                     Align(
                       alignment: galleryTapMode
                           ? Alignment.centerLeft
@@ -3634,6 +3540,11 @@ class _EncryptedAttachment extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (messageDetails.isNotEmpty)
+                      _AttachmentTimelineDetails(
+                        details: messageDetails,
+                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      ),
                   ],
                 ),
               ),
@@ -3745,11 +3656,6 @@ class _RemoteImageAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                     Align(
                       alignment: galleryTapMode
                           ? Alignment.centerLeft
@@ -3774,6 +3680,11 @@ class _RemoteImageAttachment extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (messageDetails.isNotEmpty)
+                      _AttachmentTimelineDetails(
+                        details: messageDetails,
+                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      ),
                   ],
                 ),
               ),
@@ -3885,11 +3796,6 @@ class _RemoteVideoAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                     Align(
                       alignment: galleryTapMode
                           ? Alignment.centerLeft
@@ -3914,6 +3820,11 @@ class _RemoteVideoAttachment extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (messageDetails.isNotEmpty)
+                      _AttachmentTimelineDetails(
+                        details: messageDetails,
+                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      ),
                   ],
                 ),
               ),

@@ -39,7 +39,6 @@ class AttachmentGalleryScreen extends StatelessWidget {
         xmppService: locate<XmppService>(),
         emailService: emailService,
         chatId: chat?.chatId,
-        chatOverride: chat,
         showChatLabel: chat == null,
         autoLoadEmailImages: settings.autoLoadEmailImages,
       ),

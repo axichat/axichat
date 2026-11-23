@@ -9,6 +9,49 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get emailExternalImagesHidden => 'Les images externes sont masquées';
+
+  @override
+  String get emailShowImagesOnce => 'Afficher une fois';
+
+  @override
+  String get emailAlwaysShowSenderImages =>
+      'Toujours afficher pour cet expéditeur';
+
+  @override
+  String get attachmentUseDefaults => 'Utiliser les réglages par défaut';
+
+  @override
+  String get attachmentDocumentsLabel => 'Documents';
+
+  @override
+  String get attachmentArchivesLabel => 'Archives';
+
+  @override
+  String attachmentDefaultTypes(String types) {
+    return 'Types de fichiers par défaut : $types';
+  }
+
+  @override
+  String get attachmentNoAutoDownloads => 'Aucun téléchargement automatique';
+
+  @override
+  String get attachmentRequestRestriction =>
+      'Déplacez cette conversation dans les discussions pour télécharger les pièces jointes.';
+
+  @override
+  String get attachmentSpamRestriction =>
+      'Les pièces jointes sont indisponibles dans les indésirables.';
+
+  @override
+  String get attachmentBlockRestriction =>
+      'Débloquez cette conversation pour télécharger les pièces jointes.';
+
+  @override
+  String get attachmentImagesInChatsHint =>
+      'Télécharger automatiquement les images des discussions, y compris celles des nouveaux expéditeurs qui y apparaissent.';
+
+  @override
   String get recipientProtocolConflict =>
       'Retirez ce destinataire avant de choisir un autre mode d’envoi.';
 

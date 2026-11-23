@@ -35,17 +35,7 @@ abstract class AttachmentGalleryEvent with _$AttachmentGalleryEvent {
 
   const factory AttachmentGalleryEvent.approvalGranted({
     required Message message,
-    required Chat? chat,
-    required String metadataId,
-    required AttachmentAutoDownload? autoDownloadValue,
-    required bool updateAutoDownloadValue,
-    required bool isEmailChat,
   }) = AttachmentGalleryApprovalGranted;
-
-  const factory AttachmentGalleryEvent.emailDownloadRequested({
-    required Message message,
-    required Completer<bool> completer,
-  }) = AttachmentGalleryEmailDownloadRequested;
 
   const factory AttachmentGalleryEvent.emailSettingsUpdated({
     required EmailService? emailService,

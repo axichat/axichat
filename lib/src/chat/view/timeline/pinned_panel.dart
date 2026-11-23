@@ -26,10 +26,8 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
     required this.metadataFor,
     required this.metadataPendingFor,
     required this.attachmentsBlocked,
-    required this.isOneTimeAttachmentAllowed,
-    required this.shouldAllowAttachment,
-    required this.onConfirmAttachmentDownload,
-    required this.onApproveAttachment,
+    required this.loadedEmailImageMessageIds,
+    required this.onEmailImagesApproved,
     required this.previewTimelineItemForItem,
     required this.resolvedHtmlBodyFor,
     required this.resolvedQuotedTextFor,
@@ -59,30 +57,8 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
   final FileMetadataData? Function(String) metadataFor;
   final bool Function(String) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String messageId) isOneTimeAttachmentAllowed;
-  final bool Function({
-    required bool isSelf,
-    required chat_models.Chat? chat,
-    required FileMetadataData? metadata,
-    required bool chatBlocked,
-  })
-  shouldAllowAttachment;
-  final Future<bool> Function({
-    required String chatId,
-    required String senderJid,
-    required bool isSelf,
-    String? senderEmail,
-  })
-  onConfirmAttachmentDownload;
-  final Future<void> Function({
-    required Message message,
-    required String senderJid,
-    required String messageId,
-    required bool isSelf,
-    required bool isEmailChat,
-    String? senderEmail,
-  })
-  onApproveAttachment;
+  final Set<String> loadedEmailImageMessageIds;
+  final ValueChanged<String> onEmailImagesApproved;
   final ChatTimelineMessageItem? Function(PinnedMessageItem item)
   previewTimelineItemForItem;
   final String? Function(Message message) resolvedHtmlBodyFor;
@@ -227,10 +203,8 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
               metadataFor: widget.metadataFor,
               metadataPendingFor: widget.metadataPendingFor,
               attachmentsBlocked: widget.attachmentsBlocked,
-              isOneTimeAttachmentAllowed: widget.isOneTimeAttachmentAllowed,
-              shouldAllowAttachment: widget.shouldAllowAttachment,
-              onConfirmAttachmentDownload: widget.onConfirmAttachmentDownload,
-              onApproveAttachment: widget.onApproveAttachment,
+              loadedEmailImageMessageIds: widget.loadedEmailImageMessageIds,
+              onEmailImagesApproved: widget.onEmailImagesApproved,
               previewTimelineItemForItem: widget.previewTimelineItemForItem,
               resolvedHtmlBodyFor: widget.resolvedHtmlBodyFor,
               resolvedQuotedTextFor: widget.resolvedQuotedTextFor,
@@ -289,10 +263,8 @@ class PinnedMessageTile extends StatelessWidget {
     required this.metadataFor,
     required this.metadataPendingFor,
     required this.attachmentsBlocked,
-    required this.isOneTimeAttachmentAllowed,
-    required this.shouldAllowAttachment,
-    required this.onConfirmAttachmentDownload,
-    required this.onApproveAttachment,
+    required this.loadedEmailImageMessageIds,
+    required this.onEmailImagesApproved,
     required this.previewTimelineItemForItem,
     required this.resolvedHtmlBodyFor,
     required this.resolvedQuotedTextFor,
@@ -319,30 +291,8 @@ class PinnedMessageTile extends StatelessWidget {
   final FileMetadataData? Function(String) metadataFor;
   final bool Function(String) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String messageId) isOneTimeAttachmentAllowed;
-  final bool Function({
-    required bool isSelf,
-    required chat_models.Chat? chat,
-    required FileMetadataData? metadata,
-    required bool chatBlocked,
-  })
-  shouldAllowAttachment;
-  final Future<bool> Function({
-    required String chatId,
-    required String senderJid,
-    required bool isSelf,
-    String? senderEmail,
-  })
-  onConfirmAttachmentDownload;
-  final Future<void> Function({
-    required Message message,
-    required String senderJid,
-    required String messageId,
-    required bool isSelf,
-    required bool isEmailChat,
-    String? senderEmail,
-  })
-  onApproveAttachment;
+  final Set<String> loadedEmailImageMessageIds;
+  final ValueChanged<String> onEmailImagesApproved;
   final ChatTimelineMessageItem? Function(PinnedMessageItem item)
   previewTimelineItemForItem;
   final String? Function(Message message) resolvedHtmlBodyFor;
@@ -881,11 +831,14 @@ class PinnedMessageTile extends StatelessWidget {
           !isInviteMessage &&
           !isInviteRevocationMessage &&
           shouldRenderInlineEmailHtmlBody) {
+        final canShow =
+            !attachmentsBlocked && chat.canShowEmailImagesFor(effectiveMessage);
         final shouldLoadImages =
-            !effectiveMessage.providerSpam &&
-            chat.allowsEmailRemoteImages(
-              globalEnabled: settings.autoLoadEmailImages,
-            );
+            canShow &&
+            (loadedEmailImageMessageIds.contains(effectiveMessage.stanzaID) ||
+                chat.allowsEmailRemoteImages(
+                  globalEnabled: settings.autoLoadEmailImages,
+                ));
         final preparedHtmlBody = shouldLoadImages
             ? HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
                 normalizedHtmlBody,
@@ -893,6 +846,20 @@ class PinnedMessageTile extends StatelessWidget {
               )
             : emailDerivation.preparedFlutterHtml;
         if (preparedHtmlBody.trim().isNotEmpty) {
+          if (canShow &&
+              !shouldLoadImages &&
+              emailDerivation.containsRemoteImages) {
+            contentChildren.add(
+              EmailImagePermissionActions(
+                onShowOnce: () =>
+                    onEmailImagesApproved(effectiveMessage.stanzaID),
+                onAlwaysShow: chat.canRememberEmailImagesFor(effectiveMessage)
+                    ? () =>
+                          locate<ChatBloc>().allowSenderImages(effectiveMessage)
+                    : null,
+              ),
+            );
+          }
           contentChildren.add(
             _MessageHtmlBody(
               key: ValueKey(previewItemId),
@@ -999,9 +966,6 @@ class PinnedMessageTile extends StatelessWidget {
 
     if (effectiveMessage != null && attachmentIds.isNotEmpty) {
       final bool attachmentsBlockedForPin = attachmentsBlocked;
-      final allowAttachmentOnce = attachmentsBlockedForPin
-          ? false
-          : isOneTimeAttachmentAllowed(effectiveMessage.stanzaID);
       final emailRemoteContentAllowed =
           !effectiveMessage.providerSpam &&
           chat.allowsEmailRemoteImages(
@@ -1015,56 +979,34 @@ class PinnedMessageTile extends StatelessWidget {
           chat: chat,
         );
         final metadata = metadataFor(attachmentId);
-        final allowAttachmentByTrust = shouldAllowAttachment(
-          isSelf: isSelf,
-          chat: chat,
-          metadata: metadata,
-          chatBlocked: attachmentsBlockedForPin,
+        final restriction = attachmentDownloadRestriction(
+          chat,
+          effectiveMessage,
+          blocked: attachmentsBlockedForPin,
+          l10n: context.l10n,
         );
-        final allowAttachment =
-            !attachmentsBlockedForPin &&
-            (switch (downloadResolution) {
-              AttachmentDownloadResolution.emailAttachment => true,
-              AttachmentDownloadResolution.emailLinkMedia =>
-                isSelf || emailRemoteContentAllowed || allowAttachmentOnce,
-              AttachmentDownloadResolution.attachment =>
-                allowAttachmentByTrust || allowAttachmentOnce,
-            });
-        final downloadDelegate = downloadResolution.usesFullEmailDownload
-            ? AttachmentDownloadDelegate(() async {
-                final approved = await onConfirmAttachmentDownload(
-                  chatId: effectiveMessage.chatId,
-                  senderJid: effectiveMessage.senderJid,
-                  isSelf: isSelf,
-                  senderEmail: chat.emailAddress,
-                );
-                if (!approved ||
-                    locate<ChatBloc>().state.chat?.chatId !=
-                        effectiveMessage.chatId) {
-                  return false;
-                }
-                return locate<ChatBloc>().downloadFullEmailMessage(
-                  effectiveMessage,
-                );
-              })
-            : AttachmentDownloadDelegate(() async {
-                final approved = await onConfirmAttachmentDownload(
-                  chatId: effectiveMessage.chatId,
-                  senderJid: effectiveMessage.senderJid,
-                  isSelf: isSelf,
-                  senderEmail: chat.emailAddress,
-                );
-                if (!approved ||
-                    locate<ChatBloc>().state.chat?.chatId !=
-                        effectiveMessage.chatId) {
-                  return false;
-                }
-                return locate<ChatBloc>().downloadInboundAttachment(
-                  metadataId: attachmentId,
-                  messageId: effectiveMessage.stanzaID,
-                  chatId: effectiveMessage.chatId,
-                );
-              });
+        final needsImagePermission =
+            downloadResolution.usesEmailRemoteContentPolicy &&
+            !isSelf &&
+            !emailRemoteContentAllowed &&
+            !loadedEmailImageMessageIds.contains(effectiveMessage.stanzaID);
+        final allowAttachment = restriction == null && !needsImagePermission;
+        final downloadDelegate = AttachmentDownloadDelegate(() async {
+          if (locate<ChatBloc>().state.chat?.chatId !=
+              effectiveMessage.chatId) {
+            return false;
+          }
+          if (downloadResolution.usesFullEmailDownload) {
+            return locate<ChatBloc>().downloadFullEmailMessage(
+              effectiveMessage,
+            );
+          }
+          return locate<ChatBloc>().downloadInboundAttachment(
+            metadataId: attachmentId,
+            messageId: effectiveMessage.stanzaID,
+            chatId: effectiveMessage.chatId,
+          );
+        });
         final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
           () => context.read<ChatBloc>().reloadFileMetadata(attachmentId),
         );
@@ -1083,20 +1025,22 @@ class PinnedMessageTile extends StatelessWidget {
               chainedPrevious: hasAttachmentAbove,
               chainedNext: hasAttachmentBelow,
             ),
-            onAllowPressed: allowAttachment
-                ? null
-                : attachmentsBlockedForPin
-                ? null
-                : () => onApproveAttachment(
-                    message: effectiveMessage,
-                    senderJid: effectiveMessage.senderJid,
-                    messageId: effectiveMessage.stanzaID,
-                    isSelf: isSelf,
-                    isEmailChat:
-                        downloadResolution.usesFullEmailDownload ||
-                        downloadResolution.usesEmailRemoteContentPolicy,
-                    senderEmail: chat.emailAddress,
-                  ),
+            restrictionReason: restriction,
+            permissionActions: restriction == null && needsImagePermission
+                ? EmailImagePermissionActions(
+                    onShowOnce: () =>
+                        onEmailImagesApproved(effectiveMessage.stanzaID),
+                    download: () =>
+                        downloadDelegate.downloadIfAllowed(context, metadata),
+                    onAlwaysShow:
+                        metadata?.canRememberRemoteImagePermission == true &&
+                            chat.canRememberEmailImagesFor(effectiveMessage)
+                        ? () => locate<ChatBloc>().allowSenderImages(
+                            effectiveMessage,
+                          )
+                        : null,
+                  )
+                : null,
           ),
         );
       }

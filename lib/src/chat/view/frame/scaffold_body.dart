@@ -1449,23 +1449,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                     state: state,
                     metadataId: metadataId,
                   ),
-                  isOneTimeAttachmentAllowed: owner._isOneTimeAttachmentAllowed,
-                  shouldAllowAttachment:
-                      ({
-                        required chat,
-                        required chatBlocked,
-                        required isSelf,
-                        required metadata,
-                      }) => owner._shouldAllowAttachment(
-                        isSelf: isSelf,
-                        chat: chat,
-                        settings: settingsState,
-                        metadata: metadata,
-                        chatBlocked: chatBlocked,
-                      ),
-                  onConfirmAttachmentDownload:
-                      owner._confirmManualAttachmentDownload,
-                  onApproveAttachment: owner._approveAttachment,
+                  loadedEmailImageMessageIds: owner._loadedEmailImageMessageIds,
+                  onEmailImagesApproved: owner._handleEmailImagesApproved,
                   attachmentsForMessage: attachmentsForMessage,
                   reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
                   participantsForBanner: owner._participantsForBanner,

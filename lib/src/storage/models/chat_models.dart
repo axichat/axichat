@@ -617,6 +617,21 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
 
   const Chat._();
 
+  bool canShowEmailImagesFor(Message message) =>
+      message.chatId == chatId &&
+      !isDetachedArchive &&
+      !message.providerSpam &&
+      !spam;
+
+  bool canRememberEmailImagesFor(Message message) =>
+      canShowEmailImagesFor(message) &&
+      !isMessageRequest &&
+      chatSettingsSyncIdentity != null &&
+      type == ChatType.chat &&
+      sameNormalizedAddressValue(peerJid, message.senderJid) &&
+      !sameNormalizedAddressValue(accountJid, message.senderJid) &&
+      accountJid?.isNotEmpty == true;
+
   bool allowsEmailRemoteImages({required bool globalEnabled}) =>
       !spam &&
       !isMessageRequest &&

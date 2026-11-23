@@ -9,6 +9,9 @@ import 'dart:typed_data';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart' show XmppException;
+import 'package:axichat/src/email/service/email_service.dart'
+    show EmailServiceException;
 import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/network_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -838,6 +841,110 @@ class _EmailImagePlaceholderState extends State<EmailImagePlaceholder> {
   }
 }
 
+class EmailImagePermissionActions extends StatefulWidget {
+  const EmailImagePermissionActions({
+    super.key,
+    required this.onShowOnce,
+    this.onAlwaysShow,
+    this.download,
+  });
+  final VoidCallback onShowOnce;
+  final Future<bool> Function()? onAlwaysShow;
+  final Future<bool?> Function()? download;
+
+  @override
+  State<EmailImagePermissionActions> createState() =>
+      _EmailImagePermissionActionsState();
+}
+
+class _EmailImagePermissionActionsState
+    extends State<EmailImagePermissionActions> {
+  bool _loadingOnce = false;
+  bool _saving = false;
+  bool _failed = false;
+
+  Future<void> _show({required bool remember}) async {
+    if (_loadingOnce || _saving) return;
+    final onShowOnce = widget.onShowOnce;
+    final download = widget.download;
+    if (!remember && download == null) {
+      onShowOnce();
+      return;
+    }
+    setState(() {
+      _saving = remember;
+      _loadingOnce = !remember;
+      _failed = false;
+    });
+    try {
+      final results = await Future.wait<bool?>([
+        if (remember) widget.onAlwaysShow!(),
+        if (download != null) download(),
+      ]);
+      if (!mounted) return;
+      if (results.contains(false)) {
+        setState(() => _failed = true);
+      } else if (!results.contains(null)) {
+        onShowOnce();
+      }
+    } on XmppException {
+      if (mounted) setState(() => _failed = true);
+    } on EmailServiceException {
+      if (mounted) setState(() => _failed = true);
+    } on IOException {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingOnce = false;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xs,
+      children: [
+        Text(l10n.emailExternalImagesHidden, style: context.textTheme.small),
+        if (_failed)
+          Semantics(
+            liveRegion: true,
+            child: AxiErrorText(l10n.chatEmailImageFailedLabel),
+          ),
+        Wrap(
+          spacing: context.spacing.xs,
+          runSpacing: context.spacing.xs,
+          children: [
+            AxiButton.primary(
+              size: AxiButtonSize.sm,
+              loading: _loadingOnce,
+              onPressed: _saving || _loadingOnce
+                  ? null
+                  : () => _show(remember: false),
+              child: Text(l10n.emailShowImagesOnce),
+            ),
+            if (widget.onAlwaysShow != null)
+              AxiButton.ghost(
+                size: AxiButtonSize.sm,
+                loading: _saving,
+                onPressed: _saving || _loadingOnce
+                    ? null
+                    : () => _show(remember: true),
+                child: Text(l10n.emailAlwaysShowSenderImages),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class EmailLoadImagesButton extends StatelessWidget {
   const EmailLoadImagesButton({super.key, required this.onTap});
 
@@ -909,11 +1016,13 @@ class EmailActionButtonRow extends StatelessWidget {
   const EmailActionButtonRow({
     super.key,
     this.onLoadImages,
+    this.onAlwaysLoadImages,
     this.originalContentAction = EmailOriginalContentAction.hidden,
     this.onViewOriginal,
   });
 
   final VoidCallback? onLoadImages;
+  final Future<bool> Function()? onAlwaysLoadImages;
   final EmailOriginalContentAction originalContentAction;
   final Future<void> Function()? onViewOriginal;
 
@@ -928,7 +1037,11 @@ class EmailActionButtonRow extends StatelessWidget {
         runSpacing: spacing.s,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (onLoadImages != null) EmailLoadImagesButton(onTap: onLoadImages),
+          if (onLoadImages != null)
+            EmailImagePermissionActions(
+              onShowOnce: onLoadImages,
+              onAlwaysShow: onAlwaysLoadImages,
+            ),
           if (originalContentAction.isVisible)
             EmailOriginalContentButton(
               action: originalContentAction,

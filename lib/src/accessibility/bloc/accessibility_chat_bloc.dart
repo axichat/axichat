@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/common/safe_logging.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -21,11 +22,13 @@ class AccessibilityChatBloc
     required String conversationId,
     required MessageService messageService,
     required ChatsService chatsService,
+    EmailService? emailService,
     required List<AccessibilityContact> contacts,
     required int initialUnreadCount,
   }) : _conversationId = conversationId,
        _messageService = messageService,
        _chatsService = chatsService,
+       _emailService = emailService,
        _contacts = contacts,
        _log = Logger('AccessibilityChatBloc'),
        super(AccessibilityChatState.initial(conversationId: conversationId)) {
@@ -38,6 +41,7 @@ class AccessibilityChatBloc
   final String _conversationId;
   final MessageService _messageService;
   final ChatsService _chatsService;
+  final EmailService? _emailService;
   final Logger _log;
 
   List<AccessibilityContact> _contacts;
@@ -91,20 +95,18 @@ class AccessibilityChatBloc
     }
   }
 
-  Future<void> setAttachmentAutoDownload(AttachmentAutoDownload? value) async {
-    try {
-      await _chatsService.toggleChatAttachmentAutoDownload(
-        jid: _conversationId,
-        value: value,
-      );
-    } on XmppException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to update accessibility chat attachment auto-download '
-        '$_conversationId',
-        error,
-        stackTrace,
-      );
-    }
+  Future<bool> allowSenderImages(Message message) async {
+    if (message.chatId != _conversationId) return false;
+    return _chatsService.allowEmailImagesFromSender(message);
+  }
+
+  Future<bool> downloadEmailMessage(Message message) async {
+    final service = _emailService;
+    if (service == null || message.chatId != _conversationId) return false;
+    return service.requestEmailContentPreparation(
+      message,
+      priority: EmailContentPreparationPriority.manual,
+    );
   }
 
   @override

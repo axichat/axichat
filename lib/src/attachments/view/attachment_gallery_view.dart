@@ -9,7 +9,8 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_file_preview.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
-import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
+import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
+import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
@@ -85,7 +86,6 @@ class AttachmentGalleryPanel extends StatelessWidget {
           xmppService: context.read<XmppService>(),
           emailService: emailService,
           chatId: chat!.chatId,
-          chatOverride: chat!,
           showChatLabel: false,
           autoLoadEmailImages: settings.autoLoadEmailImages,
         );
@@ -127,57 +127,6 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _handleSearchChanged();
-  }
-
-  Future<bool> _approveAttachment({
-    required Message message,
-    required String metadataId,
-    required String senderJid,
-    required Chat? chat,
-    required bool isEmailChat,
-    required bool isSelf,
-  }) async {
-    if (!mounted) return false;
-    final senderEmail = chat?.emailAddress;
-    final displaySender = senderEmail?.trim().isNotEmpty == true
-        ? senderEmail!
-        : senderJid;
-    final canTrustChat = !isSelf && chat != null;
-    final inheritedAutoDownloadEnabled = context
-        .read<SettingsCubit>()
-        .state
-        .anyAttachmentAutoDownloadEnabled;
-    final decision = await showFadeScaleDialog<AttachmentApprovalDecision>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        return AttachmentApprovalDialog(
-          title: context.l10n.chatAttachmentConfirmTitle,
-          message: context.l10n.chatAttachmentConfirmMessage(displaySender),
-          confirmLabel: context.l10n.chatAttachmentConfirmButton,
-          cancelLabel: context.l10n.commonCancel,
-          showAutoTrustToggle: canTrustChat,
-          autoDownloadValue: chat?.attachmentAutoDownload,
-          inheritedAutoDownloadEnabled: inheritedAutoDownloadEnabled,
-          autoTrustLabel: context.l10n.attachmentGalleryChatTrustLabel,
-          autoTrustHint: context.l10n.attachmentGalleryChatTrustHint,
-        );
-      },
-    );
-    if (!mounted) return false;
-    if (decision == null || !decision.approved) return false;
-
-    context.read<AttachmentGalleryBloc>().add(
-      AttachmentGalleryApprovalGranted(
-        message: message,
-        chat: chat,
-        metadataId: metadataId,
-        autoDownloadValue: decision.autoDownloadValue,
-        updateAutoDownloadValue: decision.updateAutoDownloadValue,
-        isEmailChat: isEmailChat,
-      ),
-    );
-    return true;
   }
 
   void _handleSearchChanged() {
@@ -360,8 +309,6 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                                           child: AttachmentGalleryEntry(
                                             entry: state.entries[index],
                                             showChatLabel: widget.showChatLabel,
-                                            onApproveAttachment:
-                                                _approveAttachment,
                                             metaSeparator: context
                                                 .l10n
                                                 .attachmentGalleryMetaSeparator,
@@ -584,21 +531,11 @@ class AttachmentGalleryEntry extends StatelessWidget {
     super.key,
     required this.showChatLabel,
     required this.entry,
-    required this.onApproveAttachment,
     required this.metaSeparator,
   });
 
   final bool showChatLabel;
   final AttachmentGalleryEntryData entry;
-  final Future<bool> Function({
-    required Message message,
-    required String metadataId,
-    required String senderJid,
-    required Chat? chat,
-    required bool isEmailChat,
-    required bool isSelf,
-  })
-  onApproveAttachment;
   final String metaSeparator;
 
   @override
@@ -632,54 +569,32 @@ class AttachmentGalleryEntry extends StatelessWidget {
           chat: chat,
           isEmailChat: isEmailChat,
         );
-        final allowAttachment = entry.allowByTrust || entry.allowOnce;
-        final downloadDelegate = downloadResolution.usesFullEmailDownload
-            ? AttachmentDownloadDelegate(() async {
-                final approved = await onApproveAttachment(
-                  message: message,
-                  metadataId: initialMetadata.id,
-                  senderJid: message.senderJid,
-                  chat: chat,
-                  isEmailChat: isEmailChat,
-                  isSelf: entry.isSelf,
-                );
-                if (!approved) return false;
-                final completer = Completer<bool>();
-                locate<AttachmentGalleryBloc>().add(
-                  AttachmentGalleryEmailDownloadRequested(
-                    message: message,
-                    completer: completer,
-                  ),
-                );
-                return completer.future;
-              })
-            : AttachmentDownloadDelegate(() async {
-                final approved = await onApproveAttachment(
-                  message: message,
-                  metadataId: initialMetadata.id,
-                  senderJid: message.senderJid,
-                  chat: chat,
-                  isEmailChat: isEmailChat,
-                  isSelf: entry.isSelf,
-                );
-                if (!approved) return false;
-                return locate<AttachmentGalleryBloc>()
-                    .downloadInboundAttachment(
-                      metadataId: initialMetadata.id,
-                      messageId: message.stanzaID,
-                      chatId: message.chatId,
-                    );
-              });
-        final allowPressed = allowAttachment
-            ? null
-            : () => onApproveAttachment(
-                message: message,
-                metadataId: initialMetadata.id,
-                senderJid: message.senderJid,
-                chat: chat,
-                isEmailChat: isEmailChat,
-                isSelf: entry.isSelf,
-              );
+        final blocked = context.select<BlocklistCubit?, bool>(
+          (bloc) =>
+              chat != null && bloc?.state.entryForConversation(chat) != null,
+        );
+        final restriction = attachmentDownloadRestriction(
+          chat,
+          message,
+          blocked: blocked,
+          l10n: context.l10n,
+        );
+        final needsPermission =
+            downloadResolution.usesEmailRemoteContentPolicy &&
+            !entry.allowByTrust &&
+            !entry.allowOnce;
+        final downloadDelegate = AttachmentDownloadDelegate(() async {
+          if (downloadResolution.usesFullEmailDownload) {
+            return locate<AttachmentGalleryBloc>().downloadEmailMessage(
+              message,
+            );
+          }
+          return locate<AttachmentGalleryBloc>().downloadInboundAttachment(
+            metadataId: metadataId,
+            messageId: message.stanzaID,
+            chatId: message.chatId,
+          );
+        });
         final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
           () => context.read<AttachmentGalleryBloc>().reloadFileMetadata(
             initialMetadata.id,
@@ -695,10 +610,27 @@ class AttachmentGalleryEntry extends StatelessWidget {
         return AttachmentGalleryTile(
           metadata: metadata,
           metadataPending: metadataPending,
-          allowed: allowAttachment,
+          allowed: restriction == null && !needsPermission,
           downloadDelegate: downloadDelegate,
           metadataReloadDelegate: metadataReloadDelegate,
-          onAllowPressed: allowPressed,
+          onAllowPressed: null,
+          restrictionReason: restriction,
+          permissionActions: restriction == null && needsPermission
+              ? EmailImagePermissionActions(
+                  onShowOnce: () => locate<AttachmentGalleryBloc>().add(
+                    AttachmentGalleryApprovalGranted(message: message),
+                  ),
+                  download: () =>
+                      downloadDelegate.downloadIfAllowed(context, metadata),
+                  onAlwaysShow:
+                      metadata?.canRememberRemoteImagePermission == true &&
+                          chat?.canRememberEmailImagesFor(message) == true
+                      ? () => locate<AttachmentGalleryBloc>().allowSenderImages(
+                          message,
+                        )
+                      : null,
+                )
+              : null,
           metaText: metaText,
         );
       },
@@ -716,6 +648,8 @@ class AttachmentGalleryTile extends StatelessWidget {
     required this.metadataReloadDelegate,
     required this.onAllowPressed,
     required this.metaText,
+    this.permissionActions,
+    this.restrictionReason,
   });
 
   final FileMetadataData? metadata;
@@ -725,6 +659,8 @@ class AttachmentGalleryTile extends StatelessWidget {
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
   final String? metaText;
+  final Widget? permissionActions;
+  final String? restrictionReason;
 
   @override
   Widget build(BuildContext context) {
@@ -748,7 +684,10 @@ class AttachmentGalleryTile extends StatelessWidget {
         ),
       );
     }
-    if (metadata.mediaKind == FileMetadataMediaKind.file) {
+    if (allowed &&
+        metadata.mediaKind == FileMetadataMediaKind.file &&
+        !(metadata.path != null &&
+            ComposerAttachmentDragScope.enabledOf(context))) {
       return AttachmentGalleryFileTile(
         metadata: metadata,
         metadataPending: metadataPending,
@@ -766,6 +705,8 @@ class AttachmentGalleryTile extends StatelessWidget {
       downloadDelegate: downloadDelegate,
       metadataReloadDelegate: metadataReloadDelegate,
       onAllowPressed: onAllowPressed,
+      permissionActions: permissionActions,
+      restrictionReason: restrictionReason,
       maxWidthFraction: previewMaxWidthFraction,
       galleryTapMode: true,
       messageDetails: metaLabel == null

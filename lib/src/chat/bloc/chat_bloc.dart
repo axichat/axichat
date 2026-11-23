@@ -8394,6 +8394,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
+  Future<bool> allowSenderImages(Message message) async {
+    if (!sessionMode.allowsRemoteActivity ||
+        state.chat?.canRememberEmailImagesFor(message) != true) {
+      return false;
+    }
+    if (!await _chatsService.allowEmailImagesFromSender(message)) return false;
+    if (!_isClosing && state.chat?.chatId == message.chatId) {
+      _queueAutoDownloadAttachments(
+        messages: state.items
+            .where((item) => item.stanzaID != message.stanzaID)
+            .toList(),
+        attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
+      );
+    }
+    return true;
+  }
+
   Future<void> _onChatEmailRemoteImagesChanged(
     ChatEmailRemoteImagesChanged event,
     Emitter<ChatState> emit,
@@ -11042,7 +11059,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       message,
       priority: EmailContentPreparationPriority.manual,
     );
-    if (downloaded) {
+    if (downloaded && !_isClosing && state.chat?.chatId == message.chatId) {
       add(_ChatEmailFullMessageDownloaded(message.stanzaID));
     }
     return downloaded;

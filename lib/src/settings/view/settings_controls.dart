@@ -827,6 +827,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadImages,
+                subtitle: context.l10n.attachmentImagesInChatsHint,
                 state: state,
                 settingId: GlobalSettingId.attachmentAutoDownloadImages,
                 value: state.autoDownloadImages,
