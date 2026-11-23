@@ -171,7 +171,7 @@ class ContactsCubit extends Cubit<ContactsState> {
           address: normalized,
           displayName: title,
         );
-      } on XmppContactDirectoryException {
+      } on XmppException {
         emit(
           state
               .clearContactActionLoading(loading)
@@ -543,7 +543,7 @@ class ContactsCubit extends Cubit<ContactsState> {
         address: normalized,
         displayName: trimmed,
       );
-    } on XmppContactDirectoryException {
+    } on XmppException {
       emit(
         state
             .clearContactActionLoading(loading)
@@ -597,7 +597,7 @@ class ContactsCubit extends Cubit<ContactsState> {
         address: normalized,
         displayName: null,
       );
-    } on XmppContactDirectoryException {
+    } on XmppException {
       emit(
         state
             .clearContactActionLoading(loading)

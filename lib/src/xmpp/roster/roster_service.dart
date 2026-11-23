@@ -194,7 +194,6 @@ mixin RosterService
     final trimmedTitle = title.trim();
     if (accountJid == null ||
         normalized == null ||
-        trimmedTitle.isEmpty ||
         !connection.hasConnectionSettings ||
         connection.connectionSettings.jid.toBare().toString() != accountJid) {
       throw XmppRosterException();
@@ -218,7 +217,7 @@ mixin RosterService
             myJid != accountJid) {
           throw XmppAbortedException();
         }
-        if (!await connection.addToRoster(normalized, title: trimmedTitle)) {
+        if (!await connection.renameRosterItem(normalized, trimmedTitle)) {
           throw XmppRosterException();
         }
         if (epoch != lifecycleEpoch ||
@@ -234,7 +233,13 @@ mixin RosterService
             throw XmppAbortedException();
           }
           if (item != null) {
-            await db.updateRosterItem(item.copyWith(title: trimmedTitle));
+            await db.updateRosterItem(
+              item.copyWith(
+                title: trimmedTitle.isEmpty
+                    ? RosterItem.fromJid(normalized).title
+                    : trimmedTitle,
+              ),
+            );
           }
         });
       } finally {

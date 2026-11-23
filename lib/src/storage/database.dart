@@ -16028,7 +16028,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> setContactDisplayNameOverride({
     required String addressKey,
     required String? displayName,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return;
@@ -16036,7 +16036,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final trimmed = displayName?.trim();
     final now = DateTime.timestamp().toUtc();
     final existing = await getPrivateContactRecord(key);
-    if ((trimmed == null || trimmed.isEmpty) && existing == null) {
+    final rosterItem = await getRosterItem(key);
+    if ((trimmed == null || trimmed.isEmpty) &&
+        existing == null &&
+        rosterItem == null) {
       return;
     }
     await _writePrivateContactRecord(
@@ -16058,7 +16061,18 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: now,
       folderRuleUpdatedAt: null,
     );
-  }
+    if (rosterItem != null) {
+      await (update(roster)..where((r) => r.jid.equals(rosterItem.jid))).write(
+        RosterCompanion(
+          title: Value(
+            trimmed == null || trimmed.isEmpty
+                ? RosterItem.fromJid(rosterItem.jid).title
+                : trimmed,
+          ),
+        ),
+      );
+    }
+  });
 
   @override
   Future<void> setContactFolderRule({
@@ -17030,7 +17044,10 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     if (key.isEmpty) {
       continue;
     }
-    rosterByAddress[key] = item;
+    final existing = rosterByAddress[key];
+    if (existing == null || item.jid.compareTo(existing.jid) > 0) {
+      rosterByAddress[key] = item;
+    }
   }
 
   final emailByAddress = <String, _EmailContactAggregate>{};
@@ -17110,7 +17127,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
           email?.nativeIds ?? const <String>[],
         ),
         isManualContact: privateContact?.manual ?? false,
-        xmppTitle: roster == null ? null : _contactDisplayName(roster),
+        xmppTitle: roster?.displayTitle,
         emailDisplayName: email?.displayName,
         displayNameOverride: privateContact?.displayNameOverride,
         folderCollectionId: _trimmedContactValue(
@@ -17159,18 +17176,6 @@ int _compareContactDirectoryEntries(
     return byName;
   }
   return a.address.compareTo(b.address);
-}
-
-String? _contactDisplayName(RosterItem item) {
-  final title = item.contactDisplayName?.trim();
-  if (title != null && title.isNotEmpty) {
-    return title;
-  }
-  final fallback = item.title.trim();
-  if (fallback.isEmpty) {
-    return null;
-  }
-  return fallback;
 }
 
 class _EmailContactAggregate {

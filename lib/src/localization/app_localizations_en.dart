@@ -1322,7 +1322,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatContactRenameDescription =>
-      'Choose how this contact appears on this device.';
+      'Choose how this contact appears to you.';
 
   @override
   String get chatContactRenamePlaceholder => 'Display name';
@@ -1334,7 +1334,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatContactRenameSave => 'Save';
 
   @override
-  String get chatContactRenameSuccess => 'Display name updated locally';
+  String get chatContactRenameSuccess => 'Display name updated';
 
   @override
   String get chatContactRenameFailure => 'Could not rename contact';

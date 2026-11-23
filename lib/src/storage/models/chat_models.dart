@@ -196,6 +196,9 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
 
   const RosterItem._();
 
+  String get displayTitle =>
+      title.trim().isEmpty ? RosterItem.fromJid(jid).title : title.trim();
+
   mox.XmppRosterItem toMox() => mox.XmppRosterItem(
     jid: jid,
     subscription: subscription.name,
@@ -507,6 +510,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     @Default(EncryptionProtocol.none) EncryptionProtocol encryptionProtocol,
     String? contactID,
+    String? rosterName,
     String? contactDisplayName,
     String? contactAvatarPath,
     String? contactAvatarHash,
@@ -564,6 +568,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     required EncryptionProtocol encryptionProtocol,
     required String? contactID,
+    @Default(null) String? rosterName,
     required String? contactDisplayName,
     required String? contactAvatarPath,
     required String? contactAvatarHash,
@@ -1449,6 +1454,8 @@ extension ChatLabelExtension on Chat {
       displayNameWithSelfTitle(l10n?.chatSelfTitle ?? defaultSelfTitle);
 
   String displayNameWithSelfTitle(String selfTitle) {
+    final rosterTitle = rosterName?.trim();
+    if (rosterTitle != null && rosterTitle.isNotEmpty) return rosterTitle;
     final display = contactDisplayName?.trim();
     if (display?.isNotEmpty == true) {
       return display!;

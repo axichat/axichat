@@ -1354,7 +1354,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatContactRenameDescription =>
-      'Wähle, wie dieser Kontakt auf diesem Gerät angezeigt wird.';
+      'Wähle den Anzeigenamen für diesen Kontakt.';
 
   @override
   String get chatContactRenamePlaceholder => 'Anzeigename';
@@ -1366,7 +1366,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatContactRenameSave => 'Speichern';
 
   @override
-  String get chatContactRenameSuccess => 'Anzeigename lokal aktualisiert';
+  String get chatContactRenameSuccess => 'Anzeigename aktualisiert';
 
   @override
   String get chatContactRenameFailure =>

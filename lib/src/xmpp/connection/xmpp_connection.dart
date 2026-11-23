@@ -331,6 +331,43 @@ class XmppConnection extends mox.XmppConnection {
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?>
   requestRoster() async => await getRosterManager()?.requestRoster();
 
+  Future<bool> renameRosterItem(String jid, String name) async {
+    final manager = getRosterManager();
+    if (manager == null || !hasConnectionSettings) return false;
+    final owner = connectionSettings.jid.toBare();
+    final response = await sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.iq(
+          type: 'get',
+          children: [mox.XMLNode.xmlns(tag: 'query', xmlns: mox.rosterXmlns)],
+        ),
+      ),
+    ).timeout(RosterService._rosterRenameWait);
+    if (response == null ||
+        response.attributes['type'] != 'result' ||
+        !hasConnectionSettings ||
+        connectionSettings.jid.toBare() != owner ||
+        !identical(manager, getRosterManager())) {
+      return false;
+    }
+    final item = response
+        .firstTag('query', xmlns: mox.rosterXmlns)
+        ?.findTags('item')
+        .where(
+          (item) => sameNormalizedAddressValue(
+            item.attributes['jid'] as String?,
+            jid,
+          ),
+        )
+        .singleOrNull;
+    if (item == null) return false;
+    return manager.addToRoster(
+      jid,
+      name,
+      groups: [for (final group in item.findTags('group')) group.innerText()],
+    );
+  }
+
   Future<bool> addToRoster(String jid, {String? title}) async {
     if (getRosterManager() case final rm?) {
       return await rm.addToRoster(

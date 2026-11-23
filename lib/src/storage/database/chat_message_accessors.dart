@@ -507,6 +507,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     int? limit,
     int? offset,
   }) {
+    final roster = attachedDatabase.roster;
+    final address = roster.jid.collate(Collate.noCase);
+    final storedJid = roster.jid.max();
+    final rosterAddresses = Subquery(
+      selectOnly(roster)
+        ..addColumns([address, storedJid])
+        ..groupBy([address]),
+      'roster_addresses',
+    );
     final knownSender = _knownSender;
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
@@ -530,6 +539,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final query =
         select(table).join([
+          leftOuterJoin(
+            rosterAddresses,
+            table.accountJid.equals(attachedDatabase.principalAccountJid) &
+                table.type.equals(ChatType.chat.index) &
+                table.transport.equals(MessageTransport.xmpp.index) &
+                table.archiveSourceChatId.isNull() &
+                table.peerJid.equalsExp(table.accountJid).not() &
+                rosterAddresses.ref(address).equalsExp(table.peerJid),
+            useColumns: false,
+          ),
+          leftOuterJoin(
+            roster,
+            roster.jid.equalsExp(rosterAddresses.ref(storedJid)),
+          ),
           leftOuterJoin(
             previewMessage,
             previewMessage.rowId.equalsExp(_previewRowId),
@@ -565,8 +588,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     }
     return query.map((row) {
       final chat = row.readTable(table);
+      final rosterItem = row.readTableOrNull(roster);
       return _withReadModel(
-        chat: chat,
+        chat: rosterItem == null || chat.isDetachedArchive
+            ? chat
+            : chat.copyWith(rosterName: rosterItem.displayTitle),
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,

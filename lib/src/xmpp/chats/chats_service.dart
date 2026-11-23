@@ -2939,19 +2939,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<void> renameChatContact({
     required String jid,
     required String displayName,
-  }) async {
-    final trimmed = displayName.trim();
-    await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(jid);
-      if (chat == null) {
-        throw XmppContactDirectoryException();
-      }
-      await db.updateChatContactDisplayName(
-        jid: chat.chatId,
-        displayName: trimmed.isEmpty ? null : trimmed,
-      );
-    });
-  }
+  });
 
   Future<void> applyConversationIndexItems(List<ConvItem> items) async {
     final operationEpoch = lifecycleEpoch;

@@ -95,6 +95,10 @@ class ContactDirectoryEntry extends Equatable {
   }
 
   String? preferredDisplayName([MessageTransport? transport]) {
+    if (hasXmppRoster && transport != MessageTransport.email) {
+      final rosterName = _trimmedText(xmppTitle);
+      if (rosterName != null) return rosterName;
+    }
     final override = _trimmedText(displayNameOverride);
     if (override != null) {
       return override;

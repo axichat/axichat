@@ -2398,7 +2398,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatContactRenameDescription.
   ///
   /// In en, this message translates to:
-  /// **'Choose how this contact appears on this device.'**
+  /// **'Choose how this contact appears to you.'**
   String get chatContactRenameDescription;
 
   /// No description provided for @chatContactRenamePlaceholder.
@@ -2422,7 +2422,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatContactRenameSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Display name updated locally'**
+  /// **'Display name updated'**
   String get chatContactRenameSuccess;
 
   /// No description provided for @chatContactRenameFailure.

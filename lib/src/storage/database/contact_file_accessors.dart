@@ -151,9 +151,12 @@ class RosterAccessor extends BaseAccessor<RosterItem, $RosterTable>
   $RosterTable get table => roster;
 
   @override
-  Future<RosterItem?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
+  Future<RosterItem?> selectOne(String value) =>
+      (select(table)
+            ..where((row) => row.jid.collate(Collate.noCase).equals(value))
+            ..orderBy([(row) => OrderingTerm.desc(row.jid)])
+            ..limit(1))
+          .getSingleOrNull();
 
   @override
   Future<void> deleteOne(String value) =>

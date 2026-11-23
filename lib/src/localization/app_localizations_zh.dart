@@ -1240,7 +1240,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatContactRenameTitle => '重命名联系人';
 
   @override
-  String get chatContactRenameDescription => '选择此联系人在此设备上的显示方式。';
+  String get chatContactRenameDescription => '选择此联系人的显示名称。';
 
   @override
   String get chatContactRenamePlaceholder => '显示名称';
@@ -1252,7 +1252,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatContactRenameSave => '保存';
 
   @override
-  String get chatContactRenameSuccess => '显示名称已在本地更新';
+  String get chatContactRenameSuccess => '显示名称已更新';
 
   @override
   String get chatContactRenameFailure => '无法重命名联系人';
@@ -11315,7 +11315,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatContactRenameTitle => '重新命名聯絡人';
 
   @override
-  String get chatContactRenameDescription => '選擇此聯絡人在此裝置上的顯示方式。';
+  String get chatContactRenameDescription => '選擇此聯絡人的顯示名稱。';
 
   @override
   String get chatContactRenamePlaceholder => '顯示名稱';
@@ -11327,7 +11327,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatContactRenameSave => '儲存';
 
   @override
-  String get chatContactRenameSuccess => '顯示名稱已在本機更新';
+  String get chatContactRenameSuccess => '顯示名稱已更新';
 
   @override
   String get chatContactRenameFailure => '無法重新命名聯絡人';
