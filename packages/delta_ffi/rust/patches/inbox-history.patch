@@ -1000,3 +1000,44 @@
                  // Consider it done even if we fail.
                  //
                  // This operation is not critical enough to retry,
+--- a/src/imap/select_folder.rs
++++ b/src/imap/select_folder.rs
+@@ -3,7 +3,7 @@
+ use anyhow::Context as _;
+
+ use super::session::Session as ImapSession;
+-use super::{get_uid_next, get_uidvalidity, set_modseq, set_uid_next, set_uidvalidity};
++use super::{get_uid_next, get_uidvalidity, set_uid_next};
+ use crate::context::Context;
+ use crate::log::{info, warn};
+
+@@ -223,14 +223,21 @@
+             return Ok(true);
+         }
+
+-        // UIDVALIDITY is modified, reset highest seen MODSEQ.
+-        set_modseq(context, folder, 0).await?;
+-
+-        // ==============  uid_validity has changed or is being set the first time.  ==============
+-
+-        let new_uid_next = new_uid_next.unwrap_or_default();
+-        set_uid_next(context, folder, new_uid_next).await?;
+-        set_uidvalidity(context, folder, new_uid_validity).await?;
++
++
++        let mut new_uid_next = new_uid_next.unwrap_or_default();
++        if old_uid_validity != 0 && folder.eq_ignore_ascii_case("INBOX") && mailbox.exists > 0 {
++            use futures::StreamExt as _;
++            let mut first = self.inner.fetch("1", "UID").await.context("fetch first Inbox UID")?;
++            new_uid_next = first.next().await.context("missing first Inbox entry")?
++                .context("read first Inbox entry")?.uid.context("missing first Inbox UID")?;
++        }
++        context.sql.execute(
++            "INSERT INTO imap_sync (folder, uid_next, uidvalidity, modseq) VALUES (?,?,?,0)
++             ON CONFLICT(folder) DO UPDATE SET uid_next=excluded.uid_next,
++             uidvalidity=excluded.uidvalidity,modseq=0",
++            (folder,new_uid_next,new_uid_validity),
++        ).await?;
+         self.new_mail = true;
+
+         // Collect garbage entries in `imap` table.

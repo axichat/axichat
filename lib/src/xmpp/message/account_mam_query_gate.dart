@@ -1,46 +1,72 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-enum _PageIssue { unusable, expiredCursor }
+enum MamPageFailure implements Exception { invalid, expiredCursor }
 
 final class _AccountMamRequest {
+  _AccountMamRequest(this.room, this.limit);
+  final int limit;
+  final mox.JID? room;
+  final seen = <String>{};
+  final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
-  _PageIssue? issue;
+  void reject(MamPageFailure reason) {
+    if (!failure.isCompleted) failure.completeError(reason);
+  }
 }
 
 final class AccountMamQueryGate extends mox.XmppManagerBase {
-  AccountMamQueryGate({
-    required this.accountJid,
-    this.allowOtherArchives = false,
-  }) : super(managerId);
+  AccountMamQueryGate({required this.accountJid}) : super(managerId);
 
   static const managerId = 'axi.account.mam_result_gate';
 
   static const int _observerPriority = 0x7fffffff;
 
   final String? Function() accountJid;
-  final bool allowOtherArchives;
+
   final _queries = <String, _AccountMamRequest>{};
   final _queryIdsByStanzaId = <String, String>{};
 
-  void beginQuery(String id) => _queries[id] = _AccountMamRequest();
-
-  bool isUnusable(String id) => _queries[id]?.issue == _PageIssue.unusable;
-
-  bool isCursorNotFound(String id) =>
-      _queries[id]?.issue == _PageIssue.expiredCursor;
-
-  void finishQuery(String id) {
-    final stanzaId = _queries.remove(id)?.stanzaId;
-    if (stanzaId != null) _queryIdsByStanzaId.remove(stanzaId);
+  Future<mox.MAMQueryResult?> query(
+    String id, {
+    mox.JID? room,
+    required int limit,
+    required Future<mox.MAMQueryResult?> Function() fetch,
+  }) async {
+    if (_queries.containsKey(id)) throw MamPageFailure.invalid;
+    final request = _AccountMamRequest(room, limit);
+    _queries[id] = request;
+    try {
+      final result = await Future.any([
+        request.failure.future,
+        Future.sync(fetch),
+      ]);
+      if (result == null) return null;
+      final ids = result.messages.map((entry) => entry.id).toSet();
+      final first = result.rsm?.first;
+      final last = result.rsm?.last;
+      if (ids.length > limit ||
+          ids.contains('') ||
+          (first != null && (ids.isEmpty || first != ids.first)) ||
+          (last != null && (ids.isEmpty || last != ids.last))) {
+        throw MamPageFailure.invalid;
+      }
+      return result;
+    } finally {
+      _queries.remove(id);
+      _queryIdsByStanzaId.remove(request.stanzaId);
+    }
   }
 
   void reset() {
-    _queries.clear();
-    _queryIdsByStanzaId.clear();
+    for (final request in _queries.values) {
+      request.reject(MamPageFailure.invalid);
+    }
   }
 
   @override
@@ -77,7 +103,7 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
   ) async {
     final query = stanza.firstTag('query', xmlns: mox.mamXmlns);
     final queryId = query?.attributes['queryid'] as String?;
-    final stanzaId = stanza.id?.trim();
+    final stanzaId = stanza.id;
     final request = _queries[queryId];
     if (queryId == null ||
         request == null ||
@@ -96,29 +122,31 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
   ) async {
     final fin = stanza.firstTag('fin', xmlns: mox.mamXmlns);
     final queryIdFromFin = fin?.attributes['queryid'] as String?;
-    final stanzaId = stanza.id?.trim();
+    final stanzaId = stanza.id;
     final queryId = _queryIdsByStanzaId[stanzaId];
     final request = _queries[queryId];
     if (request == null) {
-      if (fin != null &&
-          (!allowOtherArchives || _queries.containsKey(queryIdFromFin))) {
-        state.done = true;
-      }
+      if (fin != null) state.done = true;
       return state;
     }
-    if (!_hasExpectedArchiveEnvelope(stanza)) return state..done = true;
-    if (queryIdFromFin != null && queryIdFromFin != queryId) {
-      request.issue = _PageIssue.unusable;
+    if (!_hasExpectedArchiveEnvelope(stanza, request.room)) {
       return state..done = true;
     }
-    final stable = fin?.attributes['stable'] as String?;
-    if (stable == 'false' || stable == '0') {
-      request.issue = _PageIssue.unusable;
+    if (queryIdFromFin != null && queryIdFromFin != queryId) {
+      request.reject(MamPageFailure.invalid);
+      return state..done = true;
     }
-    final error = stanza.firstTag('error');
-    if (stanza.type == 'error' &&
-        error?.firstTag('item-not-found', xmlns: mox.fullStanzaXmlns) != null) {
-      request.issue ??= _PageIssue.expiredCursor;
+    final stable = fin?.attributes['stable'];
+    if (stable == 'false' || stable == '0') {
+      request.reject(MamPageFailure.invalid);
+    }
+    if (stanza.type == 'error') {
+      final error = stanza.firstTag('error');
+      request.reject(
+        error?.firstTag('item-not-found', xmlns: mox.fullStanzaXmlns) != null
+            ? MamPageFailure.expiredCursor
+            : MamPageFailure.invalid,
+      );
     }
     return state;
   }
@@ -131,29 +159,33 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
     final queryId = result?.attributes['queryid'] as String?;
     final request = _queries[queryId];
     if (request == null) {
-      if ((queryId == null || queryId.isEmpty) &&
-          _hasExpectedArchiveEnvelope(stanza)) {
+      if (queryId == null || queryId.isEmpty) {
         for (final active in _queries.values) {
-          active.issue = _PageIssue.unusable;
+          if (_hasExpectedArchiveEnvelope(stanza, active.room)) {
+            active.reject(MamPageFailure.invalid);
+          }
         }
-        return state..done = true;
       }
-      if (!allowOtherArchives ||
-          (queryId?.startsWith('axi-history-') == true)) {
-        state.done = true;
-      }
-      return state;
+      return state..done = true;
     }
-    if (!_hasExpectedArchiveEnvelope(stanza)) return state..done = true;
+    if (request.failure.isCompleted ||
+        !_hasExpectedArchiveEnvelope(stanza, request.room)) {
+      return state..done = true;
+    }
     final archiveId = result?.attributes['id'] as String?;
-    if (archiveId == null || archiveId.trim().isEmpty) {
-      request.issue = _PageIssue.unusable;
-      state.done = true;
+    if (archiveId == null || archiveId.isEmpty) {
+      request.reject(MamPageFailure.invalid);
+      return state..done = true;
+    }
+    if (!request.seen.add(archiveId)) return state..done = true;
+    if (request.seen.length > request.limit) {
+      request.reject(MamPageFailure.invalid);
+      return state..done = true;
     }
     return state;
   }
 
-  bool _hasExpectedArchiveEnvelope(mox.Stanza stanza) {
+  bool _hasExpectedArchiveEnvelope(mox.Stanza stanza, mox.JID? room) {
     final accountAddress = accountJid();
     if (accountAddress == null) return false;
     final recipient = stanza.to?.trim();
@@ -163,6 +195,10 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
       return false;
     }
     final sender = stanza.from?.trim();
+    if (room != null) {
+      return sender != null &&
+          sameBareAddress(sender, room.toBare().toString());
+    }
     if (sender == null ||
         sender.isEmpty ||
         sameBareAddress(sender, accountAddress)) {

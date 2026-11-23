@@ -234,12 +234,22 @@ extension _MailboxImport on EmailService {
               starting = false;
               if (confirmAlias != null) {
                 final alias = validatedEmailAddress(confirmAlias);
-                if (loaded == null ||
-                    alias == null ||
-                    loaded.phase != MailboxHistoryPhase.idle) {
+                final state = loaded;
+                if (state == null || alias == null) {
                   throw const HistoryImportUnavailable();
                 }
-                final state = loaded;
+                switch (state.phase) {
+                  case MailboxHistoryPhase.idle:
+                    break;
+                  case MailboxHistoryPhase.snapshot:
+                  case MailboxHistoryPhase.scan:
+                  case MailboxHistoryPhase.sent:
+                    if (!state.background) {
+                      throw const HistoryImportUnavailable();
+                    }
+                  default:
+                    throw const HistoryImportUnavailable();
+                }
                 final folder = state.folder;
                 if (folder == null) throw const HistoryImportUnavailable();
                 final snapshot = await read({
@@ -484,7 +494,13 @@ extension _MailboxImport on EmailService {
                   sentTotal: const Value(null),
                   beforeUid: Value(upper + 1),
                   indexedThrough: oldUpper,
-                  liveAfter: Value(same ? state.liveAfter! : upper),
+                  liveAfter: Value(
+                    same
+                        ? state.liveAfter!
+                        : state.validity == null
+                        ? upper
+                        : 0,
+                  ),
                   phase: MailboxHistoryPhase.scan,
                 );
                 await db.writeMailboxHistory(next);

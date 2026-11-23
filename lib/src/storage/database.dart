@@ -2448,7 +2448,7 @@ class XmppDrift extends _$XmppDrift
 
   @override
   Future<void> saveLinkedXmppMamSyncState(LinkedXmppMamSyncState state) async {
-    final archiveCursor = state.archiveCursor?.trim();
+    final archiveCursor = state.archiveCursor;
     if (archiveCursor?.isEmpty == true) {
       throw ArgumentError.value(
         state.archiveCursor,
@@ -2456,7 +2456,7 @@ class XmppDrift extends _$XmppDrift
         'MAM archive cursors must be null or non-empty',
       );
     }
-    final catchUpCursor = state.catchUpCursor?.trim();
+    final catchUpCursor = state.catchUpCursor;
     if (catchUpCursor?.isEmpty == true) {
       throw ArgumentError.value(
         state.catchUpCursor,

@@ -440,7 +440,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         ..beforeCursor = null;
       return;
     }
-    final nextCursor = result.firstId?.trim();
+    final nextCursor = result.firstId;
     if (nextCursor == null ||
         nextCursor.isEmpty ||
         nextCursor == previousCursor ||
