@@ -292,6 +292,11 @@ String? forwardedBodySenderLabel(String? body) {
   return email == null || email.isEmpty ? rawValue : email;
 }
 
+final _forwardMimePreamble = RegExp(
+  r'^Content-Type: *text/plain(?:; *charset=(?:"[\w.-]+"|[\w.-]+))? *\nContent-Transfer-Encoding: *quoted-printable *$',
+  caseSensitive: false,
+);
+
 ({String? subject, String body}) splitForwardedBodyContent(
   String body, {
   bool decodeQuotedPrintable = true,
@@ -330,7 +335,7 @@ String? forwardedBodySenderLabel(String? body) {
   return (
     subject: subject?.isEmpty == true ? null : subject,
     body: [
-      if (intro.isNotEmpty) intro,
+      if (intro.isNotEmpty && !_forwardMimePreamble.hasMatch(intro)) intro,
       if (original.isNotEmpty) original,
     ].join('\n\n'),
   );
