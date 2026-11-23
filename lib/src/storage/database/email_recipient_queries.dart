@@ -422,7 +422,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     }
     selection.orderBy([
       OrderingTerm(
-        expression: messages.timestamp,
+        expression: messages._instantMicros,
         mode: ascending ? OrderingMode.asc : OrderingMode.desc,
       ),
       OrderingTerm(expression: messages.stanzaID),
@@ -526,7 +526,7 @@ WITH candidates AS (
   ${_messageCandidatesSql(['chat_id', 'message_id', 'canonical_origin_id', 'canonical_sender_key'])}
 ), matching AS (
   SELECT candidates.chat_id, candidates.message_id,
-    messages.timestamp AS timestamp,
+    ${messages._instantMicros.content} AS timestamp,
     ${grouping.kind} AS group_kind, ${grouping.sender} AS group_sender,
     ${grouping.reference} AS group_reference, $completeness AS completeness
   FROM candidates

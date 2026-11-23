@@ -317,52 +317,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   );
 
   static List<Message> _messagesNewestFirst(Iterable<Message> messages) {
-    final indexedMessages = <({int index, Message message})>[];
-    var index = 0;
-    for (final message in messages) {
-      indexedMessages.add((index: index, message: message));
-      index += 1;
-    }
-    if (indexedMessages.length < 2) {
-      return [
-        for (final indexedMessage in indexedMessages) indexedMessage.message,
-      ];
-    }
-    indexedMessages.sort((a, b) {
-      final aTimestamp = a.message.timestamp;
-      final bTimestamp = b.message.timestamp;
-      if (aTimestamp == null && bTimestamp == null) {
-        return a.index.compareTo(b.index);
-      }
-      if (aTimestamp == null) {
-        return 1;
-      }
-      if (bTimestamp == null) {
-        return -1;
-      }
-      final timestampOrder = bTimestamp.compareTo(aTimestamp);
-      if (timestampOrder != 0) {
-        return timestampOrder;
-      }
-      final aDeltaMsgId = a.message.deltaMsgId;
-      final bDeltaMsgId = b.message.deltaMsgId;
-      final deltaRankOrder = (bDeltaMsgId == null ? 0 : 1).compareTo(
-        aDeltaMsgId == null ? 0 : 1,
-      );
-      if (deltaRankOrder != 0) {
-        return deltaRankOrder;
-      }
-      if (aDeltaMsgId != null && bDeltaMsgId != null) {
-        final deltaOrder = bDeltaMsgId.compareTo(aDeltaMsgId);
-        if (deltaOrder != 0) {
-          return deltaOrder;
-        }
-      }
-      return a.index.compareTo(b.index);
-    });
-    return [
-      for (final indexedMessage in indexedMessages) indexedMessage.message,
-    ];
+    final result = messages.toList();
+    mergeSort(
+      result,
+      compare: (a, b) {
+        final left = a.timestamp;
+        final right = b.timestamp;
+        if (left == null) return right == null ? 0 : 1;
+        if (right == null) return -1;
+        return right.compareTo(left);
+      },
+    );
+    return result;
   }
 
   ChatBloc({

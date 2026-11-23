@@ -3,6 +3,15 @@
 
 part of 'package:axichat/src/storage/database.dart';
 
+extension _MessageTimelineTimestamp on $MessagesTable {
+  CustomExpression<int> get _instantMicros => CustomExpression<int>(
+    Messages.timestampMicrosSql.replaceAll(
+      'timestamp',
+      '$aliasedName.timestamp',
+    ),
+  );
+}
+
 @DriftAccessor(tables: [Messages])
 class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
     with _$MessagesAccessorMixin {
@@ -14,24 +23,18 @@ class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
   Stream<List<Message>> watchChat(String jid, {int limit = 50}) =>
       (select(table)
             ..where((table) => table.chatId.equals(jid))
-            ..orderBy([
-              (t) => OrderingTerm(
-                expression: t.timestamp,
-                mode: OrderingMode.desc,
-              ),
-            ])
+            ..orderBy(
+              attachedDatabase._timelineMessageOrdering(newestFirst: true),
+            )
             ..limit(limit))
           .watch();
 
   Future<List<Message>> selectChatMessages(String jid) =>
       (select(table)
             ..where((table) => table.chatId.equals(jid))
-            ..orderBy([
-              (t) => OrderingTerm(
-                expression: t.timestamp,
-                mode: OrderingMode.desc,
-              ),
-            ]))
+            ..orderBy(
+              attachedDatabase._timelineMessageOrdering(newestFirst: true),
+            ))
           .get();
 
   @override
@@ -79,10 +82,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     attachedDatabase.fileMetadata,
   };
 
-  late final String _previewRowIdSql = _latestPreviewRowSql();
+  late final _previewRowId = CustomExpression<int>(
+    '(${_latestPreviewRowSql()})',
+    watchedTables: _previewTables,
+  );
 
   String _latestPreviewRowSql() {
     final db = attachedDatabase;
+    final candidate = alias(db.messages, 'm');
     final shared = GenerationContext.fromDb(db, supportsVariables: false)
       ..hasMultipleTables = true;
     db._sharedSentRowIds(chats.chatId).writeInto(shared);
@@ -96,7 +103,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         '[^?#]*$snapshotSuffix(?:[?#]|\$)';
     String candidates(String scope) =>
         '''
-      SELECT m.rowid AS id, ${Messages.timestampMicrosSql} AS time FROM messages m
+      SELECT m.rowid AS id, ${candidate._instantMicros.content} AS time FROM messages m
       ${db._timelineCopyJoinSql}
       WHERE $scope
         AND (m.provider_spam = 0 OR chats.spam = 1)
@@ -507,10 +514,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     const previewSource = CustomExpression<String>(
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
-    final previewRowId = CustomExpression<int>(
-      '($_previewRowIdSql)',
-      watchedTables: _previewTables,
-    );
     final attachments = attachedDatabase.messageAttachments;
     final hasAttachments =
         previewMessage.fileMetadataID.isNotNull() |
@@ -529,7 +532,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         select(table).join([
           leftOuterJoin(
             previewMessage,
-            previewMessage.rowId.equalsExp(previewRowId),
+            previewMessage.rowId.equalsExp(_previewRowId),
             useColumns: false,
           ),
         ])..addColumns([

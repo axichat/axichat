@@ -3273,7 +3273,7 @@ WITH principal_chat AS (
     messages.error AS message_error,
     row_number() OVER (
       PARTITION BY chats.jid
-      ORDER BY ${_timelineOrderSql('messages', newestFirst: true)}
+      ${_timelineOrderSql(messages, newestFirst: true)}
     ) AS message_rank
   FROM chats
   INNER JOIN messages ON messages.chat_jid = chats.jid
@@ -3447,7 +3447,6 @@ ORDER BY
       limit: limit,
       beforeTimestamp: beforeTimestamp,
       beforeRowId: beforeRowId,
-      beforeDeltaMsgId: beforeDeltaMsgId,
     ).get();
     return _filterMessagesForDisplay(items);
   }
@@ -3592,29 +3591,29 @@ ORDER BY
     return true;
   }
 
-  String _timelineOrderSql(String alias, {required bool newestFirst}) {
-    final direction = newestFirst ? 'DESC' : 'ASC';
-    return '''
-      $alias.timestamp $direction,
-      $alias.rowid $direction
-    ''';
+  String _timelineOrderSql($MessagesTable table, {required bool newestFirst}) {
+    final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
+    OrderBy(
+      _timelineOrdering(table, newestFirst: newestFirst),
+    ).writeInto(context);
+    return context.sql;
   }
 
-  List<OrderingTerm> _timelineOrdering({required bool newestFirst}) {
-    final mode = newestFirst ? OrderingMode.desc : OrderingMode.asc;
-    return [
-      OrderingTerm(expression: messages.timestamp, mode: mode),
-      OrderingTerm(expression: messages.rowId, mode: mode),
-    ];
-  }
+  List<OrderingTerm> _timelineOrdering(
+    $MessagesTable table, {
+    required bool newestFirst,
+  }) => [
+    for (final term in _timelineMessageOrdering(newestFirst: newestFirst))
+      term(table),
+  ];
 
   List<OrderingTerm Function($MessagesTable)> _timelineMessageOrdering({
     required bool newestFirst,
   }) {
     final mode = newestFirst ? OrderingMode.desc : OrderingMode.asc;
     return [
-      (tbl) => OrderingTerm(expression: tbl.timestamp, mode: mode),
-      (tbl) => OrderingTerm(expression: tbl.rowId, mode: mode),
+      (table) => OrderingTerm(expression: table._instantMicros, mode: mode),
+      (table) => OrderingTerm(expression: table.rowId, mode: mode),
     ];
   }
 
@@ -3636,6 +3635,7 @@ ORDER BY
       beforeMessageId: throughMessageId,
       beforeDeltaMsgId: throughDeltaMsgId,
     );
+    final instant = throughTimestamp.microsecondsSinceEpoch;
     final sameTimestampThrough = throughRowId == null
         ? const Constant(false)
         : messages.rowId.isBiggerOrEqualValue(throughRowId);
@@ -3643,9 +3643,8 @@ ORDER BY
     final query = _chatMessagesCountJoin(jid: jid, filter: filter)
       ..addColumns([countExpression])
       ..where(
-        messages.timestamp.isBiggerThanValue(throughTimestamp) |
-            (messages.timestamp.equals(throughTimestamp) &
-                sameTimestampThrough),
+        messages._instantMicros.isBiggerThanValue(instant) |
+            (messages._instantMicros.equals(instant) & sameTimestampThrough),
       );
     final row = await query.getSingle();
     return row.read(countExpression) ?? 0;
@@ -3715,12 +3714,8 @@ ORDER BY
     required MessageTimelineFilter filter,
     required int limit,
     required int offset,
-    bool orderByInstant = false,
   }) {
     final conversation = _timelineConversationSql(jid, filter);
-    final order = orderByInstant
-        ? '${Messages.timestampMicrosSql} DESC, m.rowid DESC'
-        : _timelineOrderSql('m', newestFirst: true);
     final query = customSelect(
       '''
       SELECT m.*
@@ -3739,7 +3734,7 @@ ORDER BY
             (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
           END
         )
-      ORDER BY $order
+      ${_timelineOrderSql(alias(messages, 'm'), newestFirst: true)}
       LIMIT ?
       OFFSET ?
       ''',
@@ -3781,8 +3776,8 @@ ORDER BY
     required int limit,
     required DateTime beforeTimestamp,
     required int? beforeRowId,
-    required int? beforeDeltaMsgId,
   }) {
+    final instant = beforeTimestamp.microsecondsSinceEpoch;
     final Expression<bool> sameTimestampBefore;
     if (beforeRowId != null) {
       sameTimestampBefore = messages.rowId.isSmallerThanValue(beforeRowId);
@@ -3791,10 +3786,10 @@ ORDER BY
     }
     final query = _chatMessagesJoin(jid: jid, filter: filter)
       ..where(
-        messages.timestamp.isSmallerThanValue(beforeTimestamp) |
-            (messages.timestamp.equals(beforeTimestamp) & sameTimestampBefore),
+        messages._instantMicros.isSmallerThanValue(instant) |
+            (messages._instantMicros.equals(instant) & sameTimestampBefore),
       )
-      ..orderBy(_timelineOrdering(newestFirst: true))
+      ..orderBy(_timelineOrdering(messages, newestFirst: true))
       ..limit(limit);
     return query.map((row) => row.readTable(messages));
   }
@@ -3960,7 +3955,7 @@ ORDER BY
   }) async {
     if (!filter.isDirect) {
       final query = _chatMessagesJoin(jid: jid, filter: filter)
-        ..orderBy(_timelineOrdering(newestFirst: false));
+        ..orderBy(_timelineOrdering(messages, newestFirst: false));
       return _filterMessagesForDisplay(
         await query.map((r) => r.readTable(messages)).get(),
       );
@@ -4728,7 +4723,7 @@ ORDER BY
                  LOWER(TRIM($subjectExpression)) LIKE ? ESCAPE '\\'
           END
         )
-      ${hasAddressFilter ? '' : 'ORDER BY m.timestamp $orderClause, m.stanza_i_d $orderClause LIMIT ?'}
+      ${hasAddressFilter ? '' : 'ORDER BY ${alias(messages, 'm')._instantMicros.content} $orderClause, m.stanza_i_d $orderClause LIMIT ?'}
       ''';
     final variables = <Variable>[
       Variable<String>(chatId),
@@ -4827,14 +4822,11 @@ ORDER BY
     const int pageSize = 25;
     int offset = startOffset;
     while (true) {
-      final messages = _filterMessagesForDisplay(
-        await _chatMessagesSelectable(
-          jid: jid,
-          filter: filter,
-          limit: pageSize,
-          offset: offset,
-          orderByInstant: true,
-        ).get(),
+      final messages = await getChatMessages(
+        jid,
+        start: offset,
+        end: pageSize,
+        filter: filter,
       );
       if (messages.isEmpty) {
         return null;
@@ -5168,7 +5160,7 @@ SELECT stanza_i_d
 FROM messages
 WHERE chat_jid = ?
   AND stanza_i_d IN (?, ?)
-ORDER BY timestamp ASC, rowid ASC
+${_timelineOrderSql(messages, newestFirst: false)}
 ''',
       variables: [
         Variable<String>(normalizedChatJid),
@@ -5411,7 +5403,7 @@ ORDER BY timestamp ASC, rowid ASC
                                 .equals(owner)
                                 .not()),
                 )
-                ..orderBy([..._timelineOrdering(newestFirst: false)])
+                ..orderBy(_timelineOrdering(messages, newestFirst: false))
                 ..limit(pageSize, offset: offset))
               .map((row) => row.readTable(messages))
               .get();
@@ -5510,7 +5502,7 @@ ORDER BY timestamp ASC, rowid ASC
       final rows =
           await (_chatMessagesJoin(jid: normalizedJid, filter: filter)
                 ..where(messages.displayed.equals(false))
-                ..orderBy(_timelineOrdering(newestFirst: false))
+                ..orderBy(_timelineOrdering(messages, newestFirst: false))
                 ..limit(pageSize, offset: offset))
               .map((row) => row.readTable(messages))
               .get();
@@ -7301,6 +7293,7 @@ ORDER BY timestamp ASC, rowid ASC
         trusted = trustData?.trusted;
       }
       final messageToSave = message.copyWith(
+        timestamp: messageTimestamp,
         fileMetadataID: normalizedMetadataId,
         trust: trust,
         trusted: trusted,
@@ -7338,6 +7331,7 @@ ORDER BY timestamp ASC, rowid ASC
         await into(messages).insertOnConflictUpdate(messageToSave);
         if (shouldUpdateChatSummary) {
           await _updateChatSummaryIfNewer(
+            messageId: messageId,
             jid: message.chatId,
             timestamp: messageTimestamp,
             lastMessage: lastMessagePreview,
@@ -7367,6 +7361,7 @@ ORDER BY timestamp ASC, rowid ASC
       }
       if (shouldUpdateChatSummary) {
         await _updateChatSummaryIfNewer(
+          messageId: messageId,
           jid: message.chatId,
           timestamp: messageTimestamp,
           lastMessage: lastMessagePreview,
@@ -7654,6 +7649,7 @@ ORDER BY timestamp ASC, rowid ASC
 
   Future<void> _updateChatSummaryIfNewer({
     required String jid,
+    required String messageId,
     required DateTime timestamp,
     required String? lastMessage,
     DateTime? previousStoredLastMessageTimestamp,
@@ -7662,15 +7658,37 @@ ORDER BY timestamp ASC, rowid ASC
     final resolvedLastMessage = lastMessage?.trim().isEmpty == true
         ? null
         : lastMessage;
-    final chat = await getChat(jid);
-    if (chat == null) {
+    final row =
+        await (selectOnly(chats)
+              ..join([
+                leftOuterJoin(
+                  messages,
+                  messages.rowId.equalsExp(chatsAccessor._previewRowId),
+                  useColumns: false,
+                ),
+              ])
+              ..addColumns([
+                chats.lastChangeTimestamp,
+                chats.lastMessage,
+                messages.stanzaID,
+                messages.timestamp,
+              ])
+              ..where(chats.chatId.equals(jid)))
+            .getSingleOrNull();
+    if (row == null) return;
+    final latest = row.read(messages.timestamp);
+    if (latest != null &&
+        (latest.isAfter(timestamp) ||
+            (latest.isAtSameMomentAs(timestamp) &&
+                row.read(messages.stanzaID) != messageId))) {
       return;
     }
+    final lastMessageText = row.read(chats.lastMessage);
     final previousTimestamp = previousStoredLastMessageTimestamp;
     if (previousTimestamp != null && timestamp.isBefore(previousTimestamp)) {
       return;
     }
-    if (!timestamp.isBefore(chat.lastChangeTimestamp)) {
+    if (!timestamp.isBefore(row.read(chats.lastChangeTimestamp)!)) {
       await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
         ChatsCompanion(
           lastChangeTimestamp: Value(timestamp),
@@ -7684,8 +7702,8 @@ ORDER BY timestamp ASC, rowid ASC
     final canAdvanceBackfilledPreview =
         previousPreview != null &&
         previousTimestamp != null &&
-        chat.lastMessage == previousPreview;
-    if (chat.lastMessage != null && !canAdvanceBackfilledPreview) {
+        lastMessageText == previousPreview;
+    if (lastMessageText != null && !canAdvanceBackfilledPreview) {
       return;
     }
     await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
@@ -8145,6 +8163,12 @@ LIMIT 1
         );
   }
 
+  String get _throughTargetMessageSql {
+    final target = alias(messages, 'target');
+    return '(${messages._instantMicros.content}, messages.rowid) <= '
+        '(${target._instantMicros.content}, target.rowid)';
+  }
+
   @override
   Future<int> markMessagesStatusThrough({
     required String messageId,
@@ -8202,13 +8226,7 @@ WHERE chat_jid = ?
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
       )
-      AND (
-        messages.timestamp < target.timestamp
-        OR (
-          messages.timestamp = target.timestamp
-          AND messages.rowid <= target.rowid
-        )
-      )
+      AND $_throughTargetMessageSql
   )
 ''',
       variables: [
@@ -8274,13 +8292,7 @@ WHERE chat_jid = ?
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
       )
-      AND (
-        messages.timestamp < target.timestamp
-        OR (
-          messages.timestamp = target.timestamp
-          AND messages.rowid <= target.rowid
-        )
-      )
+      AND $_throughTargetMessageSql
   )
 ''',
       variables: [
@@ -8735,7 +8747,7 @@ WHERE delta_account_id = ?
         AND (m.delta_chat_id IS NOT NULL OR m.delta_msg_id IS NOT NULL)
         AND ${_visibleMessageSqlPredicate('m')}
         AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
-      ORDER BY m.timestamp ASC, m.rowid ASC
+      ${_timelineOrderSql(alias(messages, 'm'), newestFirst: false)}
       LIMIT 1
       ''',
       variables: [

@@ -39,6 +39,13 @@ Create `idx_messages_omemo_envelope` on
 the columns and index exist, read the original message and attachment, and
 confirm their body, chat encryption metadata, and attachment references survive.
 
+### Message timeline index handoff for v77
+
+Include the declared `idx_messages_chat_instant` expression index in the final
+v77 schema. On a populated v76 upgrade, verify that the index exists and that
+SQLite uses it for a single chat's chronological lookup. Compare the preview
+and paged timeline across a UTC offset change. Existing timestamps stay intact.
+
 After final model changes, the assigned migration owner runs:
 
 ```sh
