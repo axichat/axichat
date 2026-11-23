@@ -12,7 +12,6 @@ import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
@@ -2492,14 +2491,12 @@ final class _EmailDeltaWorkerServer {
        _emailEncryptionBetaEnabledByAddress = _boolMapValue(
          config['emailEncryptionBetaEnabledByAddress'],
        ),
-       _xmppSelfJid = config['xmppSelfJid'] as String?,
-       _l10n = lookupAppLocalizations(const ui.Locale('en')) {
+       _xmppSelfJid = config['xmppSelfJid'] as String? {
     _transport =
         transport ??
         EmailDeltaTransport(
           databaseBuilder: _databaseBuilder,
           deltaDatabaseFileBuilder: _deltaDatabaseFileForPrefix,
-          localizationsProvider: () => _l10n,
           xmppSelfJidProvider: () => _xmppSelfJid,
           persistEvents: false,
           useAccounts: true,
@@ -2537,7 +2534,6 @@ final class _EmailDeltaWorkerServer {
   final String _databasePrefix;
   final String _workerOwnerName;
   final Map<String, bool> _emailEncryptionBetaEnabledByAddress;
-  final AppLocalizations _l10n;
   late final EmailDeltaTransport _transport;
   final String? _xmppSelfJid;
   ReceivePort? _workerOwnerPort;

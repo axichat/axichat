@@ -804,8 +804,7 @@ class ChatsCubit extends Cubit<ChatsState> {
               chat.title.toLowerCase().contains(normalizedQuery)) ||
           chat.peerJid?.toLowerCase().contains(normalizedQuery) == true ||
           chat.chatId.toLowerCase().contains(normalizedQuery) ||
-          (chat.lastMessage?.toLowerCase().contains(normalizedQuery) ??
-              false) ||
+          chat.latestMessageContains(normalizedQuery) ||
           (chat.alert?.toLowerCase().contains(normalizedQuery) ?? false);
     }
 

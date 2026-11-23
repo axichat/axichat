@@ -14,13 +14,11 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
-import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
-import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/delta_message_ids.dart';
@@ -228,15 +226,10 @@ final class _LegacyReplyReferenceMessage {
 enum MessageSaveChange { inserted, upserted, merged, unchanged, ignored }
 
 final class MessageSaveResult {
-  const MessageSaveResult({
-    required this.change,
-    required this.unreadDelta,
-    required this.chatSummaryChanged,
-  });
+  const MessageSaveResult({required this.change, required this.unreadDelta});
 
   final MessageSaveChange change;
   final int unreadDelta;
-  final bool chatSummaryChanged;
 
   bool get storedMessage =>
       change == MessageSaveChange.inserted ||
@@ -1620,7 +1613,6 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> repairChatSummaryFromMessages(
     String jid, {
-    bool clearStaleLastMessage = false,
     bool allowEarlierTimestamp = false,
   });
 
@@ -5762,7 +5754,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       await repairUnreadCountForChat(chatId);
       await repairChatSummaryFromMessages(
         fromChatJid,
-        clearStaleLastMessage: true,
         allowEarlierTimestamp: true,
       );
       await repairChatSummaryFromMessages(chatId);
@@ -7074,27 +7065,24 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     if (message.retracted) message = message.retractedCopy;
     message.requireValidDeltaLocator();
     _log.fine('Persisting message');
-    final messageId = message.stanzaID.trim();
-    if (messageId.isEmpty) {
+    final messageId = message.stanzaID;
+    if (messageId.trim().isEmpty) {
       throw ArgumentError.value(
         message.stanzaID,
         'message.stanzaID',
         'Must not be empty.',
       );
     }
-    final trimmedBody = message.body?.trim();
     final normalizedMetadataId = _normalizedFileMetadataId(
       message.fileMetadataID,
     );
-    final hasAttachment = normalizedMetadataId != null;
-    final messageTimestamp = message.timestamp ?? DateTime.timestamp();
     final bool isInternalSync = await _isInternalSyncMessage(
       subject: message.subject,
       body: message.body,
       fileMetadataId: normalizedMetadataId,
     );
     final currentChat = await getChat(message.chatId);
-    final bool shouldUpdateChatSummary =
+    final bool updatesChatActivity =
         !isInternalSync &&
         !_messageExcludedFromChatSummary(message) &&
         (!message.providerSpam || currentChat?.spam == true);
@@ -7118,7 +7106,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         return const MessageSaveResult(
           change: MessageSaveChange.ignored,
           unreadDelta: 0,
-          chatSummaryChanged: false,
         );
       }
     }
@@ -7127,7 +7114,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       return const MessageSaveResult(
         change: MessageSaveChange.ignored,
         unreadDelta: 0,
-        chatSummaryChanged: false,
       );
     }
     if (currentChat == null && !isAxichatWelcomeThreadJid(message.chatId)) {
@@ -7145,7 +7131,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       return const MessageSaveResult(
         change: MessageSaveChange.ignored,
         unreadDelta: 0,
-        chatSummaryChanged: false,
       );
     }
     final Message? existingDeltaMessage;
@@ -7161,7 +7146,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         return const MessageSaveResult(
           change: MessageSaveChange.ignored,
           unreadDelta: 0,
-          chatSummaryChanged: false,
         );
       }
     } else {
@@ -7176,68 +7160,33 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     final int unreadIncrement = existingMessage == null
         ? await _unreadIncrementForIncomingMessage(
             message: message,
-            shouldUpdateChatSummary: shouldUpdateChatSummary,
+            updatesChatActivity: updatesChatActivity,
             selfJid: selfJid,
             isSelfMessage: isSelfMessage,
           )
         : 0;
     final bool usesEmailUnreadCounter =
         currentChat?.defaultTransport.isEmail == true;
+    final messageTimestamp =
+        existingMessage?.timestamp ?? message.timestamp ?? DateTime.timestamp();
     final DateTime? existingLastChangeTimestamp =
         currentChat?.lastChangeTimestamp;
-    final DateTime resolvedLastChangeTimestamp = shouldUpdateChatSummary
+    final DateTime resolvedLastChangeTimestamp = updatesChatActivity
         ? messageTimestamp
         : (existingLastChangeTimestamp ??
               DateTime.fromMillisecondsSinceEpoch(_emptyTimestampMillis));
-    final String? lastMessagePreview = shouldUpdateChatSummary
-        ? await _messagePreview(
-            trimmedBody: trimmedBody,
-            subject: message.subject,
-            deltaChatId: message.deltaChatId,
-            deltaMsgId: message.deltaMsgId,
-            fileMetadataId: normalizedMetadataId,
-            hasAttachment: hasAttachment,
-            pseudoMessageType: message.pseudoMessageType,
-            pseudoMessageData: message.pseudoMessageData,
-          )
-        : null;
-    final Message? previousStoredLastMessage =
-        currentChat != null &&
-            shouldUpdateChatSummary &&
-            (currentChat.lastMessage == null ||
-                messageTimestamp.isBefore(currentChat.lastChangeTimestamp))
-        ? await getLastMessageForChat(
-            message.chatId,
-            filter: MessageTimelineFilter.allWithContact,
-          )
-        : null;
-    final String? previousStoredLastMessagePreview =
-        previousStoredLastMessage == null || currentChat?.lastMessage == null
-        ? null
-        : await _messagePreview(
-            trimmedBody: previousStoredLastMessage.body?.trim(),
-            subject: previousStoredLastMessage.subject,
-            deltaChatId: previousStoredLastMessage.deltaChatId,
-            deltaMsgId: previousStoredLastMessage.deltaMsgId,
-            fileMetadataId: previousStoredLastMessage.fileMetadataID,
-            hasAttachment:
-                previousStoredLastMessage.fileMetadataID?.isNotEmpty == true,
-            pseudoMessageType: previousStoredLastMessage.pseudoMessageType,
-            pseudoMessageData: previousStoredLastMessage.pseudoMessageData,
-          );
     final chatTitle =
         currentChat?.title ?? _chatTitleForIdentifier(message.chatId);
     return transaction(() async {
-      var chatSummaryChanged = false;
-
       Future<MessageSaveResult> result(MessageSaveChange change) async {
-        final updatedChat = await getChat(message.chatId);
+        final row =
+            await (selectOnly(chats)
+                  ..addColumns([chats.unreadCount])
+                  ..where(chats.chatId.equals(message.chatId)))
+                .getSingle();
         return MessageSaveResult(
           change: change,
-          unreadDelta:
-              (updatedChat?.unreadCount ?? currentUnreadCount) -
-              currentUnreadCount,
-          chatSummaryChanged: chatSummaryChanged,
+          unreadDelta: row.read(chats.unreadCount)! - currentUnreadCount,
         );
       }
 
@@ -7252,7 +7201,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
                 : MessageTransport.xmpp,
           ),
           unreadCount: Value(unreadIncrement),
-          lastMessage: Value.absentIfNull(lastMessagePreview),
           lastChangeTimestamp: resolvedLastChangeTimestamp,
           encryptionProtocol: Value(
             newDirectXmppChatEncryptionProtocol ?? EncryptionProtocol.none,
@@ -7267,7 +7215,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         onConflict: DoUpdate.withExcluded(
           (old, excluded) => ChatsCompanion.custom(
             type: excluded.type,
-            provisional: shouldUpdateChatSummary
+            provisional: updatesChatActivity
                 ? const Constant(false)
                 : old.provisional,
             unreadCount: (old.unreadCount + Constant(unreadIncrement)).iif(
@@ -7277,8 +7225,12 @@ ${_timelineOrderSql(messages, newestFirst: false)}
                 old.unreadCount + Constant(unreadIncrement),
               ),
             ),
-            lastMessage: old.lastMessage,
-            lastChangeTimestamp: old.lastChangeTimestamp,
+            lastChangeTimestamp:
+                updatesChatActivity &&
+                    currentChat != null &&
+                    messageTimestamp.isAfter(currentChat.lastChangeTimestamp)
+                ? excluded.lastChangeTimestamp
+                : old.lastChangeTimestamp,
           ),
         ),
       );
@@ -7329,18 +7281,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         }
         _log.warning('Message insert ignored; retrying with upsert');
         await into(messages).insertOnConflictUpdate(messageToSave);
-        if (shouldUpdateChatSummary) {
-          await _updateChatSummaryIfNewer(
-            messageId: messageId,
-            jid: message.chatId,
-            timestamp: messageTimestamp,
-            lastMessage: lastMessagePreview,
-            previousStoredLastMessageTimestamp:
-                previousStoredLastMessage?.timestamp,
-            previousStoredLastMessagePreview: previousStoredLastMessagePreview,
-          );
-          chatSummaryChanged = true;
-        }
         return result(MessageSaveChange.upserted);
       }
 
@@ -7358,18 +7298,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
           fileMetadataId: incomingMetadataId,
           chatId: message.chatId,
         );
-      }
-      if (shouldUpdateChatSummary) {
-        await _updateChatSummaryIfNewer(
-          messageId: messageId,
-          jid: message.chatId,
-          timestamp: messageTimestamp,
-          lastMessage: lastMessagePreview,
-          previousStoredLastMessageTimestamp:
-              previousStoredLastMessage?.timestamp,
-          previousStoredLastMessagePreview: previousStoredLastMessagePreview,
-        );
-        chatSummaryChanged = true;
       }
 
       final incomingBody = messageToSave.body?.trim();
@@ -7487,11 +7415,11 @@ ${_timelineOrderSql(messages, newestFirst: false)}
 
   Future<int> _unreadIncrementForIncomingMessage({
     required Message message,
-    required bool shouldUpdateChatSummary,
+    required bool updatesChatActivity,
     required String? selfJid,
     required bool isSelfMessage,
   }) async {
-    if (!shouldUpdateChatSummary ||
+    if (!updatesChatActivity ||
         !_messageCountsTowardUnread(message: message) ||
         message.displayed ||
         isSelfMessage) {
@@ -7527,188 +7455,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
   bool _messageExcludedFromChatSummary(Message message) {
     return message.pseudoMessageType?.isSystemStatus == true ||
         message.pseudoMessageType?.isHiddenInviteLifecycle == true;
-  }
-
-  Future<String?> _messagePreview({
-    required String? trimmedBody,
-    required String? subject,
-    required int? deltaChatId,
-    required int? deltaMsgId,
-    required String? fileMetadataId,
-    required bool hasAttachment,
-    required PseudoMessageType? pseudoMessageType,
-    required Map<String, dynamic>? pseudoMessageData,
-  }) async {
-    if (pseudoMessageType?.isSystemStatus == true ||
-        pseudoMessageType?.isHiddenInviteLifecycle == true) {
-      return null;
-    }
-    if (pseudoMessageType == PseudoMessageType.mucInvite ||
-        pseudoMessageType == PseudoMessageType.mucInviteRevocation ||
-        pseudoMessageType == PseudoMessageType.mucInviteAccepted) {
-      return switch (pseudoMessageType) {
-        PseudoMessageType.mucInvite => 'You have been invited to a group chat',
-        PseudoMessageType.mucInviteRevocation => 'Invite revoked',
-        PseudoMessageType.mucInviteAccepted => 'Invite accepted',
-        _ => null,
-      };
-    }
-
-    String? trimmedSubject;
-    final bool isEmailMessage = deltaChatId != null || deltaMsgId != null;
-    if (isEmailMessage) {
-      final preview = ChatSubjectCodec.previewEmailDisplayText(
-        body: EmailTextSource.displayBody(
-          trimmedBody,
-          EmailTextSource.fromStoredName(pseudoMessageData?['emailTextSource']),
-        ),
-        subject: subject,
-      );
-      if (preview != null) {
-        return preview;
-      }
-    } else {
-      final split = ChatSubjectCodec.splitDisplayBody(
-        body: trimmedBody,
-        subject: subject,
-      );
-      trimmedSubject = split.subject?.trim();
-      final previewBody = ChatSubjectCodec.previewBodyText(split.body).trim();
-      if (ChatSubjectCodec.containsInviteEnvelope(previewBody)) {
-        return 'You have been invited to a group chat';
-      }
-      if (ChatSubjectCodec.containsInviteRevocationEnvelope(previewBody)) {
-        return 'Invite revoked';
-      }
-      if (previewBody.isNotEmpty) {
-        final lines = previewBody.split('\n');
-        final filtered = lines
-            .where(
-              (line) =>
-                  !ChatSubjectCodec.containsInviteEnvelope(line) &&
-                  !ChatSubjectCodec.containsInviteRevocationEnvelope(line),
-            )
-            .toList();
-        final cleaned = filtered.join('\n').trim();
-        if (cleaned.startsWith('Join ')) {
-          final joinLine = cleaned.split('\n').first.trim();
-          final withoutPrefix = joinLine.substring('Join '.length);
-          final cutoffIndex = withoutPrefix.indexOf(' (');
-          final extractedName = cutoffIndex == -1
-              ? withoutPrefix.trim()
-              : withoutPrefix.substring(0, cutoffIndex).trim();
-          if (extractedName.isNotEmpty) {
-            return extractedName;
-          }
-        }
-        if (cleaned.isNotEmpty) {
-          return trimmedSubject?.isNotEmpty == true
-              ? '$trimmedSubject — $cleaned'
-              : cleaned;
-        }
-      }
-    }
-    if (pseudoMessageType == PseudoMessageType.calendarTaskIcs) {
-      final calendarTaskPreview = _calendarTaskPreview(pseudoMessageData);
-      if (calendarTaskPreview != null) {
-        return calendarTaskPreview;
-      }
-    }
-    if (trimmedSubject?.isNotEmpty == true) {
-      return trimmedSubject;
-    }
-    if (!hasAttachment) {
-      return null;
-    }
-    if (fileMetadataId == null) {
-      return 'Attachment';
-    }
-    final metadata = await fileMetadataAccessor.selectOne(fileMetadataId);
-    if (metadata == null) {
-      return 'Attachment';
-    }
-    final filename = metadata.filename.trim();
-    if (filename.isEmpty) {
-      return 'Attachment';
-    }
-    return 'Attachment: $filename';
-  }
-
-  String? _calendarTaskPreview(Map<String, dynamic>? pseudoMessageData) {
-    final message = CalendarTaskIcsMessage.tryParse(
-      pseudoMessageData == null
-          ? null
-          : Map<String, dynamic>.from(pseudoMessageData),
-    );
-    final title = message?.task.title.trim();
-    if (title == null || title.isEmpty) {
-      return null;
-    }
-    return title;
-  }
-
-  Future<void> _updateChatSummaryIfNewer({
-    required String jid,
-    required String messageId,
-    required DateTime timestamp,
-    required String? lastMessage,
-    DateTime? previousStoredLastMessageTimestamp,
-    String? previousStoredLastMessagePreview,
-  }) async {
-    final resolvedLastMessage = lastMessage?.trim().isEmpty == true
-        ? null
-        : lastMessage;
-    final row =
-        await (selectOnly(chats)
-              ..join([
-                leftOuterJoin(
-                  messages,
-                  messages.rowId.equalsExp(chatsAccessor._previewRowId),
-                  useColumns: false,
-                ),
-              ])
-              ..addColumns([
-                chats.lastChangeTimestamp,
-                chats.lastMessage,
-                messages.stanzaID,
-                messages.timestamp,
-              ])
-              ..where(chats.chatId.equals(jid)))
-            .getSingleOrNull();
-    if (row == null) return;
-    final latest = row.read(messages.timestamp);
-    if (latest != null &&
-        (latest.isAfter(timestamp) ||
-            (latest.isAtSameMomentAs(timestamp) &&
-                row.read(messages.stanzaID) != messageId))) {
-      return;
-    }
-    final lastMessageText = row.read(chats.lastMessage);
-    final previousTimestamp = previousStoredLastMessageTimestamp;
-    if (previousTimestamp != null && timestamp.isBefore(previousTimestamp)) {
-      return;
-    }
-    if (!timestamp.isBefore(row.read(chats.lastChangeTimestamp)!)) {
-      await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
-        ChatsCompanion(
-          lastChangeTimestamp: Value(timestamp),
-          lastMessage: Value(resolvedLastMessage),
-        ),
-      );
-      return;
-    }
-
-    final previousPreview = previousStoredLastMessagePreview;
-    final canAdvanceBackfilledPreview =
-        previousPreview != null &&
-        previousTimestamp != null &&
-        lastMessageText == previousPreview;
-    if (lastMessageText != null && !canAdvanceBackfilledPreview) {
-      return;
-    }
-    await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
-      ChatsCompanion(lastMessage: Value(resolvedLastMessage)),
-    );
   }
 
   @override
@@ -8491,35 +8237,18 @@ WHERE delta_account_id = ?
     required String jid,
   }) async {
     const int emptyUnreadCount = 0;
-    const summaryFilter = MessageTimelineFilter.allWithContact;
     final chat = await getChat(jid);
     if (chat == null) return;
-    final lastMessage = await getLastMessageForChat(jid, filter: summaryFilter);
-    final String? trimmedBody = lastMessage?.body?.trim();
-    final bool hasAttachment = lastMessage?.fileMetadataID?.isNotEmpty == true;
-    final String? lastMessagePreview = lastMessage == null
-        ? null
-        : await _messagePreview(
-            trimmedBody: trimmedBody,
-            subject: lastMessage.subject,
-            deltaChatId: lastMessage.deltaChatId,
-            deltaMsgId: lastMessage.deltaMsgId,
-            fileMetadataId: lastMessage.fileMetadataID,
-            hasAttachment: hasAttachment,
-            pseudoMessageType: lastMessage.pseudoMessageType,
-            pseudoMessageData: lastMessage.pseudoMessageData,
-          );
+    final lastMessage = chat.latestMessage;
     final DateTime nextTimestamp =
         lastMessage?.timestamp ?? chat.lastChangeTimestamp;
     final int nextUnreadCount = lastMessage == null
         ? emptyUnreadCount
         : await countUnreadMessagesForChat(jid);
-    if (chat.lastMessage != lastMessagePreview ||
-        chat.lastChangeTimestamp != nextTimestamp ||
+    if (chat.lastChangeTimestamp != nextTimestamp ||
         chat.unreadCount != nextUnreadCount) {
       await (update(chats)..where((row) => row.chatId.equals(jid))).write(
         ChatsCompanion(
-          lastMessage: Value(lastMessagePreview),
           lastChangeTimestamp: Value(nextTimestamp),
           unreadCount: Value(nextUnreadCount),
         ),
@@ -12722,16 +12451,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       chat.chatId,
       filter: summaryFilter,
     );
-    final lastMessagePreview = await _messagePreview(
-      trimmedBody: lastMessage?.body?.trim(),
-      subject: lastMessage?.subject,
-      deltaChatId: lastMessage?.deltaChatId,
-      deltaMsgId: lastMessage?.deltaMsgId,
-      fileMetadataId: lastMessage?.fileMetadataID,
-      hasAttachment: lastMessage?.fileMetadataID?.isNotEmpty == true,
-      pseudoMessageType: lastMessage?.pseudoMessageType,
-      pseudoMessageData: lastMessage?.pseudoMessageData,
-    );
     final resolvedTransport = chat.transport;
     final resolvedEncryptionProtocol =
         chat.type == ChatType.chat &&
@@ -12747,7 +12466,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       archiveSourceChatId: null,
       transport: resolvedTransport,
       encryptionProtocol: resolvedEncryptionProtocol,
-      lastMessage: lastMessagePreview,
       lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
       avatarPath: await _storedFileValue(chat.avatarPath),
       contactAvatarPath: await _storedFileValue(chat.contactAvatarPath),
@@ -14832,56 +14550,20 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   @override
   Future<void> repairChatSummaryFromMessages(
     String jid, {
-    bool clearStaleLastMessage = false,
     bool allowEarlierTimestamp = false,
   }) async {
-    const summaryFilter = MessageTimelineFilter.allWithContact;
     final chat = await getChat(jid);
-    if (chat == null) {
+    final timestamp = chat?.latestMessage?.timestamp;
+    if (chat == null ||
+        timestamp == null ||
+        timestamp.isAtSameMomentAs(chat.lastChangeTimestamp) ||
+        (!allowEarlierTimestamp &&
+            timestamp.isBefore(chat.lastChangeTimestamp))) {
       return;
     }
-    final lastMessage = await getLastMessageForChat(jid, filter: summaryFilter);
-    if (lastMessage == null) {
-      if (clearStaleLastMessage && chat.lastMessage != null) {
-        await (update(chats)..where((tbl) => tbl.chatId.equals(jid))).write(
-          const ChatsCompanion(lastMessage: Value(null)),
-        );
-      }
-      return;
-    }
-    final timestamp = lastMessage.timestamp;
-    if (timestamp == null) {
-      return;
-    }
-    final lastMessagePreview = await _messagePreview(
-      trimmedBody: lastMessage.body?.trim(),
-      subject: lastMessage.subject,
-      deltaChatId: lastMessage.deltaChatId,
-      deltaMsgId: lastMessage.deltaMsgId,
-      fileMetadataId: lastMessage.fileMetadataID,
-      hasAttachment: lastMessage.fileMetadataID?.isNotEmpty == true,
-      pseudoMessageType: lastMessage.pseudoMessageType,
-      pseudoMessageData: lastMessage.pseudoMessageData,
+    await (update(chats)..where((row) => row.chatId.equals(jid))).write(
+      ChatsCompanion(lastChangeTimestamp: Value(timestamp)),
     );
-    if (!allowEarlierTimestamp &&
-        timestamp.isBefore(chat.lastChangeTimestamp)) {
-      if (!clearStaleLastMessage || chat.lastMessage == lastMessagePreview) {
-        return;
-      }
-      await (update(chats)..where((row) => row.chatId.equals(jid))).write(
-        ChatsCompanion(lastMessage: Value(lastMessagePreview)),
-      );
-      return;
-    }
-    if (chat.lastMessage != lastMessagePreview ||
-        chat.lastChangeTimestamp != timestamp) {
-      await (update(chats)..where((row) => row.chatId.equals(jid))).write(
-        ChatsCompanion(
-          lastMessage: Value(lastMessagePreview),
-          lastChangeTimestamp: Value(timestamp),
-        ),
-      );
-    }
   }
 
   @override
@@ -14926,10 +14608,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return closed;
     });
     try {
-      await repairChatSummaryFromMessages(
-        normalizedJid,
-        clearStaleLastMessage: true,
-      );
+      await repairChatSummaryFromMessages(normalizedJid);
     } on Exception catch (error, stackTrace) {
       _log.fine(
         'Chat summary repair failed while opening chat.',

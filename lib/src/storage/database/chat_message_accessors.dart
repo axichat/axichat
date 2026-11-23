@@ -520,23 +520,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
     final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
-    const previewSource = CustomExpression<String>(
-      r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
-    );
     final attachments = attachedDatabase.messageAttachments;
-    final hasAttachments =
-        previewMessage.fileMetadataID.isNotNull() |
-        existsQuery(
-          select(attachments)..where(
-            (attachment) =>
-                attachment.chatId.equalsExp(previewMessage.chatId) &
-                attachment.messageId.equalsExp(previewMessage.stanzaID),
-          ),
-        );
-    final previewHtml = previewMessage.htmlBody.iif<String>(
-      table.lastMessage.isNull(),
-      const Constant<String>(null),
-    );
+    final metadata = attachedDatabase.fileMetadata;
+    final linked = alias(attachments, 'preview_attachment');
+    final firstLink = selectOnly(attachments)
+      ..addColumns([attachments.id])
+      ..where(
+        attachments.chatId.equalsExp(previewMessage.chatId) &
+            attachments.messageId.equalsExp(previewMessage.stanzaID),
+      )
+      ..orderBy([
+        OrderingTerm.asc(attachments.sortOrder),
+        OrderingTerm.asc(attachments.id),
+      ])
+      ..limit(1);
     final query =
         select(table).join([
           leftOuterJoin(
@@ -556,22 +553,25 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           leftOuterJoin(
             previewMessage,
             previewMessage.rowId.equalsExp(_previewRowId),
+          ),
+          leftOuterJoin(
+            linked,
+            previewMessage.fileMetadataID.isNull() &
+                linked.id.equalsExp(subqueryExpression<int>(firstLink)),
+            useColumns: false,
+          ),
+          leftOuterJoin(
+            metadata,
+            metadata.id.equalsExp(previewMessage.fileMetadataID) |
+                metadata.id.equalsExp(linked.fileMetadataId),
             useColumns: false,
           ),
         ])..addColumns([
           knownSender,
           savedContact,
           hasNonSpamMessages,
-          previewSource,
-          previewMessage.error,
-          previewMessage.retracted,
-          previewMessage.timestamp,
-          hasAttachments,
-          previewHtml,
-          previewMessage.subject,
-          previewMessage.body,
-          previewMessage.deltaMsgId,
-          previewMessage.deltaChatId,
+          linked.id,
+          metadata.filename,
         ]);
     if (predicate != null) {
       query.where(predicate);
@@ -589,96 +589,21 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return query.map((row) {
       final chat = row.readTable(table);
       final rosterItem = row.readTableOrNull(roster);
-      return _withReadModel(
-        chat: rosterItem == null || chat.isDetachedArchive
-            ? chat
-            : chat.copyWith(rosterName: rosterItem.displayTitle),
+      final message = row.readTableOrNull(previewMessage);
+      return chat.copyWith(
+        rosterName: rosterItem == null || chat.isDetachedArchive
+            ? chat.rosterName
+            : rosterItem.displayTitle,
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-        errorIndex: row.read(previewMessage.error),
-        retracted: row.read(previewMessage.retracted) == true,
-        previewTimestamp: row.read(previewMessage.timestamp),
-        hasAttachments: row.read(hasAttachments) == true,
-        html: row.read(previewHtml),
-        subject: row.read(previewMessage.subject),
-        body: row.read(previewMessage.body),
-        source: EmailTextSource.fromStoredName(row.read(previewSource)),
-        previewDeltaMsgId: row.read(previewMessage.deltaMsgId),
-        previewDeltaChatId: row.read(previewMessage.deltaChatId),
+        latestMessage: message,
+        latestAttachment:
+            message?.fileMetadataID != null || row.read(linked.id) != null
+            ? (filename: row.read(metadata.filename))
+            : null,
       );
     });
-  }
-
-  Chat _withReadModel({
-    required Chat chat,
-    required bool knownSender,
-    required bool savedContact,
-    required bool hasNonSpamMessages,
-    required int? errorIndex,
-    required bool retracted,
-    required DateTime? previewTimestamp,
-    required bool hasAttachments,
-    required String? html,
-    required String? subject,
-    required String? body,
-    required EmailTextSource? source,
-    required int? previewDeltaMsgId,
-    required int? previewDeltaChatId,
-  }) {
-    final isEmail = previewDeltaMsgId != null || previewDeltaChatId != null;
-    ({String? subject, String body})? preview;
-    if (isEmail) {
-      final text = EmailTextSource.displayBody(body, source);
-      if (ChatSubjectCodec.previewEmailDisplayText(
-            body: text,
-            subject: subject,
-          ) ==
-          chat.lastMessage) {
-        preview = (subject: subject, body: text);
-      }
-    } else if (subject?.trim().isNotEmpty == true && chat.lastMessage != null) {
-      final split = ChatSubjectCodec.splitDisplayBody(
-        subject: subject,
-        body: body,
-      );
-      final text = ChatSubjectCodec.previewBodyText(split.body);
-      if (chat.lastMessage == '${split.subject} — $text' &&
-          hasChatForwardHeading(text)) {
-        preview = (subject: split.subject, body: text);
-      }
-    }
-
-    ({MessageError error, bool retracted, DateTime timestamp})? withoutText;
-    if (chat.lastMessage == null &&
-        previewTimestamp != null &&
-        errorIndex != null) {
-      final error = attachedDatabase.messages.error.converter.fromSql(
-        errorIndex,
-      );
-      final emptyBody = isEmail
-          ? preview?.body.isEmpty == true
-          : ChatSubjectCodec.previewBodyText(body).isEmpty;
-      if (retracted ||
-          error.isNotNone ||
-          (!hasAttachments &&
-              emptyBody &&
-              subject?.trim().isNotEmpty != true &&
-              !HtmlContentCodec.hasVisibleEmailBody(html))) {
-        withoutText = (
-          error: error,
-          retracted: retracted,
-          timestamp: previewTimestamp,
-        );
-      }
-    }
-    return chat.copyWith(
-      knownSender: knownSender,
-      savedContact: savedContact,
-      hasNonSpamMessages: hasNonSpamMessages,
-      lastMessagePreview: preview,
-      lastMessageWithoutText: withoutText,
-    );
   }
 
   Selectable<Chat> _orderedRangeQuery({required int start, required int end}) {

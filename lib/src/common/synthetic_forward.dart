@@ -121,9 +121,6 @@ final _legacyXmppHeader = RegExp(
   r'(?:\nDate: [^\n]+)?(?:\nSubject: ([^\n]+))?(?=\n\n|$)',
 );
 
-bool hasChatForwardHeading(String body) =>
-    _chatForwardHeader.hasMatch(body) || hasCompactForwardHeading(body);
-
 bool hasCompactForwardHeading(String body) =>
     _compactForwardLine.hasMatch(body);
 
@@ -177,23 +174,9 @@ bool startsWithUnquotedForwardHeader(String text) =>
 ({String? subject, String body})? forwardedChatPreview({
   required String? subject,
   required String body,
-  bool storedSummary = false,
 }) {
-  var text = body;
+  final text = body;
   var title = subject;
-  if (storedSummary && title == null) {
-    final separator = text.indexOf(' — ');
-    if (separator > 0) {
-      final prefix = text.substring(0, separator);
-      if (!prefix.contains('\n') &&
-          _syntheticForwardSubjectPrefixes.any(
-            prefix.toLowerCase().startsWith,
-          )) {
-        title = prefix;
-        text = text.substring(separator + 3);
-      }
-    }
-  }
   final header = _chatForwardHeader.firstMatch(text);
   final compact = _compactForwardLine.firstMatch(text);
   if (header == null && compact == null) return null;

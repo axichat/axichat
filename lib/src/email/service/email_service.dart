@@ -1217,7 +1217,6 @@ class EmailService {
           databaseBuilder: _databaseBuilder,
           databaseOperationTracker: _trackAppDatabaseOperation,
           logger: _log,
-          localizationsProvider: () => _l10n,
           xmppSelfJidProvider: _xmppSelfJidProvider,
 
           useAccounts: true,
@@ -7953,10 +7952,7 @@ class EmailService {
           return;
         }
         try {
-          await db.repairChatSummaryFromMessages(
-            chat.chatId,
-            clearStaleLastMessage: true,
-          );
+          await db.repairChatSummaryFromMessages(chat.chatId);
         } on Exception catch (error, stackTrace) {
           _log.fine(
             'Email chat summary repair failed for ${chat.chatId}.',
@@ -9206,7 +9202,6 @@ class EmailService {
           transport: _transport,
           accountId: accountId,
         ),
-        localizationsProvider: () => _l10n,
         selfJidProvider: () => _selfSenderJidForAccount(accountId),
         xmppSelfJidProvider: _xmppSelfJidProvider,
         emailEncryptionBetaEnabledForAddress: (_, address) {

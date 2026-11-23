@@ -6,9 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show min;
 import 'dart:typed_data';
-import 'dart:ui';
 
-import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/html_content.dart';
@@ -30,7 +28,6 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/email/service/share_token_codec.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
@@ -40,7 +37,6 @@ import 'package:logging/logging.dart';
 const int _deltaChatLastSpecialId = DeltaChatId.lastSpecial;
 const int _deltaMessageIdUnset = DeltaMessageId.none;
 const int _deltaChatlistArchivedOnlyFlag = DeltaChatlistFlags.archivedOnly;
-const int _attachmentSizeUnitBase = 1024;
 
 final class DeltaHydrationResult {
   const DeltaHydrationResult({
@@ -976,7 +972,6 @@ class DeltaEventConsumer {
   DeltaEventConsumer({
     required Future<XmppDatabase> Function() databaseBuilder,
     required DeltaEventCore core,
-    AppLocalizations Function()? localizationsProvider,
     String? Function()? selfJidProvider,
     String? Function()? xmppSelfJidProvider,
     bool Function(int accountId, String address)?
@@ -988,7 +983,6 @@ class DeltaEventConsumer {
     databaseOperationTracker,
   }) : _databaseBuilder = databaseBuilder,
        _core = core,
-       _localizationsProvider = localizationsProvider,
        _selfJidProvider = selfJidProvider,
        _xmppSelfJidProvider = xmppSelfJidProvider,
        _emailEncryptionBetaEnabledForAddress =
@@ -1002,7 +996,6 @@ class DeltaEventConsumer {
   final Future<T> Function<T>(Future<T> Function() operation)?
   _databaseOperationTracker;
   final DeltaEventCore _core;
-  final AppLocalizations Function()? _localizationsProvider;
   final String? Function()? _selfJidProvider;
   final String? Function()? _xmppSelfJidProvider;
   final bool Function(int accountId, String address)?
@@ -1024,10 +1017,6 @@ class DeltaEventConsumer {
   int _suppressedDeltaUpdateNoopWorstMs = 0;
 
   final Map<String, int> _learnedAutocryptContactKeyChatIds = <String, int>{};
-
-  AppLocalizations get _l10n =>
-      _localizationsProvider?.call() ??
-      lookupAppLocalizations(const Locale('en'));
 
   String get _selfJid {
     final provided = _selfJidProvider?.call();
@@ -1259,7 +1248,6 @@ class DeltaEventConsumer {
         if (cancelled()) return;
         var updated = chat;
         DateTime? lastTimestamp;
-        String? lastPreview;
         if (entry.msgId > 0 && !_isDeltaMessageMarkerId(entry.msgId)) {
           final messageId = _DeltaChatMessageId(
             accountId: deltaAccountId,
@@ -1273,10 +1261,6 @@ class DeltaEventConsumer {
             if ((!existing.providerSpam || updated.spam) &&
                 !_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
               lastTimestamp = existing.timestamp;
-              lastPreview = await _previewTextForStoredMessage(
-                db: db,
-                message: existing,
-              );
             }
           } else {
             final last = await _core.getMessage(entry.msgId);
@@ -1305,23 +1289,15 @@ class DeltaEventConsumer {
                   (!persisted.providerSpam || updated.spam) &&
                   !_isHiddenStoredMultiDeviceSyncMessage(persisted, updated)) {
                 lastTimestamp = persisted.timestamp;
-                lastPreview = await _previewTextForStoredMessage(
-                  db: db,
-                  message: persisted,
-                );
               } else if (outcome.saveResult?.storedMessage == true) {
                 lastTimestamp = last.timestamp;
-                lastPreview = _previewTextForDeltaMessage(last, chat: updated);
               }
             }
           }
         }
         if (lastTimestamp != null) {
           if (!lastTimestamp.isBefore(updated.lastChangeTimestamp)) {
-            updated = updated.copyWith(
-              lastChangeTimestamp: lastTimestamp,
-              lastMessage: lastPreview,
-            );
+            updated = updated.copyWith(lastChangeTimestamp: lastTimestamp);
           }
         } else {
           await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
@@ -1342,11 +1318,6 @@ class DeltaEventConsumer {
                         !lastTimestamp.isBefore(chat.lastChangeTimestamp)
                     ? Value(lastTimestamp)
                     : const Value.absent(),
-                lastMessage:
-                    lastTimestamp != null &&
-                        !lastTimestamp.isBefore(chat.lastChangeTimestamp)
-                    ? Value(lastPreview)
-                    : const Value.absent(),
               ),
             );
           }
@@ -1357,10 +1328,7 @@ class DeltaEventConsumer {
           }
           if (lastTimestamp != null &&
               !lastTimestamp.isBefore(merged.lastChangeTimestamp)) {
-            merged = merged.copyWith(
-              lastChangeTimestamp: lastTimestamp,
-              lastMessage: lastPreview,
-            );
+            merged = merged.copyWith(lastChangeTimestamp: lastTimestamp);
           }
           if (merged != refreshed) {
             await db.updateChat(
@@ -1373,11 +1341,6 @@ class DeltaEventConsumer {
                     lastTimestamp != null &&
                         !lastTimestamp.isBefore(refreshed.lastChangeTimestamp)
                     ? Value(lastTimestamp)
-                    : const Value.absent(),
-                lastMessage:
-                    lastTimestamp != null &&
-                        !lastTimestamp.isBefore(refreshed.lastChangeTimestamp)
-                    ? Value(lastPreview)
                     : const Value.absent(),
               ),
             );
@@ -1847,7 +1810,6 @@ class DeltaEventConsumer {
         'unreadStateResolved': outcome.unreadStateResolved,
         'dbChange': outcome.saveResult?.change.name,
         'unreadDelta': outcome.saveResult?.unreadDelta,
-        'summaryChanged': outcome.saveResult?.chatSummaryChanged,
         'coreGetMs': coreGetMs,
         'ingestMs': ingestMs,
         'elapsedMs': stopwatch.elapsedMilliseconds,
@@ -3093,7 +3055,6 @@ class DeltaEventConsumer {
         'unreadStateResolved': unreadStateResolved,
         'dbChange': saveResult?.change.name,
         'unreadDelta': saveResult?.unreadDelta,
-        'summaryChanged': saveResult?.chatSummaryChanged,
         'chatHash': chatHash.isEmpty ? null : chatHash,
         'suppressedNoop': suppressedNoop,
         'worstSuppressedNoopMs': suppressedWorstMs,
@@ -4542,65 +4503,9 @@ class DeltaEventConsumer {
     final resolvedDb = db ?? await _db();
     await resolvedDb.repairChatSummaryFromMessages(
       chatId,
-      clearStaleLastMessage: providerSpamChanged,
       allowEarlierTimestamp: providerSpamChanged,
     );
     if (providerSpamChanged) await resolvedDb.repairUnreadCountForChat(chatId);
-  }
-
-  Future<String?> _previewTextForStoredMessage({
-    required XmppDatabase db,
-    required Message message,
-  }) async {
-    final chat = await db.getChat(message.chatId);
-    if (chat != null && _isHiddenStoredMultiDeviceSyncMessage(message, chat)) {
-      return null;
-    }
-    final preview = message.emailPreviewText;
-    if (preview != null) {
-      return preview;
-    }
-    final metadataId = message.fileMetadataID?.trim();
-    if (metadataId == null || metadataId.isEmpty) {
-      return null;
-    }
-    final metadata = await db.getFileMetadata(metadataId);
-    if (metadata == null) {
-      return 'Attachment';
-    }
-    return _attachmentLabel(metadata);
-  }
-
-  String? _previewTextForDeltaMessage(DeltaMessage? message, {Chat? chat}) {
-    if (message == null) {
-      return null;
-    }
-    if (chat != null && _isHiddenMultiDeviceSyncMessage(message, chat: chat)) {
-      return null;
-    }
-    final sanitizedSubject = email_headers.sanitizeEmailSubjectValue(
-      message.subject,
-    );
-    final projection = _deltaInlineContentProjection(message);
-    final previewText = ChatSubjectCodec.previewEmailText(
-      body: projection.body,
-      subject: sanitizedSubject,
-    );
-    if (previewText != null) {
-      return previewText;
-    }
-    if (message.hasAttachmentMetadata) {
-      final metadataId = deviceLocalDeltaFileMetadataId(
-        accountId: _deltaAccountId,
-        messageId: message.id,
-      );
-      final metadata = _metadataFromDelta(
-        delta: message,
-        metadataId: metadataId,
-      );
-      return _attachmentLabel(metadata);
-    }
-    return null;
   }
 
   Future<Chat> _ensureChat(int chatId) async {
@@ -5338,46 +5243,6 @@ class DeltaEventConsumer {
       fallbackPath: fallbackPath,
       fallbackName: fallbackName,
     );
-  }
-
-  String _attachmentLabel(FileMetadataData metadata) {
-    final filename = metadata.filename.trim();
-    final label = filename.isEmpty
-        ? _l10n.chatAttachmentFallbackLabel
-        : filename;
-    final sizeLabel = _formatAttachmentBytes(metadata.sizeBytes);
-    return _l10n.chatAttachmentCaption(label, sizeLabel);
-  }
-
-  String _formatAttachmentBytes(int? bytes) {
-    if (bytes == null || bytes <= 0) {
-      return _l10n.chatAttachmentUnknownSize;
-    }
-    var value = bytes.toDouble();
-    var unitIndex = 0;
-    while (value >= _attachmentSizeUnitBase && unitIndex < 4) {
-      value /= _attachmentSizeUnitBase;
-      unitIndex++;
-    }
-    const precisionThreshold = 10;
-    final precision = value >= precisionThreshold || unitIndex == 0 ? 0 : 1;
-    final unitLabel = _attachmentUnitLabel(unitIndex);
-    return '${value.toStringAsFixed(precision)} $unitLabel';
-  }
-
-  String _attachmentUnitLabel(int unitIndex) {
-    switch (unitIndex) {
-      case 0:
-        return _l10n.commonFileSizeUnitBytes;
-      case 1:
-        return _l10n.commonFileSizeUnitKilobytes;
-      case 2:
-        return _l10n.commonFileSizeUnitMegabytes;
-      case 3:
-        return _l10n.commonFileSizeUnitGigabytes;
-      default:
-        return _l10n.commonFileSizeUnitTerabytes;
-    }
   }
 
   Future<Message> _cleanLegacyShareMarker({

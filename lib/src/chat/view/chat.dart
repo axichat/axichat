@@ -5974,7 +5974,6 @@ class _ChatState extends State<Chat> {
         text: resolvedText,
         recipients: sendRecipients,
         pendingAttachments: pendingAttachments,
-        attachmentFallbackLabel: l10n.chatAttachmentFallbackLabel,
         subject: submittedSubject,
         quotedDraft: submittedQuote,
         roomState: chatState.roomState,

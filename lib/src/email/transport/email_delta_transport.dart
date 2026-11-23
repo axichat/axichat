@@ -15,7 +15,6 @@ import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
@@ -456,7 +455,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     databaseOperationTracker,
     DeltaSafe? deltaSafe,
     Logger? logger,
-    AppLocalizations Function()? localizationsProvider,
     String? Function()? xmppSelfJidProvider,
     DeltaProjectionDeferralPredicate? shouldDeferProjectionForEvent,
     DeltaProjectionDeferredCallback? onProjectionDeferred,
@@ -471,7 +469,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
        _databaseOperationTracker = databaseOperationTracker,
        _deltaSafe = deltaSafe,
        _log = logger ?? Logger('EmailDeltaTransport'),
-       _localizationsProvider = localizationsProvider,
        _xmppSelfJidProvider = xmppSelfJidProvider,
        _shouldDeferProjectionForEvent = shouldDeferProjectionForEvent,
        _onProjectionDeferred = onProjectionDeferred,
@@ -489,7 +486,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   DeltaSafe? _deltaSafe;
   final Logger _log;
   final void Function(String phase)? onShutdownProgress;
-  final AppLocalizations Function()? _localizationsProvider;
   final String? Function()? _xmppSelfJidProvider;
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
@@ -1673,7 +1669,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ? DeltaEventConsumer(
             databaseBuilder: _databaseBuilder,
             core: DeltaContextEventCore(context, accountId: accountId),
-            localizationsProvider: _localizationsProvider,
             selfJidProvider: () => _selfJidForAccount(accountId),
             xmppSelfJidProvider: _xmppSelfJidProvider,
             emailEncryptionBetaEnabledForAddress: (_, address) {

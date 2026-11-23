@@ -195,7 +195,6 @@ class DemoChats {
       type: ChatType.chat,
       contactJid: jid,
       lastChangeTimestamp: messages.first.timestamp!,
-      lastMessage: messages.first.body,
     );
 
     Message message({
@@ -634,7 +633,6 @@ class DemoChats {
       myNickname: kDemoSelfDisplayName,
       contactJid: groupJid,
       lastChangeTimestamp: latestGroupMessage.timestamp!,
-      lastMessage: latestGroupMessage.body,
     );
     final contact1FirstTimestamp = now.subtract(
       const Duration(days: 2, hours: 3),
@@ -698,7 +696,6 @@ class DemoChats {
           contactDisplayName: gmailJid,
           emailAddress: gmailJid,
           lastChangeTimestamp: now.subtract(const Duration(minutes: 1)),
-          lastMessage: 'Hello, Gmail user',
         ),
         messages: [
           message(
@@ -751,7 +748,6 @@ class DemoChats {
           contactDisplayName: contact1Jid,
           emailAddress: contact1Jid,
           lastChangeTimestamp: contact1Messages.first.timestamp!,
-          lastMessage: contact1Messages.first.body,
         ),
         messages: contact1Messages,
         attachments: const [gmailDocAttachment, gmailDocAttachment2],

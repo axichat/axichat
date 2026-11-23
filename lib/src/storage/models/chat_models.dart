@@ -4,6 +4,7 @@
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
@@ -474,10 +475,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? myNickname,
     String? avatarPath,
     String? avatarHash,
-    String? lastMessage,
-    ({String? subject, String body})? lastMessagePreview,
-    ({MessageError error, bool retracted, DateTime timestamp})?
-    lastMessageWithoutText,
+    Message? latestMessage,
+    ({String? filename})? latestAttachment,
     String? alert,
     @Default(0) int unreadCount,
     @Default(false) bool open,
@@ -530,10 +529,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? myNickname,
     required String? avatarPath,
     required String? avatarHash,
-    required String? lastMessage,
-    @Default(null) ({String? subject, String body})? lastMessagePreview,
-    ({MessageError error, bool retracted, DateTime timestamp})?
-    lastMessageWithoutText,
+    Message? latestMessage,
+    ({String? filename})? latestAttachment,
     required String? alert,
     required DateTime lastChangeTimestamp,
     required MessageTransport transport,
@@ -655,9 +652,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     }
     if (avatarHash != null) {
       map['avatar_hash'] = Variable<String>(avatarHash);
-    }
-    if (lastMessage != null) {
-      map['last_message'] = Variable<String>(lastMessage);
     }
     if (contactID != null) {
       map['contact_i_d'] = Variable<String>(contactID);
@@ -1390,50 +1384,93 @@ extension ChatTransportExtension on Chat {
   }
 }
 
-extension ChatLabelExtension on Chat {
-  DateTime get subtitleTimestamp =>
-      lastMessageWithoutText?.timestamp ?? lastChangeTimestamp;
-
-  ({String subject, String body})? subtitlePreview(AppLocalizations l10n) {
-    final status = lastMessageWithoutText;
-    if (status != null) {
-      final label = status.retracted
-          ? l10n.chatMessageRetracted
-          : status.error.isNotNone
-          ? status.error.label(l10n)
-          : l10n.accessibilityMessageNoContent;
-      return (subject: '', body: label);
-    }
-    var preview = lastMessagePreview;
-    if (preview == null) {
-      final raw = lastMessage?.trim();
-      if (raw == null || raw.isEmpty) return null;
-      if (ChatSubjectCodec.containsInviteEnvelope(raw)) {
-        return (subject: '', body: l10n.chatInviteBodyLabel);
-      }
-      if (ChatSubjectCodec.containsInviteRevocationEnvelope(raw)) {
-        return (subject: '', body: l10n.chatInviteRevokedLabel);
-      }
-      final parts = ChatSubjectCodec.splitXmppBody(raw);
-      preview = (
-        subject: parts.subject,
-        body: ChatSubjectCodec.previewBodyText(parts.body),
+extension _ChatListMessageText on Message {
+  ({String? subject, String body}) get _chatListText {
+    if (isEmailBacked) {
+      final text = emailBodyDisplayText(body);
+      final html = htmlBody;
+      return (
+        subject: subject,
+        body: text.isEmpty && html != null
+            ? HtmlContentCodec.toEmailBodyDisplayText(html)
+            : text,
       );
     }
-    final forward = forwardedChatPreview(
-      subject: preview.subject,
-      body: preview.body,
-      storedSummary: lastMessagePreview == null,
+    final parts = readableParts;
+    return (
+      subject: parts.subject,
+      body: ChatSubjectCodec.previewBodyText(parts.body),
     );
-    final content = forward ?? preview;
-    final subject = _collapsePreviewText(content.subject);
+  }
+}
+
+extension ChatLabelExtension on Chat {
+  bool latestMessageContains(String normalizedQuery) {
+    final message = latestMessage;
+    if (message == null || message.retracted) return false;
+    final parts = message._chatListText;
+    return [
+      parts.subject,
+      parts.body,
+      latestAttachment?.filename,
+      message.calendarTaskIcs?.title,
+    ].any((value) => value?.toLowerCase().contains(normalizedQuery) == true);
+  }
+
+  ({String subject, String body})? subtitlePreview(AppLocalizations l10n) {
+    final message = latestMessage;
+    if (message == null) return null;
+    if (message.retracted) {
+      return (subject: '', body: l10n.chatMessageRetracted);
+    }
+    final parts = message._chatListText;
+    final invite = switch (message.pseudoMessageType) {
+      PseudoMessageType.mucInvite => l10n.chatInviteBodyLabel,
+      PseudoMessageType.mucInviteRevocation => l10n.chatInviteRevokedLabel,
+      PseudoMessageType.mucInviteAccepted => l10n.chatInviteAcceptedLabel,
+      _ => null,
+    };
+    if (invite != null) return (subject: '', body: invite);
+    if (!message.isEmailBacked) {
+      if (ChatSubjectCodec.containsInviteEnvelope(parts.body)) {
+        return (subject: '', body: l10n.chatInviteBodyLabel);
+      }
+      if (ChatSubjectCodec.containsInviteRevocationEnvelope(parts.body)) {
+        return (subject: '', body: l10n.chatInviteRevokedLabel);
+      }
+    }
+    final forward = forwardedChatPreview(
+      subject: parts.subject,
+      body: parts.body,
+    );
+    final content = forward ?? parts;
     final body = _collapsePreviewText(content.body);
-    if (subject.isNotEmpty || body.isNotEmpty) {
+    final subject = _collapsePreviewText(content.subject);
+    if (body.isNotEmpty || subject.isNotEmpty) {
       return (subject: subject, body: body);
     }
-    return forward == null
-        ? null
-        : (subject: '', body: l10n.chatForwardedMessageHeader);
+    if (forward != null) {
+      return (subject: '', body: l10n.chatForwardedMessageHeader);
+    }
+    if (message.error.isNotNone) {
+      return (subject: '', body: message.error.label(l10n));
+    }
+    final task = message.calendarTaskIcs?.title.trim();
+    if (task != null && task.isNotEmpty) return (subject: '', body: task);
+    if (latestAttachment case final attachment?) {
+      final filename = attachment.filename?.trim();
+      return (
+        subject: '',
+        body: filename == null || filename.isEmpty
+            ? l10n.accessibilityAttachmentGeneric
+            : l10n.accessibilityAttachmentWithName(filename),
+      );
+    }
+    if (message.isEmailBacked &&
+        HtmlContentCodec.hasVisibleEmailBody(message.htmlBody)) {
+      return null;
+    }
+    return (subject: '', body: l10n.accessibilityMessageNoContent);
   }
 
   static String _collapsePreviewText(String? value) => (value ?? '')

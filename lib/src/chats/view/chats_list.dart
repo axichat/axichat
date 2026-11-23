@@ -1165,10 +1165,6 @@ class _ChatListTileState extends State<ChatListTile> {
       _peerAddressSelected = false;
       _accountAddressSelected = false;
     }
-    if (oldWidget.item.lastMessage != widget.item.lastMessage) {
-      _cachedTimestampLabel = null;
-      _cachedTimestampSize = null;
-    }
   }
 
   void _toggleActions() {
@@ -1215,9 +1211,10 @@ class _ChatListTileState extends State<ChatListTile> {
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
     final subtitlePreview = item.subtitlePreview(l10n);
-    final timestampLabel = subtitlePreview == null
+    final timestamp = item.latestMessage?.timestamp;
+    final timestampLabel = timestamp == null
         ? null
-        : _chatListTimestampLabel(context, item.subtitleTimestamp, now);
+        : _chatListTimestampLabel(context, timestamp, now);
     final timestampCutoutSideGap = spacing.xs;
     final timestampSize = timestampLabel == null
         ? null

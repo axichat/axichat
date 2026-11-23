@@ -3269,11 +3269,9 @@ class XmppService extends XmppBase
                 updated.lastChangeTimestamp.isBefore(latestSeededTimestamp)) {
               updated = updated.copyWith(
                 lastChangeTimestamp: latestSeededTimestamp,
-                lastMessage: latestSeededMessage?.body,
               );
               changes = changes.copyWith(
                 lastChangeTimestamp: Value(latestSeededTimestamp),
-                lastMessage: Value(latestSeededMessage?.body),
               );
             }
             if (updated != existingChat) {
@@ -3321,7 +3319,6 @@ class XmppService extends XmppBase
           lastChangeTimestamp: latestMessage.timestamp == null
               ? const Value.absent()
               : Value(latestMessage.timestamp!),
-          lastMessage: Value(latestMessage.body),
         ),
       );
     }

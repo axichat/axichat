@@ -282,7 +282,6 @@ mixin DemoScriptService on XmppBase, MessageService {
           chatId: chat.chatId,
           changes: ChatsCompanion(
             lastChangeTimestamp: Value(message.timestamp!),
-            lastMessage: Value(body),
           ),
         );
       }

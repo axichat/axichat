@@ -185,16 +185,6 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
       targetJid,
       filter: summaryFilter,
     );
-    final newestPreview = await _messagePreview(
-      trimmedBody: newestMessage?.body?.trim(),
-      subject: newestMessage?.subject,
-      deltaChatId: newestMessage?.deltaChatId,
-      deltaMsgId: newestMessage?.deltaMsgId,
-      fileMetadataId: newestMessage?.fileMetadataID,
-      hasAttachment: newestMessage?.fileMetadataID?.isNotEmpty == true,
-      pseudoMessageType: newestMessage?.pseudoMessageType,
-      pseudoMessageData: newestMessage?.pseudoMessageData,
-    );
     var lastChange = target.lastChangeTimestamp;
     if (source.lastChangeTimestamp.isAfter(lastChange)) {
       lastChange = source.lastChangeTimestamp;
@@ -209,7 +199,6 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
         archiveSourceChatId: const Value(null),
         open: archived ? const Value(false) : const Value.absent(),
         unreadCount: Value(target.unreadCount + source.unreadCount),
-        lastMessage: Value(newestPreview),
         lastChangeTimestamp: Value(lastChange),
       ),
     );

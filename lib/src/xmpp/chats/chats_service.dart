@@ -926,7 +926,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     const welcomeStanzaId = 'signup-welcome.axichat';
     final accountJid = normalizedBareAddressValue(myJid);
     if (accountJid == null) return;
-    final lastMessagePreview = _signupWelcomeLastMessagePreview(body);
     Message? insertedMessage;
     try {
       final db = await database;
@@ -984,7 +983,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             title: title,
             type: ChatType.chat,
             lastChangeTimestamp: chatTimestamp,
-            lastMessage: lastMessagePreview,
             contactDisplayName: title,
             contactJid: _signupWelcomeChatJid,
             accountJid: accountJid,
@@ -993,21 +991,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         );
         return;
       }
-      final shouldSyncLastMessage =
-          existingMessage != null || insertedMessage != null;
       if (existingChat.title != title ||
           existingChat.contactDisplayName != title ||
           existingChat.contactJid != _signupWelcomeChatJid ||
-          existingChat.encryptionProtocol != EncryptionProtocol.none ||
-          (shouldSyncLastMessage &&
-              existingChat.lastMessage != lastMessagePreview)) {
+          existingChat.encryptionProtocol != EncryptionProtocol.none) {
         await db.updateChat(
           chatId: existingChat.chatId,
           changes: ChatsCompanion(
             title: Value(title),
-            lastMessage: shouldSyncLastMessage
-                ? Value(lastMessagePreview)
-                : const Value.absent(),
             contactDisplayName: Value(title),
             contactJid: const Value(_signupWelcomeChatJid),
             encryptionProtocol: const Value(EncryptionProtocol.none),
@@ -1021,16 +1012,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         stackTrace,
       );
     }
-  }
-
-  String _signupWelcomeLastMessagePreview(String body) {
-    for (final line in body.split('\n')) {
-      final preview = line.trim();
-      if (preview.isNotEmpty) {
-        return preview;
-      }
-    }
-    return body.trim();
   }
 
   @override
@@ -3130,10 +3111,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             markDirectXmppCapable: item.isDirect,
           );
           if (shouldUpdateTimestamp) {
-            await db.repairChatSummaryFromMessages(
-              target.chatId,
-              clearStaleLastMessage: true,
-            );
+            await db.repairChatSummaryFromMessages(target.chatId);
           }
         }
       }, awaitDatabase: true);

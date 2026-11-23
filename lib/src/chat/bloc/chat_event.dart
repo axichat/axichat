@@ -579,7 +579,6 @@ final class ChatMessageSent extends ChatEvent {
     required this.text,
     required List<ComposerRecipient> recipients,
     required List<PendingAttachment> pendingAttachments,
-    required this.attachmentFallbackLabel,
     this.subject,
     this.quotedDraft,
     this.roomState,
@@ -594,7 +593,6 @@ final class ChatMessageSent extends ChatEvent {
   final String text;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
-  final String attachmentFallbackLabel;
   final String? subject;
   final Message? quotedDraft;
   final RoomState? roomState;
@@ -609,7 +607,6 @@ final class ChatMessageSent extends ChatEvent {
     text,
     recipients,
     pendingAttachments,
-    attachmentFallbackLabel,
     subject,
     quotedDraft,
     roomState,

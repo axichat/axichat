@@ -214,18 +214,20 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          child: Text(
-                            _chatListTimestampLabel(
-                              context,
-                              widget.chat.subtitleTimestamp.toLocal(),
-                              DateTime.now(),
+                        if (widget.chat.latestMessage?.timestamp
+                            case final timestamp?)
+                          Flexible(
+                            child: Text(
+                              _chatListTimestampLabel(
+                                context,
+                                timestamp.toLocal(),
+                                DateTime.now(),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.metadata,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.metadata,
                           ),
-                        ),
                         if (widget.chat.unreadCount > 0)
                           Padding(
                             padding: EdgeInsetsDirectional.only(

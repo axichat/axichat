@@ -7862,10 +7862,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               body: trimmedText,
             );
             if (kEnableDemoChats && trimmedText.isNotEmpty) {
-              await _messageService.updateDemoChatSummary(
-                chatId: chat.chatId,
-                lastMessage: trimmedText,
-              );
+              await _messageService.updateDemoChatActivity(chatId: chat.chatId);
             }
           }
           emailTextSent = true;
@@ -7915,14 +7912,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               chatId: chat.chatId,
             );
             if (kEnableDemoChats) {
-              final String? caption = captionForAttachments;
-              final String preview = caption?.trim().isNotEmpty == true
-                  ? caption!.trim()
-                  : event.attachmentFallbackLabel;
-              await _messageService.updateDemoChatSummary(
-                chatId: chat.chatId,
-                lastMessage: preview,
-              );
+              await _messageService.updateDemoChatActivity(chatId: chat.chatId);
             }
           }
         }

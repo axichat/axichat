@@ -5894,10 +5894,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> updateDemoChatSummary({
-    required String chatId,
-    required String lastMessage,
-  }) async {
+  Future<void> updateDemoChatActivity({required String chatId}) async {
     if (!kEnableDemoChats) return;
     final timestamp = await _resolveDemoTimestampForChat(chatId, demoNow());
     await _dbOp<XmppDatabase>((db) async {
@@ -5905,10 +5902,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (chat == null) return;
       await db.updateChat(
         chatId: chat.chatId,
-        changes: ChatsCompanion(
-          lastMessage: Value(lastMessage),
-          lastChangeTimestamp: Value(timestamp),
-        ),
+        changes: ChatsCompanion(lastChangeTimestamp: Value(timestamp)),
       );
     });
   }
