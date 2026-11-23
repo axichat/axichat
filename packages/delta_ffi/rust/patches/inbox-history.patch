@@ -41,12 +41,12 @@
 +
 +                let probes = estimate.checked_ilog2().unwrap_or(0) + 4;
 +                if remaining.div_ceil(uids_to_prefetch) > probes {
-+                    prefetch_uid_next = next_inbox_uid(session, prefetch_uid_next, mailbox_uid_next).await?;
++                    prefetch_uid_next = next_inbox_uid(session, folder, uid_validity, prefetch_uid_next, mailbox_uid_next).await?;
 +                }
 +            }
              // If we have successfully fetched all messages we planned during prefetch,
              // then we have covered at least the range between old UIDNEXT
-@@ -827,6 +836,549 @@
+@@ -827,6 +836,573 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
@@ -110,20 +110,44 @@
 +
 +
 +
-+async fn next_inbox_uid(session: &mut Session, floor: u32, ceiling: u32) -> Result<u32> {
++async fn next_inbox_uid(session: &mut Session, folder: &str, validity: u32, floor: u32, ceiling: u32) -> Result<u32> {
++    use async_imap::imap_proto::{MailboxDatum, Response, Status, StatusAttribute};
 +
 +
 +
-+    let mut tail = session.fetch("*", "UID").await?;
-+    let mut exists = 0;
-+    while let Some(row) = tail.try_next().await? {
-+        if row.uid.is_some() {
-+            exists = exists.max(row.message);
++    ensure!(session.selected_folder.as_deref() == Some(folder) && !folder.contains(['\r', '\n', '\0']), "invalid selected Inbox");
++    let quoted = folder.replace('\\', "\\\\").replace('"', "\\\"");
++    let tag = session.run_command(format!("STATUS \"{quoted}\" (MESSAGES UIDVALIDITY UIDNEXT)")).await?;
++    let mut snapshot = None;
++    loop {
++        let row = session.read_response().await?.context("Inbox status interrupted")?;
++        match row.parsed() {
++            Response::Done { tag: reply, status, .. } if reply == &tag => {
++                ensure!(*status == Status::Ok, "Inbox status failed");
++                break;
++            }
++            Response::MailboxData(MailboxDatum::Status { mailbox, status })
++                if mailbox.as_ref() == folder || (folder.eq_ignore_ascii_case("INBOX") && mailbox.eq_ignore_ascii_case("INBOX")) => {
++                let (mut count, mut generation, mut next) = (None, None, None);
++                for field in status {
++                    match field {
++                        StatusAttribute::Messages(n) => count = Some(*n),
++                        StatusAttribute::UidValidity(n) => generation = Some(*n),
++                        StatusAttribute::UidNext(n) => next = Some(*n),
++                        _ => {}
++                    }
++                }
++                snapshot = Some((count, generation, next));
++            }
++            Response::Fetch(..) | Response::MailboxData(MailboxDatum::Exists(_)) => session.new_mail = true,
++            _ => {}
 +        }
 +    }
-+    drop(tail);
++    let (Some(exists), Some(generation), Some(next)) = snapshot.context("missing Inbox status")?
++        else { bail!("incomplete Inbox status") };
++    ensure!(validity != 0 && generation == validity && next >= ceiling, "Inbox changed during status");
 +    if exists == 0 {
-+        return Ok(floor);
++        return Ok(ceiling);
 +    }
 +    let preceding = history_before(session, exists, u64::from(floor)).await?;
 +    let next = if preceding < exists {

@@ -248,8 +248,8 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
               delay?.attributes['xmlns'] == mox.delayedDeliveryXmlns
           ? delay?.attributes['stamp']
           : null;
-      final time = stamp is String ? DateTime.tryParse(stamp) : null;
-      if (time != null && time.isUtc) {
+      final time = stamp is String ? _redactionTime(stamp) : null;
+      if (time != null) {
         request.incomplete.remove(archiveId);
         observed[archiveId] = time;
       } else {
@@ -262,6 +262,26 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
     }
     if (!hasMessage) state.done = true;
     return state;
+  }
+
+  static final _delayStamp = RegExp(
+    r'^([0-9]{4})-(0[1-9]|1[0-2])-([0-3][0-9])T'
+    r'(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?'
+    r'(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))$',
+  );
+
+  static DateTime? _redactionTime(String stamp) {
+    final match = _delayStamp.firstMatch(stamp);
+    if (match == null || match.end != stamp.length) return null;
+    final year = int.parse(match[1]!);
+    final month = int.parse(match[2]!);
+    final day = int.parse(match[3]!);
+    if (year == 0 ||
+        day == 0 ||
+        DateTime.utc(year, month, day).month != month) {
+      return null;
+    }
+    return DateTime.tryParse(stamp);
   }
 
   bool _hasExpectedArchiveEnvelope(mox.Stanza stanza, mox.JID? room) {

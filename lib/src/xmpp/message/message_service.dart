@@ -18680,6 +18680,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (key == null || !CalendarSyncMessage.isCalendarSyncEnvelope(text)) {
       return;
     }
+    if (await _legacyPersonalCalendarChat(event) == null) {
+      _completeCalendarSyncMamWorkKey(key);
+      return;
+    }
     if (_manualHistoryQueries.containsKey(key.queryId)) {
       try {
         await _markCalendarMamCoverageIncomplete();
@@ -18849,22 +18853,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
 
-    final bool isGroupChat = event.type == _messageTypeGroupchat;
-    final rawSenderJid = isGroupChat
-        ? event.from.toString()
-        : event.from.toBare().toString();
-    final senderJid = isGroupChat
-        ? rawSenderJid
-        : bareAddress(rawSenderJid) ?? rawSenderJid;
-    final selfJid = bareAddress(myJid) ?? myJid;
-    final chatId = _calendarSyncChatJid(event, selfJid);
-    final bool isSelfSender = sameBareAddress(senderJid, selfJid);
-    final bool isSelfCalendar = sameBareAddress(chatId, selfJid);
-
-    if (!event.isFromMAM ||
-        !isSelfCalendar ||
-        !isSelfSender ||
-        await _isPersonalCalendarPubSubMigrationComplete()) {
+    final chatId = await _legacyPersonalCalendarChat(event);
+    if (chatId == null) {
       final mamWorkKey = _calendarSyncMamWorkKeyForEvent(event);
       if (mamWorkKey != null) {
         _completeCalendarSyncMamWorkKey(mamWorkKey);
@@ -19550,19 +19540,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _calendarMamSessions.putIfAbsent(scope, _CalendarMamSession.new);
   }
 
-  String _calendarSyncChatJid(mox.MessageEvent event, String? accountJid) {
-    final isGroupChat = event.type == 'groupchat';
+  Future<String?> _legacyPersonalCalendarChat(mox.MessageEvent event) async {
+    final account = myJid;
+    if (!event.isFromMAM ||
+        account == null ||
+        event.type == _messageTypeGroupchat) {
+      return null;
+    }
     final to = event.to.toBare().toString();
-    final from = event.from.toBare().toString();
-    if (isGroupChat) {
-      return from;
+    if (!sameBareAddress(event.from.toBare().toString(), account) ||
+        !sameBareAddress(to, account) ||
+        await _isPersonalCalendarPubSubMigrationComplete()) {
+      return null;
     }
-    if (accountJid != null && accountJid.trim().isNotEmpty) {
-      if (sameBareAddress(from, accountJid)) {
-        return to;
-      }
-    }
-    return from;
+    return to;
   }
 
   Future<void> _ensureSharedPinArchiveBootstrapped({
