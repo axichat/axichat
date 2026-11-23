@@ -11248,8 +11248,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         progress.complete(entry.id, LinkedXmppIngestionOutcome.protocolOnly);
       }
     }
-    final saved = await _untilMamDisconnect(
-      () => Future.wait(waits).timeout(_mamQueryTimeout),
+    final saved = await waitForMamIngestion(
+      Future.wait(waits),
+      checked: () => progress.checked,
+      idleTimeout: _mamQueryTimeout,
+      untilDisconnected: (writes) => _untilMamDisconnect(() => writes),
     );
 
     if (saved.contains(null)) throw XmppMessageException();

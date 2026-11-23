@@ -16,6 +16,32 @@ final class AccountMamPage {
   final List<({String id, DateTime? timestamp, mox.Stanza? message})> entries;
 }
 
+Future<T> waitForMamIngestion<T>(
+  Future<T> writes, {
+  required int Function() checked,
+  required Duration idleTimeout,
+  required Future<T> Function(Future<T>) untilDisconnected,
+}) async {
+  var previous = checked();
+  final stalled = Completer<T>();
+  final timer = Timer.periodic(idleTimeout, (timer) {
+    final current = checked();
+    if (current > previous) {
+      previous = current;
+      return;
+    }
+    timer.cancel();
+    stalled.completeError(
+      TimeoutException('Archive ingestion stalled', idleTimeout),
+    );
+  });
+  try {
+    return await untilDisconnected(Future.any([writes, stalled.future]));
+  } finally {
+    timer.cancel();
+  }
+}
+
 final class _AccountMamRequest {
   _AccountMamRequest(this.room, this.limit);
   final int limit;

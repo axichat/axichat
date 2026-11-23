@@ -1142,7 +1142,12 @@ final class _LinkedXmppSession {
           LinkedXmppAccountFailure.archive,
         );
       }
-      await _untilStopped(pageCompletion.future.timeout(_mamQueryTimeout));
+      await waitForMamIngestion(
+        pageCompletion.future,
+        checked: () => page.handled.length,
+        idleTimeout: _mamQueryTimeout,
+        untilDisconnected: _untilStopped<void>,
+      );
       DateTime? newestServerTimestamp;
       for (final entry in result.entries) {
         newestServerTimestamp = _newestMamServerTimestamp(
