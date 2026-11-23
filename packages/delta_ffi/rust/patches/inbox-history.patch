@@ -30,7 +30,17 @@
 
 --- a/src/imap.rs
 +++ b/src/imap.rs
-@@ -827,6 +827,513 @@
+@@ -754,5 +754,8 @@
+         let mut new_uid_next = largest_uid_fetched + 1;
+         let fetch_more = fetch_res.is_ok() && {
+-            let prefetch_uid_next = old_uid_next + uids_to_prefetch;
++            let mut prefetch_uid_next = old_uid_next.saturating_add(uids_to_prefetch);
++            if read_cnt == 0 && folder_meaning == FolderMeaning::Inbox && prefetch_uid_next < mailbox_uid_next {
++                prefetch_uid_next = next_inbox_uid(session, prefetch_uid_next, mailbox_uid_next).await?;
++            }
+             // If we have successfully fetched all messages we planned during prefetch,
+             // then we have covered at least the range between old UIDNEXT
+@@ -827,6 +827,536 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
@@ -66,24 +76,47 @@
 +
 +
 +
++async fn uid_at_sequence(session: &mut Session, sequence: u32) -> Result<u32> {
++    let mut stream = session.fetch(sequence.to_string(), "UID").await?;
++    let mut uid = None;
++    while let Some(row) = stream.try_next().await? {
++        if row.message == sequence && let Some(value) = row.uid {
++            ensure!(uid.is_none_or(|old| old == value), "conflicting sequence UIDs");
++            uid = Some(value);
++        }
++    }
++    uid.context("mailbox changed while locating UID")
++}
++
++
 +async fn history_before(session: &mut Session, exists: u32, before: u64) -> Result<u32> {
 +    let (mut low, mut high) = (0, exists);
 +    while low < high {
 +        let mid = low + (high - low).div_ceil(2);
-+        let mut stream = session.fetch(mid.to_string(), "UID").await?;
-+        let mut found = None;
-+        while let Some(row) = stream.try_next().await? {
-+            if row.message == mid {
-+                found = row.uid;
-+            }
-+        }
-+        if u64::from(found.context("mailbox changed while locating page")?) < before {
++        if u64::from(uid_at_sequence(session, mid).await?) < before {
 +            low = mid;
 +        } else {
 +            high = mid - 1;
 +        }
 +    }
 +    Ok(low)
++}
++
++
++
++async fn next_inbox_uid(session: &mut Session, floor: u32, ceiling: u32) -> Result<u32> {
++    let exists = session.selected_mailbox.as_ref().context("Inbox not selected")?.exists;
++    let preceding = history_before(session, exists, u64::from(floor)).await?;
++    let next = if preceding < exists {
++        uid_at_sequence(session, preceding + 1).await?.min(ceiling)
++    } else {
++        ceiling
++    };
++    ensure!(next >= floor, "Inbox changed while locating next UID");
++    if preceding > 0 {
++        ensure!(uid_at_sequence(session, preceding).await? < floor, "Inbox changed during UID lookup");
++    }
++    Ok(next)
 +}
 +
 +const HISTORY_HEADERS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-MICROSOFT-ORIGINAL-MESSAGE-ID FROM TO CC DATE SUBJECT)])";
@@ -1011,7 +1044,7 @@
  use crate::context::Context;
  use crate::log::{info, warn};
 
-@@ -223,14 +223,21 @@
+@@ -223,14 +223,18 @@
              return Ok(true);
          }
 
@@ -1027,10 +1060,7 @@
 +
 +        let mut new_uid_next = new_uid_next.unwrap_or_default();
 +        if old_uid_validity != 0 && folder.eq_ignore_ascii_case("INBOX") && mailbox.exists > 0 {
-+            use futures::StreamExt as _;
-+            let mut first = self.inner.fetch("1", "UID").await.context("fetch first Inbox UID")?;
-+            new_uid_next = first.next().await.context("missing first Inbox entry")?
-+                .context("read first Inbox entry")?.uid.context("missing first Inbox UID")?;
++            new_uid_next = super::uid_at_sequence(self, 1).await?;
 +        }
 +        context.sql.execute(
 +            "INSERT INTO imap_sync (folder, uid_next, uidvalidity, modseq) VALUES (?,?,?,0)

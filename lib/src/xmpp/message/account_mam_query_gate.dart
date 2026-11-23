@@ -13,6 +13,7 @@ final class _AccountMamRequest {
   final int limit;
   final mox.JID? room;
   final seen = <String>{};
+  final incomplete = <String>{};
   final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
   void reject(MamPageFailure reason) {
@@ -50,7 +51,8 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
       final ids = result.messages.map((entry) => entry.id).toSet();
       final first = result.rsm?.first;
       final last = result.rsm?.last;
-      if (ids.length > limit ||
+      if (request.incomplete.isNotEmpty ||
+          ids.length > limit ||
           ids.contains('') ||
           (first != null && (ids.isEmpty || first != ids.first)) ||
           (last != null && (ids.isEmpty || last != ids.last))) {
@@ -177,8 +179,28 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
       request.reject(MamPageFailure.invalid);
       return state..done = true;
     }
-    if (!request.seen.add(archiveId)) return state..done = true;
-    if (request.seen.length > request.limit) {
+    if (request.seen.contains(archiveId)) return state..done = true;
+    final forwarded = result!.firstTag('forwarded', xmlns: mox.forwardedXmlns);
+    final payload = forwarded?.children
+        .where(
+          (child) =>
+              (child.tag == 'message' ||
+                  child.tag == 'iq' ||
+                  child.tag == 'presence') &&
+              (child.attributes['xmlns'] == null ||
+                  child.attributes['xmlns'] == mox.stanzaXmlns),
+        )
+        .singleOrNull;
+    if (payload?.tag != 'message') {
+      request.incomplete.add(archiveId);
+      if (request.seen.length + request.incomplete.length > request.limit) {
+        request.reject(MamPageFailure.invalid);
+      }
+      return state..done = true;
+    }
+    request.incomplete.remove(archiveId);
+    request.seen.add(archiveId);
+    if (request.seen.length + request.incomplete.length > request.limit) {
       request.reject(MamPageFailure.invalid);
       return state..done = true;
     }
@@ -197,6 +219,8 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
     final sender = stanza.from?.trim();
     if (room != null) {
       return sender != null &&
+          mox.JID.isValidJID(sender) &&
+          parseJid(sender)?.isBare() == true &&
           sameBareAddress(sender, room.toBare().toString());
     }
     if (sender == null ||
