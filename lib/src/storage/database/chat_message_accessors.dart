@@ -91,17 +91,23 @@ mixin _RosterChatProjection on _$XmppDrift {
     return context;
   }
 
-  Chat? _mapChatWithRoster(QueryRow row) =>
-      row.readNullable<String>('chats.jid') == null
-      ? null
-      : chats
-            .map(row.data, tablePrefix: 'chats')
-            .copyWith(rosterName: row.readNullable<String>('roster_title'));
+  Chat? _mapChatWithRoster(QueryRow row) {
+    if (row.readNullable<String>('chats.jid') == null) return null;
+    final chat = chats.map(row.data, tablePrefix: 'chats');
+    final jid = row.readNullable<String>('roster_jid');
+    return jid == null
+        ? chat
+        : chat.copyWith(
+            rosterContact: (jid: jid, title: row.read<String>('roster_title')),
+          );
+  }
 
   Chat? _chatWithRoster(TypedResult row, $ChatsTable table) {
     final chat = row.readTableOrNull(table);
     final item = row.readTableOrNull(roster);
-    return item == null ? chat : chat?.copyWith(rosterName: item.title);
+    return item == null
+        ? chat
+        : chat?.copyWith(rosterContact: (jid: item.jid, title: item.title));
   }
 }
 

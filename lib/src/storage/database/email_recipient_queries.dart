@@ -551,7 +551,7 @@ WITH candidates AS (
     ) AS first_match_id
   FROM matching
 )
-SELECT ${messageColumns.join(', ')}, ${chatColumns.join(', ')}, roster.title AS roster_title
+SELECT ${messageColumns.join(', ')}, ${chatColumns.join(', ')}, roster.jid AS roster_jid, roster.title AS roster_title
 FROM ranked
 JOIN messages ON messages.chat_jid = ranked.chat_id AND messages.stanza_i_d = ranked.message_id
 JOIN chats ON chats.jid = ranked.chat_id

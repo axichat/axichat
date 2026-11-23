@@ -212,7 +212,7 @@ mixin ContactDirectoryStorage
       if (chat == null || chat.chatId != jid) {
         throw XmppContactDirectoryException();
       }
-      if (chat.rosterName != null) {
+      if (chat.rosterContact != null) {
         if (!isPrincipalXmppChatActionTarget(chat) ||
             chat.type != ChatType.chat ||
             chat.isSelfChat) {
@@ -368,75 +368,77 @@ mixin ContactDirectoryStorage
       await database;
       if (_bootstrapRunAborted(epoch)) return;
       await _watchPendingContactSync(epoch);
-      await _flushPendingContactSync();
+      final manager = await _reconcileContactSnapshot(epoch);
       if (_bootstrapRunAborted(epoch)) return;
-      final support = await refreshPubSubSupport();
-      if (_bootstrapRunAborted(epoch)) return;
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'contact sync',
+      await _flushPendingContactSync(
+        managerOverride: manager,
+        managerReady: manager != null,
       );
-      if (!decision.isAllowed) {
-        return;
-      }
-      final manager = _contactsManager;
-      if (manager == null) {
-        return;
-      }
-      await manager.ensureNode();
-      if (_bootstrapRunAborted(epoch)) return;
-      await manager.subscribe();
-      if (_bootstrapRunAborted(epoch)) return;
-      final snapshot = await manager.fetchAllWithStatus();
-      if (_bootstrapRunAborted(epoch) || !snapshot.isSuccess) {
-        return;
-      }
+    } on XmppAbortedException {
+      return;
+    }
+  }
 
-      final localEntries = await _localContactSyncEntries(
-        includeInactive: true,
-      );
-      if (_bootstrapRunAborted(epoch)) return;
-      final localByItemId = <String, PrivateContactRecord>{
-        for (final entry in localEntries)
-          ContactSyncPayload.itemIdFor(addressKey: entry.addressKey): entry,
-      };
+  Future<ContactsPubSubManager?> _reconcileContactSnapshot(int epoch) async {
+    final support = await refreshPubSubSupport();
+    if (_bootstrapRunAborted(epoch)) return null;
+    final decision = decidePubSubSupport(
+      supported: support.canUsePepNodes,
+      featureLabel: 'contact sync',
+    );
+    if (!decision.isAllowed) {
+      return null;
+    }
+    final manager = _contactsManager;
+    if (manager == null) {
+      return null;
+    }
+    await manager.ensureNode();
+    if (_bootstrapRunAborted(epoch)) return null;
+    await manager.subscribe();
+    if (_bootstrapRunAborted(epoch)) return null;
+    final snapshot = await manager.fetchAllWithStatus();
+    if (_bootstrapRunAborted(epoch) || !snapshot.isSuccess) {
+      return null;
+    }
 
-      for (final remote in snapshot.items) {
-        if (_bootstrapRunAborted(epoch)) return;
-        final local = localByItemId.remove(remote.itemId);
-        if (local == null) {
-          await _applyContactSyncUpdate(remote);
-          continue;
-        }
-        final syncDecision = _resolveContactSyncDecision(local, remote);
-        if (syncDecision == _MessageCollectionSyncDecision.applyRemote) {
-          await _applyContactSyncUpdate(remote);
-          continue;
-        }
-        if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
-          await _publishContactSyncEntry(
-            local,
-            managerOverride: manager,
-            managerReady: true,
-          );
-        }
+    final localEntries = await _localContactSyncEntries(includeInactive: true);
+    if (_bootstrapRunAborted(epoch)) return null;
+    final localByItemId = <String, PrivateContactRecord>{
+      for (final entry in localEntries)
+        ContactSyncPayload.itemIdFor(addressKey: entry.addressKey): entry,
+    };
+
+    for (final remote in snapshot.items) {
+      if (_bootstrapRunAborted(epoch)) return null;
+      final local = localByItemId.remove(remote.itemId);
+      if (local == null) {
+        await _applyContactSyncUpdate(remote);
+        continue;
       }
-
-      for (final local in localByItemId.values) {
-        if (_bootstrapRunAborted(epoch)) return;
+      final syncDecision = _resolveContactSyncDecision(local, remote);
+      if (syncDecision == _MessageCollectionSyncDecision.applyRemote) {
+        await _applyContactSyncUpdate(remote);
+        continue;
+      }
+      if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
         await _publishContactSyncEntry(
           local,
           managerOverride: manager,
           managerReady: true,
         );
       }
-      await _flushPendingContactSync(
+    }
+
+    for (final local in localByItemId.values) {
+      if (_bootstrapRunAborted(epoch)) return null;
+      await _publishContactSyncEntry(
+        local,
         managerOverride: manager,
         managerReady: true,
       );
-    } on XmppAbortedException {
-      return;
     }
+    return manager;
   }
 
   Future<void> _watchPendingContactSync(int epoch) async {
@@ -459,7 +461,9 @@ mixin ContactDirectoryStorage
         if (ids.contains(
           ContactSyncPayload.itemIdFor(addressKey: entry.addressKey),
         )) {
-          await _queueContactPublish(entry.addressKey);
+          await _dbOpReturning<XmppDatabase, void>(
+            (db) => db.importPendingContactPublish(entry.addressKey),
+          );
         }
       }
       if (_bootstrapRunAborted(epoch)) return;

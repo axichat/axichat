@@ -239,8 +239,10 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
     final sorted = filtered.toList();
     sorted.sort(
       (a, b) => criteria.sort.isNewestFirst
-          ? a.title.toLowerCase().compareTo(b.title.toLowerCase())
-          : b.title.toLowerCase().compareTo(a.title.toLowerCase()),
+          ? a.displayTitle.toLowerCase().compareTo(b.displayTitle.toLowerCase())
+          : b.displayTitle.toLowerCase().compareTo(
+              a.displayTitle.toLowerCase(),
+            ),
     );
     return sorted;
   }

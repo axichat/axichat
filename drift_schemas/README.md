@@ -26,7 +26,10 @@ transaction. Ordinary opens do not run migration repair passes.
 
 The roster keeps each server-supplied JID and indexes its normalized address.
 The upgrade merges older rows with the same address and preserves saved chat
-aliases. New contact edits queue publication in the same SQLite transaction.
+aliases. The first successful roster fetch after upgrade reads the server's
+names in full, including explicit names that matched a v76 generated label.
+A queued v76 contact name is reconciled with its matching roster entry.
+New contact edits queue publication in the same SQLite transaction.
 
 Older messages and attachment records start with null OMEMO envelope digests
 and draft source URLs. The migration creates indexes for OMEMO replay checks,

@@ -117,21 +117,15 @@ mixin RosterService
     final rosterResult = result.get<mox.RosterRequestResult>();
     final items = rosterResult.items.map(RosterItem.fromMox).toList();
 
-    await _dbOp<XmppDatabase>(
+    await _dbOpReturning<XmppDatabase, void>(
       (db) => db.saveRosterItemsOnly(items),
-      awaitDatabase: true,
     );
-
-    final version = rosterResult.ver;
-    if (version != null && version.isNotEmpty) {
-      await _dbOp<XmppStateStore>(
-        (ss) => ss.write(
-          key: XmppRosterStateManager.versionStateKey,
-          value: version,
-        ),
-        awaitDatabase: true,
-      );
-    }
+    await _dbOpReturning<XmppStateStore, bool>(
+      (ss) => ss.write(
+        key: XmppRosterStateManager.versionStateKey,
+        value: rosterResult.ver ?? '',
+      ),
+    );
   }
 
   Future<void> addToRoster({required String jid, String? title}) async {
@@ -476,7 +470,7 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
 
   static const keyPrefix = 'roster_state';
   static final versionStateKey = XmppStateStore.registerKey(
-    '${keyPrefix}_last_version',
+    '${keyPrefix}_v77_last_version',
   );
 
   @override
@@ -502,19 +496,23 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
 
     if (version != null) {
       _log.info('Saving roster version: $version...');
-      await owner._dbOp<XmppStateStore>(
-        (ss) => ss.write(key: versionStateKey, value: version),
-        awaitDatabase: true,
-      );
+      await owner._dbOp<XmppStateStore>((ss) async {
+        if (ss.read(key: versionStateKey) != null) {
+          await ss.write(key: versionStateKey, value: version);
+        }
+      }, awaitDatabase: true);
     }
   }
 
   @override
+  Future<String?> getRosterVersion() =>
+      owner._dbOpReturning<XmppStateStore, String?>(
+        (ss) => ss.read(key: versionStateKey) as String?,
+      );
+
+  @override
   Future<mox.RosterCacheLoadResult> loadRosterCache() async {
-    String? version;
-    version = await owner._dbOpReturning<XmppStateStore, String?>(
-      (ss) => ss.read(key: versionStateKey) as String?,
-    );
+    final version = await getRosterVersion();
     _log.info('Loaded roster version: $version.');
 
     final rosterItems = await owner

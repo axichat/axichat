@@ -1773,6 +1773,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<PendingContactPublish>> getPendingContactPublishes();
   Stream<List<PendingContactPublish>> watchPendingContactPublishes();
   Future<void> queueContactPublish(String addressKey);
+  Future<void> importPendingContactPublish(String addressKey);
   Future<bool> isContactRosterRenamePending(PendingContactPublish pending);
   Future<void> acknowledgeContactRosterRename(PendingContactPublish pending);
   Future<void> acknowledgeContactPublish(PendingContactPublish pending);
@@ -15774,6 +15775,29 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> queueContactPublish(String addressKey) =>
       _queueContactPublish(addressKey);
 
+  @override
+  Future<void> importPendingContactPublish(String addressKey) =>
+      transaction(() async {
+        if (await (select(pendingContactPublishes)
+                  ..where((row) => row.addressKey.equals(addressKey)))
+                .getSingleOrNull() !=
+            null) {
+          return;
+        }
+        final record = await getPrivateContactRecord(addressKey);
+        if (record == null) return;
+        final name = _trimmedContactValue(record.displayNameOverride);
+        final item = await (select(
+          roster,
+        )..where((row) => row.addressKey.equals(addressKey))).getSingleOrNull();
+        if (name != null && item != null && name != item.title) {
+          await _storeRosterContactName(addressKey, name);
+          await _queueContactPublish(addressKey, rosterName: name);
+        } else {
+          await _queueContactPublish(addressKey);
+        }
+      });
+
   Future<void> _queueContactPublish(
     String addressKey, {
     String? rosterName,
@@ -15863,19 +15887,22 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       folderRuleUpdatedAt: null,
     );
     if (rosterItem != null) {
-      await (update(roster)..where((row) => row.addressKey.equals(key))).write(
-        RosterCompanion(title: Value(trimmed ?? '')),
-      );
-      await (update(chats)..where(
-            (row) => _principalRosterChat(row) & row.peerJid.equals(key),
-          ))
-          .write(const ChatsCompanion(contactDisplayName: Value(null)));
+      await _storeRosterContactName(key, trimmed ?? '');
     }
     await _queueContactPublish(
       key,
       rosterName: rosterItem == null ? null : trimmed ?? '',
     );
   });
+
+  Future<void> _storeRosterContactName(String key, String name) async {
+    await (update(roster)..where((row) => row.addressKey.equals(key))).write(
+      RosterCompanion(title: Value(name)),
+    );
+    await (update(chats)
+          ..where((row) => _principalRosterChat(row) & row.peerJid.equals(key)))
+        .write(const ChatsCompanion(contactDisplayName: Value(null)));
+  }
 
   @override
   Future<void> setContactFolderRule({
@@ -16061,7 +16088,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required DateTime? displayNameUpdatedAt,
     required DateTime? folderRuleUpdatedAt,
     String? sourceId,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return null;
@@ -16072,22 +16099,50 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         !normalizedUpdatedAt.isAfter(existing.updatedAt.toUtc())) {
       return existing;
     }
-    return _writePrivateContactRecord(
+    final localNameUpdatedAt = existing?.displayNameUpdatedAt;
+    final remoteNameUpdatedAt =
+        displayNameUpdatedAt ??
+        (displayNameOverride == null ? null : normalizedUpdatedAt);
+    final useRemoteName =
+        localNameUpdatedAt == null ||
+        remoteNameUpdatedAt?.isAfter(localNameUpdatedAt) == true;
+    final record = await _writePrivateContactRecord(
       addressKey: key,
       active: active,
       manual: manual,
       favorited: favorited,
-      displayNameOverride: displayNameOverride,
+      displayNameOverride: useRemoteName
+          ? displayNameOverride
+          : existing!.displayNameOverride,
       folderCollectionId: folderCollectionId,
       updatedAt: normalizedUpdatedAt,
       activeUpdatedAt: activeUpdatedAt ?? normalizedUpdatedAt,
       manualUpdatedAt: manualUpdatedAt,
       favoriteUpdatedAt: favoriteUpdatedAt,
-      displayNameUpdatedAt: displayNameUpdatedAt,
+      displayNameUpdatedAt: useRemoteName
+          ? remoteNameUpdatedAt
+          : localNameUpdatedAt,
       folderRuleUpdatedAt: folderRuleUpdatedAt,
       sourceId: sourceId,
     );
-  }
+    if (useRemoteName &&
+        existing?.displayNameOverride != record.displayNameOverride) {
+      final name = record.displayNameOverride ?? '';
+      final replaced =
+          await (update(pendingContactPublishes)..where(
+                (row) =>
+                    row.addressKey.equals(key) & row.rosterName.isNotNull(),
+              ))
+              .write(
+                PendingContactPublishesCompanion(
+                  revision: Value(const Uuid().v4()),
+                  rosterName: Value(name),
+                ),
+              );
+      if (replaced != 0) await _storeRosterContactName(key, name);
+    }
+    return record;
+  });
 
   @override
   Future<List<PrivateContactDetailFieldEntry>> getPrivateContactDetailFields(
@@ -16941,9 +16996,11 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
         isManualContact: privateContact?.manual ?? false,
         xmppTitle: roster == null
             ? null
-            : _trimmedContactValue(roster.title) ??
-                  chatAliases[address] ??
-                  roster.displayTitle,
+            : RosterItem.displayTitleFor(
+                roster.jid,
+                roster.title,
+                alias: chatAliases[address],
+              ),
         emailDisplayName: email?.displayName,
         displayNameOverride: privateContact?.displayNameOverride,
         folderCollectionId: _trimmedContactValue(

@@ -172,7 +172,7 @@ WITH candidates AS (
 )
 SELECT ranked.*,
   ${messageColumns.join(', ')},
-  ${chatColumns.join(', ')}, roster.title AS roster_title
+  ${chatColumns.join(', ')}, roster.jid AS roster_jid, roster.title AS roster_title
 FROM ranked
 LEFT JOIN messages ON messages.stanza_i_d = ranked.message_stanza_id
   AND messages.chat_jid = ranked.chat_id

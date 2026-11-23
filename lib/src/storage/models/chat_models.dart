@@ -194,15 +194,23 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
 
   const RosterItem._();
 
-  String get displayTitle =>
-      title.trim().isEmpty ? RosterItem.fromJid(jid).title : title.trim();
+  String get displayTitle => displayTitleFor(jid, title);
+
+  static String displayTitleFor(String jid, String title, {String? alias}) {
+    if (title.trim().isNotEmpty) return title.trim();
+    if (alias != null && alias.trim().isNotEmpty) return alias.trim();
+    return addressDisplayLabel(jid) ?? jid;
+  }
 
   static String addressKeyFor(String jid) {
-    final key = MessageTransport.xmpp.addressKey(jid);
-    if (key == null || key.isEmpty) {
+    final parsed = parseJid(jid);
+    if (parsed == null ||
+        parsed.domain.isEmpty ||
+        (parsed.resource.isNotEmpty &&
+            MessageTransport.xmpp.validatedAddress(jid) == null)) {
       throw const FormatException('Invalid roster JID');
     }
-    return key;
+    return parsed.toBare().toString().toLowerCase();
   }
 
   mox.XmppRosterItem toMox() => mox.XmppRosterItem(
@@ -517,7 +525,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     @Default(EncryptionProtocol.none) EncryptionProtocol encryptionProtocol,
     String? contactID,
-    String? rosterName,
+    ({String jid, String title})? rosterContact,
     String? contactDisplayName,
     String? contactAvatarPath,
     String? contactAvatarHash,
@@ -573,7 +581,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     required EncryptionProtocol encryptionProtocol,
     required String? contactID,
-    @Default(null) String? rosterName,
+    @Default(null) ({String jid, String title})? rosterContact,
     required String? contactDisplayName,
     required String? contactAvatarPath,
     required String? contactAvatarHash,
@@ -1514,15 +1522,16 @@ extension ChatLabelExtension on Chat {
       displayNameWithSelfTitle(l10n?.chatSelfTitle ?? defaultSelfTitle);
 
   String displayNameWithSelfTitle(String selfTitle) {
-    final rosterTitle = rosterName?.trim();
-    if (rosterTitle != null && rosterTitle.isNotEmpty) return rosterTitle;
+    if (rosterContact case final item?) {
+      return RosterItem.displayTitleFor(
+        item.jid,
+        item.title,
+        alias: contactDisplayName,
+      );
+    }
     final display = contactDisplayName?.trim();
     if (display?.isNotEmpty == true) {
       return display!;
-    }
-    if (rosterTitle != null && peerJid != null) {
-      final label = addressDisplayLabel(peerJid!);
-      if (label != null && label.isNotEmpty) return label;
     }
     if (isSelfChat) return selfTitle;
     final titleText = title.trim();
