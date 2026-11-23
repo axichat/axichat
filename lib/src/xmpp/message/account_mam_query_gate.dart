@@ -8,11 +8,19 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 enum MamPageFailure implements Exception { invalid, expiredCursor }
 
+final class AccountMamPage {
+  AccountMamPage._(this.complete, this.rsm, this.queryId, this.entries);
+  final bool complete;
+  final mox.ResultSetManagement? rsm;
+  final String? queryId;
+  final List<({String id, DateTime? timestamp, mox.Stanza? message})> entries;
+}
+
 final class _AccountMamRequest {
   _AccountMamRequest(this.room, this.limit);
   final int limit;
   final mox.JID? room;
-  final seen = <String>{};
+  final observed = <String, DateTime?>{};
   final incomplete = <String>{};
   final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
@@ -33,7 +41,7 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
   final _queries = <String, _AccountMamRequest>{};
   final _queryIdsByStanzaId = <String, String>{};
 
-  Future<mox.MAMQueryResult?> query(
+  Future<AccountMamPage?> query(
     String id, {
     mox.JID? room,
     required int limit,
@@ -48,17 +56,46 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
         Future.sync(fetch),
       ]);
       if (result == null) return null;
-      final ids = result.messages.map((entry) => entry.id).toSet();
+      final payloads = <String, mox.MAMMessage>{};
+      for (final message in result.messages) {
+        payloads.putIfAbsent(message.id, () => message);
+      }
+      final observed = request.observed;
+      final ids = observed.isEmpty ? payloads.keys : observed.keys;
       final first = result.rsm?.first;
       final last = result.rsm?.last;
       if (request.incomplete.isNotEmpty ||
           ids.length > limit ||
           ids.contains('') ||
+          (observed.isNotEmpty &&
+              payloads.keys.any((id) => !observed.containsKey(id))) ||
           (first != null && (ids.isEmpty || first != ids.first)) ||
           (last != null && (ids.isEmpty || last != ids.last))) {
         throw MamPageFailure.invalid;
       }
-      return result;
+      final entries =
+          <({String id, DateTime? timestamp, mox.Stanza? message})>[];
+      for (final id in ids) {
+        final payload = payloads[id];
+        final redactedAt = observed[id];
+        if (redactedAt != null && payload == null) {
+          entries.add((id: id, timestamp: redactedAt, message: null));
+        } else if (redactedAt == null && payload != null) {
+          entries.add((
+            id: id,
+            timestamp: payload.delay?.timestamp.toUtc(),
+            message: payload.message,
+          ));
+        } else {
+          throw MamPageFailure.invalid;
+        }
+      }
+      return AccountMamPage._(
+        result.complete,
+        result.rsm,
+        result.queryId,
+        entries,
+      );
     } finally {
       _queries.remove(id);
       _queryIdsByStanzaId.remove(request.stanzaId);
@@ -179,8 +216,17 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
       request.reject(MamPageFailure.invalid);
       return state..done = true;
     }
-    if (request.seen.contains(archiveId)) return state..done = true;
-    final forwarded = result!.firstTag('forwarded', xmlns: mox.forwardedXmlns);
+    final observed = request.observed;
+    if (observed.containsKey(archiveId) && observed[archiveId] == null) {
+      return state..done = true;
+    }
+    final forwarded = result!.children
+        .where(
+          (child) =>
+              child.tag == 'forwarded' &&
+              child.attributes['xmlns'] == mox.forwardedXmlns,
+        )
+        .singleOrNull;
     final payload = forwarded?.children
         .where(
           (child) =>
@@ -191,19 +237,30 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
                   child.attributes['xmlns'] == mox.stanzaXmlns),
         )
         .singleOrNull;
-    if (payload?.tag != 'message') {
-      request.incomplete.add(archiveId);
-      if (request.seen.length + request.incomplete.length > request.limit) {
-        request.reject(MamPageFailure.invalid);
+    final hasMessage = payload?.tag == 'message';
+    if (hasMessage) {
+      request.incomplete.remove(archiveId);
+      observed[archiveId] = null;
+    } else if (!observed.containsKey(archiveId)) {
+      final delay = forwarded?.children.singleOrNull;
+      final stamp =
+          delay?.tag == 'delay' &&
+              delay?.attributes['xmlns'] == mox.delayedDeliveryXmlns
+          ? delay?.attributes['stamp']
+          : null;
+      final time = stamp is String ? DateTime.tryParse(stamp) : null;
+      if (time != null && time.isUtc) {
+        request.incomplete.remove(archiveId);
+        observed[archiveId] = time;
+      } else {
+        request.incomplete.add(archiveId);
       }
-      return state..done = true;
     }
-    request.incomplete.remove(archiveId);
-    request.seen.add(archiveId);
-    if (request.seen.length + request.incomplete.length > request.limit) {
+    if (observed.length + request.incomplete.length > request.limit) {
       request.reject(MamPageFailure.invalid);
       return state..done = true;
     }
+    if (!hasMessage) state.done = true;
     return state;
   }
 

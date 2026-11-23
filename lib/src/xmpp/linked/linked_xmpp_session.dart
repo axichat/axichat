@@ -1143,37 +1143,26 @@ final class _LinkedXmppSession {
         );
       }
       await _untilStopped(pageCompletion.future.timeout(_mamQueryTimeout));
-      final seenIds = <String>{};
-      for (final message in result.messages) {
-        final mamId = message.id;
-        if (mamId.isEmpty) {
-          throw const LinkedXmppAccountException(
-            LinkedXmppAccountFailure.archive,
-          );
-        }
-        if (!seenIds.add(mamId)) continue;
-        if (page.handled.contains(mamId)) continue;
-        if (!const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
-          message.message,
-          isMucJid: omemoManager?.isMucJid,
-        )) {
-          throw const LinkedXmppAccountException(
-            LinkedXmppAccountFailure.archive,
-          );
-        }
-        page.record(mamId, LinkedXmppIngestionOutcome.protocolOnly);
-      }
-      if (seenIds.length > pageSize) {
-        throw const LinkedXmppAccountException(
-          LinkedXmppAccountFailure.archive,
-        );
-      }
       DateTime? newestServerTimestamp;
-      for (final message in result.messages) {
+      for (final entry in result.entries) {
         newestServerTimestamp = _newestMamServerTimestamp(
           newestServerTimestamp,
-          message.delay?.timestamp,
+          entry.timestamp,
         );
+        if (page.handled.contains(entry.id)) continue;
+        final message = entry.message;
+        if (message == null) {
+          page.record(entry.id, LinkedXmppIngestionOutcome.skipped);
+        } else if (const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
+          message,
+          isMucJid: omemoManager?.isMucJid,
+        )) {
+          page.record(entry.id, LinkedXmppIngestionOutcome.protocolOnly);
+        } else {
+          throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.archive,
+          );
+        }
       }
       final rsm = result.rsm;
       return (
@@ -1182,10 +1171,10 @@ final class _LinkedXmppSession {
           firstId: rsm?.first,
           lastId: rsm?.last,
           count: rsm?.count,
-          checked: seenIds.length,
+          checked: result.entries.length,
           added: page.inserted.length,
         ),
-        hasMessages: result.messages.isNotEmpty,
+        hasMessages: result.entries.isNotEmpty,
         newestServerTimestamp: newestServerTimestamp,
       );
     } on MamPageFailure catch (reason) {

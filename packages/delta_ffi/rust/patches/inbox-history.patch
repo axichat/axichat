@@ -30,17 +30,23 @@
 
 --- a/src/imap.rs
 +++ b/src/imap.rs
-@@ -754,5 +754,8 @@
+@@ -754,5 +754,14 @@
          let mut new_uid_next = largest_uid_fetched + 1;
          let fetch_more = fetch_res.is_ok() && {
 -            let prefetch_uid_next = old_uid_next + uids_to_prefetch;
 +            let mut prefetch_uid_next = old_uid_next.saturating_add(uids_to_prefetch);
-+            if read_cnt == 0 && folder_meaning == FolderMeaning::Inbox && prefetch_uid_next < mailbox_uid_next {
-+                prefetch_uid_next = next_inbox_uid(session, prefetch_uid_next, mailbox_uid_next).await?;
++            if read_cnt == 0 && folder_meaning == FolderMeaning::Inbox {
++                let remaining = mailbox_uid_next.saturating_sub(prefetch_uid_next);
++                let estimate = session.selected_mailbox.as_ref().map_or(0, |m| m.exists);
++
++                let probes = estimate.checked_ilog2().unwrap_or(0) + 4;
++                if remaining.div_ceil(uids_to_prefetch) > probes {
++                    prefetch_uid_next = next_inbox_uid(session, prefetch_uid_next, mailbox_uid_next).await?;
++                }
 +            }
              // If we have successfully fetched all messages we planned during prefetch,
              // then we have covered at least the range between old UIDNEXT
-@@ -827,6 +827,536 @@
+@@ -827,6 +836,549 @@
          info!(context, "Done fetching existing messages.");
          Ok(())
      }
@@ -105,7 +111,20 @@
 +
 +
 +async fn next_inbox_uid(session: &mut Session, floor: u32, ceiling: u32) -> Result<u32> {
-+    let exists = session.selected_mailbox.as_ref().context("Inbox not selected")?.exists;
++
++
++
++    let mut tail = session.fetch("*", "UID").await?;
++    let mut exists = 0;
++    while let Some(row) = tail.try_next().await? {
++        if row.uid.is_some() {
++            exists = exists.max(row.message);
++        }
++    }
++    drop(tail);
++    if exists == 0 {
++        return Ok(floor);
++    }
 +    let preceding = history_before(session, exists, u64::from(floor)).await?;
 +    let next = if preceding < exists {
 +        uid_at_sequence(session, preceding + 1).await?.min(ceiling)

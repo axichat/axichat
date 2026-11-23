@@ -1991,7 +1991,7 @@ class XmppService extends XmppBase
   ) async {
     _ensureNetworkAvailabilityListener();
     if (_bootstrapOperations.containsKey(_mamGlobalBootstrapOperationName)) {
-      _scheduledMamCatchUp ??= Completer<MamGlobalSyncOutcome>();
+      _scheduledMamCatchUp ??= Completer<Completer<MamGlobalSyncOutcome>?>();
     }
     _hasMamNegotiatedStream = true;
     _mamNegotiationResumed = event.resumed;
@@ -2324,7 +2324,7 @@ class XmppService extends XmppBase
     );
     _bootstrapOperationEpoch++;
     _mamCatchUpPendingCarbons = false;
-    _scheduledMamCatchUp?.complete(MamGlobalSyncOutcome.failed);
+    _scheduledMamCatchUp?.complete(null);
     _scheduledMamCatchUp = null;
     _activeMamBootstrapResult = null;
     _activeBootstrapOperationFutures.clear();
