@@ -3,6 +3,8 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+final class _RosterItemAbsentException extends XmppRosterException {}
+
 mixin RosterService
     on
         XmppBase,
@@ -174,15 +176,6 @@ mixin RosterService
     return true;
   }
 
-  bool _hasPendingRosterRename(String jid) {
-    final normalized = validatedBareAddress(jid);
-    if (normalized == null) return false;
-    return _pendingRosterRenames.containsKey((
-      connection: _connection,
-      jid: normalized,
-    ));
-  }
-
   Future<void> renameRosterContact({
     required String jid,
     required String title,
@@ -233,13 +226,7 @@ mixin RosterService
             throw XmppAbortedException();
           }
           if (item != null) {
-            await db.updateRosterItem(
-              item.copyWith(
-                title: trimmedTitle.isEmpty
-                    ? RosterItem.fromJid(normalized).title
-                    : trimmedTitle,
-              ),
-            );
+            await db.updateRosterItem(item.copyWith(title: trimmedTitle));
           }
         });
       } finally {
@@ -536,7 +523,7 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
               .map(
                 (item) => mox.XmppRosterItem(
                   jid: item.jid,
-                  name: item.title,
+                  name: item.title.isEmpty ? null : item.title,
                   subscription: item.subscription.name,
                   ask: item.ask?.name,
                   groups: item.groups,

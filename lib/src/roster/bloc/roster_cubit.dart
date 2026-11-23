@@ -266,7 +266,7 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
 
   bool _matchesRosterQuery(RosterItem item, RosterViewCriteria criteria) {
     final query = criteria.query;
-    return item.title.toLowerCase().contains(query) ||
+    return item.displayTitle.toLowerCase().contains(query) ||
         item.jid.toLowerCase().contains(query) ||
         (item.status?.toLowerCase().contains(query) ?? false);
   }

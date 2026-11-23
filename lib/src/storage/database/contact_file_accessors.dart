@@ -152,15 +152,17 @@ class RosterAccessor extends BaseAccessor<RosterItem, $RosterTable>
 
   @override
   Future<RosterItem?> selectOne(String value) =>
-      (select(table)
-            ..where((row) => row.jid.collate(Collate.noCase).equals(value))
-            ..orderBy([(row) => OrderingTerm.desc(row.jid)])
-            ..limit(1))
+      (select(table)..where(
+            (row) => row.addressKey.equals(RosterItem.addressKeyFor(value)),
+          ))
           .getSingleOrNull();
 
   @override
   Future<void> deleteOne(String value) =>
-      (delete(table)..where((table) => table.jid.equals(value))).go();
+      (delete(table)..where(
+            (row) => row.addressKey.equals(RosterItem.addressKeyFor(value)),
+          ))
+          .go();
 }
 
 @DriftAccessor(tables: [Invites])
@@ -249,6 +251,7 @@ extension AttachmentGalleryQueries on XmppDrift {
           chatsTable.chatId.equalsExp(messagesTable.chatId),
         ),
       );
+      joins.add(_joinChatRoster(chatsTable));
     }
     final attachmentQuery = select(messagesTable).join(joins);
     attachmentQuery.where(messagesTable.retracted.equals(false));
@@ -263,7 +266,7 @@ extension AttachmentGalleryQueries on XmppDrift {
             metadata: await _resolveFileMetadata(
               row.readTable(fileMetadataTable),
             ),
-            chat: includeChat ? row.readTableOrNull(chatsTable) : null,
+            chat: includeChat ? _chatWithRoster(row, chatsTable) : null,
           ),
         ),
       );

@@ -22,29 +22,16 @@ Retry is idempotent and does not overwrite newer Hive values. The SQL migration,
 including Drift's schema-version write and final integrity checks, runs in one
 transaction. Ordinary opens do not run migration repair passes.
 
-### OMEMO replay and draft attachment handoff for v77
+### Contact names, message history and attachments in v77
 
-The release migration needs three nullable TEXT columns. Leave existing rows
-NULL because v76 stored neither ciphertext digests nor separate draft URLs.
+The roster keeps each server-supplied JID and indexes its normalized address.
+The upgrade merges older rows with the same address and preserves saved chat
+aliases. New contact edits queue publication in the same SQLite transaction.
 
-| Table | Column | Meaning |
-| --- | --- | --- |
-| `messages` | `omemo_envelope_digest` | Digest of the received OMEMO envelope. |
-| `message_deletions` | `omemo_envelope_digest` | Digest retained when deleting a successfully decrypted message. |
-| `file_metadata` | `draft_source_urls` | Separately serialized URLs for the draft attachment. |
-
-Create `idx_messages_omemo_envelope` on
-`messages(chat_jid, sender_jid, omemo_envelope_digest)` with
-`WHERE omemo_envelope_digest IS NOT NULL`. On a seeded v76 upgrade, verify
-the columns and index exist, read the original message and attachment, and
-confirm their body, chat encryption metadata, and attachment references survive.
-
-### Message timeline index handoff for v77
-
-Include the declared `idx_messages_chat_instant` expression index in the final
-v77 schema. On a populated v76 upgrade, verify that the index exists and that
-SQLite uses it for a single chat's chronological lookup. Compare the preview
-and paged timeline across a UTC offset change. Existing timestamps stay intact.
+Older messages and attachment records start with null OMEMO envelope digests
+and draft source URLs. The migration creates indexes for OMEMO replay checks,
+chronological chat history and message-share participant lookups. Existing
+timestamps and attachment references carry over.
 
 After final model changes, the assigned migration owner runs:
 

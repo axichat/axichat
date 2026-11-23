@@ -1770,6 +1770,13 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<ContactPreference>> getContactPreferences();
 
+  Future<List<PendingContactPublish>> getPendingContactPublishes();
+  Stream<List<PendingContactPublish>> watchPendingContactPublishes();
+  Future<void> queueContactPublish(String addressKey);
+  Future<bool> isContactRosterRenamePending(PendingContactPublish pending);
+  Future<void> acknowledgeContactRosterRename(PendingContactPublish pending);
+  Future<void> acknowledgeContactPublish(PendingContactPublish pending);
+
   Future<List<PrivateContactRecord>> getPrivateContactRecords({
     bool includeInactive = false,
   });
@@ -2053,6 +2060,7 @@ extension SpamXmppDatabase on XmppDatabase {
     EmailTrustedContactKeys,
     Contacts,
     ContactPreferences,
+    PendingContactPublishes,
     PrivateContactRecords,
     PrivateContactDetailFields,
     Blocklist,
@@ -2098,7 +2106,11 @@ extension SpamXmppDatabase on XmppDatabase {
   ],
 )
 class XmppDrift extends _$XmppDrift
-    with _EmailRecipientQueries, _FolderMessageQueries, _MailboxHistoryQueries
+    with
+        _RosterChatProjection,
+        _EmailRecipientQueries,
+        _FolderMessageQueries,
+        _MailboxHistoryQueries
     implements
         XmppDatabase,
         LocalPromptStateStore,
@@ -2148,6 +2160,7 @@ class XmppDrift extends _$XmppDrift
   final _log = Logger('XmppDrift');
   final File _file;
   final bool _inMemory;
+  @override
   final String principalAccountJid;
   final String _releasedFileOwnerJid;
   final Future<void> Function(List<ChatSettingsSyncState>)?
@@ -10312,10 +10325,33 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     )).storageValue;
   }
 
-  Future<RosterItem> _storedRosterFiles(RosterItem item) async => item.copyWith(
-    avatarPath: await _storedFileValue(item.avatarPath),
-    contactAvatarPath: await _storedFileValue(item.contactAvatarPath),
-  );
+  Future<List<RosterItem>> _storedRosterItems(List<RosterItem> items) async {
+    final keys = items
+        .map((item) => RosterItem.addressKeyFor(item.jid))
+        .toSet()
+        .toList();
+    final names = <String, String>{};
+    for (final batch in _chunked(keys, batchSize: 900)) {
+      final pending =
+          await (select(pendingContactPublishes)..where(
+                (row) =>
+                    row.addressKey.isIn(batch) & row.rosterName.isNotNull(),
+              ))
+              .get();
+      for (final item in pending) {
+        names[item.addressKey] = item.rosterName!;
+      }
+    }
+    return Future.wait(
+      items.map(
+        (item) async => item.copyWith(
+          title: names[RosterItem.addressKeyFor(item.jid)] ?? item.title,
+          avatarPath: await _storedFileValue(item.avatarPath),
+          contactAvatarPath: await _storedFileValue(item.contactAvatarPath),
+        ),
+      ),
+    );
+  }
 
   @override
   Future<void> relocateFileMetadataPaths(Map<String, String> paths) =>
@@ -11071,6 +11107,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         _folderMessageJoinPredicate(memberships, messages),
       ),
       leftOuterJoin(chats, chats.chatId.equalsExp(memberships.chatId)),
+      _joinChatRoster(chats),
     ]);
     query.where(memberships.collectionId.equals(collectionId));
     if (!includeInactive) {
@@ -11124,7 +11161,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         addedAt: entry.addedAt,
         active: entry.active,
         message: message,
-        chat: row.readTableOrNull(chats),
+        chat: _chatWithRoster(row, chats),
       );
       items.add(item);
     }
@@ -14875,7 +14912,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
+      await rosterAccessor.insertOrUpdateOne(
+        (await _storedRosterItems([item])).single,
+      );
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -14913,7 +14952,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
+      await rosterAccessor.insertOrUpdateOne(
+        (await _storedRosterItems([item])).single,
+      );
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -14925,7 +14966,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       for (final item in items) {
         await _ensureRosterContactChat(item);
       }
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
+      final storedItems = await _storedRosterItems(items);
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -14951,7 +14992,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           lastChangeTimestamp: emptyTimestamp,
         );
       }
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
+      final storedItems = await _storedRosterItems(items);
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -14970,7 +15011,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.updateOne(await _storedRosterFiles(item));
+      await rosterAccessor.updateOne((await _storedRosterItems([item])).single);
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -14979,7 +15020,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> updateRosterItems(List<RosterItem> items) async {
     if (items.isEmpty) return;
     await transaction(() async {
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
+      final storedItems = await _storedRosterItems(items);
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -14991,10 +15032,20 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     });
   }
 
+  Future<void> _retireRosterRename(String jid) async {
+    await (update(pendingContactPublishes)..where(
+          (row) =>
+              row.addressKey.equals(RosterItem.addressKeyFor(jid)) &
+              row.rosterName.isNotNull(),
+        ))
+        .write(const PendingContactPublishesCompanion(rosterName: Value(null)));
+  }
+
   @override
   Future<void> removeRosterItem(String jid) async {
     _log.info('Removing roster item');
     await transaction(() async {
+      await _retireRosterRename(jid);
       await rosterAccessor.deleteOne(jid);
       await chatsAccessor.deleteOne(jid);
     });
@@ -15005,6 +15056,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     await transaction(() async {
       for (final jid in jids) {
         _log.info('Removing roster item');
+        await _retireRosterRename(jid);
         await rosterAccessor.deleteOne(jid);
         await chatsAccessor.deleteOne(jid);
       }
@@ -15020,7 +15072,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     _log.info('Updating presence');
     await rosterAccessor.updateOne(
       RosterCompanion(
-        jid: Value(jid),
+        addressKey: Value(RosterItem.addressKeyFor(jid)),
         presence: Value(presence),
         status: Value(status),
       ),
@@ -15034,7 +15086,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) async {
     _log.info('Updating roster subscription');
     await rosterAccessor.updateOne(
-      RosterCompanion(jid: Value(jid), subscription: Value(subscription)),
+      RosterCompanion(
+        addressKey: Value(RosterItem.addressKeyFor(jid)),
+        subscription: Value(subscription),
+      ),
     );
   }
 
@@ -15042,7 +15097,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> updateRosterAsk({required String jid, Ask? ask}) async {
     _log.info('Updating roster ask state');
     await rosterAccessor.updateOne(
-      RosterCompanion(jid: Value(jid), ask: Value(ask)),
+      RosterCompanion(
+        addressKey: Value(RosterItem.addressKeyFor(jid)),
+        ask: Value(ask),
+      ),
     );
   }
 
@@ -15054,7 +15112,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) async {
     await rosterAccessor.updateOne(
       RosterCompanion(
-        jid: Value(jid),
+        addressKey: Value(RosterItem.addressKeyFor(jid)),
         avatarPath: Value(await _storedFileValue(avatarPath)),
         avatarHash: Value(avatarHash),
       ),
@@ -15067,7 +15125,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     await transaction(() async {
       await rosterAccessor.updateOne(
         RosterCompanion(
-          jid: Value(jid),
+          addressKey: Value(RosterItem.addressKeyFor(jid)),
           subscription: const Value(Subscription.both),
         ),
       );
@@ -15439,6 +15497,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   @override
   Future<List<ContactDirectoryEntry>> getContactDirectoryEntries() async {
     return _mergeContactDirectoryEntries(
+      principalAccountJid,
       await rosterAccessor.selectAll(),
       await contactsAccessor.selectAll(),
       await getPrivateContactRecords(),
@@ -15704,6 +15763,69 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
+  Future<List<PendingContactPublish>> getPendingContactPublishes() =>
+      select(pendingContactPublishes).get();
+
+  @override
+  Stream<List<PendingContactPublish>> watchPendingContactPublishes() =>
+      select(pendingContactPublishes).watch();
+
+  @override
+  Future<void> queueContactPublish(String addressKey) =>
+      _queueContactPublish(addressKey);
+
+  Future<void> _queueContactPublish(
+    String addressKey, {
+    String? rosterName,
+  }) async {
+    await into(pendingContactPublishes).insertOnConflictUpdate(
+      PendingContactPublishesCompanion.insert(
+        addressKey: addressKey,
+        revision: const Uuid().v4(),
+        rosterName: Value.absentIfNull(rosterName),
+      ),
+    );
+  }
+
+  @override
+  Future<bool> isContactRosterRenamePending(
+    PendingContactPublish pending,
+  ) async {
+    final row =
+        await (select(pendingContactPublishes)..where(
+              (r) =>
+                  r.addressKey.equals(pending.addressKey) &
+                  r.revision.equals(pending.revision) &
+                  r.rosterName.isNotNull(),
+            ))
+            .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
+  Future<void> acknowledgeContactRosterRename(
+    PendingContactPublish pending,
+  ) async {
+    await (update(pendingContactPublishes)..where(
+          (row) =>
+              row.addressKey.equals(pending.addressKey) &
+              row.revision.equals(pending.revision),
+        ))
+        .write(const PendingContactPublishesCompanion(rosterName: Value(null)));
+  }
+
+  @override
+  Future<void> acknowledgeContactPublish(PendingContactPublish pending) async {
+    await (delete(pendingContactPublishes)..where(
+          (row) =>
+              row.addressKey.equals(pending.addressKey) &
+              row.revision.equals(pending.revision) &
+              row.rosterName.isNull(),
+        ))
+        .go();
+  }
+
+  @override
   Future<void> setContactDisplayNameOverride({
     required String addressKey,
     required String? displayName,
@@ -15741,16 +15863,18 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       folderRuleUpdatedAt: null,
     );
     if (rosterItem != null) {
-      await (update(roster)..where((r) => r.jid.equals(rosterItem.jid))).write(
-        RosterCompanion(
-          title: Value(
-            trimmed == null || trimmed.isEmpty
-                ? RosterItem.fromJid(rosterItem.jid).title
-                : trimmed,
-          ),
-        ),
+      await (update(roster)..where((row) => row.addressKey.equals(key))).write(
+        RosterCompanion(title: Value(trimmed ?? '')),
       );
+      await (update(chats)..where(
+            (row) => _principalRosterChat(row) & row.peerJid.equals(key),
+          ))
+          .write(const ChatsCompanion(contactDisplayName: Value(null)));
     }
+    await _queueContactPublish(
+      key,
+      rosterName: rosterItem == null ? null : trimmed ?? '',
+    );
   });
 
   @override
@@ -16711,6 +16835,7 @@ WHERE value IS NOT NULL AND trim(value) != ''
 }
 
 List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
+  String principalAccountJid,
   List<RosterItem> rosterItems,
   List<Contact> emailContacts,
   List<PrivateContactRecord> privateContacts,
@@ -16723,10 +16848,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     if (key.isEmpty) {
       continue;
     }
-    final existing = rosterByAddress[key];
-    if (existing == null || item.jid.compareTo(existing.jid) > 0) {
-      rosterByAddress[key] = item;
-    }
+    rosterByAddress[key] = item;
   }
 
   final emailByAddress = <String, _EmailContactAggregate>{};
@@ -16754,10 +16876,21 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     }
   }
 
+  final chatAliases = <String, String>{};
   final avatarPathsByAddress = <String, String>{};
   for (final chat in chats) {
     if (chat.type != ChatType.chat) {
       continue;
+    }
+    final alias = _trimmedContactValue(chat.contactDisplayName);
+    final peer = chat.peerJid;
+    if (peer != null &&
+        alias != null &&
+        chat.accountJid == principalAccountJid &&
+        chat.transport.isXmpp &&
+        !chat.isDetachedArchive &&
+        !chat.isSelfChat) {
+      chatAliases[peer] = alias;
     }
     final avatarPath = _preferredContactAvatarPath(chat);
     if (avatarPath == null) {
@@ -16806,7 +16939,11 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
           email?.nativeIds ?? const <String>[],
         ),
         isManualContact: privateContact?.manual ?? false,
-        xmppTitle: roster?.displayTitle,
+        xmppTitle: roster == null
+            ? null
+            : _trimmedContactValue(roster.title) ??
+                  chatAliases[address] ??
+                  roster.displayTitle,
         emailDisplayName: email?.displayName,
         displayNameOverride: privateContact?.displayNameOverride,
         folderCollectionId: _trimmedContactValue(

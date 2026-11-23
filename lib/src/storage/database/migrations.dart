@@ -1409,6 +1409,52 @@ LIMIT 1
     }
   }
 
+  Future<void> _canonicalizeReleasedRoster(
+    Migrator m,
+    migrations.Schema77 schema,
+  ) async {
+    await customStatement('ALTER TABLE roster RENAME TO released_roster');
+    await m.createTable(schema.roster);
+    final old = await customSelect(
+      'SELECT * FROM released_roster ORDER BY rowid DESC',
+    ).get();
+    final items = old.map((row) => roster.map(row.data));
+
+    final byAddress = <String, List<RosterItem>>{};
+    for (final item in items) {
+      byAddress
+          .putIfAbsent(RosterItem.addressKeyFor(item.jid), () => [])
+          .add(item);
+    }
+    for (final entry in byAddress.entries) {
+      final rows = entry.value;
+      final canonical = rows.where((item) => item.jid == entry.key).firstOrNull;
+      final preferred = canonical ?? rows.first;
+      final ordered = [preferred, ...rows.where((row) => row != preferred)];
+      final named = ordered
+          .where(
+            (row) =>
+                row.title.trim().isNotEmpty &&
+                row.title != RosterItem.fromJid(row.jid).title,
+          )
+          .firstOrNull;
+      final avatar = ordered.where((row) => row.avatarPath != null).firstOrNull;
+      final native = ordered.where((row) => row.contactID != null).firstOrNull;
+      final item = preferred.copyWith(
+        title: named?.title ?? '',
+        avatarPath: avatar?.avatarPath,
+        avatarHash: avatar == null ? preferred.avatarHash : avatar.avatarHash,
+        contactID: native?.contactID,
+        contactDisplayName:
+            native?.contactDisplayName ?? preferred.contactDisplayName,
+        contactAvatarPath:
+            native?.contactAvatarPath ?? preferred.contactAvatarPath,
+      );
+      await into(roster).insert(item);
+    }
+    await customStatement('DROP TABLE released_roster');
+  }
+
   Future<void> _migrateFrom76To77(
     Migrator m,
     migrations.Schema77 schema, {
@@ -1416,6 +1462,8 @@ LIMIT 1
   }) async {
     await _dropMessageSearchInfrastructure();
     await m.createTable(schema.emailBlockRetractions);
+    await m.createTable(schema.pendingContactPublishes);
+    await _canonicalizeReleasedRoster(m, schema);
     await customStatement(
       'UPDATE chats SET spam = 0, spam_updated_at = NULL WHERE spam = 1',
     );
@@ -1430,6 +1478,8 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.provisional);
     await m.addColumn(schema.chats, schema.chats.providerInboxHistory);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
+    await m.addColumn(schema.messages, schema.messages.omemoEnvelopeDigest);
+    await m.addColumn(schema.fileMetadata, schema.fileMetadata.draftSourceUrls);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.messages, schema.messages.archiveTimestamp);
     await m.addColumn(schema.messages, schema.messages.providerSpam);

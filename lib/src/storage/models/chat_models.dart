@@ -176,10 +176,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
     final subscription = Subscription.fromString(item.subscription);
     return RosterItem(
       jid: item.jid,
-      title:
-          item.name ??
-          addressDisplayLabel(item.jid) ??
-          mox.JID.fromString(item.jid).local,
+      title: item.name?.trim() ?? '',
       presence: subscription.isNone || subscription.isFrom
           ? Presence.unavailable
           : Presence.chat,
@@ -200,16 +197,25 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
   String get displayTitle =>
       title.trim().isEmpty ? RosterItem.fromJid(jid).title : title.trim();
 
+  static String addressKeyFor(String jid) {
+    final key = MessageTransport.xmpp.addressKey(jid);
+    if (key == null || key.isEmpty) {
+      throw const FormatException('Invalid roster JID');
+    }
+    return key;
+  }
+
   mox.XmppRosterItem toMox() => mox.XmppRosterItem(
     jid: jid,
     subscription: subscription.name,
     ask: ask?.name,
-    name: title,
+    name: title.isEmpty ? null : title,
   );
 
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{
+      'address_key': Variable<String>(addressKeyFor(jid)),
       'jid': Variable<String>(jid),
       'title': Variable<String>(title),
       'presence': Variable<String>(presence.name),
@@ -240,6 +246,8 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
 
 @UseRowClass(RosterItem, constructor: 'fromDb')
 class Roster extends Table {
+  TextColumn get addressKey => text()();
+
   TextColumn get jid => text()();
 
   TextColumn get title => text()();
@@ -263,7 +271,7 @@ class Roster extends Table {
   TextColumn get contactDisplayName => text().nullable()();
 
   @override
-  Set<Column> get primaryKey => {jid};
+  Set<Column> get primaryKey => {addressKey};
 }
 
 @Freezed(toJson: false, fromJson: false)
@@ -1496,6 +1504,10 @@ extension ChatLabelExtension on Chat {
     final display = contactDisplayName?.trim();
     if (display?.isNotEmpty == true) {
       return display!;
+    }
+    if (rosterTitle != null && peerJid != null) {
+      final label = addressDisplayLabel(peerJid!);
+      if (label != null && label.isNotEmpty) return label;
     }
     if (isSelfChat) return selfTitle;
     final titleText = title.trim();

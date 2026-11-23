@@ -3,7 +3,7 @@
 
 part of 'package:axichat/src/storage/database.dart';
 
-mixin _EmailRecipientQueries on _$XmppDrift {
+mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   @override
   ChatsAccessor get chatsAccessor;
 
@@ -269,6 +269,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
         chats.chatId.equalsExp(messages.chatId),
         useColumns: includeMessageData,
       ),
+      if (includeMessageData) _joinChatRoster(chats),
       ...additionalJoins,
     ];
     final result = bySender
@@ -430,7 +431,7 @@ mixin _EmailRecipientQueries on _$XmppDrift {
     return selection.watch().map((rows) {
       final results = <(String, String, String), EmailRecipientSearchResult>{};
       for (final row in rows) {
-        final chat = row.readTable(chats);
+        final chat = _chatWithRoster(row, chats)!;
         final message = row.readTable(messages);
         if (!_visibleRecipientMail(chat, message)) continue;
         final group = message.emailRfcGroupKey;
@@ -482,7 +483,7 @@ FROM (${context.sql})
       return rows.map((row) {
         final message = messages.map(row.data, tablePrefix: 'messages');
         return EmailRecipientSearchResult(
-          chat: chats.map(row.data, tablePrefix: 'chats'),
+          chat: _mapChatWithRoster(row)!,
           message: message,
           address: address == null
               ? message.senderJid
@@ -515,6 +516,7 @@ FROM (${context.sql})
     final chatColumns = chats.$columns.map(
       (column) => 'chats."${column.$name}" AS "chats.${column.$name}"',
     );
+    final rosterJoin = _rosterChatJoinContext;
     return transaction(() async {
       final candidates = await _canonicalMessageCandidates(
         candidateSql,
@@ -549,15 +551,20 @@ WITH candidates AS (
     ) AS first_match_id
   FROM matching
 )
-SELECT ${messageColumns.join(', ')}, ${chatColumns.join(', ')}
+SELECT ${messageColumns.join(', ')}, ${chatColumns.join(', ')}, roster.title AS roster_title
 FROM ranked
 JOIN messages ON messages.chat_jid = ranked.chat_id AND messages.stanza_i_d = ranked.message_id
 JOIN chats ON chats.jid = ranked.chat_id
+LEFT JOIN roster ON ${rosterJoin.sql}
 WHERE content_rank = 1
 ORDER BY first_match_timestamp $order, first_match_id $idOrder
 LIMIT ?
 ''',
-        variables: [Variable<String>(candidates), Variable<int>(limit)],
+        variables: [
+          Variable<String>(candidates),
+          ...rosterJoin.introducedVariables,
+          Variable<int>(limit),
+        ],
         readsFrom: _recipientReadTables,
       ).get();
     });

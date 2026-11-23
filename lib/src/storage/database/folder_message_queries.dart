@@ -120,6 +120,7 @@ FROM (${contactContext.sql})
       messages,
       (column) => 'messages."${column.$name}"',
     );
+    final rosterJoin = _rosterChatJoinContext;
     final selectable = customSelect(
       '''
 WITH candidates AS (
@@ -171,15 +172,16 @@ WITH candidates AS (
 )
 SELECT ranked.*,
   ${messageColumns.join(', ')},
-  ${chatColumns.join(', ')}
+  ${chatColumns.join(', ')}, roster.title AS roster_title
 FROM ranked
 LEFT JOIN messages ON messages.stanza_i_d = ranked.message_stanza_id
   AND messages.chat_jid = ranked.chat_id
 LEFT JOIN chats ON chats.jid = ranked.chat_id
+LEFT JOIN roster ON ${rosterJoin.sql}
 WHERE folder_rank = 1
   ${search.isEmpty ? '' : '''AND (
     moor_contains(messages.subject, ?) OR moor_contains(messages.body, ?)
-    OR moor_contains(chats.title, ?) OR moor_contains(ranked.chat_id, ?)
+    OR moor_contains(chats.title, ?) OR moor_contains(roster.title, ?) OR moor_contains(chats.contact_display_name, ?) OR moor_contains(ranked.chat_id, ?)
     OR moor_contains(ranked.reference_id, ?)
   )'''}
 ORDER BY timestamp_us $order, reference_id $order, chat_id $order, message_stanza_id $order
@@ -187,8 +189,9 @@ ${limit == null ? '' : 'LIMIT ?'}
 ''',
       variables: [
         Variable<String>(candidates),
+        ...rosterJoin.introducedVariables,
         if (search.isNotEmpty)
-          for (var index = 0; index < 5; index++) Variable<String>(search),
+          for (var index = 0; index < 7; index++) Variable<String>(search),
         if (limit != null) Variable<int>(limit),
       ],
       readsFrom: _recipientReadTables,
@@ -209,9 +212,7 @@ ${limit == null ? '' : 'LIMIT ?'}
           : messages.map(row.data, tablePrefix: 'messages');
       final chat = source == 2
           ? contactChats[row.read<String>('chat_id')]
-          : row.readNullable<String>('chats.jid') == null
-          ? null
-          : chats.map(row.data, tablePrefix: 'chats');
+          : _mapChatWithRoster(row);
       if (source == 0) {
         return FolderMessageItem(
           collectionId: row.read<String>('collection_id'),

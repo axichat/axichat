@@ -142,7 +142,7 @@ class AccessibilityActionBloc
           recipient: ComposerRecipient(
             target: Contact.address(
               address: item.jid,
-              displayName: item.contactDisplayName ?? item.title,
+              displayName: item.contactDisplayName ?? item.displayTitle,
               transport: MessageTransport.xmpp,
             ),
           ),

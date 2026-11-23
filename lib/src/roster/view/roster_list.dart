@@ -161,7 +161,7 @@ class _RosterListBody extends StatelessWidget {
                     presence: null,
                     status: item.status,
                   ),
-                  title: item.title,
+                  title: item.displayTitle,
                   subtitle: item.jid,
                 ),
               );

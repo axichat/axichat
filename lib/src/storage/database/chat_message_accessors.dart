@@ -69,6 +69,42 @@ class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
       (delete(table)..where((item) => item.chatId.equals(jid))).go();
 }
 
+mixin _RosterChatProjection on _$XmppDrift {
+  String get principalAccountJid;
+
+  Expression<bool> _principalRosterChat($ChatsTable chat) =>
+      chat.accountJid.equals(principalAccountJid) &
+      chat.type.equals(ChatType.chat.index) &
+      chat.transport.equals(MessageTransport.xmpp.index) &
+      chat.archiveSourceChatId.isNull() &
+      chat.peerJid.equalsExp(chat.accountJid).not();
+
+  Expression<bool> _rosterMatchesChat($ChatsTable chat) =>
+      _principalRosterChat(chat) & roster.addressKey.equalsExp(chat.peerJid);
+
+  Join _joinChatRoster($ChatsTable chat) =>
+      leftOuterJoin(roster, _rosterMatchesChat(chat));
+
+  GenerationContext get _rosterChatJoinContext {
+    final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
+    _rosterMatchesChat(chats).writeInto(context);
+    return context;
+  }
+
+  Chat? _mapChatWithRoster(QueryRow row) =>
+      row.readNullable<String>('chats.jid') == null
+      ? null
+      : chats
+            .map(row.data, tablePrefix: 'chats')
+            .copyWith(rosterName: row.readNullable<String>('roster_title'));
+
+  Chat? _chatWithRoster(TypedResult row, $ChatsTable table) {
+    final chat = row.readTableOrNull(table);
+    final item = row.readTableOrNull(roster);
+    return item == null ? chat : chat?.copyWith(rosterName: item.title);
+  }
+}
+
 @DriftAccessor(tables: [Chats])
 class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     with _$ChatsAccessorMixin {
@@ -435,7 +471,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return existsQuery(
           selectOnly(roster)
             ..addColumns([const Constant(1)])
-            ..where(roster.jid.equalsExp(table.peerJid)),
+            ..where(roster.addressKey.equalsExp(table.peerJid)),
         ) |
         existsQuery(
           selectOnly(contacts)
@@ -507,15 +543,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     int? limit,
     int? offset,
   }) {
-    final roster = attachedDatabase.roster;
-    final address = roster.jid.collate(Collate.noCase);
-    final storedJid = roster.jid.max();
-    final rosterAddresses = Subquery(
-      selectOnly(roster)
-        ..addColumns([address, storedJid])
-        ..groupBy([address]),
-      'roster_addresses',
-    );
     final knownSender = _knownSender;
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
@@ -536,20 +563,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       ..limit(1);
     final query =
         select(table).join([
-          leftOuterJoin(
-            rosterAddresses,
-            table.accountJid.equals(attachedDatabase.principalAccountJid) &
-                table.type.equals(ChatType.chat.index) &
-                table.transport.equals(MessageTransport.xmpp.index) &
-                table.archiveSourceChatId.isNull() &
-                table.peerJid.equalsExp(table.accountJid).not() &
-                rosterAddresses.ref(address).equalsExp(table.peerJid),
-            useColumns: false,
-          ),
-          leftOuterJoin(
-            roster,
-            roster.jid.equalsExp(rosterAddresses.ref(storedJid)),
-          ),
+          attachedDatabase._joinChatRoster(table),
           leftOuterJoin(
             previewMessage,
             previewMessage.rowId.equalsExp(_previewRowId),
@@ -587,13 +601,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       query.limit(limit, offset: offset);
     }
     return query.map((row) {
-      final chat = row.readTable(table);
-      final rosterItem = row.readTableOrNull(roster);
+      final chat = attachedDatabase._chatWithRoster(row, table)!;
       final message = row.readTableOrNull(previewMessage);
       return chat.copyWith(
-        rosterName: rosterItem == null || chat.isDetachedArchive
-            ? chat.rosterName
-            : rosterItem.displayTitle,
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,

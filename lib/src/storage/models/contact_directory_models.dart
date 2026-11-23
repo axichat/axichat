@@ -241,6 +241,16 @@ class ContactDetailFieldEntry extends Equatable {
   ];
 }
 
+@DataClassName('PendingContactPublish')
+class PendingContactPublishes extends Table {
+  TextColumn get addressKey => text()();
+  TextColumn get revision => text()();
+  TextColumn get rosterName => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {addressKey};
+}
+
 @DataClassName('PrivateContactRecord')
 class PrivateContactRecords extends Table {
   TextColumn get addressKey => text()();

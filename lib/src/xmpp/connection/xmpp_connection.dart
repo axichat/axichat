@@ -350,21 +350,29 @@ class XmppConnection extends mox.XmppConnection {
         !identical(manager, getRosterManager())) {
       return false;
     }
-    final item = response
-        .firstTag('query', xmlns: mox.rosterXmlns)
-        ?.findTags('item')
-        .where(
-          (item) => sameNormalizedAddressValue(
-            item.attributes['jid'] as String?,
-            jid,
-          ),
-        )
-        .singleOrNull;
-    if (item == null) return false;
+    final query = response.firstTag('query', xmlns: mox.rosterXmlns);
+    if (query == null) return false;
+    final key = RosterItem.addressKeyFor(jid);
+    mox.XMLNode? match;
+    for (final item in query.children) {
+      final address = item.attributes['jid'];
+      if (item.tag != 'item' || address is! String) return false;
+      final parsed = parseJid(address);
+      if (parsed == null ||
+          parsed.domain.isEmpty ||
+          parsed.resource.isNotEmpty) {
+        return false;
+      }
+      if (RosterItem.addressKeyFor(address) != key) continue;
+      if (match != null) return false;
+      match = item;
+    }
+    if (match == null) throw _RosterItemAbsentException();
+    if ((match.attributes['name'] ?? '') == name) return true;
     return manager.addToRoster(
-      jid,
+      match.attributes['jid'] as String,
       name,
-      groups: [for (final group in item.findTags('group')) group.innerText()],
+      groups: [for (final group in match.findTags('group')) group.innerText()],
     );
   }
 
