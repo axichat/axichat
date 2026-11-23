@@ -84,10 +84,13 @@ enum EmailTextSource {
 
   static EmailTextSource? fromStoredName(Object? value) => _byName[value];
 
+  static bool hasLegacyHtml(String text, EmailTextSource? source) =>
+      (source == null || source == EmailTextSource.unknown) &&
+      HtmlContentCodec.containsRecognizedHtml(text);
+
   static String displayBody(String? body, EmailTextSource? source) {
     final text = body?.trim() ?? '';
-    if ((source == null || source == EmailTextSource.unknown) &&
-        HtmlContentCodec.containsRecognizedHtml(text)) {
+    if (hasLegacyHtml(text, source)) {
       return HtmlContentCodec.toEmailBodyDisplayText(text);
     }
     return text;

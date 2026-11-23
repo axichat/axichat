@@ -15,6 +15,27 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:html/src/treebuilder.dart' as html_tree;
 import 'package:xml/xml.dart' as xml;
 
+class EmailHtmlPreviewCache {
+  final _entries = <String, ({String text, bool hasMedia})>{};
+  int _retainedCharacters = 0;
+
+  ({String text, bool hasMedia}) read(String html) {
+    final key = HtmlContentCodec._emailDerivationCacheKey(html);
+    final cached = _entries.remove(key);
+    if (cached != null) {
+      _entries[key] = cached;
+      return cached;
+    }
+    final preview = HtmlContentCodec._emailPreview(html);
+    _entries[key] = preview;
+    _retainedCharacters += preview.text.length;
+    while (_entries.length > 256 || _retainedCharacters > 1024 * 1024) {
+      _retainedCharacters -= _entries.remove(_entries.keys.first)!.text.length;
+    }
+    return preview;
+  }
+}
+
 class HtmlContentCodec {
   static const String _htmlNamespaceUri = 'http://www.w3.org/1999/xhtml';
   static const Set<String> _flutterTableWrapperTags = <String>{
@@ -647,15 +668,19 @@ pre, code {
   static dom.Element? emailBodyDisplayDom(String html) =>
       _emailBodyDisplayDom(html, retainImages: false);
 
-  static bool hasVisibleEmailBody(String? html) {
-    if (html == null || html.trim().isEmpty) return false;
+  static ({String text, bool hasMedia}) _emailPreview(String html) {
     final body = _emailBodyDisplayDom(html, retainImages: true);
-    if (body == null) return false;
-    return body.querySelector('img,hr') != null ||
-        _emailTextFromNodes(
-          body.nodes,
-          preserveParagraphs: false,
-        ).trim().isNotEmpty;
+    if (body == null) return (text: '', hasMedia: false);
+    final hasMedia = body.querySelector('img,hr') != null;
+    for (final image in body.querySelectorAll('img')) {
+      image.replaceWith(_imageAlternative(image) ?? dom.Text(' '));
+    }
+    return (
+      text: _normalizeEmailDisplayLines(
+        _emailTextFromNodes(body.nodes, preserveParagraphs: true),
+      ).trim(),
+      hasMedia: hasMedia,
+    );
   }
 
   static dom.Element? _emailBodyDisplayDom(

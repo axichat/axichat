@@ -116,6 +116,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     with _$ChatsAccessorMixin {
   ChatsAccessor(super.attachedDatabase);
 
+  final _htmlPreviews = EmailHtmlPreviewCache();
+
+  static const _trimCharacters =
+      'char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,'
+      '8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)';
+
   Set<TableInfo> get _previewTables => {
     attachedDatabase.messageCopies,
     attachedDatabase.messageParticipants,
@@ -153,13 +159,16 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           SELECT 1 FROM message_participants p
           WHERE p.share_id = mc.share_id AND p.contact_jid = chats.jid))
         AND (m.pseudo_message_type IS NULL OR m.pseudo_message_type NOT IN ($excludedTypes))
-        AND NOT (lower(trim(coalesce(m.subject,''))) = '$multiDeviceSyncSubject'
-          AND lower(trim(coalesce(m.body,''))) LIKE '$multiDeviceSyncBodyPrefix%')
-        AND NOT EXISTS (SELECT 1 FROM file_metadata f WHERE f.id = trim(m.file_metadata_i_d)
-          AND (lower(trim(f.mime_type)) = '${CalendarSnapshotCodec.mimeType}'
-            OR lower(trim(f.filename)) LIKE '%${CalendarSnapshotCodec.fileExtension}'
+        AND NOT (lower(trim(coalesce(m.subject,''), $_trimCharacters)) = '$multiDeviceSyncSubject'
+          AND lower(ltrim(coalesce(m.body,''), $_trimCharacters)) LIKE '$multiDeviceSyncBodyPrefix%')
+        AND NOT EXISTS (SELECT 1 FROM file_metadata f WHERE f.id IN (
+          SELECT trim(m.file_metadata_i_d) UNION ALL
+          SELECT a.file_metadata_id FROM message_attachments a
+          WHERE a.chat_jid = m.chat_jid AND a.message_id = m.stanza_i_d)
+          AND (lower(trim(f.mime_type, $_trimCharacters)) = '${CalendarSnapshotCodec.mimeType}'
+            OR lower(trim(f.filename, $_trimCharacters)) LIKE '%${CalendarSnapshotCodec.fileExtension}'
             OR EXISTS (SELECT 1 FROM json_each(f.source_urls) url
-              WHERE lower(trim(url.value)) REGEXP '$snapshotPath')))
+              WHERE lower(trim(url.value, $_trimCharacters)) REGEXP '$snapshotPath')))
     ''';
     return '''SELECT id FROM (
       ${candidates('m.chat_jid = chats.jid')}
@@ -553,6 +562,24 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
     final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
+    final email =
+        previewMessage.deltaChatId.isNotNull() |
+        previewMessage.deltaMsgId.isNotNull();
+    const source = CustomExpression<String>(
+      r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
+    );
+    final html = CustomExpression<String>(
+      "CASE WHEN NOT chat_preview.retracted AND ("
+      "nullif(trim(chat_preview.body, $_trimCharacters), '') IS NULL OR "
+      "((chat_preview.delta_chat_id IS NOT NULL OR chat_preview.delta_msg_id IS NOT NULL) AND "
+      "instr(chat_preview.body, '<') > 0 AND "
+      "coalesce(${source.content}, 'unknown') = 'unknown')) "
+      "THEN chat_preview.html_body END",
+    );
+    final taskData = CustomExpression<String>(
+      'CASE WHEN chat_preview.pseudo_message_type = ${PseudoMessageType.calendarTaskIcs.index} '
+      'THEN chat_preview.pseudo_message_data END',
+    );
     final attachments = attachedDatabase.messageAttachments;
     final metadata = attachedDatabase.fileMetadata;
     final linked = alias(attachments, 'preview_attachment');
@@ -573,6 +600,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           leftOuterJoin(
             previewMessage,
             previewMessage.rowId.equalsExp(_previewRowId),
+            useColumns: false,
           ),
           leftOuterJoin(
             linked,
@@ -590,6 +618,17 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           knownSender,
           savedContact,
           hasNonSpamMessages,
+          previewMessage.timestamp,
+          previewMessage.retracted,
+          previewMessage.subject,
+          previewMessage.body,
+          previewMessage.error,
+          previewMessage.pseudoMessageType,
+          previewMessage.fileMetadataID,
+          email,
+          source,
+          html,
+          taskData,
           linked.id,
           metadata.filename,
         ]);
@@ -608,16 +647,38 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     }
     return query.map((row) {
       final chat = attachedDatabase._chatWithRoster(row, table)!;
-      final message = row.readTableOrNull(previewMessage);
+      final timestamp = row.read(previewMessage.timestamp);
+      final task = row.read(taskData);
       return chat.copyWith(
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-        latestMessage: message,
-        latestAttachment:
-            message?.fileMetadataID != null || row.read(linked.id) != null
-            ? (filename: row.read(metadata.filename))
-            : null,
+        latestMessage: timestamp == null
+            ? null
+            : ChatMessagePreview.fromRow(
+                timestamp: timestamp,
+                retracted: row.read(previewMessage.retracted)!,
+                email: row.read(email)!,
+                subject: row.read(previewMessage.subject),
+                body: row.read(previewMessage.body),
+                html: row.read(html),
+                textSource: EmailTextSource.fromStoredName(row.read(source)),
+                htmlPreviews: _htmlPreviews,
+                type: row.readWithConverter<PseudoMessageType?, int>(
+                  previewMessage.pseudoMessageType,
+                ),
+                error: row.readWithConverter(previewMessage.error)!,
+                taskTitle: task == null
+                    ? null
+                    : CalendarTaskIcsMessage.tryParse(
+                        jsonDecode(task) as Map<String, dynamic>,
+                      )?.task.title,
+                attachment:
+                    row.read(previewMessage.fileMetadataID) != null ||
+                        row.read(linked.id) != null
+                    ? (filename: row.read(metadata.filename))
+                    : null,
+              ),
       );
     });
   }

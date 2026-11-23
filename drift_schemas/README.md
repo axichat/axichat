@@ -34,7 +34,9 @@ New contact edits queue publication in the same SQLite transaction.
 Older messages and attachment records start with null OMEMO envelope digests
 and draft source URLs. The migration creates indexes for OMEMO replay checks,
 chronological chat history and message-share participant lookups. Existing
-timestamps and attachment references carry over.
+timestamps and attachment references carry over. Rebuilding the chats table
+drops the v76 `last_message` column, including old copies of deleted or
+retracted text. Chat subtitles are derived from the surviving message rows.
 
 After final model changes, the assigned migration owner runs:
 

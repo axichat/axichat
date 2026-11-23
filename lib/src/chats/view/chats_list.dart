@@ -26,6 +26,7 @@ import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
@@ -57,7 +58,7 @@ class ChatsList extends StatelessWidget {
                     as List<RosterItem>?) ??
                 const <RosterItem>[];
             return _ChatsListSync(
-              selfTitle: context.l10n.chatSelfTitle,
+              strings: context.l10n,
               searchState: searchState,
               rosterItems: rosterItems,
               isDesktopPlatform: isDesktopPlatform,
@@ -71,13 +72,13 @@ class ChatsList extends StatelessWidget {
 
 class _ChatsListSync extends StatefulWidget {
   const _ChatsListSync({
-    required this.selfTitle,
+    required this.strings,
     required this.searchState,
     required this.rosterItems,
     required this.isDesktopPlatform,
   });
 
-  final String selfTitle;
+  final AppLocalizations strings;
   final HomeState searchState;
   final List<RosterItem> rosterItems;
   final bool isDesktopPlatform;
@@ -98,7 +99,7 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
   void didUpdateWidget(covariant _ChatsListSync oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.searchState != widget.searchState ||
-        oldWidget.selfTitle != widget.selfTitle) {
+        oldWidget.strings.localeName != widget.strings.localeName) {
       _syncSearch();
     }
     if (!listEquals(oldWidget.rosterItems, widget.rosterItems)) {
@@ -110,7 +111,7 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
     final tabState = widget.searchState.stateFor(HomeTab.chats);
     final query = widget.searchState.active ? tabState.query : '';
     context.read<ChatsCubit>().updateSearchSnapshot(
-      selfTitle: widget.selfTitle,
+      strings: widget.strings,
       active: widget.searchState.active,
       query: query,
       filterId: tabState.filterId,

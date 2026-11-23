@@ -11,6 +11,7 @@ import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
 import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -8220,7 +8221,6 @@ WHERE delta_account_id = ?
         await delete(notifications).go();
         await (update(chats)).write(
           ChatsCompanion(
-            lastMessage: const Value(null),
             unreadCount: const Value(0),
             lastChangeTimestamp: Value(DateTime.fromMillisecondsSinceEpoch(0)),
           ),

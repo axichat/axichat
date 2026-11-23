@@ -15,6 +15,7 @@ import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -158,7 +159,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       rosterContacts: const <String>{},
       contactFolderRules: const <String, String>{},
-      selfTitle: ChatLabelExtension.defaultSelfTitle,
+      strings: lookupAppLocalizations(appDefaultLocale),
       searchQuery: '',
       searchActive: false,
       unreadOnly: false,
@@ -186,7 +187,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   StreamSubscription<ProviderSpamMoveUpdate>? _providerSpamMoveSubscription;
 
   static const int _chatListPageSize = 50;
-  String _searchSelfTitle = ChatLabelExtension.defaultSelfTitle;
+  AppLocalizations _searchStrings = lookupAppLocalizations(appDefaultLocale);
   int _chatListLimit = _chatListPageSize;
   late StreamSubscription<List<Chat>> _chatsSubscription;
   Future<void>? _chatListResubscribeTask;
@@ -359,7 +360,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       searchFilter: state.searchFilter,
@@ -392,28 +393,28 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   void updateSearchSnapshot({
-    String? selfTitle,
+    AppLocalizations? strings,
     required bool active,
     required String query,
     required SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
   }) {
     final normalizedQuery = active ? query.trim() : '';
-    final title = selfTitle ?? _searchSelfTitle;
-    if (_searchSelfTitle == title &&
+    final nextStrings = strings ?? _searchStrings;
+    if (_searchStrings.localeName == nextStrings.localeName &&
         state.searchActive == active &&
         state.searchQuery == normalizedQuery &&
         state.searchFilter == filterId &&
         state.searchSortOrder == sortOrder) {
       return;
     }
-    _searchSelfTitle = title;
+    _searchStrings = nextStrings;
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: normalizedQuery,
       searchActive: active,
       unreadOnly: state.unreadOnly,
@@ -448,7 +449,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: unreadOnly,
@@ -685,7 +686,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: contacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -712,7 +713,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: rules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -734,7 +735,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     required List<Chat> items,
     required Set<String> rosterContacts,
     required Map<String, String> contactFolderRules,
-    required String selfTitle,
+    required AppLocalizations strings,
     required String searchQuery,
     required bool searchActive,
     required bool unreadOnly,
@@ -798,13 +799,15 @@ class ChatsCubit extends Cubit<ChatsState> {
 
     bool matchesQuery(Chat chat) {
       if (normalizedQuery.isEmpty) return true;
-      final name = chat.displayNameWithSelfTitle(selfTitle).toLowerCase();
+      final name = chat
+          .displayNameWithSelfTitle(strings.chatSelfTitle)
+          .toLowerCase();
       return name.contains(normalizedQuery) ||
           (!chat.isSelfChat &&
               chat.title.toLowerCase().contains(normalizedQuery)) ||
           chat.peerJid?.toLowerCase().contains(normalizedQuery) == true ||
           chat.chatId.toLowerCase().contains(normalizedQuery) ||
-          chat.latestMessageContains(normalizedQuery) ||
+          (chat.latestMessage?.contains(normalizedQuery, strings) ?? false) ||
           (chat.alert?.toLowerCase().contains(normalizedQuery) ?? false);
     }
 
@@ -878,7 +881,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
@@ -1500,7 +1503,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
-      selfTitle: _searchSelfTitle,
+      strings: _searchStrings,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
       unreadOnly: state.unreadOnly,
