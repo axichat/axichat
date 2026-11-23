@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:axichat/src/common/history_import.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
@@ -92,6 +93,12 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     bool hasActiveEmailSession = false,
     NetworkAvailability networkAvailability = NetworkAvailability.unknown,
   }) {
+    if (SafeLogging.historyDiagnosticsEnabled) {
+      SafeLogging.traceHistory(
+        'connectivity network=${networkAvailability.name} '
+        'xmpp=${connectionState.name} email=${emailState.status.name}',
+      );
+    }
     return switch (connectionState) {
       ConnectionState.connected => ConnectivityConnected(
         emailState: emailState,

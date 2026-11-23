@@ -38,6 +38,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:uuid/uuid.dart';
 import 'package:sqlite3/common.dart' show SqliteException;
 

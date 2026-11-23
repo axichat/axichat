@@ -139,6 +139,29 @@ extension _MailboxImport on EmailService {
         source,
         limit,
         () => _trackAppDatabaseOperation(() async {
+          MailboxHistory? checkpoint;
+          Never fail(Exception error, StackTrace trace) {
+            if (SafeLogging.historyDiagnosticsEnabled) {
+              final category = switch (error) {
+                DeltaOperationException(message: 'Mailbox history timed out') ||
+                TimeoutException() => 'timeout',
+                DeltaOperationException(message: 'Canceled') => 'cancelled',
+                DeltaSafeException() => DeltaChatExceptionMapper.fromDeltaSafe(
+                  error,
+                  operation: 'mailbox history',
+                ).code.name,
+                SqliteException() => 'sqlite-${error.extendedResultCode}',
+                _ => error.runtimeType.toString(),
+              };
+              SafeLogging.traceHistory(
+                'mailbox failed category=$category phase=${checkpoint?.phase.name ?? 'setup'} '
+                'inbox=${checkpoint?.inboxChecked} sent=${checkpoint?.sentChecked} '
+                'limit=${checkpoint?.allowance ?? limit} live=$live',
+              );
+            }
+            Error.throwWithStackTrace(const HistoryImportUnavailable(), trace);
+          }
+
           try {
             if (starting && !live) await bind();
             check();
@@ -348,6 +371,14 @@ extension _MailboxImport on EmailService {
             }
             final state = loaded;
             if (state == null) throw const HistoryImportUnavailable();
+            checkpoint = state;
+            if (SafeLogging.historyDiagnosticsEnabled) {
+              SafeLogging.traceHistory(
+                'mailbox page phase=${state.phase.name} inbox=${state.inboxChecked} '
+                'sent=${state.sentChecked} limit=${state.allowance} live=$live '
+                'savedCursor=${state.inboxCursor != null}',
+              );
+            }
             var next = state;
             List<String> choices = const [];
             ({int checked, int total})? sentIndex;
@@ -678,22 +709,29 @@ extension _MailboxImport on EmailService {
                   ? await db.pendingHistoryAliases(next)
                   : const [],
             );
-          } on TimeoutException {
-            throw const HistoryImportUnavailable();
-          } on DeltaSafeException {
-            throw const HistoryImportUnavailable();
-          } on EmailServiceException {
-            throw const HistoryImportUnavailable();
-          } on EmailProvisioningException {
-            throw const HistoryImportUnavailable();
-          } on EmailDeltaWorkerRuntimeException {
-            throw const HistoryImportUnavailable();
-          } on DeltaChatException {
-            throw const HistoryImportUnavailable();
-          } on SqliteException catch (_, trace) {
-            Error.throwWithStackTrace(const HistoryImportUnavailable(), trace);
-          } on FormatException catch (_, trace) {
-            Error.throwWithStackTrace(const HistoryImportUnavailable(), trace);
+          } on HistoryImportUnavailable catch (error, trace) {
+            fail(error, trace);
+          } on TimeoutException catch (error, trace) {
+            fail(error, trace);
+          } on DeltaSafeException catch (error, trace) {
+            fail(error, trace);
+          } on EmailServiceException catch (error, trace) {
+            fail(error, trace);
+          } on EmailProvisioningException catch (error, trace) {
+            fail(error, trace);
+          } on EmailDeltaWorkerRuntimeException catch (error, trace) {
+            fail(error, trace);
+          } on DeltaChatException catch (error, trace) {
+            fail(error, trace);
+          } on SqliteException catch (error, trace) {
+            fail(error, trace);
+          } on DriftRemoteException catch (error, trace) {
+            if (error.remoteCause case final SqliteException cause) {
+              fail(cause, trace);
+            }
+            rethrow;
+          } on FormatException catch (error, trace) {
+            fail(error, trace);
           }
         }),
         live: live,

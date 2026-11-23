@@ -7,6 +7,15 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 class SafeLogging {
+  static const historyDiagnosticsEnabled =
+      kDebugMode && bool.fromEnvironment('AXICHAT_HISTORY_DIAGNOSTICS');
+
+  static void traceHistory(String message) {
+    if (historyDiagnosticsEnabled) {
+      debugPrintSynchronously('AXI_HISTORY_TRACE $message');
+    }
+  }
+
   static const bool menuDiagnosticsEnabled = bool.fromEnvironment(
     'AXICHAT_MENU_DIAGNOSTICS',
   );
