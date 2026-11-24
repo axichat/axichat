@@ -85,18 +85,6 @@ class _ChatViewResults {
   final List<Chat> selectedChats;
 }
 
-int _compareVisibleChats(
-  Chat a,
-  Chat b, {
-  required SearchSortOrder searchSortOrder,
-}) {
-  return compareChatsByLastChangeTimestamp(
-    a,
-    b,
-    newestFirst: searchSortOrder.isNewestFirst,
-  );
-}
-
 enum ChatsCreateRoomFailure {
   alreadyExists,
   unknown;
@@ -628,15 +616,13 @@ class ChatsCubit extends Cubit<ChatsState> {
                       true),
         )
         .toList(growable: false)
-      ..sort((a, b) {
-        final comparison = a.lastChangeTimestamp.compareTo(
-          b.lastChangeTimestamp,
-        );
-        final ordered = comparison == 0
-            ? a.chatId.compareTo(b.chatId)
-            : comparison;
-        return sortOrder.isNewestFirst ? -ordered : ordered;
-      });
+      ..sort(
+        (a, b) => compareChatsByMessageActivity(
+          a,
+          b,
+          newestFirst: sortOrder.isNewestFirst,
+        ),
+      );
   }
 
   void updateRequestSearchSnapshot({
@@ -826,8 +812,11 @@ class ChatsCubit extends Cubit<ChatsState> {
             .where(matchesQuery)
             .toList(growable: false)
           ..sort(
-            (a, b) =>
-                _compareVisibleChats(a, b, searchSortOrder: searchSortOrder),
+            (a, b) => compareChatsByMessageActivity(
+              a,
+              b,
+              newestFirst: searchSortOrder.isNewestFirst,
+            ),
           );
 
     final archivedItems = items

@@ -6093,15 +6093,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           persisted = await db.ensureXmppChat(
             accountJid: accountJid,
             peerJid: peerJid,
+            lastChangeTimestamp: Chat.emptyActivityTimestamp,
           );
         } else {
-          final created = Chat.xmpp(
-            chatId: sameBareAddress(accountJid, myJid)
-                ? peerJid
-                : const Uuid().v4(),
-            accountJid: accountJid,
-            peerJid: peerJid,
-          ).copyWith(type: chatType);
+          final created =
+              Chat.xmpp(
+                chatId: sameBareAddress(accountJid, myJid)
+                    ? peerJid
+                    : const Uuid().v4(),
+                accountJid: accountJid,
+                peerJid: peerJid,
+              ).copyWith(
+                type: chatType,
+                lastChangeTimestamp: Chat.emptyActivityTimestamp,
+              );
           await db.createChat(created);
           final stored = await db.getAccountChat(
             type: chatType,

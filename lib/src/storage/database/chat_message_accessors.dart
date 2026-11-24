@@ -135,6 +135,30 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     watchedTables: _previewTables,
   );
 
+  late final _previewMessage = alias(attachedDatabase.messages, 'chat_preview');
+
+  Join get _joinPreviewMessage => leftOuterJoin(
+    _previewMessage,
+    _previewMessage.rowId.equalsExp(_previewRowId),
+    useColumns: false,
+  );
+
+  List<OrderingTerm> get _activityOrder => [
+    OrderingTerm.asc(_previewMessage.rowId.isNull()),
+    OrderingTerm.desc(
+      coalesce<int>([
+        _previewMessage._instantMicros,
+        CustomExpression<int>(
+          Messages.timestampMicrosSql.replaceAll(
+            'timestamp',
+            'chats.last_change_timestamp',
+          ),
+        ),
+      ]),
+    ),
+    OrderingTerm.asc(table.chatId),
+  ];
+
   String _latestPreviewRowSql() {
     final db = attachedDatabase;
     final candidate = alias(db.messages, 'm');
@@ -461,15 +485,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required Expression<bool> predicate,
   }) {
     return selectOnly(table)
+      ..join([_joinPreviewMessage])
       ..addColumns([table.chatId])
       ..where(predicate & table.provisional.equals(false))
-      ..orderBy([
-        OrderingTerm(
-          expression: table.lastChangeTimestamp,
-          mode: OrderingMode.desc,
-        ),
-        OrderingTerm(expression: table.chatId, mode: OrderingMode.asc),
-      ])
+      ..orderBy(_activityOrder)
       ..limit(recentLimit);
   }
 
@@ -561,7 +580,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final knownSender = _knownSender;
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
-    final previewMessage = alias(attachedDatabase.messages, 'chat_preview');
+    final previewMessage = _previewMessage;
     final email =
         previewMessage.deltaChatId.isNotNull() |
         previewMessage.deltaMsgId.isNotNull();
@@ -597,11 +616,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final query =
         select(table).join([
           attachedDatabase._joinChatRoster(table),
-          leftOuterJoin(
-            previewMessage,
-            previewMessage.rowId.equalsExp(_previewRowId),
-            useColumns: false,
-          ),
+          _joinPreviewMessage,
           leftOuterJoin(
             linked,
             previewMessage.fileMetadataID.isNull() &
@@ -635,13 +650,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     if (predicate != null) {
       query.where(predicate);
     }
-    query.orderBy([
-      OrderingTerm(
-        expression: table.lastChangeTimestamp,
-        mode: OrderingMode.desc,
-      ),
-      OrderingTerm(expression: table.chatId, mode: OrderingMode.asc),
-    ]);
+    query.orderBy(_activityOrder);
     if (limit != null) {
       query.limit(limit, offset: offset);
     }

@@ -1957,10 +1957,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
   }
 
-  static List<Chat> sortChats(List<Chat> chats) => chats.toList()
-    ..sort((a, b) {
-      return compareChatsByLastChangeTimestamp(a, b);
-    });
+  static List<Chat> sortChats(List<Chat> chats) =>
+      chats.toList()..sort(compareChatsByMessageActivity);
 
   Future<void> sendChatState({
     required String chatId,

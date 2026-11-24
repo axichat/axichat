@@ -62,7 +62,6 @@ abstract interface class Database {
 
 const String _databaseFileSuffix = '.axichat.drift';
 const int _messageAttachmentMaxCount = 50;
-const int _emptyTimestampMillis = 0;
 
 String _requiredBareAccountJid(String value) {
   final accountJid = normalizedBareAddressValue(value);
@@ -7186,8 +7185,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         currentChat?.lastChangeTimestamp;
     final DateTime resolvedLastChangeTimestamp = updatesChatActivity
         ? messageTimestamp
-        : (existingLastChangeTimestamp ??
-              DateTime.fromMillisecondsSinceEpoch(_emptyTimestampMillis));
+        : (existingLastChangeTimestamp ?? Chat.emptyActivityTimestamp);
     final chatTitle =
         currentChat?.title ?? _chatTitleForIdentifier(message.chatId);
     return transaction(() async {
@@ -8253,7 +8251,7 @@ WHERE delta_account_id = ?
     if (chat == null) return;
     final lastMessage = chat.latestMessage;
     final DateTime nextTimestamp =
-        lastMessage?.timestamp ?? chat.lastChangeTimestamp;
+        lastMessage?.timestamp ?? Chat.emptyActivityTimestamp;
     final int nextUnreadCount = lastMessage == null
         ? emptyUnreadCount
         : await countUnreadMessagesForChat(jid);
@@ -14876,14 +14874,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   @override
   Future<void> saveRosterItem(RosterItem item) async {
     _log.info('Saving roster item');
-    final emptyTimestamp = DateTime.fromMillisecondsSinceEpoch(
-      _emptyTimestampMillis,
-    );
     await transaction(() async {
       await ensureXmppChat(
         accountJid: principalAccountJid,
         peerJid: item.jid,
-        lastChangeTimestamp: emptyTimestamp,
+        lastChangeTimestamp: Chat.emptyActivityTimestamp,
       );
       await _markDirectChatsXmppCapable([
         item.jid,
@@ -14909,6 +14904,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final chat = await ensureXmppChat(
       accountJid: principalAccountJid,
       peerJid: peerJid,
+      lastChangeTimestamp: Chat.emptyActivityTimestamp,
     );
     if (chat.provisional) {
       await updateChat(
@@ -15031,15 +15027,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   @override
   Future<void> saveRosterItems(List<RosterItem> items) async {
     if (items.isEmpty) return;
-    final emptyTimestamp = DateTime.fromMillisecondsSinceEpoch(
-      _emptyTimestampMillis,
-    );
     await transaction(() async {
       for (final item in items) {
         await ensureXmppChat(
           accountJid: principalAccountJid,
           peerJid: item.jid,
-          lastChangeTimestamp: emptyTimestamp,
+          lastChangeTimestamp: Chat.emptyActivityTimestamp,
         );
       }
       final storedItems = await Future.wait(items.map(_storedRosterFiles));

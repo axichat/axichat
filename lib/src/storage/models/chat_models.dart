@@ -623,6 +623,11 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
 
   const Chat._();
 
+  static final emptyActivityTimestamp = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
   EmailBlockRule? emailContentBlockRule(Message message) {
     if (message.chatId != chatId) return null;
     return EmailBlockRule.forMailbox(
@@ -1332,6 +1337,19 @@ extension ChatSystemThreadExtension on Chat {
 
   bool get isAxiImServerAnnouncementThread =>
       isAxiImServerAnnouncementJid(peerJid);
+}
+
+int compareChatsByMessageActivity(Chat a, Chat b, {bool newestFirst = true}) {
+  final left = a.latestMessage?.timestamp;
+  final right = b.latestMessage?.timestamp;
+  if (left == null && right == null) {
+    return compareChatsByLastChangeTimestamp(a, b, newestFirst: newestFirst);
+  }
+  if (left == null) return 1;
+  if (right == null) return -1;
+  final order = newestFirst ? right.compareTo(left) : left.compareTo(right);
+  if (order != 0) return order;
+  return a.chatId.compareTo(b.chatId);
 }
 
 int compareChatsByLastChangeTimestamp(
