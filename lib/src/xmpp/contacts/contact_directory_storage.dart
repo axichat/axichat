@@ -398,21 +398,32 @@ mixin ContactDirectoryStorage
         final known = _confirmedContactEdits[incoming.addressKey];
         var merged = incoming.mergeConfirmed(known);
         final manager = _contactsManager;
-        if (!identical(merged, incoming) &&
-            manager != null &&
-            protocolActionsReady) {
+        if (!identical(merged, incoming) ||
+            (known != null &&
+                known.updatedAt == incoming.updatedAt &&
+                known.sourceId != incoming.sourceId)) {
+          if (manager == null || !protocolActionsReady) return;
           final read = await manager.readItem(incoming.itemId);
-          if (_bootstrapRunAborted(epoch)) return;
-          if (read.success) {
-            final server = read.item;
-            if (server == null) {
-              _confirmedContactEdits.remove(incoming.addressKey);
-              return;
-            }
-            merged = server.mergeConfirmed(merged);
-            if (!identical(server, merged)) {
-              await manager.publishEntry(merged);
-              if (_bootstrapRunAborted(epoch)) return;
+          if (_bootstrapRunAborted(epoch) || !read.success) return;
+          final server = read.item;
+          if (server == null) {
+            _confirmedContactEdits.remove(incoming.addressKey);
+            return;
+          }
+          merged = server.mergeConfirmed(merged);
+          if (!identical(server, merged)) {
+            final accepted = await manager.publishEntry(merged);
+            if (_bootstrapRunAborted(epoch)) return;
+            if (!accepted) {
+              final confirmation = await manager.readItem(incoming.itemId);
+              final saved = confirmation.item;
+              if (_bootstrapRunAborted(epoch) ||
+                  !confirmation.success ||
+                  saved == null ||
+                  !identical(saved.mergeConfirmed(merged), saved)) {
+                return;
+              }
+              merged = saved;
             }
           }
         }

@@ -223,10 +223,9 @@ final class ContactSyncPayload {
       sourceId: sourceId,
       active:
           !explicitlyRemoved &&
-          (visibility.active ||
-              membership.manual ||
+          (membership.manual ||
               favorite.favorited ||
-              name.displayNameOverride != null ||
+              (name.displayNameOverride?.isNotEmpty ?? false) ||
               folder.folderCollectionId != null ||
               details.values.any((field) => field.active)),
       activeUpdatedAt: visibility.activeUpdatedAt ?? visibility.updatedAt,

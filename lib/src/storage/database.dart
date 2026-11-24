@@ -16094,8 +16094,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final existing = await getPrivateContactRecord(key);
     final newerRecord =
         existing == null || remoteTime.isAfter(existing.updatedAt);
-    bool useRemote(DateTime? remote, DateTime? local) {
-      if (remote == local) return newerRecord;
+    final sameRecordTime = remoteTime == existing?.updatedAt;
+    bool useRemote(DateTime? remote, DateTime? local, bool valueChanged) {
+      if (remote == local) {
+        return newerRecord || (sameRecordTime && valueChanged);
+      }
       if (remote == null) return false;
       return local == null || remote.isAfter(local);
     }
@@ -16106,19 +16109,30 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final localNameTime =
         existing?.displayNameUpdatedAt ??
         (existing?.displayNameOverride == null ? null : existing!.updatedAt);
-    final takeName = useRemote(remoteNameTime, localNameTime);
+    final takeName = useRemote(
+      remoteNameTime,
+      localNameTime,
+      displayNameOverride != existing?.displayNameOverride,
+    );
     final takeFavorite = useRemote(
       favoriteUpdatedAt,
       existing?.favoriteUpdatedAt,
+      favorited != existing?.favorited,
     );
     final takeFolder = useRemote(
       folderRuleUpdatedAt,
       existing?.folderRuleUpdatedAt,
+      folderCollectionId != existing?.folderCollectionId,
     );
-    final takeManual = useRemote(manualUpdatedAt, existing?.manualUpdatedAt);
+    final takeManual = useRemote(
+      manualUpdatedAt,
+      existing?.manualUpdatedAt,
+      manual != existing?.manual,
+    );
     final takeActive = useRemote(
       activeUpdatedAt ?? remoteTime,
       existing?.activeUpdatedAt,
+      active != existing?.active,
     );
     if (!newerRecord &&
         !takeActive &&
@@ -16151,7 +16165,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       folderRuleUpdatedAt: takeFolder
           ? folderRuleUpdatedAt
           : existing!.folderRuleUpdatedAt,
-      sourceId: newerRecord ? sourceId : existing.sourceId,
+      sourceId: newerRecord || sameRecordTime ? sourceId : existing.sourceId,
     );
   });
 
@@ -16206,7 +16220,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             ))
             .getSingleOrNull();
     if (existing != null &&
-        !normalizedUpdatedAt.isAfter(existing.updatedAt.toUtc())) {
+        normalizedUpdatedAt.isBefore(existing.updatedAt.toUtc())) {
       return existing;
     }
     final entry = PrivateContactDetailFieldEntry(
@@ -16220,6 +16234,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       updatedAt: normalizedUpdatedAt,
       sourceId: _trimmedContactValue(sourceId),
     );
+    if (entry == existing) return existing;
     await into(privateContactDetailFields).insertOnConflictUpdate(entry);
     final record = await getPrivateContactRecord(key);
     if (record == null) {
