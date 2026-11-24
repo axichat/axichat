@@ -1150,6 +1150,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> markMessageAcked(String messageId, {required String chatId});
 
+  Future<void> markDraftPartSubmitted(
+    String messageId, {
+    required String chatId,
+    required MessageError? previousError,
+  });
+
   Future<void> markMessageReceived(String messageId, {required String chatId});
 
   Future<void> markMessageDisplayed(String messageId, {required String chatId});
@@ -7815,6 +7821,28 @@ LIMIT 1
     if (updatedRows > 0) {
       _log.info('Cleared not-delivered message error');
     }
+  }
+
+  @override
+  Future<void> markDraftPartSubmitted(
+    String messageId, {
+    required String chatId,
+    required MessageError? previousError,
+  }) async {
+    await (update(messages)..where(
+          (row) => row.chatId.equals(chatId) & row.stanzaID.equals(messageId),
+        ))
+        .write(
+          MessagesCompanion.custom(
+            draftPartSubmitted: const Constant(true),
+            error: previousError == null || previousError.isNone
+                ? null
+                : Constant(MessageError.none.index).iif(
+                    messages.error.equals(previousError.index),
+                    messages.error,
+                  ),
+          ),
+        );
   }
 
   @override

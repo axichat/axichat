@@ -483,6 +483,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     String? omemoFingerprint,
     String? omemoEnvelopeDigest,
     @Default(false) bool noStore,
+    @Default(false) bool draftPartSubmitted,
     @Default(false) bool acked,
     @Default(false) bool received,
     @Default(false) bool displayed,
@@ -537,6 +538,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String? omemoFingerprint,
     String? omemoEnvelopeDigest,
     required bool noStore,
+    @Default(false) bool draftPartSubmitted,
     required bool acked,
     required bool received,
     required bool displayed,
@@ -1027,6 +1029,7 @@ abstract class Message with _$Message implements Insertable<Message> {
       'warning': Variable<int>(warning.index),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
       'no_store': Variable<bool>(noStore),
+      if (draftPartSubmitted) 'draft_part_submitted': const Constant(true),
       'acked': Variable<bool>(acked),
       'received': Variable<bool>(received),
       'displayed': Variable<bool>(displayed),
@@ -2459,6 +2462,9 @@ class Messages extends Table {
   BoolColumn get noStore => boolean().withDefault(const Constant(false))();
 
   BoolColumn get acked => boolean().withDefault(const Constant(false))();
+
+  BoolColumn get draftPartSubmitted =>
+      boolean().withDefault(const Constant(false))();
 
   BoolColumn get received => boolean().withDefault(const Constant(false))();
 

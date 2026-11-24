@@ -12259,6 +12259,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
 
+    final onSubmitted = extraExtensions
+        .whereType<_OrderedOmemoSend>()
+        .firstOrNull
+        ?.onSubmitted;
     if (offlineDemo) {
       if (this is DemoScriptService) {
         (this as DemoScriptService)
@@ -12268,6 +12272,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             pseudoMessageType: null,
           );
       }
+      if (onSubmitted != null) await onSubmitted();
       return;
     }
     try {
@@ -12334,6 +12339,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       throw XmppMessageException();
     }
+    if (onSubmitted != null) await onSubmitted();
     if (shouldStore && resolvedChatType == ChatType.chat) {
       await acceptMessageRequest(
         message.chatId,
@@ -12474,7 +12480,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final stored = await db.getMessageByStanzaID(id, chatId: chatId);
       if (stored == null) return false;
       if (stored.senderJid != context.accountJid) throw XmppMessageException();
-      if (stored.error.isNone ||
+      if ((stored.error.isNone && stored.draftPartSubmitted) ||
           stored.acked ||
           stored.received ||
           stored.displayed ||
@@ -12538,7 +12544,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           current.peerJid != context.peerJid) {
         throw XmppMessageException();
       }
-      const ordered = _OrderedOmemoSend();
+      Future<void> markSubmitted(String id) async {
+        try {
+          await db.markDraftPartSubmitted(
+            id,
+            chatId: chatId,
+            previousError: failed[id]?.error,
+          );
+        } on Exception catch (error, stackTrace) {
+          if (error is! SqliteException && error is! DriftRemoteException) {
+            rethrow;
+          }
+          _log.warning(
+            'Could not record submitted draft part $id',
+            error,
+            stackTrace,
+          );
+        }
+      }
+
+      _OrderedOmemoSend orderedPart(String id) => draft == null
+          ? const _OrderedOmemoSend()
+          : _OrderedOmemoSend(onSubmitted: () => markSubmitted(id));
       if (!await alreadySubmitted(captionId)) {
         await _sendOutboundMessageWithContext(
           context: context,
@@ -12552,26 +12579,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           forwarded: forwarded,
           forwardedFromJid: forwardedFromJid,
           forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-          extraExtensions: const [ordered],
+          extraExtensions: [orderedPart(captionId)],
           onLocalMessageStored: onLocalMessageStored,
         );
-        if (failed.containsKey(captionId)) {
-          await db.saveMessageError(
-            chatId: chatId,
-            messageId: captionId,
-            error: MessageError.none,
-          );
-        }
       }
       final groupId = attachments.length > 1 ? partId(['group']) : null;
       for (final i in remaining) {
         _requireAttachmentSession(epoch);
+        if (await alreadySubmitted(fileIds[i])) continue;
         final upload = uploads[i];
         final file = attachments[i].copyWith(caption: '');
         uploads[i] = await _sendAttachmentWithContext(
           context: context,
           stanzaId: fileIds[i],
-          orderedOmemoSend: ordered,
+          orderedOmemoSend: orderedPart(fileIds[i]),
           noStore: noStore,
           attachment: upload == null
               ? file
@@ -12585,13 +12606,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           attachmentOrder: i,
           upload: upload,
         );
-        if (failed.containsKey(fileIds[i])) {
-          await db.saveMessageError(
-            chatId: chatId,
-            messageId: fileIds[i],
-            error: MessageError.none,
-          );
-        }
       }
     }
 
@@ -12944,6 +12958,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final demoGetUrl = demoSourceUrls != null && demoSourceUrls.isNotEmpty
           ? demoSourceUrls.first
           : Uri.file(attachmentForSend.path).toString();
+      await orderedOmemoSend?.onSubmitted?.call();
       return XmppAttachmentUpload._(
         metadata: metadata,
         getUrl: demoGetUrl,
@@ -13086,6 +13101,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (shouldStore) await storeUploadFailure();
       throw XmppMessageException();
     }
+    final onSubmitted = orderedOmemoSend?.onSubmitted;
+    if (onSubmitted != null) await onSubmitted();
     if (resolvedChatType == ChatType.chat) {
       await acceptMessageRequest(
         message.chatId,

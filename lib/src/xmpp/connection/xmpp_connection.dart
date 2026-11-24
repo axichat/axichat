@@ -15,7 +15,9 @@ final class _ConnectionDomainProvider {
 }
 
 final class _OrderedOmemoSend implements mox.StanzaHandlerExtension {
-  const _OrderedOmemoSend();
+  const _OrderedOmemoSend({this.onSubmitted});
+
+  final Future<void> Function()? onSubmitted;
 }
 
 class XmppConnection extends mox.XmppConnection {
