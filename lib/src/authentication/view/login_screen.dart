@@ -34,14 +34,14 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<LoginScreen> createState() => LoginScreenState();
 }
 
 enum _AuthFlow { login, signup }
 
 enum _SignupChoice { website, customServer }
 
-class _LoginScreenState extends State<LoginScreen>
+class LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   _AuthFlow _selectedFlow = _AuthFlow.login;
   final _loginFormKey = GlobalKey();
@@ -49,7 +49,7 @@ class _LoginScreenState extends State<LoginScreen>
   late AuthProgressController _authProgressController;
   bool _didSeedAuthState = false;
   bool _didPrecacheAxichatAppIcon = false;
-  bool _completionHandled = false;
+  Future<bool>? _completion;
   bool _manualLoginStarted = false;
   late EndpointConfig? _loginTargetConfig;
   EndpointConfig? _signupEndpointConfig;
@@ -109,7 +109,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _handleSubmissionRequested(_AuthFlow flow) {
     _selectFlow(flow);
-    _completionHandled = false;
+    _completion = null;
   }
 
   void _selectFlow(_AuthFlow flow) {
@@ -183,11 +183,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _handleAuthState(AuthenticationState state) async {
     if (state is AuthenticationSignUpInProgress && !state.fromSubmission) {
-      _completionHandled = false;
+      _completion = null;
       return;
     }
     if (state is AuthenticationSignUpInProgress) {
-      _completionHandled = false;
+      _completion = null;
       _selectFlow(_AuthFlow.signup);
       _startAuthProgress(
         label: context.l10n.authCreatingAccount,
@@ -196,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
     if (state is AuthenticationLogInInProgress) {
-      _completionHandled = false;
+      _completion = null;
       if (state.fromSignup) {
         _selectFlow(_AuthFlow.signup);
         _startAuthProgress(
@@ -214,11 +214,12 @@ class _LoginScreenState extends State<LoginScreen>
     }
     if (state is AuthenticationFailure ||
         state is AuthenticationSignupFailure) {
-      _completionHandled = false;
+      _completion = null;
       await _authProgressController.fail(duration: baseAnimationDuration);
       return;
     }
     if (state is AuthenticationComplete && !state.foregroundAccess) {
+      _completion = null;
       if (state.foregroundRestoring) {
         _startAuthProgress(
           label: context.l10n.authLoggingIn,
@@ -232,28 +233,37 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
     if (state is AuthenticationComplete) {
-      if (_completionHandled) {
-        return;
-      }
-      if (_authProgressController.snapshot.phase == AuthProgressPhase.idle) {
-        _completionHandled = true;
-        return;
-      }
-      _completionHandled = true;
-      TextInput.finishAutofillContext();
-      await _authProgressController.complete(
-        duration: authCompletionAnimationDuration,
-      );
+      await finishLoginProgress();
       return;
     }
     if (state is AuthenticationNone) {
-      _completionHandled = false;
+      _completion = null;
       _authProgressController.reset();
       return;
     }
     if (state is AuthenticationCredentialStorageUnavailable) {
-      _completionHandled = false;
+      _completion = null;
       _authProgressController.reset();
+    }
+  }
+
+  Future<bool> finishLoginProgress() => _completion ??= _finishLoginProgress();
+
+  Future<bool> _finishLoginProgress() async {
+    if (!_authProgressController.snapshot.isVisible) return true;
+    TextInput.finishAutofillContext();
+    try {
+      await _authProgressController.complete(
+        duration:
+            context.reduceOrnamentalMotion ||
+                !TickerMode.valuesOf(context).enabled
+            ? Duration.zero
+            : authCompletionAnimationDuration,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+      return mounted;
+    } on TickerCanceled {
+      return false;
     }
   }
 

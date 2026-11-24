@@ -465,6 +465,8 @@ class LoginRoute extends TransitionGoRouteData
     with $LoginRoute, AuthenticationRouteData {
   const LoginRoute();
 
+  static final screenKey = GlobalKey<LoginScreenState>();
+
   @override
   bool get authenticationRequired => false;
 
@@ -486,5 +488,5 @@ class LoginRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
-      const LoginScreen();
+      LoginScreen(key: screenKey);
 }

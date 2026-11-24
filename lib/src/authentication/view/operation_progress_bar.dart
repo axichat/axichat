@@ -82,11 +82,9 @@ class AuthProgressController {
       _snapshot.value = AuthProgressSnapshot.completing(_snapshot.value.label);
     }
     _controller.stop();
-    await _controller.animateTo(
-      1.0,
-      duration: duration,
-      curve: Curves.easeInOutCubic,
-    );
+    await _controller
+        .animateTo(1.0, duration: duration, curve: Curves.easeInOutCubic)
+        .orCancel;
   }
 
   Future<void> fail({required Duration duration}) async {

@@ -788,7 +788,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   bool _shareIntentAwaitingRoute = false;
   bool _notificationIntentHandling = false;
   bool _notificationIntentAwaitingRoute = false;
-  Timer? _pendingAuthNavigation;
   StreamSubscription<String?>? _notificationTapSubscription;
   Future<void>? _exitCleanupFuture;
   AuthenticationState? _lastAuthState;
@@ -863,8 +862,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
   @override
   void dispose() {
-    _pendingAuthNavigation?.cancel();
-    _pendingAuthNavigation = null;
     final notificationTapSubscription = _notificationTapSubscription;
     _notificationTapSubscription = null;
     if (notificationTapSubscription != null) {
@@ -1417,15 +1414,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     }
                     _syncSystemShareTargets(context, state);
                     if (state is AuthenticationSessionEnding) {
-                      _pendingAuthNavigation?.cancel();
-                      _pendingAuthNavigation = null;
                       if (!onLoginRoute && authRequired) {
                         _router.go(const LoginRoute().location);
                       }
                     } else if (state is AuthenticationNone ||
                         state is AuthenticationSessionFailure) {
-                      _pendingAuthNavigation?.cancel();
-                      _pendingAuthNavigation = null;
                       if (!onLoginRoute && authRequired) {
                         _router.go(const LoginRoute().location);
                       }
@@ -1446,13 +1439,15 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         final scaffoldMessenger = noticeText == null
                             ? null
                             : ScaffoldMessenger.of(context);
+                        final noticeDuration =
+                            context.motion.longSnackBarDuration;
                         void showCompletionNotice() {
                           if (noticeText == null) {
                             return;
                           }
                           scaffoldMessenger?.showSnackBar(
                             AxiSnackBar(
-                              duration: context.motion.longSnackBarDuration,
+                              duration: noticeDuration,
                               content: Text(noticeText),
                             ),
                           );
@@ -1460,47 +1455,25 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
                         profileCubit.syncSessionIdentity();
                         if (onGuestRoute) {
-                          _pendingAuthNavigation?.cancel();
-                          _pendingAuthNavigation = null;
-                          void navigateHome() {
-                            final latestAuthState = _lastAuthState;
-                            if (latestAuthState?.allowsForegroundAccess !=
-                                true) {
-                              return;
-                            }
-                            final currentMatchList =
-                                _router.routerDelegate.currentConfiguration;
-                            final currentMatchedLocation =
-                                currentMatchList.matches.isEmpty
-                                ? null
-                                : currentMatchList.uri.path;
-                            if (currentMatchedLocation ==
-                                const HomeRoute().location) {
-                              _pendingAuthNavigation = null;
-                              showCompletionNotice();
-                              return;
-                            }
-                            _router.go(const HomeRoute().location);
-                            _pendingAuthNavigation = null;
-                            showCompletionNotice();
+                          final login = LoginRoute.screenKey.currentState;
+                          if (onLoginRoute &&
+                              login != null &&
+                              !await login.finishLoginProgress()) {
+                            return;
                           }
-
-                          _pendingAuthNavigation = Timer(
-                            authCompletionAnimationDuration,
-                            navigateHome,
-                          );
-                        } else {
-                          showCompletionNotice();
+                          if (!mounted ||
+                              !this.context
+                                  .read<AuthenticationCubit>()
+                                  .state
+                                  .allowsForegroundAccess) {
+                            return;
+                          }
+                          if (_matchedRouteLocation !=
+                              const HomeRoute().location) {
+                            _router.go(const HomeRoute().location);
+                          }
                         }
-                        if (!context.mounted) {
-                          return;
-                        }
-                        if (!locate<AuthenticationCubit>()
-                            .state
-                            .allowsForegroundAccess) {
-                          await settingsCubit.activateAccountSettings(null);
-                          return;
-                        }
+                        showCompletionNotice();
                       }
                     }
                     await _handleNotificationIntent();
