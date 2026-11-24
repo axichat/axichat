@@ -222,7 +222,15 @@ forwardedMessageDisplay({
 bool looksForwardedMessageText({
   required String body,
   required String? subject,
+  bool markedForward = false,
+  String? senderLabel,
+  String? htmlText,
 }) {
+  if (markedForward ||
+      senderLabel != null ||
+      hasForwardedBodyHeader(htmlText)) {
+    return true;
+  }
   final normalizedSubject = subject?.trim().toLowerCase() ?? '';
   if (normalizedSubject.startsWith('fwd:') ||
       normalizedSubject.startsWith('fw:')) {

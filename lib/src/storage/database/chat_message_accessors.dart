@@ -600,7 +600,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final html = CustomExpression<String>(
       "CASE WHEN NOT chat_preview.retracted AND ("
       "nullif(trim(chat_preview.body, $_trimCharacters), '') IS NULL OR "
-      "${source.content} = 'html' OR "
+      "${source.content} IN ('html','mixed') OR "
+      "${markedForward.content} OR lower(trim(chat_preview.subject, $_trimCharacters)) LIKE 'fw%:%' OR "
+      "instr(chat_preview.body, '>') > 0 OR "
       "((chat_preview.delta_chat_id IS NOT NULL OR chat_preview.delta_msg_id IS NOT NULL) AND "
       "instr(chat_preview.body, '<') > 0 AND "
       "coalesce(${source.content}, 'unknown') = 'unknown')) "
@@ -647,6 +649,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           previewMessage.timestamp,
           previewMessage.retracted,
           previewMessage.edited,
+          previewMessage.rfc822BodyStatus,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.error,
@@ -683,6 +686,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 timestamp: timestamp,
                 retracted: row.read(previewMessage.retracted)!,
                 edited: row.read(previewMessage.edited)!,
+                hydrated:
+                    row
+                        .readWithConverter(previewMessage.rfc822BodyStatus)
+                        ?.isHydrated ==
+                    true,
                 email: row.read(email)!,
                 subject: row.read(previewMessage.subject),
                 body: row.read(previewMessage.body),

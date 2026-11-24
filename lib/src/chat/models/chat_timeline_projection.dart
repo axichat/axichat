@@ -942,6 +942,16 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     (id) => !isLinkMediaFileMetadata(id),
   );
   if (isEmailMessage &&
+      !suppressRfcEmailBody &&
+      !hasRealEmailAttachment &&
+      bodyText.isEmpty) {
+    bodyText = EmailTimelineBody.largeHtmlFallback(
+      message.body,
+      resolvedForwardHtml,
+      deriveIfMissing: deriveEmailHtmlIfMissing,
+    );
+  }
+  if (isEmailMessage &&
       hasRealEmailAttachment &&
       bodyText.trim().isNotEmpty &&
       rfcEmailBodyText(
@@ -958,28 +968,26 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   }
   final subjectText = subjectLabel?.trim() ?? '';
   final bodyTextTrimmed = bodyText.trim();
-  final isForwardedMessage =
-      forward.senderLabel != null ||
-      hasForwardedBodyHeader(forwardedHtmlText) ||
-      looksForwardedMessage(
-        message: message,
-        bodyText: rawBodyText,
-        subjectLabel: rawSubjectLabel,
-      );
+  final isForwardedMessage = looksForwardedMessageText(
+    body: rawBodyText,
+    subject: rawSubjectLabel,
+    markedForward: message.isForwarded,
+    senderLabel: forward.senderLabel,
+    htmlText: forwardedHtmlText,
+  );
   final candidateEmailDisplay = emailTimelineBodies[message.stanzaID];
   final emailDisplayBody =
       !suppressRfcEmailBody &&
-          (bodyText.trim().isNotEmpty || resolvedForwardHtml != null) &&
-          !(hasRealEmailAttachment && bodyText.trim().isEmpty) &&
-          (!isForwardedMessage ||
-              candidateEmailDisplay != null &&
-                  EmailTimelineBody.matchesForwardText(
-                    hasForwardEnvelope:
-                        candidateEmailDisplay.hasForwardEnvelope,
-                    original: candidateEmailDisplay.originalText,
-                    body: bodyText,
-                  )) &&
-          candidateEmailDisplay?.matches(message, resolvedForwardHtml) == true
+          candidateEmailDisplay != null &&
+          candidateEmailDisplay.matches(message, resolvedForwardHtml) &&
+          EmailTimelineBody.acceptsDisplay(
+            isForwarded: isForwardedMessage,
+            body: bodyText,
+            hasHtml: resolvedForwardHtml != null,
+            hasAttachment: hasRealEmailAttachment,
+            original: candidateEmailDisplay.originalText,
+            hasForwardEnvelope: candidateEmailDisplay.hasForwardEnvelope,
+          )
       ? candidateEmailDisplay
       : null;
   final isSubjectOnlyBody =

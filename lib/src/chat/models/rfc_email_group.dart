@@ -267,17 +267,27 @@ String? resolvedEmailHtmlBodyForMessage({
   if (deltaMessageId == null) {
     return message.htmlBody;
   }
-  final fullHtml = emailFullHtmlByDeltaId[deltaMessageId];
-  if (!message.hasRfc822BodyContent) {
-    return fullHtml ?? message.htmlBody;
-  }
-  if (emailHtmlHasVisibleBodyContent(
-    message.htmlBody,
+  return resolvedEmailHtmlBody(
+    stored: message.htmlBody,
+    full: emailFullHtmlByDeltaId[deltaMessageId],
+    hydrated: message.hasRfc822BodyContent,
     deriveIfMissing: deriveHtmlIfMissing,
-  )) {
-    return message.htmlBody;
-  }
-  return fullHtml;
+  );
+}
+
+String? resolvedEmailHtmlBody({
+  required String? stored,
+  String? full,
+  required bool hydrated,
+  bool deriveIfMissing = true,
+}) {
+  if (!hydrated) return full ?? stored;
+  return emailHtmlHasVisibleBodyContent(
+        stored,
+        deriveIfMissing: deriveIfMissing,
+      )
+      ? stored
+      : full;
 }
 
 EmailHtmlDerivation? emailHtmlDerivationForBody(
