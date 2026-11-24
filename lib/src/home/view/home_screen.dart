@@ -2683,9 +2683,9 @@ class _HomeContentState extends State<_HomeContent> {
                   } else {
                     body = AxiDirectionalIndexedStack(
                       index: destination == HomeDestination.drafts
-                          ? 2
-                          : openCalendar
                           ? 1
+                          : openCalendar
+                          ? 2
                           : 0,
                       duration: navPlacement == NavPlacement.bottom
                           ? baseAnimationDuration
@@ -2700,16 +2700,6 @@ class _HomeContentState extends State<_HomeContent> {
                               homeBranchActive &&
                               destination == HomeDestination.home,
                         ),
-                        if (hasCalendarBloc)
-                          calendarLayout(
-                            calendarTabIndex: calendarTabIndex,
-                            animateMobileTabChanges:
-                                navPlacement == NavPlacement.bottom &&
-                                homeBranchActive,
-                            surfacePopEnabled: openCalendar,
-                          )
-                        else
-                          const SizedBox.shrink(),
                         DraftsDestination(
                           searchKey: _draftSearchKey,
                           tab: tabs.singleWhere(
@@ -2720,6 +2710,16 @@ class _HomeContentState extends State<_HomeContent> {
                               destination == HomeDestination.drafts,
                           navPlacement: navPlacement,
                         ),
+                        if (hasCalendarBloc)
+                          calendarLayout(
+                            calendarTabIndex: calendarTabIndex,
+                            animateMobileTabChanges:
+                                navPlacement == NavPlacement.bottom &&
+                                homeBranchActive,
+                            surfacePopEnabled: openCalendar,
+                          )
+                        else
+                          const SizedBox.shrink(),
                       ],
                     );
                   }
