@@ -430,11 +430,11 @@ void openComposeDraft(
     }
     return;
   }
-  final navigator = Navigator.maybeOf(context, rootNavigator: true);
-  if (navigator == null) {
-    return;
-  }
-  final hostScope = MobileComposeDraftHostScope.of(context);
+  final host = context
+      .getElementForInheritedWidgetOfExactType<MobileComposeDraftHostScope>();
+  if (host == null) return;
+  final hostScope = host.widget as MobileComposeDraftHostScope;
+  final navigator = Navigator.of(host);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
   final draftId = resolvedSeed.id;
   final animationDuration = context.reduceOrnamentalMotion

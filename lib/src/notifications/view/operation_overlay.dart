@@ -1251,8 +1251,7 @@ String _resolveOperationLabel(
 }
 
 class MessageOperationOverlays extends StatelessWidget {
-  const MessageOperationOverlays({super.key, this.onShowHistory});
-  final ValueChanged<HistorySource>? onShowHistory;
+  const MessageOperationOverlays({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1302,10 +1301,7 @@ class MessageOperationOverlays extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       embeddedInScrollView: true,
                     ),
-                    EmailHistoryImportOperationOverlay(
-                      inline: true,
-                      onShowHistory: onShowHistory,
-                    ),
+                    const EmailHistoryImportOperationOverlay(inline: true),
                   ],
                 ),
               ),
@@ -1322,11 +1318,9 @@ class EmailHistoryImportOperationOverlay extends StatefulWidget {
     super.key,
     this.extraBottomInset = 0,
     this.inline = false,
-    this.onShowHistory,
   });
   final double extraBottomInset;
   final bool inline;
-  final ValueChanged<HistorySource>? onShowHistory;
 
   @override
   State<EmailHistoryImportOperationOverlay> createState() =>
@@ -1381,13 +1375,8 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                                       : context.colorScheme.primary,
                                 ),
                         ),
-                        onPressed: () {
-                          if (widget.onShowHistory case final open?) {
-                            open(progress.source);
-                          } else {
-                            showHistoryImport(context, source: progress.source);
-                          }
-                        },
+                        onPressed: () =>
+                            showHistoryImport(context, source: progress.source),
                         child: _HistoryOperationSummary(progress),
                       ),
                     ),

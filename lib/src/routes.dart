@@ -14,9 +14,11 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/email/demo/email_demo_screen.dart';
 import 'package:axichat/src/authentication/view/login_screen.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
 import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/profile/view/profile_screen.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -113,28 +115,53 @@ class TransitionGoRouteData extends GoRouteData {
   }
 }
 
-@TypedStatefulShellRoute<HomeShellRoute>(
-  branches: <TypedStatefulShellBranch<StatefulShellBranchData>>[
-    TypedStatefulShellBranch<HomeShellBranchData>(
-      routes: <TypedRoute<RouteData>>[
-        TypedGoRoute<HomeRoute>(path: HomeRoute.path),
+@TypedShellRoute<AuthenticatedShellRoute>(
+  routes: [
+    TypedStatefulShellRoute<HomeShellRoute>(
+      branches: <TypedStatefulShellBranch<StatefulShellBranchData>>[
+        TypedStatefulShellBranch<HomeShellBranchData>(
+          routes: <TypedRoute<RouteData>>[
+            TypedGoRoute<HomeRoute>(path: HomeRoute.path),
+          ],
+        ),
+        TypedStatefulShellBranch<ProfileShellBranchData>(
+          routes: <TypedRoute<RouteData>>[
+            TypedGoRoute<ProfileRoute>(path: ProfileRoute.path),
+            TypedGoRoute<ArchivesRoute>(path: ArchivesRoute.path),
+            TypedGoRoute<BlocklistRoute>(path: BlocklistRoute.path),
+            TypedGoRoute<ArchivedChatRoute>(path: ArchivedChatRoute.path),
+          ],
+        ),
+        TypedStatefulShellBranch<MeetingsShellBranchData>(
+          routes: <TypedRoute<RouteData>>[
+            TypedGoRoute<MeetingsRoute>(path: MeetingsRoute.path),
+          ],
+        ),
       ],
     ),
-    TypedStatefulShellBranch<ProfileShellBranchData>(
-      routes: <TypedRoute<RouteData>>[
-        TypedGoRoute<ProfileRoute>(path: ProfileRoute.path),
-        TypedGoRoute<ArchivesRoute>(path: ArchivesRoute.path),
-        TypedGoRoute<BlocklistRoute>(path: BlocklistRoute.path),
-        TypedGoRoute<ArchivedChatRoute>(path: ArchivedChatRoute.path),
-      ],
-    ),
-    TypedStatefulShellBranch<MeetingsShellBranchData>(
-      routes: <TypedRoute<RouteData>>[
-        TypedGoRoute<MeetingsRoute>(path: MeetingsRoute.path),
-      ],
-    ),
+    TypedGoRoute<AvatarEditorRoute>(path: AvatarEditorRoute.path),
   ],
 )
+class AuthenticatedShellRoute extends ShellRouteData {
+  const AuthenticatedShellRoute();
+
+  @override
+  Widget builder(BuildContext context, GoRouterState state, Widget navigator) =>
+      AxiRouteVisibility(
+        current: AxiRouteVisibility.isCurrentOf(context),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            navigator,
+            if (context.select(
+              (AuthenticationCubit cubit) => cubit.state.allowsForegroundAccess,
+            ))
+              const MessageOperationOverlays(),
+          ],
+        ),
+      );
+}
+
 class HomeShellRoute extends StatefulShellRouteData {
   const HomeShellRoute();
 
@@ -172,7 +199,6 @@ class ProfileShellBranchData extends StatefulShellBranchData {
   static const bool $preload = true;
 }
 
-@TypedGoRoute<HomeRoute>(path: HomeRoute.path)
 class HomeRoute extends TransitionGoRouteData
     with $HomeRoute, AuthenticationRouteData {
   const HomeRoute();
@@ -281,7 +307,6 @@ class ProfileRoute extends TransitionGoRouteData
   );
 }
 
-@TypedGoRoute<AvatarEditorRoute>(path: AvatarEditorRoute.path)
 class AvatarEditorRoute extends TransitionGoRouteData
     with $AvatarEditorRoute, AuthenticationRouteData {
   const AvatarEditorRoute();

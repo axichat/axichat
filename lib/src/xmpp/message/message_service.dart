@@ -6499,7 +6499,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       message,
       inboundMetadata: resolvedMetadata,
       correctionTargetId: correctionTargetId,
-      delivery: delivery,
       onInboundWrite: (result) => write = result,
     );
     if (write == _InboundMessageWrite.roomReplay) {
@@ -6619,7 +6618,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? uploadedMetadata,
     String? correctionTargetId,
     String? retryOfStanzaId,
-    LinkedXmppMessageDelivery? delivery,
     void Function(_InboundMessageWrite)? onInboundWrite,
   }) async {
     final chat = await loadChat(message.chatId);
@@ -6728,18 +6726,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
           if (stored == null) return;
           messageSaved = true;
+          if (message.archiveTimestamp != null &&
+              stored.senderJid == message.senderJid) {
+            await _markPreLinkHistory(db, chat, stored);
+          }
           if (result.change == MessageSaveChange.inserted) {
-            if (delivery == LinkedXmppMessageDelivery.historical &&
-                !isPrincipalAccount &&
-                stored.pseudoMessageType == null &&
-                !chat.providerInboxHistory) {
-              await db.updateChat(
-                chatId: chat.chatId,
-                changes: const ChatsCompanion(
-                  providerInboxHistory: Value(true),
-                ),
-              );
-            }
             onInboundWrite?.call(_InboundMessageWrite.inserted);
           }
           await _applyPendingRetractions(db, stored, resolvedChatType);
@@ -7601,6 +7592,37 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<void> _markPreLinkHistory(
+    XmppDatabase db,
+    Chat chat,
+    Message message,
+  ) async {
+    final stamp = message.archiveTimestamp;
+    final account = chat.accountJid;
+    final principal = myJid;
+    if (stamp == null ||
+        chat.providerInboxHistory ||
+        chat.type != ChatType.chat ||
+        message.pseudoMessageType != null ||
+        message.isEmailBacked ||
+        chat.chatId != message.chatId ||
+        principal == null ||
+        account == null ||
+        account == principal) {
+      return;
+    }
+    final linked = await db.getLinkedXmppAccount(
+      principalJid: principal,
+      accountJid: account,
+    );
+    if (linked != null && stamp.isBefore(linked.linkedAt)) {
+      await db.updateChat(
+        chatId: chat.chatId,
+        changes: const ChatsCompanion(providerInboxHistory: Value(true)),
+      );
+    }
+  }
+
   Future<String?> _hydrateDuplicatePayload({
     required Message incoming,
     LegacyOmemoData? authenticatedOmemo,
@@ -7634,6 +7656,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
 
         final chat = await db.getChat(incoming.chatId);
+        if (isArchivedDuplicate &&
+            chat != null &&
+            existing.senderJid == incoming.senderJid) {
+          await _markPreLinkHistory(db, chat, existing);
+        }
         final chatAccountJid = chat?.accountJid;
         final recoverOmemo =
             existing.isUndecryptedOmemoPlaceholder &&
