@@ -4086,6 +4086,7 @@
   "attachmentPdfPageLinks": "頁面連結",
   "attachmentPdfGoToPage": "前往第 {page} 頁",
   "attachmentPdfTextTruncated": "僅顯示此頁面的開頭部分。",
+  "attachmentDownloadVideo": "下載影片",
   "attachmentPlayVideo": "播放影片",
   "attachmentPauseVideo": "暫停影片",
   "avatarColorCodeLabel": "顏色代碼（AARRGGBB）",

@@ -4380,6 +4380,7 @@
   "attachmentPdfPageLinks": "Page links",
   "attachmentPdfGoToPage": "Go to page {page}",
   "attachmentPdfTextTruncated": "Only the beginning of this page is shown.",
+  "attachmentDownloadVideo": "Download video",
   "attachmentPlayVideo": "Play video",
   "attachmentPauseVideo": "Pause video",
   "avatarColorCodeLabel": "Color code (AARRGGBB)",

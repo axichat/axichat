@@ -134,7 +134,8 @@ enum AttachmentDownloadResolution {
 
   bool get usesInboundAttachmentDownload => this != emailAttachment;
 
-  bool get usesEmailRemoteContentPolicy => this == emailLinkMedia;
+  bool needsEmailImagePermission(FileMetadataData? metadata) =>
+      this == emailLinkMedia && metadata?.isImage == true;
 }
 
 extension FileMetadataDownloadCategoryTools on FileMetadataDownloadCategory {
@@ -316,7 +317,7 @@ extension FileMetadataTools on FileMetadataData {
 String? attachmentDownloadRestriction(
   Chat? chat,
   Message message, {
-  required bool blocked,
+  required bool? blocked,
   required AppLocalizations l10n,
 }) {
   if (chat == null || chat.chatId != message.chatId || chat.isDetachedArchive) {
@@ -324,6 +325,7 @@ String? attachmentDownloadRestriction(
   }
   if (chat.spam || message.providerSpam) return l10n.attachmentSpamRestriction;
   if (chat.isMessageRequest) return l10n.attachmentRequestRestriction;
+  if (blocked == null) return l10n.chatAttachmentUnavailable;
   if (blocked) return l10n.attachmentBlockRestriction;
   return null;
 }

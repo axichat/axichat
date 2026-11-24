@@ -4086,6 +4086,7 @@
   "attachmentPdfPageLinks": "Liens de la page",
   "attachmentPdfGoToPage": "Aller à la page {page}",
   "attachmentPdfTextTruncated": "Seul le début de cette page est affiché.",
+  "attachmentDownloadVideo": "Télécharger la vidéo",
   "attachmentPlayVideo": "Lire la vidéo",
   "attachmentPauseVideo": "Mettre la vidéo en pause",
   "avatarColorCodeLabel": "Code couleur (AARRGGBB)",

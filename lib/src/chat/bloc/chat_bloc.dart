@@ -10835,17 +10835,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   String _messageKey(Message message) => message.stanzaID;
 
-  Future<bool> _isChatBlockedForAutoDownload(Chat chat) async {
+  Future<bool> _isXmppChatBlockedForAutoDownload(Chat chat) async {
     if (chat.spam) return true;
-    if (chat.defaultTransport.isEmail) {
-      final emailService = _emailService;
-      if (emailService != null) {
-        if (await emailService.blocking.isChatBlocked(chat.chatId)) {
-          return true;
-        }
-      }
-      return false;
-    }
     if (chat.type == ChatType.note) return false;
     final xmppService = _xmppService;
     if (xmppService == null) return false;
@@ -10896,9 +10887,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final chat = state.chat;
     if (chat == null) return;
     if (!force && (chat.isMessageRequest || chat.spam)) return;
-    final isChatBlocked = await _isChatBlockedForAutoDownload(chat);
-    if (!force && isChatBlocked) return;
-
     final messageKeys = <String, List<String>>{};
     final metadataIds = <String>{};
     for (final message in messages) {
@@ -10915,8 +10903,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final metadataById = <String, FileMetadataData>{
       for (final metadata in metadataList) metadata.id: metadata,
     };
-    final downloads =
-        <({String metadataId, String chatId, String messageId})>[];
+    bool? xmppBlocked;
 
     for (final message in messages) {
       final key = _messageKey(message);
@@ -10926,9 +10913,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       for (final metadataId in ids) {
         final metadata = metadataById[metadataId];
         if (metadata == null) continue;
-        final usesEmailProtocol =
-            chat.defaultTransport.isEmail || message.isEmailBacked;
-        if (usesEmailProtocol) {
+        final resolution = resolveAttachmentDownloadResolution(
+          chat: chat,
+          message: message,
+          metadataId: metadataId,
+        );
+        if (resolution != AttachmentDownloadResolution.attachment) {
           if (!_emailLinkMediaAutoDownloadAllowed(
             chat: chat,
             message: message,
@@ -10945,7 +10935,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               videosEnabled: _settingsSnapshot.autoDownloadVideos,
               documentsEnabled: _settingsSnapshot.autoDownloadDocuments,
               archivesEnabled: _settingsSnapshot.autoDownloadArchives,
-              chatBlocked: isChatBlocked,
+              chatBlocked: xmppBlocked ??=
+                  await _isXmppChatBlockedForAutoDownload(chat),
               requireKnownSize: false,
               maxBytes: maxAttachmentAutoDownloadBytes,
             )) {
@@ -10964,27 +10955,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
         final needsDownload = await _needsAttachmentDownload(metadata);
         if (!needsDownload) continue;
-        if (!force) {
-          _autoDownloadAttemptedMetadataIds.add(metadataId);
+        try {
+          if (resolution == AttachmentDownloadResolution.emailLinkMedia &&
+              await _chatsService.isEmailContentBlocked(chat, message)) {
+            continue;
+          }
+          if (!force) _autoDownloadAttemptedMetadataIds.add(metadataId);
+          await downloadInboundAttachment(
+            metadataId: metadataId,
+            chatId: message.chatId,
+            messageId: message.stanzaID,
+            maxBytesOverride: maxAttachmentAutoDownloadBytes,
+          );
+        } on XmppException catch (error, stackTrace) {
+          _log.warning('Auto-download attachment failed.', error, stackTrace);
         }
-        downloads.add((
-          metadataId: metadataId,
-          chatId: message.chatId,
-          messageId: message.stanzaID,
-        ));
-      }
-    }
-
-    for (final download in downloads) {
-      try {
-        await downloadInboundAttachment(
-          metadataId: download.metadataId,
-          chatId: download.chatId,
-          messageId: download.messageId,
-          maxBytesOverride: maxAttachmentAutoDownloadBytes,
-        );
-      } on XmppException catch (error, stackTrace) {
-        _log.warning('Auto-download attachment failed.', error, stackTrace);
       }
     }
   }

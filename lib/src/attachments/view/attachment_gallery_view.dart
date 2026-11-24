@@ -569,9 +569,11 @@ class AttachmentGalleryEntry extends StatelessWidget {
           chat: chat,
           isEmailChat: isEmailChat,
         );
-        final blocked = context.select<BlocklistCubit?, bool>(
+        final blocked = context.select<BlocklistCubit?, bool?>(
           (bloc) =>
-              chat != null && bloc?.state.entryForConversation(chat) != null,
+              downloadResolution == AttachmentDownloadResolution.attachment
+              ? chat != null && bloc?.state.entryForConversation(chat) != null
+              : bloc?.state.blocksEmailContent(chat, message),
         );
         final restriction = attachmentDownloadRestriction(
           chat,
@@ -580,7 +582,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
           l10n: context.l10n,
         );
         final needsPermission =
-            downloadResolution.usesEmailRemoteContentPolicy &&
+            downloadResolution.needsEmailImagePermission(metadata) &&
             !entry.allowByTrust &&
             !entry.allowOnce;
         final downloadDelegate = AttachmentDownloadDelegate(() async {

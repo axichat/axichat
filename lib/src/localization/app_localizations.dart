@@ -16891,6 +16891,12 @@ abstract class AppLocalizations {
   /// **'Only the beginning of this page is shown.'**
   String get attachmentPdfTextTruncated;
 
+  /// No description provided for @attachmentDownloadVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Download video'**
+  String get attachmentDownloadVideo;
+
   /// No description provided for @attachmentPlayVideo.
   ///
   /// In en, this message translates to:

@@ -164,7 +164,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             final hasHtmlBody =
                 normalizedHtmlBody != null && normalizedHtmlBody.isNotEmpty;
             final blocked = context.select<BlocklistCubit?, bool>(
-              (bloc) => bloc?.state.entryForConversation(chat) != null,
+              (bloc) => bloc?.state.blocksEmailContent(chat, message) != false,
             );
             final canShow =
                 locate<ChatBloc>().sessionMode.allowsRemoteActivity &&

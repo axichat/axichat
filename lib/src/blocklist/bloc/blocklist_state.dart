@@ -276,12 +276,21 @@ sealed class BlocklistState extends Equatable {
   const BlocklistState({
     this.items,
     this.visibleItems,
+    this.emailRuleIds,
     this.candidateChats = const <Chat>[],
   });
 
   final List<BlocklistEntry>? items;
   final List<BlocklistEntry>? visibleItems;
+  final Set<String>? emailRuleIds;
   final List<Chat> candidateChats;
+
+  bool? blocksEmailContent(Chat? chat, Message message) {
+    final rule = chat?.emailContentBlockRule(message);
+    final rules = emailRuleIds;
+    if (rule == null || rules == null) return null;
+    return rules.contains(rule.id) || rules.contains(rule.sender);
+  }
 
   BlocklistEntry? entryForConversation(Chat chat) => blocklistEntryForChat(
     chat: chat,
@@ -358,7 +367,12 @@ sealed class BlocklistState extends Equatable {
       candidateChats.any((chat) => chat.chatId == chatId);
 
   @override
-  List<Object?> get props => [items, visibleItems, candidateChats];
+  List<Object?> get props => [
+    items,
+    visibleItems,
+    candidateChats,
+    emailRuleIds,
+  ];
 }
 
 List<BlocklistAddressEntry> groupBlocklistEntries(
@@ -513,6 +527,7 @@ final class BlocklistAvailable extends BlocklistState {
     required super.items,
     required super.visibleItems,
     super.candidateChats,
+    super.emailRuleIds,
   });
 }
 
@@ -523,6 +538,7 @@ final class BlocklistLoading extends BlocklistState {
     super.items,
     super.visibleItems,
     super.candidateChats,
+    super.emailRuleIds,
   });
 
   final int sessionEpoch;
@@ -531,13 +547,7 @@ final class BlocklistLoading extends BlocklistState {
   String? get jid => operation.address;
 
   @override
-  List<Object?> get props => [
-    items,
-    visibleItems,
-    candidateChats,
-    operation,
-    sessionEpoch,
-  ];
+  List<Object?> get props => [...super.props, operation, sessionEpoch];
 }
 
 final class BlocklistSuccess extends BlocklistState {
@@ -547,19 +557,14 @@ final class BlocklistSuccess extends BlocklistState {
     super.items,
     super.visibleItems,
     super.candidateChats,
+    super.emailRuleIds,
   });
 
   final BlocklistNotice notice;
   final BlocklistOperation? operation;
 
   @override
-  List<Object?> get props => [
-    items,
-    visibleItems,
-    candidateChats,
-    notice,
-    operation,
-  ];
+  List<Object?> get props => [...super.props, notice, operation];
 }
 
 final class BlocklistFailure extends BlocklistState {
@@ -569,17 +574,12 @@ final class BlocklistFailure extends BlocklistState {
     super.items,
     super.visibleItems,
     super.candidateChats,
+    super.emailRuleIds,
   });
 
   final BlocklistNotice notice;
   final BlocklistOperation? operation;
 
   @override
-  List<Object?> get props => [
-    items,
-    visibleItems,
-    candidateChats,
-    notice,
-    operation,
-  ];
+  List<Object?> get props => [...super.props, notice, operation];
 }

@@ -474,6 +474,11 @@ class PinnedMessageTile extends StatelessWidget {
           .toSet();
     });
     final effectiveMessage = previewTimelineItem?.messageModel ?? sourceMessage;
+    final emailBlocked = effectiveMessage == null
+        ? null
+        : context.select<BlocklistCubit?, bool?>(
+            (bloc) => bloc?.state.blocksEmailContent(chat, effectiveMessage),
+          );
     final previewItemId =
         previewTimelineItem?.id ??
         effectiveMessage?.stanzaID ??
@@ -832,7 +837,9 @@ class PinnedMessageTile extends StatelessWidget {
           !isInviteRevocationMessage &&
           shouldRenderInlineEmailHtmlBody) {
         final canShow =
-            !attachmentsBlocked && chat.canShowEmailImagesFor(effectiveMessage);
+            emailBlocked == false &&
+            !chat.isMessageRequest &&
+            chat.canShowEmailImagesFor(effectiveMessage);
         final shouldLoadImages =
             canShow &&
             (loadedEmailImageMessageIds.contains(effectiveMessage.stanzaID) ||
@@ -965,7 +972,6 @@ class PinnedMessageTile extends StatelessWidget {
     }
 
     if (effectiveMessage != null && attachmentIds.isNotEmpty) {
-      final bool attachmentsBlockedForPin = attachmentsBlocked;
       final emailRemoteContentAllowed =
           !effectiveMessage.providerSpam &&
           chat.allowsEmailRemoteImages(
@@ -982,11 +988,13 @@ class PinnedMessageTile extends StatelessWidget {
         final restriction = attachmentDownloadRestriction(
           chat,
           effectiveMessage,
-          blocked: attachmentsBlockedForPin,
+          blocked: downloadResolution == AttachmentDownloadResolution.attachment
+              ? attachmentsBlocked
+              : emailBlocked,
           l10n: context.l10n,
         );
         final needsImagePermission =
-            downloadResolution.usesEmailRemoteContentPolicy &&
+            downloadResolution.needsEmailImagePermission(metadata) &&
             !isSelf &&
             !emailRemoteContentAllowed &&
             !loadedEmailImageMessageIds.contains(effectiveMessage.stanzaID);

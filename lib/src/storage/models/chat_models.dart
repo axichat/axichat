@@ -623,6 +623,14 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
 
   const Chat._();
 
+  EmailBlockRule? emailContentBlockRule(Message message) {
+    if (message.chatId != chatId) return null;
+    return EmailBlockRule.forMailbox(
+      accountJid,
+      message.isFromAccount(accountJid) ? peerJid : message.senderJid,
+    );
+  }
+
   bool canShowEmailImagesFor(Message message) =>
       message.chatId == chatId &&
       !isDetachedArchive &&

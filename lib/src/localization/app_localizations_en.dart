@@ -9858,6 +9858,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only the beginning of this page is shown.';
 
   @override
+  String get attachmentDownloadVideo => 'Download video';
+
+  @override
   String get attachmentPlayVideo => 'Play video';
 
   @override

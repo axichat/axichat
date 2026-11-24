@@ -484,6 +484,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
       emit(
         BlocklistAvailable(
           items: state.items,
+          emailRuleIds: state.emailRuleIds,
           visibleItems: state.visibleItems,
           candidateChats: state.candidateChats,
         ),
@@ -1151,13 +1152,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   void _handleAddressBlockSyncUpdate(anti_abuse.AddressBlockSyncUpdate update) {
+    final current = _emailBlocklist;
+    if (current == null) return;
     final normalized = normalizedAddressValue(update.address);
     if (normalized == null || normalized.isEmpty) {
       return;
     }
-    final items = List<EmailBlocklistEntry>.of(
-      _emailBlocklist ?? const <EmailBlocklistEntry>[],
-    );
+    final items = List<EmailBlocklistEntry>.of(current);
     final index = items.indexWhere((item) => item.ruleId == normalized);
     if (!update.blocked) {
       if (index != -1) {
@@ -1213,6 +1214,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
           ),
     ];
     final visibleItems = _applyFilters(entries);
+    final emailRuleIds = _emailBlocklist?.map((item) => item.ruleId).toSet();
     final current = state;
     if (current is BlocklistLoading) {
       emit(
@@ -1220,6 +1222,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
           sessionEpoch: current.sessionEpoch,
           operation: current.operation,
           items: entries,
+          emailRuleIds: emailRuleIds,
           visibleItems: visibleItems,
           candidateChats: current.candidateChats,
         ),
@@ -1229,6 +1232,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     emit(
       BlocklistAvailable(
         items: entries,
+        emailRuleIds: emailRuleIds,
         visibleItems: visibleItems,
         candidateChats: current.candidateChats,
       ),
@@ -1243,6 +1247,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     return switch (current) {
       BlocklistAvailable() => BlocklistAvailable(
         items: items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: visibleItems,
         candidateChats: current.candidateChats,
       ),
@@ -1250,6 +1255,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         sessionEpoch: current.sessionEpoch,
         operation: current.operation,
         items: items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: visibleItems,
         candidateChats: current.candidateChats,
       ),
@@ -1257,6 +1263,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         current.notice,
         operation: current.operation,
         items: items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: visibleItems,
         candidateChats: current.candidateChats,
       ),
@@ -1264,6 +1271,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         current.notice,
         operation: current.operation,
         items: items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: visibleItems,
         candidateChats: current.candidateChats,
       ),
@@ -1277,6 +1285,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     return switch (current) {
       BlocklistAvailable() => BlocklistAvailable(
         items: current.items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: current.visibleItems,
         candidateChats: candidateChats,
       ),
@@ -1284,6 +1293,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         sessionEpoch: current.sessionEpoch,
         operation: current.operation,
         items: current.items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: current.visibleItems,
         candidateChats: candidateChats,
       ),
@@ -1291,6 +1301,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         current.notice,
         operation: current.operation,
         items: current.items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: current.visibleItems,
         candidateChats: candidateChats,
       ),
@@ -1298,6 +1309,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         current.notice,
         operation: current.operation,
         items: current.items,
+        emailRuleIds: current.emailRuleIds,
         visibleItems: current.visibleItems,
         candidateChats: candidateChats,
       ),
@@ -1341,6 +1353,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         sessionEpoch: sessionEpoch,
         operation: operation,
         items: state.items,
+        emailRuleIds: state.emailRuleIds,
         visibleItems: state.visibleItems,
         candidateChats: state.candidateChats,
       ),
@@ -1366,6 +1379,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         },
         operation: operation,
         items: state.items,
+        emailRuleIds: state.emailRuleIds,
         visibleItems: state.visibleItems,
         candidateChats: state.candidateChats,
       ),
@@ -1381,6 +1395,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         notice,
         operation: operation,
         items: state.items,
+        emailRuleIds: state.emailRuleIds,
         visibleItems: state.visibleItems,
         candidateChats: state.candidateChats,
       ),

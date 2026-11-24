@@ -3387,7 +3387,7 @@ class _FileAttachmentState extends State<_FileAttachment>
     final reloadDelegate = widget.metadataReloadDelegate;
     if (downloadDelegate == null || reloadDelegate == null) return null;
     final downloaded = await downloadDelegate.download();
-    if (!downloaded) return null;
+    if (!mounted || !downloaded) return null;
     final refreshed = await reloadDelegate.reload();
     final refreshedPath = refreshed?.path?.trim();
     if (refreshedPath == null || refreshedPath.isEmpty) return null;
@@ -3730,12 +3730,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final openLabel = galleryTapMode
-        ? l10n.commonDownload
-        : l10n.chatAttachmentPreview;
-    final openTooltip = galleryTapMode
-        ? l10n.chatAttachmentDownload
-        : l10n.chatAttachmentDownloadAndPreview;
+    final openLabel = l10n.attachmentDownloadVideo;
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3801,7 +3796,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
                           ? Alignment.centerLeft
                           : Alignment.centerRight,
                       child: AxiTooltip(
-                        builder: (_) => Text(openTooltip),
+                        builder: (_) => Text(openLabel),
                         child: AxiButton(
                           variant: AxiButtonVariant.secondary,
                           loading: downloading,
@@ -3838,7 +3833,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
     }
     return AttachmentPreviewTapTarget(
       onTap: onPressed,
-      label: openTooltip,
+      label: openLabel,
       busy: downloading,
       child: preview,
     );

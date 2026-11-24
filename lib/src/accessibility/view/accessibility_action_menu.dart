@@ -4227,17 +4227,6 @@ class _MessageCarouselState extends State<_MessageCarousel> {
     final currentMessage = currentItem?.message;
     final attachment = currentItem?.attachment;
     final chat = widget.chat;
-    final blocked = context.select<BlocklistCubit?, bool>(
-      (bloc) => chat != null && bloc?.state.entryForConversation(chat) != null,
-    );
-    final restriction = currentMessage == null
-        ? null
-        : attachmentDownloadRestriction(
-            chat,
-            currentMessage,
-            blocked: blocked,
-            l10n: context.l10n,
-          );
     final settings = context.watch<SettingsCubit>().state;
     final resolution = currentMessage == null
         ? null
@@ -4247,8 +4236,21 @@ class _MessageCarouselState extends State<_MessageCarousel> {
             chat: chat,
           );
     final imageKey = (currentMessage?.chatId, currentMessage?.stanzaID);
+    final restriction = currentMessage == null
+        ? null
+        : attachmentDownloadRestriction(
+            chat,
+            currentMessage,
+            blocked: context.select<BlocklistCubit?, bool?>(
+              (bloc) => resolution == AttachmentDownloadResolution.attachment
+                  ? chat != null &&
+                        bloc?.state.entryForConversation(chat) != null
+                  : bloc?.state.blocksEmailContent(chat, currentMessage),
+            ),
+            l10n: context.l10n,
+          );
     final needsPermission =
-        resolution?.usesEmailRemoteContentPolicy == true &&
+        resolution?.needsEmailImagePermission(attachment) == true &&
         chat?.allowsEmailRemoteImages(
               globalEnabled: settings.autoLoadEmailImages,
             ) !=

@@ -9341,6 +9341,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentPdfTextTruncated => '仅显示此页面的开头部分。';
 
   @override
+  String get attachmentDownloadVideo => '下载视频';
+
+  @override
   String get attachmentPlayVideo => '播放视频';
 
   @override
@@ -19454,6 +19457,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get attachmentPdfTextTruncated => '僅顯示此頁面的開頭部分。';
+
+  @override
+  String get attachmentDownloadVideo => '下載影片';
 
   @override
   String get attachmentPlayVideo => '播放影片';

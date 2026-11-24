@@ -2802,11 +2802,15 @@ class _ChatState extends State<Chat> {
       final restriction = attachmentDownloadRestriction(
         chat,
         messageModel,
-        blocked: attachmentsBlockedForChat,
+        blocked: downloadResolution == AttachmentDownloadResolution.attachment
+            ? attachmentsBlockedForChat
+            : context.select<BlocklistCubit?, bool?>(
+                (bloc) => bloc?.state.blocksEmailContent(chat, messageModel),
+              ),
         l10n: context.l10n,
       );
       final needsImagePermission =
-          downloadResolution.usesEmailRemoteContentPolicy &&
+          downloadResolution.needsEmailImagePermission(metadata) &&
           !isSelfBubble &&
           !_emailRemoteContentAllowed(state, settings) &&
           !_loadedEmailImageMessageIds.contains(messageModel.stanzaID);
@@ -3051,7 +3055,7 @@ class _ChatState extends State<Chat> {
   }) {
     final chat = context.read<ChatBloc>().state.chat;
     final blocked = context.select<BlocklistCubit?, bool>(
-      (bloc) => chat != null && bloc?.state.entryForConversation(chat) != null,
+      (bloc) => bloc?.state.blocksEmailContent(chat, sourceMessage) != false,
     );
     final canShow =
         !widget.readOnly &&
@@ -3070,18 +3074,22 @@ class _ChatState extends State<Chat> {
         ? EmailHtmlContentMode.originalPassive
         : EmailHtmlContentMode.safe;
     final loadMessageId = sourceMessageId;
+    void revealImages() {
+      _clearMultiSelection();
+      _recordAndArmWebViewAutoScrollTarget(
+        timelineMessageId,
+        previousMessageId: _selectedMessageId,
+      );
+      if (_selectedMessageId != timelineMessageId) {
+        unawaited(_selectMessage(timelineMessageId));
+      }
+    }
+
     final onLoadRequested = loadMessageId == null || !canShow
         ? null
         : () {
-            _clearMultiSelection();
-            _recordAndArmWebViewAutoScrollTarget(
-              timelineMessageId,
-              previousMessageId: _selectedMessageId,
-            );
             _handleEmailImagesApproved(loadMessageId);
-            if (_selectedMessageId != timelineMessageId) {
-              unawaited(_selectMessage(timelineMessageId));
-            }
+            revealImages();
           };
     final emailFallbackText = normalizedHtmlText?.isNotEmpty == true
         ? normalizedHtmlText
@@ -3186,7 +3194,13 @@ class _ChatState extends State<Chat> {
         onLoadImages: shouldShowLoadImagesButton ? onLoadRequested : null,
         onAlwaysLoadImages:
             chat?.canRememberEmailImagesFor(sourceMessage) == true
-            ? () => context.read<ChatBloc>().allowSenderImages(sourceMessage)
+            ? () {
+                final save = context.read<ChatBloc>().allowSenderImages(
+                  sourceMessage,
+                );
+                revealImages();
+                return save;
+              }
             : null,
         originalContentAction: originalContentAction,
         onViewOriginal: onViewOriginal,
@@ -6051,10 +6065,10 @@ class _ChatState extends State<Chat> {
   ) async {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null || !chat.canChooseConversationAccount) return;
-    final selected = await selectConversationRecipient(
+    final selected = await selectChatAccount(
       context,
-      target: Contact.chat(chat: chat),
-      chooseAccount: true,
+      chat: chat,
+      composerTransport: widget.composerTransport,
       accountPicker: picker,
     );
     if (!mounted || selected == null) return;

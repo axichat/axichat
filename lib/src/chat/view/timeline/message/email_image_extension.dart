@@ -884,7 +884,7 @@ class _EmailImagePermissionActionsState
       if (!mounted) return;
       if (results.contains(false)) {
         setState(() => _failed = true);
-      } else if (!results.contains(null)) {
+      } else if (!results.contains(null) && (!remember || download != null)) {
         onShowOnce();
       }
     } on XmppException {

@@ -2133,7 +2133,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     final epoch = lifecycleEpoch;
     final chat = await loadChat(message.chatId);
     if (epoch != lifecycleEpoch ||
-        chat?.canRememberEmailImagesFor(message) != true) {
+        chat == null ||
+        !chat.canRememberEmailImagesFor(message) ||
+        await isEmailContentBlocked(chat, message) ||
+        epoch != lifecycleEpoch) {
       return false;
     }
     if (await setChatEmailRemoteImages(jid: message.chatId, enabled: true)) {
@@ -2152,6 +2155,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       settingId: ChatSettingId.emailImageAutoload,
       jid: jid,
       value: enabled,
+    );
+  }
+
+  Future<bool> isEmailContentBlocked(Chat chat, Message message) async {
+    final rule = chat.emailContentBlockRule(message);
+    if (rule == null) return true;
+    return _dbOpReturning<XmppDatabase, bool>(
+      (db) async =>
+          await db.isEmailAddressBlocked(rule.id) ||
+          await db.isEmailAddressBlocked(rule.sender),
     );
   }
 

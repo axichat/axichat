@@ -223,6 +223,24 @@ Future<Contact?> selectRecipientAddress(
   return composeTargetForProtocol(context, candidate, transport);
 }
 
+Future<Contact?> selectChatAccount(
+  BuildContext context, {
+  required Chat chat,
+  MessageTransport? composerTransport,
+  ConversationAccountPicker? accountPicker,
+}) => selectConversationRecipient(
+  context,
+  target: Contact.chat(
+    chat: chat,
+    transport: chat.peerJid?.isAxiJid == true
+        ? MessageTransport.xmpp
+        : composerTransport,
+  ),
+  chooseAccount: true,
+  accountPicker: accountPicker,
+  hintBehavior: AddressTransportHintBehavior.autoAcceptHint,
+);
+
 Future<Contact?> selectConversationRecipient(
   BuildContext context, {
   required Contact target,
