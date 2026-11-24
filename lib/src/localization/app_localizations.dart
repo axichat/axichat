@@ -10424,7 +10424,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyEmailWindow.
   ///
   /// In en, this message translates to:
-  /// **'The limit applies to Inbox. Sent mail is included back to the oldest email on this device.'**
+  /// **'Only Inbox and Sent are imported. The batch size applies to Inbox. Sent mail is included back to the oldest email on this device.'**
   String get historyEmailWindow;
 
   /// No description provided for @historyImportPaused.

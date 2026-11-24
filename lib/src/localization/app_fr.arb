@@ -2209,7 +2209,7 @@
   "contactEmailEncryptionRemoveFailed": "Échec de la suppression de la clé publique du contact.",
   "emailContactsImportTitle": "Importer des contacts",
   "historyCorrectAccountAddress": "Corrigez l’adresse et reconnectez-vous. Les conversations existantes restent associées à leur compte d’origine.",
-  "historyEmailWindow": "La limite concerne la boîte de réception. Les envois sont inclus depuis le plus ancien e-mail sur cet appareil.",
+  "historyEmailWindow": "Seuls les e-mails de la boîte de réception et du dossier des messages envoyés sont importés. La limite par importation s’applique à la boîte de réception. Les e-mails envoyés sont inclus à partir de la date du plus ancien e-mail sur cet appareil.",
   "historyImportPaused": "Importation en pause.",
   "historyChooseSentFolder": "Choisissez le dossier où ce compte conserve les e-mails envoyés. Axichat consulte un seul dossier pour les envois. Vous pourrez en changer.",
   "historyIndexingSent": "Vérification des dates des envois",

@@ -6062,7 +6062,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'El límite se aplica a la bandeja de entrada. Se incluyen los enviados desde el correo más antiguo de este dispositivo.';
+      'Solo se importan las carpetas de entrada y de enviados. El límite por importación se aplica a la bandeja de entrada. Se incluyen los correos enviados desde la fecha del correo más antiguo de este dispositivo.';
 
   @override
   String get historyImportPaused => 'Importación en pausa.';

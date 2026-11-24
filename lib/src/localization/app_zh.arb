@@ -2213,7 +2213,7 @@
   "contactEmailEncryptionRemoveFailed": "联系人公钥移除失败。",
   "emailContactsImportTitle": "导入联系人",
   "historyCorrectAccountAddress": "更正地址并重新登录。已有会话将保留在原账户中。",
-  "historyEmailWindow": "数量限制适用于收件箱。发件记录将导入至本设备上最早邮件的日期。",
+  "historyEmailWindow": "仅导入收件箱和已发送文件夹中的邮件。每批的数量限制适用于收件箱。已发送邮件的导入范围从此设备上最早一封邮件的日期开始。",
   "historyImportPaused": "导入已暂停。",
   "historyChooseSentFolder": "请选择此账户保存已发送邮件的文件夹。Axichat 只在一个文件夹中查找已发送邮件，之后可以更改。",
   "historyIndexingSent": "正在检查已发送邮件的日期",

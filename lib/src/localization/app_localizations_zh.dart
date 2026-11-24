@@ -5671,7 +5671,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyCorrectAccountAddress => '更正地址并重新登录。已有会话将保留在原账户中。';
 
   @override
-  String get historyEmailWindow => '数量限制适用于收件箱。发件记录将导入至本设备上最早邮件的日期。';
+  String get historyEmailWindow =>
+      '仅导入收件箱和已发送文件夹中的邮件。每批的数量限制适用于收件箱。已发送邮件的导入范围从此设备上最早一封邮件的日期开始。';
 
   @override
   String get historyImportPaused => '导入已暂停。';
@@ -15845,7 +15846,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyCorrectAccountAddress => '更正地址並重新登入。現有對話會保留在原有帳戶內。';
 
   @override
-  String get historyEmailWindow => '數量上限適用於收件箱。寄件記錄將匯入至此裝置上最早電郵的日期。';
+  String get historyEmailWindow =>
+      '只會匯入收件箱和「已傳送」資料夾中的電郵。每批的數量上限適用於收件箱。已傳送的電郵會由此裝置上最早一封電郵的日期起匯入。';
 
   @override
   String get historyImportPaused => '匯入已暫停。';

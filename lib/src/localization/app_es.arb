@@ -2209,7 +2209,7 @@
   "contactEmailEncryptionRemoveFailed": "Error al eliminar la clave pública del contacto.",
   "emailContactsImportTitle": "Importar contactos",
   "historyCorrectAccountAddress": "Corrige la dirección y vuelve a iniciar sesión. Las conversaciones existentes se conservan en su cuenta original.",
-  "historyEmailWindow": "El límite se aplica a la bandeja de entrada. Se incluyen los enviados desde el correo más antiguo de este dispositivo.",
+  "historyEmailWindow": "Solo se importan las carpetas de entrada y de enviados. El límite por importación se aplica a la bandeja de entrada. Se incluyen los correos enviados desde la fecha del correo más antiguo de este dispositivo.",
   "historyImportPaused": "Importación en pausa.",
   "historyChooseSentFolder": "Elige la carpeta donde esta cuenta guarda los envíos. Axichat busca el correo enviado en una sola carpeta. Puedes cambiarla más adelante.",
   "historyIndexingSent": "Comprobando fechas en Enviados",

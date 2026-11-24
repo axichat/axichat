@@ -6073,7 +6073,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'Das Limit gilt für den Posteingang. Gesendete E-Mails werden bis zur ältesten E-Mail auf diesem Gerät geladen.';
+      'Der Import umfasst nur den Posteingang und den Ordner „Gesendet“. Die Anzahl pro Import gilt für den Posteingang. Gesendete E-Mails werden ab dem Datum der ältesten E-Mail auf diesem Gerät importiert.';
 
   @override
   String get historyImportPaused => 'Import pausiert.';

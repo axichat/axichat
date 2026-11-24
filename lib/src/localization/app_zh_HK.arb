@@ -2206,7 +2206,7 @@
   "contactEmailEncryptionRemoveFailed": "聯絡人公開金鑰移除失敗。",
   "emailContactsImportTitle": "匯入聯絡人",
   "historyCorrectAccountAddress": "更正地址並重新登入。現有對話會保留在原有帳戶內。",
-  "historyEmailWindow": "數量上限適用於收件箱。寄件記錄將匯入至此裝置上最早電郵的日期。",
+  "historyEmailWindow": "只會匯入收件箱和「已傳送」資料夾中的電郵。每批的數量上限適用於收件箱。已傳送的電郵會由此裝置上最早一封電郵的日期起匯入。",
   "historyImportPaused": "匯入已暫停。",
   "historyChooseSentFolder": "請選擇此帳戶儲存已傳送郵件的資料夾。Axichat 只在一個資料夾中搜尋已傳送郵件，稍後可更改。",
   "historyIndexingSent": "正在檢查已寄出電郵的日期",

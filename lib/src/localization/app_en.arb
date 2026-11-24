@@ -2475,7 +2475,7 @@
   "contactEmailEncryptionRemoveFailed": "Contact public key removal failed.",
   "emailContactsImportTitle": "Import contacts",
   "historyCorrectAccountAddress": "Correct the address and sign in again. Existing conversations stay with their original account.",
-  "historyEmailWindow": "The limit applies to Inbox. Sent mail is included back to the oldest email on this device.",
+  "historyEmailWindow": "Only Inbox and Sent are imported. The batch size applies to Inbox. Sent mail is included back to the oldest email on this device.",
   "historyImportPaused": "Import paused.",
   "historyChooseSentFolder": "Choose the folder where this account saves sent copies. Axichat checks one folder for sent mail. You can change it later.",
   "historyIndexingSent": "Checking dates in Sent",

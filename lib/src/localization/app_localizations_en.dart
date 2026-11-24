@@ -5958,7 +5958,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'The limit applies to Inbox. Sent mail is included back to the oldest email on this device.';
+      'Only Inbox and Sent are imported. The batch size applies to Inbox. Sent mail is included back to the oldest email on this device.';
 
   @override
   String get historyImportPaused => 'Import paused.';

@@ -6090,7 +6090,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'La limite concerne la boîte de réception. Les envois sont inclus depuis le plus ancien e-mail sur cet appareil.';
+      'Seuls les e-mails de la boîte de réception et du dossier des messages envoyés sont importés. La limite par importation s’applique à la boîte de réception. Les e-mails envoyés sont inclus à partir de la date du plus ancien e-mail sur cet appareil.';
 
   @override
   String get historyImportPaused => 'Importation en pause.';

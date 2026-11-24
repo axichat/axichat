@@ -2213,7 +2213,7 @@
   "contactEmailEncryptionRemoveFailed": "Entfernen des öffentlichen Kontaktschlüssels fehlgeschlagen.",
   "emailContactsImportTitle": "Kontakte importieren",
   "historyCorrectAccountAddress": "Korrigiere die Adresse und melde dich erneut an. Bestehende Unterhaltungen bleiben beim ursprünglichen Konto.",
-  "historyEmailWindow": "Das Limit gilt für den Posteingang. Gesendete E-Mails werden bis zur ältesten E-Mail auf diesem Gerät geladen.",
+  "historyEmailWindow": "Der Import umfasst nur den Posteingang und den Ordner „Gesendet“. Die Anzahl pro Import gilt für den Posteingang. Gesendete E-Mails werden ab dem Datum der ältesten E-Mail auf diesem Gerät importiert.",
   "historyImportPaused": "Import pausiert.",
   "historyChooseSentFolder": "Wähle den Ordner, in dem dieses Konto gesendete E-Mails speichert. Axichat durchsucht dafür einen Ordner. Du kannst ihn später wechseln.",
   "historyIndexingSent": "Datumsangaben in Gesendet werden geprüft",
