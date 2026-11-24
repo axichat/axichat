@@ -483,6 +483,7 @@
   "conversationPrincipalOnly": "此操作僅可透過 {account} 使用。不支援連結帳戶。",
   "chatSettingsSafety": "安全",
   "draftSave": "儲存草稿",
+  "recipientOpenGroupChat": "請開啟群組聊天以傳送訊息。",
   "draftGroupUnsupported": "群組聊天不支援儲存草稿。",
   "draftDuplicate": "複製草稿",
   "draftDuplicated": "草稿已複製。",

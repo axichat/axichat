@@ -1570,6 +1570,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSave => 'Enregistrer le brouillon';
 
   @override
+  String get recipientOpenGroupChat =>
+      'Ouvrez la discussion de groupe pour y envoyer un message.';
+
+  @override
   String get draftGroupUnsupported =>
       'L’enregistrement de brouillons n’est pas disponible pour les discussions de groupe.';
 

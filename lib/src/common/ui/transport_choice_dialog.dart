@@ -85,6 +85,7 @@ prepareMessageSend(
   final requiredAccounts = <String>{};
   for (final recipient in included) {
     final chat = recipient.target.chat;
+    if (chat?.isXmppRoom == true) throw XmppMessageException();
     if (chat == null ||
         (chat.type != ChatType.groupChat && !chat.isAxichatWelcomeThread)) {
       continue;
@@ -149,15 +150,32 @@ Future<Contact?> composeTargetForProtocol(
   MessageTransport method,
 ) async {
   final target = candidate.withTransport(method);
+  if (target.chat?.isXmppRoom == true) {
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.info(message: context.l10n.recipientOpenGroupChat));
+    return null;
+  }
   if (!method.isXmpp || target.chat != null) return target;
   final address = target.composeAddress;
-  if (address == null) return null;
+  return address != null && await canAddRecipientAddress(context, address)
+      ? target
+      : null;
+}
+
+Future<bool> canAddRecipientAddress(
+  BuildContext context,
+  String address,
+) async {
   try {
     final room = await context.read<ChatsCubit>().composeRoomForAddress(
       address,
     );
-    if (!context.mounted) return null;
-    return room == null ? target : Contact.chat(chat: room, transport: method);
+    if (!context.mounted) return false;
+    if (room == null) return true;
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.info(message: context.l10n.recipientOpenGroupChat));
   } on XmppException {
     if (context.mounted) {
       ShadToaster.maybeOf(context)?.show(
@@ -166,8 +184,8 @@ Future<Contact?> composeTargetForProtocol(
         ),
       );
     }
-    return null;
   }
+  return false;
 }
 
 Future<Contact?> selectRecipientAddress(

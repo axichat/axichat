@@ -1367,6 +1367,8 @@ int compareChatsByLastChangeTimestamp(
 }
 
 extension ChatTransportExtension on Chat {
+  bool get isXmppRoom => type == ChatType.groupChat && defaultTransport.isXmpp;
+
   bool get canChooseConversationAccount =>
       type == ChatType.chat &&
       !isDetachedArchive &&

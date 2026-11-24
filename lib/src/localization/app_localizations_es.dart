@@ -1559,6 +1559,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSave => 'Guardar borrador';
 
   @override
+  String get recipientOpenGroupChat =>
+      'Abre el chat de grupo para enviar un mensaje allí.';
+
+  @override
   String get draftGroupUnsupported =>
       'No se pueden guardar borradores de chats grupales.';
 

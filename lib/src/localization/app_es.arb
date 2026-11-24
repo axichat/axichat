@@ -484,6 +484,7 @@
   "conversationPrincipalOnly": "Esta acción solo está disponible a través de {account}. No se admiten cuentas vinculadas.",
   "chatSettingsSafety": "Seguridad",
   "draftSave": "Guardar borrador",
+  "recipientOpenGroupChat": "Abre el chat de grupo para enviar un mensaje allí.",
   "draftGroupUnsupported": "No se pueden guardar borradores de chats grupales.",
   "draftDuplicate": "Duplicar borrador",
   "draftDuplicated": "Borrador duplicado.",

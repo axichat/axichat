@@ -2507,6 +2507,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (address == null || address.trim().isEmpty) {
             throw const FormatException('Invalid draft address recipient.');
           }
+          final room = recipient.transport?.isEmail == true
+              ? null
+              : await _principalRoomInDb(db, address);
           resolved.add(
             ResolvedDraftRecipient(
               recipient: DraftRecipientData.address(
@@ -2514,8 +2517,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 role: recipient.role,
                 transport: recipient.transport,
               ),
-              chat: null,
-              availability: DraftRecipientAvailability.available,
+              chat: room,
+              availability: room == null
+                  ? DraftRecipientAvailability.available
+                  : DraftRecipientAvailability.unavailable,
             ),
           );
         case DraftRecipientKind.xmpp:
@@ -2548,7 +2553,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 transport: transport,
               ),
               chat: exactChat,
-              availability: DraftRecipientAvailability.available,
+              availability: exactChat?.isXmppRoom == true
+                  ? DraftRecipientAvailability.unavailable
+                  : DraftRecipientAvailability.available,
             ),
           );
         case DraftRecipientKind.email:
@@ -2615,7 +2622,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             transport: chat.defaultTransport,
           ),
           chat: chat,
-          availability: DraftRecipientAvailability.available,
+          availability: chat.isXmppRoom
+              ? DraftRecipientAvailability.unavailable
+              : DraftRecipientAvailability.available,
         );
       }
     }
@@ -2724,8 +2733,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (parsed == null || parsed.kind == DraftRecipientKind.legacy) {
             throw const FormatException('Invalid portable draft recipient.');
           }
-          if (parsed.kind == DraftRecipientKind.address &&
-              parsed.transport == MessageTransport.xmpp &&
+          if (parsed.transport?.isEmail != true &&
               await _principalRoomInDb(db, parsed.displayAddress) != null) {
             throw const FormatException('Group chat drafts are unsupported.');
           }
@@ -3376,8 +3384,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final chatId = recipient.chatId;
         if (chatId == null) throw const FormatException('Missing draft chat.');
         final chat = await db.getChat(chatId);
-        if (chat?.type != ChatType.groupChat) continue;
-        final owner = validatedBareAddress(chat!.accountJid);
+        if (chat == null || chat.type != ChatType.groupChat) continue;
+        if (chat.isXmppRoom && (id != null || recipients.length != 1)) {
+          throw XmppMessageException();
+        }
+        final owner = validatedBareAddress(chat.accountJid);
         if (owner == null || (account != null && owner != account)) {
           throw XmppMessageException();
         }

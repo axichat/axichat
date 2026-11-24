@@ -303,6 +303,11 @@ class DraftFormState extends State<DraftForm> {
           (recipient) =>
               !isAxiImServerAnnouncementRecipientTarget(recipient.target),
         )
+        .map(
+          (recipient) => recipient.target.chat?.isXmppRoom == true
+              ? recipient.copyWith(available: false, pinned: false)
+              : recipient,
+        )
         .toList();
     _draftRecipientsByKey =
         Map<ComposerRecipientKey, DraftRecipientData>.from(
@@ -736,8 +741,13 @@ class DraftFormState extends State<DraftForm> {
                               hasForwardedBlocks);
                       final sendBlocker =
                           activeRecipients.any(
-                            (recipient) => !recipient.available,
+                            (recipient) =>
+                                recipient.target.chat?.isXmppRoom == true,
                           )
+                          ? l10n.recipientOpenGroupChat
+                          : activeRecipients.any(
+                              (recipient) => !recipient.available,
+                            )
                           ? l10n.chatComposerDraftRecipientsUnavailable
                           : _sendValidationMessage(
                               hasActiveRecipients: hasActiveRecipients,

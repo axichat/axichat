@@ -12186,7 +12186,15 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   Selectable<String> _recipientAddressSuggestionsQuery({int? limit}) {
+    final roomPeers = selectOnly(chats)
+      ..addColumns([chats.peerJid.lower()])
+      ..where(
+        chats.type.equalsValue(ChatType.groupChat) &
+            chats.transport.equalsValue(MessageTransport.xmpp) &
+            chats.peerJid.isNotNull(),
+      );
     final query = select(recipientAddresses)
+      ..where((row) => row.address.lower().isNotInQuery(roomPeers))
       ..orderBy([
         (tbl) =>
             OrderingTerm(expression: tbl.lastSeen, mode: OrderingMode.desc),

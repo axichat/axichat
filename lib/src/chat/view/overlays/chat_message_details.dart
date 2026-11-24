@@ -1133,7 +1133,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
     final sizing = context.sizing;
     final recipientName = widget.chat.localizedDisplayName(context.l10n);
     final actions = <AxiMenuAction>[
-      if (widget.onAddRecipient != null)
+      if (widget.onAddRecipient != null && !widget.chat.isXmppRoom)
         AxiMenuAction(
           key: (widget.chat.chatId, 'add-recipient'),
           label: context.l10n.chatMessageAddRecipients,

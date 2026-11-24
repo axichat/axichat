@@ -1561,7 +1561,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
             domain: _mucInviteAccountDomain(selfJid),
           );
         },
-        resolveRecipient: (context, target, selfJid) {
+        resolveRecipient: (context, target, selfJid) async {
           if (!_isMucInviteEligibleTarget(
             target,
             domain: _mucInviteAccountDomain(selfJid),
@@ -1572,7 +1572,11 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
             );
             return null;
           }
-          return target;
+          final address = _mucInviteAddressForTarget(target);
+          return address != null &&
+                  await canAddRecipientAddress(context, address)
+              ? target
+              : null;
         },
         onSubmit: _submit,
       ),

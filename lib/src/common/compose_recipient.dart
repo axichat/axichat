@@ -536,8 +536,8 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
     };
     final storedChat = chat;
     final boundChat =
-        recipient.transport == MessageTransport.xmpp &&
-            (storedChat?.type == ChatType.groupChat ||
+        storedChat?.isXmppRoom == true ||
+            (recipient.transport == MessageTransport.xmpp &&
                 storedChat?.isAxichatWelcomeThread == true)
         ? storedChat
         : null;
@@ -550,7 +550,10 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,
-      available: destination != null && !destination.isDeltaPlaceholderJid,
+      available:
+          storedChat?.isXmppRoom != true &&
+          destination != null &&
+          !destination.isDeltaPlaceholderJid,
     );
   }
 }

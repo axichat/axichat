@@ -605,7 +605,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                           knownAddresses,
                                           primaryDomain: primaryDomain,
                                           excludedKeys:
-                                              _recipientNormalizedKeys(),
+                                              _excludedSuggestionKeys(),
                                         ),
                                   highlightedIndexListenable:
                                       _highlightedSuggestionIndex,
@@ -696,13 +696,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   _computeSuggestionPools() {
     final allowAddressTargets = widget.allowAddressTargets;
     final hiddenAddresses = widget.availableChats
-        .where((chat) => chat.hidden)
+        .where((chat) => chat.hidden || chat.isXmppRoom)
         .expand((chat) => chat.identityAddresses)
         .map(_normalizeAddress)
         .whereType<String>()
         .toSet();
     final availableChats = widget.availableChats
-        .where((chat) => !chat.hidden)
+        .where((chat) => !chat.hidden && !chat.isXmppRoom)
         .where((chat) => !chat.isAxichatWelcomeThread)
         .where((chat) => !chat.isAxiImServerAnnouncementThread)
         .toList(growable: false);
@@ -869,7 +869,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     if (query.isEmpty) {
       return const <Contact>[];
     }
-    final excludedKeys = _recipientNormalizedKeys();
+    final excludedKeys = _excludedSuggestionKeys();
     final matchingKeys = <String>{};
     for (final chat in _availableAutocompleteChats) {
       final displayNames = <String>{
@@ -1331,8 +1331,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return results;
   }
 
-  Set<String> _recipientNormalizedKeys() {
-    final keys = <String>{};
+  Set<String> _excludedSuggestionKeys() {
+    final keys = <String>{
+      for (final chat in widget.availableChats)
+        if (chat.isXmppRoom) ?_chatSuggestionKey(chat),
+    };
     for (final recipient in widget.recipients) {
       final address = _normalizeAddress(recipient.target.composeAddress);
       if (address != null) keys.add(address);

@@ -72,7 +72,9 @@ Future<void> showCalendarAvailabilityShareSheet({
   }
   final Chat? lockedChat = lockToChat ? initialChat : null;
   final bool canLockToChat =
-      lockedChat != null && lockedChat.type != ChatType.note;
+      lockedChat != null &&
+      lockedChat.type != ChatType.note &&
+      !lockedChat.isXmppRoom;
   final List<Chat> available = lockToChat
       ? (canLockToChat ? <Chat>[lockedChat] : const <Chat>[])
       : chats
@@ -474,7 +476,14 @@ class _CalendarAvailabilityShareScreenState
     }
   }
 
-  bool _handleRecipientAdded(String address, MessageTransport transport) {
+  Future<bool> _handleRecipientAdded(
+    String address,
+    MessageTransport transport,
+  ) async {
+    if (transport.isXmpp && !await canAddRecipientAddress(context, address)) {
+      return false;
+    }
+    if (!mounted) return false;
     if (_sendRequest != null || _lockedChat != null) return false;
     final target = Contact.address(address: address, transport: transport);
     setState(() {
@@ -1108,7 +1117,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final bool allowAddressTargets;
   final bool isBusy;
   final T Function<T>() locate;
-  final bool Function(String address, MessageTransport transport)
+  final Future<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
   final VoidCallback onBack;

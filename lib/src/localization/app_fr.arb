@@ -484,6 +484,7 @@
   "conversationPrincipalOnly": "Cette action est disponible uniquement via {account}. Les comptes liés ne sont pas pris en charge.",
   "chatSettingsSafety": "Sécurité",
   "draftSave": "Enregistrer le brouillon",
+  "recipientOpenGroupChat": "Ouvrez la discussion de groupe pour y envoyer un message.",
   "draftGroupUnsupported": "L’enregistrement de brouillons n’est pas disponible pour les discussions de groupe.",
   "draftDuplicate": "Dupliquer le brouillon",
   "draftDuplicated": "Brouillon dupliqué.",

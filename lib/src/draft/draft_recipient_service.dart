@@ -25,6 +25,12 @@ extension DraftRecipientResolution on MessageService {
         if (chat == null || chat.isDetachedArchive) {
           throw XmppMessageException();
         }
+        if (chat.isXmppRoom &&
+            (included.singleOrNull?.target.chat?.chatId != chatId ||
+                included.single.target.configuredTransport !=
+                    MessageTransport.xmpp)) {
+          throw XmppMessageException();
+        }
         account = normalizedAddressValue(chat.accountJid);
     }
     if (account == null) throw XmppMessageException();
@@ -70,16 +76,17 @@ extension DraftRecipientResolution on MessageService {
       }
       final Chat conversation;
       if (bound != null) {
-        if (transport.isXmpp &&
-            bound.type == ChatType.groupChat &&
-            account != normalizedBareAddressValue(myJid)) {
+        if (bound.isXmppRoom &&
+            (source is! ExistingSendConversation ||
+                source.chatId != bound.chatId ||
+                included.length != 1 ||
+                !transport.isXmpp ||
+                account != normalizedBareAddressValue(myJid))) {
           throw XmppMessageException();
         }
         conversation = bound;
       } else {
-        if (transport.isXmpp &&
-            !sameBareAddress(account, myJid) &&
-            await principalRoomForPeer(peer) != null) {
+        if (transport.isXmpp && await principalRoomForPeer(peer) != null) {
           throw XmppMessageException();
         }
         conversation = switch (transport) {
@@ -102,6 +109,7 @@ extension DraftRecipientResolution on MessageService {
       final stored = await loadChat(conversation.chatId);
       if (stored == null ||
           stored.isDetachedArchive ||
+          (stored.isXmppRoom && bound?.isXmppRoom != true) ||
           normalizedAddressValue(stored.accountJid) != account ||
           normalizedAddressValue(stored.peerJid) != peer) {
         throw XmppMessageException();

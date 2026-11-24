@@ -1174,16 +1174,26 @@ class _ChatState extends State<Chat> {
     context.read<ChatBloc>().add(const ChatTypingStarted());
   }
 
+  Contact _inlineChatRecipient(
+    chat_models.Chat chat, {
+    MessageTransport? replyTransport,
+  }) => Contact.chat(
+    chat: chat,
+    transport: chat.isXmppRoom
+        ? MessageTransport.xmpp
+        : replyTransport ?? widget.composerTransport,
+  );
+
   void _resetRecipientsForChat(chat_models.Chat? chat) {
     _inlineComposerError = null;
     final jid = chat?.chatId;
     final pinnedTarget = chat == null
         ? null
-        : Contact.chat(
-            chat: chat,
-            transport: _quotedDraft?.chatId == chat.chatId
-                ? _handoffReplyTransport ?? widget.composerTransport
-                : widget.composerTransport,
+        : _inlineChatRecipient(
+            chat,
+            replyTransport: _quotedDraft?.chatId == chat.chatId
+                ? _handoffReplyTransport
+                : null,
           );
     if (jid == _recipientsChatId) {
       if (pinnedTarget == null) {
@@ -1219,7 +1229,7 @@ class _ChatState extends State<Chat> {
     if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) return false;
+    if (chat == null || chat.isXmppRoom) return false;
     final operation = selectRecipientAddress(context, target);
     setState(() {
       _recipientAdmission = operation;
@@ -4696,43 +4706,62 @@ class _ChatState extends State<Chat> {
           .resolveReplyTargetForMessageAsync(message)
           .timeout(const Duration(seconds: 15));
       if (!mounted || !surface() || !isCurrent()) return;
-      final seed = await prepareMessageReplyDraft(
-        context,
-        message: quoted,
-        chat: chat,
-        replyAll: replyAll,
-      );
-      if (!mounted || !surface() || !isCurrent()) return;
-      if (!replyAll &&
-          !_inlineComposerEditingLocked &&
-          !_inlineSendDispatching &&
-          !widget.readOnly &&
-          _chatRoute.isMain &&
-          _inlineComposerController.hasEditableField &&
-          !_multiSelectActive &&
-          _recipientInputController.text.trim().isEmpty &&
-          _composerEditRequest == null &&
-          seed.matchesReplyRecipients(chat, _recipients)) {
-        setState(() {
-          _quotedDraft = quoted;
-          _composerSource = sourceItemKey == null
-              ? null
-              : (chatId: chat.chatId, itemKey: sourceItemKey);
-          _clearInlineRetryTransportOverride();
-        });
-        _inlineComposerController.requestTextFocus();
-        return;
+      if (chat.isXmppRoom) {
+        if (quoted.chatId != chat.chatId ||
+            quoted.retracted ||
+            chat.isDetachedArchive ||
+            DraftQuoteTarget.fromMessage(message: quoted, owningChat: chat) ==
+                null) {
+          throw const FormatException('Reply source is unavailable.');
+        }
+        if (widget.readOnly ||
+            replyAll ||
+            _inlineComposerEditingLocked ||
+            _inlineSendDispatching ||
+            _composerEditRequest != null) {
+          return;
+        }
+        if (!_chatRoute.isMain) _returnToMainRoute();
+        if (_multiSelectActive) _clearMultiSelection();
+      } else {
+        final seed = await prepareMessageReplyDraft(
+          context,
+          message: quoted,
+          chat: chat,
+          replyAll: replyAll,
+        );
+        if (!mounted || !surface() || !isCurrent()) return;
+        if (replyAll ||
+            _inlineComposerEditingLocked ||
+            _inlineSendDispatching ||
+            widget.readOnly ||
+            !_chatRoute.isMain ||
+            !_inlineComposerController.hasEditableField ||
+            _multiSelectActive ||
+            _recipientInputController.text.trim().isNotEmpty ||
+            _composerEditRequest != null ||
+            !seed.matchesReplyRecipients(chat, _recipients)) {
+          openComposeDraft(
+            context,
+            seed: seed,
+            onReturnToSource: sourceItemKey == null
+                ? null
+                : () async =>
+                      mounted &&
+                      isCurrent() &&
+                      await _returnToHistoryItem(sourceItemKey),
+          );
+          return;
+        }
       }
-      openComposeDraft(
-        context,
-        seed: seed,
-        onReturnToSource: sourceItemKey == null
+      setState(() {
+        _quotedDraft = quoted;
+        _composerSource = sourceItemKey == null
             ? null
-            : () async =>
-                  mounted &&
-                  isCurrent() &&
-                  await _returnToHistoryItem(sourceItemKey),
-      );
+            : (chatId: chat.chatId, itemKey: sourceItemKey);
+        _clearInlineRetryTransportOverride();
+      });
+      _inlineComposerController.requestTextFocus();
     } on Exception catch (error) {
       if (error is! FormatException &&
           error is! TimeoutException &&
@@ -4754,16 +4783,15 @@ class _ChatState extends State<Chat> {
   void _syncReplyRecipientTransport() {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null) return;
-    final transport =
-        _handoffReplyTransport ??
-        widget.composerTransport ??
-        chat.defaultTransport;
     _recipients = [
       for (final recipient in _recipients)
         if (recipient.target.chat case final targetChat?
             when targetChat.chatId == chat.chatId)
           recipient.withTarget(
-            Contact.chat(chat: targetChat, transport: transport),
+            _inlineChatRecipient(
+              targetChat,
+              replyTransport: _handoffReplyTransport,
+            ),
           )
         else
           recipient,
@@ -8750,7 +8778,7 @@ class _ChatState extends State<Chat> {
     if (chat != null) {
       _recipients = [
         ComposerRecipient(
-          target: Contact.chat(chat: chat, transport: widget.composerTransport),
+          target: _inlineChatRecipient(chat),
           included: true,
           pinned: true,
         ),

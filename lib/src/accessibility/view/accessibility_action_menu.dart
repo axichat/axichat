@@ -358,6 +358,11 @@ List<AccessibilityMenuSection> _contactSectionsFor(
       ? l10n.chatComposerMessageHint
       : l10n.chatSearchMessages;
   final items = state.contacts
+      .where(
+        (contact) =>
+            purpose != AccessibilityFlowPurpose.sendMessage ||
+            contact.target.chat?.isXmppRoom != true,
+      )
       .map(
         (contact) => AccessibilityMenuItem(
           id: 'contact-${contact.recipientKey}',

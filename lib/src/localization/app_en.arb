@@ -578,6 +578,7 @@
   "@conversationPrincipalOnly": {"placeholders": {"account": {"type": "String"}}},
   "chatSettingsSafety": "Safety",
   "draftSave": "Save draft",
+  "recipientOpenGroupChat": "Open the group chat to send a message there.",
   "draftGroupUnsupported": "Saving drafts isn’t available for group chats.",
   "draftDuplicate": "Duplicate draft",
   "draftDuplicated": "Draft duplicated.",

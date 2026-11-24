@@ -1532,6 +1532,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSave => 'Save draft';
 
   @override
+  String get recipientOpenGroupChat =>
+      'Open the group chat to send a message there.';
+
+  @override
   String get draftGroupUnsupported =>
       'Saving drafts isn’t available for group chats.';
 

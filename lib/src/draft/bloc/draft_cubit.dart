@@ -720,7 +720,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         );
       }
     } else {
-      if (replyAll ||
+      if (chat.isXmppRoom ||
+          replyAll ||
           !chat.defaultTransport.isXmpp ||
           isAxiImServerAnnouncementJid(snapshot.sourcePeerJid)) {
         throw const FormatException('Reply conversation is unavailable.');

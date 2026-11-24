@@ -2731,6 +2731,12 @@ abstract class AppLocalizations {
   /// **'Save draft'**
   String get draftSave;
 
+  /// No description provided for @recipientOpenGroupChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the group chat to send a message there.'**
+  String get recipientOpenGroupChat;
+
   /// No description provided for @draftGroupUnsupported.
   ///
   /// In en, this message translates to:

@@ -483,6 +483,7 @@
   "conversationPrincipalOnly": "Diese Aktion ist nur über {account} verfügbar. Verknüpfte Konten werden nicht unterstützt.",
   "chatSettingsSafety": "Sicherheit",
   "draftSave": "Entwurf speichern",
+  "recipientOpenGroupChat": "Öffne den Gruppenchat, um dort eine Nachricht zu senden.",
   "draftGroupUnsupported": "Das Speichern von Entwürfen ist für Gruppenchats nicht verfügbar.",
   "draftDuplicate": "Entwurf duplizieren",
   "draftDuplicated": "Entwurf dupliziert.",

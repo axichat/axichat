@@ -1668,7 +1668,10 @@ class _MeetingRecipientSources extends StatelessWidget {
                       showSuggestionsWhenEmpty: true,
                       readOnly: !enabled,
                       tapRegionGroup: tapRegionGroup,
-                      onRecipientAdded: onRecipientAdded,
+                      onRecipientAdded: (address) async =>
+                          await canAddRecipientAddress(context, address) &&
+                          context.mounted &&
+                          onRecipientAdded(address),
                       onRecipientRemoved: onRecipientRemoved,
                     );
                   },

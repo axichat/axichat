@@ -236,8 +236,15 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     );
   }
 
-  bool _handleRecipientAdded(String address, MessageTransport transport) {
+  Future<bool> _handleRecipientAdded(
+    String address,
+    MessageTransport transport,
+  ) async {
     final target = Contact.address(address: address, transport: transport);
+    if (transport.isXmpp && !await canAddRecipientAddress(context, address)) {
+      return false;
+    }
+    if (!mounted) return false;
     if (_sendRequest != null) return false;
     if (_recipients.any((recipient) => recipient.key == target.key)) {
       return true;

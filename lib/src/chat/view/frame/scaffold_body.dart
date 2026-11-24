@@ -1174,15 +1174,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     composerChild = _ChatComposerSection(
                       key: owner._inlineComposerKey,
                       isEmailComposer: isEmailComposer,
-                      showRecipientBar:
-                          isEmailComposer ||
-                          !isGroupChat ||
-                          recipients.length != 1 ||
-                          !recipients.single.isPinned ||
-                          !recipients.single.included ||
-                          !recipients.single.available ||
-                          recipients.single.target.chat?.chatId !=
-                              chatEntity?.chatId,
+                      showRecipientBar: chatEntity?.isXmppRoom != true,
                       enabled:
                           !roomBootstrapInProgress &&
                           !roomJoinFailed &&
@@ -1535,7 +1527,9 @@ class _ChatScaffoldBody extends StatelessWidget {
           originalEmailContentKeys: owner._originalEmailContentKeys,
           onOriginalEmailContentRequested:
               owner._handleOriginalEmailContentRequested,
-          onAddRecipientFromChat: owner._handleRecipientAddedFromChat,
+          onAddRecipientFromChat: chatEntity?.isXmppRoom == true
+              ? null
+              : owner._handleRecipientAddedFromChat,
           onViewFilterChanged: owner._setViewFilter,
           onNotificationBehaviorChanged: owner._setNotificationBehavior,
           onRenameContact: canRenameContact ? owner._promptContactRename : null,
