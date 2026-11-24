@@ -4348,6 +4348,7 @@ ORDER BY
     String chatId,
     List<Message> selected,
   ) async {
+    if (selected.isEmpty) return const <String>{};
     final metadataIds = <String>{};
     final shareIds = <String>{};
     final affectedChats = {chatId};

@@ -322,15 +322,7 @@ class SystemShareTargetService {
         chats
             .where((chat) => isEligibleChat(chat, smtpEnabled: smtpEnabled))
             .toList(growable: false)
-          ..sort((a, b) {
-            final timestampOrder = b.lastChangeTimestamp.compareTo(
-              a.lastChangeTimestamp,
-            );
-            if (timestampOrder != 0) {
-              return timestampOrder;
-            }
-            return a.chatId.compareTo(b.chatId);
-          });
+          ..sort(compareChatsByMessageActivity);
     return ranked
         .take(maxCount)
         .indexed
