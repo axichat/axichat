@@ -201,9 +201,6 @@ class _CalendarWidgetState
   bool get focusedCriticalPathNoticeActive => widget.active;
 
   @override
-  bool get showOperationOverlay => true;
-
-  @override
   void onCalendarDragSessionStarted() {
     final notifier = widget.bottomDragSession;
     if (notifier != null) {

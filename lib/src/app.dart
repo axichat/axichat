@@ -3,6 +3,9 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/ui/history_import_sheet.dart'
+    show showHistoryImport;
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'dart:convert';
@@ -2168,7 +2171,27 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
                 authenticatedOperationsAllowed && !updatePromptPresented
                 ? () => router.go(const ProfileRoute().location)
                 : null,
-            child: router.routerDelegate.build(context),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                router.routerDelegate.build(context),
+                if (authenticatedOperationsAllowed)
+                  Overlay.wrap(
+                    child: MessageOperationOverlays(
+                      onShowHistory: (source) {
+                        final overlay = router
+                            .routerDelegate
+                            .navigatorKey
+                            .currentState
+                            ?.overlay;
+                        if (overlay != null) {
+                          showHistoryImport(overlay.context, source: source);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       );

@@ -826,100 +826,43 @@ class _OperationToast extends StatelessWidget {
   }
 }
 
-class _PublicationRetryActions extends StatefulWidget {
+class _PublicationRetryActions extends StatelessWidget {
   const _PublicationRetryActions({required this.operation});
 
   final XmppOperation operation;
 
   @override
-  State<_PublicationRetryActions> createState() =>
-      _PublicationRetryActionsState();
-}
-
-class _PublicationRetryActionsState extends State<_PublicationRetryActions> {
-  final _retryFocus = FocusNode(debugLabel: 'Publication retry');
-  final _retryFocusGate = FocusNode(canRequestFocus: false);
-  bool _retryHadFocus = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _retryFocus.addListener(_updateRetryFocus);
-  }
-
-  @override
-  void dispose() {
-    _retryFocus
-      ..removeListener(_updateRetryFocus)
-      ..dispose();
-    _retryFocusGate.dispose();
-    super.dispose();
-  }
-
-  void _updateRetryFocus() {
-    final retrying = context
-        .read<XmppActivityCubit>()
-        .state
-        .retryingAccounts
-        .contains(widget.operation.accountJid);
-    final focused = _retryFocus.hasPrimaryFocus;
-    final canFocus = !retrying || (_retryHadFocus && focused);
-    _retryHadFocus = focused && canFocus;
-    _retryFocusGate.descendantsAreFocusable = canFocus;
-    if (!canFocus) {
-      _retryFocus.unfocus(
-        disposition: UnfocusDisposition.previouslyFocusedChild,
-      );
-    }
-  }
-
-  bool _retryChanged(XmppActivityState previous, XmppActivityState current) =>
-      previous.retryingAccounts.contains(widget.operation.accountJid) !=
-      current.retryingAccounts.contains(widget.operation.accountJid);
-
-  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocConsumer<XmppActivityCubit, XmppActivityState>(
-      listenWhen: _retryChanged,
-      listener: (_, _) => _updateRetryFocus(),
-      buildWhen: _retryChanged,
-      builder: (context, state) {
-        final retrying = state.retryingAccounts.contains(
-          widget.operation.accountJid,
-        );
-        return Wrap(
-          spacing: context.spacing.xs,
-          runSpacing: context.spacing.xxs,
-          children: [
-            Focus.withExternalFocusNode(
-              focusNode: _retryFocusGate,
-              includeSemantics: false,
-              child: AxiButton.secondary(
-                focusNode: _retryFocus,
-                size: AxiButtonSize.sm,
-                loading: retrying,
-                onPressed: retrying
-                    ? null
-                    : () => context.read<XmppActivityCubit>().retryOperation(
-                        widget.operation.id,
-                      ),
-                child: Text(l10n.commonRetry),
-              ),
-            ),
-            AxiButton.ghost(
-              size: AxiButtonSize.sm,
-              foregroundColor: context.colorScheme.destructiveForeground,
-              onPressed: retrying
-                  ? null
-                  : () => context.read<XmppActivityCubit>().dismissOperation(
-                      widget.operation.id,
-                    ),
-              child: Text(l10n.commonDismiss),
-            ),
-          ],
-        );
-      },
+    return BlocSelector<XmppActivityCubit, XmppActivityState, bool>(
+      selector: (state) =>
+          state.retryingAccounts.contains(operation.accountJid),
+      builder: (context, retrying) => Wrap(
+        spacing: context.spacing.xs,
+        runSpacing: context.spacing.xxs,
+        children: [
+          AxiButton.secondary(
+            size: AxiButtonSize.sm,
+            loading: retrying,
+            onPressed: retrying
+                ? null
+                : () => context.read<XmppActivityCubit>().retryOperation(
+                    operation.id,
+                  ),
+            child: Text(l10n.commonRetry),
+          ),
+          AxiButton.ghost(
+            size: AxiButtonSize.sm,
+            foregroundColor: context.colorScheme.destructiveForeground,
+            onPressed: retrying
+                ? null
+                : () => context.read<XmppActivityCubit>().dismissOperation(
+                    operation.id,
+                  ),
+            child: Text(l10n.commonDismiss),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1308,13 +1251,8 @@ String _resolveOperationLabel(
 }
 
 class MessageOperationOverlays extends StatelessWidget {
-  const MessageOperationOverlays({
-    super.key,
-    this.showActivity = true,
-    this.extraBottomInset = 0,
-  });
-  final bool showActivity;
-  final double extraBottomInset;
+  const MessageOperationOverlays({super.key, this.onShowHistory});
+  final ValueChanged<HistorySource>? onShowHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -1323,14 +1261,17 @@ class MessageOperationOverlays extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: Align(
-        alignment: Alignment.bottomLeft,
+        alignment: Alignment.topLeft,
         child: Padding(
           padding: EdgeInsets.only(
+            top:
+                viewPadding.top +
+                context.sizing.appBarHeight +
+                context.spacing.s,
             left: context.spacing.m + viewPadding.left,
             right: context.spacing.m + viewPadding.right,
             bottom:
                 context.spacing.l +
-                extraBottomInset +
                 math.max(
                   MediaQuery.viewInsetsOf(context).bottom,
                   viewPadding.bottom,
@@ -1357,12 +1298,14 @@ class MessageOperationOverlays extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (showActivity)
-                      const OperationOverlay(
-                        padding: EdgeInsets.zero,
-                        embeddedInScrollView: true,
-                      ),
-                    const EmailHistoryImportOperationOverlay(inline: true),
+                    const OperationOverlay(
+                      padding: EdgeInsets.zero,
+                      embeddedInScrollView: true,
+                    ),
+                    EmailHistoryImportOperationOverlay(
+                      inline: true,
+                      onShowHistory: onShowHistory,
+                    ),
                   ],
                 ),
               ),
@@ -1379,9 +1322,11 @@ class EmailHistoryImportOperationOverlay extends StatefulWidget {
     super.key,
     this.extraBottomInset = 0,
     this.inline = false,
+    this.onShowHistory,
   });
   final double extraBottomInset;
   final bool inline;
+  final ValueChanged<HistorySource>? onShowHistory;
 
   @override
   State<EmailHistoryImportOperationOverlay> createState() =>
@@ -1436,8 +1381,13 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                                       : context.colorScheme.primary,
                                 ),
                         ),
-                        onPressed: () =>
-                            showHistoryImport(context, source: progress.source),
+                        onPressed: () {
+                          if (widget.onShowHistory case final open?) {
+                            open(progress.source);
+                          } else {
+                            showHistoryImport(context, source: progress.source);
+                          }
+                        },
                         child: _HistoryOperationSummary(progress),
                       ),
                     ),

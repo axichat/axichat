@@ -357,7 +357,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               const Constant(false),
             ]) |
             (placement.isNull() &
-                table.providerInboxHistory.not() &
                 coalesce<bool>([
                   ownedSenderAddresses.entries.fold<Expression<bool>>(
                     const Constant(false),
@@ -369,6 +368,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                   const Constant(false),
                 ]).not() &
                 _knownSender.not() &
+                _hasImportedHistory.not() &
                 Constant(
                   unknownSenderPolicy == UnknownSenderPolicy.requests,
                 ))));
@@ -533,6 +533,34 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         );
   }
 
+  Expression<bool> get _hasImportedHistory {
+    final accounts = attachedDatabase.linkedXmppAccounts;
+    final messages = attachedDatabase.messages;
+    final archivedMessage = selectOnly(messages)
+      ..addColumns([const Constant(1)])
+      ..where(
+        messages.chatId.equalsExp(table.chatId) &
+            messages.timestamp.isSmallerThan(accounts.linkedAt) &
+            messages.archiveTimestamp.isSmallerThan(accounts.linkedAt) &
+            messages.pseudoMessageType.isNull() &
+            messages.providerSpam.equals(false),
+      );
+    final linkedAccount = selectOnly(accounts)
+      ..addColumns([const Constant(1)])
+      ..where(
+        accounts.principalJid.equals(attachedDatabase.principalAccountJid) &
+            accounts.accountJid.equalsExp(table.accountJid) &
+            existsQuery(archivedMessage),
+      );
+    return table.providerInboxHistory.caseMatch(
+      when: {const Constant(true): const Constant(true)},
+      orElse:
+          table.transport.equals(MessageTransport.xmpp.index) &
+          table.type.equals(ChatType.chat.index) &
+          existsQuery(linkedAccount),
+    );
+  }
+
   Expression<bool> get _knownSender {
     final messages = attachedDatabase.messages;
     return _savedContact |
@@ -579,6 +607,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     int? limit,
     int? offset,
   }) {
+    final importedHistory = _hasImportedHistory;
     final knownSender = _knownSender;
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
@@ -643,6 +672,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             useColumns: false,
           ),
         ])..addColumns([
+          importedHistory,
           knownSender,
           savedContact,
           hasNonSpamMessages,
@@ -677,6 +707,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       final task = row.read(taskData);
       final emailSections = row.read(sections);
       return chat.copyWith(
+        providerInboxHistory: row.read(importedHistory) == true,
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,

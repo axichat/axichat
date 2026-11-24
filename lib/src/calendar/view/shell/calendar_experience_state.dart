@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
@@ -468,11 +467,6 @@ abstract class CalendarExperienceState<
                       ),
                       if (shouldShowLoadingOverlay(state))
                         buildLoadingOverlay(context),
-                      if (showOperationOverlay)
-                        const Material(
-                          type: MaterialType.transparency,
-                          child: OperationOverlay(),
-                        ),
                     ],
                   ),
                 ),
@@ -1105,8 +1099,6 @@ abstract class CalendarExperienceState<
 
   Widget buildLoadingOverlay(BuildContext context) =>
       const CalendarLoadingOverlay();
-
-  bool get showOperationOverlay => false;
 
   bool shouldShowLoadingOverlay(CalendarState state) =>
       _calendarLoadingOverlayEnabled &&

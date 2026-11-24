@@ -1355,7 +1355,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   );
                 }
                 return _ChatMainConversationSection(
-                  operationOverlay: owner.widget.operationOverlay,
                   searchPanel: owner._chatRoute.isSearch
                       ? const _ChatTopPanelVisibility(
                           visible: true,

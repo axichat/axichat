@@ -31,7 +31,6 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
@@ -359,30 +358,24 @@ class _ProfileBodyState extends State<_ProfileBody>
                     backgroundColor: profileSidebarColor,
                     body: SafeArea(top: false, child: subpage),
                   );
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                NavigatorPopHandler<void>(
-                  enabled: showingProfileSubpage,
-                  onPopWithResult: (_) => _popSubpage(),
-                  child: Navigator(
-                    key: _profileNavigatorKey,
-                    onDidRemovePage: _handlePageRemoved,
-                    pages: <Page<void>>[
-                      MaterialPage<void>(
-                        key: const ValueKey<ProfilePage>(ProfilePage.main),
-                        child: mainPage,
-                      ),
-                      if (routedSubpage != null)
-                        AxiPage<void>(
-                          key: ValueKey<ProfilePage>(_profileRoute),
-                          child: routedSubpage,
-                        ),
-                    ],
+            return NavigatorPopHandler<void>(
+              enabled: showingProfileSubpage,
+              onPopWithResult: (_) => _popSubpage(),
+              child: Navigator(
+                key: _profileNavigatorKey,
+                onDidRemovePage: _handlePageRemoved,
+                pages: <Page<void>>[
+                  MaterialPage<void>(
+                    key: const ValueKey<ProfilePage>(ProfilePage.main),
+                    child: mainPage,
                   ),
-                ),
-                const MessageOperationOverlays(),
-              ],
+                  if (routedSubpage != null)
+                    AxiPage<void>(
+                      key: ValueKey<ProfilePage>(_profileRoute),
+                      child: routedSubpage,
+                    ),
+                ],
+              ),
             );
           },
         );

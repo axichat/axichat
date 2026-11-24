@@ -61,7 +61,6 @@ import 'package:axichat/src/folders/view/recipient_folder_rules.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -2776,7 +2775,6 @@ class _HomeContentState extends State<_HomeContent> {
           child: ChatReadingEntryScope(
             child: _HomeActionLayer(
               hasCalendarBloc: hasCalendarBloc,
-              bottomNavIndex: bottomNavIndex,
               shortcutFocusNode: shortcutFocusNode,
               onToggleSearch: () {
                 if (bottomNavIndex?.value == HomeDestination.drafts.index) {
@@ -3013,9 +3011,6 @@ class _HomeSecondaryChatPane extends StatelessWidget {
         syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
         calendarSurfaceActive: chatCalendarActive,
         compactExitController: compactExitController,
-        operationOverlay: active
-            ? OperationOverlay(padding: EdgeInsets.all(context.spacing.m))
-            : null,
       ),
     );
   }
@@ -3024,14 +3019,12 @@ class _HomeSecondaryChatPane extends StatelessWidget {
 class _HomeActionLayer extends StatelessWidget {
   const _HomeActionLayer({
     required this.hasCalendarBloc,
-    required this.bottomNavIndex,
     required this.shortcutFocusNode,
     required this.onToggleSearch,
     required this.child,
   });
 
   final bool hasCalendarBloc;
-  final ValueListenable<int>? bottomNavIndex;
   final FocusNode shortcutFocusNode;
   final VoidCallback onToggleSearch;
   final Widget child;
@@ -3106,66 +3099,11 @@ class _HomeActionLayer extends StatelessWidget {
                   child: ComposeWindowOverlay(),
                 ),
               ),
-              Positioned.fill(
-                child: _HomeOperationOverlays(bottomNavIndex: bottomNavIndex),
-              ),
               const AccessibilityActionMenu(),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _HomeOperationOverlays extends StatelessWidget {
-  const _HomeOperationOverlays({required this.bottomNavIndex});
-
-  final ValueListenable<int>? bottomNavIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomNotifier = bottomNavIndex;
-    if (bottomNotifier == null) {
-      return const _VisibleHomeOperationOverlays(visible: true);
-    }
-    return ValueListenableBuilder<int>(
-      valueListenable: bottomNotifier,
-      builder: (context, selectedBottomIndex, _) {
-        final int safeSelectedBottomIndex = selectedBottomIndex
-            .clamp(0, HomeDestination.values.length - 1)
-            .toInt();
-        return _VisibleHomeOperationOverlays(
-          visible: safeSelectedBottomIndex == 0,
-        );
-      },
-    );
-  }
-}
-
-class _VisibleHomeOperationOverlays extends StatelessWidget {
-  const _VisibleHomeOperationOverlays({required this.visible});
-
-  final bool visible;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocSelector<ChatsCubit, ChatsState, ({bool calendar, bool chat})>(
-      selector: (state) => (
-        calendar: state.openChatRoute.isCalendar,
-        chat: state.openJid != null,
-      ),
-      builder: (context, route) {
-        if (!visible || route.calendar) return const SizedBox.shrink();
-        final size = MediaQuery.sizeOf(context);
-        final compact =
-            size.shortestSide < compactDeviceBreakpoint ||
-            size.width < smallScreen;
-        return MessageOperationOverlays(
-          showActivity: !route.chat,
-          extraBottomInset: route.chat && compact ? context.spacing.xl : 0,
-        );
-      },
     );
   }
 }

@@ -12,9 +12,7 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -132,85 +130,73 @@ class _ComposeScreenState extends State<ComposeScreen> {
         child: AxiIosEdgeSwipeDismiss(
           enabled: Navigator.canPop(context),
           onDismissRequested: _requestClose,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Scaffold(
-                resizeToAvoidBottomInset: true,
-                backgroundColor: colors.background,
-                appBar: AppBar(
-                  backgroundColor: colors.background,
-                  elevation: 0,
-                  scrolledUnderElevation: 0,
-                  forceMaterialTransparency: true,
-                  shape: Border(bottom: context.borderSide),
-                  leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
-                  leading: Navigator.canPop(context)
-                      ? Padding(
-                          padding: EdgeInsets.only(left: spacing.m),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AxiIconButton.ghost(
-                                iconData: LucideIcons.arrowLeft,
-                                semanticLabel: l10n.commonBack,
-                                tooltip: l10n.commonBack,
-                                onPressed: () {
-                                  unawaited(_requestClose());
-                                },
-                              ),
-                              AxiIconButton.ghost(
-                                iconData: Icons.minimize,
-                                semanticLabel: l10n.draftMinimize,
-                                tooltip: l10n.draftMinimize,
-                                busy: _minimizing,
-                                onPressed: _minimizing ? null : _minimize,
-                              ),
-                            ],
+          child: Scaffold(
+            resizeToAvoidBottomInset: true,
+            backgroundColor: colors.background,
+            appBar: AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              forceMaterialTransparency: true,
+              shape: Border(bottom: context.borderSide),
+              leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
+              leading: Navigator.canPop(context)
+                  ? Padding(
+                      padding: EdgeInsets.only(left: spacing.m),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AxiIconButton.ghost(
+                            iconData: LucideIcons.arrowLeft,
+                            semanticLabel: l10n.commonBack,
+                            tooltip: l10n.commonBack,
+                            onPressed: () {
+                              unawaited(_requestClose());
+                            },
                           ),
-                        )
-                      : null,
-                  title: AxiSelectionArea(
-                    child: Text(
-                      l10n.composeTitle,
-                      style: context.pageTitleTextStyle,
+                          AxiIconButton.ghost(
+                            iconData: Icons.minimize,
+                            semanticLabel: l10n.draftMinimize,
+                            tooltip: l10n.draftMinimize,
+                            busy: _minimizing,
+                            onPressed: _minimizing ? null : _minimize,
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+              title: AxiSelectionArea(
+                child: Text(
+                  l10n.composeTitle,
+                  style: context.pageTitleTextStyle,
+                ),
+              ),
+            ),
+            body: SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final minimumContentHeight = defaultTargetPlatform.isMobile
+                      ? constraints.maxHeight + keyboardOverlap
+                      : null;
+                  return Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: sizing.composeWindowExpandedWidth,
+                      ),
+                      child: ComposeDraftContent(
+                        seed: widget.seed,
+                        draftFormKey: _draftFormKey,
+                        onClosed: _popScreen,
+                        onDiscarded: _popScreen,
+                        minimumContentHeight: minimumContentHeight,
+                      ),
                     ),
-                  ),
-                ),
-                body: SafeArea(
-                  top: false,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final minimumContentHeight =
-                          defaultTargetPlatform.isMobile
-                          ? constraints.maxHeight + keyboardOverlap
-                          : null;
-                      return Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: sizing.composeWindowExpandedWidth,
-                          ),
-                          child: ComposeDraftContent(
-                            seed: widget.seed,
-                            draftFormKey: _draftFormKey,
-                            onClosed: _popScreen,
-                            onDiscarded: _popScreen,
-                            minimumContentHeight: minimumContentHeight,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                  );
+                },
               ),
-              const Material(
-                type: MaterialType.transparency,
-                child: OperationOverlay(
-                  visibleKinds: {XmppOperationKind.draftSave},
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

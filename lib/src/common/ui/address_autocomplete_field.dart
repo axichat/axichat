@@ -179,21 +179,19 @@ class AddressAutocompleteOptions extends StatelessWidget {
           return ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: SingleChildScrollView(
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (index, option) in renderedOptions.indexed)
-                      _AddressAutocompleteOption(
-                        key: ValueKey(option),
-                        option: option,
-                        highlighted:
-                            AutocompleteHighlightedOption.of(context) == index,
-                        onSelected: onSelected,
-                      ),
-                  ],
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, option) in renderedOptions.indexed)
+                    _AddressAutocompleteOption(
+                      key: ValueKey(option),
+                      option: option,
+                      highlighted:
+                          AutocompleteHighlightedOption.of(context) == index,
+                      onSelected: onSelected,
+                    ),
+                ],
               ),
             ),
           );
@@ -240,7 +238,7 @@ class _AddressAutocompleteOptionState
   Widget build(BuildContext context) => Semantics(
     liveRegion: widget.highlighted,
     child: ExcludeFocus(
-      child: AxiButton.ghost(
+      child: AxiListButton(
         skipTraversal: true,
         selected: widget.highlighted,
         onPressed: () => widget.onSelected(widget.option),

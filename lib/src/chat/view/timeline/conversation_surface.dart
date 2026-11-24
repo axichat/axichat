@@ -30,7 +30,6 @@ class _ChatTimelineViewport extends StatelessWidget {
     required this.onClearQuote,
     this.notices,
     this.banner,
-    this.operationOverlay,
   });
 
   final bool loadingMessages;
@@ -49,7 +48,6 @@ class _ChatTimelineViewport extends StatelessWidget {
   final VoidCallback onClearQuote;
   final Widget? notices;
   final Widget? banner;
-  final Widget? operationOverlay;
 
   @override
   Widget build(BuildContext context) {
@@ -119,9 +117,7 @@ class _ChatTimelineViewport extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) => Column(
                   children: [
-                    Expanded(
-                      child: operationOverlay ?? const SizedBox.shrink(),
-                    ),
+                    const Spacer(),
                     if (loadingPhase.paintsTimeline)
                       ConstrainedBox(
                         constraints: BoxConstraints(
@@ -213,7 +209,6 @@ class _ChatComposerBottomPane extends StatelessWidget {
 class _ChatMainConversationSection extends StatelessWidget {
   const _ChatMainConversationSection({
     this.searchPanel,
-    this.operationOverlay,
     required this.chatEntity,
     required this.state,
     required this.pinnedPanelVisible,
@@ -401,7 +396,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final double bottomPaneMaxHeight;
   final ValueChanged<Size> onBottomPaneSizeChange;
   final Widget bottomContent;
-  final Widget? operationOverlay;
   final RequestStatus shareRequestStatus;
   final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
@@ -659,7 +653,6 @@ class _ChatMainConversationSection extends StatelessWidget {
           onMessageLinkTap: onMessageLinkTap,
         ),
         timelineViewport: _ChatTimelineViewport(
-          operationOverlay: operationOverlay,
           loadingMessages: loadingMessages,
           hideTimelineUntilInitialReadiness: hideTimelineUntilInitialReadiness,
           messageListKey: messageListKey,

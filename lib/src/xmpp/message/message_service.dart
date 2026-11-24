@@ -6499,6 +6499,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       message,
       inboundMetadata: resolvedMetadata,
       correctionTargetId: correctionTargetId,
+      delivery: delivery,
       onInboundWrite: (result) => write = result,
     );
     if (write == _InboundMessageWrite.roomReplay) {
@@ -6618,6 +6619,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? uploadedMetadata,
     String? correctionTargetId,
     String? retryOfStanzaId,
+    LinkedXmppMessageDelivery? delivery,
     void Function(_InboundMessageWrite)? onInboundWrite,
   }) async {
     final chat = await loadChat(message.chatId);
@@ -6727,6 +6729,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (stored == null) return;
           messageSaved = true;
           if (result.change == MessageSaveChange.inserted) {
+            if (delivery == LinkedXmppMessageDelivery.historical &&
+                !isPrincipalAccount &&
+                stored.pseudoMessageType == null &&
+                !chat.providerInboxHistory) {
+              await db.updateChat(
+                chatId: chat.chatId,
+                changes: const ChatsCompanion(
+                  providerInboxHistory: Value(true),
+                ),
+              );
+            }
             onInboundWrite?.call(_InboundMessageWrite.inserted);
           }
           await _applyPendingRetractions(db, stored, resolvedChatType);

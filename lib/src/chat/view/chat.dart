@@ -682,7 +682,6 @@ class Chat extends StatefulWidget {
     this.syncWithOpenChatRoute = true,
     this.calendarSurfaceActive = true,
     this.compactExitController,
-    this.operationOverlay,
     this.onExternalEmailSettingsRequested,
     this.composerTransport,
   });
@@ -692,7 +691,6 @@ class Chat extends StatefulWidget {
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatCompactExitController? compactExitController;
-  final Widget? operationOverlay;
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
 
