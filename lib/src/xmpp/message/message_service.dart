@@ -11355,16 +11355,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required _XmppChatSendContext context,
     required Message message,
     required _OutboundMessageKind kind,
+    required int sessionEpoch,
     Message? quotedMessage,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    int? sessionEpoch,
   }) async {
     final db = await database;
     final chat = await db.getChat(context.chatId);
     if (chat == null || await db.isMessageDeleted(message, chat: chat)) {
       throw XmppMessageException();
     }
-    if (sessionEpoch != null) _requireAttachmentSession(sessionEpoch);
+    if (sessionEpoch != lifecycleEpoch) throw XmppAbortedException();
     final stanza = _buildOutgoingMessageEvent(
       message: message,
       peerJid: context.peerJid,
@@ -12054,6 +12054,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           onLocalMessageStored?.call(messageId);
         },
       );
+    } on XmppAbortedException {
+      rethrow;
     } on XmppException {
       if (!await _hasStoredSendFailure(chatId, storedMessageId)) rethrow;
     }
@@ -12300,6 +12302,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         quotedMessage: quotedMessage,
         extraExtensions: extraExtensions,
         kind: _OutboundMessageKind.message,
+        sessionEpoch: operationEpoch,
       );
       if (!sent) {
         if (shouldStore) {
@@ -12310,6 +12313,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         throw XmppMessageException();
       }
+    } on XmppAbortedException {
+      rethrow;
     } catch (error, stackTrace) {
       if (resolvedChatType == ChatType.groupChat) {
         await _eventManager.executeHandlers(

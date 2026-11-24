@@ -277,7 +277,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     } on XmppAbortedException {
       return;
     } on XmppUnknownException catch (error, stackTrace) {
-      if (error.wrapped is! FileSystemException) rethrow;
+      if (error.wrapped is! FileSystemException &&
+          error.wrapped is! SqliteException) {
+        rethrow;
+      }
       _chatsLog.warning(
         'Could not save conversation placement after sending.',
         error,
