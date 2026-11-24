@@ -1174,6 +1174,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                     composerChild = _ChatComposerSection(
                       key: owner._inlineComposerKey,
                       isEmailComposer: isEmailComposer,
+                      showRecipientBar:
+                          isEmailComposer ||
+                          !isGroupChat ||
+                          recipients.length != 1 ||
+                          !recipients.single.isPinned ||
+                          !recipients.single.included ||
+                          !recipients.single.available ||
+                          recipients.single.target.chat?.chatId !=
+                              chatEntity?.chatId,
                       enabled:
                           !roomBootstrapInProgress &&
                           !roomJoinFailed &&

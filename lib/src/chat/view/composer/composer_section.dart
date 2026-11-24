@@ -584,6 +584,7 @@ class _ChatComposerSection extends StatefulWidget {
     super.key,
     this.enabled = true,
     required this.isEmailComposer,
+    required this.showRecipientBar,
     required this.hintText,
     required this.controller,
     required this.recipients,
@@ -625,6 +626,7 @@ class _ChatComposerSection extends StatefulWidget {
 
   final bool enabled;
   final bool isEmailComposer;
+  final bool showRecipientBar;
   final String hintText;
   final _InlineComposerController controller;
   final List<ComposerRecipient> recipients;
@@ -1064,45 +1066,46 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     );
     final locate = context.read;
     final children = <Widget>[
-      BlocSelector<ChatsCubit, ChatsState, List<String>>(
-        bloc: locate<ChatsCubit>(),
-        selector: (state) => state.recipientAddressSuggestions,
-        builder: (context, recipientAddressSuggestions) {
-          final rosterItems =
-              context.watch<RosterCubit>().state.items ??
-              (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
-                  as List<RosterItem>?) ??
-              const <RosterItem>[];
-          return RecipientChipsBar(
-            presentation: RecipientChipsBarPresentation.inlineComposer,
-            editingEnabled: widget.enabled,
-            inputController: widget.controller.recipientInputController,
-            inputFocusNode: widget.controller.recipientInputFocusNode,
-            recipients: widget.recipients,
-            availableChats: widget.availableChats,
-            rosterItems: rosterItems,
-            databaseSuggestionAddresses: recipientAddressSuggestions,
-            selfJid: locate<ChatsCubit>().selfJid,
-            selfIdentity: widget.selfIdentity,
-            latestStatuses: widget.latestStatuses,
-            collapsedByDefault: true,
-            suggestionAddresses: suggestionAddresses,
-            suggestionDomains: suggestionDomains,
-            recipientAddError: (target) =>
-                exceedsComposeRecipientLimit(
-                  recipients: widget.recipients,
-                  target: target,
-                )
-                ? context.l10n.fanOutErrorTooManyRecipients(
-                    composeRecipientLimit,
+      if (widget.showRecipientBar)
+        BlocSelector<ChatsCubit, ChatsState, List<String>>(
+          bloc: locate<ChatsCubit>(),
+          selector: (state) => state.recipientAddressSuggestions,
+          builder: (context, recipientAddressSuggestions) {
+            final rosterItems =
+                context.watch<RosterCubit>().state.items ??
+                (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
+                    as List<RosterItem>?) ??
+                const <RosterItem>[];
+            return RecipientChipsBar(
+              presentation: RecipientChipsBarPresentation.inlineComposer,
+              editingEnabled: widget.enabled,
+              inputController: widget.controller.recipientInputController,
+              inputFocusNode: widget.controller.recipientInputFocusNode,
+              recipients: widget.recipients,
+              availableChats: widget.availableChats,
+              rosterItems: rosterItems,
+              databaseSuggestionAddresses: recipientAddressSuggestions,
+              selfJid: locate<ChatsCubit>().selfJid,
+              selfIdentity: widget.selfIdentity,
+              latestStatuses: widget.latestStatuses,
+              collapsedByDefault: true,
+              suggestionAddresses: suggestionAddresses,
+              suggestionDomains: suggestionDomains,
+              recipientAddError: (target) =>
+                  exceedsComposeRecipientLimit(
+                    recipients: widget.recipients,
+                    target: target,
                   )
-                : null,
-            onAddressWithTransportAdded: widget.onRecipientAdded,
-            onRecipientRemoved: widget.onRecipientRemoved,
-            visibilityLabel: widget.visibilityLabel,
-          );
-        },
-      ),
+                  ? context.l10n.fanOutErrorTooManyRecipients(
+                      composeRecipientLimit,
+                    )
+                  : null,
+              onAddressWithTransportAdded: widget.onRecipientAdded,
+              onRecipientRemoved: widget.onRecipientRemoved,
+              visibilityLabel: widget.visibilityLabel,
+            );
+          },
+        ),
       Opacity(
         opacity: widget.enabled ? 1 : ShadTheme.of(context).disabledOpacity,
         child: composer,

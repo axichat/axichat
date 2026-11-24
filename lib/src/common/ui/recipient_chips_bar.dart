@@ -494,30 +494,31 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                           ),
                         ),
                         if (showVisibilityBadge) ...[
-                          Flexible(
-                            child: Container(
-                              padding: chipsBarBadgePadding,
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(
-                                  chipsBarHeaderBadgeRadius,
-                                ),
-                                border: Border.all(
-                                  color: context.colorScheme.border,
-                                ),
+                          if (context.designMode.isRefined)
+                            SizedBox(width: spacing.s),
+                          Container(
+                            padding: chipsBarBadgePadding,
+                            decoration: BoxDecoration(
+                              color: colors.card,
+                              borderRadius: BorderRadius.circular(
+                                chipsBarHeaderBadgeRadius,
                               ),
-                              child: Text(
-                                normalizedVisibilityLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: headerStyle.copyWith(
-                                  fontSize: chipsBarHeaderBadgeFontSize,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              border: Border.all(
+                                color: context.colorScheme.border,
+                              ),
+                            ),
+                            child: Text(
+                              normalizedVisibilityLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: headerStyle.copyWith(
+                                fontSize: chipsBarHeaderBadgeFontSize,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                          SizedBox(width: spacing.s),
+                          if (!context.designMode.isRefined)
+                            SizedBox(width: spacing.s),
                         ],
                         if (!context.designMode.isRefined) ...[
                           SizedBox(width: spacing.s),

@@ -364,8 +364,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final secondaryLabel = switch ((
           addressLabel.isNotEmpty &&
               (!context.designMode.isRefined ||
-                  addressLabel != chatTitle.trim()),
-          statusLabel.isNotEmpty,
+                  !sameBareAddress(addressLabel, chatTitle)),
+          statusLabel.isNotEmpty &&
+              !sameNormalizedAddressValue(statusLabel, addressLabel) &&
+              !sameNormalizedAddressValue(statusLabel, chatTitle),
         )) {
           (true, true) => '$addressLabel$addressStatusSeparator$statusLabel',
           (true, false) => addressLabel,
