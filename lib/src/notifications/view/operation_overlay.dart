@@ -15,6 +15,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -32,17 +33,21 @@ class OperationOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!AxiRouteVisibility.isCurrentOf(context)) {
-      return const SizedBox.shrink();
-    }
-    return _OperationOverlay(
-      visibleKinds: visibleKinds,
-      padding: padding,
-      embeddedInScrollView: embeddedInScrollView,
-      visibility: context
-          .watch<SettingsCubit>()
-          .state
-          .reconnectOverlayVisibility,
+    final current = AxiRouteVisibility.isCurrentOf(context);
+    return Offstage(
+      offstage: !current,
+      child: TickerMode(
+        enabled: current,
+        child: _OperationOverlay(
+          visibleKinds: visibleKinds,
+          padding: padding,
+          embeddedInScrollView: embeddedInScrollView,
+          visibility: context
+              .watch<SettingsCubit>()
+              .state
+              .reconnectOverlayVisibility,
+        ),
+      ),
     );
   }
 }
@@ -89,15 +94,23 @@ class _OperationOverlayState extends State<_OperationOverlay>
 
   @override
   void onAxiVisibilityChanged(bool visible) {
-    if (visible) {
-      _syncOperations(context.read<XmppActivityCubit>().state.operations);
-    } else {
+    if (!visible) {
+      _pendingInsertions.clear();
+      _pendingRemovals.clear();
+      for (final timer in _statusRevealTimers.values) {
+        timer.cancel();
+      }
+      _statusRevealTimers.clear();
       for (final entry in _entries) {
-        if (entry.operation.kind == XmppOperationKind.draftSave) {
-          _cancelExitTimer(entry.operation.id);
-        }
+        entry
+          ..pauseExit()
+          ..pendingFinalOperation = null;
       }
     }
+    _syncOperations(
+      context.read<XmppActivityCubit>().state.operations,
+      becameVisible: visible,
+    );
   }
 
   @override
@@ -138,34 +151,24 @@ class _OperationOverlayState extends State<_OperationOverlay>
     super.dispose();
   }
 
-  void _syncOperations(List<XmppOperation> operations) {
-    if (!isAxiVisible) {
-      return;
+  void _syncOperations(
+    List<XmppOperation> operations, {
+    bool becameVisible = false,
+  }) {
+    final listState = _listKey.currentState;
+    if (listState == null) {
+      for (final entry in _entries) {
+        entry.dispose();
+      }
+      _entries.clear();
     }
+    if (!isAxiVisible && _entries.isEmpty) return;
     final List<XmppOperation> visibleOperations = operations
         .where(_shouldDisplayOperation)
         .toList(growable: false);
     final List<XmppOperation> coalesced = _coalesceOperations(
       visibleOperations,
     );
-    if (_listKey.currentState == null) {
-      for (final entry in _entries) {
-        entry.dispose();
-      }
-      _entries
-        ..clear()
-        ..addAll(
-          coalesced.map(
-            (operation) => _ToastEntry(operation: operation, vsync: this),
-          ),
-        );
-      for (final entry in _entries) {
-        if (entry.operation.status != XmppOperationStatus.inProgress) {
-          _ensureExitScheduled(entry.operation);
-        }
-      }
-      return;
-    }
     final Map<String, XmppOperation> incoming = <String, XmppOperation>{
       for (final operation in coalesced) operation.id: operation,
     };
@@ -181,12 +184,14 @@ class _OperationOverlayState extends State<_OperationOverlay>
         if (entry.exitRemaining != null &&
             entry.operation.kind != XmppOperationKind.draftSave &&
             entry.exitWasPaused &&
+            TickerMode.getValuesNotifier(context).value.enabled &&
             _shouldDisplayOperation(entry.operation) &&
             (entry.operation.kind != XmppOperationKind.pubSubFetch ||
                 !coalesced.any(
                   (op) => op.kind == XmppOperationKind.pubSubFetch,
                 )) &&
             !rawOperationIds.contains(entry.operation.id)) {
+          _updateExitTimer(entry);
           continue;
         }
         if (!rawOperationIds.contains(entry.operation.id) ||
@@ -199,12 +204,25 @@ class _OperationOverlayState extends State<_OperationOverlay>
     }
 
     for (final id in removalQueue) {
-      _queueRemoval(id);
+      if (isAxiVisible) {
+        _queueRemoval(id);
+      } else {
+        _removeEntry(id, animated: false);
+      }
     }
 
-    _syncPendingInsertions(coalesced);
-    for (final operation in coalesced) {
-      if (incoming.containsKey(operation.id)) {
+    if (listState == null || becameVisible) {
+      for (final operation in incoming.values) {
+        final index = _entries.length;
+        _entries.add(_ToastEntry(operation: operation, vsync: this));
+        listState?.insertItem(index, duration: Duration.zero);
+        if (operation.status != XmppOperationStatus.inProgress) {
+          _ensureExitScheduled(operation);
+        }
+      }
+    } else if (isAxiVisible) {
+      _syncPendingInsertions(coalesced);
+      for (final operation in incoming.values) {
         _queueInsertion(operation);
       }
     }
@@ -217,11 +235,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   }
 
   bool _updateEntryOperation(_ToastEntry entry, XmppOperation updated) {
-    final statusChanged =
-        updated.status != entry.operation.status ||
-        updated.startedAt != entry.operation.startedAt ||
-        updated.triggerRevision != entry.operation.triggerRevision ||
-        updated.targetProgress != entry.operation.targetProgress;
+    final changed = updated != entry.operation;
     entry.operation = updated;
     if (updated.status == XmppOperationStatus.inProgress) {
       _cancelExitTimer(updated.id);
@@ -229,7 +243,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     } else {
       _ensureExitScheduled(updated);
     }
-    return statusChanged;
+    return changed;
   }
 
   bool _insertEntry(_PendingInsertion pending) {
@@ -347,9 +361,11 @@ class _OperationOverlayState extends State<_OperationOverlay>
   void _ensureExitScheduled(XmppOperation operation) {
     if (operation.retryable &&
         operation.status == XmppOperationStatus.failure) {
+      _cancelExitTimer(operation.id);
+      _cancelPendingRemoval(operation.id);
       return;
     }
-    if (operation.kind == XmppOperationKind.draftSave && !isAxiVisible) return;
+    if (!isAxiVisible) return;
     final entry = _entries
         .where((e) => e.operation.id == operation.id)
         .firstOrNull;
@@ -363,6 +379,10 @@ class _OperationOverlayState extends State<_OperationOverlay>
   void _updateExitTimer(_ToastEntry entry) {
     final remaining = entry.exitRemaining;
     if (remaining == null) return;
+    if (!isAxiVisible) {
+      entry.pauseExit();
+      return;
+    }
     if (entry.hovered || entry.focused || entry.heldPointers.isNotEmpty) {
       entry.exitWasPaused = true;
       entry.pauseExit();
@@ -444,6 +464,11 @@ class _OperationOverlayState extends State<_OperationOverlay>
     final removedEntry = _entries.removeAt(index);
     final listState = _listKey.currentState;
     if (!animated || listState == null) {
+      listState?.removeItem(
+        index,
+        (_, _) => const SizedBox.shrink(),
+        duration: Duration.zero,
+      );
       removedEntry.dispose();
       setState(() {});
       return;
@@ -590,12 +615,19 @@ class _OperationOverlayState extends State<_OperationOverlay>
                 SliverAnimatedList(
                   key: _listKey,
                   initialItemCount: _entries.length,
+                  findChildIndexCallback: (key) {
+                    if (key is! ValueKey<String>) return null;
+                    final index = _entries.indexWhere(
+                      (entry) => entry.operation.id == key.value,
+                    );
+                    return index < 0 ? null : index;
+                  },
                   itemBuilder: (context, index, animation) {
                     final entry = _entries[index];
                     return _EnteringToastListItem(
+                      key: ValueKey(entry.operation.id),
                       animation: animation,
                       child: MouseRegion(
-                        key: ValueKey<String>(entry.operation.id),
                         onEnter: (_) {
                           entry.hovered = true;
                           _updateExitTimer(entry);
@@ -794,43 +826,100 @@ class _OperationToast extends StatelessWidget {
   }
 }
 
-class _PublicationRetryActions extends StatelessWidget {
+class _PublicationRetryActions extends StatefulWidget {
   const _PublicationRetryActions({required this.operation});
 
   final XmppOperation operation;
 
   @override
+  State<_PublicationRetryActions> createState() =>
+      _PublicationRetryActionsState();
+}
+
+class _PublicationRetryActionsState extends State<_PublicationRetryActions> {
+  final _retryFocus = FocusNode(debugLabel: 'Publication retry');
+  final _retryFocusGate = FocusNode(canRequestFocus: false);
+  bool _retryHadFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _retryFocus.addListener(_updateRetryFocus);
+  }
+
+  @override
+  void dispose() {
+    _retryFocus
+      ..removeListener(_updateRetryFocus)
+      ..dispose();
+    _retryFocusGate.dispose();
+    super.dispose();
+  }
+
+  void _updateRetryFocus() {
+    final retrying = context
+        .read<XmppActivityCubit>()
+        .state
+        .retryingAccounts
+        .contains(widget.operation.accountJid);
+    final focused = _retryFocus.hasPrimaryFocus;
+    final canFocus = !retrying || (_retryHadFocus && focused);
+    _retryHadFocus = focused && canFocus;
+    _retryFocusGate.descendantsAreFocusable = canFocus;
+    if (!canFocus) {
+      _retryFocus.unfocus(
+        disposition: UnfocusDisposition.previouslyFocusedChild,
+      );
+    }
+  }
+
+  bool _retryChanged(XmppActivityState previous, XmppActivityState current) =>
+      previous.retryingAccounts.contains(widget.operation.accountJid) !=
+      current.retryingAccounts.contains(widget.operation.accountJid);
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocSelector<XmppActivityCubit, XmppActivityState, bool>(
-      selector: (state) =>
-          state.retryingAccounts.contains(operation.accountJid),
-      builder: (context, retrying) => Wrap(
-        spacing: context.spacing.xs,
-        runSpacing: context.spacing.xxs,
-        children: [
-          AxiButton.secondary(
-            size: AxiButtonSize.sm,
-            loading: retrying,
-            onPressed: retrying
-                ? null
-                : () => context.read<XmppActivityCubit>().retryOperation(
-                    operation.id,
-                  ),
-            child: Text(l10n.commonRetry),
-          ),
-          AxiButton.ghost(
-            size: AxiButtonSize.sm,
-            foregroundColor: context.colorScheme.destructiveForeground,
-            onPressed: retrying
-                ? null
-                : () => context.read<XmppActivityCubit>().dismissOperation(
-                    operation.id,
-                  ),
-            child: Text(l10n.commonDismiss),
-          ),
-        ],
-      ),
+    return BlocConsumer<XmppActivityCubit, XmppActivityState>(
+      listenWhen: _retryChanged,
+      listener: (_, _) => _updateRetryFocus(),
+      buildWhen: _retryChanged,
+      builder: (context, state) {
+        final retrying = state.retryingAccounts.contains(
+          widget.operation.accountJid,
+        );
+        return Wrap(
+          spacing: context.spacing.xs,
+          runSpacing: context.spacing.xxs,
+          children: [
+            Focus.withExternalFocusNode(
+              focusNode: _retryFocusGate,
+              includeSemantics: false,
+              child: AxiButton.secondary(
+                focusNode: _retryFocus,
+                size: AxiButtonSize.sm,
+                loading: retrying,
+                onPressed: retrying
+                    ? null
+                    : () => context.read<XmppActivityCubit>().retryOperation(
+                        widget.operation.id,
+                      ),
+                child: Text(l10n.commonRetry),
+              ),
+            ),
+            AxiButton.ghost(
+              size: AxiButtonSize.sm,
+              foregroundColor: context.colorScheme.destructiveForeground,
+              onPressed: retrying
+                  ? null
+                  : () => context.read<XmppActivityCubit>().dismissOperation(
+                      widget.operation.id,
+                    ),
+              child: Text(l10n.commonDismiss),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -986,7 +1075,11 @@ class _ToastEntry {
 }
 
 class _EnteringToastListItem extends StatelessWidget {
-  const _EnteringToastListItem({required this.animation, required this.child});
+  const _EnteringToastListItem({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
 
   final Animation<double> animation;
   final Widget child;
@@ -1226,6 +1319,7 @@ class MessageOperationOverlays extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewPadding = MediaQuery.viewPaddingOf(context);
+    final scrollBehavior = ScrollConfiguration.of(context);
     return Material(
       type: MaterialType.transparency,
       child: Align(
@@ -1248,9 +1342,13 @@ class MessageOperationOverlays extends StatelessWidget {
               maxHeight: context.sizing.menuMaxHeight,
             ),
             child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
+              behavior: scrollBehavior.copyWith(
+                scrollbars: false,
+                dragDevices: {
+                  ...scrollBehavior.dragDevices,
+                  PointerDeviceKind.mouse,
+                },
+              ),
               child: SingleChildScrollView(
                 primary: false,
                 reverse: true,
