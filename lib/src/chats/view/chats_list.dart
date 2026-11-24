@@ -2132,7 +2132,6 @@ class _ChatActionsToggle extends StatelessWidget {
         pressedBackgroundColor: backgroundColor,
         borderColor: borderColor,
         borderWidth: context.borderSide.width,
-        preserveDesktopSurface: true,
         cornerRadius: context.radii.squircle,
       ),
     );

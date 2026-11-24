@@ -472,7 +472,6 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
       iconSize: context.sizing.iconButtonIconSize,
       buttonSize: context.sizing.iconButtonSize,
       tapTargetSize: context.sizing.iconButtonTapTarget,
-      preserveDesktopSurface: true,
       onPressed: () => onChanged(!collapsed),
     );
   }

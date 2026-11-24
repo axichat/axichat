@@ -478,7 +478,6 @@ class _DraftListTileState extends State<_DraftListTile> {
                 pressedBackgroundColor: colors.card,
                 borderColor: colors.border,
                 borderWidth: context.borderSide.width,
-                preserveDesktopSurface: true,
                 cornerRadius: context.radii.squircle,
               ),
             ),

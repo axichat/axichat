@@ -5,9 +5,7 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -35,7 +33,6 @@ class AxiIconButton extends StatefulWidget {
     this.tapTargetSize,
     this.cornerRadius,
     this.borderWidth,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -71,7 +68,6 @@ class AxiIconButton extends StatefulWidget {
     this.tapTargetSize,
     this.cornerRadius,
     this.borderWidth,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -104,7 +100,6 @@ class AxiIconButton extends StatefulWidget {
     this.hoverBackgroundColor,
     this.pressedBackgroundColor,
     this.borderColor,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -137,7 +132,6 @@ class AxiIconButton extends StatefulWidget {
     this.cornerRadius,
     this.hoverBackgroundColor,
     this.pressedBackgroundColor,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -175,7 +169,6 @@ class AxiIconButton extends StatefulWidget {
     this.hoverBackgroundColor,
     this.pressedBackgroundColor,
     this.borderColor,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -210,7 +203,6 @@ class AxiIconButton extends StatefulWidget {
     this.hoverBackgroundColor,
     this.pressedBackgroundColor,
     this.borderColor,
-    this.preserveDesktopSurface = false,
     this.loading = false,
     this.busy = false,
     this.autofocus = false,
@@ -244,7 +236,6 @@ class AxiIconButton extends StatefulWidget {
   final double? tapTargetSize;
   final double? cornerRadius;
   final double? borderWidth;
-  final bool preserveDesktopSurface;
   final bool loading;
 
   final bool busy;
@@ -304,10 +295,6 @@ class _AxiIconButtonState extends State<AxiIconButton> {
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
-        final bool usesDesktopIconOnlyTreatment =
-            _usesDesktopIconOnlyTreatment(context) &&
-            !widget.preserveDesktopSurface &&
-            widget.variant != AxiIconButtonVariant.primary;
         final Color fallbackForeground = widget.selected == true
             ? context.designMode.isRefined
                   ? context.colorScheme.primary
@@ -320,8 +307,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final Color baseForeground = widget.color ?? fallbackForeground;
         final Color baseBorder =
             widget.borderColor ??
-            (usesDesktopIconOnlyTreatment ||
-                    widget.variant == AxiIconButtonVariant.ghost
+            (widget.variant == AxiIconButtonVariant.ghost
                 ? Colors.transparent
                 : context.borderSide.color);
         final Color variantBackground = switch (widget.variant) {
@@ -332,26 +318,17 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : context.colorScheme.secondary,
           _ => context.colorScheme.card,
         };
-        final Color baseBackground = usesDesktopIconOnlyTreatment
-            ? Colors.transparent
-            : (widget.backgroundColor ?? variantBackground);
+        final Color baseBackground =
+            widget.backgroundColor ?? variantBackground;
         final bool isSelected = widget.selected == true;
-        final Color selectedTint = context.colorScheme.primary.withValues(
+        final Color hoverTint = context.colorScheme.primary.withValues(
           alpha: context.motion.tapHoverAlpha,
         );
-        final Color resolvedBorder =
-            (isSelected &&
-                !context.designMode.isRefined &&
-                widget.borderColor == null)
-            ? (widget.variant == AxiIconButtonVariant.ghost
-                  ? Colors.transparent
-                  : context.colorScheme.primary)
-            : baseBorder;
         final Color resolvedBackground =
             (isSelected &&
                 !context.designMode.isRefined &&
                 widget.backgroundColor == null)
-            ? Color.alphaBlend(selectedTint, baseBackground)
+            ? Color.alphaBlend(hoverTint, baseBackground)
             : baseBackground;
         final bool enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
@@ -370,7 +347,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = states.contains(WidgetState.hovered);
+        final bool hovered = enabled && states.contains(WidgetState.hovered);
         final bool focused =
             states.contains(WidgetState.focused) &&
             FocusManager.instance.highlightMode ==
@@ -385,12 +362,20 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           resolvedButtonSize,
           widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
         );
-        final double resolvedBorderWidth = usesDesktopIconOnlyTreatment
-            ? 0
-            : widget.resolvedBorderWidth ??
-                  (widget.variant == AxiIconButtonVariant.outline
-                      ? context.borderSide.width
-                      : 0);
+        final BorderSide restingBorder;
+        if (widget.variant == AxiIconButtonVariant.outline) {
+          restingBorder = context.borderSide.copyWith(
+            color: baseBorder,
+            width: widget.resolvedBorderWidth,
+          );
+        } else if (widget.borderColor != null || widget.borderWidth != null) {
+          restingBorder = BorderSide(
+            color: baseBorder,
+            width: widget.resolvedBorderWidth ?? 0,
+          );
+        } else {
+          restingBorder = BorderSide.none;
+        }
         final double iconSize = resolvedIconSize;
         final double buttonSize = resolvedButtonSize;
         final double tapTargetSize = resolvedTapTargetSize;
@@ -411,26 +396,21 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                       data: IconThemeData(size: iconSize),
                       child: widget.icon!,
                     ));
-        Color background;
-        if (usesDesktopIconOnlyTreatment && (emphasized || pressed)) {
+        Color background = resolvedBackground;
+        if (emphasized) {
           background =
               widget.hoverBackgroundColor ??
+              Color.alphaBlend(hoverTint, resolvedBackground);
+        }
+        if (pressed) {
+          background =
               widget.pressedBackgroundColor ??
-              context.colorScheme.secondary;
-        } else {
-          background = emphasized && widget.hoverBackgroundColor != null
-              ? widget.hoverBackgroundColor!
-              : resolvedBackground;
-          if (pressed) {
-            background =
-                widget.pressedBackgroundColor ??
-                Color.alphaBlend(
-                  context.colorScheme.primary.withValues(
-                    alpha: context.motion.tapSplashAlpha,
-                  ),
-                  background,
-                );
-          }
+              Color.alphaBlend(
+                context.colorScheme.primary.withValues(
+                  alpha: context.motion.tapSplashAlpha,
+                ),
+                background,
+              );
         }
 
         final paintShape = SquircleBorder(
@@ -447,7 +427,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                         )
                       : context.colorScheme.foreground,
                 )
-              : BorderSide(color: resolvedBorder, width: resolvedBorderWidth),
+              : restingBorder,
         );
         Widget tappable = SizedBox(
           width: tapTargetSize,
@@ -459,9 +439,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : SystemMouseCursors.forbidden,
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
-            onHoverChange: enabled
-                ? (value) => _updateState(WidgetState.hovered, value)
-                : null,
+            onHoverChange: (value) => _updateState(WidgetState.hovered, value),
             onTap: enabled
                 ? onTap
                 : () => context.showDisabledActionFeedback(
@@ -565,22 +543,5 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         );
       },
     );
-  }
-
-  bool _usesDesktopIconOnlyTreatment(BuildContext context) {
-    final env = EnvScope.maybeOf(context);
-    if (env != null) return env.isDesktopPlatform;
-    if (kIsWeb) {
-      final size = MediaQuery.maybeOf(context)?.size;
-      return size != null && size.width >= smallScreen;
-    }
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.linux ||
-      TargetPlatform.macOS ||
-      TargetPlatform.windows => true,
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.iOS => false,
-    };
   }
 }

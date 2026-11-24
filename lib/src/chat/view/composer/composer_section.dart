@@ -1854,7 +1854,6 @@ class _ChatComposerIconButton extends StatelessWidget {
       backgroundColor: ghost ? Colors.transparent : colors.card,
       borderColor: ghost ? Colors.transparent : colors.border,
       borderWidth: context.borderSide.width,
-      preserveDesktopSurface: true,
       cornerRadius: context.radii.squircle,
       iconSize: sizing.iconButtonIconSize,
       buttonSize: sizing.iconButtonSize,
