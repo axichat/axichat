@@ -91,6 +91,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get historyProviderSentFolder =>
+      'El proveedor la identifica como Enviados';
+
+  @override
   String get historyFolderListHelp => '¿Qué carpetas se muestran?';
 
   @override

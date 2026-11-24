@@ -48,6 +48,7 @@ final class HistoryProgress {
     this.unplaced = 0,
     this.sentFolder,
     this.folders = const [],
+    this.designatedSentFolders = const [],
     this.aliases = const [],
     this.live = false,
   });
@@ -64,6 +65,7 @@ final class HistoryProgress {
   final int unplaced;
   final String? sentFolder;
   final List<String> folders;
+  final List<String> designatedSentFolders;
   final List<String> aliases;
   final bool live;
 
@@ -81,6 +83,7 @@ final class HistoryProgress {
     unplaced: unplaced,
     sentFolder: sentFolder,
     folders: folders,
+    designatedSentFolders: designatedSentFolders,
     aliases: aliases,
     live: live,
   );

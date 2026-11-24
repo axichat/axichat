@@ -91,6 +91,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get historyProviderSentFolder =>
+      'Dossier des envois indiqué par le fournisseur';
+
+  @override
   String get historyFolderListHelp => 'Quels dossiers sont proposés ?';
 
   @override

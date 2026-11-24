@@ -90,6 +90,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get historyProviderSentFolder => 'Marked as Sent by your provider';
+
+  @override
   String get historyFolderListHelp => 'Which folders are listed?';
 
   @override

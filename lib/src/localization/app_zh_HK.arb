@@ -25,6 +25,7 @@
   "historySentLabel": "已傳送",
   "historyChecked": "已檢查 {n} 項",
   "historyCheckedOfTotal": "已檢查 {n}/{total} 項",
+  "historyProviderSentFolder": "供應商標記的已傳送資料夾",
   "historyFolderListHelp": "這裡列出哪些資料夾？",
   "historyCountHelp": "為甚麼數量不同？",
   "historySkippedHelp": "這些電郵未加入對話。這可能是因為內容無法讀取、地址無法配對至對話，或寄件地址需要確認。",

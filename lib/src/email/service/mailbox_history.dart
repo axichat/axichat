@@ -381,6 +381,7 @@ extension _MailboxImport on EmailService {
             }
             var next = state;
             List<String> choices = const [];
+            List<String> designatedSentFolders = const [];
             ({int checked, int total})? sentIndex;
             var stage = HistoryStage.checking;
             switch (state.phase) {
@@ -465,6 +466,7 @@ extension _MailboxImport on EmailService {
                   stage = HistoryStage.sentUnavailable;
                 } else if (chosen == null || !folders.contains(chosen)) {
                   choices = folders;
+                  designatedSentFolders = designated;
                   next = state.copyWith(
                     phase: state.phase == MailboxHistoryPhase.requestFolder
                         ? MailboxHistoryPhase.requestFolder
@@ -704,6 +706,7 @@ extension _MailboxImport on EmailService {
               next,
               stage,
               folders: choices,
+              designatedSentFolders: designatedSentFolders,
               sentIndex: sentIndex,
               aliases: next.phase == MailboxHistoryPhase.idle
                   ? await db.pendingHistoryAliases(next)
@@ -769,6 +772,7 @@ extension _MailboxImport on EmailService {
     MailboxHistory next,
     HistoryStage stage, {
     List<String> folders = const [],
+    List<String> designatedSentFolders = const [],
     ({int checked, int total})? sentIndex,
     List<String> aliases = const [],
   }) {
@@ -794,6 +798,7 @@ extension _MailboxImport on EmailService {
       unplaced: next.unplaced,
       sentFolder: next.folder,
       folders: folders,
+      designatedSentFolders: designatedSentFolders,
       aliases: aliases,
       live: next.background || next.live,
       cutoff: next.cutoff == null

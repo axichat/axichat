@@ -21,6 +21,7 @@
   "historySentLabel": "Gesendet",
   "historyChecked": "{n} geprüft",
   "historyCheckedOfTotal": "{n}/{total} geprüft",
+  "historyProviderSentFolder": "Vom Anbieter als Gesendet gekennzeichnet",
   "historyFolderListHelp": "Welche Ordner werden angezeigt?",
   "historyCountHelp": "Warum unterscheiden sich die Zahlen?",
   "historySkippedHelp": "Diese E-Mails wurden keinem Chat hinzugefügt. Gründe können unlesbare Inhalte, nicht zuordenbare Adressen oder eine noch zu bestätigende Absenderadresse sein.",

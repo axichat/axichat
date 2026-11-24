@@ -91,6 +91,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get historyProviderSentFolder =>
+      'Vom Anbieter als Gesendet gekennzeichnet';
+
+  @override
   String get historyFolderListHelp => 'Welche Ordner werden angezeigt?';
 
   @override

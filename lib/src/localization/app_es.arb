@@ -21,6 +21,7 @@
   "historySentLabel": "Enviados",
   "historyChecked": "{n} revisados",
   "historyCheckedOfTotal": "{n}/{total} revisados",
+  "historyProviderSentFolder": "El proveedor la identifica como Enviados",
   "historyFolderListHelp": "¿Qué carpetas se muestran?",
   "historyCountHelp": "¿Por qué difieren las cifras?",
   "historySkippedHelp": "Estos correos no se añadieron a ninguna conversación. Es posible que el contenido no se pueda leer, que no se reconozcan las direcciones o que falte confirmar la dirección del remitente.",

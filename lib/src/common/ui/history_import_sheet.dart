@@ -137,6 +137,10 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                 progress.stage == HistoryStage.chooseFolder);
         final displayedLimit = busy || continuing ? progress!.limit : _limit;
         final stage = progress?.stage;
+        final folderChoice =
+            _sentFolder == null && stage == HistoryStage.chooseFolder
+            ? progress!.sentFolder
+            : _sentFolder;
         return AxiSheetScaffold.sections(
           header: AxiSheetHeader(
             title: Text(l10n.historyImportTitle),
@@ -238,7 +242,8 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                         stage != HistoryStage.failed)
                       AxiErrorText(l10n.historyImportUnavailable),
                     if (progress?.sentFolder case final folder?
-                        when stage == HistoryStage.chooseFolder)
+                        when stage == HistoryStage.chooseFolder &&
+                            progress!.folders.contains(folder))
                       Text(
                         l10n.historyCurrentSentFolder(folder),
                         style: context.textTheme.small,
@@ -246,15 +251,27 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                     if (stage == HistoryStage.chooseFolder) ...[
                       for (final folder in progress!.folders)
                         AxiListButton(
-                          radioSelected: folder == _sentFolder,
+                          radioSelected: folder == folderChoice,
                           trailing: Icon(
-                            folder == _sentFolder
+                            folder == folderChoice
                                 ? LucideIcons.circleDot
                                 : LucideIcons.circle,
                             size: context.sizing.menuItemIconSize,
                           ),
                           onPressed: () => setState(() => _sentFolder = folder),
-                          child: Text(folder),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(folder),
+                              if (progress.designatedSentFolders.contains(
+                                folder,
+                              ))
+                                Text(
+                                  l10n.historyProviderSentFolder,
+                                  style: context.textTheme.metadata,
+                                ),
+                            ],
+                          ),
                         ),
                       _HistoryExplanation(
                         label: l10n.historyFolderListHelp,
@@ -306,14 +323,14 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                         selected == null ||
                         sources[selected] != true ||
                         (stage == HistoryStage.chooseFolder &&
-                            !progress!.folders.contains(_sentFolder)) ||
+                            !progress!.folders.contains(folderChoice)) ||
                         stage == HistoryStage.exhausted
                     ? null
                     : () => _import(
                         selected,
                         displayedLimit,
                         sentFolder: stage == HistoryStage.chooseFolder
-                            ? _sentFolder
+                            ? folderChoice
                             : null,
                       ),
                 child: Text(switch (stage) {

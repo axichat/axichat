@@ -83,6 +83,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get historyProviderSentFolder => '提供商标记的已发送文件夹';
+
+  @override
   String get historyFolderListHelp => '这里列出哪些文件夹？';
 
   @override
@@ -10243,6 +10246,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String historyCheckedOfTotal(int n, int total) {
     return '已檢查 $n/$total 項';
   }
+
+  @override
+  String get historyProviderSentFolder => '供應商標記的已傳送資料夾';
 
   @override
   String get historyFolderListHelp => '這裡列出哪些資料夾？';

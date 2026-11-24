@@ -21,6 +21,7 @@
   "historySentLabel": "已发送",
   "historyChecked": "已检查 {n} 条",
   "historyCheckedOfTotal": "已检查 {n}/{total} 条",
+  "historyProviderSentFolder": "提供商标记的已发送文件夹",
   "historyFolderListHelp": "这里列出哪些文件夹？",
   "historyCountHelp": "为什么数量不同？",
   "historySkippedHelp": "这些邮件未加入对话。可能是内容无法读取、地址无法匹配到对话，或发件地址需要确认。",

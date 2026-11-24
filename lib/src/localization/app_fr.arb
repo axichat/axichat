@@ -21,6 +21,7 @@
   "historySentLabel": "Envoyés",
   "historyChecked": "{n} vérifiés",
   "historyCheckedOfTotal": "{n}/{total} vérifiés",
+  "historyProviderSentFolder": "Dossier des envois indiqué par le fournisseur",
   "historyFolderListHelp": "Quels dossiers sont proposés ?",
   "historyCountHelp": "Pourquoi les chiffres diffèrent-ils ?",
   "historySkippedHelp": "Ces e-mails n’ont été ajoutés à aucune conversation. Leur contenu peut être illisible, leurs adresses non reconnues ou leur adresse d’envoi en attente de confirmation.",

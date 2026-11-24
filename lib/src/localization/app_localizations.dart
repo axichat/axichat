@@ -237,6 +237,12 @@ abstract class AppLocalizations {
   /// **'{n}/{total} checked'**
   String historyCheckedOfTotal(int n, int total);
 
+  /// No description provided for @historyProviderSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as Sent by your provider'**
+  String get historyProviderSentFolder;
+
   /// No description provided for @historyFolderListHelp.
   ///
   /// In en, this message translates to:

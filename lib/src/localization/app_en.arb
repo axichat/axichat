@@ -25,6 +25,7 @@
   "historyCheckedOfTotal": "{n}/{total} checked",
   "@historyChecked": {"placeholders": {"n": {"type": "int"}}},
   "@historyCheckedOfTotal": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "historyProviderSentFolder": "Marked as Sent by your provider",
   "historyFolderListHelp": "Which folders are listed?",
   "historyCountHelp": "Why are the counts different?",
   "historySkippedHelp": "These emails weren’t added to a conversation. Possible reasons include unreadable content, addresses that couldn’t be matched, or a sending address awaiting confirmation.",
