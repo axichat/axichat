@@ -6714,8 +6714,6 @@ class _ChatState extends State<Chat> {
   Future<void> _handleEditMessage(Message message) async {
     if (_inlineComposerEditingLocked) return;
     if (!mounted) return;
-    final request = Object();
-    _composerEditRequest = request;
     final sourceItemKey = _timelineItemForMessage(message)?.id;
     if (sourceItemKey != null) {
       _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
@@ -6726,61 +6724,68 @@ class _ChatState extends State<Chat> {
     final composerSignature = _currentInlineDraftSignature(
       context.read<ChatBloc>().state,
     );
-    setState(
-      () => _composerSource = sourceItemKey == null
+    final request = Object();
+    setState(() {
+      _composerEditRequest = request;
+      _composerSource = sourceItemKey == null
           ? null
-          : (chatId: chatId, itemKey: sourceItemKey),
-    );
+          : (chatId: chatId, itemKey: sourceItemKey);
+    });
     final addChatEvent = context.read<ChatBloc>().add;
     final completer =
         Completer<
           ({String text, String? subject, List<PendingAttachment> attachments})?
         >();
-    addChatEvent(ChatMessageEditRequested(message, completer: completer));
-    final draft = await completer.future;
-    if (draft == null) return;
-    if (!mounted ||
-        _composerEditRequest != request ||
-        _inlineComposerEditingLocked ||
-        context.read<ChatBloc>().state.chat?.chatId != chatId ||
-        !_sameInlineDraftSignature(
-          composerSignature,
-          _currentInlineDraftSignature(context.read<ChatBloc>().state),
-        )) {
-      await _deleteInlineStagedAttachments(draft.attachments);
-      return;
+    try {
+      addChatEvent(ChatMessageEditRequested(message, completer: completer));
+      final draft = await completer.future;
+      if (draft == null) return;
+      if (!mounted ||
+          _composerEditRequest != request ||
+          _inlineComposerEditingLocked ||
+          context.read<ChatBloc>().state.chat?.chatId != chatId ||
+          !_sameInlineDraftSignature(
+            composerSignature,
+            _currentInlineDraftSignature(context.read<ChatBloc>().state),
+          )) {
+        await _deleteInlineStagedAttachments(draft.attachments);
+        return;
+      }
+      final previousAttachments = _pendingAttachments;
+      final chatState = context.read<ChatBloc>().state;
+      final subject = chatState.chat?.defaultTransport.isEmail == true
+          ? draft.subject ?? _emptyText
+          : _emptyText;
+      _subjectChangeSuppressed = true;
+      _inlineComposerController.setSubjectText(subject);
+      _lastSubjectValue = subject;
+      _subjectChangeSuppressed = false;
+      _inlineComposerController.setTextValue(
+        TextEditingValue(
+          text: draft.text,
+          selection: TextSelection.collapsed(offset: draft.text.length),
+          composing: TextRange.empty,
+        ),
+      );
+      setState(() {
+        _pendingAttachments = draft.attachments;
+        _composerHasText =
+            !_isEmailComposerWatermarkOnly(
+              text: draft.text,
+              chatState: chatState,
+            ) &&
+            draft.text.trim().isNotEmpty;
+      });
+      _syncEmailComposerWatermark(chatState: chatState, forceInsert: true);
+      if (origin != null && origin.focusedControlInTree == origin) {
+        _inlineComposerController.requestTextFocus();
+      }
+      await _deleteInlineStagedAttachments(previousAttachments);
+    } finally {
+      if (mounted && identical(_composerEditRequest, request)) {
+        setState(() => _composerEditRequest = null);
+      }
     }
-    final previousAttachments = _pendingAttachments;
-    final chatState = context.read<ChatBloc>().state;
-    final subject = chatState.chat?.defaultTransport.isEmail == true
-        ? draft.subject ?? _emptyText
-        : _emptyText;
-    _composerEditRequest = null;
-    _subjectChangeSuppressed = true;
-    _inlineComposerController.setSubjectText(subject);
-    _lastSubjectValue = subject;
-    _subjectChangeSuppressed = false;
-    _inlineComposerController.setTextValue(
-      TextEditingValue(
-        text: draft.text,
-        selection: TextSelection.collapsed(offset: draft.text.length),
-        composing: TextRange.empty,
-      ),
-    );
-    setState(() {
-      _pendingAttachments = draft.attachments;
-      _composerHasText =
-          !_isEmailComposerWatermarkOnly(
-            text: draft.text,
-            chatState: chatState,
-          ) &&
-          draft.text.trim().isNotEmpty;
-    });
-    _syncEmailComposerWatermark(chatState: chatState, forceInsert: true);
-    if (origin != null && origin.focusedControlInTree == origin) {
-      _inlineComposerController.requestTextFocus();
-    }
-    await _deleteInlineStagedAttachments(previousAttachments);
   }
 
   Future<bool> _returnToHistoryItem(String itemKey) async {
