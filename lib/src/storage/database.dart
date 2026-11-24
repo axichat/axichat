@@ -1481,6 +1481,8 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Chat?> getChat(String chatId);
 
+  Future<Chat?> getStoredChat(String chatId);
+
   Future<Chat?> getDirectChat({
     required String accountJid,
     required String peerJid,
@@ -1581,6 +1583,7 @@ abstract interface class XmppDatabase implements Database {
     required MessageTransport transport,
     DateTime? lastChangeTimestamp,
     bool provisional = false,
+    bool includeListDetails = true,
   });
 
   Future<Chat> ensureXmppChat({
@@ -3673,36 +3676,41 @@ ORDER BY
     Expression<String> chatId,
   ) {
     final sent = alias(messages, 'shared_sent');
+    return _sharedSentRows(chatId, sent)..addColumns([sent.rowId]);
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _sharedSentRows(
+    Expression<String> chatId,
+    $MessagesTable sent,
+  ) {
     final viewer = alias(chats, 'shared_viewer');
     return selectOnly(messageParticipants).join([
-        innerJoin(
-          messageShares,
-          messageShares.shareId.equalsExp(messageParticipants.shareId),
-          useColumns: false,
-        ),
-        innerJoin(
-          sent,
-          sent.deltaAccountId.equalsExp(messageShares.originatorDcAccountId) &
-              sent.deltaMsgId.equalsExp(messageShares.originatorDcMsgId),
-          useColumns: false,
-        ),
-        innerJoin(
-          viewer,
-          viewer.chatId.equalsExp(messageParticipants.contactJid) &
-              viewer.type.equals(ChatType.chat.index) &
-              viewer.accountJid.equalsExp(sent.senderJid),
-          useColumns: false,
-        ),
-      ])
-      ..addColumns([sent.rowId])
-      ..where(
-        messageParticipants.contactJid.equalsExp(chatId) &
-            messageParticipants.role.equalsValue(
-              MessageParticipantRole.recipient,
-            ) &
-            messageShares.shareId.like('mailbox:%') &
-            sent.providerSpam.equals(false),
-      );
+      innerJoin(
+        messageShares,
+        messageShares.shareId.equalsExp(messageParticipants.shareId),
+        useColumns: false,
+      ),
+      innerJoin(
+        sent,
+        sent.deltaAccountId.equalsExp(messageShares.originatorDcAccountId) &
+            sent.deltaMsgId.equalsExp(messageShares.originatorDcMsgId),
+        useColumns: false,
+      ),
+      innerJoin(
+        viewer,
+        viewer.chatId.equalsExp(messageParticipants.contactJid) &
+            viewer.type.equals(ChatType.chat.index) &
+            viewer.accountJid.equalsExp(sent.senderJid),
+        useColumns: false,
+      ),
+    ])..where(
+      messageParticipants.contactJid.equalsExp(chatId) &
+          messageParticipants.role.equalsValue(
+            MessageParticipantRole.recipient,
+          ) &
+          messageShares.shareId.like('mailbox:%') &
+          sent.providerSpam.equals(false),
+    );
   }
 
   GenerationContext _timelineConversationSql(
@@ -7099,7 +7107,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       body: message.body,
       fileMetadataId: normalizedMetadataId,
     );
-    final currentChat = await getChat(message.chatId);
+    final currentChat = await getStoredChat(message.chatId);
     final bool updatesChatActivity =
         !isInternalSync &&
         !_messageExcludedFromChatSummary(message) &&
@@ -8326,6 +8334,7 @@ WHERE delta_account_id = ?
           accountJid: account,
           peerJid: peer,
           transport: MessageTransport.email,
+          includeListDetails: false,
           lastChangeTimestamp: message.timestamp,
         );
         if (!chat.providerInboxHistory || chat.provisional) {
@@ -8517,7 +8526,7 @@ WHERE delta_account_id = ?
     if (normalizedJid.isEmpty) {
       return 0;
     }
-    final chat = await getChat(normalizedJid);
+    final chat = await getStoredChat(normalizedJid);
     var scope =
         messages.chatId.equals(normalizedJid) &
         messages.displayed.equals(false) &
@@ -8631,7 +8640,7 @@ WHERE delta_account_id = ?
     }
     final stopwatch = Stopwatch()..start();
     final unreadCount = await countUnreadMessagesForChat(normalizedJid);
-    final chat = await getChat(normalizedJid);
+    final chat = await getStoredChat(normalizedJid);
     final previousUnreadCount = chat?.unreadCount;
     final changed = chat != null && previousUnreadCount != unreadCount;
     if (changed) {
@@ -12258,6 +12267,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getChat(String chatId) => chatsAccessor.selectOne(chatId);
 
   @override
+  Future<Chat?> getStoredChat(String chatId) => (select(
+    chats,
+  )..where((row) => row.chatId.equals(chatId))).getSingleOrNull();
+
+  @override
   Future<Chat?> getDirectChat({
     required String accountJid,
     required String peerJid,
@@ -12549,6 +12563,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required MessageTransport transport,
     DateTime? lastChangeTimestamp,
     bool provisional = false,
+    bool includeListDetails = true,
   }) async {
     final normalizedAccountJid = _requiredDirectChatAddress(
       accountJid,
@@ -12561,7 +12576,8 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           normalizedPeerJid,
         ], accountJid: normalizedAccountJid);
       }
-      final existing = await getAccountChat(
+      final existing = await chatsAccessor.selectAccountChat(
+        includeListDetails: includeListDetails,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
@@ -12590,6 +12606,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
         transport: transport,
+        includeListDetails: includeListDetails,
       );
       if (adopted != null) {
         return adopted;
@@ -12619,11 +12636,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         emailAddress: transport.isEmail ? normalizedPeerJid : null,
         emailFromAddress: transport.isEmail ? normalizedAccountJid : null,
       );
-      if (await getChat(chat.chatId) != null) {
+      if (await getStoredChat(chat.chatId) != null) {
         throw const ChatIdentityConflict();
       }
       await createChat(chat);
-      final persisted = await getDirectChat(
+      final persisted = await chatsAccessor.selectAccountChat(
+        type: ChatType.chat,
+        includeListDetails: includeListDetails,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
@@ -12640,11 +12659,12 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String accountJid,
     required String peerJid,
     required MessageTransport transport,
+    required bool includeListDetails,
   }) async {
     if (!sameNormalizedAddressValue(accountJid, principalAccountJid)) {
       return null;
     }
-    final candidate = await getChat(peerJid);
+    final candidate = await getStoredChat(peerJid);
     if (candidate == null || candidate.type != ChatType.chat) {
       return null;
     }
@@ -12666,7 +12686,12 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     if (transport.isXmpp) {
       await _markDirectChatsXmppCapable([peerJid], accountJid: accountJid);
     }
-    return getDirectChat(accountJid: accountJid, peerJid: peerJid);
+    return chatsAccessor.selectAccountChat(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      type: ChatType.chat,
+      includeListDetails: includeListDetails,
+    );
   }
 
   @override
@@ -12734,7 +12759,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       return;
     }
     await transaction(() async {
-      final persisted = await chatsAccessor.selectOne(chatId);
+      final persisted = await getStoredChat(chatId);
       if (persisted == null) {
         return;
       }
@@ -14613,13 +14638,18 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     String jid, {
     bool allowEarlierTimestamp = false,
   }) async {
-    final chat = await getChat(jid);
-    final timestamp = chat?.latestMessage?.timestamp;
-    if (chat == null ||
-        timestamp == null ||
-        timestamp.isAtSameMomentAs(chat.lastChangeTimestamp) ||
-        (!allowEarlierTimestamp &&
-            timestamp.isBefore(chat.lastChangeTimestamp))) {
+    final latest = chatsAccessor._previewMessage.timestamp;
+    final activity = chats.lastChangeTimestamp;
+    final query = selectOnly(chats).join([chatsAccessor._joinPreviewMessage])
+      ..addColumns([latest, activity])
+      ..where(chats.chatId.equals(jid));
+    final row = await query.getSingleOrNull();
+    if (row == null) return;
+    final timestamp = row.read(latest);
+    final previous = row.read(activity)!;
+    if (timestamp == null ||
+        timestamp.isAtSameMomentAs(previous) ||
+        (!allowEarlierTimestamp && timestamp.isBefore(previous))) {
       return;
     }
     await (update(chats)..where((row) => row.chatId.equals(jid))).write(
@@ -16363,7 +16393,7 @@ ON CONFLICT(address) DO UPDATE SET
   }
 
   Future<EmailBlockRule?> _mailboxBlockForChat(String chatId) async {
-    final chat = await getChat(chatId);
+    final chat = await getStoredChat(chatId);
     if (chat == null) throw StateError('Email policy requires a stored chat.');
     if (chat.type != ChatType.chat || !chat.supportsEmail) return null;
     return EmailBlockRule.forMailbox(
@@ -16373,7 +16403,7 @@ ON CONFLICT(address) DO UPDATE SET
   }
 
   Future<String?> _emailPeerForChat(String chatId) async {
-    final chat = await getChat(chatId);
+    final chat = await getStoredChat(chatId);
     if (chat == null) {
       throw StateError('Email policy requires a stored chat.');
     }
@@ -16386,7 +16416,7 @@ ON CONFLICT(address) DO UPDATE SET
   }
 
   Future<String?> _principalEmailPeerForChat(String chatId) async {
-    final chat = await getChat(chatId);
+    final chat = await getStoredChat(chatId);
     if (chat == null) throw StateError('Email policy requires a stored chat.');
     if (!sameBareAddress(chat.accountJid, principalAccountJid)) return null;
     return _emailPeerForChat(chatId);

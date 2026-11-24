@@ -4534,6 +4534,7 @@ class DeltaEventConsumer {
       accountJid: _selfJid,
       peerJid: peerJid,
       transport: MessageTransport.email,
+      includeListDetails: false,
       lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
     );
     if (existingMapping != null && existingMapping.chatId != chat.chatId) {
@@ -5015,7 +5016,7 @@ class DeltaEventConsumer {
     required Future<T> Function() operation,
   }) {
     return db.transaction(() async {
-      final storedChat = await db.getChat(chat.chatId);
+      final storedChat = await db.getStoredChat(chat.chatId);
       final Chat currentChat;
       if (storedChat == null) {
         if (_deltaCoreChatCache[nativeChatId]?.type == DeltaChatType.group) {
@@ -5032,6 +5033,7 @@ class DeltaEventConsumer {
             accountJid: accountJid,
             peerJid: peerJid,
             transport: MessageTransport.email,
+            includeListDetails: false,
             lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
           );
         } else {
@@ -5367,6 +5369,7 @@ class DeltaEventConsumer {
               accountJid: owner,
               peerJid: address,
               transport: MessageTransport.email,
+              includeListDetails: false,
               provisional: true,
               lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
             );
@@ -5390,6 +5393,7 @@ class DeltaEventConsumer {
       accountJid: owner,
       peerJid: peer,
       transport: MessageTransport.email,
+      includeListDetails: false,
       provisional: true,
       lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
     );

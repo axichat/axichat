@@ -162,9 +162,13 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   String _latestPreviewRowSql() {
     final db = attachedDatabase;
     final candidate = alias(db.messages, 'm');
+    final sent = alias(db.messages, 'shared_sent');
     final shared = GenerationContext.fromDb(db, supportsVariables: false)
       ..hasMultipleTables = true;
-    db._sharedSentRowIds(chats.chatId).writeInto(shared);
+    (db._sharedSentRows(chats.chatId, sent)
+          ..addColumns([sent.rowId, sent._instantMicros])
+          ..where(sent.chatId.equalsExp(chats.chatId).not()))
+        .writeInto(shared);
     final excludedTypes = PseudoMessageType.values
         .where((type) => type.isSystemStatus || type.isHiddenInviteLifecycle)
         .map((type) => type.index)
@@ -173,12 +177,16 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final snapshotPath =
         '^(?:(?:[a-z][a-z0-9+.-]*:)?//[^/?#]*/|(?!([a-z][a-z0-9+.-]*:)?//))'
         '[^?#]*$snapshotSuffix(?:[?#]|\$)';
-    String candidates(String scope) =>
-        '''
-      SELECT m.rowid AS id, ${candidate._instantMicros.content} AS time FROM messages m
+    return '''SELECT ranked.id FROM (
+        SELECT m.rowid AS id, ${candidate._instantMicros.content} AS time
+        FROM messages m WHERE m.chat_jid = chats.jid
+        UNION ALL
+        ${shared.sql}
+        ORDER BY time DESC, id DESC LIMIT -1
+      ) ranked
+      CROSS JOIN messages m ON m.rowid = ranked.id
       ${db._timelineCopyJoinSql}
-      WHERE $scope
-        AND (m.provider_spam = 0 OR chats.spam = 1)
+      WHERE (m.provider_spam = 0 OR chats.spam = 1)
         AND (mc.share_id IS NULL OR EXISTS (
           SELECT 1 FROM message_participants p
           WHERE p.share_id = mc.share_id AND p.contact_jid = chats.jid))
@@ -193,13 +201,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             OR lower(trim(f.filename, $_trimCharacters)) LIKE '%${CalendarSnapshotCodec.fileExtension}'
             OR EXISTS (SELECT 1 FROM json_each(f.source_urls) url
               WHERE lower(trim(url.value, $_trimCharacters)) REGEXP '$snapshotPath')))
-    ''';
-    return '''SELECT id FROM (
-      ${candidates('m.chat_jid = chats.jid')}
-      UNION ALL
-      ${candidates('m.rowid IN (${shared.sql})')}
-      ORDER BY time DESC, id DESC LIMIT 1
-    )''';
+      ORDER BY ranked.time DESC, ranked.id DESC LIMIT 1''';
   }
 
   @override
@@ -736,12 +738,17 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     required String accountJid,
     required String peerJid,
     ChatType? type,
-  }) => _orderedQuery(
-    predicate:
+    bool includeListDetails = true,
+  }) {
+    final identity =
         table.accountJid.equals(accountJid) &
         table.peerJid.equals(peerJid) &
-        (type == null ? const Constant(true) : table.type.equals(type.index)),
-  ).getSingleOrNull();
+        (type == null ? const Constant(true) : table.type.equals(type.index));
+    if (includeListDetails) {
+      return _orderedQuery(predicate: identity).getSingleOrNull();
+    }
+    return (select(table)..where((_) => identity)).getSingleOrNull();
+  }
 
   Future<List<Chat>> closeOpen() =>
       (update(table)..where((table) => table.open.equals(true))).writeReturning(

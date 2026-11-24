@@ -854,7 +854,7 @@ extension _MailboxImport on EmailService {
           deltaAccountId: account.deltaAccountId,
         );
         if (message == null) continue;
-        final chat = await db.getChat(chatId);
+        final chat = await db.getStoredChat(chatId);
         if (chat == null ||
             message.chatId != chatId ||
             !chat.supportsEmail ||
