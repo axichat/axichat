@@ -26,10 +26,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum RecipientChipsBarPresentation { inlineComposer, form }
 
+enum RecipientSuggestionScope { messaging, emailGuests, blocklist }
+
 class RecipientChipsBar extends StatefulWidget {
   const RecipientChipsBar({
     super.key,
     this.presentation = RecipientChipsBarPresentation.form,
+    this.suggestionScope = RecipientSuggestionScope.messaging,
     required this.recipients,
     required this.availableChats,
     this.rosterItems = const <RosterItem>[],
@@ -63,6 +66,7 @@ class RecipientChipsBar extends StatefulWidget {
        );
 
   final RecipientChipsBarPresentation presentation;
+  final RecipientSuggestionScope suggestionScope;
   final List<ComposerRecipient> recipients;
   final List<Chat> availableChats;
   final List<RosterItem> rosterItems;
@@ -696,13 +700,23 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   _computeSuggestionPools() {
     final allowAddressTargets = widget.allowAddressTargets;
     final hiddenAddresses = widget.availableChats
-        .where((chat) => chat.hidden || chat.isXmppRoom)
+        .where(
+          (chat) =>
+              chat.hidden ||
+              (widget.suggestionScope == RecipientSuggestionScope.messaging &&
+                  chat.isXmppRoom),
+        )
         .expand((chat) => chat.identityAddresses)
         .map(_normalizeAddress)
         .whereType<String>()
         .toSet();
     final availableChats = widget.availableChats
-        .where((chat) => !chat.hidden && !chat.isXmppRoom)
+        .where(
+          (chat) =>
+              !chat.hidden &&
+              (widget.suggestionScope == RecipientSuggestionScope.blocklist ||
+                  !chat.isXmppRoom),
+        )
         .where((chat) => !chat.isAxichatWelcomeThread)
         .where((chat) => !chat.isAxiImServerAnnouncementThread)
         .toList(growable: false);
@@ -1333,8 +1347,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   Set<String> _excludedSuggestionKeys() {
     final keys = <String>{
-      for (final chat in widget.availableChats)
-        if (chat.isXmppRoom) ?_chatSuggestionKey(chat),
+      if (widget.suggestionScope == RecipientSuggestionScope.messaging)
+        for (final chat in widget.availableChats)
+          if (chat.isXmppRoom) ?_chatSuggestionKey(chat),
     };
     for (final recipient in widget.recipients) {
       final address = _normalizeAddress(recipient.target.composeAddress);

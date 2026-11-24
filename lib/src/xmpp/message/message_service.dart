@@ -2509,7 +2509,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           final room = recipient.transport?.isEmail == true
               ? null
-              : await _principalRoomInDb(db, address);
+              : await _xmppRoomInDb(db, accountJid: myJid, peerJid: address);
           resolved.add(
             ResolvedDraftRecipient(
               recipient: DraftRecipientData.address(
@@ -2734,7 +2734,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             throw const FormatException('Invalid portable draft recipient.');
           }
           if (parsed.transport?.isEmail != true &&
-              await _principalRoomInDb(db, parsed.displayAddress) != null) {
+              await _xmppRoomInDb(
+                    db,
+                    accountJid: parsed.kind == DraftRecipientKind.xmpp
+                        ? parsed.accountJid
+                        : myJid,
+                    peerJid: parsed.displayAddress,
+                  ) !=
+                  null) {
             throw const FormatException('Group chat drafts are unsupported.');
           }
           recipients.add(parsed);
@@ -2908,16 +2915,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Chat?> principalRoomForPeer(String address) =>
       _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => _principalRoomInDb(db, address),
+        (db) => _xmppRoomInDb(db, accountJid: myJid, peerJid: address),
       );
 
-  Future<Chat?> _principalRoomInDb(XmppDatabase db, String address) async {
-    final principal = normalizedBareAddressValue(myJid);
-    final peer = validatedBareAddress(address);
-    if (principal == null || peer == null) return null;
+  Future<Chat?> _xmppRoomInDb(
+    XmppDatabase db, {
+    required String? accountJid,
+    required String peerJid,
+  }) async {
+    final account = normalizedBareAddressValue(accountJid);
+    final peer = validatedBareAddress(peerJid);
+    if (account == null || peer == null) return null;
     final chat = await db.getAccountChat(
       type: ChatType.groupChat,
-      accountJid: principal,
+      accountJid: account,
       peerJid: peer,
     );
     return chat?.type == ChatType.groupChat && chat!.defaultTransport.isXmpp

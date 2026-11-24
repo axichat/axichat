@@ -17,6 +17,8 @@ class AccessibilityActionState extends Equatable {
 
   final bool visible;
   final List<AccessibilityContact> contacts;
+  Iterable<AccessibilityContact> get sendableContacts =>
+      contacts.where((contact) => contact.target.chat?.isXmppRoom != true);
   final List<Invite> invites;
   final List<Draft> drafts;
   final String? myJid;

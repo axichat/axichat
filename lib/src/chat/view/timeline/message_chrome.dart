@@ -407,6 +407,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.resolveInteractionData,
     required this.composeBubbleContent,
     this.replyResolving = false,
+    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -580,6 +581,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   })
   composeBubbleContent;
   final bool replyResolving;
+  final bool replyEnabled;
   final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
@@ -799,6 +801,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
         bubbleExtraChildren: bubbleExtraChildren,
       ),
       replyResolving: replyResolving,
+      replyEnabled: replyEnabled,
       onReplyRequested: onReplyRequested,
       onForwardRequested: onForwardRequested,
       onCopyRequested: onCopyRequested,
@@ -862,6 +865,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.interactionData,
     required this.bubbleContentData,
     this.replyResolving = false,
+    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -953,6 +957,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   })
   bubbleContentData;
   final bool replyResolving;
+  final bool replyEnabled;
   final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
@@ -1096,6 +1101,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       detailId: detailId,
       reactions: reactions,
       replyResolving: replyResolving,
+      replyEnabled: replyEnabled,
       onReplyRequested: onReplyRequested,
       onForwardRequested: onForwardRequested,
       onCopyRequested: onCopyRequested,

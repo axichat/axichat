@@ -299,6 +299,7 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
               onClose: widget.onClose,
               scopeSelector: selector,
               chatCandidates: state.candidateChats,
+              suggestionScope: RecipientSuggestionScope.blocklist,
               databaseSuggestionAddresses: const [],
               errorText: _remaining.isEmpty
                   ? null

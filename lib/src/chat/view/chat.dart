@@ -961,6 +961,10 @@ class _ChatState extends State<Chat> {
   Future<void>? _conversationAccountSelection;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
+  bool get _roomReplyEnabled =>
+      !_inlineComposerEditingLocked &&
+      !_inlineSendDispatching &&
+      _composerEditRequest == null;
   Draft? _acceptedInlineSendDraft;
   bool get _inlineComposerEditingLocked =>
       (_inlineSendDispatching && _acceptedInlineSendDraft == null) ||
@@ -4714,11 +4718,7 @@ class _ChatState extends State<Chat> {
                 null) {
           throw const FormatException('Reply source is unavailable.');
         }
-        if (widget.readOnly ||
-            replyAll ||
-            _inlineComposerEditingLocked ||
-            _inlineSendDispatching ||
-            _composerEditRequest != null) {
+        if (widget.readOnly || replyAll || !_roomReplyEnabled) {
           return;
         }
         if (!_chatRoute.isMain) _returnToMainRoute();

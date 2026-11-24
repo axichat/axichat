@@ -49,6 +49,7 @@ class RecipientPickerSheet extends StatefulWidget {
     this.allowOwnAddress = false,
     this.errorText,
     this.chatCandidates,
+    this.suggestionScope = RecipientSuggestionScope.messaging,
     this.scopeSelector,
     this.databaseSuggestionAddresses,
     this.chatFilter,
@@ -76,6 +77,7 @@ class RecipientPickerSheet extends StatefulWidget {
   final bool allowOwnAddress;
   final String? errorText;
   final List<Chat>? chatCandidates;
+  final RecipientSuggestionScope suggestionScope;
   final Widget? scopeSelector;
   final List<String>? databaseSuggestionAddresses;
   final RecipientPickerChatFilter? chatFilter;
@@ -224,6 +226,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
               children: [
                 RecipientChipsBar(
                   presentation: RecipientChipsBarPresentation.form,
+                  suggestionScope: widget.suggestionScope,
                   headerLabel: widget.headerLabel,
                   autofocus: false,
                   inputController: _inputController,

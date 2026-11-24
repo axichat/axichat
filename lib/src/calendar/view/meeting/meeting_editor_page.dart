@@ -1645,6 +1645,7 @@ class _MeetingRecipientSources extends StatelessWidget {
                         : profile.jid.trim();
                     return RecipientChipsBar(
                       presentation: RecipientChipsBarPresentation.form,
+                      suggestionScope: RecipientSuggestionScope.emailGuests,
                       inputController: inputController,
                       inputFocusNode: inputFocusNode,
                       inputError: inputError,
@@ -1668,10 +1669,7 @@ class _MeetingRecipientSources extends StatelessWidget {
                       showSuggestionsWhenEmpty: true,
                       readOnly: !enabled,
                       tapRegionGroup: tapRegionGroup,
-                      onRecipientAdded: (address) async =>
-                          await canAddRecipientAddress(context, address) &&
-                          context.mounted &&
-                          onRecipientAdded(address),
+                      onRecipientAdded: onRecipientAdded,
                       onRecipientRemoved: onRecipientRemoved,
                     );
                   },

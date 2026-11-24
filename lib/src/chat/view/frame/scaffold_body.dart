@@ -1475,6 +1475,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                   composeBubbleContent:
                       owner._composeTimelineMessageBubbleContent,
                   replyResolving: owner._openingMessageDraft != null,
+                  replyEnabled:
+                      chatEntity?.isXmppRoom != true || owner._roomReplyEnabled,
                   onReplyRequested: owner._handleReplyRequested,
                   onForwardRequested: owner._handleForward,
                   onCopyRequested: owner._copyMessage,

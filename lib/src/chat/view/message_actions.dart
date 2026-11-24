@@ -47,6 +47,7 @@ List<AxiMenuAction> messageActions(
   bool providerSpamFailed = false,
   bool deletionPending = false,
   bool replyLoading = false,
+  bool replyEnabled = true,
   bool resendLoading = false,
   bool resendUsesSendAgainLabel = false,
   bool pinLoading = false,
@@ -63,9 +64,9 @@ List<AxiMenuAction> messageActions(
         loading: replyLoading,
         label: l10n.chatActionReply,
         icon: LucideIcons.reply,
-        enabled: !replyLoading && onReply != null,
+        enabled: replyEnabled && !replyLoading && onReply != null,
         leading: replyLoading ? const AxiProgressIndicator() : null,
-        onPressed: replyLoading ? null : onReply,
+        onPressed: replyEnabled && !replyLoading ? onReply : null,
       ),
     if (message.isEmailBacked && (onReplyAll != null || replyLoading))
       AxiMenuAction(

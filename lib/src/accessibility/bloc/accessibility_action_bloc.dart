@@ -125,7 +125,7 @@ class AccessibilityActionBloc
       orderedChats.add(contact);
       if (principalJid != null &&
           chat.defaultTransport.isXmpp &&
-          chat.type == ChatType.chat &&
+          (chat.type == ChatType.chat || chat.isXmppRoom) &&
           chat.ownsXmppAccount(principalJid)) {
         final peerKey = normalizedAddressKey(chat.peerJid);
         if (peerKey != null) {

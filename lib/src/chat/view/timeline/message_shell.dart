@@ -40,6 +40,7 @@ _resolveTimelineMessageChromeActions({
   required String detailId,
   required List<ReactionPreview> reactions,
   bool replyResolving = false,
+  bool replyEnabled = true,
   required void Function(Message message, {bool replyAll}) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
   required Future<void> Function({
@@ -170,6 +171,7 @@ _resolveTimelineMessageChromeActions({
               ? () => onReplyRequested(messageModel, replyAll: true)
               : null,
           replyLoading: callbacks.replyLoading,
+          replyEnabled: replyEnabled,
           onForward: callbacks.onForward,
           onResend: callbacks.onResend,
           resendLoading: callbacks.resendLoading,

@@ -370,6 +370,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.resolveInteractionData,
     required this.composeBubbleContent,
     this.replyResolving = false,
+    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -546,6 +547,7 @@ class _ChatTimelineItemView extends StatelessWidget {
   })
   composeBubbleContent;
   final bool replyResolving;
+  final bool replyEnabled;
   final void Function(Message message, {bool replyAll}) onReplyRequested;
   final Future<void> Function(Message message) onForwardRequested;
   final Future<void> Function({
@@ -691,6 +693,7 @@ class _ChatTimelineItemView extends StatelessWidget {
         resolveInteractionData: resolveInteractionData,
         composeBubbleContent: composeBubbleContent,
         replyResolving: replyResolving,
+        replyEnabled: replyEnabled,
         onReplyRequested: onReplyRequested,
         onForwardRequested: onForwardRequested,
         onCopyRequested: onCopyRequested,

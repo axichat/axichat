@@ -731,7 +731,14 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
         );
         continue;
       }
-      if (!recipient.available && stored != null) {
+      if (stored != null &&
+          (!recipient.available ||
+              (stored.kind == DraftRecipientKind.xmpp &&
+                  stored.transport == recipient.target.configuredTransport &&
+                  sameNormalizedAddressValue(
+                    stored.peerJid,
+                    recipient.target.composeAddress,
+                  )))) {
         selections[recipient.recipientKey] = DraftRecipientSelection.portable(
           recipient: stored,
         );
