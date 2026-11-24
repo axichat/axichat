@@ -51,7 +51,7 @@ final class EmailTimelineBody {
     String? html, {
     bool deriveIfMissing = true,
   }) {
-    if (body?.trim().isNotEmpty == true || canTranslate(body, html)) return '';
+    if (canTranslate(body, html)) return '';
     return emailHtmlVisibleBodyText(html, deriveIfMissing: deriveIfMissing);
   }
 
