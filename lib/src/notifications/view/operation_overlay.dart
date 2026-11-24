@@ -31,9 +31,11 @@ class OperationOverlay extends StatelessWidget {
   final bool embeddedInScrollView;
 
   @override
-  Widget build(BuildContext context) => TickerMode(
-    enabled: AxiRouteVisibility.isCurrentOf(context),
-    child: _OperationOverlay(
+  Widget build(BuildContext context) {
+    if (!AxiRouteVisibility.isCurrentOf(context)) {
+      return const SizedBox.shrink();
+    }
+    return _OperationOverlay(
       visibleKinds: visibleKinds,
       padding: padding,
       embeddedInScrollView: embeddedInScrollView,
@@ -41,8 +43,8 @@ class OperationOverlay extends StatelessWidget {
           .watch<SettingsCubit>()
           .state
           .reconnectOverlayVisibility,
-    ),
-  );
+    );
+  }
 }
 
 class _OperationOverlay extends StatefulWidget {
@@ -576,6 +578,9 @@ class _OperationOverlayState extends State<_OperationOverlay>
                   : context.sizing.menuMaxHeight,
             ),
             child: CustomScrollView(
+              scrollBehavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
               shrinkWrap: true,
               primary: widget.embeddedInScrollView ? false : null,
               physics: const NeverScrollableScrollPhysics(),
@@ -1242,21 +1247,26 @@ class MessageOperationOverlays extends StatelessWidget {
               maxWidth: context.sizing.menuMaxWidth,
               maxHeight: context.sizing.menuMaxHeight,
             ),
-            child: SingleChildScrollView(
-              primary: false,
-              reverse: true,
-              hitTestBehavior: HitTestBehavior.translucent,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (showActivity)
-                    const OperationOverlay(
-                      padding: EdgeInsets.zero,
-                      embeddedInScrollView: true,
-                    ),
-                  const EmailHistoryImportOperationOverlay(inline: true),
-                ],
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                primary: false,
+                reverse: true,
+                hitTestBehavior: HitTestBehavior.deferToChild,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showActivity)
+                      const OperationOverlay(
+                        padding: EdgeInsets.zero,
+                        embeddedInScrollView: true,
+                      ),
+                    const EmailHistoryImportOperationOverlay(inline: true),
+                  ],
+                ),
               ),
             ),
           ),

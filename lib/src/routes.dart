@@ -156,7 +156,7 @@ class HomeShellRoute extends StatefulShellRouteData {
     StatefulNavigationShell navigationShell,
   ) {
     return AxiRouteVisibility(
-      current: ModalRoute.isCurrentOf(context) != false,
+      current: AxiRouteVisibility.isCurrentOf(context),
       child: HomeRouteHost(navigationShell: navigationShell),
     );
   }

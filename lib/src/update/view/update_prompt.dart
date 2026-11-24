@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/update/bloc/update_cubit.dart';
@@ -278,7 +279,11 @@ class _UpdatePromptPresentationState extends State<_UpdatePromptPresentation> {
             descendantsAreFocusable: offer == null,
             child: ExcludeSemantics(
               excluding: offer != null,
-              child: widget.child,
+              child: AxiRouteVisibility(
+                current:
+                    offer == null && AxiRouteVisibility.isCurrentOf(context),
+                child: widget.child,
+              ),
             ),
           ),
           if (offer != null) ...[
