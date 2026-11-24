@@ -166,7 +166,8 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                           jid: invite.jid,
                         ),
                       ),
-                      onPressed: disabled
+                      disabledReason: context.contactOfflineReason,
+                      onPressed: disabled || !context.canEditSynced
                           ? null
                           : () => context.read<RosterCubit>().addContact(
                               jid: invite.jid,

@@ -5858,11 +5858,15 @@ class _SidebarCollectionTask extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final task = owner.tasks[index];
+    final offlineReason = context.watch<SettingsCubit>().hasSettingsAccount
+        ? context.settingOfflineReason
+        : null;
     final onReorder = owner.onReorder;
     final actions = owner.reorderable && onReorder != null
         ? taskListReorderActions(
             context: context,
             listKey: owner.dragTipLocation,
+            disabledReason: offlineReason,
             taskIds: [for (final task in owner.tasks) task.id],
             taskId: task.id,
             onReorder: onReorder,
@@ -5883,9 +5887,12 @@ class _SidebarCollectionTask extends StatelessWidget {
             task,
             actions.isEmpty
                 ? null
-                : TaskListReorderHandle(
-                    index: index,
-                    requiresLongPress: owner.requiresLongPressForReorder,
+                : SyncedEditControl(
+                    reason: offlineReason,
+                    child: TaskListReorderHandle(
+                      index: index,
+                      requiresLongPress: owner.requiresLongPressForReorder,
+                    ),
                   ),
             requiresLongPress: false,
           ),

@@ -10,6 +10,7 @@ class AxiFab extends StatelessWidget {
     required this.text,
     required this.iconData,
     this.onPressed,
+    this.disabledReason,
     this.tooltip,
     this.variant = AxiButtonVariant.primary,
     this.loading = false,
@@ -19,6 +20,7 @@ class AxiFab extends StatelessWidget {
   final IconData iconData;
   final void Function()? onPressed;
   final String? tooltip;
+  final String? disabledReason;
   final AxiButtonVariant variant;
   final bool loading;
 
@@ -26,7 +28,8 @@ class AxiFab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiButton(
       variant: variant,
-      onPressed: onPressed,
+      disabledReason: disabledReason,
+      onPressed: disabledReason == null ? onPressed : null,
       loading: loading,
       leading: Icon(iconData),
       tooltip: tooltip,

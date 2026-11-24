@@ -11,6 +11,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 List<AxiMenuAction> taskListReorderActions({
   required BuildContext context,
+  String? disabledReason,
   required Object listKey,
   required List<String> taskIds,
   required String taskId,
@@ -29,7 +30,9 @@ List<AxiMenuAction> taskListReorderActions({
       AxiMenuAction(
         key: (listKey, taskId, kind),
         label: label,
+        disabledReason: disabledReason,
         enabled:
+            disabledReason == null &&
             destination >= 0 &&
             destination < taskIds.length &&
             destination != index,

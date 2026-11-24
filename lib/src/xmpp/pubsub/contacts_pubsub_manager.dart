@@ -295,7 +295,11 @@ final class ContactsPubSubManager
   @override
   bool get emitRetractionsFromCompleteSnapshot => false;
 
-  Future<bool> publishEntry(ContactSyncPayload payload) => publishItem(payload);
+  @override
+  bool get fetchMissingItems => true;
+
+  Future<bool> publishEntry(ContactSyncPayload payload) =>
+      publishConfirmedItem(payload);
 
   @override
   ContactSyncPayload? parsePayload(mox.XMLNode payload, {String? itemId}) =>

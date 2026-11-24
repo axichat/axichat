@@ -12,10 +12,12 @@ class AxiDialogFab extends StatelessWidget {
     required this.iconData,
     required this.label,
     required this.dialogBuilder,
+    this.disabledReason,
     this.barrierDismissible = true,
   });
 
   final String tooltip;
+  final String? disabledReason;
   final IconData iconData;
   final String label;
   final WidgetBuilder dialogBuilder;
@@ -25,6 +27,7 @@ class AxiDialogFab extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiFab(
       tooltip: tooltip,
+      disabledReason: disabledReason,
       iconData: iconData,
       text: label,
       onPressed: () => showFadeScaleDialog(

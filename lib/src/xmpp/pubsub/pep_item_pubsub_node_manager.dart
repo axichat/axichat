@@ -55,6 +55,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   bool get emitRetractionsFromCompleteSnapshot => true;
   bool get receivesNotifications => true;
   bool get fetchItemsIndividually => false;
+  bool get fetchMissingItems => false;
   bool get failOnUnparsedItems => false;
 
   static const int _itemFetchConcurrency = 4;
@@ -323,6 +324,35 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     parseItem: parsePayload,
   );
 
+  Future<({bool success, TPayload? item})> readItem(String id) async {
+    final pubsub = _pubSub();
+    final host = _selfPepHost();
+    if (pubsub == null || host == null) return (success: false, item: null);
+    final result = await pubsub
+        .getItem(host, nodeId, id)
+        .timeout(
+          PubSubManager.itemRequestTimeout,
+          onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+        );
+    if (result.isType<mox.PubSubError>()) {
+      final error = result.get<mox.PubSubError>();
+      return (
+        success:
+            error is mox.ItemNotFoundError || error is mox.NoItemReturnedError,
+        item: null,
+      );
+    }
+    final item = result.get<mox.PubSubItem>();
+    if (item.id != id ||
+        item.node != nodeId ||
+        !item.hasValidOwnerPublisher(host) ||
+        item.payload == null) {
+      return (success: false, item: null);
+    }
+    final parsed = await parsePayload(item.payload!, itemId: id);
+    return (success: parsed != null, item: parsed);
+  }
+
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
   readItemSnapshot({
     required bool emitOperationEvents,
@@ -398,13 +428,20 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required int? maxItems,
     required bool emitOperationEvents,
   }) async {
+    final items = <mox.PubSubItem>[];
     if (!fetchItemsIndividually) {
-      final result = await pubsub.getItems(
+      final request = pubsub.getItems(
         host,
         nodeId,
         maxItems: maxItems,
         emitOperationEvents: emitOperationEvents,
       );
+      final result = fetchMissingItems
+          ? await request.timeout(
+              PubSubManager.itemRequestTimeout,
+              onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+            )
+          : await request;
       if (result.isType<mox.PubSubError>()) {
         final error = result.get<mox.PubSubError>();
         return (
@@ -416,23 +453,40 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           error: error,
         );
       }
-      final items = result.get<List<mox.PubSubItem>>();
-      return (
-        items: items,
-        isComplete: await pubsub.isItemSnapshotComplete(host, nodeId, items),
-        nodeMissing: false,
-        error: null,
-      );
+      items.addAll(result.get<List<mox.PubSubItem>>());
+      if (!fetchMissingItems) {
+        return (
+          items: items,
+          isComplete: await pubsub.isItemSnapshotComplete(host, nodeId, items),
+          nodeMissing: false,
+          error: null,
+        );
+      }
     }
     final inventory = await pubsub.getItemIds(host, nodeId);
-    final items = <mox.PubSubItem>[];
+    if (inventory.isComplete && items.isNotEmpty) {
+      final inventoryIds = inventory.itemIds.toSet();
+      items.removeWhere((item) => !inventoryIds.contains(item.id));
+    }
+    final received = items
+        .where(
+          (item) =>
+              item.node == nodeId &&
+              item.payload != null &&
+              item.hasValidOwnerPublisher(host),
+        )
+        .map((item) => item.id)
+        .toSet();
+    final missing = inventory.itemIds
+        .where((id) => !received.contains(id))
+        .toList();
     mox.PubSubError? error = inventory.error;
     for (
       var start = 0;
-      start < inventory.itemIds.length;
+      start < missing.length;
       start += _itemFetchConcurrency
     ) {
-      final ids = inventory.itemIds
+      final ids = missing
           .skip(start)
           .take(_itemFetchConcurrency)
           .toList(growable: false);
@@ -485,6 +539,24 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       emitOperationEvents: emitOperationEvents,
     );
     return snapshot.items;
+  }
+
+  Future<bool> publishConfirmedItem(TPayload payload) async {
+    final pubsub = _pubSub();
+    final host = _selfPepHost();
+    if (pubsub == null || host == null) return false;
+    final itemId = itemIdOf(payload);
+    final accepted = await pubsub.publishControlItem(
+      host,
+      nodeId,
+      itemId,
+      await payloadToXml(payload),
+      options: _publishOptions(),
+    );
+    if (!accepted) return false;
+    cache[itemId] = payload;
+    emitUpdatePayload(payload);
+    return true;
   }
 
   Future<bool> publishItem(

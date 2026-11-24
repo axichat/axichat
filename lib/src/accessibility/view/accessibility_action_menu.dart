@@ -14,6 +14,8 @@ import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart'
+    show AxiDisabledActionFeedback;
 import 'package:axichat/src/common/ui/ui.dart' as axi_ui;
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -3831,6 +3833,12 @@ Future<void> _handleMenuAction(
   BuildContext context,
   AccessibilityMenuAction action,
 ) async {
+  if (action case AccessibilityInviteDecisionAction(
+    accept: true,
+  ) when !context.canEditSynced) {
+    context.showDisabledActionFeedback(reason: context.contactOfflineReason);
+    return;
+  }
   if (action case AccessibilityCommandAction(
     command: AccessibilityCommand.openChat,
     contact: final contact?,
@@ -4544,24 +4552,31 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
         children.add(
           Padding(
             padding: EdgeInsets.only(bottom: spacing.s),
-            child: _AccessibilityActionTile(
-              item: item,
-              index: nodeIndex,
-              totalCount: _itemNodes.length,
-              sectionLabel: sectionLabel,
-              focusNode: focusNode,
-              autofocus: widget.autofocus && nodeIndex == 0,
-              onFocused: () => _lastFocusedIndex = nodeIndex,
-              onFocusChanged: (hasFocus) =>
-                  _handleFocusChanged(nodeIndex, hasFocus),
-              onTap: () => _handleMenuAction(context, item.action),
-              onDismiss: item.dismissId == null
-                  ? null
-                  : () => _AccessibilityMenuScope.of(context)._handleAction(
-                      AccessibilityDismissHighlightAction(
-                        highlightId: item.dismissId!,
+            child: SyncedEditControl(
+              reason:
+                  item.action is AccessibilityInviteDecisionAction &&
+                      (item.action as AccessibilityInviteDecisionAction).accept
+                  ? context.contactOfflineReason
+                  : null,
+              child: _AccessibilityActionTile(
+                item: item,
+                index: nodeIndex,
+                totalCount: _itemNodes.length,
+                sectionLabel: sectionLabel,
+                focusNode: focusNode,
+                autofocus: widget.autofocus && nodeIndex == 0,
+                onFocused: () => _lastFocusedIndex = nodeIndex,
+                onFocusChanged: (hasFocus) =>
+                    _handleFocusChanged(nodeIndex, hasFocus),
+                onTap: () => _handleMenuAction(context, item.action),
+                onDismiss: item.dismissId == null
+                    ? null
+                    : () => _AccessibilityMenuScope.of(context)._handleAction(
+                        AccessibilityDismissHighlightAction(
+                          highlightId: item.dismissId!,
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         );

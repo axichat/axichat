@@ -5807,14 +5807,6 @@ class EmailService {
       scope: scope,
     );
     await _ensureAccountConfigured(scope: scope, account: account);
-    await _guardDeltaOperation(
-      operation: 'add email contact',
-      body: () => _transport.createContact(
-        address: address,
-        displayName: displayName,
-        accountId: account.deltaAccountId,
-      ),
-    );
     final saveManualContact = _saveManualContact;
     if (saveManualContact != null) {
       if (operationEpoch == null ||
@@ -5826,6 +5818,14 @@ class EmailService {
         () => saveManualContact(address: address, displayName: displayName),
       );
     }
+    await _guardDeltaOperation(
+      operation: 'add email contact',
+      body: () => _transport.createContact(
+        address: address,
+        displayName: displayName,
+        accountId: account.deltaAccountId,
+      ),
+    );
   }
 
   Future<void> addContactAddress({

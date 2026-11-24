@@ -388,7 +388,6 @@ enum ChatSettingId {
     shareSignature,
     attachmentAutoDownload,
     notificationPreview,
-    notificationBehavior,
     requestPlacement,
   };
 

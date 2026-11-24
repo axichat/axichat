@@ -951,7 +951,8 @@ class _EmailImagePermissionActionsState
               AxiButton.ghost(
                 size: AxiButtonSize.sm,
                 loading: _saving,
-                onPressed: _saving || _loadingOnce
+                disabledReason: context.settingOfflineReason,
+                onPressed: _saving || _loadingOnce || !context.canEditSynced
                     ? null
                     : () => _show(remember: true),
                 child: Text(l10n.emailAlwaysShowSenderImages),

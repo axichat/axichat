@@ -268,7 +268,10 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                             size: context.sizing.menuItemIconSize,
                           ),
                           loading: state.requestAcceptanceStatus.isLoading,
-                          onPressed: state.senderActionPending
+                          disabledReason: context.settingOfflineReason,
+                          onPressed:
+                              state.senderActionPending ||
+                                  !context.canEditSynced
                               ? null
                               : () => context.read<ChatBloc>().add(
                                   ChatRequestAccepted(chatId: chat.chatId),
@@ -291,12 +294,15 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                               LucideIcons.userPlus,
                               size: context.sizing.menuItemIconSize,
                             ),
-                            disabledReason: state.canAddContact
+                            disabledReason: !context.canEditSynced
+                                ? context.contactOfflineReason
+                                : state.canAddContact
                                 ? null
                                 : context.l10n.senderActionUnavailable,
                             loading: state.contactAddStatus.isLoading,
                             onPressed:
                                 !state.senderActionPending &&
+                                    context.canEditSynced &&
                                     state.canAddContact
                                 ? () => context.read<ChatBloc>().add(
                                     ChatContactChanged(

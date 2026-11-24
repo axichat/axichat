@@ -120,6 +120,7 @@ mixin RosterService
   }
 
   Future<void> addToRoster({required String jid, String? title}) async {
+    if (!protocolActionsReady) throw XmppRosterException();
     final normalized = bareAddress(jid) ?? jid.trim();
     if (normalized.isEmpty) {
       throw XmppRosterException();
@@ -165,6 +166,7 @@ mixin RosterService
     required String jid,
     required String title,
   }) async {
+    if (!protocolActionsReady) throw XmppRosterException();
     final epoch = lifecycleEpoch;
     final connection = _connection;
     final accountJid = validatedBareAddress(myJid);
@@ -282,6 +284,7 @@ mixin RosterService
   }
 
   Future<void> removeFromRoster({required String jid}) async {
+    if (!protocolActionsReady) throw XmppRosterException();
     _rosterLog.info('Requesting to remove roster entry...');
     switch (await _connection.removeFromRoster(jid)) {
       case mox.RosterRemovalResult.okay:

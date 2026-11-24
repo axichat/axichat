@@ -1389,12 +1389,18 @@ class _EmailSenderDisplayNameDialogState
         ),
         AxiButton.outline(
           loading: _submission == _EmailSenderDisplayNameSubmission.reset,
-          onPressed: _submission == null ? _reset : null,
+          disabledReason: context.settingOfflineReason,
+          onPressed: _submission == null && context.canEditSynced
+              ? _reset
+              : null,
           child: Text(l10n.settingsEmailSenderDisplayNameReset),
         ),
         AxiButton.primary(
           loading: _submission == _EmailSenderDisplayNameSubmission.save,
-          onPressed: _submission == null ? _save : null,
+          disabledReason: context.settingOfflineReason,
+          onPressed: _submission == null && context.canEditSynced
+              ? _save
+              : null,
           child: Text(l10n.commonSave),
         ),
       ],
@@ -1995,7 +2001,10 @@ class _SettingsControlRow extends StatelessWidget {
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          text,
+          SyncedEditControl(
+            reason: settingId.isSynced ? context.settingOfflineReason : null,
+            child: text,
+          ),
           if (chatSettingId != null)
             _SettingsOverrideSummary(
               chats: overrideChats,
@@ -2077,7 +2086,17 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
             AxiButton.outline(
               size: AxiButtonSize.sm,
               loading: _resetting,
-              onPressed: _resetting ? null : _resetOverrides,
+              disabledReason:
+                  widget.resetSettingId == ChatSettingId.notificationBehavior
+                  ? null
+                  : context.settingOfflineReason,
+              onPressed:
+                  _resetting ||
+                      (widget.resetSettingId !=
+                              ChatSettingId.notificationBehavior &&
+                          !context.canEditSynced)
+                  ? null
+                  : _resetOverrides,
               child: Text(context.l10n.settingsOverridesResetAll),
             ),
         ],
@@ -2095,10 +2114,11 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       _resetFailed = false;
     });
     try {
-      await context.read<ChatsCubit>().resetChatSettingOverrides(
+      final saved = await context.read<ChatsCubit>().resetChatSettingOverrides(
         settingId,
         chatIds: widget.chats.map((chat) => chat.chatId),
       );
+      if (!saved && mounted) setState(() => _resetFailed = true);
     } on XmppUnknownException catch (error) {
       if (error.wrapped is! FileSystemException) rethrow;
       if (mounted) {

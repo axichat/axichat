@@ -63,6 +63,7 @@ class PubSubManager extends mox.PubSubManager {
     String itemId,
     mox.XMLNode payload, {
     required String maxItems,
+    mox.PubSubPublishOptions? options,
   }) => mox.XMLNode.xmlns(
     tag: 'pubsub',
     xmlns: mox.pubsubXmlns,
@@ -81,12 +82,14 @@ class PubSubManager extends mox.PubSubManager {
       mox.XMLNode(
         tag: 'publish-options',
         children: [
-          mox.PubSubPublishOptions(
-            accessModel: 'whitelist',
-            publishModel: 'publishers',
-            persistItems: true,
-            maxItems: maxItems,
-          ).toXml(),
+          (options ??
+                  mox.PubSubPublishOptions(
+                    accessModel: 'whitelist',
+                    publishModel: 'publishers',
+                    persistItems: true,
+                    maxItems: maxItems,
+                  ))
+              .toXml(),
         ],
       ),
     ],
@@ -97,10 +100,11 @@ class PubSubManager extends mox.PubSubManager {
     String node,
     String itemId,
     mox.XMLNode payload, {
-    required int maxItems,
+    int? maxItems,
+    mox.PubSubPublishOptions? options,
   }) async {
     if (host != getAttributes().getConnectionSettings().jid.toBare() ||
-        maxItems <= 0) {
+        (options == null && (maxItems == null || maxItems <= 0))) {
       return false;
     }
     if (_controlReplies.values.any(
@@ -122,12 +126,28 @@ class PubSubManager extends mox.PubSubManager {
         type: 'set',
         to: host.toString(),
         children: [
-          _privatePublication(node, itemId, payload, maxItems: '$maxItems'),
+          _privatePublication(
+            node,
+            itemId,
+            payload,
+            maxItems: '$maxItems',
+            options: options,
+          ),
         ],
       ),
       write: key,
     );
-    return response?.attributes['type'] == 'result';
+    if (response == null || response.attributes['type'] != 'result') {
+      return false;
+    }
+    if (response.children.isEmpty) return true;
+    final pubsub = response.firstTag('pubsub', xmlns: mox.pubsubXmlns);
+    final publish = pubsub?.firstTag('publish');
+    return response.children.length == 1 &&
+        pubsub?.children.length == 1 &&
+        publish?.attributes['node'] == node &&
+        publish?.children.length == 1 &&
+        publish?.firstTag('item')?.attributes['id'] == itemId;
   }
 
   Future<mox.StanzaHandlerData> _onControlReply(
@@ -171,7 +191,6 @@ class PubSubManager extends mox.PubSubManager {
 
   void _cancelControlReplies() {
     _privateSession++;
-    _dispatchingPrivateWrites.clear();
     for (final pending in _controlReplies.values) {
       if (!pending.response.isCompleted) pending.response.complete(null);
     }

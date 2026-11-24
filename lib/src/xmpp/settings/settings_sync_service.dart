@@ -30,7 +30,6 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
   String? _settingsDeviceSourceId;
   String? _settingsSyncAccountJid;
   SettingsSyncState? _settingsSyncState;
-  bool _settingsSyncServerSnapshotWasEmpty = false;
   AsyncQueue _settingsSyncOperations = AsyncQueue();
   StreamController<
     ({
@@ -63,95 +62,72 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     if (accountJid == null || !sameBareAddress(myJid, accountJid)) {
       throw XmppAbortedException();
     }
-    final seeded = SettingsSyncState(
-      current: Map<String, dynamic>.unmodifiable(settings),
-      pendingPatch: Map<String, dynamic>.unmodifiable(pendingPatch),
-    );
-    final existing = _settingsSyncAccountJid == accountJid
-        ? _settingsSyncState
-        : null;
-    var state = existing == null ? seeded : seeded.reconcile(existing.current);
-    if (existing != null && _settingsSyncServerSnapshotWasEmpty) {
-      state = SettingsSyncState(
-        current: seeded.current,
-        pendingPatch: seeded.current,
+    if (_settingsSyncAccountJid != accountJid || _settingsSyncState == null) {
+      _settingsSyncState = SettingsSyncState(
+        current: Map.unmodifiable({
+          for (final field in settings.entries)
+            if (!pendingPatch.containsKey(field.key)) field.key: field.value,
+        }),
+        pendingPatch: const {},
       );
+      _settingsSyncAccountJid = accountJid;
     }
-    _settingsSyncAccountJid = accountJid;
-    _settingsSyncState = state;
     await _deleteLegacySettingsSnapshots();
     _emitSettingsSyncState();
-    if (existing != null && state.hasPendingPatch) {
-      _scheduleSettingsPublication(accountJid);
-    }
   }
 
   @override
-  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) =>
-      _applySettingsSyncPatch(patch, waitForConfirmation: false);
-
-  @override
-  Future<bool> applySettingsSyncPatchAndWait(Map<String, dynamic> patch) =>
-      _applySettingsSyncPatch(patch, waitForConfirmation: true);
-
-  Future<bool> _applySettingsSyncPatch(
-    Map<String, dynamic> patch, {
-    required bool waitForConfirmation,
-  }) async {
-    final accountJid = normalizedBareAddressValue(myJid);
-    if (accountJid == null ||
-        patch.isEmpty ||
-        !sameBareAddress(myJid, accountJid) ||
-        _settingsSyncAccountJid != accountJid) {
-      return false;
+  Future<bool> applySettingsSyncPatchAndWait(Map<String, dynamic> patch) {
+    final epoch = lifecycleEpoch;
+    final streamEpoch = _bootstrapOperationEpoch;
+    final accountJid = myJid;
+    if (!protocolActionsReady || accountJid == null || patch.isEmpty) {
+      return Future.value(false);
     }
-    final state = _settingsSyncState;
-    if (state == null) {
-      return false;
-    }
-    _settingsSyncState = state.applyLocalPatch(patch);
-    _emitSettingsSyncState();
-    final publication = _scheduleSettingsPublication(accountJid);
-    if (waitForConfirmation) {
-      return _waitForSettingsConfirmation(
-        settingsSyncUpdateStream.map((update) {
-          if (update.accountJid != accountJid ||
-              !sameBareAddress(myJid, accountJid)) {
-            return false;
-          }
-          return SettingsSyncState(
-                current: update.current,
-                pendingPatch: update.pendingPatch,
-              ).confirmsPatch(patch)
-              ? true
-              : null;
-        }),
-        publication: publication?.then(
-          (published) =>
-              published &&
-              sameBareAddress(myJid, accountJid) &&
-              _settingsSyncAccountJid == accountJid &&
-              _settingsSyncState?.confirmsPatch(patch) == true,
-        ),
-      );
-    }
-    return true;
-  }
-
-  Future<bool>? _scheduleSettingsPublication(String accountJid) {
-    if (!protocolActionsReady) return null;
-    final publication = _settingsSyncOperations.run(() async {
-      if (!protocolActionsReady || !sameBareAddress(myJid, accountJid)) {
+    return _settingsSyncOperations.run(() async {
+      bool ready() =>
+          protocolActionsReady &&
+          lifecycleEpoch == epoch &&
+          streamEpoch == _bootstrapOperationEpoch &&
+          sameBareAddress(myJid, accountJid);
+      if (!ready()) return false;
+      final manager = _settingsManager;
+      if (manager == null) return false;
+      try {
+        await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
+        if (!ready() ||
+            !await _reconcileSettingsSyncServerSnapshot(
+              manager,
+              accountJid: accountJid,
+            ) ||
+            !ready()) {
+          return false;
+        }
+        final settings = {...?_settingsSyncState?.current, ...patch};
+        final sourceId = await _ensureSettingsDeviceSourceId();
+        if (!ready()) return false;
+        final published = await manager.publishSettings(
+          SettingsSyncPayload(
+            settings: settings,
+            updatedAt: DateTime.timestamp().toUtc(),
+            sourceId: sourceId,
+          ),
+        );
+        if (!published || !ready()) return false;
+        _settingsSyncState = SettingsSyncState(
+          current: settings,
+          pendingPatch: const {},
+        );
+        _emitSettingsSyncState();
+        return true;
+      } on XmppAbortedException {
+        return false;
+      } on StanzaQueueOverflowException {
+        return false;
+      } on TimeoutException {
         return false;
       }
-      return _publishCurrentSettingsState(accountJid: accountJid);
     });
-    unawaited(
-      fireAndForget(() async {
-        await publication;
-      }, operationName: 'SettingsSyncService.publishPendingSettings'),
-    );
-    return publication;
   }
 
   Future<bool> syncSettingsSnapshot() =>
@@ -166,7 +142,9 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       if (!sameBareAddress(myJid, accountJid)) {
         return false;
       }
-      final support = await refreshPubSubSupport();
+      final support = await refreshPubSubSupport().timeout(
+        PubSubManager.itemRequestTimeout,
+      );
       if (!sameBareAddress(myJid, accountJid)) {
         return false;
       }
@@ -181,13 +159,15 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       if (manager == null) {
         return true;
       }
-      await manager.ensureNode();
-      await manager.subscribe();
+      await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
+      await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
       return await _reconcileSettingsSyncServerSnapshot(
         manager,
         accountJid: accountJid,
       );
     } on XmppAbortedException {
+      return false;
+    } on TimeoutException {
       return false;
     }
   }
@@ -199,99 +179,21 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     if (!sameBareAddress(myJid, accountJid)) {
       return false;
     }
-    final snapshot = await manager.fetchAllWithStatus();
-    if (!snapshot.isSuccess || !sameBareAddress(myJid, accountJid)) {
-      return false;
-    }
-    if (snapshot.items.isEmpty && !snapshot.isComplete) {
+    final snapshot = await manager.readItem(SettingsSyncPayload.currentItemId);
+    if (!snapshot.success || !sameBareAddress(myJid, accountJid)) return false;
+    final item = snapshot.item;
+    if (item == null) {
+      if (_settingsSyncAccountJid != accountJid) _settingsSyncState = null;
+      _settingsSyncAccountJid = accountJid;
       return true;
     }
-    final serverSnapshotWasEmpty = snapshot.items.isEmpty;
-    final serverSettings = serverSnapshotWasEmpty
-        ? const <String, dynamic>{}
-        : snapshot.items.last.settings;
-    final existing = _settingsSyncAccountJid == accountJid
-        ? _settingsSyncState
-        : null;
-    final state = serverSnapshotWasEmpty
-        ? SettingsSyncState(
-            current: existing?.current ?? const <String, dynamic>{},
-            pendingPatch: existing?.current ?? const <String, dynamic>{},
-          )
-        : (existing ??
-                  const SettingsSyncState(
-                    current: <String, dynamic>{},
-                    pendingPatch: <String, dynamic>{},
-                  ))
-              .reconcile(serverSettings);
-    _settingsSyncServerSnapshotWasEmpty = serverSnapshotWasEmpty;
     _settingsSyncAccountJid = accountJid;
-    _settingsSyncState = state;
+    _settingsSyncState = SettingsSyncState(
+      current: item.settings,
+      pendingPatch: const {},
+    );
     _emitSettingsSyncState();
-    if (!sameBareAddress(myJid, accountJid)) {
-      return false;
-    }
-    if (!state.hasPendingPatch) {
-      return true;
-    }
-    return _publishCurrentSettingsState(
-      accountJid: accountJid,
-      managerOverride: manager,
-    );
-  }
-
-  Future<bool> _publishCurrentSettingsState({
-    required String accountJid,
-    SettingsPubSubManager? managerOverride,
-  }) async {
-    if (!sameBareAddress(myJid, accountJid) ||
-        _settingsSyncAccountJid != accountJid) {
-      return false;
-    }
-    final state = _settingsSyncState;
-    if (state == null) {
-      return false;
-    }
-    if (!state.hasPendingPatch) {
-      return true;
-    }
-    final manager = switch (managerOverride) {
-      final manager? => manager,
-      null => _settingsManager,
-    };
-    if (manager == null) {
-      return false;
-    }
-    final sentCurrent = state.current;
-    final sourceId = await _ensureSettingsDeviceSourceId();
-    if (!sameBareAddress(myJid, accountJid)) {
-      return false;
-    }
-    final payload = SettingsSyncPayload(
-      settings: sentCurrent,
-      updatedAt: DateTime.timestamp().toUtc(),
-      sourceId: sourceId,
-    );
-    try {
-      await manager.ensureNode();
-      if (!sameBareAddress(myJid, accountJid)) {
-        return false;
-      }
-      final published = await manager.publishSettings(payload);
-      if (!published || !sameBareAddress(myJid, accountJid)) {
-        return false;
-      }
-      _settingsSyncServerSnapshotWasEmpty = false;
-      final latest = _settingsSyncState;
-      if (latest == null || _settingsSyncAccountJid != accountJid) {
-        return false;
-      }
-      _settingsSyncState = latest.acknowledge(sentCurrent);
-      _emitSettingsSyncState();
-      return true;
-    } on XmppAbortedException {
-      return false;
-    }
+    return true;
   }
 
   void _emitSettingsSyncState() {
@@ -411,7 +313,6 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     _settingsDeviceSourceId = null;
     _settingsSyncAccountJid = null;
     _settingsSyncState = null;
-    _settingsSyncServerSnapshotWasEmpty = false;
     await _settingsSyncUpdateController.close();
     _settingsSyncUpdateController = StreamController.broadcast();
     _settingsSyncOperations = AsyncQueue();

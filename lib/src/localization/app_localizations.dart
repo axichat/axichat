@@ -105,6 +105,18 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @syncedSettingOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect this account to change this setting.'**
+  String get syncedSettingOffline;
+
+  /// No description provided for @syncedContactOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect this account to change contacts.'**
+  String get syncedContactOffline;
+
   /// No description provided for @emailExternalImagesHidden.
   ///
   /// In en, this message translates to:

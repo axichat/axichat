@@ -5302,6 +5302,7 @@ class _ChatState extends State<Chat> {
     }
     final l10n = context.l10n;
     await showContactRenameDialog(
+      synced: chat.rosterContact != null,
       context: context,
       initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {

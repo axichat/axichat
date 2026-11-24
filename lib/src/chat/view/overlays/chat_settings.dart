@@ -78,12 +78,15 @@ class _ChatSettingsButtons extends StatelessWidget {
                 LucideIcons.folder,
                 size: context.sizing.iconButtonIconSize,
               ),
-              onPressed: () => showFolderRuleSheet(
-                context,
-                address: chat.peerJid!,
-                displayName: chat.localizedDisplayName(l10n),
-                title: l10n.contactFolderRuleTitle,
-              ),
+              disabledReason: context.contactOfflineReason,
+              onPressed: !context.canEditSynced
+                  ? null
+                  : () => showFolderRuleSheet(
+                      context,
+                      address: chat.peerJid!,
+                      displayName: chat.localizedDisplayName(l10n),
+                      title: l10n.contactFolderRuleTitle,
+                    ),
               child: Text(l10n.contactFolderRuleTitle),
             ),
           if (canRenameContact && onRenameContact != null)
@@ -92,7 +95,12 @@ class _ChatSettingsButtons extends StatelessWidget {
                 LucideIcons.pencilLine,
                 size: context.sizing.iconButtonIconSize,
               ),
-              onPressed: onRenameContact,
+              disabledReason: chat.rosterContact != null
+                  ? context.contactOfflineReason
+                  : null,
+              onPressed: chat.rosterContact != null && !context.canEditSynced
+                  ? null
+                  : onRenameContact,
               child: Text(l10n.chatContactRenameTooltip),
             ),
           Padding(
@@ -617,6 +625,8 @@ class _ChatSettingsRow extends StatelessWidget {
     this.subtitle,
     required this.trailing,
     this.statusKind,
+    this.synced = false,
+    this.retry,
     this.loading = false,
   });
 
@@ -624,17 +634,33 @@ class _ChatSettingsRow extends StatelessWidget {
   final String? subtitle;
   final Widget trailing;
   final _ChatSettingStatusKind? statusKind;
+  final bool synced;
+  final VoidCallback? retry;
   final bool loading;
 
   @override
-  Widget build(BuildContext context) => AxiSettingsRow(
-    title: title,
-    description: subtitle,
-    loading: loading,
-    control: trailing,
-    status: statusKind == null
-        ? null
-        : _ChatSettingStatusText(kind: statusKind!),
+  Widget build(BuildContext context) => SyncedEditControl(
+    reason: synced ? context.settingOfflineReason : null,
+    child: AxiSettingsRow(
+      title: title,
+      description: subtitle,
+      loading: loading,
+      control: trailing,
+      status: statusKind == null
+          ? null
+          : Wrap(
+              spacing: context.spacing.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _ChatSettingStatusText(kind: statusKind!),
+                if (retry != null)
+                  AxiButton.outline(
+                    onPressed: retry,
+                    child: Text(context.l10n.commonRetry),
+                  ),
+              ],
+            ),
+    ),
   );
 }
 
@@ -803,6 +829,17 @@ class _ChatNotificationPreviewControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: l10n.settingsNotificationPreviews,
       subtitle: l10n.settingsNotificationPreviewsDescription,
+      synced: ChatSettingId.syncedSettings.contains(settingId),
+      retry: state.chat?.isChatSettingNotSynced(settingId) == true
+          ? () => onChanged(
+              settingId
+                  .applyOverrideValue(
+                    state.chat!,
+                    state.chat!.chatSettingsPendingPatch[settingId.syncKey],
+                  )
+                  .notificationPreviewSetting,
+            )
+          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
@@ -893,6 +930,12 @@ class _ChatInheritedBoolControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: title,
       subtitle: subtitle,
+      synced: ChatSettingId.syncedSettings.contains(settingId),
+      retry: state.chat?.isChatSettingNotSynced(settingId) == true
+          ? () => onChanged(
+              state.chat!.chatSettingsPendingPatch[settingId.syncKey] as bool?,
+            )
+          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
@@ -957,6 +1000,7 @@ class _ChatNotificationBehaviorControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: l10n.chatMuteNotifications,
       subtitle: l10n.settingsMuteNotificationsDescription,
+      synced: ChatSettingId.syncedSettings.contains(settingId),
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
@@ -1059,6 +1103,17 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: title,
       subtitle: subtitle,
+      synced: ChatSettingId.syncedSettings.contains(settingId),
+      retry: state.chat?.isChatSettingNotSynced(settingId) == true
+          ? () => onChanged(
+              settingId
+                  .applyOverrideValue(
+                    state.chat!,
+                    state.chat!.chatSettingsPendingPatch[settingId.syncKey],
+                  )
+                  .attachmentAutoDownload,
+            )
+          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
@@ -1151,10 +1206,13 @@ class _ChatSenderActions extends StatelessWidget {
                 icon: LucideIcons.inbox,
                 loading: state.requestAcceptanceStatus.isLoading,
                 enabled:
+                    context.canEditSynced &&
                     state.sessionMode.allowsRemoteActivity &&
                     !state.senderActionPending &&
                     (chat.isMessageRequest || !chat.savedContact),
-                disabledReason: chat.savedContact
+                disabledReason: !context.canEditSynced
+                    ? context.settingOfflineReason
+                    : chat.savedContact
                     ? context.l10n.senderContactRequired
                     : !state.sessionMode.allowsRemoteActivity
                     ? context.l10n.senderActionUnavailable
@@ -1186,14 +1244,16 @@ class _ChatSenderActions extends StatelessWidget {
                     : LucideIcons.userPlus,
                 loading: state.contactAddStatus.isLoading,
                 enabled:
+                    context.canEditSynced &&
                     !state.senderActionPending &&
                     (chat.savedContact
                         ? state.canRemoveContact
                         : state.canAddContact),
-                disabledReason:
-                    (chat.savedContact
-                        ? state.canRemoveContact
-                        : state.canAddContact)
+                disabledReason: !context.canEditSynced
+                    ? context.contactOfflineReason
+                    : (chat.savedContact
+                          ? state.canRemoveContact
+                          : state.canAddContact)
                     ? null
                     : context.l10n.senderActionUnavailable,
                 description:

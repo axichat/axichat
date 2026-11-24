@@ -271,7 +271,8 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                             vertical: context.spacing.xs,
                           ),
                           loading: _pending == _RequestRowAction.accept,
-                          onPressed: _pending == null
+                          disabledReason: context.settingOfflineReason,
+                          onPressed: _pending == null && context.canEditSynced
                               ? () => _act(_RequestRowAction.accept)
                               : null,
                           child: Text(
@@ -295,14 +296,16 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                             label: context.l10n.rosterAddTitle,
                             icon: LucideIcons.userPlus,
                             enabled:
+                                context.canEditSynced &&
                                 _pending == null &&
                                 state.contactActionChatIds.contains(
                                   widget.chat.chatId,
                                 ),
-                            disabledReason:
-                                state.contactActionChatIds.contains(
-                                  widget.chat.chatId,
-                                )
+                            disabledReason: !context.canEditSynced
+                                ? context.contactOfflineReason
+                                : state.contactActionChatIds.contains(
+                                    widget.chat.chatId,
+                                  )
                                 ? null
                                 : context.l10n.senderActionUnavailable,
                             description:

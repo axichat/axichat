@@ -376,7 +376,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   static const int _openChatPreloadMessageLimit = 50;
   static const int _openChatPreloadMessageDisabledLimit = 0;
   static const _recipientAddressSuggestionLimit = 50000;
-  static const Duration _mutedForeverDuration = Duration(days: 3650);
   static const String _signupWelcomeChatJid = 'axichat@welcome.axichat.invalid';
   static const String _conversationIndexBootstrapOperationName =
       'ChatsService.bootstrapConversationIndexOnNegotiations';
@@ -389,8 +388,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   final Map<String, _TypingParticipantsSession> _typingParticipantSessions = {};
   final Map<String, int> _openChatUnreadBoundarySeedByChatId = {};
   final Set<String> _pendingConversationIndexSeeds = <String>{};
-  static final _conversationIndexPendingPublishesKey =
-      XmppStateStore.registerKey('conversation_index_pending_publishes');
   AsyncQueue _conversationMetadataOperations = AsyncQueue();
   StreamSubscription<void>? _conversationMetadataSubscription;
   Future<List<ConvItem>>? _conversationIndexLoginSync;
@@ -513,76 +510,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   });
 
-  Future<void> _initializeConversationSettings(
-    String chatId, {
-    required int operationEpoch,
-  }) => _chatSettingsLocalOperations.run(() async {
-    _requireChatSettingsSession(operationEpoch);
-    if (_chatSettingsSnapshotEpoch != _bootstrapOperationEpoch) return;
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(chatId),
-    );
-    _requireChatSettingsSession(operationEpoch);
-    if (chat == null || chat.type != ChatType.chat) return;
-    final item = _conversationIndexItemForLocalChat(chat);
-    if (item == null || !_conversationSettingsSnapshotResolved(item)) return;
-    final identity = chat.chatSettingsSyncIdentity;
-    if (identity == null || identity.accountJid == null) return;
-    final states = await _loadChatSettingsStates();
-    _requireChatSettingsSession(operationEpoch);
-    final current = states[identity.itemId]?.settings.current;
-    final patch = <String, dynamic>{
-      for (final field in ChatConversationSetting.values)
-        if (current?[field.syncKey] is! bool)
-          field.syncKey: field.valueFrom(chat),
-    };
-    if (patch.isEmpty) return;
-    final state = await _applyChatSettingsPatch(
-      operationEpoch: operationEpoch,
-      identity: identity,
-      initialCurrent: chat.completeChatSettingsSyncJson,
-      patch: patch,
-    );
-    await _applyConversationSettingsState(
-      state,
-      operationEpoch: operationEpoch,
-    );
-  });
-
-  Future<void> _publishPendingChatSettings(
-    int operationEpoch, {
-    Set<String>? chatIds,
-  }) async {
-    _requireChatSettingsSession(operationEpoch);
-    if (!protocolActionsReady) return;
-    await _chatSettingsSyncOperations.run(() async {
-      _requireChatSettingsSession(operationEpoch);
-      if (!protocolActionsReady) return;
-      final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-        (db) => chatIds == null ? db.getAllChats() : db.getChatsByIds(chatIds),
-      );
-      for (final chat in chats) {
-        await _initializeConversationSettings(
-          chat.chatId,
-          operationEpoch: operationEpoch,
-        );
-      }
-      final states = await _loadChatSettingsStates();
-      final itemIds = <String>{
-        for (final chat in chats)
-          if (chat.chatSettingsSyncIdentity case final identity?)
-            identity.itemId,
-      };
-      await _publishChatSettingsStates(
-        chatIds == null
-            ? states.values
-            : states.values.where((state) => itemIds.contains(state.itemId)),
-        operationEpoch: operationEpoch,
-        managerReady: false,
-      );
-    });
-  }
-
   Future<void> _applyConversationSettingsState(
     ChatSettingsSyncState state, {
     required int operationEpoch,
@@ -619,25 +546,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _conversationAnnotationsManager == null ||
       _conversationAnnotationsSnapshotEpoch == _bootstrapOperationEpoch;
 
-  bool _conversationSettingsSnapshotResolved(ConvItem item) => item.isDirect
-      ? _conversationIndexSnapshotResolved
-      : _conversationAnnotationsSnapshotResolved;
-
-  bool _conversationPreferencesMatch(ConvItem first, ConvItem second) {
-    final now = DateTime.timestamp();
-    return first.pinned == second.pinned &&
-        first.archived == second.archived &&
-        first.hidden == second.hidden &&
-        (first.mutedUntil?.isAfter(now) ?? false) ==
-            (second.mutedUntil?.isAfter(now) ?? false);
-  }
-
   Future<Chat> _importConversationSettings(
     XmppDatabase db,
     Chat chat,
     ConvItem item, {
     required int operationEpoch,
-    required bool pendingMetadata,
   }) async {
     final identity = chat.chatSettingsSyncIdentity;
     if (identity == null || identity.accountJid == null) {
@@ -652,7 +565,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (item.hidden != null)
         ChatConversationSetting.hidden.syncKey: item.hidden,
     };
-    if (chat.type == ChatType.groupChat && !pendingMetadata) {
+    if (chat.type == ChatType.groupChat) {
       chat = await _applyConversationSettingsToChat(
         db,
         chat,
@@ -661,21 +574,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       );
     }
     final projected = _applyStoredChatSettingsFrom(chat, states);
-    final notificationKey = ChatSettingId.notificationBehavior.syncKey;
-    final muted = item.mutedUntil?.isAfter(DateTime.timestamp()) ?? false;
     final imported = <String, dynamic>{
       if (chat.type == ChatType.chat) ...conversationSettings,
-      notificationKey: muted
-          ? ChatNotificationBehavior.muted.name
-          : projected.effectiveNotificationBehavior ==
-                ChatNotificationBehavior.muted
-          ? null
-          : projected.effectiveNotificationBehavior?.name,
     };
     final patch = <String, dynamic>{
       for (final entry in imported.entries)
-        if ((!pendingMetadata || stored?.settings.hasPendingPatch == true) &&
-            stored?.settings.pendingPatch.containsKey(entry.key) != true &&
+        if (stored?.settings.pendingPatch.containsKey(entry.key) != true &&
             (stored?.settings.current.containsKey(entry.key) != true ||
                 stored?.settings.current[entry.key] != entry.value))
           entry.key: entry.value,
@@ -738,7 +642,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       throw StateError('Stored chat settings identity changed.');
     }
     var projected = chat;
-    for (final settingId in ChatSettingId.syncedSettings) {
+    for (final settingId in ChatSettingId.values) {
       if (stored.settings.current.containsKey(settingId.syncKey)) {
         projected = settingId.applyOverrideValue(
           projected,
@@ -748,7 +652,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     return _resolveMessageRequest(
       projected.copyWith(
-        chatSettingsPendingPatch: stored.settings.pendingPatch,
+        chatSettingsPendingPatch: {...stored.settings.pendingPatch}
+          ..remove(ChatSettingId.notificationBehavior.syncKey),
       ),
       _unknownSenderPolicy,
     );
@@ -1094,17 +999,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             _requireChatSettingsSession(operationEpoch);
             final manager = _chatSettingsManager;
             if (manager == null) return;
-            final state = await _applyChatSettingsSyncUpdate(
+            await _applyChatSettingsSyncUpdate(
               event.payload,
               operationEpoch: operationEpoch,
               managerOverride: manager,
-            );
-            if (state == null) return;
-            await _publishChatSettingsItems(
-              [state.itemId],
-              operationEpoch: operationEpoch,
-              managerOverride: manager,
-              managerReady: true,
             );
           });
         } on XmppAbortedException {
@@ -1149,10 +1047,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return pendingSync;
     }
     final syncEpoch = _bootstrapOperationEpoch;
-    final operationEpoch = lifecycleEpoch;
-    final task = _syncConversationIndexAndPublishSettings(
-      syncEpoch: syncEpoch,
-      operationEpoch: operationEpoch,
+    final task = _runConversationMetadataOperation(
+      () => _syncConversationIndexSnapshot(syncEpoch),
     );
     _conversationIndexLoginSync = task;
     _conversationIndexLoginSyncEpoch = syncEpoch;
@@ -1164,17 +1060,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         _conversationIndexLoginSyncEpoch = null;
       }
     }
-  }
-
-  Future<List<ConvItem>> _syncConversationIndexAndPublishSettings({
-    required int syncEpoch,
-    required int operationEpoch,
-  }) async {
-    final items = await _runConversationMetadataOperation(
-      () => _syncConversationIndexSnapshot(syncEpoch),
-    );
-    await _publishPendingChatSettings(operationEpoch);
-    return items;
   }
 
   Future<List<ConvItem>> _syncConversationIndexSnapshot(int syncEpoch) async {
@@ -1286,50 +1171,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
-  Future<ChatSettingsSyncState> _applyChatSettingsPatch({
-    required int operationEpoch,
-    required ChatSettingsSyncIdentity identity,
-    required Map<String, dynamic> initialCurrent,
-    required Map<String, dynamic> patch,
-  }) async => await _dbOpReturning<XmppStateStore, ChatSettingsSyncState>((
-    store,
-  ) async {
-    _requireChatSettingsSession(operationEpoch);
-    final states = _chatSettingsStatesFromStored(
-      store.read(key: _chatSettingsSyncStatesKey),
-    );
-    final existing = states[identity.itemId];
-    if (existing != null &&
-        (existing.accountJid != identity.accountJid ||
-            existing.addressKey != identity.addressKey)) {
-      throw StateError('Stored chat settings identity changed.');
-    }
-    final settings =
-        (_storedChatSettingsResolution(identity, states)?.state.settings ??
-                SettingsSyncState(
-                  current: Map<String, dynamic>.unmodifiable(initialCurrent),
-                  pendingPatch: const <String, dynamic>{},
-                ))
-            .applyLocalPatch(patch);
-    final state = ChatSettingsSyncState(
-      itemId: identity.itemId,
-      accountJid: identity.accountJid,
-      addressKey: identity.addressKey,
-      settings: settings,
-    );
-    states[state.itemId] = state;
-    final written = await store.write(
-      key: _chatSettingsSyncStatesKey,
-      value: _storedChatSettingsStates(states),
-    );
-    if (!written) throw XmppAbortedException();
-    return state;
-  });
-
   Future<ChatSettingsSyncState> _reconcileStoredChatSettings({
     required int operationEpoch,
     required ChatSettingsSyncIdentity identity,
     required Map<String, dynamic> server,
+    Set<String> confirmed = const {},
   }) async => await _dbOpReturning<XmppStateStore, ChatSettingsSyncState>((
     store,
   ) async {
@@ -1349,6 +1195,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             ),
       identity: identity,
       server: server,
+      confirmed: confirmed,
     );
     states[state.itemId] = state;
     final written = await store.write(
@@ -1363,6 +1210,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required ChatSettingsSyncState? existing,
     required ChatSettingsSyncIdentity identity,
     required Map<String, dynamic> server,
+    Set<String> confirmed = const {},
   }) {
     if (existing != null &&
         (existing.accountJid != identity.accountJid ||
@@ -1371,6 +1219,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     final previous = existing?.settings;
     final retained = <String, dynamic>{
+      if (previous?.current.containsKey(
+            ChatSettingId.notificationBehavior.syncKey,
+          ) ==
+          true)
+        ChatSettingId.notificationBehavior.syncKey:
+            previous!.current[ChatSettingId.notificationBehavior.syncKey],
       if (!server.containsKey(ChatSettingId.requestPlacement.syncKey) &&
           previous?.current.containsKey(
                 ChatSettingId.requestPlacement.syncKey,
@@ -1387,45 +1241,21 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       itemId: identity.itemId,
       accountJid: identity.accountJid,
       addressKey: identity.addressKey,
-      settings:
-          (previous ??
-                  const SettingsSyncState(
-                    current: <String, dynamic>{},
-                    pendingPatch: <String, dynamic>{},
-                  ))
-              .reconcile({...retained, ...server}),
+      settings: SettingsSyncState(
+        current: {...retained, ...server},
+        pendingPatch: {
+          for (final entry
+              in previous?.pendingPatch.entries ??
+                  const <MapEntry<String, dynamic>>[])
+            if (entry.key != ChatSettingId.notificationBehavior.syncKey &&
+                !confirmed.contains(entry.key) &&
+                (!server.containsKey(entry.key) ||
+                    server[entry.key] != entry.value))
+              entry.key: entry.value,
+        },
+      ),
     );
   }
-
-  Future<void> _acknowledgeStoredChatSettingsBatch(
-    Map<String, Map<String, dynamic>> sentCurrentByItemId, {
-    required int operationEpoch,
-  }) => _chatSettingsLocalOperations.run(() async {
-    _requireChatSettingsSession(operationEpoch);
-    if (sentCurrentByItemId.isEmpty) return;
-    await _dbOpReturning<XmppStateStore, void>((store) async {
-      final states = _chatSettingsStatesFromStored(
-        store.read(key: _chatSettingsSyncStatesKey),
-      );
-      for (final entry in sentCurrentByItemId.entries) {
-        final existing = states[entry.key];
-        if (existing == null) {
-          throw StateError('Stored chat settings state is unavailable.');
-        }
-        states[entry.key] = ChatSettingsSyncState(
-          itemId: existing.itemId,
-          accountJid: existing.accountJid,
-          addressKey: existing.addressKey,
-          settings: existing.settings.acknowledge(entry.value),
-        );
-      }
-      final written = await store.write(
-        key: _chatSettingsSyncStatesKey,
-        value: _storedChatSettingsStates(states),
-      );
-      if (!written) throw XmppAbortedException();
-    });
-  });
 
   Future<void> importLegacyChatSettings(
     List<ChatSettingsSyncState> legacyStates,
@@ -1516,7 +1346,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (_bootstrapRunAborted(syncEpoch)) throw XmppAbortedException();
     if (isComplete) manager.cache.clear();
     manager.cache.addAll({for (final item in items) item.itemId: item});
-    final pendingStates = await _reconcileStoredChatSettingsSnapshot(
+    await _reconcileStoredChatSettingsSnapshot(
       items,
       isComplete: isComplete,
       operationEpoch: operationEpoch,
@@ -1528,15 +1358,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (_bootstrapRunAborted(syncEpoch)) throw XmppAbortedException();
     if (isComplete) _chatSettingsSnapshotEpoch = syncEpoch;
     scheduleForegroundNotificationSnapshotPublish();
-    await _publishChatSettingsStates(
-      pendingStates,
-      managerOverride: manager,
-      managerReady: true,
-      operationEpoch: operationEpoch,
-    );
   }
 
-  Future<List<ChatSettingsSyncState>> _reconcileStoredChatSettingsSnapshot(
+  Future<void> _reconcileStoredChatSettingsSnapshot(
     List<ChatSettingsSyncPayload> items, {
     required bool isComplete,
     required int operationEpoch,
@@ -1544,9 +1368,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     _requireChatSettingsSession(operationEpoch);
     final principalJid = normalizedBareAddressValue(myJid);
     if (principalJid == null) throw XmppAbortedException();
-    return _dbOpReturning<XmppStateStore, List<ChatSettingsSyncState>>((
-      store,
-    ) async {
+    return _dbOpReturning<XmppStateStore, void>((store) async {
       final states = _chatSettingsStatesFromStored(
         store.read(key: _chatSettingsSyncStatesKey),
       );
@@ -1615,7 +1437,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         value: _storedChatSettingsStates(states),
       );
       if (!written) throw XmppAbortedException();
-      return List<ChatSettingsSyncState>.unmodifiable(states.values);
     });
   });
 
@@ -2141,7 +1962,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       settingId: ChatSettingId.emailImageAutoload,
       jid: message.chatId,
       value: true,
-      confirmPublication: false,
     );
   }
 
@@ -2204,159 +2024,164 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     Iterable<String> chatIds = const <String>[],
   }) async {
     final operationEpoch = lifecycleEpoch;
-    var localApplied = false;
-    try {
-      final updates = await _chatSettingsLocalOperations.run(() async {
-        _requireChatSettingsSession(operationEpoch);
-        final targetChatIds = chatIds
-            .map((chatId) => chatId.trim())
-            .where((chatId) => chatId.isNotEmpty)
-            .toSet();
-        final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-          (db) => db.getChats(start: 0, end: 0),
-        );
-        _requireChatSettingsSession(operationEpoch);
-        final existing = await applyStoredChatSettingsToList(chats);
-        _requireChatSettingsSession(operationEpoch);
-        final targets = existing.where((chat) {
-          if (targetChatIds.isNotEmpty &&
-              !targetChatIds.contains(chat.chatId)) {
-            return false;
-          }
-          if (settingId == ChatSettingId.notificationBehavior) {
-            return chat.effectiveNotificationBehavior != null;
-          }
-          return settingId.syncValueFrom(chat) != null;
-        });
-        final updates = <({String chatId, String itemId})>[];
-        for (final chat in targets) {
-          final identity = chat.chatSettingsSyncIdentity;
-          if (identity == null) continue;
-          await _applyChatSettingsPatch(
-            operationEpoch: operationEpoch,
-            identity: identity,
-            initialCurrent: chat.completeChatSettingsSyncJson,
-            patch: <String, dynamic>{settingId.syncKey: null},
-          );
-          _requireChatSettingsSession(operationEpoch);
-          updates.add((chatId: chat.chatId, itemId: identity.itemId));
-          localApplied = true;
-        }
-        return updates;
-      });
-      _requireChatSettingsSession(operationEpoch);
-      if (localApplied && _isForegroundNotificationChatSetting(settingId)) {
-        scheduleForegroundNotificationSnapshotPublish();
+    final ids = chatIds.toSet();
+    final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+      (db) => db.getAllChats(),
+    );
+    _requireChatSettingsSession(operationEpoch);
+    final existing = await applyStoredChatSettingsToList(chats);
+    var changed = false;
+    for (final chat in existing) {
+      if (ids.isNotEmpty && !ids.contains(chat.chatId) ||
+          settingId.syncValueFrom(chat) == null) {
+        continue;
       }
-      final published = await _publishAndConfirmChatSettings({
-        for (final update in updates)
-          update.itemId: <String, dynamic>{settingId.syncKey: null},
-      }, operationEpoch: operationEpoch);
-      return (localApplied: localApplied, published: published);
-    } on XmppAbortedException {
-      return (localApplied: localApplied, published: false);
+      if (!await _updateLocalChatSetting(
+        settingId: settingId,
+        jid: chat.chatId,
+        value: null,
+      )) {
+        return (localApplied: changed, published: false);
+      }
+      changed = true;
     }
+    return (localApplied: changed, published: true);
   }
 
   Future<bool> _updateLocalChatSetting({
     required ChatSettingId settingId,
     required String jid,
     required Object? value,
-    bool confirmPublication = true,
   }) async {
-    final operationEpoch = lifecycleEpoch;
+    final epoch = lifecycleEpoch;
+    if (settingId != ChatSettingId.notificationBehavior &&
+        !protocolActionsReady) {
+      return false;
+    }
     try {
-      final update = await _chatSettingsLocalOperations.run(() async {
-        _requireChatSettingsSession(operationEpoch);
-        final normalizedJid = jid.trim();
-        if (normalizedJid.isEmpty) return null;
-        final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-          (db) => db.getChat(normalizedJid),
-        );
-        _requireChatSettingsSession(operationEpoch);
-        final existing = await applyStoredChatSettings(chat);
-        _requireChatSettingsSession(operationEpoch);
-        if (existing == null) return null;
-        final identity = existing.chatSettingsSyncIdentity;
-        if (identity == null) return null;
-        final updatedState = await _applyChatSettingsPatch(
-          operationEpoch: operationEpoch,
-          identity: identity,
-          initialCurrent: existing.completeChatSettingsSyncJson,
-          patch: <String, dynamic>{settingId.syncKey: value},
-        );
-        return (chatId: existing.chatId, itemId: updatedState.itemId);
-      });
-      _requireChatSettingsSession(operationEpoch);
-      if (update == null) return false;
-      if (settingId == ChatSettingId.requestPlacement || !confirmPublication) {
-        if (settingId == ChatSettingId.requestPlacement) {
-          scheduleForegroundNotificationSnapshotPublish();
-        }
-        unawaited(
-          fireAndForget(
-            () => _publishPendingChatSettings(
-              operationEpoch,
-              chatIds: {update.chatId},
-            ),
-            operationName: 'ChatsService.publishPendingChatSettings',
-          ),
-        );
+      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => db.getChat(jid),
+      );
+      _requireChatSettingsSession(epoch);
+      if (chat == null) return false;
+      final identity = chat.chatSettingsSyncIdentity;
+      if (identity == null) return false;
+      if (settingId == ChatSettingId.notificationBehavior) {
+        await _chatSettingsLocalOperations.run(() async {
+          final states = await _loadChatSettingsStates();
+          _requireChatSettingsSession(epoch);
+          final previous = _storedChatSettingsResolution(
+            identity,
+            states,
+          )?.state.settings.current;
+          await _reconcileStoredChatSettings(
+            operationEpoch: epoch,
+            identity: identity,
+            server: {...?previous, settingId.syncKey: value},
+            confirmed: {settingId.syncKey},
+          );
+        });
+        scheduleForegroundNotificationSnapshotPublish();
         return true;
       }
-      if (_isForegroundNotificationChatSetting(settingId)) {
-        scheduleForegroundNotificationSnapshotPublish();
-      }
-      return await _publishAndConfirmChatSettings({
-        update.itemId: <String, dynamic>{settingId.syncKey: value},
-      }, operationEpoch: operationEpoch);
+      return await _saveChatSettings(chat, identity, {
+        settingId.syncKey: value,
+      }, epoch);
     } on XmppAbortedException {
+      return false;
+    } on StanzaQueueOverflowException {
+      return false;
+    } on TimeoutException {
       return false;
     }
   }
 
-  Future<bool> _publishAndConfirmChatSettings(
-    Map<String, Map<String, dynamic>> patches, {
-    required int operationEpoch,
-  }) {
-    if (patches.isEmpty) return Future.value(true);
-    final publication = protocolActionsReady
-        ? _chatSettingsSyncOperations.run(() async {
-            _requireChatSettingsSession(operationEpoch);
-            if (!protocolActionsReady) return false;
-            final published = await _publishChatSettingsItems(
-              patches.keys,
-              operationEpoch: operationEpoch,
-            );
-            _requireChatSettingsSession(operationEpoch);
-            if (!published) return false;
-            final states = await _loadChatSettingsStates();
-            _requireChatSettingsSession(operationEpoch);
-            return patches.entries.every(
-              (entry) =>
-                  states[entry.key]?.settings.confirmsPatch(entry.value) ==
-                  true,
-            );
-          })
-        : null;
-    return _waitForSettingsConfirmation(
-      _chatSettingsStatesStream().map((states) {
-        if (operationEpoch != lifecycleEpoch || myJid == null) return false;
-        for (final entry in patches.entries) {
-          final stored = states[entry.key];
-          if (stored == null || !stored.settings.confirmsPatch(entry.value)) {
-            return null;
+  Future<bool> _saveChatSettings(
+    Chat chat,
+    ChatSettingsSyncIdentity identity,
+    Map<String, dynamic> patch,
+    int epoch,
+  ) {
+    final streamEpoch = _bootstrapOperationEpoch;
+    return _chatSettingsSyncOperations.run(() async {
+      bool ready() =>
+          protocolActionsReady &&
+          lifecycleEpoch == epoch &&
+          streamEpoch == _bootstrapOperationEpoch;
+      if (!ready()) return false;
+      final manager = await _chatSettingsManagerForSync(epoch);
+      if (manager == null || !ready()) return false;
+      await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
+      if (!ready()) return false;
+      final item = await manager.readItem(identity.itemId);
+      if (!item.success || !ready()) return false;
+      final principal =
+          identity.accountJid != null &&
+          sameBareAddress(identity.accountJid, myJid);
+      ChatSettingsSyncPayload? legacy;
+      if (principal) {
+        final prior = await manager.readItem(
+          ChatSettingsSyncPayload.itemIdFor(addressKey: identity.addressKey),
+        );
+        if (!prior.success || !ready()) return false;
+        legacy = prior.item;
+      }
+      final current = item.item;
+      final values = {
+        if (current != null)
+          ..._chatSettingsServerValues(
+            current,
+            legacy == null ? const {} : {legacy.itemId: legacy},
+          )
+        else if (legacy != null)
+          ...legacy.settings,
+        ...patch,
+      };
+      final source = await _ensureChatSettingsSourceId(epoch);
+      if (!ready()) return false;
+      final payload = ChatSettingsSyncPayload(
+        accountJid: identity.accountJid,
+        addressKey: identity.addressKey,
+        settings: values,
+        updatedAt: DateTime.timestamp().toUtc(),
+        sourceId: source,
+      );
+      if (!await manager.publishSettings(payload) || !ready()) return false;
+      if (principal &&
+          !await manager.publishSettings(
+            ChatSettingsSyncPayload(
+              accountJid: null,
+              addressKey: identity.addressKey,
+              settings: ChatSettingsSyncPayload.legacySettingsData(values),
+              updatedAt: payload.updatedAt,
+              sourceId: source,
+            ),
+          )) {
+        return false;
+      }
+      if (!ready()) return false;
+      for (final pref in ChatConversationSetting.values) {
+        if (chat.provisional) break;
+        if (patch[pref.syncKey] case final bool value) {
+          if (!await _saveConversationMetadata(chat, pref, value, epoch) ||
+              !ready()) {
+            return false;
           }
         }
-        return true;
-      }),
-      publication: publication,
-    );
-  }
-
-  bool _isForegroundNotificationChatSetting(ChatSettingId settingId) {
-    return settingId == ChatSettingId.notificationPreview ||
-        settingId == ChatSettingId.notificationBehavior;
+      }
+      await _chatSettingsLocalOperations.run(() async {
+        _requireChatSettingsSession(epoch);
+        final saved = await _reconcileStoredChatSettings(
+          operationEpoch: epoch,
+          identity: identity,
+          server: values,
+          confirmed: patch.keys.toSet(),
+        );
+        await _applyConversationSettingsState(saved, operationEpoch: epoch);
+      });
+      scheduleForegroundNotificationSnapshotPublish();
+      return true;
+    });
   }
 
   Future<String> _ensureChatSettingsSourceId(int operationEpoch) async {
@@ -2397,285 +2222,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
     if (!decision.isAllowed) return null;
     return _chatSettingsManager;
-  }
-
-  Future<bool> _publishChatSettingsItems(
-    Iterable<String> itemIds, {
-    required int operationEpoch,
-    ChatSettingsPubSubManager? managerOverride,
-    bool managerReady = false,
-  }) async {
-    _requireChatSettingsSession(operationEpoch);
-    final targets = itemIds.toSet();
-    if (targets.isEmpty) return true;
-    final stored = await _loadChatSettingsStates();
-    _requireChatSettingsSession(operationEpoch);
-    final states = <ChatSettingsSyncState>[];
-    for (final itemId in targets) {
-      final state = stored[itemId];
-      if (state == null) {
-        throw StateError('Stored chat settings state is unavailable.');
-      }
-      states.add(state);
-    }
-    if (states.isEmpty) return true;
-    if (states.any((state) => state.accountJid != null) &&
-        _chatSettingsSnapshotEpoch != _bootstrapOperationEpoch) {
-      await _syncChatSettingsSnapshot(
-        _bootstrapOperationEpoch,
-        operationEpoch: operationEpoch,
-      );
-      _requireChatSettingsSession(operationEpoch);
-      final current = await _loadChatSettingsStates();
-      _requireChatSettingsSession(operationEpoch);
-      var published = true;
-      for (final itemId in targets) {
-        final state = current[itemId];
-        if (state == null) {
-          throw StateError('Stored chat settings state is unavailable.');
-        }
-        if (state.settings.hasPendingPatch) published = false;
-      }
-      return published;
-    }
-    return _publishChatSettingsStates(
-      states,
-      operationEpoch: operationEpoch,
-      managerOverride: managerOverride,
-      managerReady: managerReady,
-    );
-  }
-
-  Future<bool> _publishChatSettingsStates(
-    Iterable<ChatSettingsSyncState> states, {
-    required int operationEpoch,
-    ChatSettingsPubSubManager? managerOverride,
-    required bool managerReady,
-  }) async {
-    _requireChatSettingsSession(operationEpoch);
-    final sentCurrentByItemId = <String, Map<String, dynamic>>{};
-    var published = true;
-    final targets = states.map((state) => state.itemId).toSet();
-    final stored = await _chatSettingsLocalOperations.run(() async {
-      _requireChatSettingsSession(operationEpoch);
-      return await _dbOpReturning<
-        XmppStateStore,
-        Map<String, ChatSettingsSyncState>
-      >((store) async {
-        final stored = _chatSettingsStatesFromStored(
-          store.read(key: _chatSettingsSyncStatesKey),
-        );
-        var changed = false;
-        for (final state in stored.values.toList(growable: false)) {
-          if (state.accountJid == null ||
-              !sameBareAddress(state.accountJid, myJid)) {
-            continue;
-          }
-          final legacyId = ChatSettingsSyncPayload.itemIdFor(
-            addressKey: state.addressKey,
-          );
-          final legacy = stored[legacyId];
-          if (legacy == null ||
-              (!targets.contains(state.itemId) &&
-                  !targets.contains(legacyId))) {
-            continue;
-          }
-          targets.remove(legacyId);
-          targets.add(state.itemId);
-          if (!legacy.settings.hasPendingPatch) continue;
-          final settings = state.settings.applyLocalPatch({
-            ...legacy.settings.pendingPatch,
-            ...state.settings.pendingPatch,
-          });
-          stored[state.itemId] = ChatSettingsSyncState(
-            itemId: state.itemId,
-            accountJid: state.accountJid,
-            addressKey: state.addressKey,
-            settings: settings,
-          );
-          stored[legacyId] = ChatSettingsSyncState(
-            itemId: legacy.itemId,
-            accountJid: legacy.accountJid,
-            addressKey: legacy.addressKey,
-            settings: SettingsSyncState(
-              current: ChatSettingsSyncPayload.legacySettingsData(
-                settings.current,
-              ),
-              pendingPatch: {
-                for (final field in ChatSettingId.syncedSettings)
-                  if (field != ChatSettingId.requestPlacement &&
-                      settings.pendingPatch.containsKey(field.syncKey))
-                    field.syncKey: settings.pendingPatch[field.syncKey],
-              },
-            ),
-          );
-          changed = true;
-        }
-        if (changed &&
-            !await store.write(
-              key: _chatSettingsSyncStatesKey,
-              value: _storedChatSettingsStates(stored),
-            )) {
-          throw XmppAbortedException();
-        }
-        return stored;
-      });
-    });
-    _requireChatSettingsSession(operationEpoch);
-    for (final itemId in targets) {
-      final state = stored[itemId];
-      if (state == null) throw XmppAbortedException();
-      final sentCurrent = await _sendChatSettingsState(
-        state,
-        operationEpoch: operationEpoch,
-        managerOverride: managerOverride,
-        managerReady: managerReady,
-      );
-      if (sentCurrent != null) {
-        if (state.settings.hasPendingPatch) {
-          sentCurrentByItemId[state.itemId] = sentCurrent;
-        }
-        if (state.accountJid != null &&
-            sameBareAddress(state.accountJid, myJid)) {
-          final legacyId = ChatSettingsSyncPayload.itemIdFor(
-            addressKey: state.addressKey,
-          );
-          if (stored[legacyId]?.settings.hasPendingPatch == true) {
-            sentCurrentByItemId[legacyId] = sentCurrent;
-          }
-        }
-      } else {
-        published = false;
-      }
-    }
-    await _acknowledgeStoredChatSettingsBatch(
-      sentCurrentByItemId,
-      operationEpoch: operationEpoch,
-    );
-    return published;
-  }
-
-  Future<Map<String, dynamic>?> _sendChatSettingsState(
-    ChatSettingsSyncState state, {
-    required int operationEpoch,
-    ChatSettingsPubSubManager? managerOverride,
-    required bool managerReady,
-  }) async {
-    _requireChatSettingsSession(operationEpoch);
-    if (!protocolActionsReady) return null;
-    if (state.accountJid != null &&
-        _chatSettingsSnapshotEpoch != _bootstrapOperationEpoch) {
-      return null;
-    }
-    if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
-      return null;
-    }
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => _findChatForSettingsState(db, state),
-    );
-    _requireChatSettingsSession(operationEpoch);
-    final conversation = chat == null
-        ? null
-        : _conversationIndexItemForLocalChat(chat);
-    if (chat == null &&
-        (!_conversationIndexSnapshotResolved ||
-            !_conversationAnnotationsSnapshotResolved)) {
-      return null;
-    }
-    if (conversation != null &&
-        !_conversationSettingsSnapshotResolved(conversation)) {
-      return null;
-    }
-    final manager =
-        managerOverride ?? await _chatSettingsManagerForSync(operationEpoch);
-    _requireChatSettingsSession(operationEpoch);
-    if (manager == null) {
-      return null;
-    }
-    final sentCurrent = state.settings.current;
-    final legacyValues = ChatSettingsSyncPayload.legacySettingsData(
-      sentCurrent,
-    );
-    final legacyId = ChatSettingsSyncPayload.itemIdFor(
-      addressKey: state.addressKey,
-    );
-    final canonical = manager.cache[state.itemId];
-    final legacy = manager.cache[legacyId];
-    final metadataManager = conversation?.isDirect == true
-        ? conversationIndexManager
-        : _conversationAnnotationsManager;
-    final cachedConversation = conversation == null
-        ? null
-        : metadataManager?.cachedForItem(conversation);
-    final projectedConversation = chat == null
-        ? null
-        : _conversationIndexItemWithSettings(chat, {state.itemId: state});
-    if (!state.settings.hasPendingPatch &&
-        canonical != null &&
-        mapEquals(
-          ChatSettingsSyncPayload.completeSettingsData(canonical.settings),
-          ChatSettingsSyncPayload.completeSettingsData(sentCurrent),
-        ) &&
-        (state.accountJid == null ||
-            !sameBareAddress(state.accountJid, myJid) ||
-            (legacy != null &&
-                mapEquals(
-                  ChatSettingsSyncPayload.completeSettingsData(legacy.settings),
-                  legacyValues,
-                ))) &&
-        (projectedConversation == null ||
-            metadataManager == null ||
-            (cachedConversation != null &&
-                _conversationPreferencesMatch(
-                  cachedConversation,
-                  projectedConversation,
-                )))) {
-      return sentCurrent;
-    }
-    if (!managerReady) {
-      await manager.ensureNode();
-    }
-    _requireChatSettingsSession(operationEpoch);
-    final sourceId = await _ensureChatSettingsSourceId(operationEpoch);
-    _requireChatSettingsSession(operationEpoch);
-    final payload = ChatSettingsSyncPayload(
-      accountJid: state.accountJid,
-      addressKey: state.addressKey,
-      settings: sentCurrent,
-      updatedAt: DateTime.timestamp().toUtc(),
-      sourceId: sourceId,
-    );
-    final published = await manager.publishSettings(payload);
-    _requireChatSettingsSession(operationEpoch);
-    if (!published) {
-      return null;
-    }
-    if (state.accountJid != null && sameBareAddress(state.accountJid, myJid)) {
-      final legacy = ChatSettingsSyncPayload(
-        accountJid: null,
-        addressKey: state.addressKey,
-        settings: legacyValues,
-        updatedAt: payload.updatedAt,
-        sourceId: payload.sourceId,
-      );
-      if (!await manager.publishSettings(legacy)) return null;
-      _requireChatSettingsSession(operationEpoch);
-    }
-    if (conversation != null &&
-        chat != null &&
-        (conversation.isDirect
-            ? conversationIndexManager != null
-            : _conversationAnnotationsManager != null)) {
-      final mirrored = await _runConversationMetadataOperation(
-        () => _syncConversationIndexMetaForChat(
-          chat,
-          operationEpoch: operationEpoch,
-        ),
-      );
-      _requireChatSettingsSession(operationEpoch);
-      if (!mirrored) return null;
-    }
-    return sentCurrent;
   }
 
   Map<String, dynamic> _chatSettingsServerValues(
@@ -2785,94 +2331,35 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required bool value,
     bool waitForConfirmation = true,
   }) async {
-    final operationEpoch = lifecycleEpoch;
-    final chat = await _chatSettingsLocalOperations.run(() async {
-      _requireChatSettingsSession(operationEpoch);
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(chatId),
-      );
-      _requireChatSettingsSession(operationEpoch);
-      if (chat == null) throw XmppAbortedException();
-      final patch = <String, dynamic>{field.syncKey: value};
-      if (chat.type != ChatType.chat ||
-          chat.isDetachedArchive ||
-          chat.isAxichatWelcomeThread) {
-        final updated = await _dbOpReturning<XmppDatabase, Chat>(
-          (db) => _applyConversationSettingsToChat(
-            db,
-            chat,
-            patch,
-            operationEpoch: operationEpoch,
-          ),
-        );
-        if (chat.type == ChatType.groupChat && !chat.isDetachedArchive) {
-          final item = _conversationIndexItemForLocalChat(updated);
-          if (item == null) throw XmppAbortedException();
-          final pending = await _pendingConversationIndexPublishes();
-          _requireChatSettingsSession(operationEpoch);
-          pending.add(item.itemId);
-          await _storePendingConversationIndexPublishes(pending);
-        }
-        return updated;
-      }
+    final epoch = lifecycleEpoch;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(chatId),
+    );
+    _requireChatSettingsSession(epoch);
+    if (chat == null) throw XmppAbortedException();
+    if (chat.type == ChatType.chat &&
+        !chat.isDetachedArchive &&
+        !chat.isAxichatWelcomeThread) {
       final identity = chat.chatSettingsSyncIdentity;
-      if (identity == null || identity.accountJid == null) {
-        throw StateError(
-          'Conversation settings require the stored account and peer.',
-        );
-      }
-      final state = await _applyChatSettingsPatch(
-        operationEpoch: operationEpoch,
-        identity: identity,
-        initialCurrent: chat.completeChatSettingsSyncJson,
-        patch: patch,
-      );
-      await _applyConversationSettingsState(
-        state,
-        operationEpoch: operationEpoch,
-      );
-      return chat;
-    });
-    if (chat.type == ChatType.note ||
-        chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread) {
-      return;
-    }
-    if (chat.type == ChatType.groupChat) {
-      final publication = _runConversationMetadataOperation(
-        () => _syncConversationIndexMetaForChat(
-          chat,
-          operationEpoch: operationEpoch,
-        ),
-      );
-      if (waitForConfirmation) {
-        await _waitForSettingsConfirmation(publication.asStream());
-      } else {
-        unawaited(
-          fireAndForget(() async {
-            await publication;
-          }, operationName: 'ChatsService.publishConversationSettings'),
-        );
+      if (identity == null ||
+          !await _saveChatSettings(chat, identity, {
+            field.syncKey: value,
+          }, epoch)) {
+        throw XmppAbortedException();
       }
       return;
     }
-    final identity = chat.chatSettingsSyncIdentity;
-    if (identity == null) throw XmppAbortedException();
-    if (!waitForConfirmation) {
-      unawaited(
-        fireAndForget(
-          () => _publishPendingChatSettings(
-            operationEpoch,
-            chatIds: {chat.chatId},
-          ),
-          operationName: 'ChatsService.publishConversationSettings',
-        ),
-      );
-      return;
+    if (chat.type == ChatType.groupChat &&
+        !chat.isDetachedArchive &&
+        !await _saveConversationMetadata(chat, field, value, epoch)) {
+      throw XmppAbortedException();
     }
-    await _publishAndConfirmChatSettings({
-      identity.itemId: <String, dynamic>{field.syncKey: value},
-    }, operationEpoch: operationEpoch);
+    _requireChatSettingsSession(epoch);
+    await _dbOpReturning<XmppDatabase, Chat>(
+      (db) => _applyConversationSettingsToChat(db, chat, {
+        field.syncKey: value,
+      }, operationEpoch: epoch),
+    );
   }
 
   Future<List<Message>> loadCompleteChatHistory({
@@ -2966,16 +2453,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   });
 
   Future<void> applyConversationIndexItems(List<ConvItem> items) async {
-    final operationEpoch = lifecycleEpoch;
-    final chatIds = await _runConversationMetadataOperation(
+    await _runConversationMetadataOperation(
       () => _applyConversationIndexItems(items),
-    );
-    if (chatIds.isEmpty) return;
-    unawaited(
-      fireAndForget(
-        () => _publishPendingChatSettings(operationEpoch, chatIds: chatIds),
-        operationName: 'ChatsService.publishConversationSettings',
-      ),
     );
   }
 
@@ -2986,7 +2465,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       final chatIds = <String>{};
       if (items.isEmpty) return chatIds;
       final epoch = _bootstrapOperationEpoch;
-      final pending = await _pendingConversationIndexPublishes();
       if (epoch != _bootstrapOperationEpoch) return chatIds;
       final principalJid = normalizedBareAddressValue(myJid);
       if (principalJid == null) return chatIds;
@@ -3078,7 +2556,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
               created,
               item,
               operationEpoch: operationEpoch,
-              pendingMetadata: pending.contains(item.itemId),
             );
             chatIds.add(current.chatId);
             await db.updateChat(
@@ -3114,7 +2591,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             existing,
             item,
             operationEpoch: operationEpoch,
-            pendingMetadata: pending.contains(item.itemId),
           );
           chatIds.add(target.chatId);
 
@@ -3225,7 +2701,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _conversationIndexSnapshotEpoch = _bootstrapOperationEpoch;
       await _flushPendingConversationIndexSeeds();
     }
-    await _flushPendingConversationIndexPublishes();
   }
 
   Future<void> _queueMissingLocalConversationIndexSeeds(
@@ -3306,84 +2781,31 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }, awaitDatabase: true);
   }
 
-  Future<bool> _syncConversationIndexMetaForChat(
-    Chat chat, {
-    required int operationEpoch,
-  }) async {
-    _requireChatSettingsSession(operationEpoch);
-    final epoch = _bootstrapOperationEpoch;
-    final item = await _chatSettingsLocalOperations.run(() async {
-      _requireChatSettingsSession(operationEpoch);
-      if (epoch != _bootstrapOperationEpoch) return null;
-      final current = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(chat.chatId),
-      );
-      if (current == null) return null;
-      final states = await _loadChatSettingsStates();
-      final item = _conversationIndexItemWithSettings(current, states);
-      _requireChatSettingsSession(operationEpoch);
-      if (item == null || epoch != _bootstrapOperationEpoch) return null;
-      if (_applyStoredChatSettingsFrom(
-        current,
-        states,
-      ).chatSettingsPendingPatch.isNotEmpty) {
-        final pending = await _pendingConversationIndexPublishes();
-        _requireChatSettingsSession(operationEpoch);
-        if (epoch != _bootstrapOperationEpoch) return null;
-        pending.add(item.itemId);
-        await _storePendingConversationIndexPublishes(pending);
-      }
-      return item;
-    });
-    _requireChatSettingsSession(operationEpoch);
-    if (item == null ||
-        epoch != _bootstrapOperationEpoch ||
-        !protocolActionsReady ||
-        !_conversationSettingsSnapshotResolved(item)) {
-      return false;
-    }
+  Future<bool> _saveConversationMetadata(
+    Chat chat,
+    ChatConversationSetting field,
+    bool value,
+    int epoch,
+  ) => _runConversationMetadataOperation(() async {
+    _requireChatSettingsSession(epoch);
+    if (!protocolActionsReady) return false;
+    final item = _conversationIndexItemForLocalChat(chat);
+    if (item == null) return false;
     final manager = item.isDirect
         ? await _conversationIndexManagerForSync()
         : await _conversationAnnotationsManagerForSync();
-    _requireChatSettingsSession(operationEpoch);
-    if (manager == null || epoch != _bootstrapOperationEpoch) return false;
-    final cached = manager.cachedForItem(item);
-    final lastTimestamp = cached?.lastTimestamp ?? item.lastTimestamp.toUtc();
-    final published = await manager.upsert(
-      item.copyWith(
-        lastTimestamp: lastTimestamp,
-        lastId: item.isEmail ? null : cached?.lastId,
-      ),
-    );
-    _requireChatSettingsSession(operationEpoch);
-    if (epoch != _bootstrapOperationEpoch) return false;
-    if (published && !item.isDirect) {
-      await conversationIndexManager?.retract(item.itemId);
-    }
-    _requireChatSettingsSession(operationEpoch);
-    if (published) {
-      await _chatSettingsLocalOperations.run(() async {
-        _requireChatSettingsSession(operationEpoch);
-        if (epoch != _bootstrapOperationEpoch) return;
-        final current = await _dbOpReturning<XmppDatabase, Chat?>(
-          (db) => db.getChat(chat.chatId),
-        );
-        if (current == null) return;
-        final states = await _loadChatSettingsStates();
-        final latest = _conversationIndexItemWithSettings(current, states);
-        if (latest == null || !_conversationPreferencesMatch(item, latest)) {
-          return;
-        }
-        final remaining = await _pendingConversationIndexPublishes();
-        _requireChatSettingsSession(operationEpoch);
-        if (epoch != _bootstrapOperationEpoch) return;
-        if (remaining.remove(item.itemId)) {
-          await _storePendingConversationIndexPublishes(remaining);
-        }
-      });
-    }
-    return published;
-  }
+    if (manager == null || !protocolActionsReady) return false;
+    final prior = await manager.readItem(item.itemId);
+    _requireChatSettingsSession(epoch);
+    if (!prior.success || !protocolActionsReady) return false;
+    final current = prior.item ?? item;
+    final updated = switch (field) {
+      ChatConversationSetting.favorited => current.copyWith(pinned: value),
+      ChatConversationSetting.hidden => current.copyWith(hidden: value),
+      ChatConversationSetting.archived => current.copyWith(archived: value),
+    };
+    return manager.publishConfirmedItem(updated.normalized());
+  });
 
   Future<T> _runConversationMetadataOperation<T>(
     Future<T> Function() operation,
@@ -3393,37 +2815,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (epoch != lifecycleEpoch) throw XmppAbortedException();
       return await operation();
     });
-  }
-
-  Future<Set<String>> _pendingConversationIndexPublishes() async =>
-      await _dbOpReturning<XmppStateStore, Set<String>>((store) {
-        final raw = store.read(key: _conversationIndexPendingPublishesKey);
-        if (raw == null) return <String>{};
-        return (raw as List).cast<String>().toSet();
-      });
-
-  Future<void> _storePendingConversationIndexPublishes(
-    Set<String> itemIds,
-  ) async => await _dbOpReturning<XmppStateStore, void>((store) async {
-    final written = await store.write(
-      key: _conversationIndexPendingPublishesKey,
-      value: itemIds.toList(growable: false),
-    );
-    if (!written) throw XmppAbortedException();
-  });
-
-  Future<void> _flushPendingConversationIndexPublishes() async {
-    final epoch = lifecycleEpoch;
-    for (final itemId in await _pendingConversationIndexPublishes()) {
-      if (epoch != lifecycleEpoch) throw XmppAbortedException();
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => _findLocalConversationIndexChatByItemId(db, itemId),
-      );
-      if (epoch != lifecycleEpoch) throw XmppAbortedException();
-      if (chat != null) {
-        await _syncConversationIndexMetaForChat(chat, operationEpoch: epoch);
-      }
-    }
   }
 
   Future<void> _watchConversationMetadata(XmppDatabase db, int epoch) async {
@@ -3460,10 +2851,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
               await _applyStoredConversationSettings(
                 chatId: chatId,
                 operationEpoch: operationEpoch,
-              );
-              await _publishPendingChatSettings(
-                operationEpoch,
-                chatIds: {chatId},
               );
             }
           } on XmppAbortedException {
@@ -3686,9 +3073,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       excludeSelf: excludeSelf,
     );
     if (identity == null) return null;
-    final mutedUntil = chat.muted
-        ? DateTime.timestamp().add(_mutedForeverDuration).toUtc()
-        : null;
     return switch (identity.kind) {
       ConvItemKind.direct => ConvItem(
         peerBare: mox.JID.fromString(identity.peer).toBare(),
@@ -3697,7 +3081,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         pinned: chat.favorited,
         archived: chat.archived,
         hidden: chat.hidden,
-        mutedUntil: mutedUntil,
       ),
       ConvItemKind.email => ConvItem.email(
         peer: identity.peer,
@@ -3707,7 +3090,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         pinned: chat.favorited,
         archived: chat.archived,
         hidden: chat.hidden,
-        mutedUntil: mutedUntil,
       ),
       ConvItemKind.group => ConvItem.group(
         peerBare: mox.JID.fromString(identity.peer).toBare(),
@@ -3716,7 +3098,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         pinned: chat.favorited,
         archived: chat.archived,
         hidden: chat.hidden,
-        mutedUntil: mutedUntil,
       ),
       ConvItemKind.linked => ConvItem.linked(
         peerBare: mox.JID.fromString(identity.peer).toBare(),
@@ -3726,7 +3107,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         pinned: chat.favorited,
         archived: chat.archived,
         hidden: chat.hidden,
-        mutedUntil: mutedUntil,
       ),
     };
   }

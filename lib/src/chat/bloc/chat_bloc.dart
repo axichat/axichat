@@ -8096,22 +8096,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _chatsService.toggleChatMuted(jid: chatId, muted: event.muted);
   }
 
-  Future<void> _runChatSettingMutation({
+  Future<bool> _runChatSettingMutation({
     required Emitter<ChatState> emit,
     required ChatSettingId settingId,
     required Future<bool> Function() mutation,
   }) async {
     if (_chatSettingActionsDetached.isCompleted ||
         !sessionMode.allowsRemoteActivity) {
-      return;
+      return false;
     }
-    if (state.isChatSettingLoading(settingId)) return;
+    if (state.isChatSettingLoading(settingId)) return false;
     emit(state.markChatSettingLoading(settingId));
     try {
-      await Future.any<void>([
-        mutation().then((_) {}),
-        _chatSettingActionsDetached.future,
+      final saved = await Future.any([
+        mutation(),
+        _chatSettingActionsDetached.future.then((_) => false),
       ]);
+      if (!saved && !_chatSettingActionsDetached.isCompleted && !emit.isDone) {
+        emit(state.markChatSettingFailed(settingId));
+      }
+      return saved;
     } on XmppUnknownException catch (error) {
       if (error.wrapped is! FileSystemException) rethrow;
       if (!_chatSettingActionsDetached.isCompleted && !emit.isDone) {
@@ -8128,6 +8132,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         emit(state.clearChatSettingLoading(settingId));
       }
     }
+    return false;
   }
 
   Future<void> _onChatNotificationPreviewSettingChanged(
@@ -8256,7 +8261,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final chat = event.chat;
-    await _runChatSettingMutation(
+    final saved = await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.attachmentAutoDownload,
       mutation: () => _chatsService.toggleChatAttachmentAutoDownload(
@@ -8264,7 +8269,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         value: event.value,
       ),
     );
-    if (event.value == AttachmentAutoDownload.allowed) {
+    if (saved && event.value == AttachmentAutoDownload.allowed) {
       _queueAutoDownloadAttachments(
         messages: state.items,
         attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,

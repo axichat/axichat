@@ -9,6 +9,14 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get syncedSettingOffline =>
+      'Reconnectez ce compte pour modifier ce réglage.';
+
+  @override
+  String get syncedContactOffline =>
+      'Reconnectez ce compte pour modifier les contacts.';
+
+  @override
   String get emailExternalImagesHidden => 'Les images externes sont masquées';
 
   @override

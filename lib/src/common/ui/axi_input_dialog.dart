@@ -12,6 +12,7 @@ class AxiInputDialog extends StatelessWidget {
     required this.title,
     required this.content,
     this.callback,
+    this.disabledReason,
     required this.callbackText,
     this.cancelLabel,
     this.loading = false,
@@ -27,6 +28,7 @@ class AxiInputDialog extends StatelessWidget {
   final Widget content;
   final void Function()? callback;
   final String callbackText;
+  final String? disabledReason;
   final String? cancelLabel;
   final bool loading;
   final bool canPop;
@@ -61,7 +63,8 @@ class AxiInputDialog extends StatelessWidget {
       if (showPrimaryButton)
         AxiButton.primary(
           key: const ValueKey('input-dialog-primary'),
-          onPressed: loading ? null : callback,
+          disabledReason: disabledReason,
+          onPressed: loading || disabledReason != null ? null : callback,
           loading: loading,
           child: Text(callbackText),
         ),

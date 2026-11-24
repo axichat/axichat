@@ -1,4 +1,6 @@
 {
+  "syncedSettingOffline": "请重新连接此账号以更改此设置。",
+  "syncedContactOffline": "请重新连接此账号以更改联系人。",
   "emailExternalImagesHidden": "外部图片已隐藏",
   "emailShowImagesOnce": "仅显示一次",
   "emailAlwaysShowSenderImages": "始终显示此发件人的图片",

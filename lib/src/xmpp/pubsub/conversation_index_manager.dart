@@ -373,7 +373,6 @@ final class ConvItem {
 
   mox.XMLNode toXml({String xmlns = conversationIndexNode}) {
     final lastTs = lastTimestamp.toUtc().toIso8601String();
-    final mutedUntilIso = mutedUntil?.toUtc().toIso8601String();
     final trimmedLastId = lastId?.trim();
     return mox.XMLNode.xmlns(
       tag: _convTag,
@@ -386,7 +385,6 @@ final class ConvItem {
         _pinnedAttr: pinned.toString(),
         _archivedAttr: archived.toString(),
         if (hidden != null) _hiddenAttr: hidden!.toString(),
-        if (mutedUntilIso?.isNotEmpty == true) _mutedUntilAttr: mutedUntilIso!,
         if (accountJid?.isNotEmpty == true) _linkedAccountAttr: accountJid!,
       },
     );

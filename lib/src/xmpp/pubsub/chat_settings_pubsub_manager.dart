@@ -374,7 +374,7 @@ final class ChatSettingsPubSubManager
   }
 
   Future<bool> publishSettings(ChatSettingsSyncPayload payload) =>
-      publishItem(payload);
+      publishConfirmedItem(payload);
 
   Future<bool> retractSettings(String itemId) => retractItem(itemId);
 

@@ -1,4 +1,6 @@
 {
+  "syncedSettingOffline": "Verbinde dieses Konto erneut, um diese Einstellung zu ändern.",
+  "syncedContactOffline": "Verbinde dieses Konto erneut, um Kontakte zu bearbeiten.",
   "emailExternalImagesHidden": "Externe Bilder sind ausgeblendet",
   "emailShowImagesOnce": "Einmal anzeigen",
   "emailAlwaysShowSenderImages": "Für diesen Absender immer anzeigen",

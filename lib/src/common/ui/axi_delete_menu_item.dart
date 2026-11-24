@@ -8,9 +8,10 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiDeleteMenuItem extends StatelessWidget {
-  const AxiDeleteMenuItem({super.key, this.onPressed});
+  const AxiDeleteMenuItem({super.key, this.onPressed, this.disabledReason});
 
   final void Function()? onPressed;
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,9 @@ class AxiDeleteMenuItem extends StatelessWidget {
           color: context.colorScheme.destructive,
         ),
         destructive: true,
-        onPressed: onPressed,
+        disabledReason: disabledReason,
+        enabled: disabledReason == null,
+        onPressed: disabledReason == null ? onPressed : null,
       ),
     );
   }

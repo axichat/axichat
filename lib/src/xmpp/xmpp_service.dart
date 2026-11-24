@@ -114,6 +114,7 @@ import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:moxxmpp/src/util/queue.dart' show StanzaQueueOverflowException;
 import 'package:moxxmpp_socket_tcp/moxxmpp_socket_tcp.dart' as mox_tcp;
 import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 import 'package:image/image.dart' as img;
@@ -544,57 +545,10 @@ abstract interface class XmppBase {
     required Map<String, dynamic> pendingPatch,
   });
 
-  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch);
+  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) =>
+      applySettingsSyncPatchAndWait(patch);
 
   Future<bool> applySettingsSyncPatchAndWait(Map<String, dynamic> patch);
-
-  Future<bool> _waitForSettingsConfirmation(
-    Stream<bool?> confirmations, {
-    Future<bool>? publication,
-  }) async {
-    final result = Completer<bool>();
-    void complete(bool value) {
-      if (!result.isCompleted) result.complete(value);
-    }
-
-    void fail(Object error, StackTrace stackTrace) {
-      if (!result.isCompleted) {
-        result.completeError(error, stackTrace);
-      } else if (error is! Exception) {
-        Zone.current.handleUncaughtError(error, stackTrace);
-      }
-    }
-
-    final subscription = confirmations.listen(
-      (value) {
-        if (value != null) complete(value);
-      },
-      onDone: () => complete(false),
-      onError: fail,
-    );
-    final attempt = publication;
-    if (attempt != null) {
-      unawaited(
-        attempt.then((confirmed) {
-          complete(confirmed);
-        }, onError: fail),
-      );
-    }
-    try {
-      return await result.future.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => false,
-      );
-    } on XmppException {
-      return false;
-    } on TimeoutException {
-      return false;
-    } on FileSystemException {
-      return false;
-    } finally {
-      await subscription.cancel();
-    }
-  }
 
   Future<bool> _archiveMediaSettingsReady(int epoch);
 
@@ -1005,6 +959,7 @@ class XmppService extends XmppBase
     service._synchronousConnection.complete();
     service._streamNegotiationsDone.complete();
     service._connectionState = ConnectionState.connected;
+    service._syncedEditsReady.value = true;
     return service;
   }
 
@@ -1857,6 +1812,8 @@ class XmppService extends XmppBase
   @override
   ConnectionState get connectionState => _connectionState;
   var _connectionState = ConnectionState.notConnected;
+  final _syncedEditsReady = ValueNotifier(false);
+  ValueListenable<bool> get syncedEditsReady => _syncedEditsReady;
 
   @override
   bool get protocolActionsReady =>
@@ -1911,6 +1868,7 @@ class XmppService extends XmppBase
       }
     }
 
+    _syncedEditsReady.value = protocolActionsReady;
     _pingController.setConnected(state == ConnectionState.connected);
     _emitSelfAvatarHydrating();
   }
@@ -2006,6 +1964,7 @@ class XmppService extends XmppBase
     if (!_streamNegotiationsDone.isCompleted) {
       _streamNegotiationsDone.complete();
     }
+    _syncedEditsReady.value = protocolActionsReady;
     await _connection.completeReconnect();
     if (_bootstrapRunAborted(epoch)) return;
     scheduleForegroundNotificationSnapshotPublish();
@@ -5148,6 +5107,7 @@ class XmppService extends XmppBase
     if (_streamNegotiationsDone.isCompleted) {
       _streamNegotiationsDone = Completer<void>();
     }
+    _syncedEditsReady.value = false;
   }
 
   Future<void> _closeStreamControllers() async {

@@ -20,6 +20,7 @@ class RosterAddButton extends StatelessWidget {
     final locate = context.read;
     final l10n = context.l10n;
     return AxiDialogFab(
+      disabledReason: context.contactOfflineReason,
       tooltip: l10n.rosterAddTooltip,
       iconData: LucideIcons.userPlus,
       label: l10n.rosterAddLabel,
@@ -35,6 +36,7 @@ class RosterAddButton extends StatelessWidget {
           child: StatefulBuilder(
             builder: (context, setState) {
               return AxiInputDialog(
+                disabledReason: context.contactOfflineReason,
                 title: Text(l10n.rosterAddTitle),
                 callbackText: l10n.rosterAddLabel,
                 content: Column(

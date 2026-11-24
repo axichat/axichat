@@ -9,6 +9,12 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get syncedSettingOffline => '请重新连接此账号以更改此设置。';
+
+  @override
+  String get syncedContactOffline => '请重新连接此账号以更改联系人。';
+
+  @override
   String get emailExternalImagesHidden => '外部图片已隐藏';
 
   @override
@@ -10172,6 +10178,12 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get syncedSettingOffline => '請重新連接此帳戶以更改此設定。';
+
+  @override
+  String get syncedContactOffline => '請重新連接此帳戶以更改聯絡人。';
 
   @override
   String get emailExternalImagesHidden => '外部圖片已隱藏';

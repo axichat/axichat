@@ -10,10 +10,12 @@ class ContactRenameDialog extends StatefulWidget {
   const ContactRenameDialog({
     required this.initialValue,
     this.onSave,
+    this.synced = true,
     super.key,
   });
 
   final String initialValue;
+  final bool synced;
   final Future<bool> Function(String value)? onSave;
 
   @override
@@ -89,7 +91,9 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
+    final reason = widget.synced ? context.contactOfflineReason : null;
     return AxiInputDialog(
+      disabledReason: reason,
       canPop: _submission == null,
       callback: _canSubmit && _submission == null ? _submit : null,
       callbackText: l10n.chatContactRenameSave,
@@ -100,7 +104,8 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
       ),
       actions: [
         AxiButton.outline(
-          onPressed: _submission == null ? _reset : null,
+          disabledReason: reason,
+          onPressed: _submission == null && reason == null ? _reset : null,
           loading: _submission?.value.isEmpty == true,
           child: Text(l10n.chatContactRenameReset),
         ),
@@ -141,11 +146,15 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
 Future<String?> showContactRenameDialog({
   required BuildContext context,
   required String initialValue,
+  bool synced = true,
   Future<bool> Function(String value)? onSave,
 }) {
   return showFadeScaleDialog<String>(
     context: context,
-    builder: (dialogContext) =>
-        ContactRenameDialog(initialValue: initialValue, onSave: onSave),
+    builder: (dialogContext) => ContactRenameDialog(
+      initialValue: initialValue,
+      onSave: onSave,
+      synced: synced,
+    ),
   );
 }

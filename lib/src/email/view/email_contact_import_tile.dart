@@ -70,7 +70,8 @@ class EmailContactImportActionButton extends StatelessWidget {
               EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.xs),
           child: AxiListButton(
             leading: const Icon(LucideIcons.userRoundPlus),
-            onPressed: loading
+            disabledReason: context.contactOfflineReason,
+            onPressed: loading || !context.canEditSynced
                 ? null
                 : () {
                     locate<EmailContactImportCubit>().reset();
@@ -225,6 +226,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final EmailContactImportFailureReason? failureReason =
             state is EmailContactImportFailure ? state.reason : null;
         return AxiInputDialog(
+          disabledReason: context.contactOfflineReason,
           title: Text(l10n.emailContactsImportTitle),
           loading: loading,
           canPop: !busy,

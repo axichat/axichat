@@ -254,7 +254,7 @@ final class SettingsPubSubManager
   }
 
   Future<bool> publishSettings(SettingsSyncPayload payload) =>
-      publishItem(payload);
+      publishConfirmedItem(payload);
 
   Future<bool> retractSettings() => retractItem(_settingsItemId);
 

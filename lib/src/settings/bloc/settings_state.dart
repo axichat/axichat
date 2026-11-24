@@ -386,7 +386,8 @@ extension SettingsStateSync on SettingsState {
         isGlobalSettingLoading(settingId)) {
       return false;
     }
-    return settingsSyncPendingPatch.containsKey(key);
+    return globalSettingStatuses[settingId] == RequestStatus.failure ||
+        settingsSyncPendingPatch.containsKey(key);
   }
 
   Set<GlobalSettingId> changedGlobalSettingIds(

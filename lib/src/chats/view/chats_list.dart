@@ -1589,6 +1589,7 @@ class _ChatListTileState extends State<ChatListTile> {
   Future<void> _renameContact(Chat chat) async {
     final l10n = context.l10n;
     final result = await showContactRenameDialog(
+      synced: chat.rosterContact != null,
       context: context,
       initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {
@@ -1745,6 +1746,12 @@ class _ChatListTileState extends State<ChatListTile> {
   ) {
     final l10n = context.l10n;
     final bool actionsEnabled = _pendingOperation == null;
+    final settingOfflineReason =
+        chat.isDetachedArchive ||
+            chat.isAxichatWelcomeThread ||
+            chat.type == ChatType.note
+        ? null
+        : context.settingOfflineReason;
     return [
       AxiMenuAction(
         key: (chat.chatId, 'open'),
@@ -1786,7 +1793,12 @@ class _ChatListTileState extends State<ChatListTile> {
           key: (chat.chatId, 'rename'),
           icon: LucideIcons.pencilLine,
           label: l10n.chatContactRenameAction,
-          enabled: actionsEnabled,
+          enabled:
+              actionsEnabled &&
+              (chat.rosterContact == null || context.canEditSynced),
+          disabledReason: chat.rosterContact != null
+              ? context.contactOfflineReason
+              : null,
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(
@@ -1835,7 +1847,8 @@ class _ChatListTileState extends State<ChatListTile> {
         key: (chat.chatId, 'toggle-favorite'),
         icon: chat.favorited ? LucideIcons.starOff : LucideIcons.star,
         label: chat.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
-        enabled: actionsEnabled,
+        enabled: actionsEnabled && settingOfflineReason == null,
+        disabledReason: settingOfflineReason,
         onPressed: actionsEnabled
             ? () async {
                 await _runOperation(_ChatTileOperation.favorite, () async {
@@ -1858,7 +1871,8 @@ class _ChatListTileState extends State<ChatListTile> {
         key: (chat.chatId, 'toggle-archive'),
         icon: chat.archived ? LucideIcons.undo2 : LucideIcons.archive,
         label: chat.archived ? l10n.commonUnarchive : l10n.commonArchive,
-        enabled: actionsEnabled,
+        enabled: actionsEnabled && settingOfflineReason == null,
+        disabledReason: settingOfflineReason,
         onPressed: actionsEnabled
             ? () async {
                 await _runOperation(_ChatTileOperation.archive, () async {
@@ -1882,7 +1896,8 @@ class _ChatListTileState extends State<ChatListTile> {
           key: (chat.chatId, 'request-placement'),
           icon: LucideIcons.inbox,
           label: l10n.messageRequestMoveToChats,
-          enabled: actionsEnabled,
+          enabled: actionsEnabled && context.canEditSynced,
+          disabledReason: context.settingOfflineReason,
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(

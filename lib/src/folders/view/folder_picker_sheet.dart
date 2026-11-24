@@ -389,16 +389,19 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                       break;
                     }
                   }
-                  return _FolderCollectionList(
-                    collections: collections,
-                    explicitActiveCollectionIds: <String>{
-                      if (activeCollectionId != null &&
-                          activeCollectionId.isNotEmpty)
-                        activeCollectionId,
-                    },
-                    ruleDerivedCollectionIds: const <String>{},
-                    loadingCollectionId: loadingCollectionId,
-                    onToggleFolder: _setRule,
+                  return SyncedEditControl(
+                    reason: context.contactOfflineReason,
+                    child: _FolderCollectionList(
+                      collections: collections,
+                      explicitActiveCollectionIds: <String>{
+                        if (activeCollectionId != null &&
+                            activeCollectionId.isNotEmpty)
+                          activeCollectionId,
+                      },
+                      ruleDerivedCollectionIds: const <String>{},
+                      loadingCollectionId: loadingCollectionId,
+                      onToggleFolder: _setRule,
+                    ),
                   );
                 },
               );

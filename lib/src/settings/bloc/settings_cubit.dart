@@ -3,9 +3,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/capability.dart';
@@ -59,16 +56,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
        _ownsRecoveryClient = recoveryClient == null,
        _bootstrapState = _initialStateFor(capability),
        super(_initialStateFor(capability)) {
-    final storage = HydratedBloc.storage;
-    if (storage is CalendarStorageRegistry) {
-      _settingsPersistenceSubscription = storage
-          .completedWritesFor(
-            storage: storage.fallbackStorage,
-            key: storageToken,
-          )
-          .asyncMap(_handlePersistedSettings)
-          .listen(null);
-    }
     _initialStoredLoginJid = _readStoredLoginJid();
     _applySettingsSideEffects(state);
     _feedbackPromptLifecycleListener = AppLifecycleListener(
@@ -118,8 +105,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   late final AppLifecycleListener _feedbackPromptLifecycleListener;
   final Logger _log = Logger('SettingsCubit');
   StreamSubscription<void>? _settingsSyncSubscription;
-  StreamSubscription<void>? _settingsPersistenceSubscription;
-  Map<String, dynamic>? _persistedSettingsEnvelope;
+  final _failedSettingValues = <String, dynamic>{};
   final Map<GlobalSettingId, Future<void>> _pendingSettingsWrites = {};
   final Completer<void> _settingsWritesDetached = Completer<void>();
   StreamSubscription<void>? _emailReadySubscription;
@@ -336,6 +322,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  bool get hasSettingsAccount => _xmppService?.myJid != null;
+
   int _accountActivation = 0;
 
   Future<void> activateAccountSettings(String? accountJid) async {
@@ -351,6 +339,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (activation != _accountActivation) return;
     _settingsSyncSubscription = null;
     _pendingOfflineAccessChoice = null;
+    _failedSettingValues.clear();
     _cancelFeedbackPromptTimer();
     if (requestedAccountJid == null) {
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
@@ -623,25 +612,29 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'Expected a non-empty, single-line email sender name.',
       );
     }
-    if (!await _applyEmailSenderDisplayName(normalized)) {
-      return false;
-    }
+    if (_xmppService?.protocolActionsReady != true) return false;
     await _emitLocalSettingsState(
       state.copyWith(emailSenderDisplayName: normalized),
       changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
     );
+    if (state.emailSenderDisplayName != normalized ||
+        !await _applyEmailSenderDisplayName(normalized)) {
+      return false;
+    }
     await _verifyEmailSenderDisplayNameApplication();
     return true;
   }
 
   Future<bool> resetEmailSenderDisplayName() async {
-    if (!await _applyEmailSenderDisplayName(null)) {
-      return false;
-    }
+    if (_xmppService?.protocolActionsReady != true) return false;
     await _emitLocalSettingsState(
       state.copyWith(emailSenderDisplayName: null),
       changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
     );
+    if (state.emailSenderDisplayName != null ||
+        !await _applyEmailSenderDisplayName(null)) {
+      return false;
+    }
     await _verifyEmailSenderDisplayNameApplication();
     return true;
   }
@@ -1450,36 +1443,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         patch[key] = nextState.syncedSettingsJson[key];
       }
     }
-    final shouldPublish =
-        service != null &&
-        _normalizedAccountJid(service.myJid) != null &&
-        changedSyncedSettingIds.isNotEmpty;
-    final emittedState = !shouldPublish
-        ? nextState
-        : nextState
-              .copyWith(
-                settingsSyncPendingPatch: Map<String, dynamic>.unmodifiable(
-                  <String, dynamic>{
-                    ...previousState.settingsSyncPendingPatch,
-                    ...patch,
-                  },
-                ),
-              )
-              .markGlobalSettingsLoading(changedSyncedSettingIds);
-    emit(emittedState);
-    _persistVisibleState(emittedState);
-    _applySettingsSideEffects(emittedState);
-    if (deviceSettingsMigrationCompleted) {
-      await _persistHydratedEnvelope();
-    }
-    if (!shouldPublish) {
+    if (changedSyncedSettingIds.isNotEmpty && service?.myJid != null) {
+      if (!service!.protocolActionsReady) {
+        return;
+      }
+      await _publishSettingsSnapshot(
+        service: service,
+        patch: patch,
+        changedSettingIds: changedSyncedSettingIds,
+      );
       return;
     }
-    await _publishSettingsSnapshot(
-      service: service,
-      patch: patch,
-      changedSettingIds: changedSyncedSettingIds,
-    );
+    emit(nextState);
+    _persistVisibleState(nextState);
+    _applySettingsSideEffects(nextState);
+    if (deviceSettingsMigrationCompleted) await _persistHydratedEnvelope();
   }
 
   Future<void> _publishSettingsSnapshot({
@@ -1487,63 +1465,43 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     required Map<String, dynamic> patch,
     required Set<GlobalSettingId> changedSettingIds,
   }) async {
-    final publishingAccountJid = _normalizedAccountJid(service.myJid);
-    if (publishingAccountJid == null) {
-      return;
-    }
-    if (changedSettingIds.isEmpty) {
-      return;
-    }
+    if (changedSettingIds.any(state.isGlobalSettingLoading)) return;
+    final activation = _accountActivation;
+    final jid = service.myJid;
+    if (jid == null || !service.protocolActionsReady) return;
     emit(state.markGlobalSettingsLoading(changedSettingIds));
-    final persistence = _persistHydratedEnvelope();
-    for (final settingId in changedSettingIds) {
-      _pendingSettingsWrites[settingId] = persistence;
-    }
-    final failedIds = <GlobalSettingId>{};
+    var saved = false;
     try {
-      try {
-        await Future.any([persistence, _settingsWritesDetached.future]);
-      } on FileSystemException catch (error, stackTrace) {
-        _log.warning('Could not persist local settings.', error, stackTrace);
-        failedIds.addAll(
-          changedSettingIds.where(
-            (id) =>
-                identical(_pendingSettingsWrites[id], persistence) &&
-                !_isSettingPersisted(id, publishingAccountJid),
-          ),
-        );
-        if (failedIds.isNotEmpty) return;
-      }
-      final acceptedIds = changedSettingIds.where(
-        (id) => identical(_pendingSettingsWrites[id], persistence),
-      );
-      if (!sameBareAddress(service.myJid, publishingAccountJid) ||
-          acceptedIds.isEmpty) {
-        return;
-      }
-      final acceptedPatch = <String, dynamic>{};
-      for (final id in acceptedIds) {
-        final key = id.jsonKey;
-        if (key != null) acceptedPatch[key] = patch[key];
-      }
-      await Future.any<void>([
-        service.applySettingsSyncPatchAndWait(acceptedPatch).then((_) {}),
-        _settingsWritesDetached.future,
+      saved = await Future.any([
+        service.applySettingsSyncPatchAndWait(patch),
+        _settingsWritesDetached.future.then((_) => false),
       ]);
     } finally {
-      final completedIds = changedSettingIds
-          .where((id) => identical(_pendingSettingsWrites[id], persistence))
-          .toSet();
-      for (final id in completedIds) {
-        _pendingSettingsWrites.remove(id);
-      }
-      if (completedIds.isNotEmpty &&
-          sameBareAddress(service.myJid, publishingAccountJid)) {
-        emit(
-          state
-              .clearGlobalSettingsLoading(completedIds)
-              .markGlobalSettingsFailed(failedIds.intersection(completedIds)),
-        );
+      if (activation == _accountActivation &&
+          !_settingsWritesDetached.isCompleted &&
+          sameBareAddress(service.myJid, jid)) {
+        var next = state.clearGlobalSettingsLoading(changedSettingIds);
+        if (saved) {
+          for (final key in patch.keys) {
+            _failedSettingValues.remove(key);
+          }
+          final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
+            ..removeWhere((key, _) => patch.containsKey(key));
+          next = next
+              .replaceSyncedSettingsJson({
+                ...state.syncedSettingsJson,
+                ...patch,
+              })
+              .copyWith(settingsSyncPendingPatch: legacy);
+        } else {
+          _failedSettingValues.addAll(patch);
+          next = next.markGlobalSettingsFailed(changedSettingIds);
+        }
+        emit(next);
+        if (saved) {
+          _persistVisibleState(next);
+          _applySettingsSideEffects(next);
+        }
       }
     }
   }
@@ -1558,60 +1516,20 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (service == null ||
         key == null ||
         !settingId.isSynced ||
+        (!_failedSettingValues.containsKey(key) &&
+            !state.settingsSyncPendingPatch.containsKey(key)) ||
         state.globalSettingStatuses[settingId] != RequestStatus.failure) {
       return;
     }
     await _publishSettingsSnapshot(
       service: service,
-      patch: {key: state.syncedSettingsJson[key]},
+      patch: {
+        key: _failedSettingValues.containsKey(key)
+            ? _failedSettingValues[key]
+            : state.settingsSyncPendingPatch[key],
+      },
       changedSettingIds: {settingId},
     );
-  }
-
-  bool _isSettingPersisted(GlobalSettingId id, String accountJid) {
-    final accounts = _persistedSettingsEnvelope?[_settingsEnvelopeAccountsKey];
-    final accountKey = _accountKeyForJid(accountJid);
-    final key = id.jsonKey;
-    if (accounts is! Map || accountKey == null || key == null) return false;
-    final saved = accounts[accountKey];
-    const equality = DeepCollectionEquality();
-    if (saved is! Map ||
-        !saved.containsKey(key) ||
-        !equality.equals(saved[key], state.syncedSettingsJson[key])) {
-      return false;
-    }
-    if (!state.settingsSyncPendingPatch.containsKey(key)) return true;
-    final savedPending = saved['settings_sync_pending_patch'];
-    return savedPending is Map &&
-        savedPending.containsKey(key) &&
-        equality.equals(savedPending[key], state.settingsSyncPendingPatch[key]);
-  }
-
-  Future<void> _handlePersistedSettings(
-    ({Object? value, Object? origin}) write,
-  ) async {
-    final value = write.value;
-    if (value is! Map<String, dynamic>) return;
-    _persistedSettingsEnvelope = value;
-    final service = _xmppService;
-    final accountJid = _normalizedAccountJid(service?.myJid);
-    if (service == null || accountJid == null) return;
-    final savedIds = state.globalSettingStatuses.entries
-        .where(
-          (entry) =>
-              entry.value == RequestStatus.failure &&
-              _isSettingPersisted(entry.key, accountJid),
-        )
-        .map((entry) => entry.key)
-        .toSet();
-    if (savedIds.isEmpty) return;
-    emit(state.clearGlobalSettingsLoading(savedIds));
-    final patch = <String, dynamic>{};
-    for (final id in savedIds) {
-      final key = id.jsonKey;
-      if (key != null) patch[key] = state.syncedSettingsJson[key];
-    }
-    await service.applySettingsSyncPatch(patch);
   }
 
   Future<void> _handleRemoteSettingsSync(
@@ -1627,30 +1545,43 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         !sameBareAddress(syncedSettings.accountJid, principalJid)) {
       return;
     }
-    const equality = DeepCollectionEquality();
-    final localPendingPatch = Map<String, dynamic>.from(
-      state.settingsSyncPendingPatch,
-    );
-    for (final entry in state.settingsSyncPendingPatch.entries) {
-      if (syncedSettings.pendingPatch.containsKey(entry.key)) {
-        continue;
-      }
-      if (syncedSettings.current.containsKey(entry.key) &&
-          equality.equals(syncedSettings.current[entry.key], entry.value)) {
-        localPendingPatch.remove(entry.key);
-      }
-    }
-    final pendingPatch = Map<String, dynamic>.unmodifiable(<String, dynamic>{
-      ...syncedSettings.pendingPatch,
-      ...localPendingPatch,
-    });
     final previousDisplayName = state.emailSenderDisplayName;
+    final confirmed = GlobalSettingId.syncedSettings.where((setting) {
+      final key = setting.jsonKey;
+      return _failedSettingValues.containsKey(key) &&
+          syncedSettings.current.containsKey(key) &&
+          const DeepCollectionEquality().equals(
+            _failedSettingValues[key],
+            syncedSettings.current[key],
+          );
+    }).toSet();
+    for (final setting in confirmed) {
+      _failedSettingValues.remove(setting.jsonKey);
+    }
+    final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
+      ..removeWhere(
+        (key, value) =>
+            syncedSettings.current.containsKey(key) &&
+            const DeepCollectionEquality().equals(
+              syncedSettings.current[key],
+              value,
+            ),
+      );
     final nextState = state
-        .replaceSyncedSettingsJson(<String, dynamic>{
-          ...syncedSettings.current,
-          ...pendingPatch,
-        })
-        .copyWith(settingsSyncPendingPatch: pendingPatch);
+        .replaceSyncedSettingsJson(syncedSettings.current)
+        .clearGlobalSettingsLoading(
+          confirmed.where((setting) => !state.isGlobalSettingLoading(setting)),
+        )
+        .copyWith(settingsSyncPendingPatch: legacy)
+        .markGlobalSettingsFailed(
+          GlobalSettingId.syncedSettings
+              .where(
+                (id) =>
+                    legacy.containsKey(id.jsonKey) &&
+                    !state.isGlobalSettingLoading(id),
+              )
+              .toSet(),
+        );
     if (nextState == state) {
       return;
     }
@@ -2231,7 +2162,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _pendingSettingsWrites.clear();
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
-    await _settingsPersistenceSubscription?.cancel();
     await _emailReadySubscription?.cancel();
     _emailReadySubscription = null;
     await _settingsSyncSubscription?.cancel();

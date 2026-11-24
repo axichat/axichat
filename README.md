@@ -281,6 +281,7 @@
 - XMPP via `moxxmpp`; SMTP/IMAP via DeltaChat Core Rust
 - Encrypted local data via Drift + SQLCipher; credentials via Flutter Secure Storage
 - JIDs and email addresses share the same `user@domain.com` identity
+- Synced settings and address-book edits require an active account connection. Offline controls explain how to reconnect. Notification mute is saved on each device and works offline.
 
 ---
 

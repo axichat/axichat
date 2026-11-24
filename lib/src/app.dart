@@ -762,7 +762,10 @@ class _AxichatState extends State<Axichat> {
                         },
                       ),
                     ],
-                    child: const MaterialAxichat(),
+                    child: SyncedEditScope(
+                      ready: _xmppService.syncedEditsReady,
+                      child: const MaterialAxichat(),
+                    ),
                   ),
                 ),
               ),

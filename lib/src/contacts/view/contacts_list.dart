@@ -406,6 +406,7 @@ class _ContactsImportButtonContent extends StatelessWidget {
               variant: context.designMode.isRefined
                   ? AxiButtonVariant.secondary
                   : AxiButtonVariant.primary,
+              disabledReason: context.contactOfflineReason,
               tooltip: l10n.emailContactsImportTitle,
               iconData: LucideIcons.userRoundPlus,
               text: l10n.emailContactsImportAction,
@@ -437,6 +438,7 @@ class ContactsAddButton extends StatelessWidget {
     final locate = context.read;
     final l10n = context.l10n;
     return AxiDialogFab(
+      disabledReason: context.contactOfflineReason,
       tooltip: l10n.rosterAddTooltip,
       iconData: LucideIcons.userPlus,
       label: l10n.contactsNewLabel,
@@ -640,6 +642,7 @@ class _ContactListTileState extends State<_ContactListTile> {
               contact.hasXmppRoster ||
               contact.hasEmailContact)
             AxiDeleteMenuItem(
+              disabledReason: context.contactOfflineReason,
               onPressed: isRemoving
                   ? null
                   : () async {
@@ -875,6 +878,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
               : errorMessage;
           final normalizedAddress = _normalizedContactAddress();
           return AxiInputDialog(
+            disabledReason: context.contactOfflineReason,
             title: Text(l10n.rosterAddTitle),
             callbackText: l10n.rosterAddTitle,
             loading: loading,
@@ -1730,14 +1734,20 @@ class _ContactDetailRow extends StatelessWidget {
             tooltip: currentField == null
                 ? context.l10n.commonAdd
                 : context.l10n.chatActionEdit,
-            onPressed: disabled ? null : () => _editField(context),
+            disabledReason: context.contactOfflineReason,
+            onPressed: disabled || !context.canEditSynced
+                ? null
+                : () => _editField(context),
           ),
           if (currentField != null)
             AxiIconButton.ghost(
               iconData: LucideIcons.trash,
               semanticLabel: '${context.l10n.commonRemove}: $label',
               tooltip: context.l10n.commonRemove,
-              onPressed: disabled ? null : () => _removeField(context),
+              disabledReason: context.contactOfflineReason,
+              onPressed: disabled || !context.canEditSynced
+                  ? null
+                  : () => _removeField(context),
             ),
         ],
       ],
@@ -2226,7 +2236,8 @@ class _ContactDetailsActions extends StatelessWidget {
                     action: ContactActionType.unfavorite,
                     address: addressKey,
                   ),
-              onPressed: disabled
+              disabledReason: context.contactOfflineReason,
+              onPressed: disabled || !context.canEditSynced
                   ? null
                   : () => context.read<ContactsCubit>().setFavorited(
                       contact: contact,
@@ -2241,13 +2252,19 @@ class _ContactDetailsActions extends StatelessWidget {
             ),
             AxiListButton(
               loading: isRenaming,
-              onPressed: disabled ? null : () => _renameContact(context),
+              disabledReason: context.contactOfflineReason,
+              onPressed: disabled || !context.canEditSynced
+                  ? null
+                  : () => _renameContact(context),
               leading: const Icon(LucideIcons.pencil),
               trailing: const Icon(LucideIcons.chevronRight),
               child: Text(l10n.commonRename),
             ),
             AxiListButton(
-              onPressed: disabled ? null : () => _showFolderRule(context),
+              disabledReason: context.contactOfflineReason,
+              onPressed: disabled || !context.canEditSynced
+                  ? null
+                  : () => _showFolderRule(context),
               leading: const Icon(LucideIcons.folder),
               trailing: const Icon(LucideIcons.chevronRight),
               child: _ContactRuleButtonLabel(contact: contact),
@@ -2256,7 +2273,8 @@ class _ContactDetailsActions extends StatelessWidget {
         _ContactDetailsActionGroup.primary => [
           AxiButton.outline(
             widthBehavior: AxiButtonWidth.expand,
-            onPressed: disabled
+            disabledReason: context.contactOfflineReason,
+            onPressed: disabled || !context.canEditSynced
                 ? null
                 : () => context.read<ContactsCubit>().setFavorited(
                     contact: contact,
@@ -2273,14 +2291,20 @@ class _ContactDetailsActions extends StatelessWidget {
           AxiButton.outline(
             widthBehavior: AxiButtonWidth.expand,
             loading: isRenaming,
-            onPressed: disabled ? null : () => _renameContact(context),
+            disabledReason: context.contactOfflineReason,
+            onPressed: disabled || !context.canEditSynced
+                ? null
+                : () => _renameContact(context),
             leading: const Icon(LucideIcons.pencil),
             child: Text(l10n.commonRename),
           ),
           SizedBox(height: spacing.s),
           AxiButton.outline(
             widthBehavior: AxiButtonWidth.expand,
-            onPressed: disabled ? null : () => _showFolderRule(context),
+            disabledReason: context.contactOfflineReason,
+            onPressed: disabled || !context.canEditSynced
+                ? null
+                : () => _showFolderRule(context),
             leading: const Icon(LucideIcons.folder),
             child: _ContactRuleButtonLabel(contact: contact),
           ),
@@ -2324,7 +2348,10 @@ class _ContactDetailsActions extends StatelessWidget {
                 contact.hasEmailContact)
               AxiListButton.destructiveGhost(
                 loading: isRemoving,
-                onPressed: disabled ? null : () => _removeContact(context),
+                disabledReason: context.contactOfflineReason,
+                onPressed: disabled || !context.canEditSynced
+                    ? null
+                    : () => _removeContact(context),
                 leading: const Icon(LucideIcons.userMinus),
                 child: Text(l10n.contactsRemoveContactLabel),
               ),
@@ -2354,7 +2381,10 @@ class _ContactDetailsActions extends StatelessWidget {
             AxiButton.destructive(
               widthBehavior: AxiButtonWidth.expand,
               loading: isRemoving,
-              onPressed: disabled ? null : () => _removeContact(context),
+              disabledReason: context.contactOfflineReason,
+              onPressed: disabled || !context.canEditSynced
+                  ? null
+                  : () => _removeContact(context),
               child: Text(l10n.contactsRemoveContactLabel),
             ),
         ],
@@ -2459,6 +2489,7 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AxiInputDialog(
+      disabledReason: context.contactOfflineReason,
       title: Text(_contactDetailFieldLabel(l10n, widget.kind)),
       canPop: _save == null,
       loading: _save != null,
