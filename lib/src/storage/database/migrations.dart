@@ -1478,6 +1478,7 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.providerInboxHistory);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.omemoEnvelopeDigest);
+    await m.addColumn(schema.messages, schema.messages.draftPartSubmitted);
     await m.addColumn(schema.fileMetadata, schema.fileMetadata.draftSourceUrls);
     await m.addColumn(schema.messages, schema.messages.correctionStanzaIds);
     await m.addColumn(schema.messages, schema.messages.archiveTimestamp);

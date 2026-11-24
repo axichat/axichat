@@ -187,7 +187,6 @@ final class RelatedChatHistoryPreview {
 
 final class _LegacyReplyReferenceMessage {
   const _LegacyReplyReferenceMessage({
-    required this.id,
     required this.stanzaId,
     required this.chatId,
     this.body,
@@ -199,7 +198,6 @@ final class _LegacyReplyReferenceMessage {
     this.deltaChatId,
   });
 
-  final String id;
   final String stanzaId;
   final String chatId;
   final String? body;
@@ -2778,7 +2776,7 @@ class XmppDrift extends _$XmppDrift
   }) async {
     final rows = await customSelect(
       '''
-SELECT id, stanza_i_d, chat_jid, timestamp, body, html_body,
+SELECT stanza_i_d, chat_jid, body, html_body,
        file_metadata_i_d, origin_i_d, muc_stanza_id, delta_account_id,
        delta_chat_id
 FROM messages
@@ -2804,7 +2802,7 @@ ORDER BY timestamp ASC, stanza_i_d ASC
     }
     final rows = await customSelect(
       '''
-SELECT id, stanza_i_d, chat_jid, timestamp, body, html_body,
+SELECT stanza_i_d, chat_jid, body, html_body,
        file_metadata_i_d, origin_i_d, muc_stanza_id, delta_account_id,
        delta_chat_id
 FROM messages
@@ -2830,7 +2828,6 @@ LIMIT 1
     QueryRow row,
   ) {
     return _LegacyReplyReferenceMessage(
-      id: row.read<String>('id'),
       stanzaId: row.read<String>('stanza_i_d'),
       chatId: row.read<String>('chat_jid'),
       body: row.read<String?>('body'),

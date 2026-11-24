@@ -31,7 +31,8 @@ names in full, including explicit names that matched a v76 generated label.
 Private contact retries continue to use the existing account state store.
 
 Older messages and attachment records start with null OMEMO envelope digests
-and draft source URLs. The migration creates indexes for OMEMO replay checks,
+and draft source URLs. The draft-part submission marker starts as false on
+released messages. The migration creates indexes for OMEMO replay checks,
 chronological chat history and message-share participant lookups. Existing
 timestamps and attachment references carry over. Rebuilding the chats table
 drops the v76 `last_message` column, including old copies of deleted or

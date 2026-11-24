@@ -250,6 +250,7 @@ final class Schema77 extends i0.VersionedSchema {
         _column_70,
         _column_71,
         _column_72,
+        _column_73,
       ],
       attachedDatabase: database,
     ),
@@ -262,18 +263,18 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: [],
       columns: [
-        _column_73,
-        _column_1,
         _column_74,
+        _column_1,
         _column_75,
+        _column_76,
         _column_18,
         _column_45,
-        _column_76,
+        _column_77,
         _column_31,
         _column_32,
         _column_33,
-        _column_77,
         _column_78,
+        _column_79,
       ],
       attachedDatabase: database,
     ),
@@ -288,7 +289,7 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(chat_jid)',
         'FOREIGN KEY(chat_jid, message_stanza_id)REFERENCES messages(chat_jid, stanza_i_d)DEFERRABLE INITIALLY DEFERRED',
       ],
-      columns: [_column_36, _column_79, _column_80, _column_81, _column_3],
+      columns: [_column_36, _column_80, _column_81, _column_82, _column_3],
       attachedDatabase: database,
     ),
     alias: null,
@@ -300,13 +301,13 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(id)'],
       columns: [
-        _column_82,
         _column_83,
         _column_84,
         _column_85,
         _column_86,
-        _column_3,
         _column_87,
+        _column_3,
+        _column_88,
       ],
       attachedDatabase: database,
     ),
@@ -321,16 +322,16 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(collection_id, chat_id, message_reference_id)',
       ],
       columns: [
-        _column_88,
-        _column_16,
         _column_89,
+        _column_16,
         _column_90,
         _column_91,
         _column_92,
-        _column_72,
-        _column_71,
         _column_93,
-        _column_87,
+        _column_73,
+        _column_72,
+        _column_94,
+        _column_88,
       ],
       attachedDatabase: database,
     ),
@@ -345,7 +346,7 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(chat_id, message_id, address, kind)',
         'FOREIGN KEY(chat_id, message_id)REFERENCES messages(chat_jid, stanza_i_d)ON UPDATE CASCADE ON DELETE CASCADE',
       ],
-      columns: [_column_16, _column_94, _column_95, _column_96],
+      columns: [_column_16, _column_95, _column_96, _column_97],
       attachedDatabase: database,
     ),
     alias: null,
@@ -357,14 +358,14 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(rule_id)'],
       columns: [
-        _column_97,
         _column_98,
-        _column_1,
-        _column_95,
-        _column_88,
         _column_99,
+        _column_1,
+        _column_96,
+        _column_89,
         _column_100,
         _column_101,
+        _column_102,
       ],
       attachedDatabase: database,
     ),
@@ -376,7 +377,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(message_stanza_id, chat_id)'],
-      columns: [_column_81, _column_16, _column_102, _column_87],
+      columns: [_column_82, _column_16, _column_103, _column_88],
       attachedDatabase: database,
     ),
     alias: null,
@@ -391,14 +392,14 @@ final class Schema77 extends i0.VersionedSchema {
       ],
       columns: [
         _column_16,
-        _column_89,
         _column_90,
         _column_91,
         _column_92,
-        _column_103,
-        _column_102,
-        _column_87,
+        _column_93,
         _column_104,
+        _column_103,
+        _column_88,
+        _column_105,
       ],
       attachedDatabase: database,
     ),
@@ -412,12 +413,12 @@ final class Schema77 extends i0.VersionedSchema {
       tableConstraints: ['UNIQUE(chat_jid, message_id, file_metadata_id)'],
       columns: [
         _column_36,
-        _column_73,
-        _column_94,
-        _column_105,
-        _column_85,
+        _column_74,
+        _column_95,
         _column_106,
+        _column_86,
         _column_107,
+        _column_108,
       ],
       attachedDatabase: database,
     ),
@@ -430,13 +431,13 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(share_id)', 'UNIQUE(subject_token)'],
       columns: [
-        _column_108,
         _column_109,
         _column_110,
         _column_111,
-        _column_23,
-        _column_86,
         _column_112,
+        _column_23,
+        _column_87,
+        _column_113,
       ],
       attachedDatabase: database,
     ),
@@ -448,7 +449,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(share_id, contact_jid)'],
-      columns: [_column_113, _column_114, _column_115],
+      columns: [_column_114, _column_115, _column_116],
       attachedDatabase: database,
     ),
     alias: null,
@@ -459,7 +460,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['UNIQUE(dc_msg_id, dc_account_id)'],
-      columns: [_column_73, _column_113, _column_116, _column_117, _column_118],
+      columns: [_column_74, _column_114, _column_117, _column_118, _column_119],
       attachedDatabase: database,
     ),
     alias: null,
@@ -471,8 +472,7 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: [],
       columns: [
-        _column_73,
-        _column_119,
+        _column_74,
         _column_120,
         _column_121,
         _column_122,
@@ -481,9 +481,9 @@ final class Schema77 extends i0.VersionedSchema {
         _column_125,
         _column_126,
         _column_127,
+        _column_128,
         _column_22,
         _column_23,
-        _column_128,
         _column_129,
         _column_130,
         _column_131,
@@ -494,6 +494,7 @@ final class Schema77 extends i0.VersionedSchema {
         _column_136,
         _column_137,
         _column_138,
+        _column_139,
       ],
       attachedDatabase: database,
     ),
@@ -506,18 +507,18 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(item_id)'],
       columns: [
-        _column_139,
         _column_140,
         _column_141,
         _column_142,
         _column_143,
-        _column_21,
-        _column_86,
         _column_144,
-        _column_134,
+        _column_21,
+        _column_87,
         _column_145,
+        _column_135,
         _column_146,
         _column_147,
+        _column_148,
       ],
       attachedDatabase: database,
     ),
@@ -530,8 +531,7 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(id)'],
       columns: [
-        _column_82,
-        _column_148,
+        _column_83,
         _column_149,
         _column_150,
         _column_151,
@@ -546,6 +546,7 @@ final class Schema77 extends i0.VersionedSchema {
         _column_160,
         _column_161,
         _column_162,
+        _column_163,
       ],
       attachedDatabase: database,
     ),
@@ -557,7 +558,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(draft_id, file_metadata_id)'],
-      columns: [_column_163, _column_164],
+      columns: [_column_164, _column_165],
       attachedDatabase: database,
     ),
     alias: null,
@@ -568,7 +569,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(item_id, file_metadata_id)'],
-      columns: [_column_165, _column_164],
+      columns: [_column_166, _column_165],
       attachedDatabase: database,
     ),
     alias: null,
@@ -581,12 +582,12 @@ final class Schema77 extends i0.VersionedSchema {
       tableConstraints: ['PRIMARY KEY(jid, id)'],
       columns: [
         _column_10,
-        _column_166,
         _column_167,
         _column_168,
         _column_169,
         _column_170,
         _column_171,
+        _column_172,
       ],
       attachedDatabase: database,
     ),
@@ -600,11 +601,11 @@ final class Schema77 extends i0.VersionedSchema {
       tableConstraints: ['PRIMARY KEY(jid, device)'],
       columns: [
         _column_10,
-        _column_172,
         _column_173,
-        _column_4,
         _column_174,
-        _column_171,
+        _column_4,
+        _column_175,
+        _column_172,
       ],
       attachedDatabase: database,
     ),
@@ -616,7 +617,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(jid)'],
-      columns: [_column_10, _column_175],
+      columns: [_column_10, _column_176],
       attachedDatabase: database,
     ),
     alias: null,
@@ -627,7 +628,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(jid, device)'],
-      columns: [_column_10, _column_172, _column_176],
+      columns: [_column_10, _column_173, _column_177],
       attachedDatabase: database,
     ),
     alias: null,
@@ -638,7 +639,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(jid, device)'],
-      columns: [_column_10, _column_172, _column_177, _column_3],
+      columns: [_column_10, _column_173, _column_178, _column_3],
       attachedDatabase: database,
     ),
     alias: null,
@@ -652,7 +653,7 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(chat_jid, message_i_d, sender_jid, emoji)',
         'FOREIGN KEY(chat_jid, message_i_d)REFERENCES messages(chat_jid, stanza_i_d)ON UPDATE CASCADE',
       ],
-      columns: [_column_36, _column_178, _column_20, _column_179],
+      columns: [_column_36, _column_179, _column_20, _column_180],
       attachedDatabase: database,
     ),
     alias: null,
@@ -666,7 +667,7 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(chat_jid, message_i_d, sender_jid)',
         'FOREIGN KEY(chat_jid, message_i_d)REFERENCES messages(chat_jid, stanza_i_d)ON UPDATE CASCADE',
       ],
-      columns: [_column_36, _column_178, _column_20, _column_3, _column_104],
+      columns: [_column_36, _column_179, _column_20, _column_3, _column_105],
       attachedDatabase: database,
     ),
     alias: null,
@@ -678,15 +679,15 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: [],
       columns: [
-        _column_73,
-        _column_75,
+        _column_74,
+        _column_76,
         _column_36,
-        _column_180,
         _column_181,
-        _column_38,
         _column_182,
+        _column_38,
         _column_183,
         _column_184,
+        _column_185,
       ],
       attachedDatabase: database,
     ),
@@ -699,18 +700,18 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address_key)'],
       columns: [
-        _column_185,
-        _column_10,
         _column_186,
+        _column_10,
         _column_187,
         _column_188,
-        _column_182,
         _column_189,
+        _column_183,
         _column_190,
         _column_191,
         _column_192,
         _column_193,
         _column_194,
+        _column_195,
       ],
       attachedDatabase: database,
     ),
@@ -722,7 +723,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(jid)'],
-      columns: [_column_10, _column_186],
+      columns: [_column_10, _column_187],
       attachedDatabase: database,
     ),
     alias: null,
@@ -739,13 +740,12 @@ final class Schema77 extends i0.VersionedSchema {
       ],
       columns: [
         _column_10,
-        _column_186,
-        _column_195,
+        _column_187,
         _column_196,
         _column_197,
-        _column_182,
-        _column_189,
         _column_198,
+        _column_183,
+        _column_190,
         _column_199,
         _column_200,
         _column_201,
@@ -760,17 +760,18 @@ final class Schema77 extends i0.VersionedSchema {
         _column_210,
         _column_211,
         _column_212,
-        _column_192,
-        _column_194,
-        _column_193,
         _column_213,
+        _column_193,
+        _column_195,
+        _column_194,
         _column_214,
         _column_215,
         _column_216,
         _column_217,
-        _column_70,
         _column_218,
+        _column_71,
         _column_219,
+        _column_220,
       ],
       attachedDatabase: database,
     ),
@@ -782,7 +783,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address)'],
-      columns: [_column_95, _column_220],
+      columns: [_column_96, _column_221],
       attachedDatabase: database,
     ),
     alias: null,
@@ -796,7 +797,7 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(chat_jid, delta_account_id, delta_chat_id)',
         'UNIQUE(delta_account_id, delta_chat_id)',
       ],
-      columns: [_column_221, _column_222, _column_223],
+      columns: [_column_222, _column_223, _column_224],
       attachedDatabase: database,
     ),
     alias: null,
@@ -808,14 +809,14 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(delta_account_id, address)'],
       columns: [
-        _column_222,
-        _column_95,
-        _column_224,
-        _column_225,
         _column_223,
+        _column_96,
+        _column_225,
         _column_226,
+        _column_224,
         _column_227,
         _column_228,
+        _column_229,
       ],
       attachedDatabase: database,
     ),
@@ -827,7 +828,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(native_i_d)'],
-      columns: [_column_229, _column_10, _column_230],
+      columns: [_column_230, _column_10, _column_231],
       attachedDatabase: database,
     ),
     alias: null,
@@ -839,11 +840,11 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address_key)'],
       columns: [
-        _column_185,
-        _column_205,
-        _column_231,
+        _column_186,
+        _column_206,
         _column_232,
         _column_233,
+        _column_234,
         _column_3,
       ],
       attachedDatabase: database,
@@ -857,20 +858,20 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address_key)'],
       columns: [
-        _column_185,
-        _column_87,
-        _column_234,
-        _column_205,
-        _column_231,
-        _column_232,
+        _column_186,
+        _column_88,
         _column_235,
+        _column_206,
+        _column_232,
+        _column_233,
         _column_236,
         _column_237,
         _column_238,
-        _column_233,
-        _column_86,
-        _column_3,
         _column_239,
+        _column_234,
+        _column_87,
+        _column_3,
+        _column_240,
       ],
       attachedDatabase: database,
     ),
@@ -883,15 +884,15 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address_key, field_id)'],
       columns: [
-        _column_185,
-        _column_240,
-        _column_96,
-        _column_171,
+        _column_186,
         _column_241,
-        _column_85,
-        _column_87,
+        _column_97,
+        _column_172,
+        _column_242,
+        _column_86,
+        _column_88,
         _column_3,
-        _column_239,
+        _column_240,
       ],
       attachedDatabase: database,
     ),
@@ -914,7 +915,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(id)'],
-      columns: [_column_82, _column_242, _column_243, _column_244, _column_245],
+      columns: [_column_83, _column_243, _column_244, _column_245, _column_246],
       attachedDatabase: database,
     ),
     alias: null,
@@ -926,13 +927,13 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(id)'],
       columns: [
-        _column_82,
-        _column_246,
-        _column_244,
+        _column_83,
         _column_247,
+        _column_245,
         _column_248,
         _column_249,
         _column_250,
+        _column_251,
       ],
       attachedDatabase: database,
     ),
@@ -944,7 +945,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address)'],
-      columns: [_column_95, _column_11, _column_251, _column_252, _column_239],
+      columns: [_column_96, _column_11, _column_252, _column_253, _column_240],
       attachedDatabase: database,
     ),
     alias: null,
@@ -955,7 +956,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address)'],
-      columns: [_column_95, _column_253],
+      columns: [_column_96, _column_254],
       attachedDatabase: database,
     ),
     alias: null,
@@ -966,7 +967,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(address)'],
-      columns: [_column_95, _column_254, _column_239],
+      columns: [_column_96, _column_255, _column_240],
       attachedDatabase: database,
     ),
     alias: null,
@@ -977,7 +978,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(account_jid, prompt_id)'],
-      columns: [_column_1, _column_255, _column_256, _column_257],
+      columns: [_column_1, _column_256, _column_257, _column_258],
       attachedDatabase: database,
     ),
     alias: null,
@@ -990,13 +991,13 @@ final class Schema77 extends i0.VersionedSchema {
       tableConstraints: ['PRIMARY KEY(account_jid, delta_account_id)'],
       columns: [
         _column_1,
-        _column_258,
-        _column_256,
         _column_259,
+        _column_257,
         _column_260,
         _column_261,
         _column_262,
-        _column_257,
+        _column_263,
+        _column_258,
       ],
       attachedDatabase: database,
     ),
@@ -1009,9 +1010,8 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(account_id, address, background)'],
       columns: [
-        _column_263,
-        _column_95,
         _column_264,
+        _column_96,
         _column_265,
         _column_266,
         _column_267,
@@ -1029,6 +1029,7 @@ final class Schema77 extends i0.VersionedSchema {
         _column_279,
         _column_280,
         _column_281,
+        _column_282,
       ],
       attachedDatabase: database,
     ),
@@ -1040,7 +1041,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(account_id, address, alias)'],
-      columns: [_column_263, _column_95, _column_282],
+      columns: [_column_264, _column_96, _column_283],
       attachedDatabase: database,
     ),
     alias: null,
@@ -1054,14 +1055,14 @@ final class Schema77 extends i0.VersionedSchema {
         'PRIMARY KEY(account_id, address, folder, validity, uid)',
       ],
       columns: [
-        _column_263,
-        _column_95,
-        _column_283,
+        _column_264,
+        _column_96,
         _column_284,
         _column_285,
         _column_286,
         _column_287,
         _column_288,
+        _column_289,
       ],
       attachedDatabase: database,
     ),
@@ -1074,9 +1075,8 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(meeting_key)'],
       columns: [
-        _column_289,
-        _column_258,
         _column_290,
+        _column_259,
         _column_291,
         _column_292,
         _column_293,
@@ -1095,6 +1095,7 @@ final class Schema77 extends i0.VersionedSchema {
         _column_306,
         _column_307,
         _column_308,
+        _column_309,
       ],
       attachedDatabase: database,
     ),
@@ -1107,13 +1108,13 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(meeting_key, address)'],
       columns: [
-        _column_309,
-        _column_95,
         _column_310,
+        _column_96,
         _column_311,
         _column_312,
         _column_313,
         _column_314,
+        _column_315,
       ],
       attachedDatabase: database,
     ),
@@ -1126,21 +1127,21 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(source_key)'],
       columns: [
-        _column_315,
-        _column_309,
         _column_316,
-        _column_295,
+        _column_310,
+        _column_317,
         _column_296,
         _column_297,
-        _column_317,
+        _column_298,
         _column_318,
-        _column_258,
         _column_319,
+        _column_259,
         _column_320,
-        _column_302,
         _column_321,
+        _column_303,
         _column_322,
         _column_323,
+        _column_324,
       ],
       attachedDatabase: database,
     ),
@@ -1152,7 +1153,7 @@ final class Schema77 extends i0.VersionedSchema {
       withoutRowId: false,
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(delta_account_id)'],
-      columns: [_column_258, _column_324],
+      columns: [_column_259, _column_325],
       attachedDatabase: database,
     ),
     alias: null,
@@ -1164,14 +1165,14 @@ final class Schema77 extends i0.VersionedSchema {
       isStrict: false,
       tableConstraints: ['PRIMARY KEY(chat_id, reference_id, author_evidence)'],
       columns: [
-        _column_325,
         _column_326,
+        _column_327,
         _column_19,
         _column_20,
-        _column_327,
-        _column_35,
         _column_328,
+        _column_35,
         _column_329,
+        _column_330,
       ],
       attachedDatabase: database,
     ),
@@ -1661,6 +1662,8 @@ class Shape5 extends i0.VersionedTable {
       columnsByName['no_store']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<int> get acked =>
       columnsByName['acked']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get draftPartSubmitted =>
+      columnsByName['draft_part_submitted']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<int> get received =>
       columnsByName['received']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<int> get displayed =>
@@ -1881,6 +1884,16 @@ i1.GeneratedColumn<int> _column_47(String aliasedName) =>
     );
 i1.GeneratedColumn<int> _column_48(String aliasedName) =>
     i1.GeneratedColumn<int>(
+      'draft_part_submitted',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL DEFAULT 0 CHECK (draft_part_submitted IN (0, 1))',
+      defaultValue: const i1.CustomExpression('0'),
+    );
+i1.GeneratedColumn<int> _column_49(String aliasedName) =>
+    i1.GeneratedColumn<int>(
       'received',
       aliasedName,
       false,
@@ -1888,7 +1901,7 @@ i1.GeneratedColumn<int> _column_48(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (received IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_49(String aliasedName) =>
+i1.GeneratedColumn<int> _column_50(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'displayed',
       aliasedName,
@@ -1897,7 +1910,7 @@ i1.GeneratedColumn<int> _column_49(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (displayed IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_50(String aliasedName) =>
+i1.GeneratedColumn<int> _column_51(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_seen_synced',
       aliasedName,
@@ -1907,7 +1920,7 @@ i1.GeneratedColumn<int> _column_50(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (delta_seen_synced IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_51(String aliasedName) =>
+i1.GeneratedColumn<int> _column_52(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provider_spam',
       aliasedName,
@@ -1916,7 +1929,7 @@ i1.GeneratedColumn<int> _column_51(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (provider_spam IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_52(String aliasedName) =>
+i1.GeneratedColumn<int> _column_53(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provider_spam_move_target',
       aliasedName,
@@ -1924,7 +1937,7 @@ i1.GeneratedColumn<int> _column_52(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL CHECK (provider_spam_move_target IN (0, 1))',
     );
-i1.GeneratedColumn<int> _column_53(String aliasedName) =>
+i1.GeneratedColumn<int> _column_54(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provider_spam_move_failed',
       aliasedName,
@@ -1934,7 +1947,7 @@ i1.GeneratedColumn<int> _column_53(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (provider_spam_move_failed IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_54(String aliasedName) =>
+i1.GeneratedColumn<int> _column_55(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provider_spam_can_move',
       aliasedName,
@@ -1944,7 +1957,7 @@ i1.GeneratedColumn<int> _column_54(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (provider_spam_can_move IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_55(String aliasedName) =>
+i1.GeneratedColumn<int> _column_56(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'edited',
       aliasedName,
@@ -1953,7 +1966,7 @@ i1.GeneratedColumn<int> _column_55(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (edited IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_56(String aliasedName) =>
+i1.GeneratedColumn<String> _column_57(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'correction_stanza_ids',
       aliasedName,
@@ -1962,7 +1975,7 @@ i1.GeneratedColumn<String> _column_56(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<int> _column_57(String aliasedName) =>
+i1.GeneratedColumn<int> _column_58(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'retracted',
       aliasedName,
@@ -1971,7 +1984,7 @@ i1.GeneratedColumn<int> _column_57(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (retracted IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_58(String aliasedName) =>
+i1.GeneratedColumn<int> _column_59(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'is_file_upload_notification',
       aliasedName,
@@ -1981,7 +1994,7 @@ i1.GeneratedColumn<int> _column_58(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (is_file_upload_notification IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_59(String aliasedName) =>
+i1.GeneratedColumn<int> _column_60(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'file_downloading',
       aliasedName,
@@ -1991,7 +2004,7 @@ i1.GeneratedColumn<int> _column_59(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (file_downloading IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_60(String aliasedName) =>
+i1.GeneratedColumn<int> _column_61(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'file_uploading',
       aliasedName,
@@ -2000,7 +2013,7 @@ i1.GeneratedColumn<int> _column_60(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (file_uploading IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_61(String aliasedName) =>
+i1.GeneratedColumn<String> _column_62(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'file_metadata_i_d',
       aliasedName,
@@ -2008,7 +2021,7 @@ i1.GeneratedColumn<String> _column_61(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_62(String aliasedName) =>
+i1.GeneratedColumn<String> _column_63(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'reply_stanza_id',
       aliasedName,
@@ -2016,7 +2029,7 @@ i1.GeneratedColumn<String> _column_62(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_63(String aliasedName) =>
+i1.GeneratedColumn<String> _column_64(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'reply_origin_id',
       aliasedName,
@@ -2024,7 +2037,7 @@ i1.GeneratedColumn<String> _column_63(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_64(String aliasedName) =>
+i1.GeneratedColumn<String> _column_65(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'reply_muc_stanza_id',
       aliasedName,
@@ -2032,7 +2045,7 @@ i1.GeneratedColumn<String> _column_64(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_65(String aliasedName) =>
+i1.GeneratedColumn<String> _column_66(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sticker_pack_i_d',
       aliasedName,
@@ -2040,7 +2053,7 @@ i1.GeneratedColumn<String> _column_65(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_66(String aliasedName) =>
+i1.GeneratedColumn<int> _column_67(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'pseudo_message_type',
       aliasedName,
@@ -2048,7 +2061,7 @@ i1.GeneratedColumn<int> _column_66(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_67(String aliasedName) =>
+i1.GeneratedColumn<String> _column_68(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'pseudo_message_data',
       aliasedName,
@@ -2056,7 +2069,7 @@ i1.GeneratedColumn<String> _column_67(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_68(String aliasedName) =>
+i1.GeneratedColumn<int> _column_69(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'rfc822_body_status',
       aliasedName,
@@ -2065,7 +2078,7 @@ i1.GeneratedColumn<int> _column_68(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_69(String aliasedName) =>
+i1.GeneratedColumn<String> _column_70(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'manual_send_again_stanza_i_d',
       aliasedName,
@@ -2073,7 +2086,7 @@ i1.GeneratedColumn<String> _column_69(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_70(String aliasedName) =>
+i1.GeneratedColumn<int> _column_71(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_chat_id',
       aliasedName,
@@ -2081,7 +2094,7 @@ i1.GeneratedColumn<int> _column_70(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_71(String aliasedName) =>
+i1.GeneratedColumn<int> _column_72(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_msg_id',
       aliasedName,
@@ -2089,7 +2102,7 @@ i1.GeneratedColumn<int> _column_71(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_72(String aliasedName) =>
+i1.GeneratedColumn<int> _column_73(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_account_id',
       aliasedName,
@@ -2126,7 +2139,7 @@ class Shape6 extends i0.VersionedTable {
       columnsByName['remove_chat']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_73(String aliasedName) =>
+i1.GeneratedColumn<int> _column_74(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'id',
       aliasedName,
@@ -2135,7 +2148,7 @@ i1.GeneratedColumn<int> _column_73(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL PRIMARY KEY AUTOINCREMENT',
     );
-i1.GeneratedColumn<String> _column_74(String aliasedName) =>
+i1.GeneratedColumn<String> _column_75(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'peer_jid',
       aliasedName,
@@ -2143,7 +2156,7 @@ i1.GeneratedColumn<String> _column_74(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_75(String aliasedName) =>
+i1.GeneratedColumn<String> _column_76(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sender_jid',
       aliasedName,
@@ -2151,7 +2164,7 @@ i1.GeneratedColumn<String> _column_75(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_76(String aliasedName) =>
+i1.GeneratedColumn<String> _column_77(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'origin_id',
       aliasedName,
@@ -2159,7 +2172,7 @@ i1.GeneratedColumn<String> _column_76(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_77(String aliasedName) =>
+i1.GeneratedColumn<String> _column_78(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'before_archive_time',
       aliasedName,
@@ -2167,7 +2180,7 @@ i1.GeneratedColumn<String> _column_77(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_78(String aliasedName) =>
+i1.GeneratedColumn<int> _column_79(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'remove_chat',
       aliasedName,
@@ -2191,7 +2204,7 @@ class Shape7 extends i0.VersionedTable {
       columnsByName['updated_at']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_79(String aliasedName) =>
+i1.GeneratedColumn<String> _column_80(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'server_stanza_id',
       aliasedName,
@@ -2199,7 +2212,7 @@ i1.GeneratedColumn<String> _column_79(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_80(String aliasedName) =>
+i1.GeneratedColumn<String> _column_81(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'server_stanza_by',
       aliasedName,
@@ -2207,7 +2220,7 @@ i1.GeneratedColumn<String> _column_80(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_81(String aliasedName) =>
+i1.GeneratedColumn<String> _column_82(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_stanza_id',
       aliasedName,
@@ -2234,7 +2247,7 @@ class Shape8 extends i0.VersionedTable {
       columnsByName['active']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_82(String aliasedName) =>
+i1.GeneratedColumn<String> _column_83(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'id',
       aliasedName,
@@ -2242,7 +2255,7 @@ i1.GeneratedColumn<String> _column_82(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_83(String aliasedName) =>
+i1.GeneratedColumn<String> _column_84(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'title',
       aliasedName,
@@ -2250,7 +2263,7 @@ i1.GeneratedColumn<String> _column_83(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_84(String aliasedName) =>
+i1.GeneratedColumn<int> _column_85(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'is_system',
       aliasedName,
@@ -2259,7 +2272,7 @@ i1.GeneratedColumn<int> _column_84(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_85(String aliasedName) =>
+i1.GeneratedColumn<int> _column_86(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'sort_order',
       aliasedName,
@@ -2268,7 +2281,7 @@ i1.GeneratedColumn<int> _column_85(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_86(String aliasedName) =>
+i1.GeneratedColumn<String> _column_87(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'created_at',
       aliasedName,
@@ -2276,7 +2289,7 @@ i1.GeneratedColumn<String> _column_86(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_87(String aliasedName) =>
+i1.GeneratedColumn<int> _column_88(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'active',
       aliasedName,
@@ -2310,7 +2323,7 @@ class Shape9 extends i0.VersionedTable {
       columnsByName['active']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_88(String aliasedName) =>
+i1.GeneratedColumn<String> _column_89(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'collection_id',
       aliasedName,
@@ -2318,7 +2331,7 @@ i1.GeneratedColumn<String> _column_88(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_89(String aliasedName) =>
+i1.GeneratedColumn<String> _column_90(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_reference_id',
       aliasedName,
@@ -2326,7 +2339,7 @@ i1.GeneratedColumn<String> _column_89(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_90(String aliasedName) =>
+i1.GeneratedColumn<String> _column_91(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_stanza_id',
       aliasedName,
@@ -2334,7 +2347,7 @@ i1.GeneratedColumn<String> _column_90(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_91(String aliasedName) =>
+i1.GeneratedColumn<String> _column_92(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_origin_id',
       aliasedName,
@@ -2342,7 +2355,7 @@ i1.GeneratedColumn<String> _column_91(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_92(String aliasedName) =>
+i1.GeneratedColumn<String> _column_93(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_muc_stanza_id',
       aliasedName,
@@ -2350,7 +2363,7 @@ i1.GeneratedColumn<String> _column_92(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_93(String aliasedName) =>
+i1.GeneratedColumn<String> _column_94(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'added_at',
       aliasedName,
@@ -2371,7 +2384,7 @@ class Shape10 extends i0.VersionedTable {
       columnsByName['kind']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_94(String aliasedName) =>
+i1.GeneratedColumn<String> _column_95(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_id',
       aliasedName,
@@ -2379,7 +2392,7 @@ i1.GeneratedColumn<String> _column_94(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_95(String aliasedName) =>
+i1.GeneratedColumn<String> _column_96(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'address',
       aliasedName,
@@ -2387,7 +2400,7 @@ i1.GeneratedColumn<String> _column_95(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_96(String aliasedName) =>
+i1.GeneratedColumn<int> _column_97(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'kind',
       aliasedName,
@@ -2416,7 +2429,7 @@ class Shape11 extends i0.VersionedTable {
       columnsByName['deleted']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_97(String aliasedName) =>
+i1.GeneratedColumn<String> _column_98(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'rule_id',
       aliasedName,
@@ -2424,7 +2437,7 @@ i1.GeneratedColumn<String> _column_97(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_98(String aliasedName) =>
+i1.GeneratedColumn<String> _column_99(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'update_id',
       aliasedName,
@@ -2432,7 +2445,7 @@ i1.GeneratedColumn<String> _column_98(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_99(String aliasedName) =>
+i1.GeneratedColumn<int> _column_100(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'updated_at_us',
       aliasedName,
@@ -2440,7 +2453,7 @@ i1.GeneratedColumn<int> _column_99(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_100(String aliasedName) =>
+i1.GeneratedColumn<int> _column_101(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'enabled',
       aliasedName,
@@ -2448,7 +2461,7 @@ i1.GeneratedColumn<int> _column_100(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL CHECK (enabled IN (0, 1))',
     );
-i1.GeneratedColumn<int> _column_101(String aliasedName) =>
+i1.GeneratedColumn<int> _column_102(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'deleted',
       aliasedName,
@@ -2469,7 +2482,7 @@ class Shape12 extends i0.VersionedTable {
       columnsByName['active']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_102(String aliasedName) =>
+i1.GeneratedColumn<String> _column_103(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'pinned_at',
       aliasedName,
@@ -2500,7 +2513,7 @@ class Shape13 extends i0.VersionedTable {
       columnsByName['identity_verified']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_103(String aliasedName) =>
+i1.GeneratedColumn<String> _column_104(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'pinner_jid',
       aliasedName,
@@ -2508,7 +2521,7 @@ i1.GeneratedColumn<String> _column_103(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_104(String aliasedName) =>
+i1.GeneratedColumn<int> _column_105(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'identity_verified',
       aliasedName,
@@ -2537,7 +2550,7 @@ class Shape14 extends i0.VersionedTable {
       columnsByName['group_quoted_reference']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_105(String aliasedName) =>
+i1.GeneratedColumn<String> _column_106(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'file_metadata_id',
       aliasedName,
@@ -2545,7 +2558,7 @@ i1.GeneratedColumn<String> _column_105(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_106(String aliasedName) =>
+i1.GeneratedColumn<String> _column_107(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'transport_group_id',
       aliasedName,
@@ -2553,7 +2566,7 @@ i1.GeneratedColumn<String> _column_106(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_107(String aliasedName) =>
+i1.GeneratedColumn<String> _column_108(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'group_quoted_reference',
       aliasedName,
@@ -2580,7 +2593,7 @@ class Shape15 extends i0.VersionedTable {
       columnsByName['participant_count']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_108(String aliasedName) =>
+i1.GeneratedColumn<String> _column_109(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'share_id',
       aliasedName,
@@ -2588,7 +2601,7 @@ i1.GeneratedColumn<String> _column_108(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_109(String aliasedName) =>
+i1.GeneratedColumn<int> _column_110(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'originator_dc_account_id',
       aliasedName,
@@ -2596,7 +2609,7 @@ i1.GeneratedColumn<int> _column_109(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_110(String aliasedName) =>
+i1.GeneratedColumn<int> _column_111(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'originator_dc_msg_id',
       aliasedName,
@@ -2604,7 +2617,7 @@ i1.GeneratedColumn<int> _column_110(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_111(String aliasedName) =>
+i1.GeneratedColumn<String> _column_112(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'subject_token',
       aliasedName,
@@ -2612,7 +2625,7 @@ i1.GeneratedColumn<String> _column_111(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_112(String aliasedName) =>
+i1.GeneratedColumn<int> _column_113(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'participant_count',
       aliasedName,
@@ -2632,7 +2645,7 @@ class Shape16 extends i0.VersionedTable {
       columnsByName['role']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_113(String aliasedName) =>
+i1.GeneratedColumn<String> _column_114(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'share_id',
       aliasedName,
@@ -2640,7 +2653,7 @@ i1.GeneratedColumn<String> _column_113(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL REFERENCES message_shares(share_id)',
     );
-i1.GeneratedColumn<String> _column_114(String aliasedName) =>
+i1.GeneratedColumn<String> _column_115(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_jid',
       aliasedName,
@@ -2648,7 +2661,7 @@ i1.GeneratedColumn<String> _column_114(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_115(String aliasedName) =>
+i1.GeneratedColumn<String> _column_116(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'role',
       aliasedName,
@@ -2671,7 +2684,7 @@ class Shape17 extends i0.VersionedTable {
       columnsByName['dc_account_id']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_116(String aliasedName) =>
+i1.GeneratedColumn<int> _column_117(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'dc_msg_id',
       aliasedName,
@@ -2679,7 +2692,7 @@ i1.GeneratedColumn<int> _column_116(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_117(String aliasedName) =>
+i1.GeneratedColumn<int> _column_118(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'dc_chat_id',
       aliasedName,
@@ -2687,7 +2700,7 @@ i1.GeneratedColumn<int> _column_117(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_118(String aliasedName) =>
+i1.GeneratedColumn<int> _column_119(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'dc_account_id',
       aliasedName,
@@ -2748,7 +2761,7 @@ class Shape18 extends i0.VersionedTable {
       columnsByName['may_have_been_sent']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_119(String aliasedName) =>
+i1.GeneratedColumn<String> _column_120(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'jids',
       aliasedName,
@@ -2756,7 +2769,7 @@ i1.GeneratedColumn<String> _column_119(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_120(String aliasedName) =>
+i1.GeneratedColumn<String> _column_121(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_sync_id',
       aliasedName,
@@ -2765,7 +2778,7 @@ i1.GeneratedColumn<String> _column_120(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'\'',
       defaultValue: const i1.CustomExpression('\'\''),
     );
-i1.GeneratedColumn<String> _column_121(String aliasedName) =>
+i1.GeneratedColumn<String> _column_122(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_updated_at',
       aliasedName,
@@ -2774,7 +2787,7 @@ i1.GeneratedColumn<String> _column_121(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT CURRENT_TIMESTAMP',
       defaultValue: const i1.CustomExpression('CURRENT_TIMESTAMP'),
     );
-i1.GeneratedColumn<String> _column_122(String aliasedName) =>
+i1.GeneratedColumn<String> _column_123(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_source_id',
       aliasedName,
@@ -2783,7 +2796,7 @@ i1.GeneratedColumn<String> _column_122(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'legacy\'',
       defaultValue: const i1.CustomExpression('\'legacy\''),
     );
-i1.GeneratedColumn<String> _column_123(String aliasedName) =>
+i1.GeneratedColumn<String> _column_124(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_causal_context',
       aliasedName,
@@ -2792,7 +2805,7 @@ i1.GeneratedColumn<String> _column_123(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'{}\'',
       defaultValue: const i1.CustomExpression('\'{}\''),
     );
-i1.GeneratedColumn<String> _column_124(String aliasedName) =>
+i1.GeneratedColumn<String> _column_125(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_head_item_ids',
       aliasedName,
@@ -2801,7 +2814,7 @@ i1.GeneratedColumn<String> _column_124(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<String> _column_125(String aliasedName) =>
+i1.GeneratedColumn<String> _column_126(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_conflict_search_text',
       aliasedName,
@@ -2810,7 +2823,7 @@ i1.GeneratedColumn<String> _column_125(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'\'',
       defaultValue: const i1.CustomExpression('\'\''),
     );
-i1.GeneratedColumn<int> _column_126(String aliasedName) =>
+i1.GeneratedColumn<int> _column_127(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'draft_conflict_has_attachments',
       aliasedName,
@@ -2820,7 +2833,7 @@ i1.GeneratedColumn<int> _column_126(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (draft_conflict_has_attachments IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_127(String aliasedName) =>
+i1.GeneratedColumn<String> _column_128(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_recipients',
       aliasedName,
@@ -2829,7 +2842,7 @@ i1.GeneratedColumn<String> _column_127(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<String> _column_128(String aliasedName) =>
+i1.GeneratedColumn<String> _column_129(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quoting_stanza_id',
       aliasedName,
@@ -2837,7 +2850,7 @@ i1.GeneratedColumn<String> _column_128(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_129(String aliasedName) =>
+i1.GeneratedColumn<String> _column_130(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quoting_origin_id',
       aliasedName,
@@ -2845,7 +2858,7 @@ i1.GeneratedColumn<String> _column_129(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_130(String aliasedName) =>
+i1.GeneratedColumn<String> _column_131(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quoting_muc_stanza_id',
       aliasedName,
@@ -2853,7 +2866,7 @@ i1.GeneratedColumn<String> _column_130(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_131(String aliasedName) =>
+i1.GeneratedColumn<String> _column_132(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quoting_email_message_id',
       aliasedName,
@@ -2861,7 +2874,7 @@ i1.GeneratedColumn<String> _column_131(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_132(String aliasedName) =>
+i1.GeneratedColumn<String> _column_133(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quoting_email_account_jid',
       aliasedName,
@@ -2869,7 +2882,7 @@ i1.GeneratedColumn<String> _column_132(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_133(String aliasedName) =>
+i1.GeneratedColumn<String> _column_134(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'quote_snapshot',
       aliasedName,
@@ -2877,7 +2890,7 @@ i1.GeneratedColumn<String> _column_133(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_134(String aliasedName) =>
+i1.GeneratedColumn<String> _column_135(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'attachment_metadata_ids',
       aliasedName,
@@ -2886,7 +2899,7 @@ i1.GeneratedColumn<String> _column_134(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<String> _column_135(String aliasedName) =>
+i1.GeneratedColumn<String> _column_136(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'calendar_task_ics',
       aliasedName,
@@ -2894,7 +2907,7 @@ i1.GeneratedColumn<String> _column_135(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_136(String aliasedName) =>
+i1.GeneratedColumn<String> _column_137(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'forwarded_blocks',
       aliasedName,
@@ -2903,7 +2916,7 @@ i1.GeneratedColumn<String> _column_136(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<int> _column_137(String aliasedName) =>
+i1.GeneratedColumn<int> _column_138(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'autosave_enabled',
       aliasedName,
@@ -2913,7 +2926,7 @@ i1.GeneratedColumn<int> _column_137(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (autosave_enabled IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_138(String aliasedName) =>
+i1.GeneratedColumn<int> _column_139(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'may_have_been_sent',
       aliasedName,
@@ -2952,7 +2965,7 @@ class Shape19 extends i0.VersionedTable {
       columnsByName['withdrawn_quote_ids']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_139(String aliasedName) =>
+i1.GeneratedColumn<String> _column_140(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'item_id',
       aliasedName,
@@ -2960,7 +2973,7 @@ i1.GeneratedColumn<String> _column_139(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_140(String aliasedName) =>
+i1.GeneratedColumn<String> _column_141(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_sync_id',
       aliasedName,
@@ -2968,7 +2981,7 @@ i1.GeneratedColumn<String> _column_140(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_141(String aliasedName) =>
+i1.GeneratedColumn<String> _column_142(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'actor_id',
       aliasedName,
@@ -2976,7 +2989,7 @@ i1.GeneratedColumn<String> _column_141(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_142(String aliasedName) =>
+i1.GeneratedColumn<int> _column_143(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'counter',
       aliasedName,
@@ -2984,7 +2997,7 @@ i1.GeneratedColumn<int> _column_142(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_143(String aliasedName) =>
+i1.GeneratedColumn<String> _column_144(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'causal_context',
       aliasedName,
@@ -2992,7 +3005,7 @@ i1.GeneratedColumn<String> _column_143(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_144(String aliasedName) =>
+i1.GeneratedColumn<String> _column_145(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'document',
       aliasedName,
@@ -3000,7 +3013,7 @@ i1.GeneratedColumn<String> _column_144(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_145(String aliasedName) =>
+i1.GeneratedColumn<String> _column_146(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'publication_state',
       aliasedName,
@@ -3009,7 +3022,7 @@ i1.GeneratedColumn<String> _column_145(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'pending\'',
       defaultValue: const i1.CustomExpression('\'pending\''),
     );
-i1.GeneratedColumn<String> _column_146(String aliasedName) =>
+i1.GeneratedColumn<String> _column_147(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sync_issue',
       aliasedName,
@@ -3017,7 +3030,7 @@ i1.GeneratedColumn<String> _column_146(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_147(String aliasedName) =>
+i1.GeneratedColumn<String> _column_148(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'withdrawn_quote_ids',
       aliasedName,
@@ -3063,7 +3076,7 @@ class Shape20 extends i0.VersionedTable {
       columnsByName['thumbnail_data']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_148(String aliasedName) =>
+i1.GeneratedColumn<String> _column_149(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'filename',
       aliasedName,
@@ -3071,7 +3084,7 @@ i1.GeneratedColumn<String> _column_148(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_149(String aliasedName) =>
+i1.GeneratedColumn<String> _column_150(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'path',
       aliasedName,
@@ -3079,7 +3092,7 @@ i1.GeneratedColumn<String> _column_149(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_150(String aliasedName) =>
+i1.GeneratedColumn<String> _column_151(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'draft_source_urls',
       aliasedName,
@@ -3087,7 +3100,7 @@ i1.GeneratedColumn<String> _column_150(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_151(String aliasedName) =>
+i1.GeneratedColumn<String> _column_152(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_urls',
       aliasedName,
@@ -3095,7 +3108,7 @@ i1.GeneratedColumn<String> _column_151(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_152(String aliasedName) =>
+i1.GeneratedColumn<String> _column_153(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'mime_type',
       aliasedName,
@@ -3103,7 +3116,7 @@ i1.GeneratedColumn<String> _column_152(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_153(String aliasedName) =>
+i1.GeneratedColumn<int> _column_154(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'size_bytes',
       aliasedName,
@@ -3111,7 +3124,7 @@ i1.GeneratedColumn<int> _column_153(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_154(String aliasedName) =>
+i1.GeneratedColumn<int> _column_155(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'width',
       aliasedName,
@@ -3119,7 +3132,7 @@ i1.GeneratedColumn<int> _column_154(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_155(String aliasedName) =>
+i1.GeneratedColumn<int> _column_156(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'height',
       aliasedName,
@@ -3127,7 +3140,7 @@ i1.GeneratedColumn<int> _column_155(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_156(String aliasedName) =>
+i1.GeneratedColumn<String> _column_157(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'encryption_key',
       aliasedName,
@@ -3135,7 +3148,7 @@ i1.GeneratedColumn<String> _column_156(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_157(String aliasedName) =>
+i1.GeneratedColumn<String> _column_158(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'encryption_i_v',
       aliasedName,
@@ -3143,7 +3156,7 @@ i1.GeneratedColumn<String> _column_157(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_158(String aliasedName) =>
+i1.GeneratedColumn<String> _column_159(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'encryption_scheme',
       aliasedName,
@@ -3151,7 +3164,7 @@ i1.GeneratedColumn<String> _column_158(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_159(String aliasedName) =>
+i1.GeneratedColumn<String> _column_160(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'cipher_text_hashes',
       aliasedName,
@@ -3159,7 +3172,7 @@ i1.GeneratedColumn<String> _column_159(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_160(String aliasedName) =>
+i1.GeneratedColumn<String> _column_161(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'plain_text_hashes',
       aliasedName,
@@ -3167,7 +3180,7 @@ i1.GeneratedColumn<String> _column_160(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_161(String aliasedName) =>
+i1.GeneratedColumn<String> _column_162(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'thumbnail_type',
       aliasedName,
@@ -3175,7 +3188,7 @@ i1.GeneratedColumn<String> _column_161(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_162(String aliasedName) =>
+i1.GeneratedColumn<String> _column_163(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'thumbnail_data',
       aliasedName,
@@ -3192,7 +3205,7 @@ class Shape21 extends i0.VersionedTable {
       columnsByName['file_metadata_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_163(String aliasedName) =>
+i1.GeneratedColumn<int> _column_164(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'draft_id',
       aliasedName,
@@ -3200,7 +3213,7 @@ i1.GeneratedColumn<int> _column_163(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL REFERENCES drafts(id)',
     );
-i1.GeneratedColumn<String> _column_164(String aliasedName) =>
+i1.GeneratedColumn<String> _column_165(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'file_metadata_id',
       aliasedName,
@@ -3217,7 +3230,7 @@ class Shape22 extends i0.VersionedTable {
       columnsByName['file_metadata_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_165(String aliasedName) =>
+i1.GeneratedColumn<String> _column_166(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'item_id',
       aliasedName,
@@ -3244,7 +3257,7 @@ class Shape23 extends i0.VersionedTable {
       columnsByName['label']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_166(String aliasedName) =>
+i1.GeneratedColumn<int> _column_167(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'id',
       aliasedName,
@@ -3252,7 +3265,7 @@ i1.GeneratedColumn<int> _column_166(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_167(String aliasedName) =>
+i1.GeneratedColumn<String> _column_168(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'identity_key',
       aliasedName,
@@ -3260,7 +3273,7 @@ i1.GeneratedColumn<String> _column_167(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_168(String aliasedName) =>
+i1.GeneratedColumn<String> _column_169(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'signed_pre_key',
       aliasedName,
@@ -3268,7 +3281,7 @@ i1.GeneratedColumn<String> _column_168(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_169(String aliasedName) =>
+i1.GeneratedColumn<String> _column_170(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'old_signed_pre_key',
       aliasedName,
@@ -3276,7 +3289,7 @@ i1.GeneratedColumn<String> _column_169(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_170(String aliasedName) =>
+i1.GeneratedColumn<String> _column_171(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'onetime_pre_keys',
       aliasedName,
@@ -3284,7 +3297,7 @@ i1.GeneratedColumn<String> _column_170(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_171(String aliasedName) =>
+i1.GeneratedColumn<String> _column_172(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'label',
       aliasedName,
@@ -3309,7 +3322,7 @@ class Shape24 extends i0.VersionedTable {
       columnsByName['label']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_172(String aliasedName) =>
+i1.GeneratedColumn<int> _column_173(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'device',
       aliasedName,
@@ -3317,7 +3330,7 @@ i1.GeneratedColumn<int> _column_172(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_173(String aliasedName) =>
+i1.GeneratedColumn<int> _column_174(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'trust',
       aliasedName,
@@ -3326,7 +3339,7 @@ i1.GeneratedColumn<int> _column_173(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 1',
       defaultValue: const i1.CustomExpression('1'),
     );
-i1.GeneratedColumn<int> _column_174(String aliasedName) =>
+i1.GeneratedColumn<int> _column_175(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'trusted',
       aliasedName,
@@ -3344,7 +3357,7 @@ class Shape25 extends i0.VersionedTable {
       columnsByName['devices']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_175(String aliasedName) =>
+i1.GeneratedColumn<String> _column_176(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'devices',
       aliasedName,
@@ -3363,7 +3376,7 @@ class Shape26 extends i0.VersionedTable {
       columnsByName['serialized']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_176(String aliasedName) =>
+i1.GeneratedColumn<String> _column_177(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'serialized',
       aliasedName,
@@ -3384,7 +3397,7 @@ class Shape27 extends i0.VersionedTable {
       columnsByName['updated_at']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_177(String aliasedName) =>
+i1.GeneratedColumn<String> _column_178(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'bundle_json',
       aliasedName,
@@ -3405,7 +3418,7 @@ class Shape28 extends i0.VersionedTable {
       columnsByName['emoji']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_178(String aliasedName) =>
+i1.GeneratedColumn<String> _column_179(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'message_i_d',
       aliasedName,
@@ -3413,7 +3426,7 @@ i1.GeneratedColumn<String> _column_178(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_179(String aliasedName) =>
+i1.GeneratedColumn<String> _column_180(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'emoji',
       aliasedName,
@@ -3458,7 +3471,7 @@ class Shape30 extends i0.VersionedTable {
       columnsByName['media_path']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_180(String aliasedName) =>
+i1.GeneratedColumn<String> _column_181(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sender_name',
       aliasedName,
@@ -3466,7 +3479,7 @@ i1.GeneratedColumn<String> _column_180(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_181(String aliasedName) =>
+i1.GeneratedColumn<String> _column_182(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'body',
       aliasedName,
@@ -3474,7 +3487,7 @@ i1.GeneratedColumn<String> _column_181(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_182(String aliasedName) =>
+i1.GeneratedColumn<String> _column_183(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'avatar_path',
       aliasedName,
@@ -3482,7 +3495,7 @@ i1.GeneratedColumn<String> _column_182(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_183(String aliasedName) =>
+i1.GeneratedColumn<String> _column_184(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'media_mime_type',
       aliasedName,
@@ -3490,7 +3503,7 @@ i1.GeneratedColumn<String> _column_183(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_184(String aliasedName) =>
+i1.GeneratedColumn<String> _column_185(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'media_path',
       aliasedName,
@@ -3527,7 +3540,7 @@ class Shape31 extends i0.VersionedTable {
       columnsByName['contact_display_name']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_185(String aliasedName) =>
+i1.GeneratedColumn<String> _column_186(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'address_key',
       aliasedName,
@@ -3535,7 +3548,7 @@ i1.GeneratedColumn<String> _column_185(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_186(String aliasedName) =>
+i1.GeneratedColumn<String> _column_187(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'title',
       aliasedName,
@@ -3543,7 +3556,7 @@ i1.GeneratedColumn<String> _column_186(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_187(String aliasedName) =>
+i1.GeneratedColumn<String> _column_188(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'presence',
       aliasedName,
@@ -3551,7 +3564,7 @@ i1.GeneratedColumn<String> _column_187(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_188(String aliasedName) =>
+i1.GeneratedColumn<String> _column_189(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'status',
       aliasedName,
@@ -3559,7 +3572,7 @@ i1.GeneratedColumn<String> _column_188(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_189(String aliasedName) =>
+i1.GeneratedColumn<String> _column_190(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'avatar_hash',
       aliasedName,
@@ -3567,7 +3580,7 @@ i1.GeneratedColumn<String> _column_189(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_190(String aliasedName) =>
+i1.GeneratedColumn<String> _column_191(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'subscription',
       aliasedName,
@@ -3575,7 +3588,7 @@ i1.GeneratedColumn<String> _column_190(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_191(String aliasedName) =>
+i1.GeneratedColumn<String> _column_192(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'ask',
       aliasedName,
@@ -3583,7 +3596,7 @@ i1.GeneratedColumn<String> _column_191(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_192(String aliasedName) =>
+i1.GeneratedColumn<String> _column_193(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_i_d',
       aliasedName,
@@ -3591,7 +3604,7 @@ i1.GeneratedColumn<String> _column_192(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_193(String aliasedName) =>
+i1.GeneratedColumn<String> _column_194(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_avatar_path',
       aliasedName,
@@ -3599,7 +3612,7 @@ i1.GeneratedColumn<String> _column_193(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_194(String aliasedName) =>
+i1.GeneratedColumn<String> _column_195(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_display_name',
       aliasedName,
@@ -3686,7 +3699,7 @@ class Shape33 extends i0.VersionedTable {
       columnsByName['email_from_address']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_195(String aliasedName) =>
+i1.GeneratedColumn<int> _column_196(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'type',
       aliasedName,
@@ -3694,7 +3707,7 @@ i1.GeneratedColumn<int> _column_195(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_196(String aliasedName) =>
+i1.GeneratedColumn<int> _column_197(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'transport',
       aliasedName,
@@ -3703,7 +3716,7 @@ i1.GeneratedColumn<int> _column_196(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_197(String aliasedName) =>
+i1.GeneratedColumn<String> _column_198(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'my_nickname',
       aliasedName,
@@ -3711,7 +3724,7 @@ i1.GeneratedColumn<String> _column_197(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_198(String aliasedName) =>
+i1.GeneratedColumn<String> _column_199(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'alert',
       aliasedName,
@@ -3719,7 +3732,7 @@ i1.GeneratedColumn<String> _column_198(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_199(String aliasedName) =>
+i1.GeneratedColumn<String> _column_200(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'last_change_timestamp',
       aliasedName,
@@ -3727,7 +3740,7 @@ i1.GeneratedColumn<String> _column_199(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_200(String aliasedName) =>
+i1.GeneratedColumn<int> _column_201(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'unread_count',
       aliasedName,
@@ -3736,7 +3749,7 @@ i1.GeneratedColumn<int> _column_200(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_201(String aliasedName) =>
+i1.GeneratedColumn<int> _column_202(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'open',
       aliasedName,
@@ -3745,7 +3758,7 @@ i1.GeneratedColumn<int> _column_201(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (open IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_202(String aliasedName) =>
+i1.GeneratedColumn<int> _column_203(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provider_inbox_history',
       aliasedName,
@@ -3755,7 +3768,7 @@ i1.GeneratedColumn<int> _column_202(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (provider_inbox_history IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_203(String aliasedName) =>
+i1.GeneratedColumn<int> _column_204(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'muted',
       aliasedName,
@@ -3764,7 +3777,7 @@ i1.GeneratedColumn<int> _column_203(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (muted IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_204(String aliasedName) =>
+i1.GeneratedColumn<int> _column_205(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'invite_prompt_dismissed',
       aliasedName,
@@ -3774,7 +3787,7 @@ i1.GeneratedColumn<int> _column_204(String aliasedName) =>
           'NOT NULL DEFAULT 0 CHECK (invite_prompt_dismissed IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_205(String aliasedName) =>
+i1.GeneratedColumn<int> _column_206(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'favorited',
       aliasedName,
@@ -3783,7 +3796,7 @@ i1.GeneratedColumn<int> _column_205(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (favorited IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_206(String aliasedName) =>
+i1.GeneratedColumn<int> _column_207(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'archived',
       aliasedName,
@@ -3792,7 +3805,7 @@ i1.GeneratedColumn<int> _column_206(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_207(String aliasedName) =>
+i1.GeneratedColumn<String> _column_208(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'archive_source_jid',
       aliasedName,
@@ -3800,7 +3813,7 @@ i1.GeneratedColumn<String> _column_207(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_208(String aliasedName) =>
+i1.GeneratedColumn<int> _column_209(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'hidden',
       aliasedName,
@@ -3809,7 +3822,7 @@ i1.GeneratedColumn<int> _column_208(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_209(String aliasedName) =>
+i1.GeneratedColumn<int> _column_210(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'provisional',
       aliasedName,
@@ -3818,7 +3831,7 @@ i1.GeneratedColumn<int> _column_209(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (provisional IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_210(String aliasedName) =>
+i1.GeneratedColumn<int> _column_211(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'spam',
       aliasedName,
@@ -3827,7 +3840,7 @@ i1.GeneratedColumn<int> _column_210(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (spam IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_211(String aliasedName) =>
+i1.GeneratedColumn<String> _column_212(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'spam_updated_at',
       aliasedName,
@@ -3835,7 +3848,7 @@ i1.GeneratedColumn<String> _column_211(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_212(String aliasedName) =>
+i1.GeneratedColumn<int> _column_213(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'encryption_protocol',
       aliasedName,
@@ -3844,7 +3857,7 @@ i1.GeneratedColumn<int> _column_212(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 1',
       defaultValue: const i1.CustomExpression('1'),
     );
-i1.GeneratedColumn<String> _column_213(String aliasedName) =>
+i1.GeneratedColumn<String> _column_214(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_avatar_hash',
       aliasedName,
@@ -3852,7 +3865,7 @@ i1.GeneratedColumn<String> _column_213(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_214(String aliasedName) =>
+i1.GeneratedColumn<String> _column_215(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'contact_jid',
       aliasedName,
@@ -3860,7 +3873,7 @@ i1.GeneratedColumn<String> _column_214(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_215(String aliasedName) =>
+i1.GeneratedColumn<String> _column_216(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'account_jid',
       aliasedName,
@@ -3868,7 +3881,7 @@ i1.GeneratedColumn<String> _column_215(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_216(String aliasedName) =>
+i1.GeneratedColumn<String> _column_217(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'peer_jid',
       aliasedName,
@@ -3876,7 +3889,7 @@ i1.GeneratedColumn<String> _column_216(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_217(String aliasedName) =>
+i1.GeneratedColumn<String> _column_218(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'chat_state',
       aliasedName,
@@ -3884,7 +3897,7 @@ i1.GeneratedColumn<String> _column_217(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_218(String aliasedName) =>
+i1.GeneratedColumn<String> _column_219(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'email_address',
       aliasedName,
@@ -3892,7 +3905,7 @@ i1.GeneratedColumn<String> _column_218(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_219(String aliasedName) =>
+i1.GeneratedColumn<String> _column_220(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'email_from_address',
       aliasedName,
@@ -3909,7 +3922,7 @@ class Shape34 extends i0.VersionedTable {
       columnsByName['last_seen']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_220(String aliasedName) =>
+i1.GeneratedColumn<String> _column_221(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'last_seen',
       aliasedName,
@@ -3928,7 +3941,7 @@ class Shape35 extends i0.VersionedTable {
       columnsByName['delta_chat_id']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_221(String aliasedName) =>
+i1.GeneratedColumn<String> _column_222(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'chat_jid',
       aliasedName,
@@ -3936,7 +3949,7 @@ i1.GeneratedColumn<String> _column_221(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL REFERENCES chats(jid)',
     );
-i1.GeneratedColumn<int> _column_222(String aliasedName) =>
+i1.GeneratedColumn<int> _column_223(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_account_id',
       aliasedName,
@@ -3945,7 +3958,7 @@ i1.GeneratedColumn<int> _column_222(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_223(String aliasedName) =>
+i1.GeneratedColumn<int> _column_224(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_chat_id',
       aliasedName,
@@ -3974,7 +3987,7 @@ class Shape36 extends i0.VersionedTable {
       columnsByName['imported_at']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_224(String aliasedName) =>
+i1.GeneratedColumn<String> _column_225(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'fingerprint',
       aliasedName,
@@ -3982,7 +3995,7 @@ i1.GeneratedColumn<String> _column_224(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_225(String aliasedName) =>
+i1.GeneratedColumn<int> _column_226(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_contact_id',
       aliasedName,
@@ -3990,7 +4003,7 @@ i1.GeneratedColumn<int> _column_225(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_226(String aliasedName) =>
+i1.GeneratedColumn<String> _column_227(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'identity_binding',
       aliasedName,
@@ -3998,7 +4011,7 @@ i1.GeneratedColumn<String> _column_226(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_227(String aliasedName) =>
+i1.GeneratedColumn<String> _column_228(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'user_ids_json',
       aliasedName,
@@ -4006,7 +4019,7 @@ i1.GeneratedColumn<String> _column_227(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_228(String aliasedName) =>
+i1.GeneratedColumn<String> _column_229(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'imported_at',
       aliasedName,
@@ -4025,7 +4038,7 @@ class Shape37 extends i0.VersionedTable {
       columnsByName['display_name']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_229(String aliasedName) =>
+i1.GeneratedColumn<String> _column_230(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'native_i_d',
       aliasedName,
@@ -4033,7 +4046,7 @@ i1.GeneratedColumn<String> _column_229(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_230(String aliasedName) =>
+i1.GeneratedColumn<String> _column_231(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'display_name',
       aliasedName,
@@ -4058,7 +4071,7 @@ class Shape38 extends i0.VersionedTable {
       columnsByName['updated_at']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_231(String aliasedName) =>
+i1.GeneratedColumn<String> _column_232(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'display_name_override',
       aliasedName,
@@ -4066,7 +4079,7 @@ i1.GeneratedColumn<String> _column_231(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_232(String aliasedName) =>
+i1.GeneratedColumn<String> _column_233(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'folder_collection_id',
       aliasedName,
@@ -4074,7 +4087,7 @@ i1.GeneratedColumn<String> _column_232(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_233(String aliasedName) =>
+i1.GeneratedColumn<String> _column_234(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'folder_rule_updated_at',
       aliasedName,
@@ -4115,7 +4128,7 @@ class Shape39 extends i0.VersionedTable {
       columnsByName['source_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_234(String aliasedName) =>
+i1.GeneratedColumn<int> _column_235(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'manual',
       aliasedName,
@@ -4124,7 +4137,7 @@ i1.GeneratedColumn<int> _column_234(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (manual IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_235(String aliasedName) =>
+i1.GeneratedColumn<String> _column_236(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'active_updated_at',
       aliasedName,
@@ -4132,7 +4145,7 @@ i1.GeneratedColumn<String> _column_235(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_236(String aliasedName) =>
+i1.GeneratedColumn<String> _column_237(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'manual_updated_at',
       aliasedName,
@@ -4140,7 +4153,7 @@ i1.GeneratedColumn<String> _column_236(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_237(String aliasedName) =>
+i1.GeneratedColumn<String> _column_238(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'favorite_updated_at',
       aliasedName,
@@ -4148,7 +4161,7 @@ i1.GeneratedColumn<String> _column_237(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_238(String aliasedName) =>
+i1.GeneratedColumn<String> _column_239(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'display_name_updated_at',
       aliasedName,
@@ -4156,7 +4169,7 @@ i1.GeneratedColumn<String> _column_238(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_239(String aliasedName) =>
+i1.GeneratedColumn<String> _column_240(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_id',
       aliasedName,
@@ -4187,7 +4200,7 @@ class Shape40 extends i0.VersionedTable {
       columnsByName['source_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_240(String aliasedName) =>
+i1.GeneratedColumn<String> _column_241(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'field_id',
       aliasedName,
@@ -4195,7 +4208,7 @@ i1.GeneratedColumn<String> _column_240(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_241(String aliasedName) =>
+i1.GeneratedColumn<String> _column_242(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'value',
       aliasedName,
@@ -4226,7 +4239,7 @@ class Shape42 extends i0.VersionedTable {
       columnsByName['suggestions']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_242(String aliasedName) =>
+i1.GeneratedColumn<String> _column_243(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sticker_pack_i_d',
       aliasedName,
@@ -4234,7 +4247,7 @@ i1.GeneratedColumn<String> _column_242(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_243(String aliasedName) =>
+i1.GeneratedColumn<String> _column_244(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'file_metadata_i_d',
       aliasedName,
@@ -4242,7 +4255,7 @@ i1.GeneratedColumn<String> _column_243(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_244(String aliasedName) =>
+i1.GeneratedColumn<String> _column_245(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'description',
       aliasedName,
@@ -4250,7 +4263,7 @@ i1.GeneratedColumn<String> _column_244(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_245(String aliasedName) =>
+i1.GeneratedColumn<String> _column_246(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'suggestions',
       aliasedName,
@@ -4277,7 +4290,7 @@ class Shape43 extends i0.VersionedTable {
       columnsByName['added_timestamp']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_246(String aliasedName) =>
+i1.GeneratedColumn<String> _column_247(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'name',
       aliasedName,
@@ -4285,7 +4298,7 @@ i1.GeneratedColumn<String> _column_246(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_247(String aliasedName) =>
+i1.GeneratedColumn<String> _column_248(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'hash_algorithm',
       aliasedName,
@@ -4293,7 +4306,7 @@ i1.GeneratedColumn<String> _column_247(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_248(String aliasedName) =>
+i1.GeneratedColumn<String> _column_249(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'hash_value',
       aliasedName,
@@ -4301,7 +4314,7 @@ i1.GeneratedColumn<String> _column_248(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_249(String aliasedName) =>
+i1.GeneratedColumn<int> _column_250(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'restricted',
       aliasedName,
@@ -4309,7 +4322,7 @@ i1.GeneratedColumn<int> _column_249(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL CHECK (restricted IN (0, 1))',
     );
-i1.GeneratedColumn<String> _column_250(String aliasedName) =>
+i1.GeneratedColumn<String> _column_251(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'added_timestamp',
       aliasedName,
@@ -4332,7 +4345,7 @@ class Shape44 extends i0.VersionedTable {
       columnsByName['source_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<int> _column_251(String aliasedName) =>
+i1.GeneratedColumn<int> _column_252(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'blocked_message_count',
       aliasedName,
@@ -4341,7 +4354,7 @@ i1.GeneratedColumn<int> _column_251(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_252(String aliasedName) =>
+i1.GeneratedColumn<String> _column_253(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'last_blocked_message_at',
       aliasedName,
@@ -4358,7 +4371,7 @@ class Shape45 extends i0.VersionedTable {
       columnsByName['revision']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_253(String aliasedName) =>
+i1.GeneratedColumn<String> _column_254(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'revision',
       aliasedName,
@@ -4377,7 +4390,7 @@ class Shape46 extends i0.VersionedTable {
       columnsByName['source_id']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_254(String aliasedName) =>
+i1.GeneratedColumn<String> _column_255(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'flagged_at',
       aliasedName,
@@ -4398,7 +4411,7 @@ class Shape47 extends i0.VersionedTable {
       columnsByName['updated_at']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_255(String aliasedName) =>
+i1.GeneratedColumn<String> _column_256(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'prompt_id',
       aliasedName,
@@ -4406,7 +4419,7 @@ i1.GeneratedColumn<String> _column_255(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_256(String aliasedName) =>
+i1.GeneratedColumn<String> _column_257(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'status',
       aliasedName,
@@ -4414,7 +4427,7 @@ i1.GeneratedColumn<String> _column_256(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_257(String aliasedName) =>
+i1.GeneratedColumn<int> _column_258(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'updated_at',
       aliasedName,
@@ -4443,7 +4456,7 @@ class Shape48 extends i0.VersionedTable {
       columnsByName['updated_at']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_258(String aliasedName) =>
+i1.GeneratedColumn<int> _column_259(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_account_id',
       aliasedName,
@@ -4451,7 +4464,7 @@ i1.GeneratedColumn<int> _column_258(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_259(String aliasedName) =>
+i1.GeneratedColumn<int> _column_260(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'watermark_delta_msg_id',
       aliasedName,
@@ -4459,7 +4472,7 @@ i1.GeneratedColumn<int> _column_259(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_260(String aliasedName) =>
+i1.GeneratedColumn<int> _column_261(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'target_delta_msg_id',
       aliasedName,
@@ -4467,7 +4480,7 @@ i1.GeneratedColumn<int> _column_260(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_261(String aliasedName) =>
+i1.GeneratedColumn<int> _column_262(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'last_projected_delta_msg_id',
       aliasedName,
@@ -4475,7 +4488,7 @@ i1.GeneratedColumn<int> _column_261(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_262(String aliasedName) =>
+i1.GeneratedColumn<int> _column_263(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'fetch_completed',
       aliasedName,
@@ -4529,7 +4542,7 @@ class Shape49 extends i0.VersionedTable {
       columnsByName['sent_total']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_263(String aliasedName) =>
+i1.GeneratedColumn<int> _column_264(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'account_id',
       aliasedName,
@@ -4537,7 +4550,7 @@ i1.GeneratedColumn<int> _column_263(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_264(String aliasedName) =>
+i1.GeneratedColumn<int> _column_265(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'phase',
       aliasedName,
@@ -4545,7 +4558,7 @@ i1.GeneratedColumn<int> _column_264(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_265(String aliasedName) =>
+i1.GeneratedColumn<int> _column_266(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'allowance',
       aliasedName,
@@ -4554,7 +4567,7 @@ i1.GeneratedColumn<int> _column_265(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_266(String aliasedName) =>
+i1.GeneratedColumn<String> _column_267(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'inbox_cursor',
       aliasedName,
@@ -4562,7 +4575,7 @@ i1.GeneratedColumn<String> _column_266(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_267(String aliasedName) =>
+i1.GeneratedColumn<int> _column_268(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'extend_sent',
       aliasedName,
@@ -4571,7 +4584,7 @@ i1.GeneratedColumn<int> _column_267(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (extend_sent IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_268(String aliasedName) =>
+i1.GeneratedColumn<int> _column_269(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'background',
       aliasedName,
@@ -4580,7 +4593,7 @@ i1.GeneratedColumn<int> _column_268(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (background IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_269(String aliasedName) =>
+i1.GeneratedColumn<int> _column_270(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'live',
       aliasedName,
@@ -4589,7 +4602,7 @@ i1.GeneratedColumn<int> _column_269(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (live IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<String> _column_270(String aliasedName) =>
+i1.GeneratedColumn<String> _column_271(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'folder',
       aliasedName,
@@ -4597,7 +4610,7 @@ i1.GeneratedColumn<String> _column_270(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_271(String aliasedName) =>
+i1.GeneratedColumn<int> _column_272(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'validity',
       aliasedName,
@@ -4605,7 +4618,7 @@ i1.GeneratedColumn<int> _column_271(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_272(String aliasedName) =>
+i1.GeneratedColumn<int> _column_273(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'indexed_through',
       aliasedName,
@@ -4614,7 +4627,7 @@ i1.GeneratedColumn<int> _column_272(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_273(String aliasedName) =>
+i1.GeneratedColumn<int> _column_274(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'live_after',
       aliasedName,
@@ -4622,7 +4635,7 @@ i1.GeneratedColumn<int> _column_273(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_274(String aliasedName) =>
+i1.GeneratedColumn<int> _column_275(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'upper',
       aliasedName,
@@ -4630,7 +4643,7 @@ i1.GeneratedColumn<int> _column_274(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_275(String aliasedName) =>
+i1.GeneratedColumn<int> _column_276(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'before_uid',
       aliasedName,
@@ -4638,7 +4651,7 @@ i1.GeneratedColumn<int> _column_275(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_276(String aliasedName) =>
+i1.GeneratedColumn<int> _column_277(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'cutoff',
       aliasedName,
@@ -4646,7 +4659,7 @@ i1.GeneratedColumn<int> _column_276(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_277(String aliasedName) =>
+i1.GeneratedColumn<int> _column_278(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'inbox_checked',
       aliasedName,
@@ -4655,7 +4668,7 @@ i1.GeneratedColumn<int> _column_277(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_278(String aliasedName) =>
+i1.GeneratedColumn<int> _column_279(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'sent_checked',
       aliasedName,
@@ -4664,7 +4677,7 @@ i1.GeneratedColumn<int> _column_278(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_279(String aliasedName) =>
+i1.GeneratedColumn<int> _column_280(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'added',
       aliasedName,
@@ -4673,7 +4686,7 @@ i1.GeneratedColumn<int> _column_279(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_280(String aliasedName) =>
+i1.GeneratedColumn<int> _column_281(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'unplaced',
       aliasedName,
@@ -4682,7 +4695,7 @@ i1.GeneratedColumn<int> _column_280(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
-i1.GeneratedColumn<int> _column_281(String aliasedName) =>
+i1.GeneratedColumn<int> _column_282(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'sent_total',
       aliasedName,
@@ -4701,7 +4714,7 @@ class Shape50 extends i0.VersionedTable {
       columnsByName['alias']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_282(String aliasedName) =>
+i1.GeneratedColumn<String> _column_283(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'alias',
       aliasedName,
@@ -4730,7 +4743,7 @@ class Shape51 extends i0.VersionedTable {
       columnsByName['handled']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_283(String aliasedName) =>
+i1.GeneratedColumn<String> _column_284(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'folder',
       aliasedName,
@@ -4738,7 +4751,7 @@ i1.GeneratedColumn<String> _column_283(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_284(String aliasedName) =>
+i1.GeneratedColumn<int> _column_285(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'validity',
       aliasedName,
@@ -4746,7 +4759,7 @@ i1.GeneratedColumn<int> _column_284(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_285(String aliasedName) =>
+i1.GeneratedColumn<int> _column_286(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'uid',
       aliasedName,
@@ -4754,7 +4767,7 @@ i1.GeneratedColumn<int> _column_285(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_286(String aliasedName) =>
+i1.GeneratedColumn<int> _column_287(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'stamp',
       aliasedName,
@@ -4762,7 +4775,7 @@ i1.GeneratedColumn<int> _column_286(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_287(String aliasedName) =>
+i1.GeneratedColumn<String> _column_288(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'review_alias',
       aliasedName,
@@ -4770,7 +4783,7 @@ i1.GeneratedColumn<String> _column_287(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_288(String aliasedName) =>
+i1.GeneratedColumn<int> _column_289(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'handled',
       aliasedName,
@@ -4828,7 +4841,7 @@ class Shape52 extends i0.VersionedTable {
       columnsByName['updated_at_millis']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_289(String aliasedName) =>
+i1.GeneratedColumn<String> _column_290(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'meeting_key',
       aliasedName,
@@ -4836,7 +4849,7 @@ i1.GeneratedColumn<String> _column_289(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_290(String aliasedName) =>
+i1.GeneratedColumn<String> _column_291(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'uid',
       aliasedName,
@@ -4844,7 +4857,7 @@ i1.GeneratedColumn<String> _column_290(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_291(String aliasedName) =>
+i1.GeneratedColumn<String> _column_292(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'organizer_address',
       aliasedName,
@@ -4852,7 +4865,7 @@ i1.GeneratedColumn<String> _column_291(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_292(String aliasedName) =>
+i1.GeneratedColumn<int> _column_293(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'local_role',
       aliasedName,
@@ -4860,7 +4873,7 @@ i1.GeneratedColumn<int> _column_292(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_293(String aliasedName) =>
+i1.GeneratedColumn<int> _column_294(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'lifecycle',
       aliasedName,
@@ -4868,7 +4881,7 @@ i1.GeneratedColumn<int> _column_293(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_294(String aliasedName) =>
+i1.GeneratedColumn<int> _column_295(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'response_status',
       aliasedName,
@@ -4876,7 +4889,7 @@ i1.GeneratedColumn<int> _column_294(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_295(String aliasedName) =>
+i1.GeneratedColumn<int> _column_296(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'method',
       aliasedName,
@@ -4884,7 +4897,7 @@ i1.GeneratedColumn<int> _column_295(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_296(String aliasedName) =>
+i1.GeneratedColumn<int> _column_297(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'sequence',
       aliasedName,
@@ -4892,7 +4905,7 @@ i1.GeneratedColumn<int> _column_296(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_297(String aliasedName) =>
+i1.GeneratedColumn<int> _column_298(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'dtstamp_millis',
       aliasedName,
@@ -4900,7 +4913,7 @@ i1.GeneratedColumn<int> _column_297(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_298(String aliasedName) =>
+i1.GeneratedColumn<String> _column_299(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'canonical_ics',
       aliasedName,
@@ -4908,7 +4921,7 @@ i1.GeneratedColumn<String> _column_298(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_299(String aliasedName) =>
+i1.GeneratedColumn<String> _column_300(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'local_reminder_override_json',
       aliasedName,
@@ -4916,7 +4929,7 @@ i1.GeneratedColumn<String> _column_299(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_300(String aliasedName) =>
+i1.GeneratedColumn<String> _column_301(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_calendar_item_id',
       aliasedName,
@@ -4924,7 +4937,7 @@ i1.GeneratedColumn<String> _column_300(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_301(String aliasedName) =>
+i1.GeneratedColumn<String> _column_302(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'pending_recipient_addresses_json',
       aliasedName,
@@ -4933,7 +4946,7 @@ i1.GeneratedColumn<String> _column_301(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'[]\'',
       defaultValue: const i1.CustomExpression('\'[]\''),
     );
-i1.GeneratedColumn<String> _column_302(String aliasedName) =>
+i1.GeneratedColumn<String> _column_303(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_stanza_id',
       aliasedName,
@@ -4941,7 +4954,7 @@ i1.GeneratedColumn<String> _column_302(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_303(String aliasedName) =>
+i1.GeneratedColumn<int> _column_304(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'source_delta_msg_id',
       aliasedName,
@@ -4949,7 +4962,7 @@ i1.GeneratedColumn<int> _column_303(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_304(String aliasedName) =>
+i1.GeneratedColumn<String> _column_305(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_chat_id',
       aliasedName,
@@ -4957,7 +4970,7 @@ i1.GeneratedColumn<String> _column_304(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_305(String aliasedName) =>
+i1.GeneratedColumn<String> _column_306(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'operation_id',
       aliasedName,
@@ -4965,7 +4978,7 @@ i1.GeneratedColumn<String> _column_305(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<String> _column_306(String aliasedName) =>
+i1.GeneratedColumn<String> _column_307(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'operation_ics',
       aliasedName,
@@ -4973,7 +4986,7 @@ i1.GeneratedColumn<String> _column_306(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_307(String aliasedName) =>
+i1.GeneratedColumn<int> _column_308(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'warning_mask',
       aliasedName,
@@ -4981,7 +4994,7 @@ i1.GeneratedColumn<int> _column_307(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_308(String aliasedName) =>
+i1.GeneratedColumn<int> _column_309(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'updated_at_millis',
       aliasedName,
@@ -5008,7 +5021,7 @@ class Shape53 extends i0.VersionedTable {
       columnsByName['last_reply_dtstamp_millis']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_309(String aliasedName) =>
+i1.GeneratedColumn<String> _column_310(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'meeting_key',
       aliasedName,
@@ -5017,7 +5030,7 @@ i1.GeneratedColumn<String> _column_309(String aliasedName) =>
       $customConstraints:
           'NOT NULL REFERENCES meetings(meeting_key)ON DELETE CASCADE',
     );
-i1.GeneratedColumn<int> _column_310(String aliasedName) =>
+i1.GeneratedColumn<int> _column_311(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'role',
       aliasedName,
@@ -5025,7 +5038,7 @@ i1.GeneratedColumn<int> _column_310(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_311(String aliasedName) =>
+i1.GeneratedColumn<int> _column_312(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'status',
       aliasedName,
@@ -5033,7 +5046,7 @@ i1.GeneratedColumn<int> _column_311(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_312(String aliasedName) =>
+i1.GeneratedColumn<int> _column_313(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'rsvp',
       aliasedName,
@@ -5041,7 +5054,7 @@ i1.GeneratedColumn<int> _column_312(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL CHECK (rsvp IN (0, 1))',
     );
-i1.GeneratedColumn<int> _column_313(String aliasedName) =>
+i1.GeneratedColumn<int> _column_314(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'last_reply_sequence',
       aliasedName,
@@ -5049,7 +5062,7 @@ i1.GeneratedColumn<int> _column_313(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_314(String aliasedName) =>
+i1.GeneratedColumn<int> _column_315(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'last_reply_dtstamp_millis',
       aliasedName,
@@ -5092,7 +5105,7 @@ class Shape54 extends i0.VersionedTable {
       columnsByName['warning_mask']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_315(String aliasedName) =>
+i1.GeneratedColumn<String> _column_316(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'source_key',
       aliasedName,
@@ -5100,7 +5113,7 @@ i1.GeneratedColumn<String> _column_315(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_316(String aliasedName) =>
+i1.GeneratedColumn<String> _column_317(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'content_hash',
       aliasedName,
@@ -5108,7 +5121,7 @@ i1.GeneratedColumn<String> _column_316(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_317(String aliasedName) =>
+i1.GeneratedColumn<int> _column_318(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'disposition',
       aliasedName,
@@ -5116,7 +5129,7 @@ i1.GeneratedColumn<int> _column_317(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_318(String aliasedName) =>
+i1.GeneratedColumn<int> _column_319(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'received_at_millis',
       aliasedName,
@@ -5124,7 +5137,7 @@ i1.GeneratedColumn<int> _column_318(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_319(String aliasedName) =>
+i1.GeneratedColumn<int> _column_320(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'delta_msg_id',
       aliasedName,
@@ -5132,7 +5145,7 @@ i1.GeneratedColumn<int> _column_319(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_320(String aliasedName) =>
+i1.GeneratedColumn<int> _column_321(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'part_index',
       aliasedName,
@@ -5140,7 +5153,7 @@ i1.GeneratedColumn<int> _column_320(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_321(String aliasedName) =>
+i1.GeneratedColumn<String> _column_322(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'replying_attendee_address',
       aliasedName,
@@ -5148,7 +5161,7 @@ i1.GeneratedColumn<String> _column_321(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_322(String aliasedName) =>
+i1.GeneratedColumn<int> _column_323(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'replying_attendee_status',
       aliasedName,
@@ -5156,7 +5169,7 @@ i1.GeneratedColumn<int> _column_322(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_323(String aliasedName) =>
+i1.GeneratedColumn<int> _column_324(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'warning_mask',
       aliasedName,
@@ -5174,7 +5187,7 @@ class Shape55 extends i0.VersionedTable {
       columnsByName['last_delta_msg_id']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_324(String aliasedName) =>
+i1.GeneratedColumn<int> _column_325(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'last_delta_msg_id',
       aliasedName,
@@ -5203,7 +5216,7 @@ class Shape56 extends i0.VersionedTable {
       columnsByName['legacy_origin']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<String> _column_325(String aliasedName) =>
+i1.GeneratedColumn<String> _column_326(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'author_evidence',
       aliasedName,
@@ -5211,7 +5224,7 @@ i1.GeneratedColumn<String> _column_325(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_326(String aliasedName) =>
+i1.GeneratedColumn<String> _column_327(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'chat_id',
       aliasedName,
@@ -5219,7 +5232,7 @@ i1.GeneratedColumn<String> _column_326(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL REFERENCES chats(jid)ON DELETE CASCADE',
     );
-i1.GeneratedColumn<String> _column_327(String aliasedName) =>
+i1.GeneratedColumn<String> _column_328(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'occupant_id',
       aliasedName,
@@ -5227,7 +5240,7 @@ i1.GeneratedColumn<String> _column_327(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
-i1.GeneratedColumn<int> _column_328(String aliasedName) =>
+i1.GeneratedColumn<int> _column_329(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'non_anonymous',
       aliasedName,
@@ -5235,7 +5248,7 @@ i1.GeneratedColumn<int> _column_328(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL CHECK (non_anonymous IN (0, 1))',
     );
-i1.GeneratedColumn<int> _column_329(String aliasedName) =>
+i1.GeneratedColumn<int> _column_330(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'legacy_origin',
       aliasedName,
