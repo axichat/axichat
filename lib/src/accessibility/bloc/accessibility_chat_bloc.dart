@@ -35,10 +35,10 @@ class AccessibilityChatBloc
        super(AccessibilityChatState.initial(conversationId: conversationId)) {
     on<AccessibilityChatContactsUpdated>(_onContactsUpdated);
     on<AccessibilityChatUnreadUpdated>(_onUnreadUpdated);
-    on<_AccessibilityChatOpened>(
-      (_, emit) => emit.forEach<Chat?>(
+    on<_AccessibilityChatOpened>((_, emit) async {
+      await emit.forEach<Chat?>(
         _chatsService.chatStream(_conversationId),
-        onData: (chat) => state.copyWith(chat: chat),
+        onData: _withChatSnapshot,
         onError: (error, stackTrace) {
           if (error is! XmppException) {
             Error.throwWithStackTrace(error, stackTrace);
@@ -48,10 +48,11 @@ class AccessibilityChatBloc
             error,
             stackTrace,
           );
-          return state.copyWith(chat: null);
+          return _withChatSnapshot(null);
         },
-      ),
-    );
+      );
+      if (!_hasChatSnapshot && !emit.isDone) emit(_withChatSnapshot(null));
+    });
     on<AccessibilityChatMessagesUpdated>(
       _onMessagesUpdated,
       transformer: restartable(),
@@ -69,6 +70,7 @@ class AccessibilityChatBloc
   List<AccessibilityContact> _contacts;
   StreamSubscription<List<Message>>? _messageSubscription;
   int _messageStreamLimit = 0;
+  bool _hasChatSnapshot = false;
 
   Future<bool> downloadInboundAttachment({
     required String chatId,
@@ -104,17 +106,30 @@ class AccessibilityChatBloc
     }
   }
 
-  Future<Chat?> loadChat() async {
-    try {
-      return await _messageService.loadChat(_conversationId);
-    } on XmppException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to load accessibility chat $_conversationId',
-        error,
-        stackTrace,
-      );
-      return null;
-    }
+  AccessibilityChatState _withChatSnapshot(Chat? chat) {
+    final latest =
+        !_hasChatSnapshot || state.chat?.accountJid != chat?.accountJid
+        ? state.messages.lastOrNull
+        : null;
+    _hasChatSnapshot = true;
+    return state.copyWith(
+      chat: chat,
+      statusMessage: latest == null
+          ? state.statusMessage
+          : _senderStatus(latest, chat),
+    );
+  }
+
+  AccessibilityChatStatusIncomingMessage _senderStatus(
+    Message message,
+    Chat? chat,
+  ) {
+    final sender = _contacts.senderFor(message, chat);
+    return AccessibilityChatStatusIncomingMessage(
+      sender: sender.contact,
+      isSelf: sender.isSelf,
+      timestamp: message.timestamp,
+    );
   }
 
   Future<bool> allowSenderImages(Message message) async {
@@ -187,34 +202,29 @@ class AccessibilityChatBloc
     Emitter<AccessibilityChatState> emit,
   ) async {
     if (_conversationId != event.conversationId) return;
-    final chat = await loadChat();
     final previousIds = state.messages.map(_messageId).toSet();
     final ordered = List<Message>.of(event.messages)
       ..sort(
         (a, b) => (a.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0))
             .compareTo(b.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0)),
       );
-    if (emit.isDone) return;
-    final newMessages = ordered
+    var latest = ordered
         .where((message) => !previousIds.contains(_messageId(message)))
-        .toList();
-    final latest = newMessages.isNotEmpty ? newMessages.last : null;
-    AccessibilityChatStatusIncomingMessage? incomingStatus;
-    if (latest != null) {
-      final sender = _contacts.senderFor(latest, chat);
-      incomingStatus = AccessibilityChatStatusIncomingMessage(
-        sender: sender.contact,
-        isSelf: sender.isSelf,
-        timestamp: latest.timestamp,
-      );
-    }
+        .lastOrNull;
     AccessibilityChatState withAttachments(
       Map<String, List<FileMetadataData>> attachments,
-    ) => state.copyWith(
-      messages: ordered,
-      attachments: attachments,
-      statusMessage: incomingStatus ?? state.statusMessage,
-    );
+    ) {
+      final message = latest;
+      latest = null;
+      return state.copyWith(
+        messages: ordered,
+        attachments: attachments,
+        statusMessage: message != null && _hasChatSnapshot
+            ? _senderStatus(message, state.chat)
+            : state.statusMessage,
+      );
+    }
+
     try {
       await emit.forEach(_watchAttachments(ordered), onData: withAttachments);
     } on XmppException catch (error, stackTrace) {

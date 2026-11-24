@@ -9,6 +9,10 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get emailSenderImagePreferenceSaveFailed =>
+      'No se pudo guardar la preferencia de imágenes para este remitente.';
+
+  @override
   String get syncedSettingOffline =>
       'Vuelve a conectar esta cuenta para cambiar este ajuste.';
 

@@ -105,6 +105,12 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @emailSenderImagePreferenceSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save the image preference for this sender.'**
+  String get emailSenderImagePreferenceSaveFailed;
+
   /// No description provided for @syncedSettingOffline.
   ///
   /// In en, this message translates to:

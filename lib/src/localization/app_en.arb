@@ -1,4 +1,5 @@
 {
+  "emailSenderImagePreferenceSaveFailed": "Couldn’t save the image preference for this sender.",
   "syncedSettingOffline": "Reconnect this account to change this setting.",
   "syncedContactOffline": "Reconnect this account to change contacts.",
   "emailExternalImagesHidden": "External images are hidden",

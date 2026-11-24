@@ -9,6 +9,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get emailSenderImagePreferenceSaveFailed => '无法保存此发件人的图片显示偏好。';
+
+  @override
   String get syncedSettingOffline => '请重新连接此账号以更改此设置。';
 
   @override
@@ -10179,6 +10182,9 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get emailSenderImagePreferenceSaveFailed => '無法儲存此寄件者的圖片顯示偏好。';
 
   @override
   String get syncedSettingOffline => '請重新連接此帳戶以更改此設定。';

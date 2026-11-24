@@ -9,6 +9,10 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get emailSenderImagePreferenceSaveFailed =>
+      'Die Bildeinstellung für diesen Absender konnte nicht gespeichert werden.';
+
+  @override
   String get syncedSettingOffline =>
       'Verbinde dieses Konto erneut, um diese Einstellung zu ändern.';
 

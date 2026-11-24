@@ -1,4 +1,5 @@
 {
+  "emailSenderImagePreferenceSaveFailed": "無法儲存此寄件者的圖片顯示偏好。",
   "syncedSettingOffline": "請重新連接此帳戶以更改此設定。",
   "syncedContactOffline": "請重新連接此帳戶以更改聯絡人。",
   "emailExternalImagesHidden": "外部圖片已隱藏",

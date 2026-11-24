@@ -576,6 +576,20 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                 future: existsFuture,
                 initialData: cachedHasLocalFile ?? true,
                 builder: (context, existsSnapshot) {
+                  if (permissionActions != null && cachedHasLocalFile == null) {
+                    if (existsSnapshot.connectionState !=
+                        ConnectionState.done) {
+                      return _AttachmentPendingPreviewFrame(
+                        color: colors.primary,
+                        galleryTapMode: widget.galleryTapMode,
+                      );
+                    }
+                    if (existsSnapshot.hasError) {
+                      return _AttachmentError(
+                        message: l10n.chatAttachmentUnavailable,
+                      );
+                    }
+                  }
                   final hasLocalFile = existsSnapshot.data ?? true;
                   final localFileConfirmed =
                       cachedHasLocalFile == true ||

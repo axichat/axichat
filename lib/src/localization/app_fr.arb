@@ -1,4 +1,5 @@
 {
+  "emailSenderImagePreferenceSaveFailed": "Impossible d’enregistrer la préférence d’affichage des images pour cet expéditeur.",
   "syncedSettingOffline": "Reconnectez ce compte pour modifier ce réglage.",
   "syncedContactOffline": "Reconnectez ce compte pour modifier les contacts.",
   "emailExternalImagesHidden": "Les images externes sont masquées",
