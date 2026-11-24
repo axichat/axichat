@@ -998,7 +998,7 @@ final class _MamCursorExpired extends XmppMessageException {}
 final class _PrincipalHistoryPage {
   _PrincipalHistoryPage(this.onProgress, {this.historical = true});
   final bool historical;
-  final void Function(int checked, int added)? onProgress;
+  final HistorySaveProgress? onProgress;
   final entries = <String, Completer<LinkedXmppIngestionOutcome?>>{};
   int checked = 0;
   int added = 0;
@@ -11016,7 +11016,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<MamPageResult> importPrincipalHistoryPage(
     String accountJid,
     int limit, {
-    void Function(int checked, int added)? onProgress,
+    HistorySaveProgress? onProgress,
   }) async {
     if (accountJid != myJid || limit < 1 || limit > 200) {
       throw XmppMessageException();
@@ -11173,6 +11173,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     AccountMamPage result,
     _PrincipalHistoryPage progress,
   ) async {
+    progress.onProgress?.call(
+      progress.checked,
+      progress.added,
+      page: (length: result.entries.length, complete: result.complete),
+    );
     final outcomes = progress.entries;
     final waits = <Future<LinkedXmppIngestionOutcome?>>[];
     final isMucJid = _connection.getManager<LegacyOmemoManager>()?.isMucJid;

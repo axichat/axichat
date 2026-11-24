@@ -73,6 +73,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historySentLabel => '已发送';
 
   @override
+  String historyChecked(int n) {
+    return '已检查 $n 条';
+  }
+
+  @override
+  String historyCheckedOfTotal(int n, int total) {
+    return '已检查 $n/$total 条';
+  }
+
+  @override
   String historyImportedTotal(int n) {
     return '已导入 $n';
   }
@@ -5623,7 +5633,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyImportPaused => '导入已暂停。';
 
   @override
-  String get historyChooseSentFolder => '选择存放已发送邮件的文件夹。';
+  String get historyChooseSentFolder => '请选择用于导入已发送邮件的文件夹。';
 
   @override
   String get historyIndexingSent => '正在检查已发送邮件的日期';
@@ -10187,6 +10197,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get historySentLabel => '已傳送';
+
+  @override
+  String historyChecked(int n) {
+    return '已檢查 $n 項';
+  }
+
+  @override
+  String historyCheckedOfTotal(int n, int total) {
+    return '已檢查 $n/$total 項';
+  }
 
   @override
   String historyImportedTotal(int n) {
@@ -15741,7 +15761,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyImportPaused => '匯入已暫停。';
 
   @override
-  String get historyChooseSentFolder => '選擇存放已寄出電郵的資料夾。';
+  String get historyChooseSentFolder => '請選擇要從中匯入已傳送郵件的資料夾。';
 
   @override
   String get historyIndexingSent => '正在檢查已寄出電郵的日期';

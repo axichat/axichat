@@ -355,7 +355,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     required String principalJid,
     required String accountJid,
     int pageSize = _archiveDiscoveryPageSize,
-    void Function(int checked, int added)? onProgress,
+    HistorySaveProgress? onProgress,
   }) async {
     RangeError.checkValueInInterval(pageSize, 1, _archiveDiscoveryPageSize);
     final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);

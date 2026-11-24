@@ -31,7 +31,7 @@ enum _LinkedXmppMamQueryPurpose {
 final class _LinkedXmppArchivePage {
   _LinkedXmppArchivePage(this.purpose, this.onProgress);
   final _LinkedXmppMamQueryPurpose purpose;
-  final void Function(int checked, int added)? onProgress;
+  final HistorySaveProgress? onProgress;
   final handled = <String>{};
   final inserted = <String>{};
 
@@ -934,7 +934,7 @@ final class _LinkedXmppSession {
 
   Future<MamPageResult> loadOlderConversations({
     required int pageSize,
-    void Function(int checked, int added)? onProgress,
+    HistorySaveProgress? onProgress,
   }) => _archiveOperations.run(() async {
     if (!canQueryArchive) {
       throw const LinkedXmppAccountException(
@@ -1049,7 +1049,7 @@ final class _LinkedXmppSession {
     DateTime? end,
     required String before,
     required int pageSize,
-    void Function(int checked, int added)? onProgress,
+    HistorySaveProgress? onProgress,
   }) async {
     if (!canQueryArchive) {
       throw const LinkedXmppAccountException(
@@ -1090,7 +1090,7 @@ final class _LinkedXmppSession {
   _queryArchivePage({
     required mox.MAMManager manager,
     required _LinkedXmppMamQueryPurpose purpose,
-    void Function(int checked, int added)? onProgress,
+    HistorySaveProgress? onProgress,
     String? before,
     String? after,
     DateTime? start,
@@ -1142,6 +1142,11 @@ final class _LinkedXmppSession {
           LinkedXmppAccountFailure.archive,
         );
       }
+      onProgress?.call(
+        page.handled.length,
+        page.inserted.length,
+        page: (length: result.entries.length, complete: result.complete),
+      );
       await waitForMamIngestion(
         pageCompletion.future,
         checked: () => page.handled.length,

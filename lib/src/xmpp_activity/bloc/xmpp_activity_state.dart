@@ -11,13 +11,6 @@ class XmppActivityState {
 
   final List<XmppOperation> operations;
   final Set<String> retryingAccounts;
-  bool hasRetryableFailureFor(Set<XmppOperationKind>? visibleKinds) =>
-      operations.any(
-        (operation) =>
-            operation.retryable &&
-            operation.status == XmppOperationStatus.failure &&
-            (visibleKinds == null || visibleKinds.contains(operation.kind)),
-      );
 
   XmppActivityState copyWith({
     List<XmppOperation>? operations,

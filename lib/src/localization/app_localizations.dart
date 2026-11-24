@@ -225,6 +225,18 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get historySentLabel;
 
+  /// No description provided for @historyChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} checked'**
+  String historyChecked(int n);
+
+  /// No description provided for @historyCheckedOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}/{total} checked'**
+  String historyCheckedOfTotal(int n, int total);
+
   /// No description provided for @historyImportedTotal.
   ///
   /// In en, this message translates to:
@@ -10346,7 +10358,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyChooseSentFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose the folder containing sent mail.'**
+  /// **'Choose the folder to import sent mail from.'**
   String get historyChooseSentFolder;
 
   /// No description provided for @historyIndexingSent.

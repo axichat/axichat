@@ -224,6 +224,19 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     if (source.transport.isEmail) _emailService?.historyImports.pause(source);
   }
 
+  HistoryProgress? dismissedHistoryProgress(HistorySource source) =>
+      switch (source.transport) {
+        MessageTransport.email =>
+          _emailService?.historyImports.dismissedProgress(source),
+        MessageTransport.xmpp
+            when source.address == _xmppBase.myJid &&
+                _xmppBase is MessageService =>
+          _xmppBase.principalHistoryImports.dismissedProgress(source),
+        MessageTransport.xmpp => _linkedXmpp?.historyImports.dismissedProgress(
+          source,
+        ),
+      };
+
   void dismissHistory(HistorySource source) {
     switch (source.transport) {
       case MessageTransport.xmpp:

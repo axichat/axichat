@@ -81,6 +81,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get historySentLabel => 'Gesendet';
 
   @override
+  String historyChecked(int n) {
+    return '$n geprüft';
+  }
+
+  @override
+  String historyCheckedOfTotal(int n, int total) {
+    return '$n/$total geprüft';
+  }
+
+  @override
   String historyImportedTotal(int n) {
     return '$n importiert';
   }
@@ -6012,7 +6022,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Ordner für gesendete E-Mails auswählen.';
+      'Wähle den Ordner, aus dem gesendete E-Mails importiert werden.';
 
   @override
   String get historyIndexingSent => 'Datumsangaben in Gesendet werden geprüft';

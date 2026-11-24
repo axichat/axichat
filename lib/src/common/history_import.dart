@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:equatable/equatable.dart';
 
@@ -39,6 +40,7 @@ final class HistoryProgress {
     this.stage,
     this.checked,
     this.added, {
+    this.total,
     this.sentChecked = 0,
     this.sentTotal,
     this.sentIndex,
@@ -53,6 +55,7 @@ final class HistoryProgress {
   final HistoryStage stage;
   final int checked;
   final int added;
+  final int? total;
   final int sentChecked;
   final int? sentTotal;
   final ({int checked, int total})? sentIndex;
@@ -68,6 +71,7 @@ final class HistoryProgress {
     next,
     checked,
     added,
+    total: total,
     sentChecked: sentChecked,
     sentTotal: sentTotal,
     sentIndex: sentIndex,
@@ -99,6 +103,13 @@ final class HistoryPage {
   final bool complete;
 }
 
+typedef HistorySaveProgress =
+    void Function(
+      int checked,
+      int added, {
+      ({int length, bool complete})? page,
+    });
+
 final class HistoryImports {
   static const limits = [50, 200, 1000];
   static const defaultLimit = 200;
@@ -113,7 +124,7 @@ final class HistoryImports {
 
   void dismiss(HistorySource source) {
     if (_progress[source]?.busy != false) return;
-    _dismissed[source] = _progress[source]!.aliases.toSet();
+    _dismissed[source] = _progress[source]!;
     _progress.remove(source);
     _updates.add(null);
   }
@@ -137,7 +148,9 @@ final class HistoryImports {
     _updates.add(null);
   }
 
-  final _dismissed = <HistorySource, Set<String>>{};
+  final _dismissed = <HistorySource, HistoryProgress>{};
+  HistoryProgress? dismissedProgress(HistorySource source) =>
+      _dismissed[source];
   final _liveSources = <HistorySource>{};
   final _pauseRequests = <HistorySource>{};
 
@@ -166,11 +179,12 @@ final class HistoryImports {
     if (active != null && (live || !_liveSources.contains(source))) {
       return active;
     }
+    final dismissed = live ? null : _dismissed.remove(source);
+    final previous = _progress[source] ?? dismissed;
     if (live) {
       _liveSources.add(source);
     } else {
       _liveSources.remove(source);
-      _dismissed.remove(source);
     }
     final owner = Object();
     _owners[source] = owner;
@@ -194,7 +208,6 @@ final class HistoryImports {
       _updates.add(null);
     }
 
-    final previous = _progress[source];
     if (!live) {
       final continuing =
           previous != null &&
@@ -236,12 +249,15 @@ final class HistoryImports {
               live &&
               next.live &&
               (next.aliases.isEmpty ||
-                  (_dismissed[source]?.containsAll(next.aliases) == true &&
-                      previous == null)) &&
+                  (_dismissed[source]?.aliases.toSet().containsAll(
+                            next.aliases,
+                          ) ==
+                          true &&
+                      !_progress.containsKey(source))) &&
               next.added == 0 &&
               next.unplaced == 0 &&
               next.stage == HistoryStage.more) {
-            if (previous != null) {
+            if (previous != null && !identical(previous, _dismissed[source])) {
               publish(previous);
             } else {
               _progress.remove(source);
@@ -277,10 +293,7 @@ final class HistoryImports {
     required HistorySource source,
     required int limit,
     int pageSize = defaultLimit,
-    required Future<HistoryPage> Function(
-      int size,
-      void Function(int checked, int added) saving,
-    )
+    required Future<HistoryPage> Function(int size, HistorySaveProgress saving)
     fetch,
   }) {
     RangeError.checkValueInInterval(pageSize, 1, defaultLimit, 'pageSize');
@@ -289,18 +302,30 @@ final class HistoryImports {
     if (active != null) return active;
     final owner = Object();
     _owners[source] = owner;
+    _dismissed.remove(source);
+    int? total;
     var checked = 0;
     var added = 0;
     void publish(HistoryStage stage, [int pageChecked = 0, int pageAdded = 0]) {
       if (!identical(_owners[source], owner)) {
         throw const HistoryImportUnavailable();
       }
+      final current = checked + pageChecked;
+      if (SafeLogging.historyDiagnosticsEnabled &&
+          (stage != HistoryStage.saving ||
+              current % 25 == 0 ||
+              _progress[source]?.total != total)) {
+        SafeLogging.traceHistory(
+          'archive stage=${stage.name} checked=$current total=$total added=${added + pageAdded} limit=$limit',
+        );
+      }
       _progress[source] = HistoryProgress(
         source,
         limit,
         stage,
-        checked + pageChecked,
+        current,
         added + pageAdded,
+        total: total,
       );
       _updates.add(null);
     }
@@ -312,10 +337,13 @@ final class HistoryImports {
           final size = min(pageSize, limit - checked);
           final page = await _queue.run(() async {
             publish(HistoryStage.checking);
-            return await fetch(
-              size,
-              (c, a) => publish(HistoryStage.saving, c, a),
-            );
+            return await fetch(size, (c, a, {page}) {
+              if (page != null &&
+                  (page.complete || checked + page.length == limit)) {
+                total = checked + page.length;
+              }
+              publish(HistoryStage.saving, c, a);
+            });
           });
           if (page.checked < 0 ||
               page.checked > size ||
@@ -327,10 +355,12 @@ final class HistoryImports {
           checked += page.checked;
           added += page.added;
           if (page.complete) {
+            total = checked;
             publish(HistoryStage.exhausted);
             return;
           }
         }
+        total = checked;
         publish(HistoryStage.more);
       } finally {
         if (identical(_owners[source], owner)) {
@@ -338,13 +368,12 @@ final class HistoryImports {
           _owners.remove(source);
           final last = _progress[source]!;
           if (last.busy) {
-            _progress[source] = HistoryProgress(
-              source,
-              limit,
-              HistoryStage.failed,
-              last.checked,
-              last.added,
-            );
+            if (SafeLogging.historyDiagnosticsEnabled) {
+              SafeLogging.traceHistory(
+                'archive failed checked=${last.checked} total=${last.total} added=${last.added} limit=$limit',
+              );
+            }
+            _progress[source] = last.atStage(HistoryStage.failed);
             _updates.add(null);
           }
         }

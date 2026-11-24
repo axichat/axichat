@@ -778,6 +778,13 @@ extension _MailboxImport on EmailService {
       stage,
       next.inboxChecked,
       next.added,
+      total:
+          !next.background &&
+              !next.live &&
+              next.inboxCursor != null &&
+              next.phase != MailboxHistoryPhase.inbox
+          ? next.inboxChecked
+          : null,
       sentChecked: next.sentChecked,
       sentTotal: next.sentTotal,
       sentIndex:

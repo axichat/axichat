@@ -53,6 +53,7 @@ class _AxiToasterState extends State<ShadToaster>
   Timer? _timer;
   final List<_ToastEntry> _entries = [];
   bool _hovered = false;
+  final _heldPointers = <int>{};
   bool _accessibleNavigation = false;
   _ToastEntry? _selected;
 
@@ -137,6 +138,7 @@ class _AxiToasterState extends State<ShadToaster>
       _entries.clear();
       _selected = null;
       _hovered = false;
+      _heldPointers.clear();
     });
   }
 
@@ -158,6 +160,7 @@ class _AxiToasterState extends State<ShadToaster>
         front.remaining == null ||
         (front.expanded && context.designMode.isRefined) ||
         _accessibleNavigation ||
+        _heldPointers.isNotEmpty ||
         _focusNode.hasFocus ||
         _hovered) {
       _pauseExpiry();
@@ -173,7 +176,12 @@ class _AxiToasterState extends State<ShadToaster>
         ..stop()
         ..reset();
       front.remaining = Duration.zero;
-      if (_accessibleNavigation || _focusNode.hasFocus || _hovered) return;
+      if (_accessibleNavigation ||
+          _heldPointers.isNotEmpty ||
+          _focusNode.hasFocus ||
+          _hovered) {
+        return;
+      }
       unawaited(_dismiss(front));
     });
   }
@@ -258,30 +266,44 @@ class _AxiToasterState extends State<ShadToaster>
                     _hovered = false;
                     _updateExpiry();
                   },
-                  child: Focus(
-                    focusNode: _focusNode,
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    includeSemantics: false,
-                    onFocusChange: (_) => _updateExpiry(),
-                    child: ExcludeFocus(
-                      excluding: front?.shown != true,
-                      child: ExcludeSemantics(
+                  child: Listener(
+                    onPointerDown: (e) {
+                      _heldPointers.add(e.pointer);
+                      _updateExpiry();
+                    },
+                    onPointerUp: (e) {
+                      _heldPointers.remove(e.pointer);
+                      _updateExpiry();
+                    },
+                    onPointerCancel: (e) {
+                      _heldPointers.remove(e.pointer);
+                      _updateExpiry();
+                    },
+                    child: Focus(
+                      focusNode: _focusNode,
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      includeSemantics: false,
+                      onFocusChange: (_) => _updateExpiry(),
+                      child: ExcludeFocus(
                         excluding: front?.shown != true,
-                        child: IgnorePointer(
-                          ignoring: front?.shown != true,
-                          child: ShadAnimate(
-                            controller: _animation,
-                            autoPlay: false,
-                            effects: context.reduceOrnamentalMotion
-                                ? const []
-                                : effects,
-                            child: _ToastCardStack(
-                              entries: _entries,
-                              selected: front,
-                              onDismiss: _dismiss,
-                              onSelect: _select,
-                              onExpandedChanged: _setExpanded,
+                        child: ExcludeSemantics(
+                          excluding: front?.shown != true,
+                          child: IgnorePointer(
+                            ignoring: front?.shown != true,
+                            child: ShadAnimate(
+                              controller: _animation,
+                              autoPlay: false,
+                              effects: context.reduceOrnamentalMotion
+                                  ? const []
+                                  : effects,
+                              child: _ToastCardStack(
+                                entries: _entries,
+                                selected: front,
+                                onDismiss: _dismiss,
+                                onSelect: _select,
+                                onExpandedChanged: _setExpanded,
+                              ),
                             ),
                           ),
                         ),

@@ -16,28 +16,61 @@ export 'package:axichat/src/common/history_import.dart';
 export 'package:axichat/src/common/transport.dart' show MessageTransport;
 
 Future<void> showHistoryImport(BuildContext context, {HistorySource? source}) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final existing = _HistoryImportSheet.open[navigator];
+  if (existing != null) {
+    if (source != null) existing.selection.value = source;
+    return existing.closed;
+  }
   final locate = context.read;
-  return showAdaptiveBottomSheet<void>(
-    context: context,
-    surfacePadding: EdgeInsets.zero,
-    isScrollControlled: true,
-    semanticsLabel: context.l10n.historyImportTitle,
-    builder: (_) => BlocProvider.value(
-      value: locate<ConnectivityCubit>(),
-      child: _HistoryImportSheet(source: source),
-    ),
-  );
+  final selection = ValueNotifier(source);
+  final closed =
+      showAdaptiveBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        surfacePadding: EdgeInsets.zero,
+        isScrollControlled: true,
+        semanticsLabel: context.l10n.historyImportTitle,
+        builder: (_) => BlocProvider.value(
+          value: locate<ConnectivityCubit>(),
+          child: ValueListenableBuilder<HistorySource?>(
+            valueListenable: selection,
+            builder: (_, source, _) => _HistoryImportSheet(
+              source: source,
+              onSelect: (value) => selection.value = value,
+            ),
+          ),
+        ),
+      ).whenComplete(() {
+        _HistoryImportSheet.open[navigator] = null;
+        selection.dispose();
+      });
+  _HistoryImportSheet.open[navigator] = (selection: selection, closed: closed);
+  return closed;
 }
 
 class _HistoryImportSheet extends StatefulWidget {
-  const _HistoryImportSheet({this.source});
+  const _HistoryImportSheet({required this.source, required this.onSelect});
+  static final open =
+      Expando<
+        ({ValueNotifier<HistorySource?> selection, Future<void> closed})
+      >();
   final HistorySource? source;
+  final ValueChanged<HistorySource> onSelect;
   @override
   State<_HistoryImportSheet> createState() => _HistoryImportSheetState();
 }
 
 class _HistoryImportSheetState extends State<_HistoryImportSheet> {
-  late HistorySource? _selected = widget.source;
+  @override
+  void didUpdateWidget(_HistoryImportSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source) {
+      _sentFolder = null;
+      _unavailable = null;
+    }
+  }
+
   String? _sentFolder;
   int _limit = HistoryImports.defaultLimit;
   HistorySource? _unavailable;
@@ -76,16 +109,23 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
         final available = context.watch<ConnectivityCubit>().historySources;
         final sources = {
           ...available,
-          if (_selected case final source? when !available.containsKey(source))
+          if (widget.source case final source?
+              when !available.containsKey(source))
             source: false,
         };
         final selected =
-            _selected ?? (sources.length == 1 ? sources.keys.single : null);
-        final progress = context
-            .watch<ConnectivityCubit>()
-            .historyProgress
-            .where((p) => p.source == selected)
-            .firstOrNull;
+            widget.source ?? (sources.length == 1 ? sources.keys.single : null);
+        final progress =
+            context
+                .watch<ConnectivityCubit>()
+                .historyProgress
+                .where((p) => p.source == selected)
+                .firstOrNull ??
+            (selected == null
+                ? null
+                : context.watch<ConnectivityCubit>().dismissedHistoryProgress(
+                    selected,
+                  ));
         final busy = progress?.busy == true;
         final continuing =
             progress != null &&
@@ -119,11 +159,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                               : LucideIcons.messagesSquare,
                           size: context.sizing.menuItemIconSize,
                         ),
-                        onPressed: () => setState(() {
-                          _selected = entry.key;
-                          _sentFolder = null;
-                          _unavailable = null;
-                        }),
+                        onPressed: () => widget.onSelect(entry.key),
                         trailing: entry.key == selected
                             ? Icon(
                                 LucideIcons.check,
@@ -308,6 +344,26 @@ class _HistoryProgressText extends StatelessWidget {
 }
 
 extension HistoryStageLabel on HistoryProgress {
+  String checkedLabel(AppLocalizations l10n) => total == null
+      ? l10n.historyChecked(checked)
+      : l10n.historyCheckedOfTotal(checked, total!);
+
+  bool get hasInboxCount =>
+      source.transport.isEmail && !live && (checked > 0 || total != null);
+
+  String? activeCountLabel(AppLocalizations l10n) {
+    if (sentIndex case final index?) {
+      return '${l10n.historySentLabel} ${index.checked}/${index.total}';
+    }
+    if (sentTotal case final total?) {
+      return '${l10n.historySentLabel} $sentChecked/$total';
+    }
+    if (source.transport.isXmpp) return checkedLabel(l10n);
+    if (hasInboxCount)
+      return '${l10n.historyInboxLabel} · ${checkedLabel(l10n)}';
+    return null;
+  }
+
   String stageLabel(AppLocalizations l10n) {
     return switch (stage) {
       HistoryStage.paused => l10n.historyImportPaused,
@@ -338,9 +394,9 @@ class HistoryImportCounts extends StatelessWidget {
     final l10n = context.l10n;
     final parts = <String>[
       if (progress.source.transport.isXmpp)
-        '${progress.checked}/${progress.limit}'
-      else if (!progress.live)
-        '${l10n.historyInboxLabel} ${progress.checked}/${progress.limit}',
+        progress.checkedLabel(l10n)
+      else if (progress.hasInboxCount)
+        '${l10n.historyInboxLabel} · ${progress.checkedLabel(l10n)}',
       if (progress.sentIndex case final index?)
         '${l10n.historyIndexingSent} ${index.checked}/${index.total}'
       else if (progress.sentTotal case final total?)

@@ -81,6 +81,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get historySentLabel => 'Envoyés';
 
   @override
+  String historyChecked(int n) {
+    return '$n vérifiés';
+  }
+
+  @override
+  String historyCheckedOfTotal(int n, int total) {
+    return '$n/$total vérifiés';
+  }
+
+  @override
   String historyImportedTotal(int n) {
     return '$n importés';
   }
@@ -6029,7 +6039,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Choisissez le dossier des e-mails envoyés.';
+      'Choisissez le dossier depuis lequel importer les e-mails envoyés.';
 
   @override
   String get historyIndexingSent => 'Vérification des dates des envois';

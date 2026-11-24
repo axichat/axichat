@@ -65,7 +65,6 @@ class _OperationOverlayState extends State<_OperationOverlay>
   final List<_ToastEntry> _entries = <_ToastEntry>[];
   final List<_ToastEntry> _removingEntries = <_ToastEntry>[];
   final List<_PendingInsertion> _pendingInsertions = <_PendingInsertion>[];
-  final Map<String, Timer> _exitTimers = <String, Timer>{};
   final Map<String, Timer> _removalDisposalTimers = <String, Timer>{};
   final Map<String, Timer> _statusRevealTimers = <String, Timer>{};
   Timer? _insertCooldownTimer;
@@ -104,10 +103,6 @@ class _OperationOverlayState extends State<_OperationOverlay>
 
   @override
   void dispose() {
-    for (final timer in _exitTimers.values.toList(growable: false)) {
-      timer.cancel();
-    }
-    _exitTimers.clear();
     for (final timer in _removalDisposalTimers.values.toList(growable: false)) {
       timer.cancel();
     }
@@ -169,6 +164,17 @@ class _OperationOverlayState extends State<_OperationOverlay>
     for (final entry in _entries) {
       final updated = incoming.remove(entry.operation.id);
       if (updated == null) {
+        if (entry.exitRemaining != null &&
+            entry.operation.kind != XmppOperationKind.draftSave &&
+            entry.exitWasPaused &&
+            _shouldDisplayOperation(entry.operation) &&
+            (entry.operation.kind != XmppOperationKind.pubSubFetch ||
+                !coalesced.any(
+                  (op) => op.kind == XmppOperationKind.pubSubFetch,
+                )) &&
+            !rawOperationIds.contains(entry.operation.id)) {
+          continue;
+        }
         if (!rawOperationIds.contains(entry.operation.id) ||
             entry.operation.kind == XmppOperationKind.pubSubFetch) {
           removalQueue.add(entry.operation.id);
@@ -324,40 +330,48 @@ class _OperationOverlayState extends State<_OperationOverlay>
     });
   }
 
-  void _scheduleExit(XmppOperation operation) {
-    final id = operation.id;
-    _cancelExitTimer(id);
+  void _ensureExitScheduled(XmppOperation operation) {
     if (operation.retryable &&
         operation.status == XmppOperationStatus.failure) {
       return;
     }
-    if (operation.kind == XmppOperationKind.draftSave && !isAxiVisible) {
-      return;
-    }
-    final delay = operation.kind == XmppOperationKind.draftSave
+    if (operation.kind == XmppOperationKind.draftSave && !isAxiVisible) return;
+    final entry = _entries
+        .where((e) => e.operation.id == operation.id)
+        .firstOrNull;
+    if (entry == null) return;
+    entry.exitRemaining ??= operation.kind == XmppOperationKind.draftSave
         ? XmppActivityCubit.saveConfirmationRetention
         : _completionExitDelay;
-    _exitTimers[id] = Timer(delay, () {
-      if (!mounted) {
-        return;
+    _updateExitTimer(entry);
+  }
+
+  void _updateExitTimer(_ToastEntry entry) {
+    final remaining = entry.exitRemaining;
+    if (remaining == null) return;
+    if (entry.hovered || entry.focused || entry.heldPointers.isNotEmpty) {
+      entry.exitWasPaused = true;
+      entry.pauseExit();
+      return;
+    }
+    if (entry.exitTimer != null) return;
+    entry.exitElapsed.start();
+    entry.exitTimer = Timer(remaining, () {
+      entry.clearExit();
+      if (entry.operation.kind == XmppOperationKind.draftSave) {
+        context.read<XmppActivityCubit>().dismissSaveConfirmation(
+          entry.operation.id,
+        );
       }
-      if (operation.kind == XmppOperationKind.draftSave) {
-        context.read<XmppActivityCubit>().dismissSaveConfirmation(id);
-      }
-      _queueRemoval(id);
+      _queueRemoval(entry.operation.id);
     });
   }
 
-  void _ensureExitScheduled(XmppOperation operation) {
-    if (_exitTimers.containsKey(operation.id)) {
-      return;
-    }
-    _scheduleExit(operation);
-  }
-
   void _cancelExitTimer(String id) {
-    final Timer? timer = _exitTimers.remove(id);
-    timer?.cancel();
+    _entries
+        .where((entry) => entry.operation.id == id)
+        .firstOrNull
+        ?.clearExit();
   }
 
   void _cancelPendingRemoval(String id) {
@@ -530,50 +544,73 @@ class _OperationOverlayState extends State<_OperationOverlay>
   Widget build(BuildContext context) {
     return BlocListener<XmppActivityCubit, XmppActivityState>(
       listener: (context, state) => _syncOperations(state.operations),
-      child: BlocSelector<XmppActivityCubit, XmppActivityState, bool>(
-        selector: (state) => state.hasRetryableFailureFor(widget.visibleKinds),
-        builder: (context, interactive) => IgnorePointer(
-          ignoring: !interactive,
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            child: Padding(
-              padding:
-                  widget.padding ??
-                  EdgeInsets.only(
-                    left:
-                        context.spacing.m +
-                        MediaQuery.of(context).viewPadding.left,
-                    right:
-                        context.spacing.m +
-                        MediaQuery.of(context).viewPadding.right,
-                    bottom: context.spacing.l + _resolveBottomInset(context),
-                  ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: context.sizing.menuMaxWidth,
-                  maxHeight: widget.embeddedInScrollView
-                      ? double.infinity
-                      : context.sizing.menuMaxHeight,
-                ),
-                child: AnimatedList(
-                  key: _listKey,
-                  initialItemCount: _entries.length,
-                  shrinkWrap: true,
-                  primary: widget.embeddedInScrollView ? false : null,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  clipBehavior: Clip.none,
-                  itemBuilder: (context, index, animation) {
-                    final _ToastEntry entry = _entries[index];
-                    return _AnimatedToastListItem(
-                      key: ValueKey<String>(entry.operation.id),
-                      operation: entry.operation,
-                      animation: animation,
-                      spinnerController: entry.spinnerController,
-                    );
-                  },
-                ),
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(
+          padding:
+              widget.padding ??
+              EdgeInsets.only(
+                left:
+                    context.spacing.m + MediaQuery.of(context).viewPadding.left,
+                right:
+                    context.spacing.m +
+                    MediaQuery.of(context).viewPadding.right,
+                bottom: context.spacing.l + _resolveBottomInset(context),
               ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.menuMaxWidth,
+              maxHeight: widget.embeddedInScrollView
+                  ? double.infinity
+                  : context.sizing.menuMaxHeight,
+            ),
+            child: AnimatedList(
+              key: _listKey,
+              initialItemCount: _entries.length,
+              shrinkWrap: true,
+              primary: widget.embeddedInScrollView ? false : null,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              clipBehavior: Clip.none,
+              itemBuilder: (context, index, animation) {
+                final _ToastEntry entry = _entries[index];
+                return MouseRegion(
+                  key: ValueKey<String>(entry.operation.id),
+                  onEnter: (_) {
+                    entry.hovered = true;
+                    _updateExitTimer(entry);
+                  },
+                  onExit: (_) {
+                    entry.hovered = false;
+                    _updateExitTimer(entry);
+                  },
+                  child: Focus(
+                    onFocusChange: (value) {
+                      entry.focused = value;
+                      _updateExitTimer(entry);
+                    },
+                    child: Listener(
+                      onPointerDown: (event) {
+                        entry.heldPointers.add(event.pointer);
+                        _updateExitTimer(entry);
+                      },
+                      onPointerUp: (event) {
+                        entry.heldPointers.remove(event.pointer);
+                        _updateExitTimer(entry);
+                      },
+                      onPointerCancel: (event) {
+                        entry.heldPointers.remove(event.pointer);
+                        _updateExitTimer(entry);
+                      },
+                      child: _AnimatedToastListItem(
+                        operation: entry.operation,
+                        animation: animation,
+                        spinnerController: entry.spinnerController,
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -880,11 +917,37 @@ class _ToastEntry {
     }
   }
 
+  bool hovered = false;
+  bool focused = false;
+  final heldPointers = <int>{};
+  final exitElapsed = Stopwatch();
+  Timer? exitTimer;
+  Duration? exitRemaining;
+  bool exitWasPaused = false;
+
+  void pauseExit() {
+    final remaining = exitRemaining;
+    if (exitTimer == null || remaining == null) return;
+    exitTimer!.cancel();
+    exitTimer = null;
+    exitElapsed.stop();
+    final left = remaining - exitElapsed.elapsed;
+    exitRemaining = left.isNegative ? Duration.zero : left;
+    exitElapsed.reset();
+  }
+
+  void clearExit() {
+    pauseExit();
+    exitRemaining = null;
+    exitWasPaused = false;
+  }
+
   bool spinnerMinimumElapsed = false;
   XmppOperation? pendingFinalOperation;
   final AnimationController spinnerController;
 
   void dispose() {
+    clearExit();
     spinnerController.dispose();
   }
 
@@ -903,7 +966,6 @@ class _AnimatedToastListItem extends StatelessWidget {
     required this.animation,
     required this.spinnerController,
     this.removing = false,
-    super.key,
   });
 
   static const _entryCurve = Curves.easeOutCubic;
@@ -1342,6 +1404,17 @@ class _HistoryOperationSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final counts = [
+      if (progress.stage != HistoryStage.queued &&
+          !(progress.stage == HistoryStage.checking &&
+              progress.checked == 0 &&
+              progress.total == null))
+        ?progress.activeCountLabel(l10n),
+      if (progress.stage == HistoryStage.more ||
+          progress.stage == HistoryStage.exhausted ||
+          progress.stage == HistoryStage.sentUnavailable)
+        l10n.historyImportedTotal(progress.added),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1361,22 +1434,8 @@ class _HistoryOperationSummary extends StatelessWidget {
                 },
           style: context.textTheme.small,
         ),
-        Text(switch (progress.stage) {
-          HistoryStage.more ||
-          HistoryStage.exhausted ||
-          HistoryStage.sentUnavailable => l10n.historyImportedTotal(
-            progress.added,
-          ),
-          _ when progress.sentIndex != null =>
-            '${l10n.historySentLabel} ${progress.sentIndex!.checked}/${progress.sentIndex!.total}',
-          _ when progress.sentTotal != null =>
-            '${l10n.historySentLabel} ${progress.sentChecked}/${progress.sentTotal}',
-          _ when progress.source.transport.isEmail && !progress.live =>
-            '${l10n.historyInboxLabel} ${progress.checked}/${progress.limit}',
-          _ when progress.source.transport.isXmpp =>
-            '${progress.checked}/${progress.limit}',
-          _ => l10n.historyImportedTotal(progress.added),
-        }, style: context.textTheme.metadata),
+        if (counts.isNotEmpty)
+          Text(counts.join(' · '), style: context.textTheme.metadata),
       ],
     );
   }
