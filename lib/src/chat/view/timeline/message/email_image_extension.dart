@@ -852,7 +852,7 @@ class EmailImagePermissionActions extends StatefulWidget {
   final VoidCallback? onShowOnce;
   final Future<bool> Function()? onAlwaysShow;
   final Future<bool?> Function()? download;
-  final Widget Function(BuildContext, Widget?, {required bool handlingAction})?
+  final Widget Function(BuildContext, Widget?, {required bool showControls})?
   attachmentBuilder;
 
   @override
@@ -860,11 +860,25 @@ class EmailImagePermissionActions extends StatefulWidget {
       _EmailImagePermissionActionsState();
 }
 
+enum _EmailImageFailure { approval, download }
+
 class _EmailImagePermissionActionsState
     extends State<EmailImagePermissionActions> {
   bool _loadingOnce = false;
   bool _saving = false;
-  bool _failed = false;
+  _EmailImageFailure? _failure;
+
+  Future<bool?> _attempt(Future<bool?> Function() action) async {
+    try {
+      return await action();
+    } on XmppException {
+      return false;
+    } on EmailServiceException {
+      return false;
+    } on IOException {
+      return false;
+    }
+  }
 
   Future<void> _show({required bool remember}) async {
     if (_loadingOnce || _saving) return;
@@ -877,25 +891,21 @@ class _EmailImagePermissionActionsState
     setState(() {
       _saving = remember;
       _loadingOnce = !remember;
-      _failed = false;
+      _failure = null;
     });
     try {
       final results = await Future.wait<bool?>([
-        if (remember) widget.onAlwaysShow!(),
-        if (download != null) download(),
+        if (remember) _attempt(widget.onAlwaysShow!),
+        if (download != null) _attempt(download),
       ]);
       if (!mounted) return;
-      if (results.contains(false)) {
-        setState(() => _failed = true);
+      if (remember && results.first == false) {
+        _failure = _EmailImageFailure.approval;
+      } else if (results.contains(false)) {
+        _failure = _EmailImageFailure.download;
       } else if (!remember && !results.contains(null)) {
         widget.onShowOnce?.call();
       }
-    } on XmppException {
-      if (mounted) setState(() => _failed = true);
-    } on EmailServiceException {
-      if (mounted) setState(() => _failed = true);
-    } on IOException {
-      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) {
         setState(() {
@@ -913,8 +923,8 @@ class _EmailImagePermissionActionsState
         widget.onShowOnce == null &&
         !_loadingOnce &&
         !_saving &&
-        !_failed) {
-      return builder(context, null, handlingAction: false);
+        _failure == null) {
+      return builder(context, null, showControls: false);
     }
     final l10n = context.l10n;
     final actions = Column(
@@ -924,7 +934,7 @@ class _EmailImagePermissionActionsState
       children: [
         if (widget.onShowOnce != null)
           Text(l10n.emailExternalImagesHidden, style: context.textTheme.small),
-        if (_failed)
+        if (_failure != null)
           Semantics(
             liveRegion: true,
             child: AxiErrorText(l10n.chatEmailImageFailedLabel),
@@ -942,7 +952,7 @@ class _EmailImagePermissionActionsState
               child: Text(
                 widget.onShowOnce != null
                     ? l10n.emailShowImagesOnce
-                    : _failed
+                    : _failure != null
                     ? l10n.commonRetry
                     : l10n.chatAttachmentDownload,
               ),
@@ -966,7 +976,11 @@ class _EmailImagePermissionActionsState
         : builder(
             context,
             actions,
-            handlingAction: _loadingOnce || _saving || _failed,
+            showControls:
+                _loadingOnce ||
+                _saving ||
+                (_failure == _EmailImageFailure.approval &&
+                    widget.onAlwaysShow != null),
           );
   }
 }

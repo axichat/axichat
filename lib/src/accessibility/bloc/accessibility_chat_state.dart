@@ -8,27 +8,32 @@ class AccessibilityChatState extends Equatable {
 
   const AccessibilityChatState({
     required this.conversationId,
+    this.chat,
     required this.messages,
     required this.attachments,
     required this.statusMessage,
   });
 
   const AccessibilityChatState.initial({required this.conversationId})
-    : messages = const [],
+    : chat = null,
+      messages = const [],
       attachments = const <String, List<FileMetadataData>>{},
       statusMessage = null;
 
   final String conversationId;
+  final Chat? chat;
   final List<Message> messages;
   final Map<String, List<FileMetadataData>> attachments;
   final AccessibilityChatStatus? statusMessage;
 
   AccessibilityChatState copyWith({
+    Object? chat = _unset,
     List<Message>? messages,
     Map<String, List<FileMetadataData>>? attachments,
     Object? statusMessage = _unset,
   }) => AccessibilityChatState(
     conversationId: conversationId,
+    chat: identical(chat, _unset) ? this.chat : chat as Chat?,
     messages: messages ?? this.messages,
     attachments: attachments ?? this.attachments,
     statusMessage: statusMessage == _unset
@@ -39,6 +44,7 @@ class AccessibilityChatState extends Equatable {
   @override
   List<Object?> get props => [
     conversationId,
+    chat,
     messages,
     attachments,
     statusMessage,

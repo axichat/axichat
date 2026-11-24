@@ -35,10 +35,28 @@ class AccessibilityChatBloc
        super(AccessibilityChatState.initial(conversationId: conversationId)) {
     on<AccessibilityChatContactsUpdated>(_onContactsUpdated);
     on<AccessibilityChatUnreadUpdated>(_onUnreadUpdated);
+    on<_AccessibilityChatOpened>(
+      (_, emit) => emit.forEach<Chat?>(
+        _chatsService.chatStream(_conversationId),
+        onData: (chat) => state.copyWith(chat: chat),
+        onError: (error, stackTrace) {
+          if (error is! XmppException) {
+            Error.throwWithStackTrace(error, stackTrace);
+          }
+          _log.safeWarning(
+            'Failed to watch accessibility chat',
+            error,
+            stackTrace,
+          );
+          return state.copyWith(chat: null);
+        },
+      ),
+    );
     on<AccessibilityChatMessagesUpdated>(
       _onMessagesUpdated,
       transformer: restartable(),
     );
+    add(const _AccessibilityChatOpened());
     _startMessageStreamInternal(initialUnreadCount);
   }
 
@@ -190,14 +208,19 @@ class AccessibilityChatBloc
         timestamp: latest.timestamp,
       );
     }
-    await emit.forEach<Map<String, List<FileMetadataData>>>(
-      _watchAttachments(ordered),
-      onData: (attachments) => state.copyWith(
-        messages: ordered,
-        attachments: attachments,
-        statusMessage: incomingStatus ?? state.statusMessage,
-      ),
+    AccessibilityChatState withAttachments(
+      Map<String, List<FileMetadataData>> attachments,
+    ) => state.copyWith(
+      messages: ordered,
+      attachments: attachments,
+      statusMessage: incomingStatus ?? state.statusMessage,
     );
+    try {
+      await emit.forEach(_watchAttachments(ordered), onData: withAttachments);
+    } on XmppException catch (error, stackTrace) {
+      _log.warning('Failed to watch attachment metadata', error, stackTrace);
+      if (!emit.isDone) emit(withAttachments(const {}));
+    }
   }
 
   Stream<Map<String, List<FileMetadataData>>> _watchAttachments(
@@ -207,45 +230,38 @@ class AccessibilityChatBloc
       yield const {};
       return;
     }
-    try {
-      final relations = await _messageService.loadMessageAttachmentsForMessages(
-        messages.map(_messageId).toList(growable: false),
-        chatId: _conversationId,
-      );
-      final metadataIds = <String>{
-        for (final rows in relations.values)
-          for (final row in rows) row.fileMetadataId,
-        for (final message in messages)
-          if (message.fileMetadataID?.trim() case final String id
-              when id.isNotEmpty)
-            id,
-      };
-      if (metadataIds.isEmpty) {
-        yield const {};
-        return;
-      }
-      await for (final metadata in _messageService.fileMetadataByIdsStream(
-        metadataIds,
-      )) {
-        final attachments = <String, List<FileMetadataData>>{};
-        for (final message in messages) {
-          final key = _messageId(message);
-          final files = <FileMetadataData>[
-            for (final row in relations[key] ?? const <MessageAttachmentData>[])
-              ?metadata[row.fileMetadataId],
-          ];
-          if (files.isEmpty) {
-            final file = metadata[message.fileMetadataID?.trim()];
-            if (file != null) files.add(file);
-          }
-          if (files.isNotEmpty) attachments[key] = files;
-        }
-        yield attachments;
-      }
-    } on XmppException catch (error, stackTrace) {
-      _log.warning('Failed to watch attachment metadata', error, stackTrace);
+    final relations = await _messageService.loadMessageAttachmentsForMessages(
+      messages.map(_messageId).toList(growable: false),
+      chatId: _conversationId,
+    );
+    final metadataIds = <String>{
+      for (final rows in relations.values)
+        for (final row in rows) row.fileMetadataId,
+      for (final message in messages)
+        if (message.fileMetadataID?.trim() case final String id
+            when id.isNotEmpty)
+          id,
+    };
+    if (metadataIds.isEmpty) {
       yield const {};
+      return;
     }
+    yield* _messageService.fileMetadataByIdsStream(metadataIds).map((metadata) {
+      final attachments = <String, List<FileMetadataData>>{};
+      for (final message in messages) {
+        final key = _messageId(message);
+        final files = <FileMetadataData>[
+          for (final row in relations[key] ?? const <MessageAttachmentData>[])
+            ?metadata[row.fileMetadataId],
+        ];
+        if (files.isEmpty) {
+          final file = metadata[message.fileMetadataID?.trim()];
+          if (file != null) files.add(file);
+        }
+        if (files.isNotEmpty) attachments[key] = files;
+      }
+      return attachments;
+    });
   }
 
   int _messageWindowForUnread(int unreadCount) {

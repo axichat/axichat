@@ -10,6 +10,10 @@ sealed class AccessibilityChatEvent extends Equatable {
   List<Object?> get props => const [];
 }
 
+class _AccessibilityChatOpened extends AccessibilityChatEvent {
+  const _AccessibilityChatOpened();
+}
+
 class AccessibilityChatContactsUpdated extends AccessibilityChatEvent {
   const AccessibilityChatContactsUpdated({required this.contacts});
 

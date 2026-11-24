@@ -542,7 +542,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   context,
                   widget.metadata,
                 ),
-          attachmentBuilder: (context, controls, {required handlingAction}) {
+          attachmentBuilder: (context, controls, {required showControls}) {
             final permissionActions = widget.restrictionReason == null
                 ? controls
                 : null;
@@ -566,7 +566,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
             final path = metadata.path?.trim();
             final localFile = path == null || path.isEmpty ? null : File(path);
             if (localFile != null &&
-                !(handlingAction && permissionActions != null)) {
+                !(showControls && permissionActions != null)) {
               final fileExistsKey = localFile.path.hashCode;
               final cachedHasLocalFile = _resolvedFileExistsKey == fileExistsKey
                   ? _resolvedFileExists
@@ -584,7 +584,8 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   if (hasLocalFile != true) {
                     _clearTypeReportCache();
                   }
-                  if (hasLocalFile == true) {
+                  if (hasLocalFile &&
+                      (permissionActions == null || localFileConfirmed)) {
                     final typeReportKey = _typeReportCacheKey(
                       metadata: metadata,
                       file: localFile,
@@ -654,7 +655,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                                 widget.detailOpticalOffsetFactors,
                           );
                         }
-                        if (!allowed || !localFileConfirmed) {
+                        if (!widget.allowed || !localFileConfirmed) {
                           return preview;
                         }
                         return ComposerAttachmentDragSource(

@@ -2498,13 +2498,7 @@ class _AccessibilityActionContent extends StatelessWidget {
               child: _MessageCarousel(
                 key: messageCarouselKey,
                 section: messageSection,
-                chat: chatState == null
-                    ? null
-                    : _contactFor(
-                        state,
-                        context,
-                        chatState!.conversationId,
-                      ).target.chat,
+                chat: chatState?.chat,
                 focusNode: messageFocusNode,
                 initialIndex: messageInitialIndex(
                   messageSection.items,
