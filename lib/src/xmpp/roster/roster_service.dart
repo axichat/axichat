@@ -3,8 +3,6 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
-final class _RosterItemAbsentException extends XmppRosterException {}
-
 mixin RosterService
     on
         XmppBase,
@@ -102,30 +100,24 @@ mixin RosterService
     });
   }
 
+  late final _rosterState = XmppRosterStateManager(owner: this);
+
   @override
   List<mox.XmppManagerBase> get featureManagers => <mox.XmppManagerBase>[
     ...super.featureManagers,
-    XmppRosterManager(XmppRosterStateManager(owner: this)),
+    XmppRosterManager(_rosterState),
   ];
 
   Future<void> requestRoster() async {
-    final result = await _connection.requestRoster();
-    if (result == null || !result.isType<mox.RosterRequestResult>()) {
-      return;
+    final epoch = lifecycleEpoch;
+    final connection = _connection;
+    final result = await connection.requestRoster();
+    if (epoch != lifecycleEpoch || !identical(connection, _connection)) return;
+    if (result != null && result.isType<mox.RosterRequestResult>()) {
+      await _rosterState.handleRosterFetch(
+        result.get<mox.RosterRequestResult>(),
+      );
     }
-
-    final rosterResult = result.get<mox.RosterRequestResult>();
-    final items = rosterResult.items.map(RosterItem.fromMox).toList();
-
-    await _dbOpReturning<XmppDatabase, void>(
-      (db) => db.saveRosterItemsOnly(items),
-    );
-    await _dbOpReturning<XmppStateStore, bool>(
-      (ss) => ss.write(
-        key: XmppRosterStateManager.versionStateKey,
-        value: rosterResult.ver ?? '',
-      ),
-    );
   }
 
   Future<void> addToRoster({required String jid, String? title}) async {
@@ -188,7 +180,10 @@ mixin RosterService
     final key = (connection: connection, jid: normalized);
     final existing = _pendingRosterRenames[key];
     if (existing != null) {
-      await existing.operation.timeout(_rosterRenameWait);
+      await existing.operation.timeout(
+        _rosterRenameWait,
+        onTimeout: () => throw XmppRosterException(),
+      );
       if (epoch != lifecycleEpoch || !identical(_connection, connection)) {
         throw XmppAbortedException();
       }
@@ -212,17 +207,11 @@ mixin RosterService
             myJid != accountJid) {
           throw XmppAbortedException();
         }
-        await _dbOpReturning<XmppDatabase, void>((db) async {
-          final item = await db.getRosterItem(normalized);
-          if (epoch != lifecycleEpoch ||
-              !identical(_connection, connection) ||
-              myJid != accountJid) {
-            throw XmppAbortedException();
-          }
-          if (item != null) {
-            await db.updateRosterItem(item.copyWith(title: trimmedTitle));
-          }
-        });
+        await _dbOpReturning<XmppDatabase, void>(
+          (db) => db.setRosterContactName(normalized, trimmedTitle),
+        );
+      } on TimeoutException {
+        throw XmppRosterException();
       } finally {
         if (identical(_pendingRosterRenames[key]?.operation, operation)) {
           _pendingRosterRenames.remove(key);
@@ -230,7 +219,10 @@ mixin RosterService
       }
     });
     _pendingRosterRenames[key] = (title: trimmedTitle, operation: operation);
-    await operation.timeout(_rosterRenameWait);
+    await operation.timeout(
+      _rosterRenameWait,
+      onTimeout: () => throw XmppRosterException(),
+    );
   }
 
   Future<void> _refreshRosterAfterAdd({
@@ -373,6 +365,35 @@ class XmppRosterManager extends mox.RosterManager {
 
   final mox.BaseRosterStateManager _stateManager;
 
+  static mox.XmppRosterItem? _rosterItem(
+    mox.XMLNode node, {
+    required bool push,
+  }) {
+    if (node.tag != 'item' ||
+        (node.attributes.containsKey('xmlns') &&
+            node.attributes['xmlns'] != mox.rosterXmlns))
+      return null;
+    final address = node.attributes['jid'];
+    if (address is! String) return null;
+    final jid = parseJid(address);
+    if (jid == null || jid.domain.isEmpty || jid.resource.isNotEmpty) {
+      return null;
+    }
+    final subscription = node.attributes['subscription'] ?? 'none';
+    if (subscription is! String ||
+        !{'none', 'to', 'from', 'both'}.contains(subscription) &&
+            !(push && subscription == 'remove')) {
+      return null;
+    }
+    return mox.XmppRosterItem(
+      jid: address,
+      subscription: subscription,
+      ask: node.attributes['ask'] as String?,
+      name: node.attributes['name'] as String?,
+      groups: [for (final group in node.findTags('group')) group.innerText()],
+    );
+  }
+
   @override
   Future<bool> addToRoster(
     String jid,
@@ -419,6 +440,7 @@ class XmppRosterManager extends mox.RosterManager {
     mox.Stanza stanza,
     mox.StanzaHandlerData state,
   ) async {
+    if (stanza.type != 'set') return state;
     final attrs = getAttributes();
     final from = stanza.attributes['from'] as String?;
     final selfJid = attrs.getConnectionSettings().jid.toBare();
@@ -434,27 +456,13 @@ class XmppRosterManager extends mox.RosterManager {
 
     final query = stanza.firstTag('query', xmlns: mox.rosterXmlns)!;
     logger.fine('Roster push: ${query.toXml()}');
-    final item = query.firstTag('item');
-
-    if (item == null) {
-      logger.warning('Received empty roster push');
-      return state..done = true;
-    }
-
-    unawaited(
-      _stateManager.handleRosterPush(
-        mox.RosterPushResult(
-          mox.XmppRosterItem(
-            jid: item.attributes['jid']! as String,
-            subscription: item.attributes['subscription']! as String,
-            ask: item.attributes['ask'] as String?,
-            name: item.attributes['name'] as String?,
-          ),
-          query.attributes['ver'] as String?,
-        ),
-      ),
+    final item = query.children.length == 1
+        ? _rosterItem(query.children.single, push: true)
+        : null;
+    if (item == null) return state..done = true;
+    await _stateManager.handleRosterPush(
+      mox.RosterPushResult(item, query.attributes['ver'] as String?),
     );
-
     await reply(state, 'result', []);
 
     return state..done = true;
@@ -473,35 +481,60 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
     '${keyPrefix}_v77_last_version',
   );
 
+  final _writes = AsyncQueue();
+  void Function(mox.XmppEvent)? _sendEvent;
+
+  @override
+  void register(void Function(mox.XmppEvent) sendEvent) {
+    super.register(sendEvent);
+    _sendEvent = sendEvent;
+  }
+
+  @override
+  Future<void> handleRosterFetch(mox.RosterRequestResult result) =>
+      _apply(result.items, result.ver, full: true);
+
+  @override
+  Future<void> handleRosterPush(mox.RosterPushResult event) =>
+      _apply([event.item], event.ver, full: false);
+
   @override
   Future<void> commitRoster(
     String? version,
     List<String> removed,
     List<mox.XmppRosterItem> modified,
     List<mox.XmppRosterItem> added,
-  ) async {
-    await owner._dbOp<XmppDatabase>((db) async {
-      for (final jid in removed) {
-        await db.removeRosterItem(jid);
-      }
+  ) => _apply(
+    [
+      for (final jid in removed)
+        mox.XmppRosterItem(jid: jid, subscription: 'remove'),
+      ...modified,
+      ...added,
+    ],
+    version,
+    full: false,
+  );
 
-      for (final item in added) {
-        await db.saveRosterItemOnly(RosterItem.fromMox(item));
-      }
-
-      for (final item in modified) {
-        await db.updateRosterItem(RosterItem.fromMox(item));
-      }
-    }, awaitDatabase: true);
-
-    if (version != null) {
-      _log.info('Saving roster version: $version...');
-      await owner._dbOp<XmppStateStore>((ss) async {
-        if (ss.read(key: versionStateKey) != null) {
-          await ss.write(key: versionStateKey, value: version);
+  Future<void> _apply(
+    List<mox.XmppRosterItem> items,
+    String? version, {
+    required bool full,
+  }) {
+    final epoch = owner.lifecycleEpoch;
+    return _writes.run(() async {
+      if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
+      final event = await owner
+          ._dbOpReturning<XmppDatabase, mox.RosterUpdatedEvent>(
+            (db) => db.applyServerRoster(items, full: full),
+          );
+      if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
+      await owner._dbOpReturning<XmppStateStore, void>((ss) async {
+        if (full || version != null && ss.read(key: versionStateKey) != null) {
+          await ss.write(key: versionStateKey, value: version ?? '');
         }
-      }, awaitDatabase: true);
-    }
+      });
+      _sendEvent?.call(event);
+    });
   }
 
   @override

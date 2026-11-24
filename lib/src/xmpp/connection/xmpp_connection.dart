@@ -358,51 +358,87 @@ class XmppConnection extends mox.XmppConnection {
   }
 
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?>
-  requestRoster() async => await getRosterManager()?.requestRoster();
-
-  Future<bool> renameRosterItem(String jid, String name) async {
+  requestRoster() async {
     final manager = getRosterManager();
-    if (manager == null || !hasConnectionSettings) return false;
-    final owner = connectionSettings.jid.toBare();
+    if (manager is! XmppRosterManager) return null;
+    return _fetchRoster(
+      manager.rosterVersioningAvailable()
+          ? await manager._stateManager.getRosterVersion()
+          : null,
+    );
+  }
+
+  Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?> _fetchRoster(
+    String? version,
+  ) async {
     final response = await sendStanza(
       mox.StanzaDetails(
         mox.Stanza.iq(
           type: 'get',
-          children: [mox.XMLNode.xmlns(tag: 'query', xmlns: mox.rosterXmlns)],
+          children: [
+            mox.XMLNode.xmlns(
+              tag: 'query',
+              xmlns: mox.rosterXmlns,
+              attributes: {'ver': ?version},
+            ),
+          ],
         ),
       ),
-    ).timeout(RosterService._rosterRenameWait);
-    if (response == null ||
-        response.attributes['type'] != 'result' ||
+    );
+    if (response?.attributes['type'] != 'result') {
+      return moxlib.Result(mox.UnknownError());
+    }
+    final query = response!.firstTag('query', xmlns: mox.rosterXmlns);
+    if (query == null) {
+      if (version == null || response.children.isNotEmpty) {
+        return moxlib.Result(mox.NoQueryError());
+      }
+      return null;
+    }
+    final items = <mox.XmppRosterItem>[];
+    final keys = <String>{};
+    for (final node in query.children) {
+      final item = XmppRosterManager._rosterItem(node, push: false);
+      if (item == null || !keys.add(RosterItem.addressKeyFor(item.jid))) {
+        return moxlib.Result(mox.UnknownError());
+      }
+      items.add(item);
+    }
+    final result = mox.RosterRequestResult(
+      items,
+      query.attributes['ver'] as String?,
+    );
+    return moxlib.Result(result);
+  }
+
+  Future<bool> renameRosterItem(String jid, String name) async {
+    final manager = getRosterManager();
+    if (manager == null ||
         !hasConnectionSettings ||
-        connectionSettings.jid.toBare() != owner ||
-        !identical(manager, getRosterManager())) {
+        await getConnectionState() != ConnectionState.connected) {
       return false;
     }
-    final query = response.firstTag('query', xmlns: mox.rosterXmlns);
-    if (query == null) return false;
-    final key = RosterItem.addressKeyFor(jid);
-    mox.XMLNode? match;
-    for (final item in query.children) {
-      final address = item.attributes['jid'];
-      if (item.tag != 'item' || address is! String) return false;
-      final parsed = parseJid(address);
-      if (parsed == null ||
-          parsed.domain.isEmpty ||
-          parsed.resource.isNotEmpty) {
-        return false;
-      }
-      if (RosterItem.addressKeyFor(address) != key) continue;
-      if (match != null) return false;
-      match = item;
+    final owner = connectionSettings.jid.toBare();
+    final response = await _fetchRoster(
+      null,
+    ).timeout(RosterService._rosterRenameWait);
+    if (response == null ||
+        !response.isType<mox.RosterRequestResult>() ||
+        !hasConnectionSettings ||
+        connectionSettings.jid.toBare() != owner ||
+        !identical(manager, getRosterManager()) ||
+        await getConnectionState() != ConnectionState.connected) {
+      return false;
     }
-    if (match == null) throw _RosterItemAbsentException();
-    if ((match.attributes['name'] ?? '') == name) return true;
-    return manager.addToRoster(
-      match.attributes['jid'] as String,
-      name,
-      groups: [for (final group in match.findTags('group')) group.innerText()],
-    );
+    final key = RosterItem.addressKeyFor(jid);
+    final match = response
+        .get<mox.RosterRequestResult>()
+        .items
+        .where((item) => RosterItem.addressKeyFor(item.jid) == key)
+        .firstOrNull;
+    if (match == null) return false;
+    if ((match.name ?? '') == name) return true;
+    return manager.addToRoster(match.jid, name, groups: match.groups);
   }
 
   Future<bool> addToRoster(String jid, {String? title}) async {

@@ -1686,7 +1686,14 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> saveRosterItemOnly(RosterItem item);
 
+  Future<mox.RosterUpdatedEvent> applyServerRoster(
+    List<mox.XmppRosterItem> items, {
+    required bool full,
+  });
+
   Future<void> saveRosterItemsOnly(List<RosterItem> items);
+
+  Future<void> setRosterContactName(String jid, String title);
 
   Future<void> saveRosterItems(List<RosterItem> items);
 
@@ -1770,14 +1777,6 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<ContactPreference>> watchContactPreferences();
 
   Future<List<ContactPreference>> getContactPreferences();
-
-  Future<List<PendingContactPublish>> getPendingContactPublishes();
-  Stream<List<PendingContactPublish>> watchPendingContactPublishes();
-  Future<void> queueContactPublish(String addressKey);
-  Future<void> importPendingContactPublish(String addressKey);
-  Future<bool> isContactRosterRenamePending(PendingContactPublish pending);
-  Future<void> acknowledgeContactRosterRename(PendingContactPublish pending);
-  Future<void> acknowledgeContactPublish(PendingContactPublish pending);
 
   Future<List<PrivateContactRecord>> getPrivateContactRecords({
     bool includeInactive = false,
@@ -2062,7 +2061,6 @@ extension SpamXmppDatabase on XmppDatabase {
     EmailTrustedContactKeys,
     Contacts,
     ContactPreferences,
-    PendingContactPublishes,
     PrivateContactRecords,
     PrivateContactDetailFields,
     Blocklist,
@@ -10326,33 +10324,10 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     )).storageValue;
   }
 
-  Future<List<RosterItem>> _storedRosterItems(List<RosterItem> items) async {
-    final keys = items
-        .map((item) => RosterItem.addressKeyFor(item.jid))
-        .toSet()
-        .toList();
-    final names = <String, String>{};
-    for (final batch in _chunked(keys, batchSize: 900)) {
-      final pending =
-          await (select(pendingContactPublishes)..where(
-                (row) =>
-                    row.addressKey.isIn(batch) & row.rosterName.isNotNull(),
-              ))
-              .get();
-      for (final item in pending) {
-        names[item.addressKey] = item.rosterName!;
-      }
-    }
-    return Future.wait(
-      items.map(
-        (item) async => item.copyWith(
-          title: names[RosterItem.addressKeyFor(item.jid)] ?? item.title,
-          avatarPath: await _storedFileValue(item.avatarPath),
-          contactAvatarPath: await _storedFileValue(item.contactAvatarPath),
-        ),
-      ),
-    );
-  }
+  Future<RosterItem> _storedRosterFiles(RosterItem item) async => item.copyWith(
+    avatarPath: await _storedFileValue(item.avatarPath),
+    contactAvatarPath: await _storedFileValue(item.contactAvatarPath),
+  );
 
   @override
   Future<void> relocateFileMetadataPaths(Map<String, String> paths) =>
@@ -14913,9 +14888,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(
-        (await _storedRosterItems([item])).single,
-      );
+      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -14953,12 +14926,88 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(
-        (await _storedRosterItems([item])).single,
-      );
+      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
+
+  @override
+  Future<mox.RosterUpdatedEvent> applyServerRoster(
+    List<mox.XmppRosterItem> items, {
+    required bool full,
+  }) => transaction(() async {
+    final previous = <String, RosterItem>{};
+    if (full) {
+      for (final item in await getRoster()) {
+        previous[RosterItem.addressKeyFor(item.jid)] = item;
+      }
+    } else {
+      for (final item in items) {
+        final stored = await rosterAccessor.selectOne(item.jid);
+        if (stored != null) {
+          previous[RosterItem.addressKeyFor(item.jid)] = stored;
+        }
+      }
+    }
+    final added = <mox.XmppRosterItem>[];
+    final modified = <mox.XmppRosterItem>[];
+    final changed = <RosterItem>[];
+    for (final item in items) {
+      if (item.subscription == 'remove') continue;
+      final old = previous.remove(RosterItem.addressKeyFor(item.jid));
+      if (old == null) {
+        added.add(item);
+      } else {
+        modified.add(item);
+      }
+      final next = RosterItem.fromMox(item);
+      await _ensureRosterContactChat(next);
+      changed.add(next);
+    }
+    await batch((batch) {
+      for (final item in changed) {
+        batch.insert(
+          roster,
+          item,
+          onConflict: DoUpdate(
+            (_) => RosterCompanion(
+              jid: Value(item.jid),
+              title: Value(item.title),
+              subscription: Value(item.subscription),
+              ask: Value(item.ask),
+            ),
+          ),
+        );
+      }
+      for (final key in previous.keys) {
+        batch.deleteWhere(roster, (row) => row.addressKey.equals(key));
+      }
+    });
+    final jids = changed.map((item) => item.jid).toList(growable: false);
+    await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
+    for (final group in _chunked(jids, batchSize: 900)) {
+      await (delete(invites)..where((row) => row.jid.isIn(group))).go();
+    }
+    return mox.RosterUpdatedEvent(
+      [for (final item in previous.values) item.jid],
+      modified,
+      added,
+    );
+  });
+
+  @override
+  Future<void> setRosterContactName(String jid, String title) =>
+      transaction(() async {
+        final key = RosterItem.addressKeyFor(jid);
+        final count =
+            await (update(roster)..where((row) => row.addressKey.equals(key)))
+                .write(RosterCompanion(title: Value(title)));
+        if (count == 0) return;
+        await (update(chats)..where(
+              (row) => _principalRosterChat(row) & row.peerJid.equals(key),
+            ))
+            .write(const ChatsCompanion(contactDisplayName: Value(null)));
+      });
 
   @override
   Future<void> saveRosterItemsOnly(List<RosterItem> items) async {
@@ -14967,7 +15016,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       for (final item in items) {
         await _ensureRosterContactChat(item);
       }
-      final storedItems = await _storedRosterItems(items);
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -14993,7 +15042,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           lastChangeTimestamp: emptyTimestamp,
         );
       }
-      final storedItems = await _storedRosterItems(items);
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -15012,7 +15061,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       await _markDirectChatsXmppCapable([
         item.jid,
       ], accountJid: principalAccountJid);
-      await rosterAccessor.updateOne((await _storedRosterItems([item])).single);
+      await rosterAccessor.updateOne(await _storedRosterFiles(item));
       await invitesAccessor.deleteOne(item.jid);
     });
   }
@@ -15021,7 +15070,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> updateRosterItems(List<RosterItem> items) async {
     if (items.isEmpty) return;
     await transaction(() async {
-      final storedItems = await _storedRosterItems(items);
+      final storedItems = await Future.wait(items.map(_storedRosterFiles));
       await batch((batch) {
         batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
       });
@@ -15033,36 +15082,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     });
   }
 
-  Future<void> _retireRosterRename(String jid) async {
-    await (update(pendingContactPublishes)..where(
-          (row) =>
-              row.addressKey.equals(RosterItem.addressKeyFor(jid)) &
-              row.rosterName.isNotNull(),
-        ))
-        .write(const PendingContactPublishesCompanion(rosterName: Value(null)));
-  }
+  @override
+  Future<void> removeRosterItem(String jid) => rosterAccessor.deleteOne(jid);
 
   @override
-  Future<void> removeRosterItem(String jid) async {
-    _log.info('Removing roster item');
-    await transaction(() async {
-      await _retireRosterRename(jid);
+  Future<void> removeRosterItems(List<String> jids) => transaction(() async {
+    for (final jid in jids) {
       await rosterAccessor.deleteOne(jid);
-      await chatsAccessor.deleteOne(jid);
-    });
-  }
-
-  @override
-  Future<void> removeRosterItems(List<String> jids) async {
-    await transaction(() async {
-      for (final jid in jids) {
-        _log.info('Removing roster item');
-        await _retireRosterRename(jid);
-        await rosterAccessor.deleteOne(jid);
-        await chatsAccessor.deleteOne(jid);
-      }
-    });
-  }
+    }
+  });
 
   @override
   Future<void> updatePresence({
@@ -15764,96 +15792,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Future<List<PendingContactPublish>> getPendingContactPublishes() =>
-      select(pendingContactPublishes).get();
-
-  @override
-  Stream<List<PendingContactPublish>> watchPendingContactPublishes() =>
-      select(pendingContactPublishes).watch();
-
-  @override
-  Future<void> queueContactPublish(String addressKey) =>
-      _queueContactPublish(addressKey);
-
-  @override
-  Future<void> importPendingContactPublish(String addressKey) =>
-      transaction(() async {
-        if (await (select(pendingContactPublishes)
-                  ..where((row) => row.addressKey.equals(addressKey)))
-                .getSingleOrNull() !=
-            null) {
-          return;
-        }
-        final record = await getPrivateContactRecord(addressKey);
-        if (record == null) return;
-        final name = _trimmedContactValue(record.displayNameOverride);
-        final item = await (select(
-          roster,
-        )..where((row) => row.addressKey.equals(addressKey))).getSingleOrNull();
-        if (name != null && item != null && name != item.title) {
-          await _storeRosterContactName(addressKey, name);
-          await _queueContactPublish(addressKey, rosterName: name);
-        } else {
-          await _queueContactPublish(addressKey);
-        }
-      });
-
-  Future<void> _queueContactPublish(
-    String addressKey, {
-    String? rosterName,
-  }) async {
-    await into(pendingContactPublishes).insertOnConflictUpdate(
-      PendingContactPublishesCompanion.insert(
-        addressKey: addressKey,
-        revision: const Uuid().v4(),
-        rosterName: Value.absentIfNull(rosterName),
-      ),
-    );
-  }
-
-  @override
-  Future<bool> isContactRosterRenamePending(
-    PendingContactPublish pending,
-  ) async {
-    final row =
-        await (select(pendingContactPublishes)..where(
-              (r) =>
-                  r.addressKey.equals(pending.addressKey) &
-                  r.revision.equals(pending.revision) &
-                  r.rosterName.isNotNull(),
-            ))
-            .getSingleOrNull();
-    return row != null;
-  }
-
-  @override
-  Future<void> acknowledgeContactRosterRename(
-    PendingContactPublish pending,
-  ) async {
-    await (update(pendingContactPublishes)..where(
-          (row) =>
-              row.addressKey.equals(pending.addressKey) &
-              row.revision.equals(pending.revision),
-        ))
-        .write(const PendingContactPublishesCompanion(rosterName: Value(null)));
-  }
-
-  @override
-  Future<void> acknowledgeContactPublish(PendingContactPublish pending) async {
-    await (delete(pendingContactPublishes)..where(
-          (row) =>
-              row.addressKey.equals(pending.addressKey) &
-              row.revision.equals(pending.revision) &
-              row.rosterName.isNull(),
-        ))
-        .go();
-  }
-
-  @override
   Future<void> setContactDisplayNameOverride({
     required String addressKey,
     required String? displayName,
-  }) => transaction(() async {
+  }) async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return;
@@ -15861,10 +15803,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final trimmed = displayName?.trim();
     final now = DateTime.timestamp().toUtc();
     final existing = await getPrivateContactRecord(key);
-    final rosterItem = await getRosterItem(key);
-    if ((trimmed == null || trimmed.isEmpty) &&
-        existing == null &&
-        rosterItem == null) {
+    if ((trimmed == null || trimmed.isEmpty) && existing == null) {
       return;
     }
     await _writePrivateContactRecord(
@@ -15886,22 +15825,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: now,
       folderRuleUpdatedAt: null,
     );
-    if (rosterItem != null) {
-      await _storeRosterContactName(key, trimmed ?? '');
-    }
-    await _queueContactPublish(
-      key,
-      rosterName: rosterItem == null ? null : trimmed ?? '',
-    );
-  });
-
-  Future<void> _storeRosterContactName(String key, String name) async {
-    await (update(roster)..where((row) => row.addressKey.equals(key))).write(
-      RosterCompanion(title: Value(name)),
-    );
-    await (update(chats)
-          ..where((row) => _principalRosterChat(row) & row.peerJid.equals(key)))
-        .write(const ChatsCompanion(contactDisplayName: Value(null)));
   }
 
   @override
@@ -16088,7 +16011,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required DateTime? displayNameUpdatedAt,
     required DateTime? folderRuleUpdatedAt,
     String? sourceId,
-  }) => transaction(() async {
+  }) async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return null;
@@ -16099,50 +16022,22 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         !normalizedUpdatedAt.isAfter(existing.updatedAt.toUtc())) {
       return existing;
     }
-    final localNameUpdatedAt = existing?.displayNameUpdatedAt;
-    final remoteNameUpdatedAt =
-        displayNameUpdatedAt ??
-        (displayNameOverride == null ? null : normalizedUpdatedAt);
-    final useRemoteName =
-        localNameUpdatedAt == null ||
-        remoteNameUpdatedAt?.isAfter(localNameUpdatedAt) == true;
-    final record = await _writePrivateContactRecord(
+    return _writePrivateContactRecord(
       addressKey: key,
       active: active,
       manual: manual,
       favorited: favorited,
-      displayNameOverride: useRemoteName
-          ? displayNameOverride
-          : existing!.displayNameOverride,
+      displayNameOverride: displayNameOverride,
       folderCollectionId: folderCollectionId,
       updatedAt: normalizedUpdatedAt,
       activeUpdatedAt: activeUpdatedAt ?? normalizedUpdatedAt,
       manualUpdatedAt: manualUpdatedAt,
       favoriteUpdatedAt: favoriteUpdatedAt,
-      displayNameUpdatedAt: useRemoteName
-          ? remoteNameUpdatedAt
-          : localNameUpdatedAt,
+      displayNameUpdatedAt: displayNameUpdatedAt,
       folderRuleUpdatedAt: folderRuleUpdatedAt,
       sourceId: sourceId,
     );
-    if (useRemoteName &&
-        existing?.displayNameOverride != record.displayNameOverride) {
-      final name = record.displayNameOverride ?? '';
-      final replaced =
-          await (update(pendingContactPublishes)..where(
-                (row) =>
-                    row.addressKey.equals(key) & row.rosterName.isNotNull(),
-              ))
-              .write(
-                PendingContactPublishesCompanion(
-                  revision: Value(const Uuid().v4()),
-                  rosterName: Value(name),
-                ),
-              );
-      if (replaced != 0) await _storeRosterContactName(key, name);
-    }
-    return record;
-  });
+  }
 
   @override
   Future<List<PrivateContactDetailFieldEntry>> getPrivateContactDetailFields(

@@ -23,6 +23,12 @@ mixin ContactDirectoryStorage
   AsyncQueue _contactSyncOperations = AsyncQueue();
   StreamSubscription<Object?>? _pendingContactSyncSubscription;
   int? _contactSyncWatchEpoch;
+  Future<void>? _pendingContactSyncLoad;
+  static final RegExp _pendingContactItemIdPattern = RegExp(
+    r'^contact:[0-9a-f]{64}$',
+  );
+  final Map<String, Object> _pendingContactPublishes = <String, Object>{};
+
   ContactsPubSubManager? get _contactsManager =>
       _connection.getManager<ContactsPubSubManager>();
 
@@ -156,7 +162,9 @@ mixin ContactDirectoryStorage
     );
     _requireChatSettingsSession(operationEpoch);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -176,7 +184,9 @@ mixin ContactDirectoryStorage
     );
     _requireChatSettingsSession(operationEpoch);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -194,7 +204,9 @@ mixin ContactDirectoryStorage
     );
     final record = await _loadPrivateContactRecord(key);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -218,10 +230,7 @@ mixin ContactDirectoryStorage
             chat.isSelfChat) {
           throw XmppContactDirectoryException();
         }
-        await setContactDisplayNameOverride(
-          address: chat.peerJid!,
-          displayName: displayName,
-        );
+        await renameRosterContact(jid: chat.peerJid!, title: displayName);
         return;
       }
       final trimmed = displayName.trim();
@@ -231,6 +240,8 @@ mixin ContactDirectoryStorage
           displayName: trimmed.isEmpty ? null : trimmed,
         ),
       );
+    } on XmppRosterException {
+      throw XmppContactDirectoryException();
     } on XmppUnknownException catch (error) {
       if (error.wrapped is SqliteException ||
           error.wrapped is FileSystemException) {
@@ -244,18 +255,23 @@ mixin ContactDirectoryStorage
     required String address,
     required String? displayName,
   }) async {
-    final epoch = lifecycleEpoch;
-    _requireChatSettingsSession(epoch);
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) {
       throw XmppContactDirectoryException();
     }
-    await _dbOpReturning<XmppDatabase, void>(
+    await _dbOp<XmppDatabase>(
       (db) => db.setContactDisplayNameOverride(
         addressKey: key,
-        displayName: displayName,
+        displayName: displayName?.trim(),
       ),
+      awaitDatabase: true,
     );
+    final record = await _loadPrivateContactRecord(key);
+    if (record != null) {
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
+    }
   }
 
   Future<void> setContactDetailField({
@@ -288,7 +304,9 @@ mixin ContactDirectoryStorage
     );
     final record = await _loadPrivateContactRecord(key);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -316,7 +334,9 @@ mixin ContactDirectoryStorage
     );
     final record = await _loadPrivateContactRecord(key);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -338,7 +358,9 @@ mixin ContactDirectoryStorage
     );
     final record = await _loadPrivateContactRecord(key);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -353,7 +375,9 @@ mixin ContactDirectoryStorage
     );
     final record = await _loadPrivateContactRecord(key);
     if (record != null) {
-      await _queueContactPublish(record.addressKey);
+      await _queueContactPublish(
+        ContactSyncPayload.itemIdFor(addressKey: record.addressKey),
+      );
     }
   }
 
@@ -368,77 +392,76 @@ mixin ContactDirectoryStorage
       await database;
       if (_bootstrapRunAborted(epoch)) return;
       await _watchPendingContactSync(epoch);
-      final manager = await _reconcileContactSnapshot(epoch);
+      await _ensurePendingContactSyncLoaded();
+      await _flushPendingContactSync();
       if (_bootstrapRunAborted(epoch)) return;
-      await _flushPendingContactSync(
-        managerOverride: manager,
-        managerReady: manager != null,
+      final support = await refreshPubSubSupport();
+      if (_bootstrapRunAborted(epoch)) return;
+      final decision = decidePubSubSupport(
+        supported: support.canUsePepNodes,
+        featureLabel: 'contact sync',
       );
-    } on XmppAbortedException {
-      return;
-    }
-  }
-
-  Future<ContactsPubSubManager?> _reconcileContactSnapshot(int epoch) async {
-    final support = await refreshPubSubSupport();
-    if (_bootstrapRunAborted(epoch)) return null;
-    final decision = decidePubSubSupport(
-      supported: support.canUsePepNodes,
-      featureLabel: 'contact sync',
-    );
-    if (!decision.isAllowed) {
-      return null;
-    }
-    final manager = _contactsManager;
-    if (manager == null) {
-      return null;
-    }
-    await manager.ensureNode();
-    if (_bootstrapRunAborted(epoch)) return null;
-    await manager.subscribe();
-    if (_bootstrapRunAborted(epoch)) return null;
-    final snapshot = await manager.fetchAllWithStatus();
-    if (_bootstrapRunAborted(epoch) || !snapshot.isSuccess) {
-      return null;
-    }
-
-    final localEntries = await _localContactSyncEntries(includeInactive: true);
-    if (_bootstrapRunAborted(epoch)) return null;
-    final localByItemId = <String, PrivateContactRecord>{
-      for (final entry in localEntries)
-        ContactSyncPayload.itemIdFor(addressKey: entry.addressKey): entry,
-    };
-
-    for (final remote in snapshot.items) {
-      if (_bootstrapRunAborted(epoch)) return null;
-      final local = localByItemId.remove(remote.itemId);
-      if (local == null) {
-        await _applyContactSyncUpdate(remote);
-        continue;
+      if (!decision.isAllowed) {
+        return;
       }
-      final syncDecision = _resolveContactSyncDecision(local, remote);
-      if (syncDecision == _MessageCollectionSyncDecision.applyRemote) {
-        await _applyContactSyncUpdate(remote);
-        continue;
+      final manager = _contactsManager;
+      if (manager == null) {
+        return;
       }
-      if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
+      await manager.ensureNode();
+      if (_bootstrapRunAborted(epoch)) return;
+      await manager.subscribe();
+      if (_bootstrapRunAborted(epoch)) return;
+      final snapshot = await manager.fetchAllWithStatus();
+      if (_bootstrapRunAborted(epoch) || !snapshot.isSuccess) {
+        return;
+      }
+
+      final localEntries = await _localContactSyncEntries(
+        includeInactive: true,
+      );
+      if (_bootstrapRunAborted(epoch)) return;
+      final localByItemId = <String, PrivateContactRecord>{
+        for (final entry in localEntries)
+          ContactSyncPayload.itemIdFor(addressKey: entry.addressKey): entry,
+      };
+
+      for (final remote in snapshot.items) {
+        if (_bootstrapRunAborted(epoch)) return;
+        final local = localByItemId.remove(remote.itemId);
+        if (local == null) {
+          await _applyContactSyncUpdate(remote);
+          continue;
+        }
+        final syncDecision = _resolveContactSyncDecision(local, remote);
+        if (syncDecision == _MessageCollectionSyncDecision.applyRemote) {
+          await _applyContactSyncUpdate(remote);
+          continue;
+        }
+        if (syncDecision == _MessageCollectionSyncDecision.publishLocal) {
+          await _publishContactSyncEntry(
+            local,
+            managerOverride: manager,
+            managerReady: true,
+          );
+        }
+      }
+
+      for (final local in localByItemId.values) {
+        if (_bootstrapRunAborted(epoch)) return;
         await _publishContactSyncEntry(
           local,
           managerOverride: manager,
           managerReady: true,
         );
       }
-    }
-
-    for (final local in localByItemId.values) {
-      if (_bootstrapRunAborted(epoch)) return null;
-      await _publishContactSyncEntry(
-        local,
+      await _flushPendingContactSync(
         managerOverride: manager,
         managerReady: true,
       );
+    } on XmppAbortedException {
+      return;
     }
-    return manager;
   }
 
   Future<void> _watchPendingContactSync(int epoch) async {
@@ -449,36 +472,13 @@ mixin ContactDirectoryStorage
     await _pendingContactSyncSubscription?.cancel();
     _pendingContactSyncSubscription = null;
     if (_bootstrapRunAborted(epoch)) return;
-    final legacy = await _dbOpReturning<XmppStateStore, Object?>(
-      (store) => store.read(key: _contactSyncPendingPublishesKey),
+    final changes = await _dbOpReturning<XmppStateStore, Stream<Object?>?>(
+      (store) => store.watch<Object?>(key: _contactSyncPendingPublishesKey),
     );
-    if (_bootstrapRunAborted(epoch)) return;
-    if (legacy is List && legacy.isNotEmpty) {
-      final ids = legacy.whereType<String>().toSet();
-      final entries = await _localContactSyncEntries(includeInactive: true);
-      for (final entry in entries) {
-        if (_bootstrapRunAborted(epoch)) return;
-        if (ids.contains(
-          ContactSyncPayload.itemIdFor(addressKey: entry.addressKey),
-        )) {
-          await _dbOpReturning<XmppDatabase, void>(
-            (db) => db.importPendingContactPublish(entry.addressKey),
-          );
-        }
-      }
-      if (_bootstrapRunAborted(epoch)) return;
-      await _dbOpReturning<XmppStateStore, void>(
-        (store) async => store.delete(key: _contactSyncPendingPublishesKey),
-      );
-    }
-    final changes =
-        await _dbOpReturning<XmppDatabase, Stream<List<PendingContactPublish>>>(
-          (db) => db.watchPendingContactPublishes(),
-        );
-    if (_bootstrapRunAborted(epoch)) return;
+    if (changes == null || _bootstrapRunAborted(epoch)) return;
     _contactSyncWatchEpoch = epoch;
-    _pendingContactSyncSubscription = changes.listen((pending) {
-      if (pending.isNotEmpty) unawaited(_flushPendingContactChanges(epoch));
+    _pendingContactSyncSubscription = changes.listen((_) {
+      unawaited(_flushPendingContactChanges(epoch));
     });
   }
 
@@ -500,6 +500,8 @@ mixin ContactDirectoryStorage
     _pendingContactSyncSubscription = null;
     _contactSyncWatchEpoch = null;
     _contactSyncOperations = AsyncQueue();
+    _pendingContactSyncLoad = null;
+    _pendingContactPublishes.clear();
     await super._reset();
   }
 
@@ -517,6 +519,8 @@ mixin ContactDirectoryStorage
     bool managerReady = false,
   }) async {
     final epoch = _bootstrapOperationEpoch;
+    final itemId = ContactSyncPayload.itemIdFor(addressKey: entry.addressKey);
+    final revision = _pendingContactPublishes[itemId];
     if (_bootstrapRunAborted(epoch) || !_connection.hasConnectionSettings) {
       return;
     }
@@ -532,7 +536,7 @@ mixin ContactDirectoryStorage
       }
       final manager = managerOverride ?? _contactsManager;
       if (manager == null) {
-        await _queueContactPublish(entry.addressKey);
+        await _queueContactPublish(itemId);
         return;
       }
       if (!managerReady) {
@@ -548,12 +552,18 @@ mixin ContactDirectoryStorage
       if (published) {
         final current = await _loadPrivateContactRecord(entry.addressKey);
         if (_bootstrapRunAborted(epoch)) return;
-        if (current == entry) return;
+        if (current == entry) {
+          if (_bootstrapRunAborted(epoch)) return;
+          if (revision != null) {
+            await _clearPendingContactPublish(itemId, revision);
+          }
+          return;
+        }
       }
-      await _queueContactPublish(entry.addressKey);
+      await _queueContactPublish(itemId);
     } on XmppException {
       if (_bootstrapRunAborted(epoch)) return;
-      await _queueContactPublish(entry.addressKey);
+      await _queueContactPublish(itemId);
     }
   }
 
@@ -657,50 +667,103 @@ mixin ContactDirectoryStorage
     );
   }
 
-  Future<void> _queueContactPublish(String addressKey) =>
-      _dbOpReturning<XmppDatabase, void>(
-        (db) => db.queueContactPublish(addressKey),
-      );
+  Future<void> _ensurePendingContactSyncLoaded() async {
+    final pending = _pendingContactSyncLoad;
+    if (pending != null) {
+      return pending;
+    }
+    final epoch = lifecycleEpoch;
+    final load = _loadPendingContactSync(epoch);
+    _pendingContactSyncLoad = load;
+    try {
+      await load;
+    } on XmppException {
+      if (identical(_pendingContactSyncLoad, load)) {
+        _pendingContactSyncLoad = null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _loadPendingContactSync(int epoch) async {
+    final rawPublishes = await _dbOpReturning<XmppStateStore, Object?>(
+      (store) => store.read(key: _contactSyncPendingPublishesKey),
+    );
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (rawPublishes != null && rawPublishes is! List) {
+      throw XmppContactDirectoryException();
+    }
+    _pendingContactPublishes.clear();
+    if (rawPublishes is List) {
+      for (final itemId in rawPublishes) {
+        if (itemId is String &&
+            _pendingContactItemIdPattern.stringMatch(itemId) == itemId) {
+          _pendingContactPublishes[itemId] = Object();
+        }
+      }
+    }
+  }
+
+  Future<void> _persistPendingContactSync() async {
+    if (_pendingContactSyncLoad == null) {
+      return;
+    }
+    await _dbOp<XmppStateStore>(
+      (ss) async => ss.write(
+        key: _contactSyncPendingPublishesKey,
+        value: _pendingContactPublishes.keys.toList(growable: false),
+      ),
+      awaitDatabase: true,
+    );
+  }
+
+  Future<void> _queueContactPublish(String itemId) async {
+    final epoch = lifecycleEpoch;
+    if (_pendingContactItemIdPattern.stringMatch(itemId) != itemId) {
+      throw XmppContactDirectoryException();
+    }
+    await _ensurePendingContactSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    _pendingContactPublishes[itemId] = Object();
+    await _persistPendingContactSync();
+  }
+
+  Future<void> _clearPendingContactPublish(
+    String itemId,
+    Object revision,
+  ) async {
+    final epoch = lifecycleEpoch;
+    if (_pendingContactItemIdPattern.stringMatch(itemId) != itemId) {
+      throw XmppContactDirectoryException();
+    }
+    await _ensurePendingContactSyncLoaded();
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (!identical(_pendingContactPublishes[itemId], revision)) return;
+    _pendingContactPublishes.remove(itemId);
+    await _persistPendingContactSync();
+  }
 
   Future<void> _flushPendingContactSync({
     ContactsPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
     final epoch = _bootstrapOperationEpoch;
-    final pending =
-        await _dbOpReturning<XmppDatabase, List<PendingContactPublish>>(
-          (db) => db.getPendingContactPublishes(),
-        );
-    if (_bootstrapRunAborted(epoch) || pending.isEmpty) return;
-    for (final item in pending) {
-      final name = item.rosterName;
-      if (name == null) continue;
-      if (_bootstrapRunAborted(epoch)) return;
-      final current = await _dbOpReturning<XmppDatabase, bool>(
-        (db) => db.isContactRosterRenamePending(item),
-      );
-      if (_bootstrapRunAborted(epoch)) return;
-      if (!current) continue;
-      try {
-        await renameRosterContact(jid: item.addressKey, title: name);
-      } on XmppRosterException catch (error) {
-        if (error is! _RosterItemAbsentException) continue;
-      } on TimeoutException {
-        continue;
-      }
-      if (_bootstrapRunAborted(epoch)) return;
-      await _dbOpReturning<XmppDatabase, void>(
-        (db) => db.acknowledgeContactRosterRename(item),
-      );
-    }
+    await _ensurePendingContactSyncLoaded();
+    if (_bootstrapRunAborted(epoch) || _pendingContactPublishes.isEmpty) return;
+    final pendingPublishes = Map<String, Object>.of(_pendingContactPublishes);
+    final localEntries = await _localContactSyncEntries(includeInactive: true);
+    if (_bootstrapRunAborted(epoch)) return;
+    final localByItemId = <String, PrivateContactRecord>{
+      for (final entry in localEntries)
+        ContactSyncPayload.itemIdFor(addressKey: entry.addressKey): entry,
+    };
     final support = await refreshPubSubSupport();
     if (_bootstrapRunAborted(epoch)) return;
-    if (!decidePubSubSupport(
+    final decision = decidePubSubSupport(
       supported: support.canUsePepNodes,
       featureLabel: 'contact sync',
-    ).isAllowed) {
-      return;
-    }
+    );
+    if (!decision.isAllowed) return;
     final manager = managerOverride ?? _contactsManager;
     if (manager == null) return;
     if (!managerReady) {
@@ -708,22 +771,39 @@ mixin ContactDirectoryStorage
       if (_bootstrapRunAborted(epoch)) return;
       await manager.subscribe();
     }
-    for (final item in pending) {
-      if (_bootstrapRunAborted(epoch)) return;
-      final entry = await _loadPrivateContactRecord(item.addressKey);
-      if (_bootstrapRunAborted(epoch)) return;
-      if (entry != null) {
-        final payload = await _buildContactPayload(entry);
-        if (_bootstrapRunAborted(epoch)) return;
-        if (!await manager.publishEntry(payload)) continue;
-        if (_bootstrapRunAborted(epoch)) return;
-        if (await _loadPrivateContactRecord(item.addressKey) != entry) continue;
+    if (_bootstrapRunAborted(epoch)) return;
+    final completed = <String>{};
+    for (final itemId in pendingPublishes.keys) {
+      final localEntry = localByItemId[itemId];
+      if (localEntry == null) {
+        completed.add(itemId);
+        continue;
       }
+      final payload = await _buildContactPayload(localEntry);
       if (_bootstrapRunAborted(epoch)) return;
-      await _dbOpReturning<XmppDatabase, void>(
-        (db) => db.acknowledgeContactPublish(item),
-      );
+      final published = await manager.publishEntry(payload);
+      if (_bootstrapRunAborted(epoch)) return;
+      if (published &&
+          await _loadPrivateContactRecord(localEntry.addressKey) ==
+              localEntry) {
+        if (_bootstrapRunAborted(epoch)) return;
+        completed.add(itemId);
+      }
     }
+    if (_bootstrapRunAborted(epoch) || completed.isEmpty) return;
+    final removable = completed
+        .where(
+          (itemId) => identical(
+            _pendingContactPublishes[itemId],
+            pendingPublishes[itemId],
+          ),
+        )
+        .toList(growable: false);
+    if (removable.isEmpty) return;
+    for (final itemId in removable) {
+      _pendingContactPublishes.remove(itemId);
+    }
+    await _persistPendingContactSync();
   }
 
   @override

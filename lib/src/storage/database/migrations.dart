@@ -1462,7 +1462,6 @@ LIMIT 1
   }) async {
     await _dropMessageSearchInfrastructure();
     await m.createTable(schema.emailBlockRetractions);
-    await m.createTable(schema.pendingContactPublishes);
     await _canonicalizeReleasedRoster(m, schema);
     await customStatement(
       'UPDATE chats SET spam = 0, spam_updated_at = NULL WHERE spam = 1',

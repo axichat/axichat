@@ -165,7 +165,7 @@ class ContactsCubit extends Cubit<ContactsState> {
         return;
       }
     }
-    if (title != null) {
+    if (!transport.isXmpp && title != null) {
       try {
         await _xmppService.setContactDisplayNameOverride(
           address: normalized,
@@ -515,12 +515,16 @@ class ContactsCubit extends Cubit<ContactsState> {
     required ContactDirectoryEntry contact,
     required String displayName,
   }) async {
+    final trimmed = displayName.trim();
+    final action = trimmed.isEmpty
+        ? ContactActionType.resetRename
+        : ContactActionType.rename;
     final normalized = contactDirectoryAddressKey(contact.address);
     if (normalized.isEmpty) {
       emit(
         state.copyWith(
           actionState: ContactActionFailure(
-            action: ContactActionType.rename,
+            action: action,
             address: normalized,
             reason: ContactFailureReason.invalidAddress,
           ),
@@ -528,28 +532,25 @@ class ContactsCubit extends Cubit<ContactsState> {
       );
       return false;
     }
-    final trimmed = displayName.trim();
-    if (trimmed.isEmpty) {
-      return resetContactDisplayName(contact: contact);
-    }
-    final loading = ContactActionLoading(
-      action: ContactActionType.rename,
-      address: normalized,
-    );
+    final loading = ContactActionLoading(action: action, address: normalized);
     if (state.isContactAddressLoading(normalized)) return false;
     emit(state.markContactActionLoading(loading));
     try {
-      await _xmppService.setContactDisplayNameOverride(
-        address: normalized,
-        displayName: trimmed,
-      );
+      if (contact.hasXmppRoster) {
+        await _xmppService.renameRosterContact(jid: normalized, title: trimmed);
+      } else {
+        await _xmppService.setContactDisplayNameOverride(
+          address: normalized,
+          displayName: trimmed.isEmpty ? null : trimmed,
+        );
+      }
     } on XmppException {
       emit(
         state
             .clearContactActionLoading(loading)
             .copyWith(
               actionState: ContactActionFailure(
-                action: ContactActionType.rename,
+                action: action,
                 address: normalized,
                 reason: ContactFailureReason.updateFailed,
               ),
@@ -562,7 +563,7 @@ class ContactsCubit extends Cubit<ContactsState> {
           .clearContactActionLoading(loading)
           .copyWith(
             actionState: ContactActionSuccess(
-              action: ContactActionType.rename,
+              action: action,
               address: normalized,
             ),
           ),
@@ -572,57 +573,7 @@ class ContactsCubit extends Cubit<ContactsState> {
 
   Future<bool> resetContactDisplayName({
     required ContactDirectoryEntry contact,
-  }) async {
-    final normalized = contactDirectoryAddressKey(contact.address);
-    if (normalized.isEmpty) {
-      emit(
-        state.copyWith(
-          actionState: ContactActionFailure(
-            action: ContactActionType.resetRename,
-            address: normalized,
-            reason: ContactFailureReason.invalidAddress,
-          ),
-        ),
-      );
-      return false;
-    }
-    final loading = ContactActionLoading(
-      action: ContactActionType.resetRename,
-      address: normalized,
-    );
-    if (state.isContactAddressLoading(normalized)) return false;
-    emit(state.markContactActionLoading(loading));
-    try {
-      await _xmppService.setContactDisplayNameOverride(
-        address: normalized,
-        displayName: null,
-      );
-    } on XmppException {
-      emit(
-        state
-            .clearContactActionLoading(loading)
-            .copyWith(
-              actionState: ContactActionFailure(
-                action: ContactActionType.resetRename,
-                address: normalized,
-                reason: ContactFailureReason.updateFailed,
-              ),
-            ),
-      );
-      return false;
-    }
-    emit(
-      state
-          .clearContactActionLoading(loading)
-          .copyWith(
-            actionState: ContactActionSuccess(
-              action: ContactActionType.resetRename,
-              address: normalized,
-            ),
-          ),
-    );
-    return true;
-  }
+  }) => renameContact(contact: contact, displayName: '');
 
   Future<void> setContactFolderRule({
     required String address,
