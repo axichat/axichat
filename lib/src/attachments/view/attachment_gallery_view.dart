@@ -9,7 +9,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_file_preview.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
-import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
@@ -617,13 +616,11 @@ class AttachmentGalleryEntry extends StatelessWidget {
           metadataReloadDelegate: metadataReloadDelegate,
           onAllowPressed: null,
           restrictionReason: restriction,
-          permissionActions: restriction == null && needsPermission
-              ? EmailImagePermissionActions(
+          imagePermission: restriction == null && needsPermission
+              ? AttachmentImagePermission(
                   onShowOnce: () => locate<AttachmentGalleryBloc>().add(
                     AttachmentGalleryApprovalGranted(message: message),
                   ),
-                  download: () =>
-                      downloadDelegate.downloadIfAllowed(context, metadata),
                   onAlwaysShow:
                       metadata?.canRememberRemoteImagePermission == true &&
                           chat?.canRememberEmailImagesFor(message) == true
@@ -650,7 +647,7 @@ class AttachmentGalleryTile extends StatelessWidget {
     required this.metadataReloadDelegate,
     required this.onAllowPressed,
     required this.metaText,
-    this.permissionActions,
+    this.imagePermission,
     this.restrictionReason,
   });
 
@@ -661,7 +658,7 @@ class AttachmentGalleryTile extends StatelessWidget {
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
   final String? metaText;
-  final Widget? permissionActions;
+  final AttachmentImagePermission? imagePermission;
   final String? restrictionReason;
 
   @override
@@ -707,7 +704,7 @@ class AttachmentGalleryTile extends StatelessWidget {
       downloadDelegate: downloadDelegate,
       metadataReloadDelegate: metadataReloadDelegate,
       onAllowPressed: onAllowPressed,
-      permissionActions: permissionActions,
+      imagePermission: imagePermission,
       restrictionReason: restrictionReason,
       maxWidthFraction: previewMaxWidthFraction,
       galleryTapMode: true,

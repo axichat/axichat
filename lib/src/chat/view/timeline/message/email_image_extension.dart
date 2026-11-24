@@ -847,10 +847,13 @@ class EmailImagePermissionActions extends StatefulWidget {
     required this.onShowOnce,
     this.onAlwaysShow,
     this.download,
+    this.attachmentBuilder,
   });
-  final VoidCallback onShowOnce;
+  final VoidCallback? onShowOnce;
   final Future<bool> Function()? onAlwaysShow;
   final Future<bool?> Function()? download;
+  final Widget Function(BuildContext, Widget?, {required bool handlingAction})?
+  attachmentBuilder;
 
   @override
   State<EmailImagePermissionActions> createState() =>
@@ -868,7 +871,7 @@ class _EmailImagePermissionActionsState
     final onShowOnce = widget.onShowOnce;
     final download = widget.download;
     if (!remember && download == null) {
-      onShowOnce();
+      onShowOnce?.call();
       return;
     }
     setState(() {
@@ -884,8 +887,8 @@ class _EmailImagePermissionActionsState
       if (!mounted) return;
       if (results.contains(false)) {
         setState(() => _failed = true);
-      } else if (!results.contains(null) && (!remember || download != null)) {
-        onShowOnce();
+      } else if (!remember && !results.contains(null)) {
+        widget.onShowOnce?.call();
       }
     } on XmppException {
       if (mounted) setState(() => _failed = true);
@@ -905,13 +908,22 @@ class _EmailImagePermissionActionsState
 
   @override
   Widget build(BuildContext context) {
+    final builder = widget.attachmentBuilder;
+    if (builder != null &&
+        widget.onShowOnce == null &&
+        !_loadingOnce &&
+        !_saving &&
+        !_failed) {
+      return builder(context, null, handlingAction: false);
+    }
     final l10n = context.l10n;
-    return Column(
+    final actions = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.xs,
       children: [
-        Text(l10n.emailExternalImagesHidden, style: context.textTheme.small),
+        if (widget.onShowOnce != null)
+          Text(l10n.emailExternalImagesHidden, style: context.textTheme.small),
         if (_failed)
           Semantics(
             liveRegion: true,
@@ -923,11 +935,17 @@ class _EmailImagePermissionActionsState
           children: [
             AxiButton.primary(
               size: AxiButtonSize.sm,
-              loading: _loadingOnce,
+              loading: _loadingOnce || (_saving && widget.onAlwaysShow == null),
               onPressed: _saving || _loadingOnce
                   ? null
                   : () => _show(remember: false),
-              child: Text(l10n.emailShowImagesOnce),
+              child: Text(
+                widget.onShowOnce != null
+                    ? l10n.emailShowImagesOnce
+                    : _failed
+                    ? l10n.commonRetry
+                    : l10n.chatAttachmentDownload,
+              ),
             ),
             if (widget.onAlwaysShow != null)
               AxiButton.ghost(
@@ -942,6 +960,13 @@ class _EmailImagePermissionActionsState
         ),
       ],
     );
+    return builder == null
+        ? actions
+        : builder(
+            context,
+            actions,
+            handlingAction: _loadingOnce || _saving || _failed,
+          );
   }
 }
 

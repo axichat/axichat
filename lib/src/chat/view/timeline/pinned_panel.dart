@@ -1022,6 +1022,11 @@ class PinnedMessageTile extends StatelessWidget {
         final hasAttachmentBelow = index < attachmentIds.length - 1;
         addExtra(
           ChatAttachmentPreview(
+            key: ValueKey((
+              effectiveMessage.chatId,
+              effectiveMessage.stanzaID,
+              attachmentId,
+            )),
             metadata: metadata,
             metadataPending: metadataPendingFor(attachmentId),
             allowed: allowAttachment,
@@ -1034,12 +1039,10 @@ class PinnedMessageTile extends StatelessWidget {
               chainedNext: hasAttachmentBelow,
             ),
             restrictionReason: restriction,
-            permissionActions: restriction == null && needsImagePermission
-                ? EmailImagePermissionActions(
+            imagePermission: restriction == null && needsImagePermission
+                ? AttachmentImagePermission(
                     onShowOnce: () =>
                         onEmailImagesApproved(effectiveMessage.stanzaID),
-                    download: () =>
-                        downloadDelegate.downloadIfAllowed(context, metadata),
                     onAlwaysShow:
                         metadata?.canRememberRemoteImagePermission == true &&
                             chat.canRememberEmailImagesFor(effectiveMessage)

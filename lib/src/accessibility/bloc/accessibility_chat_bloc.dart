@@ -10,6 +10,7 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:logging/logging.dart';
 
@@ -34,7 +35,10 @@ class AccessibilityChatBloc
        super(AccessibilityChatState.initial(conversationId: conversationId)) {
     on<AccessibilityChatContactsUpdated>(_onContactsUpdated);
     on<AccessibilityChatUnreadUpdated>(_onUnreadUpdated);
-    on<AccessibilityChatMessagesUpdated>(_onMessagesUpdated);
+    on<AccessibilityChatMessagesUpdated>(
+      _onMessagesUpdated,
+      transformer: restartable(),
+    );
     _startMessageStreamInternal(initialUnreadCount);
   }
 
@@ -172,7 +176,7 @@ class AccessibilityChatBloc
         (a, b) => (a.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0))
             .compareTo(b.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0)),
       );
-    final attachments = await _loadAttachments(ordered);
+    if (emit.isDone) return;
     final newMessages = ordered
         .where((message) => !previousIds.contains(_messageId(message)))
         .toList();
@@ -186,8 +190,9 @@ class AccessibilityChatBloc
         timestamp: latest.timestamp,
       );
     }
-    emit(
-      state.copyWith(
+    await emit.forEach<Map<String, List<FileMetadataData>>>(
+      _watchAttachments(ordered),
+      onData: (attachments) => state.copyWith(
         messages: ordered,
         attachments: attachments,
         statusMessage: incomingStatus ?? state.statusMessage,
@@ -195,66 +200,51 @@ class AccessibilityChatBloc
     );
   }
 
-  Future<Map<String, List<FileMetadataData>>> _loadAttachments(
+  Stream<Map<String, List<FileMetadataData>>> _watchAttachments(
     List<Message> messages,
-  ) async {
+  ) async* {
     if (messages.isEmpty) {
-      return const <String, List<FileMetadataData>>{};
+      yield const {};
+      return;
     }
     try {
-      final messageIds = messages.map(_messageId).toList(growable: false);
-      final metadataCache = <String, FileMetadataData?>{};
-      Future<FileMetadataData?> resolveMetadata(String metadataId) async {
-        if (metadataCache.containsKey(metadataId)) {
-          return metadataCache[metadataId];
-        }
-        final resolved = await _messageService.loadFileMetadata(metadataId);
-        metadataCache[metadataId] = resolved;
-        return resolved;
+      final relations = await _messageService.loadMessageAttachmentsForMessages(
+        messages.map(_messageId).toList(growable: false),
+        chatId: _conversationId,
+      );
+      final metadataIds = <String>{
+        for (final rows in relations.values)
+          for (final row in rows) row.fileMetadataId,
+        for (final message in messages)
+          if (message.fileMetadataID?.trim() case final String id
+              when id.isNotEmpty)
+            id,
+      };
+      if (metadataIds.isEmpty) {
+        yield const {};
+        return;
       }
-
-      final attachmentsByMessage = <String, List<FileMetadataData>>{};
-      if (messageIds.isNotEmpty) {
-        final attachments = await _messageService
-            .loadMessageAttachmentsForMessages(
-              messageIds,
-              chatId: _conversationId,
-            );
-        for (final entry in attachments.entries) {
-          final ordered = entry.value.whereType<MessageAttachmentData>().toList(
-            growable: false,
-          )..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-          final resolved = <FileMetadataData>[];
-          for (final attachment in ordered) {
-            final metadata = await resolveMetadata(attachment.fileMetadataId);
-            if (metadata != null) {
-              resolved.add(metadata);
-            }
+      await for (final metadata in _messageService.fileMetadataByIdsStream(
+        metadataIds,
+      )) {
+        final attachments = <String, List<FileMetadataData>>{};
+        for (final message in messages) {
+          final key = _messageId(message);
+          final files = <FileMetadataData>[
+            for (final row in relations[key] ?? const <MessageAttachmentData>[])
+              ?metadata[row.fileMetadataId],
+          ];
+          if (files.isEmpty) {
+            final file = metadata[message.fileMetadataID?.trim()];
+            if (file != null) files.add(file);
           }
-          if (resolved.isNotEmpty) {
-            attachmentsByMessage[entry.key] = resolved;
-          }
+          if (files.isNotEmpty) attachments[key] = files;
         }
+        yield attachments;
       }
-
-      for (final message in messages) {
-        final key = _messageId(message);
-        if (attachmentsByMessage.containsKey(key)) {
-          continue;
-        }
-        final fallbackId = message.fileMetadataID?.trim();
-        if (fallbackId == null || fallbackId.isEmpty) {
-          continue;
-        }
-        final metadata = await resolveMetadata(fallbackId);
-        if (metadata != null) {
-          attachmentsByMessage[key] = [metadata];
-        }
-      }
-      return attachmentsByMessage;
     } on XmppException catch (error, stackTrace) {
-      _log.warning('Failed to load attachment metadata', error, stackTrace);
-      return const <String, List<FileMetadataData>>{};
+      _log.warning('Failed to watch attachment metadata', error, stackTrace);
+      yield const {};
     }
   }
 

@@ -2137,12 +2137,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         epoch != lifecycleEpoch) {
       return false;
     }
-    if (await setChatEmailRemoteImages(jid: message.chatId, enabled: true)) {
-      return true;
-    }
-    if (epoch != lifecycleEpoch) return false;
-    final saved = await loadChat(message.chatId);
-    return epoch == lifecycleEpoch && saved?.emailRemoteImagesEnabled == true;
+    return _updateLocalChatSetting(
+      settingId: ChatSettingId.emailImageAutoload,
+      jid: message.chatId,
+      value: true,
+      confirmPublication: false,
+    );
   }
 
   Future<bool> setChatEmailRemoteImages({
@@ -2262,6 +2262,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required ChatSettingId settingId,
     required String jid,
     required Object? value,
+    bool confirmPublication = true,
   }) async {
     final operationEpoch = lifecycleEpoch;
     try {
@@ -2288,15 +2289,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       });
       _requireChatSettingsSession(operationEpoch);
       if (update == null) return false;
-      if (settingId == ChatSettingId.requestPlacement) {
-        scheduleForegroundNotificationSnapshotPublish();
+      if (settingId == ChatSettingId.requestPlacement || !confirmPublication) {
+        if (settingId == ChatSettingId.requestPlacement) {
+          scheduleForegroundNotificationSnapshotPublish();
+        }
         unawaited(
           fireAndForget(
             () => _publishPendingChatSettings(
               operationEpoch,
               chatIds: {update.chatId},
             ),
-            operationName: 'ChatsService.publishRequestPlacement',
+            operationName: 'ChatsService.publishPendingChatSettings',
           ),
         );
         return true;

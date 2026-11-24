@@ -2861,12 +2861,10 @@ class _ChatState extends State<Chat> {
         downloadDelegate: downloadDelegate,
         metadataReloadDelegate: metadataReloadDelegate,
         restrictionReason: restriction,
-        permissionActions: restriction == null && needsImagePermission
-            ? EmailImagePermissionActions(
+        imagePermission: restriction == null && needsImagePermission
+            ? AttachmentImagePermission(
                 onShowOnce: () =>
                     _handleEmailImagesApproved(messageModel.stanzaID),
-                download: () =>
-                    downloadDelegate.downloadIfAllowed(context, metadata),
                 onAlwaysShow:
                     metadata?.canRememberRemoteImagePermission == true &&
                         chat?.canRememberEmailImagesFor(messageModel) == true

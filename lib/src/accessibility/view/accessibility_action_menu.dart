@@ -8,7 +8,6 @@ import 'package:axichat/src/accessibility/bloc/accessibility_chat_bloc.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
@@ -4251,6 +4250,7 @@ class _MessageCarouselState extends State<_MessageCarousel> {
           );
     final needsPermission =
         resolution?.needsEmailImagePermission(attachment) == true &&
+        currentMessage?.isFromAccessibilityChatOwner(chat) != true &&
         chat?.allowsEmailRemoteImages(
               globalEnabled: settings.autoLoadEmailImages,
             ) !=
@@ -4367,12 +4367,16 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                           attachmentLabel ??
                           context.l10n.accessibilityAttachmentGeneric,
                       child: ChatAttachmentPreview(
+                        key: ValueKey((
+                          currentMessage.chatId,
+                          currentMessage.stanzaID,
+                          attachment.id,
+                        )),
                         metadata: attachment,
                         allowed: restriction == null && !needsPermission,
                         restrictionReason: restriction,
-                        permissionActions:
-                            restriction == null && needsPermission
-                            ? EmailImagePermissionActions(
+                        imagePermission: restriction == null && needsPermission
+                            ? AttachmentImagePermission(
                                 onShowOnce: () => setState(
                                   () => _shownImages.add((
                                     currentMessage.chatId,
@@ -4389,10 +4393,6 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                                     ? () => locate<AccessibilityChatBloc>()
                                           .allowSenderImages(currentMessage)
                                     : null,
-                                download: () => download.downloadIfAllowed(
-                                  context,
-                                  attachment,
-                                ),
                               )
                             : null,
                         downloadDelegate: download,

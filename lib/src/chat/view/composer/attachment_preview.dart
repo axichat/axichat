@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/attachments/view/attachment_file_preview.dart';
+import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -370,6 +371,16 @@ class AttachmentMetadataReloadDelegate {
   Future<FileMetadataData?> reload() => _reload();
 }
 
+class AttachmentImagePermission {
+  const AttachmentImagePermission({
+    required this.onShowOnce,
+    this.onAlwaysShow,
+  });
+
+  final VoidCallback onShowOnce;
+  final Future<bool> Function()? onAlwaysShow;
+}
+
 class ChatAttachmentPreview extends StatefulWidget {
   const ChatAttachmentPreview({
     super.key,
@@ -379,7 +390,7 @@ class ChatAttachmentPreview extends StatefulWidget {
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.onAllowPressed,
-    this.permissionActions,
+    this.imagePermission,
     this.restrictionReason,
     this.surfaceShape,
     this.maxWidthFraction,
@@ -394,7 +405,7 @@ class ChatAttachmentPreview extends StatefulWidget {
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
-  final Widget? permissionActions;
+  final AttachmentImagePermission? imagePermission;
   final String? restrictionReason;
   final OutlinedBorder? surfaceShape;
   final double? maxWidthFraction;
@@ -521,13 +532,25 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
         galleryTapMode: widget.galleryTapMode,
         shape: resolvedShape,
         maxWidthFraction: maxWidthFraction,
-        child: Builder(
-          builder: (context) {
+        child: EmailImagePermissionActions(
+          key: ValueKey(widget.metadata?.id),
+          onShowOnce: widget.imagePermission?.onShowOnce,
+          onAlwaysShow: widget.imagePermission?.onAlwaysShow,
+          download: widget.downloadDelegate == null
+              ? null
+              : () => widget.downloadDelegate!.downloadIfAllowed(
+                  context,
+                  widget.metadata,
+                ),
+          attachmentBuilder: (context, controls, {required handlingAction}) {
+            final permissionActions = widget.restrictionReason == null
+                ? controls
+                : null;
             final l10n = context.l10n;
             final colors = context.colorScheme;
             final onAllowPressed = widget.onAllowPressed;
             final downloadDelegate = widget.downloadDelegate;
-            final allowed = widget.allowed;
+            final allowed = widget.allowed && permissionActions == null;
             final metadata = widget.metadata;
             if (metadata == null) {
               if (widget.metadataPending) {
@@ -542,7 +565,8 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
 
             final path = metadata.path?.trim();
             final localFile = path == null || path.isEmpty ? null : File(path);
-            if (localFile != null) {
+            if (localFile != null &&
+                !(handlingAction && permissionActions != null)) {
               final fileExistsKey = localFile.path.hashCode;
               final cachedHasLocalFile = _resolvedFileExistsKey == fileExistsKey
                   ? _resolvedFileExists
@@ -646,7 +670,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                       metadata: metadata,
                       galleryTapMode: widget.galleryTapMode,
                       onAllowPressed: onAllowPressed,
-                      permissionActions: widget.permissionActions,
+                      permissionActions: permissionActions,
                       restrictionReason: widget.restrictionReason,
                       messageDetails: widget.messageDetails,
                       detailOpticalOffsetFactors:
@@ -698,7 +722,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                 metadata: metadata,
                 galleryTapMode: widget.galleryTapMode,
                 onAllowPressed: onAllowPressed,
-                permissionActions: widget.permissionActions,
+                permissionActions: permissionActions,
                 restrictionReason: widget.restrictionReason,
                 messageDetails: widget.messageDetails,
                 detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
