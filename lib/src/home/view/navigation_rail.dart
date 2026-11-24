@@ -168,27 +168,23 @@ class _HomeShellNavigationRail extends StatelessWidget {
   }
 }
 
-class _TabActionGroup extends StatelessWidget {
-  const _TabActionGroup({this.includePrimaryActions = false});
-
-  final bool includePrimaryActions;
+class HomeChatActions extends StatelessWidget {
+  const HomeChatActions({super.key});
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final locate = context.read;
-    final actions = <Widget>[];
-    if (includePrimaryActions) {
-      actions.addAll([
-        ChatsFilterButton(locate: locate),
-        const DraftButton(compact: true),
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: spacing.s,
+      runSpacing: spacing.s,
+      children: [
+        ChatsFilterButton(locate: context.read),
         const ChatsAddButton(),
-      ]);
-    }
-    if (actions.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Wrap(spacing: spacing.s, runSpacing: spacing.s, children: actions);
+        const DraftButton(),
+      ],
+    );
   }
 }
 

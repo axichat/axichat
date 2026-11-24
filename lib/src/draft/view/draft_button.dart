@@ -8,9 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftButton extends StatelessWidget {
-  const DraftButton({super.key, this.compact = false});
-
-  final bool compact;
+  const DraftButton({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -19,14 +17,6 @@ class DraftButton extends StatelessWidget {
       openComposeDraft(context, attachmentMetadataIds: const <String>[]);
     }
 
-    if (compact) {
-      return AxiButton.primary(
-        onPressed: handleCompose,
-        tooltip: l10n.draftComposeMessage,
-        semanticLabel: l10n.draftComposeMessage,
-        leading: const Icon(LucideIcons.pencilLine),
-      );
-    }
     return AxiFab(
       tooltip: l10n.draftComposeMessage,
       onPressed: handleCompose,

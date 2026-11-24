@@ -1471,7 +1471,7 @@ class _HomeShellState extends State<HomeShell> {
         id: HomeTab.chats,
         label: l10n.homeTabChats,
         body: const ChatsList(key: PageStorageKey('Chats')),
-        fab: const _TabActionGroup(includePrimaryActions: true),
+        fab: const HomeChatActions(),
         searchFilters: chatsSearchFilters(l10n),
       ),
       HomeTabEntry(
@@ -1508,9 +1508,7 @@ class _HomeShellState extends State<HomeShell> {
         id: HomeTab.folders,
         label: l10n.homeTabFolders,
         body: const _FoldersTab(),
-        fab: showDesktopPrimaryActions
-            ? const _TabActionGroup(includePrimaryActions: true)
-            : null,
+        fab: showDesktopPrimaryActions ? const HomeChatActions() : null,
       ),
       HomeTabEntry(
         id: HomeTab.spam,

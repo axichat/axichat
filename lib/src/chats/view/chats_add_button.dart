@@ -26,27 +26,31 @@ class ChatsAddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final locate = context.read;
-    return AxiDialogFab(
+    return AxiIconButton.secondary(
       tooltip: l10n.chatsCreateGroupChatTooltip,
+      semanticLabel: l10n.chatsCreateGroupChatTooltip,
       iconData: LucideIcons.users,
-      label: l10n.chatsRoomLabel,
-      barrierDismissible: false,
-      dialogBuilder: (context) {
-        final colors = context.colorScheme;
-        return MultiBlocProvider(
-          providers: [
-            BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-            BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-            BlocProvider<AvatarEditorCubit>(
-              create: (_) => AvatarEditorCubit(
-                xmppService: locate<XmppService>(),
-                templates: buildDefaultAvatarTemplates(),
-              )..initializeCarousel(colors),
-            ),
-          ],
-          child: const _ChatRoomCreateDialog(),
-        );
-      },
+      onPressed: () => showFadeScaleDialog(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: false,
+        builder: (context) {
+          final colors = context.colorScheme;
+          return MultiBlocProvider(
+            providers: [
+              BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+              BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
+              BlocProvider<AvatarEditorCubit>(
+                create: (_) => AvatarEditorCubit(
+                  xmppService: locate<XmppService>(),
+                  templates: buildDefaultAvatarTemplates(),
+                )..initializeCarousel(colors),
+              ),
+            ],
+            child: const _ChatRoomCreateDialog(),
+          );
+        },
+      ),
     );
   }
 }
