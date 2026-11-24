@@ -10,7 +10,6 @@ mixin RosterService
         MessageService,
         AvatarService,
         ChatsService {
-  static const Duration _rosterRenameWait = Duration(seconds: 15);
   final Map<
     ({XmppConnection connection, String jid}),
     ({String title, Future<void> operation})
@@ -180,10 +179,7 @@ mixin RosterService
     final key = (connection: connection, jid: normalized);
     final existing = _pendingRosterRenames[key];
     if (existing != null) {
-      await existing.operation.timeout(
-        _rosterRenameWait,
-        onTimeout: () => throw XmppRosterException(),
-      );
+      await existing.operation;
       if (epoch != lifecycleEpoch || !identical(_connection, connection)) {
         throw XmppAbortedException();
       }
@@ -212,6 +208,8 @@ mixin RosterService
         );
       } on TimeoutException {
         throw XmppRosterException();
+      } on SocketException {
+        throw XmppRosterException();
       } finally {
         if (identical(_pendingRosterRenames[key]?.operation, operation)) {
           _pendingRosterRenames.remove(key);
@@ -219,10 +217,7 @@ mixin RosterService
       }
     });
     _pendingRosterRenames[key] = (title: trimmedTitle, operation: operation);
-    await operation.timeout(
-      _rosterRenameWait,
-      onTimeout: () => throw XmppRosterException(),
-    );
+    await operation;
   }
 
   Future<void> _refreshRosterAfterAdd({
@@ -360,8 +355,89 @@ mixin RosterService
   }
 }
 
+final class _RosterRenameDeadline implements mox.StanzaHandlerExtension {
+  _RosterRenameDeadline(this.limit);
+
+  final Duration limit;
+  final Stopwatch _elapsed = Stopwatch()..start();
+  Duration get remaining => limit - _elapsed.elapsed;
+}
+
 class XmppRosterManager extends mox.RosterManager {
-  XmppRosterManager(this._stateManager) : super(_stateManager);
+  XmppRosterManager(
+    this._stateManager, {
+    this.renameTimeout = const Duration(seconds: 15),
+  }) : super(_stateManager);
+
+  final Duration renameTimeout;
+  final _renameReplies = <String, Completer<mox.Stanza?>>{};
+
+  Future<mox.XMLNode?> _requestRenameIq(
+    mox.Stanza stanza,
+    _RosterRenameDeadline deadline,
+  ) async {
+    final remaining = deadline.remaining;
+    if (remaining <= Duration.zero) throw TimeoutException('Roster rename');
+    final id = uuid.v4();
+    final reply = Completer<mox.Stanza?>();
+    _renameReplies[id] = reply;
+    try {
+      final sent = getAttributes().sendStanza(
+        mox.StanzaDetails(
+          stanza.copyWith(id: id),
+          awaitable: false,
+          shouldEncrypt: false,
+          extensions: mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+            deadline,
+          ]),
+        ),
+      );
+      final result = await Future.wait<mox.XMLNode?>([
+        sent,
+        reply.future,
+      ], eagerError: true).timeout(remaining);
+      if (deadline.remaining <= Duration.zero) {
+        throw TimeoutException('Roster rename');
+      }
+      return result.last;
+    } finally {
+      _renameReplies.remove(id);
+      if (!reply.isCompleted) reply.complete(null);
+    }
+  }
+
+  @override
+  List<mox.StanzaHandler> getOutgoingPreStanzaHandlers() => [
+    ...super.getOutgoingPreStanzaHandlers(),
+    mox.StanzaHandler(
+      stanzaTag: 'iq',
+      priority: -0x80000000,
+      callback: (stanza, state) async {
+        final deadline = state.extensions.get<_RosterRenameDeadline>();
+        if (deadline != null &&
+            (deadline.remaining <= Duration.zero ||
+                !_renameReplies.containsKey(stanza.id))) {
+          state.cancel = true;
+        }
+        return state;
+      },
+    ),
+  ];
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.ConnectionStateChangedEvent &&
+            event.state != mox.XmppConnectionState.connected ||
+        event is mox.StreamNegotiationsDoneEvent) {
+      for (final reply in _renameReplies.values) {
+        if (!reply.isCompleted) reply.complete(null);
+      }
+      _renameReplies.clear();
+    } else if (event is mox.StanzaSendingCancelledEvent) {
+      _renameReplies.remove(event.data.stanza.id)?.complete(null);
+    }
+    await super.onXmppEvent(event);
+  }
 
   final mox.BaseRosterStateManager _stateManager;
 
@@ -371,8 +447,9 @@ class XmppRosterManager extends mox.RosterManager {
   }) {
     if (node.tag != 'item' ||
         (node.attributes.containsKey('xmlns') &&
-            node.attributes['xmlns'] != mox.rosterXmlns))
+            node.attributes['xmlns'] != mox.rosterXmlns)) {
       return null;
+    }
     final address = node.attributes['jid'];
     if (address is! String) return null;
     final jid = parseJid(address);
@@ -401,46 +478,59 @@ class XmppRosterManager extends mox.RosterManager {
     List<String>? groups,
   }) async {
     final response = await getAttributes().sendStanza(
-      mox.StanzaDetails(
-        mox.Stanza.iq(
-          type: 'set',
-          children: [
-            mox.XMLNode.xmlns(
-              tag: 'query',
-              xmlns: mox.rosterXmlns,
-              children: [
-                mox.XMLNode(
-                  tag: 'item',
-                  attributes: {'jid': jid, 'name': title},
-                  children: [
-                    for (final group in groups ?? const <String>[])
-                      mox.XMLNode(tag: 'group', text: group),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      mox.StanzaDetails(_rosterSet(jid, title, groups ?? const [])),
     );
     return response?.attributes['type'] == 'result';
   }
 
+  static mox.Stanza _rosterSet(String jid, String title, List<String> groups) =>
+      mox.Stanza.iq(
+        type: 'set',
+        children: [
+          mox.XMLNode.xmlns(
+            tag: 'query',
+            xmlns: mox.rosterXmlns,
+            children: [
+              mox.XMLNode(
+                tag: 'item',
+                attributes: {'jid': jid, 'name': title},
+                children: [
+                  for (final group in groups)
+                    mox.XMLNode(tag: 'group', text: group),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
-    createIncomingStanzaHandler(
-      'iq',
-      xmlns: mox.rosterXmlns,
-      tagName: 'query',
-      callback: _onRosterPush,
-    ),
+    mox.StanzaHandler(stanzaTag: 'iq', callback: _onRosterIq),
   ];
 
-  Future<mox.StanzaHandlerData> _onRosterPush(
+  Future<mox.StanzaHandlerData> _onRosterIq(
     mox.Stanza stanza,
     mox.StanzaHandlerData state,
   ) async {
+    if (stanza.type == 'result' || stanza.type == 'error') {
+      final reply = _renameReplies[stanza.id];
+      if (reply == null) return state;
+      final owner = getAttributes().getConnectionSettings().jid;
+      if (stanza.from != null &&
+              stanza.from != owner.toBare().toString() &&
+              stanza.from != owner.domain ||
+          stanza.to != null &&
+              parseJid(stanza.to)?.toBare() != owner.toBare()) {
+        return state;
+      }
+      _renameReplies.remove(stanza.id);
+      reply.complete(stanza);
+      return state..done = true;
+    }
     if (stanza.type != 'set') return state;
+    final query = stanza.firstTag('query', xmlns: mox.rosterXmlns);
+    if (query == null) return state;
     final attrs = getAttributes();
     final from = stanza.attributes['from'] as String?;
     final selfJid = attrs.getConnectionSettings().jid.toBare();
@@ -454,7 +544,6 @@ class XmppRosterManager extends mox.RosterManager {
       return state..done = true;
     }
 
-    final query = stanza.firstTag('query', xmlns: mox.rosterXmlns)!;
     logger.fine('Roster push: ${query.toXml()}');
     final item = query.children.length == 1
         ? _rosterItem(query.children.single, push: true)

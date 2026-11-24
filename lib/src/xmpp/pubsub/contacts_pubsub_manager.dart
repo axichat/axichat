@@ -281,6 +281,9 @@ final class ContactsPubSubManager
   XmppOperationKind? get operationKind => null;
 
   @override
+  bool get treatMissingNodeAsEmptySnapshot => true;
+
+  @override
   bool get refreshOnRetractionEvent => true;
 
   @override

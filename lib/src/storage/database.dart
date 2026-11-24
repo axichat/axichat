@@ -15754,7 +15754,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> setContactFavorited({
     required String addressKey,
     required bool favorited,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return;
@@ -15783,13 +15783,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: null,
       folderRuleUpdatedAt: null,
     );
-  }
+  });
 
   @override
   Future<void> setContactDisplayNameOverride({
     required String addressKey,
     required String? displayName,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return;
@@ -15819,13 +15819,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: now,
       folderRuleUpdatedAt: null,
     );
-  }
+  });
 
   @override
   Future<void> setContactFolderRule({
     required String addressKey,
     required String collectionId,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     final normalizedCollectionId = collectionId.trim();
     if (key.isEmpty || normalizedCollectionId.isEmpty) {
@@ -15847,39 +15847,40 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: null,
       folderRuleUpdatedAt: now,
     );
-  }
+  });
 
   @override
-  Future<void> clearContactFolderRule({required String addressKey}) async {
-    final key = contactDirectoryAddressKey(addressKey);
-    if (key.isEmpty) {
-      return;
-    }
-    final existing = await getPrivateContactRecord(key);
-    if (existing == null) {
-      return;
-    }
-    final now = DateTime.timestamp().toUtc();
-    await _writePrivateContactRecord(
-      addressKey: key,
-      active: _privateContactShouldRemainActive(
-        manual: existing.manual,
-        favorited: existing.favorited,
-        displayNameOverride: existing.displayNameOverride,
-        folderCollectionId: null,
-      ),
-      manual: existing.manual,
-      favorited: existing.favorited,
-      displayNameOverride: existing.displayNameOverride,
-      folderCollectionId: null,
-      updatedAt: now,
-      activeUpdatedAt: now,
-      manualUpdatedAt: null,
-      favoriteUpdatedAt: null,
-      displayNameUpdatedAt: null,
-      folderRuleUpdatedAt: now,
-    );
-  }
+  Future<void> clearContactFolderRule({required String addressKey}) =>
+      transaction(() async {
+        final key = contactDirectoryAddressKey(addressKey);
+        if (key.isEmpty) {
+          return;
+        }
+        final existing = await getPrivateContactRecord(key);
+        if (existing == null) {
+          return;
+        }
+        final now = DateTime.timestamp().toUtc();
+        await _writePrivateContactRecord(
+          addressKey: key,
+          active: _privateContactShouldRemainActive(
+            manual: existing.manual,
+            favorited: existing.favorited,
+            displayNameOverride: existing.displayNameOverride,
+            folderCollectionId: null,
+          ),
+          manual: existing.manual,
+          favorited: existing.favorited,
+          displayNameOverride: existing.displayNameOverride,
+          folderCollectionId: null,
+          updatedAt: now,
+          activeUpdatedAt: now,
+          manualUpdatedAt: null,
+          favoriteUpdatedAt: null,
+          displayNameUpdatedAt: null,
+          folderRuleUpdatedAt: now,
+        );
+      });
 
   @override
   Future<void> applyContactFolderRuleMutation({
@@ -15887,7 +15888,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required String? collectionId,
     required DateTime updatedAt,
     required bool active,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return;
@@ -15929,13 +15930,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: null,
       folderRuleUpdatedAt: normalizedUpdatedAt,
     );
-  }
+  });
 
   @override
   Future<PrivateContactRecord?> upsertManualPrivateContact({
     required String addressKey,
     String? displayName,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return null;
@@ -15959,12 +15960,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           : now,
       folderRuleUpdatedAt: null,
     );
-  }
+  });
 
   @override
   Future<PrivateContactRecord?> deactivateManualPrivateContact({
     required String addressKey,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return null;
@@ -15988,7 +15989,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       displayNameUpdatedAt: null,
       folderRuleUpdatedAt: null,
     );
-  }
+  });
 
   @override
   Future<PrivateContactRecord?> applyPrivateContactMutation({
@@ -16005,33 +16006,75 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required DateTime? displayNameUpdatedAt,
     required DateTime? folderRuleUpdatedAt,
     String? sourceId,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     if (key.isEmpty) {
       return null;
     }
-    final normalizedUpdatedAt = updatedAt.toUtc();
+    final remoteTime = updatedAt.toUtc();
     final existing = await getPrivateContactRecord(key);
-    if (existing != null &&
-        !normalizedUpdatedAt.isAfter(existing.updatedAt.toUtc())) {
+    final newerRecord =
+        existing == null || remoteTime.isAfter(existing.updatedAt);
+    bool useRemote(DateTime? remote, DateTime? local) {
+      if (remote == local) return newerRecord;
+      if (remote == null) return false;
+      return local == null || remote.isAfter(local);
+    }
+
+    final remoteNameTime =
+        displayNameUpdatedAt ??
+        (displayNameOverride == null ? null : remoteTime);
+    final localNameTime =
+        existing?.displayNameUpdatedAt ??
+        (existing?.displayNameOverride == null ? null : existing!.updatedAt);
+    final takeName = useRemote(remoteNameTime, localNameTime);
+    final takeFavorite = useRemote(
+      favoriteUpdatedAt,
+      existing?.favoriteUpdatedAt,
+    );
+    final takeFolder = useRemote(
+      folderRuleUpdatedAt,
+      existing?.folderRuleUpdatedAt,
+    );
+    final takeManual = useRemote(manualUpdatedAt, existing?.manualUpdatedAt);
+    final takeActive = useRemote(
+      activeUpdatedAt ?? remoteTime,
+      existing?.activeUpdatedAt,
+    );
+    if (!newerRecord &&
+        !takeActive &&
+        !takeName &&
+        !takeFavorite &&
+        !takeFolder &&
+        !takeManual) {
       return existing;
     }
     return _writePrivateContactRecord(
       addressKey: key,
-      active: active,
-      manual: manual,
-      favorited: favorited,
-      displayNameOverride: displayNameOverride,
-      folderCollectionId: folderCollectionId,
-      updatedAt: normalizedUpdatedAt,
-      activeUpdatedAt: activeUpdatedAt ?? normalizedUpdatedAt,
-      manualUpdatedAt: manualUpdatedAt,
-      favoriteUpdatedAt: favoriteUpdatedAt,
-      displayNameUpdatedAt: displayNameUpdatedAt,
-      folderRuleUpdatedAt: folderRuleUpdatedAt,
-      sourceId: sourceId,
+      active: takeActive ? active : existing!.active,
+      manual: takeManual ? manual : existing!.manual,
+      favorited: takeFavorite ? favorited : existing!.favorited,
+      displayNameOverride: takeName
+          ? displayNameOverride
+          : existing!.displayNameOverride,
+      folderCollectionId: takeFolder
+          ? folderCollectionId
+          : existing!.folderCollectionId,
+      updatedAt: newerRecord ? remoteTime : existing.updatedAt,
+      activeUpdatedAt: takeActive
+          ? activeUpdatedAt ?? remoteTime
+          : existing!.activeUpdatedAt,
+      manualUpdatedAt: takeManual ? manualUpdatedAt : existing!.manualUpdatedAt,
+      favoriteUpdatedAt: takeFavorite
+          ? favoriteUpdatedAt
+          : existing!.favoriteUpdatedAt,
+      displayNameUpdatedAt: takeName ? remoteNameTime : localNameTime,
+      folderRuleUpdatedAt: takeFolder
+          ? folderRuleUpdatedAt
+          : existing!.folderRuleUpdatedAt,
+      sourceId: newerRecord ? sourceId : existing.sourceId,
     );
-  }
+  });
 
   @override
   Future<List<PrivateContactDetailFieldEntry>> getPrivateContactDetailFields(
@@ -16068,7 +16111,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required bool active,
     required DateTime updatedAt,
     String? sourceId,
-  }) async {
+  }) => transaction(() async {
     final key = contactDirectoryAddressKey(addressKey);
     final normalizedFieldId = fieldId.trim();
     final normalizedValue = value.trim();
@@ -16134,7 +16177,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       );
     }
     return entry;
-  }
+  });
 
   Future<Map<String, List<PrivateContactDetailFieldEntry>>>
   _getPrivateContactDetailFieldsByAddress({
