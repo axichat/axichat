@@ -91,6 +91,48 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get historyFolderListHelp => 'Welche Ordner werden angezeigt?';
+
+  @override
+  String get historyCountHelp => 'Warum unterscheiden sich die Zahlen?';
+
+  @override
+  String get historySkippedHelp =>
+      'Diese E-Mails wurden keinem Chat hinzugefügt. Gründe können unlesbare Inhalte, nicht zuordenbare Adressen oder eine noch zu bestätigende Absenderadresse sein.';
+
+  @override
+  String historyStoredCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n Nachrichten auf diesem Gerät',
+      one: '1 Nachricht auf diesem Gerät',
+      zero: 'Noch keine Nachrichten auf diesem Gerät',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return 'Aktueller Ordner für gesendete E-Mails: $folder';
+  }
+
+  @override
+  String get historyUseFolder => 'Diesen Ordner verwenden';
+
+  @override
+  String get historyFolderOptions =>
+      'Der Posteingang wird separat importiert. Die Liste zeigt andere lesbare Ordner außer den als Papierkorb, Spam, Entwürfe, Alle E-Mails oder Markiert gekennzeichneten. Die anderen Ordner bleiben auf dem Server.';
+
+  @override
+  String get historyXmppCheckedHelp =>
+      'Das Archiv kann auch Empfangsbestätigungen, Chat-Aktualisierungen und bereits gespeicherte Nachrichten enthalten.';
+
+  @override
+  String get historyEmailCheckedHelp =>
+      'Bereits auf diesem Gerät gespeicherte Nachrichten werden nicht erneut importiert.';
+
+  @override
   String historyImportedTotal(int n) {
     return '$n importiert';
   }
@@ -6026,7 +6068,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Wähle den Ordner, aus dem gesendete E-Mails importiert werden.';
+      'Wähle den Ordner, in dem dieses Konto gesendete E-Mails speichert. Axichat durchsucht dafür einen Ordner. Du kannst ihn später wechseln.';
 
   @override
   String get historyIndexingSent => 'Datumsangaben in Gesendet werden geprüft';
@@ -6065,7 +6107,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String historyUnplacedCount(int n) {
-    return 'Keinem Chat zugeordnet: $n';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n E-Mails übersprungen',
+      one: '1 E-Mail übersprungen',
+    );
+    return '$_temp0';
   }
 
   @override

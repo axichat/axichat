@@ -427,6 +427,11 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<int> watchConversationMessageCount();
 
+  Stream<int> watchStoredHistoryCount(
+    String account,
+    MessageTransport transport,
+  );
+
   Future<int> getConversationMessageCount();
 
   Future<List<Message>> getAllMessagesForChat(
@@ -8963,6 +8968,42 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       ..addColumns([countExpression])
       ..where(messages.pseudoMessageType.isNull());
     return query.watchSingle().map((row) => row.read(countExpression) ?? 0);
+  }
+
+  @override
+  Stream<int> watchStoredHistoryCount(
+    String account,
+    MessageTransport transport,
+  ) {
+    final owner = normalizedAddressValue(account);
+    if (owner == null) throw const FormatException('Missing history account.');
+    final email =
+        messages.deltaMsgId.isNotNull() | messages.deltaChatId.isNotNull();
+    final parts = FunctionCallExpression<String>('json_extract', [
+      messages.pseudoMessageData,
+      const Constant(r'$.emailPartRoot'),
+    ]);
+    final count = transport.isEmail
+        ? parts.count(distinct: true) +
+              messages.rowId.count(filter: parts.isNull())
+        : messages.rowId.count();
+    final query = selectOnly(messages)
+      ..addColumns([count])
+      ..join([
+        innerJoin(
+          chats,
+          chats.chatId.equalsExp(messages.chatId),
+          useColumns: false,
+        ),
+      ])
+      ..where(
+        chats.accountJid.equals(owner) &
+            chats.type.equalsValue(ChatType.note).not() &
+            messages.pseudoMessageType.isNull() &
+            messages.retracted.not() &
+            (transport.isEmail ? email : email.not()),
+      );
+    return query.watchSingle().map((row) => row.read(count)!).distinct();
   }
 
   @override

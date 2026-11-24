@@ -152,7 +152,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                   children: [
                     for (final entry in sources.entries)
                       AxiListButton(
-                        selected: entry.key == selected,
+                        radioSelected: entry.key == selected,
                         leading: Icon(
                           entry.key.transport.isEmail
                               ? LucideIcons.mail
@@ -160,12 +160,12 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                           size: context.sizing.menuItemIconSize,
                         ),
                         onPressed: () => widget.onSelect(entry.key),
-                        trailing: entry.key == selected
-                            ? Icon(
-                                LucideIcons.check,
-                                size: context.sizing.menuItemIconSize,
-                              )
-                            : null,
+                        trailing: Icon(
+                          entry.key == selected
+                              ? LucideIcons.circleDot
+                              : LucideIcons.circle,
+                          size: context.sizing.menuItemIconSize,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -188,18 +188,30 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: context.spacing.s,
                   children: [
-                    AxiSettingsRow(
-                      title: l10n.historyImportLimit,
-                      control: AxiDropdown<int>(
-                        semanticLabel: l10n.historyImportLimit,
-                        enabled: !busy && !continuing,
-                        value: displayedLimit,
-                        options: [
-                          for (final limit in HistoryImports.limits)
-                            AxiDropdownOption(value: limit, label: '$limit'),
-                        ],
-                        onChanged: (value) => setState(() => _limit = value),
+                    if (selected != null &&
+                        !busy &&
+                        available.containsKey(selected))
+                      _LocalHistoryCount(
+                        key: ValueKey(selected),
+                        source: selected,
                       ),
+                    AxiDropdown<int>(
+                      widthBehavior: AxiButtonWidth.expand,
+                      buttonSize: AxiButtonSize.regular,
+                      selectedBuilder: (context, value) => Row(
+                        children: [
+                          Expanded(child: Text(l10n.historyImportLimit)),
+                          Text('$value'),
+                        ],
+                      ),
+                      semanticLabel: l10n.historyImportLimit,
+                      enabled: !busy && !continuing,
+                      value: displayedLimit,
+                      options: [
+                        for (final limit in HistoryImports.limits)
+                          AxiDropdownOption(value: limit, label: '$limit'),
+                      ],
+                      onChanged: (value) => setState(() => _limit = value),
                     ),
                     if (selected != null)
                       Text(
@@ -211,7 +223,8 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                   ],
                 ),
               ),
-            if (progress != null ||
+            if (selected?.transport.isEmail == true ||
+                progress != null ||
                 (_unavailable != null && _unavailable == selected))
               AxiSheetSection(
                 child: Column(
@@ -224,34 +237,45 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                         _unavailable == selected &&
                         stage != HistoryStage.failed)
                       AxiErrorText(l10n.historyImportUnavailable),
-                    if (stage == HistoryStage.chooseFolder)
+                    if (progress?.sentFolder case final folder?
+                        when stage == HistoryStage.chooseFolder)
+                      Text(
+                        l10n.historyCurrentSentFolder(folder),
+                        style: context.textTheme.small,
+                      ),
+                    if (stage == HistoryStage.chooseFolder) ...[
                       for (final folder in progress!.folders)
                         AxiListButton(
-                          selected: folder == _sentFolder,
-                          trailing: folder == _sentFolder
-                              ? Icon(
-                                  LucideIcons.check,
-                                  size: context.sizing.menuItemIconSize,
-                                )
-                              : null,
+                          radioSelected: folder == _sentFolder,
+                          trailing: Icon(
+                            folder == _sentFolder
+                                ? LucideIcons.circleDot
+                                : LucideIcons.circle,
+                            size: context.sizing.menuItemIconSize,
+                          ),
                           onPressed: () => setState(() => _sentFolder = folder),
                           child: Text(folder),
                         ),
+                      _HistoryExplanation(
+                        label: l10n.historyFolderListHelp,
+                        detail: l10n.historyFolderOptions,
+                      ),
+                    ],
                     if (selected != null &&
                         selected.transport.isEmail &&
                         !busy) ...[
-                      if (stage == HistoryStage.more ||
-                          stage == HistoryStage.sentUnavailable)
-                        AxiButton.outline(
+                      if (sources[selected] == true &&
+                          (stage == null ||
+                              stage == HistoryStage.more ||
+                              stage == HistoryStage.sentUnavailable))
+                        _SentFolderButton(
+                          key: ValueKey(selected),
+                          source: selected,
+                          progress: progress,
                           onPressed: () => _import(
                             selected,
                             displayedLimit,
                             chooseSentFolder: true,
-                          ),
-                          child: Text(
-                            stage == HistoryStage.sentUnavailable
-                                ? l10n.commonRetry
-                                : l10n.historySelectSentFolder,
                           ),
                         ),
                       for (final alias in progress?.aliases ?? const <String>[])
@@ -293,6 +317,7 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                             : null,
                       ),
                 child: Text(switch (stage) {
+                  HistoryStage.chooseFolder => l10n.historyUseFolder,
                   HistoryStage.failed => l10n.historyRetry,
                   HistoryStage.paused => l10n.commonContinue,
                   _ => l10n.emailHistoryImportBannerAction,
@@ -304,6 +329,93 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
       },
     );
   }
+}
+
+class _SentFolderButton extends StatefulWidget {
+  const _SentFolderButton({
+    super.key,
+    required this.source,
+    required this.progress,
+    required this.onPressed,
+  });
+  final HistorySource source;
+  final HistoryProgress? progress;
+  final VoidCallback onPressed;
+
+  @override
+  State<_SentFolderButton> createState() => _SentFolderButtonState();
+}
+
+class _SentFolderButtonState extends State<_SentFolderButton> {
+  Future<String?>? _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.progress == null) _readFolder();
+  }
+
+  @override
+  void didUpdateWidget(_SentFolderButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.progress == null && oldWidget.progress != null) _readFolder();
+  }
+
+  void _readFolder() {
+    _saved = context.read<ConnectivityCubit>().historySentFolder(widget.source);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: widget.progress == null ? _saved : null,
+    builder: (context, snapshot) {
+      final progress = widget.progress;
+      final folder = progress == null ? snapshot.data : progress.sentFolder;
+      return AxiListButton(
+        variant: AxiButtonVariant.outline,
+        onPressed: widget.onPressed,
+        trailing: Icon(
+          LucideIcons.chevronRight,
+          size: context.sizing.menuItemIconSize,
+        ),
+        child: Text(
+          folder == null
+              ? context.l10n.historySelectSentFolder
+              : context.l10n.historyCurrentSentFolder(folder),
+        ),
+      );
+    },
+  );
+}
+
+class _LocalHistoryCount extends StatefulWidget {
+  const _LocalHistoryCount({super.key, required this.source});
+  final HistorySource source;
+
+  @override
+  State<_LocalHistoryCount> createState() => _LocalHistoryCountState();
+}
+
+class _LocalHistoryCountState extends State<_LocalHistoryCount> {
+  late final Stream<int> count;
+
+  @override
+  void initState() {
+    super.initState();
+    count = context.read<ConnectivityCubit>().storedHistoryCount(widget.source);
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<int>(
+    stream: count,
+    builder: (context, snapshot) => switch (snapshot.data) {
+      final count? => Text(
+        context.l10n.historyStoredCount(count),
+        style: context.textTheme.small.strong,
+      ),
+      _ => const SizedBox.shrink(),
+    },
+  );
 }
 
 class _HistoryProgressText extends StatelessWidget {
@@ -319,6 +431,15 @@ class _HistoryProgressText extends StatelessWidget {
       children: [
         Text(progress.stageLabel(l10n), style: context.textTheme.small.strong),
         HistoryImportCounts(progress),
+        if (!progress.busy &&
+            progress.unplaced == 0 &&
+            progress.checked + progress.sentChecked > progress.added)
+          _HistoryExplanation(
+            label: l10n.historyCountHelp,
+            detail: progress.source.transport.isEmail
+                ? l10n.historyEmailCheckedHelp
+                : l10n.historyXmppCheckedHelp,
+          ),
         if (progress.source.transport.isEmail) ...[
           if (progress.cutoff != null &&
               !progress.live &&
@@ -333,14 +454,40 @@ class _HistoryProgressText extends StatelessWidget {
               style: context.textTheme.small,
             ),
           if (progress.unplaced > 0)
-            Text(
-              l10n.historyUnplacedCount(progress.unplaced),
-              style: context.textTheme.small,
+            _HistoryExplanation(
+              label: l10n.historyUnplacedCount(progress.unplaced),
+              detail: l10n.historySkippedHelp,
             ),
         ],
       ],
     );
   }
+}
+
+class _HistoryExplanation extends StatefulWidget {
+  const _HistoryExplanation({required this.label, required this.detail});
+  final String label;
+  final String detail;
+
+  @override
+  State<_HistoryExplanation> createState() => _HistoryExplanationState();
+}
+
+class _HistoryExplanationState extends State<_HistoryExplanation> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AxiDisclosureButton(
+        label: widget.label,
+        expanded: _expanded,
+        onPressed: () => setState(() => _expanded = !_expanded),
+      ),
+      if (_expanded) Text(widget.detail, style: context.textTheme.supporting),
+    ],
+  );
 }
 
 extension HistoryStageLabel on HistoryProgress {
@@ -359,8 +506,9 @@ extension HistoryStageLabel on HistoryProgress {
       return '${l10n.historySentLabel} $sentChecked/$total';
     }
     if (source.transport.isXmpp) return checkedLabel(l10n);
-    if (hasInboxCount)
+    if (hasInboxCount) {
       return '${l10n.historyInboxLabel} · ${checkedLabel(l10n)}';
+    }
     return null;
   }
 
@@ -393,6 +541,7 @@ class HistoryImportCounts extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final parts = <String>[
+      l10n.historyImportedTotal(progress.added),
       if (progress.source.transport.isXmpp)
         progress.checkedLabel(l10n)
       else if (progress.hasInboxCount)
@@ -401,7 +550,6 @@ class HistoryImportCounts extends StatelessWidget {
         '${l10n.historyIndexingSent} ${index.checked}/${index.total}'
       else if (progress.sentTotal case final total?)
         '${l10n.historySentLabel} ${progress.sentChecked}/$total',
-      l10n.historyImportedTotal(progress.added),
     ];
     return Text(parts.join(' · '), style: context.textTheme.metadata);
   }

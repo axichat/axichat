@@ -91,6 +91,48 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get historyFolderListHelp => 'Quels dossiers sont proposés ?';
+
+  @override
+  String get historyCountHelp => 'Pourquoi les chiffres diffèrent-ils ?';
+
+  @override
+  String get historySkippedHelp =>
+      'Ces e-mails n’ont été ajoutés à aucune conversation. Leur contenu peut être illisible, leurs adresses non reconnues ou leur adresse d’envoi en attente de confirmation.';
+
+  @override
+  String historyStoredCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n messages sur cet appareil',
+      one: '1 message sur cet appareil',
+      zero: 'Aucun message sur cet appareil pour le moment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return 'Dossier des envois actuel : $folder';
+  }
+
+  @override
+  String get historyUseFolder => 'Utiliser ce dossier';
+
+  @override
+  String get historyFolderOptions =>
+      'La boîte de réception est importée séparément. Les autres dossiers accessibles sont proposés, sauf ceux marqués comme corbeille, indésirables, brouillons, tous les messages ou suivis. Les autres dossiers restent sur le serveur.';
+
+  @override
+  String get historyXmppCheckedHelp =>
+      'Les archives peuvent aussi contenir des accusés de réception, des mises à jour de conversation et des messages déjà enregistrés.';
+
+  @override
+  String get historyEmailCheckedHelp =>
+      'Les messages déjà enregistrés sur cet appareil ne sont pas importés une deuxième fois.';
+
+  @override
   String historyImportedTotal(int n) {
     return '$n importés';
   }
@@ -6043,7 +6085,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Choisissez le dossier depuis lequel importer les e-mails envoyés.';
+      'Choisissez le dossier où ce compte conserve les e-mails envoyés. Axichat consulte un seul dossier pour les envois. Vous pourrez en changer.';
 
   @override
   String get historyIndexingSent => 'Vérification des dates des envois';
@@ -6082,7 +6124,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String historyUnplacedCount(int n) {
-    return 'Sans conversation : $n';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n e-mails ignorés',
+      one: '1 e-mail ignoré',
+    );
+    return '$_temp0';
   }
 
   @override

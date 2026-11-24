@@ -83,6 +83,38 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get historyFolderListHelp => '这里列出哪些文件夹？';
+
+  @override
+  String get historyCountHelp => '为什么数量不同？';
+
+  @override
+  String get historySkippedHelp => '这些邮件未加入对话。可能是内容无法读取、地址无法匹配到对话，或发件地址需要确认。';
+
+  @override
+  String historyStoredCount(int n) {
+    return '此设备上有 $n 条消息';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return '当前已发送文件夹：$folder';
+  }
+
+  @override
+  String get historyUseFolder => '使用此文件夹';
+
+  @override
+  String get historyFolderOptions =>
+      '收件箱会单独导入。列表显示可读取的其他文件夹，但不包括标记为废纸篓、垃圾邮件、草稿、所有邮件或已加星标的文件夹。其他文件夹仍保留在服务器上。';
+
+  @override
+  String get historyXmppCheckedHelp => '存档中还可能有回执、聊天更新和此设备上已有的消息。';
+
+  @override
+  String get historyEmailCheckedHelp => '此设备上已有的消息不会重复导入。';
+
+  @override
   String historyImportedTotal(int n) {
     return '已导入 $n';
   }
@@ -5636,7 +5668,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyImportPaused => '导入已暂停。';
 
   @override
-  String get historyChooseSentFolder => '请选择用于导入已发送邮件的文件夹。';
+  String get historyChooseSentFolder =>
+      '请选择此账户保存已发送邮件的文件夹。Axichat 只在一个文件夹中查找已发送邮件，之后可以更改。';
 
   @override
   String get historyIndexingSent => '正在检查已发送邮件的日期';
@@ -5669,7 +5702,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String historyUnplacedCount(int n) {
-    return '无法归入会话：$n';
+    return '已跳过 $n 封邮件';
   }
 
   @override
@@ -10210,6 +10243,39 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String historyCheckedOfTotal(int n, int total) {
     return '已檢查 $n/$total 項';
   }
+
+  @override
+  String get historyFolderListHelp => '這裡列出哪些資料夾？';
+
+  @override
+  String get historyCountHelp => '為甚麼數量不同？';
+
+  @override
+  String get historySkippedHelp =>
+      '這些電郵未加入對話。這可能是因為內容無法讀取、地址無法配對至對話，或寄件地址需要確認。';
+
+  @override
+  String historyStoredCount(int n) {
+    return '此裝置上有 $n 則訊息';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return '目前的已傳送資料夾：$folder';
+  }
+
+  @override
+  String get historyUseFolder => '使用此資料夾';
+
+  @override
+  String get historyFolderOptions =>
+      '收件箱會單獨匯入。清單顯示可讀取的其他資料夾，但不包括標記為垃圾桶、垃圾郵件、草稿、所有郵件或已加星號的資料夾。其他資料夾仍保留在伺服器上。';
+
+  @override
+  String get historyXmppCheckedHelp => '封存中亦可能包含回條、對話更新和此裝置上已有的訊息。';
+
+  @override
+  String get historyEmailCheckedHelp => '此裝置上已有的訊息不會重複匯入。';
 
   @override
   String historyImportedTotal(int n) {
@@ -15767,7 +15833,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyImportPaused => '匯入已暫停。';
 
   @override
-  String get historyChooseSentFolder => '請選擇要從中匯入已傳送郵件的資料夾。';
+  String get historyChooseSentFolder =>
+      '請選擇此帳戶儲存已傳送郵件的資料夾。Axichat 只在一個資料夾中搜尋已傳送郵件，稍後可更改。';
 
   @override
   String get historyIndexingSent => '正在檢查已寄出電郵的日期';
@@ -15800,7 +15867,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String historyUnplacedCount(int n) {
-    return '無法歸入對話：$n';
+    return '已略過 $n 封電郵';
   }
 
   @override

@@ -90,6 +90,48 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get historyFolderListHelp => 'Which folders are listed?';
+
+  @override
+  String get historyCountHelp => 'Why are the counts different?';
+
+  @override
+  String get historySkippedHelp =>
+      'These emails weren’t added to a conversation. Possible reasons include unreadable content, addresses that couldn’t be matched, or a sending address awaiting confirmation.';
+
+  @override
+  String historyStoredCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n messages on this device',
+      one: '1 message on this device',
+      zero: 'No messages on this device yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return 'Current Sent folder: $folder';
+  }
+
+  @override
+  String get historyUseFolder => 'Use this folder';
+
+  @override
+  String get historyFolderOptions =>
+      'Inbox is imported separately. The list shows other readable folders, except those marked as Trash, Junk, Drafts, All Mail or Flagged. The other folders stay on the server.';
+
+  @override
+  String get historyXmppCheckedHelp =>
+      'The archive can also contain receipts, chat updates and messages already on this device.';
+
+  @override
+  String get historyEmailCheckedHelp =>
+      'Emails already on this device are skipped when counting new imports.';
+
+  @override
   String historyImportedTotal(int n) {
     return '$n imported';
   }
@@ -5912,7 +5954,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Choose the folder to import sent mail from.';
+      'Choose the folder where this account saves sent copies. Axichat checks one folder for sent mail. You can change it later.';
 
   @override
   String get historyIndexingSent => 'Checking dates in Sent';
@@ -5951,7 +5993,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String historyUnplacedCount(int n) {
-    return 'Could not place in a conversation: $n';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n emails skipped',
+      one: '1 email skipped',
+    );
+    return '$_temp0';
   }
 
   @override

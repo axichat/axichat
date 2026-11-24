@@ -792,6 +792,7 @@ extension _MailboxImport on EmailService {
           ? (checked: next.sentChecked, total: next.sentTotal!)
           : sentIndex,
       unplaced: next.unplaced,
+      sentFolder: next.folder,
       folders: folders,
       aliases: aliases,
       live: next.background || next.live,

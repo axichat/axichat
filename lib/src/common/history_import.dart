@@ -46,6 +46,7 @@ final class HistoryProgress {
     this.sentIndex,
     this.cutoff,
     this.unplaced = 0,
+    this.sentFolder,
     this.folders = const [],
     this.aliases = const [],
     this.live = false,
@@ -61,6 +62,7 @@ final class HistoryProgress {
   final ({int checked, int total})? sentIndex;
   final DateTime? cutoff;
   final int unplaced;
+  final String? sentFolder;
   final List<String> folders;
   final List<String> aliases;
   final bool live;
@@ -77,6 +79,7 @@ final class HistoryProgress {
     sentIndex: sentIndex,
     cutoff: cutoff,
     unplaced: unplaced,
+    sentFolder: sentFolder,
     folders: folders,
     aliases: aliases,
     live: live,

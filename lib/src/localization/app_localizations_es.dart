@@ -91,6 +91,48 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get historyFolderListHelp => '¿Qué carpetas se muestran?';
+
+  @override
+  String get historyCountHelp => '¿Por qué difieren las cifras?';
+
+  @override
+  String get historySkippedHelp =>
+      'Estos correos no se añadieron a ninguna conversación. Es posible que el contenido no se pueda leer, que no se reconozcan las direcciones o que falte confirmar la dirección del remitente.';
+
+  @override
+  String historyStoredCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mensajes en este dispositivo',
+      one: '1 mensaje en este dispositivo',
+      zero: 'Todavía no hay mensajes en este dispositivo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String historyCurrentSentFolder(String folder) {
+    return 'Carpeta de enviados actual: $folder';
+  }
+
+  @override
+  String get historyUseFolder => 'Usar esta carpeta';
+
+  @override
+  String get historyFolderOptions =>
+      'La bandeja de entrada se importa por separado. Se muestran las demás carpetas accesibles, salvo las marcadas como Papelera, Spam, Borradores, Todos o Destacados. Las otras carpetas se quedan en el servidor.';
+
+  @override
+  String get historyXmppCheckedHelp =>
+      'El archivo también puede contener confirmaciones de lectura, actualizaciones de chats y mensajes ya guardados.';
+
+  @override
+  String get historyEmailCheckedHelp =>
+      'Los mensajes guardados en este dispositivo no se importan de nuevo.';
+
+  @override
   String historyImportedTotal(int n) {
     return '$n importados';
   }
@@ -6015,7 +6057,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get historyChooseSentFolder =>
-      'Elige la carpeta desde la que se importarán los correos enviados.';
+      'Elige la carpeta donde esta cuenta guarda los envíos. Axichat busca el correo enviado en una sola carpeta. Puedes cambiarla más adelante.';
 
   @override
   String get historyIndexingSent => 'Comprobando fechas en Enviados';
@@ -6054,7 +6096,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String historyUnplacedCount(int n) {
-    return 'Sin conversación asignada: $n';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n correos omitidos',
+      one: '1 correo omitido',
+    );
+    return '$_temp0';
   }
 
   @override

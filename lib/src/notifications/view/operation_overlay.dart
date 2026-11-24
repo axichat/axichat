@@ -751,6 +751,9 @@ class _OperationToast extends StatelessWidget {
                   if (operation.accountLabel case final accountLabel?)
                     Text(
                       accountLabel,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       style: isFailure
                           ? context.textTheme.metadata.copyWith(
                               color: textColor,
@@ -1313,7 +1316,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
       final operations = context.watch<ConnectivityCubit>().historyProgress;
       if (operations.isEmpty) return const SizedBox.shrink();
       final notice = ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
+        constraints: BoxConstraints(maxWidth: context.sizing.toastMaxWidth),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1405,15 +1408,23 @@ class _HistoryOperationSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final counts = [
+      if (progress.checked > 0 ||
+          progress.added > 0 ||
+          progress.total != null ||
+          progress.sentTotal != null)
+        l10n.historyImportedTotal(progress.added),
       if (progress.stage != HistoryStage.queued &&
           !(progress.stage == HistoryStage.checking &&
               progress.checked == 0 &&
               progress.total == null))
-        ?progress.activeCountLabel(l10n),
-      if (progress.stage == HistoryStage.more ||
-          progress.stage == HistoryStage.exhausted ||
-          progress.stage == HistoryStage.sentUnavailable)
-        l10n.historyImportedTotal(progress.added),
+        if (!progress.busy &&
+            progress.hasInboxCount &&
+            progress.stage == HistoryStage.more) ...[
+          '${l10n.historyInboxLabel} · ${progress.checkedLabel(l10n)}',
+          if (progress.sentTotal case final total? when total > 0)
+            '${l10n.historySentLabel} ${progress.sentChecked}/$total',
+        ] else
+          ?progress.activeCountLabel(l10n),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1421,6 +1432,9 @@ class _HistoryOperationSummary extends StatelessWidget {
       children: [
         Text(
           '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: context.textTheme.small.strong,
         ),
         Text(

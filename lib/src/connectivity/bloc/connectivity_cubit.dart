@@ -194,6 +194,19 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     };
   }
 
+  Stream<int> storedHistoryCount(HistorySource source) async* {
+    if (!historySources.containsKey(source)) return;
+    final db = await _xmppBase.database;
+    yield* db.watchStoredHistoryCount(source.address, source.transport);
+  }
+
+  Future<String?> historySentFolder(HistorySource source) async {
+    if (!source.transport.isEmail || historySources[source] != true) {
+      return null;
+    }
+    return _emailService?.historySentFolder(source.address);
+  }
+
   Future<void> importHistory(
     HistorySource source,
     int limit, {

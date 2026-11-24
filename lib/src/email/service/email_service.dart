@@ -8349,6 +8349,19 @@ class EmailService {
     );
   }
 
+  Future<String?> historySentFolder(String address) async {
+    final binding = await _accountBindingForAddress(address);
+    final db = await _databaseBuilder();
+    final manual = await db.readMailboxHistory(binding.deltaAccountId, address);
+    if (manual != null) return manual.folder;
+    final poll = await db.readMailboxHistory(
+      binding.deltaAccountId,
+      address,
+      background: true,
+    );
+    return poll?.folder;
+  }
+
   Future<void> syncNewSentMail(String address) =>
       _runMailboxImport(address, HistoryImports.defaultLimit, live: true);
 

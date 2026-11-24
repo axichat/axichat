@@ -237,6 +237,60 @@ abstract class AppLocalizations {
   /// **'{n}/{total} checked'**
   String historyCheckedOfTotal(int n, int total);
 
+  /// No description provided for @historyFolderListHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Which folders are listed?'**
+  String get historyFolderListHelp;
+
+  /// No description provided for @historyCountHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Why are the counts different?'**
+  String get historyCountHelp;
+
+  /// No description provided for @historySkippedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'These emails weren’t added to a conversation. Possible reasons include unreadable content, addresses that couldn’t be matched, or a sending address awaiting confirmation.'**
+  String get historySkippedHelp;
+
+  /// No description provided for @historyStoredCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =0{No messages on this device yet} =1{1 message on this device} other{{n} messages on this device}}'**
+  String historyStoredCount(int n);
+
+  /// No description provided for @historyCurrentSentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Sent folder: {folder}'**
+  String historyCurrentSentFolder(String folder);
+
+  /// No description provided for @historyUseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this folder'**
+  String get historyUseFolder;
+
+  /// No description provided for @historyFolderOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox is imported separately. The list shows other readable folders, except those marked as Trash, Junk, Drafts, All Mail or Flagged. The other folders stay on the server.'**
+  String get historyFolderOptions;
+
+  /// No description provided for @historyXmppCheckedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The archive can also contain receipts, chat updates and messages already on this device.'**
+  String get historyXmppCheckedHelp;
+
+  /// No description provided for @historyEmailCheckedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Emails already on this device are skipped when counting new imports.'**
+  String get historyEmailCheckedHelp;
+
   /// No description provided for @historyImportedTotal.
   ///
   /// In en, this message translates to:
@@ -10364,7 +10418,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyChooseSentFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose the folder to import sent mail from.'**
+  /// **'Choose the folder where this account saves sent copies. Axichat checks one folder for sent mail. You can change it later.'**
   String get historyChooseSentFolder;
 
   /// No description provided for @historyIndexingSent.
@@ -10412,7 +10466,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyUnplacedCount.
   ///
   /// In en, this message translates to:
-  /// **'Could not place in a conversation: {n}'**
+  /// **'{n, plural, =1{1 email skipped} other{{n} emails skipped}}'**
   String historyUnplacedCount(int n);
 
   /// No description provided for @historyImportTitle.
