@@ -743,7 +743,10 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   }
 
   Future<void> _submit() async {
-    if (_submission != null) return;
+    if (_submission != null ||
+        context.explainDisabledEdit(context.contactOfflineReason)) {
+      return;
+    }
     final operation = _addContact();
     setState(() {
       _submission = operation;
@@ -2464,7 +2467,9 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
   }
 
   Future<void> _submit() async {
-    if (!_canSubmit || _save != null) {
+    if (context.explainDisabledEdit(context.contactOfflineReason) ||
+        !_canSubmit ||
+        _save != null) {
       return;
     }
     final save = widget.onSave(_controller.text.trim());

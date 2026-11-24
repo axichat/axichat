@@ -150,6 +150,98 @@ final class ContactSyncPayload {
 
   String get itemId => itemIdFor(addressKey: addressKey);
 
+  DateTime nextRevision(DateTime now) {
+    var latest = updatedAt;
+    for (final revision in [
+      activeUpdatedAt,
+      manualUpdatedAt,
+      favoriteUpdatedAt,
+      displayNameUpdatedAt,
+      folderRuleUpdatedAt,
+      ...fields.map((f) => f.updatedAt),
+    ].nonNulls) {
+      if (revision.isAfter(latest)) latest = revision;
+    }
+    return now.isAfter(latest)
+        ? now
+        : latest.add(const Duration(microseconds: 1));
+  }
+
+  ContactSyncPayload mergeConfirmed(ContactSyncPayload? known) {
+    if (known == null || identical(known, this)) return this;
+    if (known.addressKey != addressKey) {
+      throw StateError('Contact addresses differ.');
+    }
+    bool newer(DateTime? other, DateTime? current) =>
+        other != null && (current == null || other.isAfter(current));
+    DateTime? nameRevision(ContactSyncPayload contact) =>
+        contact.displayNameUpdatedAt ??
+        (contact.displayNameOverride == null ? null : contact.updatedAt);
+    final name = newer(nameRevision(known), nameRevision(this)) ? known : this;
+    final favorite = newer(known.favoriteUpdatedAt, favoriteUpdatedAt)
+        ? known
+        : this;
+    final folder = newer(known.folderRuleUpdatedAt, folderRuleUpdatedAt)
+        ? known
+        : this;
+    final membership = newer(known.manualUpdatedAt, manualUpdatedAt)
+        ? known
+        : this;
+    final visibility =
+        newer(
+          known.activeUpdatedAt ?? known.updatedAt,
+          activeUpdatedAt ?? updatedAt,
+        )
+        ? known
+        : this;
+    final details = {for (final field in fields) field.fieldId: field};
+    var changed = false;
+    for (final field in known.fields) {
+      if (newer(field.updatedAt, details[field.fieldId]?.updatedAt)) {
+        details[field.fieldId] = field;
+        changed = true;
+      }
+    }
+    if (!changed &&
+        identical(name, this) &&
+        identical(favorite, this) &&
+        identical(folder, this) &&
+        identical(membership, this) &&
+        identical(visibility, this)) {
+      return this;
+    }
+    final explicitlyRemoved =
+        !visibility.active &&
+        !visibility.manual &&
+        visibility.manualUpdatedAt != null &&
+        visibility.manualUpdatedAt == visibility.activeUpdatedAt;
+    return ContactSyncPayload(
+      addressKey: addressKey,
+      updatedAt: known.updatedAt.isAfter(updatedAt)
+          ? known.updatedAt
+          : updatedAt,
+      sourceId: sourceId,
+      active:
+          !explicitlyRemoved &&
+          (visibility.active ||
+              membership.manual ||
+              favorite.favorited ||
+              name.displayNameOverride != null ||
+              folder.folderCollectionId != null ||
+              details.values.any((field) => field.active)),
+      activeUpdatedAt: visibility.activeUpdatedAt ?? visibility.updatedAt,
+      manual: membership.manual,
+      manualUpdatedAt: membership.manualUpdatedAt,
+      favorited: favorite.favorited,
+      favoriteUpdatedAt: favorite.favoriteUpdatedAt,
+      displayNameOverride: name.displayNameOverride,
+      displayNameUpdatedAt: nameRevision(name),
+      folderCollectionId: folder.folderCollectionId,
+      folderRuleUpdatedAt: folder.folderRuleUpdatedAt,
+      fields: details.values.toList(growable: false),
+    );
+  }
+
   static String itemIdFor({required String addressKey}) {
     final digest = crypto.sha256.convert(utf8.encode(addressKey));
     return 'contact:$digest';

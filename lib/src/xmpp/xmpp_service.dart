@@ -601,13 +601,6 @@ abstract interface class XmppBase {
 
   Future<void> _seedConversationIndexForDirectChatCreation(String jid);
 
-  Future<void> _updateConversationSetting({
-    required String chatId,
-    required ChatConversationSetting field,
-    required bool value,
-    bool waitForConfirmation = true,
-  });
-
   Future<CapabilityDecision> decideFeatureSupport({
     required String jid,
     required String feature,

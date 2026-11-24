@@ -12229,20 +12229,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (shouldStore) {
       await _storeMessage(message, retryOfStanzaId: retryOfStanzaId);
       onLocalMessageStored?.call(message.stanzaID);
-      try {
-        await acceptMessageRequest(
-          message.chatId,
-          operationEpoch: operationEpoch,
-        );
-      } on XmppException {
-        if (retryOfStanzaId != null && operationEpoch == lifecycleEpoch) {
-          await _handleMessageSendFailure(
-            message.stanzaID,
-            chatId: message.chatId,
-          );
-        }
-        rethrow;
-      }
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
           messageId: message.stanzaID,
@@ -12342,6 +12328,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
       }
       throw XmppMessageException();
+    }
+    if (shouldStore && resolvedChatType == ChatType.chat) {
+      await acceptMessageRequest(
+        message.chatId,
+        operationEpoch: operationEpoch,
+      );
     }
   }
 
@@ -12865,7 +12857,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       metadata,
     );
     onLocalMessageStored?.call(message.stanzaID);
-    await acceptMessageRequest(message.chatId, operationEpoch: operationEpoch);
     if (!localOnly &&
         !demoOfflineMode &&
         resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
@@ -13089,6 +13080,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       if (shouldStore) await storeUploadFailure();
       throw XmppMessageException();
+    }
+    if (resolvedChatType == ChatType.chat) {
+      await acceptMessageRequest(
+        message.chatId,
+        operationEpoch: operationEpoch,
+      );
     }
     return resolvedUpload;
   }

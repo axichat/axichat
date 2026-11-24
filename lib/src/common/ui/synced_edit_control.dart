@@ -4,6 +4,7 @@
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -11,14 +12,34 @@ class SyncedEditScope extends InheritedNotifier<ValueListenable<bool>> {
   const SyncedEditScope({
     super.key,
     required ValueListenable<bool> ready,
+    this.chatReady,
     required super.child,
   }) : super(notifier: ready);
+  final bool Function(Chat)? chatReady;
+
+  @override
+  bool updateShouldNotify(SyncedEditScope oldWidget) =>
+      chatReady != oldWidget.chatReady || super.updateShouldNotify(oldWidget);
 }
 
 extension SyncedEditFeedback on BuildContext {
   bool get canEditSynced =>
       dependOnInheritedWidgetOfExactType<SyncedEditScope>()?.notifier?.value ==
       true;
+  String? chatSettingOfflineReason(Chat chat) {
+    final scope = dependOnInheritedWidgetOfExactType<SyncedEditScope>();
+    return scope?.notifier?.value == true &&
+            scope?.chatReady?.call(chat) == true
+        ? null
+        : l10n.syncedSettingOffline;
+  }
+
+  bool explainDisabledEdit(String? reason) {
+    if (reason == null) return false;
+    showDisabledActionFeedback(reason: reason);
+    return true;
+  }
+
   String? get settingOfflineReason =>
       canEditSynced ? null : l10n.syncedSettingOffline;
   String? get contactOfflineReason =>

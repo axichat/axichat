@@ -625,7 +625,7 @@ class _ChatSettingsRow extends StatelessWidget {
     this.subtitle,
     required this.trailing,
     this.statusKind,
-    this.synced = false,
+    this.syncedChat,
     this.retry,
     this.loading = false,
   });
@@ -634,13 +634,15 @@ class _ChatSettingsRow extends StatelessWidget {
   final String? subtitle;
   final Widget trailing;
   final _ChatSettingStatusKind? statusKind;
-  final bool synced;
+  final chat_models.Chat? syncedChat;
   final VoidCallback? retry;
   final bool loading;
 
   @override
   Widget build(BuildContext context) => SyncedEditControl(
-    reason: synced ? context.settingOfflineReason : null,
+    reason: syncedChat == null
+        ? null
+        : context.chatSettingOfflineReason(syncedChat!),
     child: AxiSettingsRow(
       title: title,
       description: subtitle,
@@ -829,13 +831,15 @@ class _ChatNotificationPreviewControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: l10n.settingsNotificationPreviews,
       subtitle: l10n.settingsNotificationPreviewsDescription,
-      synced: ChatSettingId.syncedSettings.contains(settingId),
-      retry: state.chat?.isChatSettingNotSynced(settingId) == true
+      syncedChat: ChatSettingId.syncedSettings.contains(settingId)
+          ? state.chat
+          : null,
+      retry: state.canRetryChatSetting(settingId)
           ? () => onChanged(
               settingId
                   .applyOverrideValue(
                     state.chat!,
-                    state.chat!.chatSettingsPendingPatch[settingId.syncKey],
+                    state.chatSettingRetryValue(settingId),
                   )
                   .notificationPreviewSetting,
             )
@@ -930,11 +934,11 @@ class _ChatInheritedBoolControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: title,
       subtitle: subtitle,
-      synced: ChatSettingId.syncedSettings.contains(settingId),
-      retry: state.chat?.isChatSettingNotSynced(settingId) == true
-          ? () => onChanged(
-              state.chat!.chatSettingsPendingPatch[settingId.syncKey] as bool?,
-            )
+      syncedChat: ChatSettingId.syncedSettings.contains(settingId)
+          ? state.chat
+          : null,
+      retry: state.canRetryChatSetting(settingId)
+          ? () => onChanged(state.chatSettingRetryValue(settingId) as bool?)
           : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
@@ -1000,7 +1004,9 @@ class _ChatNotificationBehaviorControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: l10n.chatMuteNotifications,
       subtitle: l10n.settingsMuteNotificationsDescription,
-      synced: ChatSettingId.syncedSettings.contains(settingId),
+      syncedChat: ChatSettingId.syncedSettings.contains(settingId)
+          ? state.chat
+          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
@@ -1103,13 +1109,15 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
     return _ChatSettingsRow(
       title: title,
       subtitle: subtitle,
-      synced: ChatSettingId.syncedSettings.contains(settingId),
-      retry: state.chat?.isChatSettingNotSynced(settingId) == true
+      syncedChat: ChatSettingId.syncedSettings.contains(settingId)
+          ? state.chat
+          : null,
+      retry: state.canRetryChatSetting(settingId)
           ? () => onChanged(
               settingId
                   .applyOverrideValue(
                     state.chat!,
-                    state.chat!.chatSettingsPendingPatch[settingId.syncKey],
+                    state.chatSettingRetryValue(settingId),
                   )
                   .attachmentAutoDownload,
             )

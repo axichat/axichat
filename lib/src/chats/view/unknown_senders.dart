@@ -271,8 +271,15 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                             vertical: context.spacing.xs,
                           ),
                           loading: _pending == _RequestRowAction.accept,
-                          disabledReason: context.settingOfflineReason,
-                          onPressed: _pending == null && context.canEditSynced
+                          disabledReason: context.chatSettingOfflineReason(
+                            widget.chat,
+                          ),
+                          onPressed:
+                              _pending == null &&
+                                  context.chatSettingOfflineReason(
+                                        widget.chat,
+                                      ) ==
+                                      null
                               ? () => _act(_RequestRowAction.accept)
                               : null,
                           child: Text(

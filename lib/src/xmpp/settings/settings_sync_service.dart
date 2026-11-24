@@ -95,13 +95,12 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       if (manager == null) return false;
       try {
         await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
-        if (!ready() ||
-            !await _reconcileSettingsSyncServerSnapshot(
-              manager,
-              accountJid: accountJid,
-            ) ||
-            !ready()) {
-          return false;
+        if (!ready()) return false;
+        final read = await manager.readItem(SettingsSyncPayload.currentItemId);
+        if (!read.success || !ready()) return false;
+        _applySettingsServerItem(read.item, accountJid);
+        if (read.item != null && _settingsSyncState!.confirmsPatch(patch)) {
+          return true;
         }
         final settings = {...?_settingsSyncState?.current, ...patch};
         final sourceId = await _ensureSettingsDeviceSourceId();
@@ -181,11 +180,15 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     }
     final snapshot = await manager.readItem(SettingsSyncPayload.currentItemId);
     if (!snapshot.success || !sameBareAddress(myJid, accountJid)) return false;
-    final item = snapshot.item;
+    _applySettingsServerItem(snapshot.item, accountJid);
+    return true;
+  }
+
+  void _applySettingsServerItem(SettingsSyncPayload? item, String accountJid) {
     if (item == null) {
       if (_settingsSyncAccountJid != accountJid) _settingsSyncState = null;
       _settingsSyncAccountJid = accountJid;
-      return true;
+      return;
     }
     _settingsSyncAccountJid = accountJid;
     _settingsSyncState = SettingsSyncState(
@@ -193,7 +196,6 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       pendingPatch: const {},
     );
     _emitSettingsSyncState();
-    return true;
   }
 
   void _emitSettingsSyncState() {

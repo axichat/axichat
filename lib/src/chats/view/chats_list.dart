@@ -1577,6 +1577,13 @@ class _ChatListTileState extends State<ChatListTile> {
     });
     try {
       await action();
+    } on XmppAbortedException {
+      if (operation != _ChatTileOperation.favorite &&
+          operation != _ChatTileOperation.archive &&
+          operation != _ChatTileOperation.visibility) {
+        rethrow;
+      }
+      if (mounted) _showMessage(context.l10n.settingsSaveStatusNotSaved);
     } finally {
       if (mounted) {
         setState(() {
@@ -1751,7 +1758,7 @@ class _ChatListTileState extends State<ChatListTile> {
             chat.isAxichatWelcomeThread ||
             chat.type == ChatType.note
         ? null
-        : context.settingOfflineReason;
+        : context.chatSettingOfflineReason(chat);
     return [
       AxiMenuAction(
         key: (chat.chatId, 'open'),
@@ -1896,8 +1903,8 @@ class _ChatListTileState extends State<ChatListTile> {
           key: (chat.chatId, 'request-placement'),
           icon: LucideIcons.inbox,
           label: l10n.messageRequestMoveToChats,
-          enabled: actionsEnabled && context.canEditSynced,
-          disabledReason: context.settingOfflineReason,
+          enabled: actionsEnabled && settingOfflineReason == null,
+          disabledReason: settingOfflineReason,
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(
@@ -1948,7 +1955,8 @@ class _ChatListTileState extends State<ChatListTile> {
           key: (chat.chatId, 'toggle-hidden'),
           icon: chat.hidden ? LucideIcons.eye : LucideIcons.eyeOff,
           label: chat.hidden ? l10n.commonShow : l10n.commonHide,
-          enabled: actionsEnabled,
+          enabled: actionsEnabled && settingOfflineReason == null,
+          disabledReason: settingOfflineReason,
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(_ChatTileOperation.visibility, () async {

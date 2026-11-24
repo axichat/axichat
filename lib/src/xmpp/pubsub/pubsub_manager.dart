@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
 
+import 'package:axichat/src/xmpp/pubsub/chat_settings_pubsub_manager.dart'
+    show chatSettingsPubSubNode;
 import 'package:axichat/src/xmpp/pubsub/pubsub_error_extensions.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
@@ -94,6 +96,11 @@ class PubSubManager extends mox.PubSubManager {
       ),
     ],
   );
+
+  Future<T> _nodeRequest<T>(String? node, Future<T> request) =>
+      node == chatSettingsPubSubNode
+      ? request.timeout(privateRequestTimeout)
+      : request;
 
   Future<bool> publishControlItem(
     mox.JID host,
@@ -787,7 +794,7 @@ class PubSubManager extends mox.PubSubManager {
     final subscriberJid = _subscriberBareJid(attrs);
     var success = false;
     try {
-      final result = await attrs.sendStanza(
+      final request = attrs.sendStanza(
         mox.StanzaDetails(
           mox.Stanza.iq(
             type: _iqSet,
@@ -805,7 +812,7 @@ class PubSubManager extends mox.PubSubManager {
           shouldEncrypt: false,
         ),
       );
-
+      final result = await _nodeRequest(node, request);
       if (result == null) {
         logger.fine('PubSub subscribe failed: null response.');
         return moxlib.Result(mox.UnknownPubSubError());
@@ -934,7 +941,7 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final result = await attrs.sendStanza(
+      final request = attrs.sendStanza(
         mox.StanzaDetails(
           mox.Stanza.iq(
             type: _iqSet,
@@ -953,7 +960,7 @@ class PubSubManager extends mox.PubSubManager {
           shouldEncrypt: false,
         ),
       );
-
+      final result = await _nodeRequest(node, request);
       if (result == null) {
         logger.fine('PubSub configure failed: null response.');
         return moxlib.Result(mox.UnknownPubSubError());
@@ -1269,7 +1276,10 @@ class PubSubManager extends mox.PubSubManager {
       }
       return value;
     }
-    final defaultValue = await _resolveDefaultSendLastPublishedItem(host);
+    final defaultValue = await _nodeRequest(
+      node,
+      _resolveDefaultSendLastPublishedItem(host),
+    );
     if (defaultValue != null) {
       logger.fine(
         'PubSub send_last resolved from default form. '
@@ -1297,7 +1307,7 @@ class PubSubManager extends mox.PubSubManager {
     required mox.JID host,
     required String node,
   }) async {
-    final result = await getAttributes().sendStanza(
+    final request = getAttributes().sendStanza(
       mox.StanzaDetails(
         mox.Stanza.iq(
           type: _iqGet,
@@ -1314,6 +1324,7 @@ class PubSubManager extends mox.PubSubManager {
         shouldEncrypt: false,
       ),
     );
+    final result = await _nodeRequest(node, request);
     if (result == null) {
       logger.fine(
         'PubSub config form fetch failed: null response. '
@@ -1474,7 +1485,7 @@ class PubSubManager extends mox.PubSubManager {
       final request = super.getItems(jid, node, maxItems: maxItems);
       final result = await (node == _calendarSnapshotNode
           ? request.timeout(itemRequestTimeout)
-          : request);
+          : _nodeRequest(node, request));
       success = !result.isType<mox.PubSubError>();
       if (!success) {
         logger.fine(
@@ -1579,10 +1590,9 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final result = await super.createNodeWithConfig(
-        jid,
-        config,
-        nodeId: nodeId,
+      final result = await _nodeRequest(
+        nodeId,
+        super.createNodeWithConfig(jid, config, nodeId: nodeId),
       );
       success = result != null;
       if (result == null) {

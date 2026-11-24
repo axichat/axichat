@@ -1548,16 +1548,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     final previousDisplayName = state.emailSenderDisplayName;
     final confirmed = GlobalSettingId.syncedSettings.where((setting) {
       final key = setting.jsonKey;
-      return _failedSettingValues.containsKey(key) &&
+      final attempts = _failedSettingValues.containsKey(key)
+          ? _failedSettingValues
+          : state.settingsSyncPendingPatch;
+      return attempts.containsKey(key) &&
           syncedSettings.current.containsKey(key) &&
           const DeepCollectionEquality().equals(
-            _failedSettingValues[key],
+            attempts[key],
             syncedSettings.current[key],
           );
     }).toSet();
-    for (final setting in confirmed) {
-      _failedSettingValues.remove(setting.jsonKey);
-    }
     final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
       ..removeWhere(
         (key, value) =>
@@ -1567,6 +1567,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
               value,
             ),
       );
+    for (final setting in confirmed) {
+      _failedSettingValues.remove(setting.jsonKey);
+      legacy.remove(setting.jsonKey);
+    }
     final nextState = state
         .replaceSyncedSettingsJson(syncedSettings.current)
         .clearGlobalSettingsLoading(

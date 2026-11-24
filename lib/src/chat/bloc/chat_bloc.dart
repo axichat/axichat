@@ -8099,6 +8099,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<bool> _runChatSettingMutation({
     required Emitter<ChatState> emit,
     required ChatSettingId settingId,
+    required Object? attempted,
     required Future<bool> Function() mutation,
   }) async {
     if (_chatSettingActionsDetached.isCompleted ||
@@ -8113,17 +8114,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _chatSettingActionsDetached.future.then((_) => false),
       ]);
       if (!saved && !_chatSettingActionsDetached.isCompleted && !emit.isDone) {
-        emit(state.markChatSettingFailed(settingId));
+        emit(state.markChatSettingFailed(settingId, attempted));
       }
       return saved;
     } on XmppUnknownException catch (error) {
       if (error.wrapped is! FileSystemException) rethrow;
       if (!_chatSettingActionsDetached.isCompleted && !emit.isDone) {
-        emit(state.markChatSettingFailed(settingId));
+        emit(state.markChatSettingFailed(settingId, attempted));
       }
     } on FileSystemException {
       if (!_chatSettingActionsDetached.isCompleted && !emit.isDone) {
-        emit(state.markChatSettingFailed(settingId));
+        emit(state.markChatSettingFailed(settingId, attempted));
       }
     } finally {
       if (!_chatSettingActionsDetached.isCompleted &&
@@ -8143,6 +8144,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.notificationPreview,
+      attempted: event.setting?.name,
       mutation: () => _chatsService.setChatNotificationPreviewSetting(
         jid: chat.chatId,
         setting: event.setting,
@@ -8158,6 +8160,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.notificationBehavior,
+      attempted: event.behavior?.name,
       mutation: () => _chatsService.setChatNotificationBehavior(
         jid: chat.chatId,
         behavior: event.behavior,
@@ -8264,6 +8267,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final saved = await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.attachmentAutoDownload,
+      attempted: event.value?.name,
       mutation: () => _chatsService.toggleChatAttachmentAutoDownload(
         jid: chat.chatId,
         value: event.value,
@@ -8314,6 +8318,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.readReceipts,
+      attempted: event.responsive,
       mutation: () => _chatsService.toggleChatMarkerResponsive(
         jid: chatId,
         responsive: event.responsive,
@@ -8330,6 +8335,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.typingIndicators,
+      attempted: event.enabled,
       mutation: () => _chatsService.setChatTypingIndicators(
         jid: chatId,
         enabled: event.enabled,
@@ -8360,15 +8366,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     final chatId = event.chatId.trim();
     if (chatId.isEmpty) return;
-    await _runChatSettingMutation(
+    final saved = await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.emailImageAutoload,
+      attempted: event.enabled,
       mutation: () => _chatsService.setChatEmailRemoteImages(
         jid: chatId,
         enabled: event.enabled,
       ),
     );
-    if ((event.enabled ?? _settingsSnapshot.autoLoadEmailImages) == true) {
+    if (saved && (event.enabled ?? _settingsSnapshot.autoLoadEmailImages)) {
       _queueAutoDownloadAttachments(
         messages: state.items,
         attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
@@ -8385,6 +8392,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.emailReadReceipts,
+      attempted: event.enabled,
       mutation: () => _chatsService.setChatEmailReadReceipts(
         jid: chatId,
         enabled: event.enabled,
@@ -8401,6 +8409,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _runChatSettingMutation(
       emit: emit,
       settingId: ChatSettingId.emailComposerWatermark,
+      attempted: event.enabled,
       mutation: () => _chatsService.setChatEmailComposerWatermark(
         jid: chatId,
         enabled: event.enabled,

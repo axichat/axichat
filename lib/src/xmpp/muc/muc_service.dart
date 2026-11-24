@@ -4434,12 +4434,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (roomAddress == null) throw XmppMessageException();
     if (_hasCurrentMucPresenceForSend(roomJid: roomAddress) &&
         !hasLeftRoom(roomAddress)) {
-      await _updateConversationSetting(
-        chatId: roomAddress,
-        field: ChatConversationSetting.archived,
-        value: false,
-        waitForConfirmation: false,
-      );
+      await _dbOp<XmppDatabase>((db) async {
+        await db.markChatArchived(jid: roomAddress, archived: false);
+      });
       await _sendInviteAcceptanceIfAvailable(
         roomJid: roomAddress,
         roomName: roomName,
@@ -4493,6 +4490,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
         return;
       }
+      if (existing.archived) {
+        await db.markChatArchived(jid: roomAddress, archived: false);
+      }
       if (existing.type != ChatType.groupChat ||
           existing.title != title ||
           existing.myNickname != resolvedNickname ||
@@ -4508,12 +4508,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
       }
     });
-    await _updateConversationSetting(
-      chatId: roomAddress,
-      field: ChatConversationSetting.archived,
-      value: false,
-      waitForConfirmation: false,
-    );
     await _upsertBookmarkForRoom(
       roomJid: roomAddress,
       title: title,

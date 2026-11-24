@@ -13,6 +13,7 @@ mixin ContactDirectoryStorage
         PubSubService,
         RosterService {
   AsyncQueue _contactSyncOperations = AsyncQueue();
+  final _confirmedContactEdits = <String, ContactSyncPayload>{};
   ContactsPubSubManager? get _contactsManager =>
       _connection.getManager<ContactsPubSubManager>();
 
@@ -283,7 +284,7 @@ mixin ContactDirectoryStorage
         );
         if (!server.success) throw XmppContactDirectoryException();
         requireConnection();
-        final prior = server.item;
+        final prior = server.item?.mergeConfirmed(_confirmedContactEdits[key]);
         final name = rename == null ? prior?.displayNameOverride : rename();
         final collection = folder == null
             ? prior?.folderCollectionId
@@ -291,7 +292,8 @@ mixin ContactDirectoryStorage
         final isManual = manual ?? prior?.manual ?? false;
         final isFavorite = favorite ?? prior?.favorited ?? false;
         final source = await _ensureChatSettingsSourceId(epoch);
-        final now = DateTime.timestamp().toUtc();
+        final clock = DateTime.timestamp().toUtc();
+        final now = prior == null ? clock : prior.nextRevision(clock);
         final changedField = field?.call(now, source);
         if (changedField != null &&
             (changedField.fieldId.isEmpty || changedField.value.isEmpty)) {
@@ -334,7 +336,10 @@ mixin ContactDirectoryStorage
           throw XmppContactDirectoryException();
         }
         requireConnection();
+        _confirmedContactEdits[key] = payload;
         await _applyContactSyncUpdate(payload);
+      } on XmppAbortedException {
+        throw XmppContactDirectoryException();
       } on StanzaQueueOverflowException {
         throw XmppContactDirectoryException();
       } on TimeoutException {
@@ -371,7 +376,7 @@ mixin ContactDirectoryStorage
       final snapshot = await manager.fetchAllWithStatus();
       for (final item in snapshot.items) {
         if (_bootstrapRunAborted(epoch)) return;
-        await _applyContactSyncUpdate(item);
+        await _receiveContactUpdate(item, epoch);
       }
     } on TimeoutException {
       return;
@@ -382,9 +387,38 @@ mixin ContactDirectoryStorage
 
   @override
   Future<void> _reset() async {
+    _confirmedContactEdits.clear();
     _contactSyncOperations = AsyncQueue();
     await super._reset();
   }
+
+  Future<void> _receiveContactUpdate(ContactSyncPayload incoming, int epoch) =>
+      _contactSyncOperations.run(() async {
+        if (_bootstrapRunAborted(epoch)) return;
+        final known = _confirmedContactEdits[incoming.addressKey];
+        var merged = incoming.mergeConfirmed(known);
+        final manager = _contactsManager;
+        if (!identical(merged, incoming) &&
+            manager != null &&
+            protocolActionsReady) {
+          final read = await manager.readItem(incoming.itemId);
+          if (_bootstrapRunAborted(epoch)) return;
+          if (read.success) {
+            final server = read.item;
+            if (server == null) {
+              _confirmedContactEdits.remove(incoming.addressKey);
+              return;
+            }
+            merged = server.mergeConfirmed(merged);
+            if (!identical(server, merged)) {
+              await manager.publishEntry(merged);
+              if (_bootstrapRunAborted(epoch)) return;
+            }
+          }
+        }
+        if (known != null) _confirmedContactEdits[incoming.addressKey] = merged;
+        await _applyContactSyncUpdate(merged);
+      });
 
   Future<void> _applyContactSyncUpdate(ContactSyncPayload payload) =>
       _dbOp<XmppDatabase>((db) async {
@@ -437,7 +471,7 @@ mixin ContactDirectoryStorage
       ),
     );
     manager.registerHandler<ContactSyncUpdatedEvent>(
-      (event) => _applyContactSyncUpdate(event.payload),
+      (event) => _receiveContactUpdate(event.payload, _bootstrapOperationEpoch),
     );
   }
 

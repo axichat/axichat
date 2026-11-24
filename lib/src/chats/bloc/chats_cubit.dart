@@ -1327,10 +1327,10 @@ class ChatsCubit extends Cubit<ChatsState> {
     required String jid,
     required bool archived,
   }) async {
+    await _chatsService.toggleChatArchived(jid: jid, archived: archived);
     if (archived && state.openJid == jid) {
       await closeAllChats();
     }
-    await _chatsService.toggleChatArchived(jid: jid, archived: archived);
   }
 
   Future<void> toggleHidden({
@@ -1338,14 +1338,14 @@ class ChatsCubit extends Cubit<ChatsState> {
     required bool hidden,
     bool waitForConfirmation = true,
   }) async {
-    if (hidden && state.openJid == jid) {
-      await closeAllChats();
-    }
     await _chatsService.toggleChatHidden(
       jid: jid,
       hidden: hidden,
       waitForConfirmation: waitForConfirmation,
     );
+    if (hidden && state.openJid == jid) {
+      await closeAllChats();
+    }
   }
 
   Future<List<Message>> loadChatHistory(String jid) {

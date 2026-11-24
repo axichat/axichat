@@ -268,10 +268,12 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                             size: context.sizing.menuItemIconSize,
                           ),
                           loading: state.requestAcceptanceStatus.isLoading,
-                          disabledReason: context.settingOfflineReason,
+                          disabledReason: context.chatSettingOfflineReason(
+                            chat,
+                          ),
                           onPressed:
                               state.senderActionPending ||
-                                  !context.canEditSynced
+                                  context.chatSettingOfflineReason(chat) != null
                               ? null
                               : () => context.read<ChatBloc>().add(
                                   ChatRequestAccepted(chatId: chat.chatId),

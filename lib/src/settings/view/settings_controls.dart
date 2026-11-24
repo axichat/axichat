@@ -1441,6 +1441,7 @@ class _EmailSenderDisplayNameDialogState
   }
 
   Future<void> _save() async {
+    if (context.explainDisabledEdit(context.settingOfflineReason)) return;
     if (!isEmailSenderDisplayNameWithinLimit(_controller.text)) {
       setState(() => _failure = _EmailSenderDisplayNameFailure.tooLong);
       return;

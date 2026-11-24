@@ -286,8 +286,8 @@ class _AxichatState extends State<Axichat> {
                           throw const EmailServiceContactSaveException();
                         }
                       },
-                  acceptMessageRequestAfterSend:
-                      _xmppService.acceptMessageRequestAfterEmailSend,
+                  acceptMessageRequestAfterSend: (chatId, epoch) => _xmppService
+                      .acceptMessageRequest(chatId, operationEpoch: epoch),
                   mailPushHints: _xmppService.mailPushHintStream,
                 );
                 context.read<SettingsCubit>().attachEmailService(emailService);
@@ -762,9 +762,16 @@ class _AxichatState extends State<Axichat> {
                         },
                       ),
                     ],
-                    child: SyncedEditScope(
-                      ready: _xmppService.syncedEditsReady,
-                      child: const MaterialAxichat(),
+                    child: StreamBuilder<Map<String, LinkedXmppAccountStatus>>(
+                      stream: context
+                          .read<LinkedXmppAccountService>()
+                          .statusStream,
+                      builder: (context, _) => SyncedEditScope(
+                        ready: _xmppService.syncedEditsReady,
+                        chatReady: (chat) =>
+                            _xmppService.canEditSettingsForChat(chat),
+                        child: const MaterialAxichat(),
+                      ),
                     ),
                   ),
                 ),

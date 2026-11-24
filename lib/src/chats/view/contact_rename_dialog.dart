@@ -63,7 +63,12 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
   Future<void> _reset() => _save('');
 
   Future<void> _save(String value) async {
-    if (_submission != null) return;
+    if (_submission != null ||
+        context.explainDisabledEdit(
+          widget.synced ? context.contactOfflineReason : null,
+        )) {
+      return;
+    }
     final onSave = widget.onSave;
     if (onSave == null) {
       Navigator.of(context).pop(value);
