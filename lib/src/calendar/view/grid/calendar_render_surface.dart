@@ -2007,21 +2007,19 @@ class RenderCalendarSurface extends RenderBox
       final bool isHourMark = minute == 0;
 
       final double slotTop = offset.dy + (slot * metrics.slotHeight);
-      if (isHourMark || minute == 30) {
-        painter.text = TextSpan(
-          text: isHourMark
-              ? calendarHourLabel(hour)
-              : minute.toString().padLeft(2, '0'),
-          style: isHourMark
-              ? hourLabelStyle.copyWith(color: calendarTimeLabelColor)
-              : minuteLabelStyle.copyWith(color: calendarTimeLabelColor),
-        );
-        painter.layout();
-        final double labelDy =
-            slotTop + (metrics.slotHeight - painter.height) / 2;
-        final double dx = labelRight - painter.width;
-        painter.paint(canvas, Offset(dx, labelDy));
-      }
+      painter.text = TextSpan(
+        text: isHourMark
+            ? calendarHourLabel(hour)
+            : minute.toString().padLeft(2, '0'),
+        style: isHourMark
+            ? hourLabelStyle.copyWith(color: calendarTimeLabelColor)
+            : minuteLabelStyle.copyWith(color: calendarTimeLabelColor),
+      );
+      painter.layout();
+      final double labelDy =
+          slotTop + (metrics.slotHeight - painter.height) / 2;
+      final double dx = labelRight - painter.width;
+      painter.paint(canvas, Offset(dx, labelDy));
 
       final double tickY = slotTop;
       final double tickLength = isHourMark ? 12.0 : 8.0;

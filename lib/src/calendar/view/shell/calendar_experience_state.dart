@@ -351,9 +351,8 @@ abstract class CalendarExperienceState<
               ? sidebar
               : Scaffold(
                   backgroundColor: context.colorScheme.background,
-                  floatingActionButtonAnimator: context.reduceOrnamentalMotion
-                      ? FloatingActionButtonAnimator.noAnimation
-                      : const AxiFabAnimator(),
+                  floatingActionButtonAnimator:
+                      FloatingActionButtonAnimator.noAnimation,
                   body: sidebar,
                   floatingActionButton:
                       context.designMode.isRefined &&
