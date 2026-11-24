@@ -14,6 +14,10 @@ final class _ConnectionDomainProvider {
   }
 }
 
+final class _OrderedOmemoSend implements mox.StanzaHandlerExtension {
+  const _OrderedOmemoSend();
+}
+
 class XmppConnection extends mox.XmppConnection {
   XmppConnection({
     XmppReconnectionPolicy? reconnectionPolicy,
@@ -96,9 +100,21 @@ class XmppConnection extends mox.XmppConnection {
   }
 
   @override
-  Future<mox.XMLNode?> sendStanza(mox.StanzaDetails details) {
+  Future<mox.XMLNode?> sendStanza(mox.StanzaDetails details) async {
     final extensions = details.extensions;
+    final ordered = extensions?.get<_OrderedOmemoSend>() != null;
     if (extensions?.get<LegacyOmemoEncryptionData>() == null) {
+      if (ordered) throw XmppMessageException();
+      final body = extensions?.get<mox.MessageBodyData>();
+      final stanza = details.stanza;
+      if (body != null &&
+          body.body?.isNotEmpty == true &&
+          stanza.tag == _messageTag &&
+          stanza.firstTag('body') == null &&
+          (stanza.firstTag('file-sharing', xmlns: mox.sfsXmlns) != null ||
+              stanza.firstTag('x', xmlns: mox.oobDataXmlns) != null)) {
+        stanza.children = [...stanza.children, body.toXML()];
+      }
       return super.sendStanza(details);
     }
 
@@ -108,7 +124,10 @@ class XmppConnection extends mox.XmppConnection {
         details.postSendExtensions ??
         mox.TypedMap<mox.StanzaHandlerExtension>();
     postSendExtensions.set(transmission);
-    return super.sendStanza(
+    if (ordered && await getConnectionState() != ConnectionState.connected) {
+      throw XmppDisconnectedException();
+    }
+    final result = await super.sendStanza(
       mox.StanzaDetails(
         details.stanza,
         extensions: extensions,
@@ -117,10 +136,20 @@ class XmppConnection extends mox.XmppConnection {
         shouldEncrypt: details.shouldEncrypt,
         encrypted: details.encrypted,
         forceEncryption: details.forceEncryption,
-        bypassQueue: details.bypassQueue,
+        bypassQueue: ordered || details.bypassQueue,
         postSendExtensions: postSendExtensions,
       ),
     );
+    if (ordered &&
+        (transmission.transmittedStanza?.firstTag(
+                  'encrypted',
+                  xmlns: LegacyOmemoCodec.namespace,
+                ) ==
+                null ||
+            await getConnectionState() != ConnectionState.connected)) {
+      throw XmppMessageException();
+    }
+    return result;
   }
 
   Future<void> setShouldReconnect(bool value) =>

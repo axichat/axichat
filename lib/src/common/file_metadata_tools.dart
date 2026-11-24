@@ -389,8 +389,14 @@ AttachmentDownloadResolution resolveAttachmentDownloadResolution({
 String deltaFileMetadataId(int messageId) => 'dc-file-$messageId';
 
 extension ChatAttachmentText on Chat {
-  bool requiresSeparateAttachmentText({String? text, String? html}) =>
+  bool requiresSeparateAttachmentText({
+    String? text,
+    String? html,
+    String? subject,
+  }) =>
       type == ChatType.chat &&
       encryptionProtocol == EncryptionProtocol.omemo &&
-      (text?.trim().isNotEmpty == true || html?.trim().isNotEmpty == true);
+      (text?.trim().isNotEmpty == true ||
+          html?.trim().isNotEmpty == true ||
+          subject?.trim().isNotEmpty == true);
 }

@@ -939,6 +939,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               attachments: attachments,
               forwardedBlocks: forwardedBlocks,
               stateOwner: _DraftSendStateOwner.composer,
+              draft: preparedDraft,
             );
             if (!outcome.succeeded) {
               return finishManagedSend(
@@ -989,6 +990,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     DraftQuoteTarget? quoteTarget,
     List<Attachment> attachments = const [],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
+    Draft? draft,
     _DraftSendStateOwner stateOwner = _DraftSendStateOwner.transport,
   }) async {
     recipients = List.unmodifiable(recipients);
@@ -1124,6 +1126,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (xmppTargets.isNotEmpty) {
         xmppAttempted = true;
         final xmppResult = await _sendXmppDraft(
+          draft: draft,
           targets: xmppTargets,
           body: body,
           subject: subject,
@@ -1585,6 +1588,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<_DraftXmppSendResult> _sendXmppDraft({
+    required Draft? draft,
     required List<XmppRecipientIntent> targets,
     required String body,
     String? subject,
@@ -1714,6 +1718,32 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       );
     }
 
+    final captionedSends = <String, Future<void> Function()>{};
+    var reusable = const <XmppAttachmentUpload?>[];
+    if (hasAttachments) {
+      for (final entry in preparedTargets.entries) {
+        final target = entry.value;
+        if (target.chat.isAxichatWelcomeThread ||
+            !target.chat.requiresSeparateAttachmentText(
+              text: target.body,
+              html: target.html,
+            )) {
+          continue;
+        }
+        final prepared = await _messageService.prepareCaptionedOmemoAttachments(
+          chatId: entry.key,
+          caption: target.body,
+          draft: draft,
+          attachments: attachmentsForSend,
+          htmlCaption: target.html,
+          quotedMessage: target.quote,
+          reusableUploads: reusable,
+        );
+        reusable = prepared.uploads;
+        captionedSends[entry.key] = prepared.send;
+      }
+    }
+
     Future<void> sendToTarget(
       XmppRecipientIntent target, {
       required bool updateUploads,
@@ -1739,21 +1769,20 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         );
         return;
       }
+      final sendCaptioned = captionedSends[chatId];
+      if (sendCaptioned != null) {
+        await sendCaptioned();
+        return;
+      }
       final attachmentGroupId = attachmentsForSend.length > 1
           ? uuid.v4()
           : null;
-      final sendsAttachmentContextSeparately = targetChat
-          .requiresSeparateAttachmentText(text: targetBody, html: targetHtml);
-      final groupQuotedStanzaId =
-          attachmentGroupId == null || sendsAttachmentContextSeparately
+      final groupQuotedStanzaId = attachmentGroupId == null
           ? null
           : targetQuotedReferenceId;
       for (var index = 0; index < attachmentsForSend.length; index += 1) {
         final attachment = attachmentsForSend[index];
-        final shouldApplyCaption =
-            !sendsAttachmentContextSeparately &&
-            targetBody.isNotEmpty &&
-            index == 0;
+        final shouldApplyCaption = targetBody.isNotEmpty && index == 0;
         final resolvedAttachment = shouldApplyCaption
             ? attachment.copyWith(caption: targetBody)
             : attachment;
@@ -1763,9 +1792,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         final resolvedUpload = await sendAttachment(
           chatId: chatId,
           attachment: resolvedAttachment,
-          quotedMessage: index == 0 && !sendsAttachmentContextSeparately
-              ? quotedMessage
-              : null,
+          quotedMessage: index == 0 ? quotedMessage : null,
           groupQuotedStanzaId: groupQuotedStanzaId,
           htmlCaption: shouldApplyCaption ? targetHtml : null,
           transportGroupId: attachmentGroupId,
@@ -1778,14 +1805,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         if (updateUploads && !targetChat.isAxichatWelcomeThread) {
           uploads[index] = resolvedUpload;
         }
-      }
-      if (sendsAttachmentContextSeparately) {
-        await sendText(
-          chatId: chatId,
-          text: targetBody,
-          htmlBody: targetHtml,
-          quotedMessage: quotedMessage,
-        );
       }
     }
 

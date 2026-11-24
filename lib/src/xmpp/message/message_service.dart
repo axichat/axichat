@@ -12130,6 +12130,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final context = await _resolveXmppChatSendContext(chatId);
     await _sendOutboundMessageWithContext(
       context: context,
+      stanzaId: context.connection.generateId(),
       text: text,
       subject: subject,
       htmlBody: htmlBody,
@@ -12149,6 +12150,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required _XmppChatSendContext context,
     required String text,
     String? retryOfStanzaId,
+    required String stanzaId,
     String? subject,
     String? htmlBody,
     bool forwarded = false,
@@ -12214,7 +12216,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       resolvedEncryptionProtocol,
       manager: connection.getManager<LegacyOmemoManager>(),
     );
-    final stanzaId = connection.generateId();
     final content = ChatSubjectCodec.splitDisplayBody(
       body: messageText,
       subject: subject,
@@ -12417,9 +12418,225 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<({List<XmppAttachmentUpload?> uploads, Future<void> Function() send})>
+  prepareCaptionedOmemoAttachments({
+    required String chatId,
+    required String caption,
+    required List<Attachment> attachments,
+    Draft? draft,
+    String? subject,
+    String? htmlCaption,
+    Message? quotedMessage,
+    String? quotedStanzaId,
+    bool noStore = false,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
+    List<XmppAttachmentUpload?> reusableUploads = const [],
+    void Function(String messageId)? onLocalMessageStored,
+  }) async {
+    final epoch = lifecycleEpoch;
+    final context = await _resolveXmppChatSendContext(chatId);
+    if (context.chat.type != ChatType.chat ||
+        context.chat.encryptionProtocol != EncryptionProtocol.omemo ||
+        attachments.isEmpty ||
+        (quotedMessage != null && quotedMessage.chatId != chatId) ||
+        (reusableUploads.isNotEmpty &&
+            reusableUploads.length != attachments.length) ||
+        (draft != null &&
+            (!draft.hasSyncIdentity ||
+                draft.attachmentMetadata.values.length !=
+                    attachments.length))) {
+      throw XmppMessageException();
+    }
+    if (!isXmppMessageContentWithinLimits(
+      text: caption,
+      subject: subject,
+      htmlBody: htmlCaption,
+      quotedBody: quotedMessage?.readableText,
+    )) {
+      throw XmppMessageException();
+    }
+    if (!demoOfflineMode) {
+      final decision = await _omemoDecision(
+        peerJid: context.peerJid,
+        manager: context.connection.getManager<LegacyOmemoManager>(),
+      );
+      if (!decision.isAllowed) {
+        throw XmppMessageException(_messageErrorForOmemoDecision(decision));
+      }
+    }
+
+    String partId(List<Object?> part) => draft == null
+        ? context.connection.generateId()
+        : uuid.v5(
+            Namespace.url.value,
+            jsonEncode([
+              'axichat/omemo-attachment',
+              draft.draftSyncId,
+              chatId,
+              ...part,
+            ]),
+          );
+    final content = ChatSubjectCodec.splitDisplayBody(
+      body: caption,
+      subject: subject,
+    );
+    final captionId = partId([
+      'caption',
+      content.body,
+      content.subject,
+      htmlCaption,
+      quotedMessage?.stanzaID,
+      quotedStanzaId,
+    ]);
+    final fileIds = [
+      for (var i = 0; i < attachments.length; i++)
+        partId(['file', if (draft != null) draft.attachmentMetadata.values[i]]),
+    ];
+    final uploads = List<XmppAttachmentUpload?>.filled(
+      attachments.length,
+      null,
+    );
+    final db = await database;
+    final failed = <String, Message>{};
+    Future<bool> alreadySubmitted(String id) async {
+      if (draft == null) return false;
+      final stored = await db.getMessageByStanzaID(id, chatId: chatId);
+      if (stored == null) return false;
+      if (stored.senderJid != context.accountJid) throw XmppMessageException();
+      if (stored.error.isNone ||
+          stored.acked ||
+          stored.received ||
+          stored.displayed ||
+          stored.manualSendAgainStanzaID != null ||
+          stored.retracted) {
+        return true;
+      }
+      failed[id] = stored;
+      return false;
+    }
+
+    final remaining = <int>[];
+    for (final (i, file) in attachments.indexed) {
+      if (await alreadySubmitted(fileIds[i])) continue;
+      remaining.add(i);
+      if (demoOfflineMode) continue;
+      final reusable = reusableUploads.isEmpty ? null : reusableUploads[i];
+      if (reusable != null &&
+          reusable._isConversationsAesGcm &&
+          reusable._accountJid == context.accountJid) {
+        uploads[i] = reusable;
+        continue;
+      }
+      final previous = failed[fileIds[i]];
+      final String metadataId;
+      if (previous == null) {
+        metadataId = uuid.v4();
+      } else {
+        final id = previous.fileMetadataID;
+        if (id == null) throw XmppMessageException();
+        metadataId = id;
+      }
+      final upload = await _uploadAttachment(
+        file.forNewUpload(metadataId: metadataId),
+        connection: context.connection,
+        accountJid: context.accountJid,
+        operationEpoch: epoch,
+        encryptForLegacyOmemo: true,
+        encryptionProtocol: EncryptionProtocol.omemo,
+      );
+      try {
+        await _uploadAttachmentFile(
+          upload: upload,
+          metadata: upload.metadata,
+          message: null,
+          shouldStore: false,
+          operationEpoch: epoch,
+        );
+        uploads[i] = upload;
+      } finally {
+        await _deleteTemporaryAttachmentUploadFile(upload);
+      }
+    }
+    _requireAttachmentSession(epoch);
+    Future<void> submit() async {
+      _requireAttachmentSession(epoch);
+      final current = await _resolveXmppChatSendContext(chatId);
+      if (!identical(context.connection, current.connection) ||
+          current.chat.encryptionProtocol != EncryptionProtocol.omemo ||
+          current.accountJid != context.accountJid ||
+          current.peerJid != context.peerJid) {
+        throw XmppMessageException();
+      }
+      const ordered = _OrderedOmemoSend();
+      if (!await alreadySubmitted(captionId)) {
+        await _sendOutboundMessageWithContext(
+          context: context,
+          stanzaId: captionId,
+          text: caption,
+          subject: subject,
+          noStore: noStore,
+          htmlBody: htmlCaption,
+          quotedMessage: quotedMessage,
+          quotedStanzaId: quotedStanzaId,
+          forwarded: forwarded,
+          forwardedFromJid: forwardedFromJid,
+          forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+          extraExtensions: const [ordered],
+          onLocalMessageStored: onLocalMessageStored,
+        );
+        if (failed.containsKey(captionId)) {
+          await db.saveMessageError(
+            chatId: chatId,
+            messageId: captionId,
+            error: MessageError.none,
+          );
+        }
+      }
+      final groupId = attachments.length > 1 ? partId(['group']) : null;
+      for (final i in remaining) {
+        _requireAttachmentSession(epoch);
+        final upload = uploads[i];
+        final file = attachments[i].copyWith(caption: '');
+        uploads[i] = await _sendAttachmentWithContext(
+          context: context,
+          stanzaId: fileIds[i],
+          orderedOmemoSend: ordered,
+          noStore: noStore,
+          attachment: upload == null
+              ? file
+              : file.forNewUpload(metadataId: upload.metadata.id),
+          operationEpoch: epoch,
+          localOnly: false,
+          forwarded: forwarded,
+          forwardedFromJid: forwardedFromJid,
+          forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+          transportGroupId: groupId,
+          attachmentOrder: i,
+          upload: upload,
+        );
+        if (failed.containsKey(fileIds[i])) {
+          await db.saveMessageError(
+            chatId: chatId,
+            messageId: fileIds[i],
+            error: MessageError.none,
+          );
+        }
+      }
+    }
+
+    late final Future<void> submission = submit();
+    return (
+      uploads: List<XmppAttachmentUpload?>.unmodifiable(uploads),
+      send: () => submission,
+    );
+  }
+
   Future<XmppAttachmentUpload?> sendAttachment({
     required String chatId,
     required Attachment attachment,
+    bool noStore = false,
     String? subject,
     String? htmlCaption,
     bool forwarded = false,
@@ -12439,6 +12656,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return await _sendAttachmentInternal(
         chatId: chatId,
         attachment: attachment,
+        noStore: noStore,
         subject: subject,
         htmlCaption: htmlCaption,
         forwarded: forwarded,
@@ -12468,6 +12686,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required Attachment attachment,
     String? subject,
     required bool localOnly,
+    bool noStore = false,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -12485,7 +12704,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _requireAttachmentSession(operationEpoch);
     return _sendAttachmentWithContext(
       context: context,
+      stanzaId: context.connection.generateId(),
       attachment: attachment,
+      noStore: noStore,
       operationEpoch: operationEpoch,
       subject: subject,
       localOnly: localOnly,
@@ -12509,6 +12730,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int operationEpoch,
     String? subject,
     required bool localOnly,
+    required String stanzaId,
+    _OrderedOmemoSend? orderedOmemoSend,
+    required bool noStore,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -12625,7 +12849,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       resolvedEncryptionProtocol,
       manager: connection.getManager<LegacyOmemoManager>(),
     );
-    final stanzaId = connection.generateId();
     var message = Message(
       stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
@@ -12636,6 +12859,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       subject: content.subject,
       htmlBody: normalizedHtmlCaption,
       encryptionProtocol: resolvedEncryptionProtocol,
+      noStore: noStore,
       omemoFingerprint: omemoFingerprint,
       timestamp: timestamp,
       fileMetadataID: metadataId,
@@ -12853,6 +13077,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     try {
       final getUrl = resolvedUpload.getUrl;
       final extraExtensions = <mox.StanzaHandlerExtension>[
+        ?orderedOmemoSend,
         const mox.MessageProcessingHintData([mox.MessageProcessingHint.store]),
         if (!encryptUploadForLegacyOmemo) ...[
           _sfsDataForAttachment(metadata: updatedMetadata, url: getUrl),
@@ -14461,8 +14686,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       retryOfStanzaId = message.stanzaID;
     }
+    final context = await _resolveXmppChatSendContext(chat.chatId);
     await _sendOutboundMessageWithContext(
-      context: await _resolveXmppChatSendContext(chat.chatId),
+      context: context,
+      stanzaId: context.connection.generateId(),
       retryOfStanzaId: retryOfStanzaId,
       noStore: message.noStore,
       text: messageBody,
