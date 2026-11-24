@@ -26,10 +26,12 @@ class ChatsAddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final locate = context.read;
-    return AxiIconButton.secondary(
+    return AxiButton.secondary(
+      width: context.sizing.buttonHeightRegular,
+      padding: EdgeInsets.all(context.spacing.xs),
       tooltip: l10n.chatsCreateGroupChatTooltip,
       semanticLabel: l10n.chatsCreateGroupChatTooltip,
-      iconData: LucideIcons.users,
+      leading: Icon(LucideIcons.users, size: context.sizing.iconButtonIconSize),
       onPressed: () => showFadeScaleDialog(
         context: context,
         useRootNavigator: true,

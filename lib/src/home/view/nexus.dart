@@ -187,6 +187,7 @@ class _NexusScaffold extends StatelessWidget {
     );
     final tabViews = _NexusTabViews(
       tabs: tabs,
+      navPlacement: navPlacement,
       tabViewPhysics: navPlacement == NavPlacement.bottom
           ? const NeverScrollableScrollPhysics()
           : defaultTargetPlatform.isMobile
@@ -202,18 +203,6 @@ class _NexusScaffold extends StatelessWidget {
       badgeCounts: badgeCounts,
     );
     final bottomArea = _NexusBottomArea(selectedChats: selectedChats);
-    final HomeTab? activeTab;
-    if (tabs.isEmpty) {
-      activeTab = null;
-    } else {
-      final safeSelectedIndex = selectedIndex.clamp(0, tabs.length - 1).toInt();
-      activeTab = tabs[safeSelectedIndex].id;
-    }
-    final tabContent = _NexusPullToRefresh(
-      navPlacement: navPlacement,
-      activeTab: activeTab,
-      child: tabViews,
-    );
     final column = Column(
       children: [
         FocusRegion(
@@ -235,7 +224,7 @@ class _NexusScaffold extends StatelessWidget {
                   tabs: tabs,
                   active: active,
                 ),
-                Expanded(child: tabContent),
+                Expanded(child: tabViews),
                 bottomArea,
               ],
             ),
@@ -336,13 +325,9 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           active: widget.active,
         ),
         Expanded(
-          child: _NexusPullToRefresh(
-            navPlacement: widget.navPlacement,
-            activeTab: HomeTab.drafts,
-            child: Scaffold(
-              body: widget.tab.body,
-              floatingActionButton: widget.tab.fab,
-            ),
+          child: Scaffold(
+            body: widget.tab.body,
+            floatingActionButton: widget.tab.fab,
           ),
         ),
       ],
@@ -532,12 +517,14 @@ class _TransportStatusChips extends StatelessWidget {
 class _NexusTabViews extends StatelessWidget {
   const _NexusTabViews({
     required this.tabs,
+    required this.navPlacement,
     required this.tabViewPhysics,
     required this.selectedChats,
     required this.showToast,
   });
 
   final List<HomeTabEntry> tabs;
+  final NavPlacement navPlacement;
   final ScrollPhysics? tabViewPhysics;
   final List<m.Chat> selectedChats;
   final void Function(ShadToast)? showToast;
@@ -583,7 +570,9 @@ class _NexusTabViews extends StatelessWidget {
           return Scaffold(
             resizeToAvoidBottomInset: false,
             extendBodyBehindAppBar: true,
-            body: tab.body,
+            body: navPlacement == NavPlacement.bottom && tab.id == HomeTab.chats
+                ? _NexusPullToRefresh(child: tab.body)
+                : tab.body,
             floatingActionButtonAnimator: context.reduceOrnamentalMotion
                 ? FloatingActionButtonAnimator.noAnimation
                 : const AxiFabAnimator(),
@@ -651,14 +640,8 @@ class _NexusBottomArea extends StatelessWidget {
 }
 
 class _NexusPullToRefresh extends StatefulWidget {
-  const _NexusPullToRefresh({
-    required this.navPlacement,
-    required this.activeTab,
-    required this.child,
-  });
+  const _NexusPullToRefresh({required this.child});
 
-  final NavPlacement navPlacement;
-  final HomeTab? activeTab;
   final Widget child;
 
   @override
@@ -699,10 +682,6 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.navPlacement != NavPlacement.bottom ||
-        widget.activeTab != HomeTab.chats) {
-      return widget.child;
-    }
     final spacing = context.spacing;
     final sizing = context.sizing;
     final refreshSpinnerExtent = sizing.buttonHeightLg + spacing.s;
@@ -788,10 +767,7 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
                   ),
                 ),
               ),
-              Transform.translate(
-                offset: Offset(0, revealedExtent),
-                child: child,
-              ),
+              Positioned.fill(top: revealedExtent, child: child),
             ],
           );
         },
