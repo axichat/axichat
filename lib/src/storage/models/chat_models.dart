@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
@@ -8,6 +9,7 @@ import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
@@ -1438,6 +1440,28 @@ extension ChatTransportExtension on Chat {
   }
 }
 
+class EmailHtmlPreviewCache {
+  final _entries = <(String, bool), EmailHtmlPreview>{};
+  int _retainedCharacters = 0;
+
+  EmailHtmlPreview read(String html, {bool bodyField = false}) {
+    final key = (HtmlContentCodec.emailDerivationCacheKey(html), bodyField);
+    final cached = _entries.remove(key);
+    if (cached != null) {
+      _entries[key] = cached;
+      return cached;
+    }
+    final preview = EmailHtmlPreview.fromHtml(html, bodyField: bodyField);
+    _entries[key] = preview;
+    _retainedCharacters += preview.original.length + preview.text.length;
+    while (_entries.length > 256 || _retainedCharacters > 1024 * 1024) {
+      final removed = _entries.remove(_entries.keys.first)!;
+      _retainedCharacters -= removed.original.length + removed.text.length;
+    }
+    return preview;
+  }
+}
+
 enum _ChatPreviewKind {
   text,
   retracted,
@@ -1461,17 +1485,20 @@ class ChatMessagePreview extends Equatable {
     this._error,
     this._filename,
     this._taskTitle, [
-    this._forwardSource,
+    this._searchSource,
   ]);
 
   factory ChatMessagePreview.fromRow({
     required DateTime timestamp,
     required bool retracted,
+    bool edited = false,
+    bool markedForward = false,
     required bool email,
     required String? subject,
     required String? body,
     required String? html,
     required EmailTextSource? textSource,
+    List<dynamic>? sections,
     required EmailHtmlPreviewCache htmlPreviews,
     required PseudoMessageType? type,
     required MessageError error,
@@ -1491,36 +1518,53 @@ class ChatMessagePreview extends Equatable {
     }
     var text = body ?? '';
     var hasMedia = false;
+    EmailHtmlPreview? htmlDisplay;
     if (email) {
       text = text.trim();
       if (EmailTextSource.hasLegacyHtml(text, textSource)) {
-        final preview = htmlPreviews.read(text);
-        text = preview.text;
+        final preview = htmlPreviews.read(text, bodyField: true);
+        htmlDisplay = preview;
+        text = preview.original;
         hasMedia = preview.hasMedia;
       }
-      if (text.isEmpty && html != null) {
+      if ((text.isEmpty || textSource == EmailTextSource.html) &&
+          html != null) {
         final preview = htmlPreviews.read(html);
-        text = preview.text;
+        htmlDisplay = preview;
+        if (text.isEmpty) text = preview.original;
         hasMedia = hasMedia || preview.hasMedia;
       }
     } else if (text.isEmpty && html != null) {
       final normalized = HtmlContentCodec.normalizeHtml(html);
       if (normalized != null) text = HtmlContentCodec.toPlainText(normalized);
     }
-    final parts = email
-        ? (subject: subject, body: text)
+    final display = email
+        ? ChatSubjectCodec.splitEmailBody(body: text, subject: subject)
         : ChatSubjectCodec.splitDisplayBody(body: text, subject: subject);
-    final display = (
-      subject: parts.subject,
-      body: email ? parts.body : ChatSubjectCodec.previewBodyText(parts.body),
-    );
-    final forward = forwardedChatPreview(
+    final content = forwardedMessageDisplay(
       subject: display.subject,
       body: display.body,
+      email: email,
+      htmlMarker: hasSyntheticForwardHtmlMarker(html: html),
+      htmlText: htmlDisplay?.original,
     );
-    final content = forward ?? display;
     final title = _collapse(content.subject);
-    final summary = _collapse(content.body);
+    final visibleBody = email && !edited && error.isNone
+        ? EmailTimelineBody.previewText(
+            body: content.body,
+            sections: textSource == EmailTextSource.mixed ? sections : null,
+            html: htmlDisplay,
+            source: display,
+            markedForward:
+                markedForward ||
+                syntheticForwardMarkedVisibleSubject(display.subject) != null,
+            hasForwardSender: content.senderLabel != null,
+            hasStoredBody: body?.trim().isNotEmpty == true,
+          )
+        : content.body;
+    final summary = content.subject?.trim() == visibleBody.trim()
+        ? ''
+        : _collapse(visibleBody);
     final task = taskTitle?.trim();
     final kind = switch (type) {
       PseudoMessageType.mucInvite => _ChatPreviewKind.invite,
@@ -1533,7 +1577,7 @@ class ChatMessagePreview extends Equatable {
               ChatSubjectCodec.containsInviteRevocationEnvelope(display.body) =>
         _ChatPreviewKind.revokedInvite,
       _ when summary.isNotEmpty || title.isNotEmpty => _ChatPreviewKind.text,
-      _ when forward != null => _ChatPreviewKind.forward,
+      _ when content.senderLabel != null => _ChatPreviewKind.forward,
       _ when error.isNotNone => _ChatPreviewKind.error,
       _ when task != null && task.isNotEmpty => _ChatPreviewKind.task,
       _ when attachment != null => _ChatPreviewKind.attachment,
@@ -1548,7 +1592,9 @@ class ChatMessagePreview extends Equatable {
       error,
       attachment?.filename?.trim(),
       task,
-      forward == null ? null : display,
+      visibleBody != display.body || content.subject != display.subject
+          ? display
+          : null,
     );
   }
 
@@ -1559,7 +1605,7 @@ class ChatMessagePreview extends Equatable {
   final MessageError _error;
   final String? _filename;
   final String? _taskTitle;
-  final ({String? subject, String body})? _forwardSource;
+  final ({String? subject, String body})? _searchSource;
 
   ({String subject, String body})? subtitle(AppLocalizations l10n) {
     final text = switch (_kind) {
@@ -1590,17 +1636,15 @@ class ChatMessagePreview extends Equatable {
       visible?.body,
       if (subject != visible?.subject) subject,
       if (body != visible?.body) body,
-      _forwardSource?.subject,
-      _forwardSource?.body,
+      _searchSource?.subject,
+      _searchSource?.body,
       _filename,
       _taskTitle,
     ].any((value) => value?.toLowerCase().contains(normalizedQuery) == true);
   }
 
-  static String _collapse(String? value) => (value ?? '')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .replaceFirst(RegExp(r'\s+[—–]$'), '')
-      .trim();
+  static String _collapse(String? value) =>
+      (value ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   @override
   List<Object?> get props => [
@@ -1611,7 +1655,7 @@ class ChatMessagePreview extends Equatable {
     _error,
     _filename,
     _taskTitle,
-    _forwardSource,
+    _searchSource,
   ];
 }
 

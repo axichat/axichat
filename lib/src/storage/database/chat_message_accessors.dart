@@ -589,9 +589,18 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     const source = CustomExpression<String>(
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
+    final sections = CustomExpression<String>(
+      "CASE WHEN ${source.content} = 'mixed' AND "
+      r"json_type(chat_preview.pseudo_message_data, '$.emailTextSections') = 'array' "
+      r"THEN json_extract(chat_preview.pseudo_message_data, '$.emailTextSections') END",
+    );
+    const markedForward = CustomExpression<bool>(
+      r"json_extract(chat_preview.pseudo_message_data, '$.forwarded') = 1",
+    );
     final html = CustomExpression<String>(
       "CASE WHEN NOT chat_preview.retracted AND ("
       "nullif(trim(chat_preview.body, $_trimCharacters), '') IS NULL OR "
+      "${source.content} = 'html' OR "
       "((chat_preview.delta_chat_id IS NOT NULL OR chat_preview.delta_msg_id IS NOT NULL) AND "
       "instr(chat_preview.body, '<') > 0 AND "
       "coalesce(${source.content}, 'unknown') = 'unknown')) "
@@ -637,6 +646,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           hasNonSpamMessages,
           previewMessage.timestamp,
           previewMessage.retracted,
+          previewMessage.edited,
           previewMessage.subject,
           previewMessage.body,
           previewMessage.error,
@@ -644,6 +654,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           previewMessage.fileMetadataID,
           email,
           source,
+          sections,
+          markedForward,
           html,
           taskData,
           linked.id,
@@ -660,6 +672,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       final chat = attachedDatabase._chatWithRoster(row, table)!;
       final timestamp = row.read(previewMessage.timestamp);
       final task = row.read(taskData);
+      final emailSections = row.read(sections);
       return chat.copyWith(
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
@@ -669,11 +682,16 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             : ChatMessagePreview.fromRow(
                 timestamp: timestamp,
                 retracted: row.read(previewMessage.retracted)!,
+                edited: row.read(previewMessage.edited)!,
                 email: row.read(email)!,
                 subject: row.read(previewMessage.subject),
                 body: row.read(previewMessage.body),
                 html: row.read(html),
                 textSource: EmailTextSource.fromStoredName(row.read(source)),
+                markedForward: row.read(markedForward) == true,
+                sections: emailSections == null
+                    ? null
+                    : jsonDecode(emailSections) as List<dynamic>?,
                 htmlPreviews: _htmlPreviews,
                 type: row.readWithConverter<PseudoMessageType?, int>(
                   previewMessage.pseudoMessageType,

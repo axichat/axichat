@@ -15,27 +15,6 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:html/src/treebuilder.dart' as html_tree;
 import 'package:xml/xml.dart' as xml;
 
-class EmailHtmlPreviewCache {
-  final _entries = <String, ({String text, bool hasMedia})>{};
-  int _retainedCharacters = 0;
-
-  ({String text, bool hasMedia}) read(String html) {
-    final key = HtmlContentCodec._emailDerivationCacheKey(html);
-    final cached = _entries.remove(key);
-    if (cached != null) {
-      _entries[key] = cached;
-      return cached;
-    }
-    final preview = HtmlContentCodec._emailPreview(html);
-    _entries[key] = preview;
-    _retainedCharacters += preview.text.length;
-    while (_entries.length > 256 || _retainedCharacters > 1024 * 1024) {
-      _retainedCharacters -= _entries.remove(_entries.keys.first)!.text.length;
-    }
-    return preview;
-  }
-}
-
 class HtmlContentCodec {
   static const String _htmlNamespaceUri = 'http://www.w3.org/1999/xhtml';
   static const Set<String> _flutterTableWrapperTags = <String>{
@@ -668,19 +647,14 @@ pre, code {
   static dom.Element? emailBodyDisplayDom(String html) =>
       _emailBodyDisplayDom(html, retainImages: false);
 
-  static ({String text, bool hasMedia}) _emailPreview(String html) {
+  static ({dom.Element? body, bool hasMedia}) emailPreviewDom(String html) {
     final body = _emailBodyDisplayDom(html, retainImages: true);
-    if (body == null) return (text: '', hasMedia: false);
+    if (body == null) return (body: null, hasMedia: false);
     final hasMedia = body.querySelector('img,hr') != null;
     for (final image in body.querySelectorAll('img')) {
       image.replaceWith(_imageAlternative(image) ?? dom.Text(' '));
     }
-    return (
-      text: _normalizeEmailDisplayLines(
-        _emailTextFromNodes(body.nodes, preserveParagraphs: true),
-      ).trim(),
-      hasMedia: hasMedia,
-    );
+    return (body: body, hasMedia: hasMedia);
   }
 
   static dom.Element? _emailBodyDisplayDom(
@@ -844,7 +818,7 @@ pre, code {
   static final Map<String, Completer<void>> _emailDerivationPrecacheKeys = {};
 
   static EmailHtmlDerivation emailDerivations(String normalizedHtml) {
-    final key = _emailDerivationCacheKey(normalizedHtml);
+    final key = emailDerivationCacheKey(normalizedHtml);
     final cached = _cachedEmailDerivationForKey(key);
     if (cached != null) {
       return cached;
@@ -880,7 +854,7 @@ pre, code {
 
   static EmailHtmlDerivation? cachedEmailDerivations(String normalizedHtml) {
     return _cachedEmailDerivationForKey(
-      _emailDerivationCacheKey(normalizedHtml),
+      emailDerivationCacheKey(normalizedHtml),
     );
   }
 
@@ -891,7 +865,7 @@ pre, code {
     final pendingKeys = <String>[];
     final existing = <Future<void>>[];
     for (final normalizedHtml in normalizedHtmlBodies) {
-      final key = _emailDerivationCacheKey(normalizedHtml);
+      final key = emailDerivationCacheKey(normalizedHtml);
       if (_emailDerivationsByDigest.containsKey(key)) continue;
       final inProgress = _emailDerivationPrecacheKeys[key];
       if (inProgress != null) {
@@ -933,7 +907,7 @@ pre, code {
             exceededBudget is! bool) {
           continue;
         }
-        _putEmailDerivation(_emailDerivationCacheKey(normalizedHtml), (
+        _putEmailDerivation(emailDerivationCacheKey(normalizedHtml), (
           preparedFlutterHtml: preparedFlutterHtml,
           exceededBudget: exceededBudget,
           visibleBodyText: visibleBodyText,
@@ -985,7 +959,7 @@ pre, code {
     }
   }
 
-  static String _emailDerivationCacheKey(String normalizedHtml) {
+  static String emailDerivationCacheKey(String normalizedHtml) {
     final digest = sha256.convert(utf8.encode(normalizedHtml));
     return '${normalizedHtml.length}:$digest';
   }

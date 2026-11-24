@@ -171,87 +171,67 @@ String compactLegacyXmppForwards(String body, {required String? subject}) {
 bool startsWithUnquotedForwardHeader(String text) =>
     _chatForwardHeader.matchAsPrefix(text)?.group(1) == '';
 
-({String? subject, String body})? forwardedChatPreview({
+({String? subject, String body, String? senderLabel, bool inlineAttribution})
+forwardedMessageDisplay({
   required String? subject,
   required String body,
+  required bool email,
+  bool htmlMarker = false,
+  String? htmlText,
 }) {
-  final text = body;
-  var title = subject;
-  final header = _chatForwardHeader.firstMatch(text);
-  final compact = _compactForwardLine.firstMatch(text);
-  if (header == null && compact == null) return null;
-  title = stripSyntheticForwardSubjectMarker(title);
-  if (isEmptyForwardSubject(title)) {
-    title = null;
+  final senderLabel =
+      syntheticForwardDisplaySenderLabel(
+        subjectLabel: subject,
+        emailMarkerPresent: email && htmlMarker,
+      ) ??
+      forwardedBodySenderLabel(body) ??
+      forwardedBodySenderLabel(htmlText);
+  if (!email) {
+    final compact = compactLegacyXmppForwards(body, subject: subject);
+    if (hasCompactForwardHeading(compact)) {
+      return (
+        subject: isEmptyForwardSubject(subject) ? null : subject,
+        body: compact,
+        senderLabel: senderLabel,
+        inlineAttribution: true,
+      );
+    }
   }
-  if (compact != null && (header == null || compact.start < header.start)) {
-    final intro = text.substring(0, compact.start).trim();
-    final firstLine = _forwardedPreviewLine(
-      LineSplitter.split(text, compact.end).iterator,
+  if (senderLabel != null) {
+    final content = splitForwardedBodyContent(
+      body,
+      decodeQuotedPrintable: false,
     );
-    if (intro.isEmpty &&
-        firstLine.isEmpty &&
-        !isEmptyForwardSubject(subject) &&
-        !text.contains(RegExp(r'\S'), compact.end)) {
-      return (subject: title, body: text);
-    }
-    return (subject: title, body: intro.isEmpty ? firstLine : intro);
-  }
-  if (header == null) return null;
-  final intro = text.substring(0, header.start).trim();
-  if (intro.isNotEmpty) return (subject: title, body: intro);
-
-  final prefix = header.group(1)!;
-  final lines = LineSplitter.split(text, header.start);
-  String unquote(String line) => line.startsWith(prefix)
-      ? line.substring(prefix.length)
-      : line.trimRight() == prefix.trimRight()
-      ? ''
-      : line;
-  final contents = lines.skip(1).map(unquote).iterator;
-  while (contents.moveNext() && contents.current.trim().isNotEmpty) {
-    final line = contents.current;
-    if (!_isInlineForwardedHeaderStart(line) &&
-        !line.startsWith(' ') &&
-        !line.startsWith('\t')) {
-      return null;
-    }
-    if (title?.isNotEmpty != true &&
-        line.toLowerCase().startsWith('subject:')) {
-      final original = line.substring('subject:'.length).trim();
-      if (original.isNotEmpty && !_emptyForwardSubject.hasMatch(original)) {
-        title = original;
-      }
+    if (content.subject != null || content.body != body) {
+      return (
+        subject: content.subject,
+        body: content.body,
+        senderLabel: senderLabel,
+        inlineAttribution: false,
+      );
     }
   }
-  return (subject: title, body: _forwardedPreviewLine(contents));
+  return (
+    subject: subject,
+    body: body,
+    senderLabel: senderLabel,
+    inlineAttribution: false,
+  );
 }
 
-String _forwardedPreviewLine(Iterator<String> lines) {
-  while (lines.moveNext()) {
-    final line = lines.current.trim();
-    if (line.isEmpty) continue;
-    if (_isForwardedBodyHeaderLine(
-      line.replaceFirst(RegExp(r'^(?:>\s*)+'), ''),
-    )) {
-      return lines.moveNext() &&
-              _chatForwardHeader.matchAsPrefix('$line\n${lines.current}') !=
-                  null
-          ? ''
-          : line;
-    }
-    if (!line.startsWith(forwardedReplyAttributionPrefix) ||
-        !line.endsWith(':')) {
-      return line;
-    }
-    if (!lines.moveNext() || !lines.current.startsWith('>')) return line;
-    while (lines.moveNext()) {
-      if (lines.current.startsWith('>')) continue;
-      if (lines.current.trim().isNotEmpty) return line;
-      break;
-    }
+bool looksForwardedMessageText({
+  required String body,
+  required String? subject,
+}) {
+  final normalizedSubject = subject?.trim().toLowerCase() ?? '';
+  if (normalizedSubject.startsWith('fwd:') ||
+      normalizedSubject.startsWith('fw:')) {
+    return true;
   }
-  return '';
+  final normalizedBody = body.trimLeft().toLowerCase();
+  return normalizedBody.startsWith('fwd:') ||
+      normalizedBody.startsWith('fw:') ||
+      hasForwardedBodyHeader(body);
 }
 
 bool hasForwardedBodyHeader(String? body) {
@@ -263,6 +243,7 @@ bool hasForwardedBodyHeader(String? body) {
 }
 
 String? forwardedBodySenderLabel(String? body) {
+  if (body == null || !body.contains(':') && !body.contains('=')) return null;
   final normalizedBody = _normalizedForwardedBody(body);
   if (normalizedBody == null || normalizedBody.trim().isEmpty) {
     return null;

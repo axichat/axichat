@@ -120,18 +120,8 @@ bool looksForwardedMessage({
   required String bodyText,
   String? subjectLabel,
 }) {
-  if (message.isForwarded) {
-    return true;
-  }
-  final normalizedSubject = subjectLabel?.trim().toLowerCase() ?? '';
-  if (normalizedSubject.startsWith('fwd:') ||
-      normalizedSubject.startsWith('fw:')) {
-    return true;
-  }
-  final normalizedBody = bodyText.trimLeft().toLowerCase();
-  return normalizedBody.startsWith('fwd:') ||
-      normalizedBody.startsWith('fw:') ||
-      hasForwardedBodyHeader(bodyText);
+  return message.isForwarded ||
+      looksForwardedMessageText(body: bodyText, subject: subjectLabel);
 }
 
 Occupant? resolveRoomMessageOccupant({
@@ -902,37 +892,21 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
           resolvedForwardHtml,
           deriveIfMissing: deriveEmailHtmlIfMissing,
         );
-  final forwardedSubjectSenderLabel =
-      syntheticForwardDisplaySenderLabel(
-        subjectLabel: rawSubjectLabel,
-        emailMarkerPresent:
-            isEmailMessage &&
-            hasSyntheticForwardHtmlMarker(html: resolvedForwardHtml),
-      ) ??
-      forwardedBodySenderLabel(rawBodyText) ??
-      forwardedBodySenderLabel(forwardedHtmlText);
-  final compactXmppBody = isEmailMessage
-      ? bodyText
-      : compactLegacyXmppForwards(bodyText, subject: subjectLabel);
-  final hasInlineXmppAttribution =
-      !isEmailMessage && hasCompactForwardHeading(compactXmppBody);
-  if (hasInlineXmppAttribution) {
-    bodyText = compactXmppBody;
-    if (isEmptyForwardSubject(subjectLabel)) {
-      subjectLabel = null;
-      showSubjectHeader = false;
-    }
-  } else if (forwardedSubjectSenderLabel != null) {
-    final forwardedContent = splitForwardedBodyContent(
-      bodyText,
-      decodeQuotedPrintable: false,
-    );
-    if (forwardedContent.subject != null || forwardedContent.body != bodyText) {
-      subjectLabel = forwardedContent.subject;
-      bodyText = forwardedContent.body;
-      showSubjectHeader = subjectLabel?.trim().isNotEmpty == true;
-    }
+  final forward = forwardedMessageDisplay(
+    subject: subjectLabel,
+    body: bodyText,
+    email: isEmailMessage,
+    htmlMarker:
+        isEmailMessage &&
+        hasSyntheticForwardHtmlMarker(html: resolvedForwardHtml),
+    htmlText: forwardedHtmlText,
+  );
+  if (forward.subject != subjectLabel ||
+      forward.body != bodyText && !forward.inlineAttribution) {
+    showSubjectHeader = forward.subject?.trim().isNotEmpty == true;
   }
+  subjectLabel = forward.subject;
+  bodyText = forward.body;
   if (isEmailMessage) {
     bodyText = message.emailBodyDisplayText(bodyText);
     if (message.hasRfc822BodyContent &&
@@ -985,7 +959,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final subjectText = subjectLabel?.trim() ?? '';
   final bodyTextTrimmed = bodyText.trim();
   final isForwardedMessage =
-      forwardedSubjectSenderLabel != null ||
+      forward.senderLabel != null ||
       hasForwardedBodyHeader(forwardedHtmlText) ||
       looksForwardedMessage(
         message: message,
@@ -998,11 +972,13 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
           (bodyText.trim().isNotEmpty || resolvedForwardHtml != null) &&
           !(hasRealEmailAttachment && bodyText.trim().isEmpty) &&
           (!isForwardedMessage ||
-              candidateEmailDisplay?.hasForwardEnvelope == true ||
-              candidateEmailDisplay?.originalText
-                      .replaceAll(RegExp(r'\s+'), ' ')
-                      .trim() ==
-                  bodyText.replaceAll(RegExp(r'\s+'), ' ').trim()) &&
+              candidateEmailDisplay != null &&
+                  EmailTimelineBody.matchesForwardText(
+                    hasForwardEnvelope:
+                        candidateEmailDisplay.hasForwardEnvelope,
+                    original: candidateEmailDisplay.originalText,
+                    body: bodyText,
+                  )) &&
           candidateEmailDisplay?.matches(message, resolvedForwardHtml) == true
       ? candidateEmailDisplay
       : null;
@@ -1143,11 +1119,11 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     emailVisualKind: emailVisualKind,
     isForwarded:
         isForwardedMessage &&
-        !hasInlineXmppAttribution &&
+        !forward.inlineAttribution &&
         (rfcEmailGroup == null || rfcEmailGroup.isLeader(message)),
     forwardedFromJid: message.forwardedFromJid,
     forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
-    forwardedSubjectSenderLabel: forwardedSubjectSenderLabel,
+    forwardedSubjectSenderLabel: forward.senderLabel,
     isInvite: isInvite,
     isInviteRevocation: isInviteRevocation,
     inviteRevoked: inviteRevoked,
@@ -1455,11 +1431,13 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
     final emailDisplayBody =
         plainText.trim().isNotEmpty &&
             (!isForwarded ||
-                candidateEmailDisplay?.hasForwardEnvelope == true ||
-                candidateEmailDisplay?.originalText
-                        .replaceAll(RegExp(r'\s+'), ' ')
-                        .trim() ==
-                    plainText.replaceAll(RegExp(r'\s+'), ' ').trim()) &&
+                candidateEmailDisplay != null &&
+                    EmailTimelineBody.matchesForwardText(
+                      hasForwardEnvelope:
+                          candidateEmailDisplay.hasForwardEnvelope,
+                      original: candidateEmailDisplay.originalText,
+                      body: plainText,
+                    )) &&
             candidateEmailDisplay?.matches(source, resolvedHtmlBody) == true
         ? candidateEmailDisplay
         : null;

@@ -137,9 +137,17 @@ final class EmailTimelineBody {
               hasRichForward = _prepareBubbleQuotes(body);
             },
           );
-    final body = _cleanText(message.body ?? '', message, html: sourceHtml);
-    String cleanPrefix(String text) =>
-        _cleanText(text, message, html: sourceHtml);
+    final forwarded =
+        message.isForwarded ||
+        syntheticForwardDisplaySenderLabel(
+              subjectLabel: message.subject,
+              emailMarkerPresent: hasSyntheticForwardHtmlMarker(
+                html: sourceHtml,
+              ),
+            ) !=
+            null;
+    String cleanPrefix(String text) => _cleanText(text, forwarded: forwarded);
+    final body = cleanPrefix(message.body ?? '');
     final source = message.emailTextSource;
     var translated = switch (source) {
       EmailTextSource.html when sourceHtml != null => _translateHtml(
@@ -147,7 +155,11 @@ final class EmailTimelineBody {
         bodyField: false,
         cleanAuthoredPrefix: cleanPrefix,
       ),
-      EmailTextSource.mixed => _translateSections(message, cleanPrefix),
+      EmailTextSource.mixed => _translateSections(
+        message.emailTextSections,
+        body,
+        cleanPrefix,
+      ),
       null || EmailTextSource.unknown
           when HtmlContentCodec.containsRecognizedHtml(body) =>
         _translateHtml(body, bodyField: true),
@@ -217,6 +229,12 @@ final class EmailTimelineBody {
     );
   }
 
+  static String _collapsedPlainText(String text) {
+    if (!text.contains('>')) return text;
+    final displayed = _openPlainForward(_normalizeLineEndings(text));
+    return _timelineText(displayed, _foldingRanges(displayed), expanded: false);
+  }
+
   static String _openPlainForward(String text) {
     if (!text.contains('>') || !text.toLowerCase().contains('message')) {
       return text;
@@ -255,11 +273,12 @@ final class EmailTimelineBody {
   }
 
   static _EmailTextDisplay _translateSections(
-    Message message,
+    List<dynamic>? sections,
+    String fallback,
     String Function(String) cleanPrefix,
   ) {
     final parts = <_EmailTextDisplay>[];
-    for (final section in message.emailTextSections ?? const []) {
+    for (final section in sections ?? const []) {
       final part = switch (section) {
         {'htmlBody': final String html} => _translateHtml(
           html,
@@ -274,7 +293,7 @@ final class EmailTimelineBody {
       if (part?.original.isNotEmpty == true) parts.add(part!);
     }
     if (parts.isEmpty) {
-      return _EmailTextDisplay.unfolded(cleanPrefix(message.body ?? ''));
+      return _EmailTextDisplay.unfolded(fallback);
     }
     final useBlocks =
         parts.any((part) => part.quoteHtml != null) &&
@@ -291,6 +310,56 @@ final class EmailTimelineBody {
     );
   }
 
+  static bool matchesForwardText({
+    required bool hasForwardEnvelope,
+    required String original,
+    required String body,
+  }) => hasForwardEnvelope || _comparable(original) == _comparable(body);
+
+  static String previewText({
+    required String body,
+    required ({String? subject, String body}) source,
+    required List<dynamic>? sections,
+    required EmailHtmlPreview? html,
+    required bool markedForward,
+    required bool hasForwardSender,
+    required bool hasStoredBody,
+  }) {
+    if (body.length > _maxSourceLength) return body;
+    if (html == null && (sections == null || sections.isEmpty)) {
+      return _collapsedPlainText(body);
+    }
+    final forwarded =
+        markedForward ||
+        hasForwardSender ||
+        looksForwardedMessageText(body: source.body, subject: source.subject);
+    if (sections != null && sections.isNotEmpty) {
+      final display = _translateSections(
+        sections,
+        body,
+        (text) => _cleanText(text, forwarded: markedForward),
+      );
+      return !forwarded ||
+              matchesForwardText(
+                hasForwardEnvelope: display.hasForwardEnvelope,
+                original: display.original,
+                body: body,
+              )
+          ? display.collapsed
+          : body;
+    }
+    if (html == null) return _collapsedPlainText(body);
+    return !forwarded ||
+            !hasStoredBody ||
+            matchesForwardText(
+              hasForwardEnvelope: html.hasForwardEnvelope,
+              original: html.original,
+              body: body,
+            )
+        ? html.text
+        : body;
+  }
+
   static _EmailTextDisplay _translateHtml(
     String html, {
     required bool bodyField,
@@ -299,6 +368,18 @@ final class EmailTimelineBody {
     final body = HtmlContentCodec.emailBodyDisplayDom(html);
     if (body == null) return const _EmailTextDisplay.unfolded('');
 
+    return _translateHtmlBody(
+      body,
+      bodyField: bodyField,
+      cleanAuthoredPrefix: cleanAuthoredPrefix,
+    );
+  }
+
+  static _EmailTextDisplay _translateHtmlBody(
+    dom.Element body, {
+    required bool bodyField,
+    String Function(String)? cleanAuthoredPrefix,
+  }) {
     if (bodyField) {
       var container = body;
       while (true) {
@@ -383,6 +464,7 @@ final class EmailTimelineBody {
       original: text,
       expanded: text,
       collapsed: collapsed.toString().trim(),
+      hasForwardEnvelope: hasForward,
       quoteHtml: hasQuotes ? display.outerHtml : null,
     );
   }
@@ -571,19 +653,12 @@ final class EmailTimelineBody {
     }
   }
 
-  static String _cleanText(String body, Message message, {String? html}) {
+  static String _cleanText(String body, {required bool forwarded}) {
     final normalized = _normalizeLineEndings(body);
-    final forwarded =
-        message.isForwarded ||
-            syntheticForwardDisplaySenderLabel(
-                  subjectLabel: message.subject,
-                  emailMarkerPresent: hasSyntheticForwardHtmlMarker(html: html),
-                ) !=
-                null ||
-            hasForwardedBodyHeader(normalized)
+    final content = forwarded || hasForwardedBodyHeader(normalized)
         ? splitForwardedBodyContent(normalized, decodeQuotedPrintable: false)
         : (subject: null, body: normalized);
-    return forwarded.body.trim();
+    return content.body.trim();
   }
 
   static String _normalizeLineEndings(String text) =>
@@ -836,23 +911,56 @@ final class EmailTimelineBody {
   }
 }
 
+final class EmailHtmlPreview {
+  const EmailHtmlPreview._(
+    this.original,
+    this.text,
+    this.hasMedia,
+    this.hasForwardEnvelope,
+  );
+
+  factory EmailHtmlPreview.fromHtml(String html, {required bool bodyField}) {
+    final prepared = HtmlContentCodec.emailPreviewDom(html);
+    final body = prepared.body;
+    if (body == null) return const EmailHtmlPreview._('', '', false, false);
+    final display = EmailTimelineBody._translateHtmlBody(
+      body,
+      bodyField: bodyField,
+    );
+    return EmailHtmlPreview._(
+      display.original,
+      display.collapsed,
+      prepared.hasMedia,
+      display.hasForwardEnvelope,
+    );
+  }
+
+  final String original;
+  final String text;
+  final bool hasMedia;
+  final bool hasForwardEnvelope;
+}
+
 final class _EmailTextDisplay {
   const _EmailTextDisplay({
     required this.original,
     required this.expanded,
     required this.collapsed,
     required this.quoteHtml,
+    this.hasForwardEnvelope = false,
   });
   const _EmailTextDisplay.unfolded(String text)
     : original = text,
       expanded = text,
       collapsed = text,
-      quoteHtml = null;
+      quoteHtml = null,
+      hasForwardEnvelope = false;
 
   final String original;
   final String expanded;
   final String collapsed;
   final String? quoteHtml;
+  final bool hasForwardEnvelope;
 
   String get asHtml =>
       quoteHtml ??
