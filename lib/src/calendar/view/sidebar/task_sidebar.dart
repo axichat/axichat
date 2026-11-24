@@ -2943,6 +2943,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     sorted.sort(switch (mode) {
       CalendarTaskListSortMode.manual => _compareByDateAdded,
       CalendarTaskListSortMode.dateAdded => _compareByDateAdded,
+      CalendarTaskListSortMode.oldestFirst => (a, b) {
+        final byDate = a.createdAt.compareTo(b.createdAt);
+        return byDate == 0 ? a.title.compareTo(b.title) : byDate;
+      },
       CalendarTaskListSortMode.importance => _compareByImportance,
     });
     return sorted;
@@ -3155,6 +3159,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             );
           }
           return;
+        }
+        final created = state.model.tasks[state.lastCreatedTaskId];
+        if (created != null && (created.isUnscheduled || created.isReminder)) {
+          _placeCreatedTask(created, pendingTaskCreation.origin);
         }
         switch (pendingTaskCreation.origin) {
           case _TaskCreationOrigin.main:
@@ -3374,6 +3382,32 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
+  void _placeCreatedTask(CalendarTask task, _TaskCreationOrigin origin) {
+    final settings = context.read<SettingsCubit>().state;
+    if (!settings.calendarTaskListSortMode.allowsManualReorder) return;
+    final order = <String>{
+      if (task.isReminder)
+        ...settings.reminderSidebarOrder
+      else
+        ...settings.unscheduledSidebarOrder,
+      if (task.isReminder) ..._reminderOrder else ..._unscheduledOrder,
+    }..remove(task.id);
+    final nextOrder = [
+      if (origin == _TaskCreationOrigin.main) task.id,
+      ...order,
+      if (origin != _TaskCreationOrigin.main) task.id,
+    ];
+    if (task.isReminder) {
+      unawaited(
+        context.read<SettingsCubit>().saveReminderSidebarOrder(nextOrder),
+      );
+    } else {
+      unawaited(
+        context.read<SettingsCubit>().saveUnscheduledSidebarOrder(nextOrder),
+      );
+    }
+  }
+
   void _addInlineTask(
     _TaskCreationOrigin origin, {
     required bool restoreTitleFocus,
@@ -3406,37 +3440,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       submittedTitleText: titleController.text,
     );
     setState(() {});
-    if (context
-        .read<SettingsCubit>()
-        .state
-        .calendarTaskListSortMode
-        .allowsManualReorder) {
-      if (isReminder) {
-        unawaited(
-          context.read<SettingsCubit>().saveReminderSidebarOrder(
-            context
-                .read<SettingsCubit>()
-                .state
-                .reminderSidebarOrder
-                .followedBy(_reminderOrder)
-                .toSet()
-                .toList(),
-          ),
-        );
-      } else {
-        unawaited(
-          context.read<SettingsCubit>().saveUnscheduledSidebarOrder(
-            context
-                .read<SettingsCubit>()
-                .state
-                .unscheduledSidebarOrder
-                .followedBy(_unscheduledOrder)
-                .toSet()
-                .toList(),
-          ),
-        );
-      }
-    }
     if (isReminder) {
       context.read<B>().add(const CalendarEvent.reminderPermissionsRequested());
     }

@@ -51,13 +51,15 @@ enum MessageAlignment {
 enum CalendarTaskListSortMode {
   manual,
   dateAdded,
+  oldestFirst,
   importance;
 
   String label(AppLocalizations l10n) {
     return switch (this) {
       CalendarTaskListSortMode.manual => l10n.calendarTaskSortManual,
-      CalendarTaskListSortMode.dateAdded => l10n.calendarTaskSortDateAdded,
-      CalendarTaskListSortMode.importance => l10n.calendarTaskSortImportance,
+      CalendarTaskListSortMode.dateAdded => l10n.chatSearchSortNewestFirst,
+      CalendarTaskListSortMode.oldestFirst => l10n.chatSearchSortOldestFirst,
+      CalendarTaskListSortMode.importance => l10n.calendarPriorityLabel,
     };
   }
 
