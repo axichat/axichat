@@ -1633,7 +1633,7 @@ class PubSubManager extends mox.PubSubManager {
 
   void _handleSubscriptionEvent(mox.XMLNode subscription, mox.JID from) {
     final node = subscription.attributes[_nodeAttr]?.toString().trim();
-    if (node == null || node.isEmpty) return;
+    if (node == null || node.isEmpty || node == _draftsNode) return;
 
     final subscriberJid = subscription.attributes[_jidAttr]?.toString();
     final state =

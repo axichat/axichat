@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/draft_limits.dart';
-import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -22,7 +20,6 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 const String draftsPubSubNode = 'urn:axi:drafts';
-const String draftsNotifyFeature = 'urn:axi:drafts+notify';
 
 const String _draftTag = 'draft';
 const String _draftSyncIdAttr = 'id';
@@ -1510,19 +1507,6 @@ final class DraftSyncPayload extends DraftSyncItem {
       isLegacyWireMessageReferenceValue(value);
 }
 
-final class DraftSyncUpdatedEvent extends mox.XmppEvent {
-  DraftSyncUpdatedEvent(this.payload);
-
-  final DraftSyncItem payload;
-}
-
-final class DraftSyncRetractedEvent extends mox.XmppEvent {
-  DraftSyncRetractedEvent(this.itemId, {this.previous});
-
-  final String itemId;
-  final DraftSyncItem? previous;
-}
-
 enum DraftReplicaPublishStatus {
   published,
   retryable,
@@ -1551,10 +1535,12 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   static const int _maxSnapshotBytes =
       maxXmppStanzaBytes - _stanzaOverheadBytes;
   final String _maxItems;
-  Set<String>? _changedDuringSnapshot;
-  final _pendingNotificationReads = <String, Object>{};
+  Object? _activeSnapshot;
   final _unreadableEncryptedItems = <String, Object>{};
   final Future<String> Function(String, LegacyOmemoSnapshot) _decryptSnapshot;
+
+  @override
+  bool get receivesNotifications => false;
 
   @override
   bool get fetchItemsIndividually => true;
@@ -1574,45 +1560,24 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       );
     }
     var success = false;
-    final changed = <String>{};
-    _changedDuringSnapshot = changed;
-    bool current(String? id) =>
-        identical(_changedDuringSnapshot, changed) && !changed.contains(id);
+    final snapshot = Object();
+    _activeSnapshot = snapshot;
+    bool current() => identical(_activeSnapshot, snapshot);
     try {
-      final unreadableAtStart = Map.of(_unreadableEncryptedItems);
-      final pendingAtStart = Map.of(_pendingNotificationReads);
       final result = await readItemSnapshot(
         emitOperationEvents: false,
         clearCacheOnMissingNode: false,
-        parseItem: (payload, {itemId}) {
-          if (!current(itemId)) return null;
-          _pendingNotificationReads.remove(itemId);
-          return _parsePayload(
-            payload,
-            itemId: itemId,
-            stillCurrent: () => current(itemId),
-          );
-        },
+        parseItem: (payload, {itemId}) =>
+            current() ? parsePayload(payload, itemId: itemId) : null,
       );
-      final complete = result.isComplete && current(null) && changed.isEmpty;
-      if (complete) {
-        _pendingNotificationReads.removeWhere(
-          (id, read) => identical(pendingAtStart[id], read),
-        );
-        _unreadableEncryptedItems.removeWhere(
-          (id, read) => identical(unreadableAtStart[id], read),
-        );
+      if (!current()) {
+        return (items: <DraftSyncItem>[], isSuccess: false, isComplete: false);
       }
+      if (result.isComplete) _unreadableEncryptedItems.clear();
       success = result.isSuccess;
-      return (
-        items: result.items.where((item) => current(item.itemId)).toList(),
-        isSuccess: success,
-        isComplete: complete,
-      );
+      return result;
     } finally {
-      if (identical(_changedDuringSnapshot, changed)) {
-        _changedDuringSnapshot = null;
-      }
+      if (current()) _activeSnapshot = null;
       if (emitOperationEvents) {
         getAttributes().sendEvent(
           XmppOperationEvent(
@@ -1722,34 +1687,14 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   Future<bool> retractDraft(String itemId) async =>
       !_unreadableEncryptedItems.containsKey(itemId) &&
-      !_pendingNotificationReads.containsKey(itemId) &&
       await retractItem(itemId);
 
   @override
-  bool Function() beginNotificationRead(String itemId) {
-    _changedDuringSnapshot?.add(itemId);
-    final token = Object();
-    _pendingNotificationReads[itemId] = token;
-    if (_unreadableEncryptedItems.containsKey(itemId)) {
-      _unreadableEncryptedItems[itemId] = token;
-    }
-    return () => identical(_pendingNotificationReads[itemId], token);
-  }
-
-  @override
-  Future<DraftSyncItem?> parsePayload(mox.XMLNode payload, {String? itemId}) {
-    if (itemId != null) {
-      _changedDuringSnapshot?.add(itemId);
-      _pendingNotificationReads.remove(itemId);
-    }
-    return _parsePayload(payload, itemId: itemId);
-  }
-
-  Future<DraftSyncItem?> _parsePayload(
+  Future<DraftSyncItem?> parsePayload(
     mox.XMLNode payload, {
-    required String? itemId,
-    bool Function()? stillCurrent,
+    String? itemId,
   }) async {
+    final inventory = _activeSnapshot;
     if (itemId == null ||
         itemId.isEmpty ||
         !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes)) {
@@ -1796,7 +1741,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         '$encryptedNamespace/$itemId',
         snapshot,
       );
-      if (stillCurrent?.call() == false ||
+      if (!identical(_activeSnapshot, inventory) ||
           !identical(_unreadableEncryptedItems[itemId], encryptedRead) ||
           utf8.encode(plaintext).length > _maxSnapshotBytes) {
         return null;
@@ -1838,21 +1783,17 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     return node;
   }
 
-  bool _canWriteItem(String itemId) =>
-      !_unreadableEncryptedItems.containsKey(itemId) &&
-      !_pendingNotificationReads.containsKey(itemId);
-
   Future<PrivatePepNodeStatus> draftPrivacyStatus(String itemId) async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
     );
-    if (pubsub == null || !_canWriteItem(itemId)) {
+    if (pubsub == null || _unreadableEncryptedItems.containsKey(itemId)) {
       return PrivatePepNodeStatus.retryable;
     }
     final host = getAttributes().getConnectionSettings().jid.toBare();
     final status = await pubsub.privatePepNodeStatus(host, nodeId);
     if (host != getAttributes().getConnectionSettings().jid.toBare() ||
-        !_canWriteItem(itemId)) {
+        _unreadableEncryptedItems.containsKey(itemId)) {
       return PrivatePepNodeStatus.retryable;
     }
     return status;
@@ -1884,7 +1825,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       bool current() {
         final latest = cache[payload.itemId];
         return host == getAttributes().getConnectionSettings().jid.toBare() &&
-            _canWriteItem(payload.itemId) &&
+            !_unreadableEncryptedItems.containsKey(payload.itemId) &&
             (latest is! DraftReplicaSyncPayload ||
                 latest.counter <= payload.counter);
       }
@@ -1920,7 +1861,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         return (isSuccess: false, error: result);
       }
       cache[payload.itemId] = payload;
-      emitUpdatePayload(payload);
       return (isSuccess: true, error: null);
     } on mox.InvalidPayloadError catch (error) {
       return (isSuccess: false, error: error);
@@ -1957,118 +1897,15 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   }
 
   @override
-  void emitUpdatePayload(DraftSyncItem payload) {
-    getAttributes().sendEvent(DraftSyncUpdatedEvent(payload));
-  }
+  void emitUpdatePayload(DraftSyncItem payload) {}
 
   @override
-  DraftSyncItem? mergeIncomingNotification(
-    DraftSyncItem incoming, {
-    DraftSyncItem? cached,
-  }) {
-    if (cached == null) {
-      return incoming;
-    }
-    final preferred = _preferredItem(incoming, cached);
-    return identical(preferred, cached) ? null : preferred;
-  }
-
-  @override
-  DraftSyncItem mergeRefreshedItem(
-    DraftSyncItem incoming, {
-    DraftSyncItem? cached,
-  }) => cached == null ? incoming : _preferredItem(incoming, cached);
-
-  DraftSyncItem _preferredItem(DraftSyncItem first, DraftSyncItem second) {
-    if (first case final DraftReplicaSyncPayload firstReplica) {
-      if (second case final DraftReplicaSyncPayload secondReplica) {
-        if (firstReplica.counter != secondReplica.counter) {
-          return firstReplica.counter > secondReplica.counter ? first : second;
-        }
-        return second;
-      }
-      return first;
-    }
-    if (second is DraftReplicaSyncPayload) {
-      return second;
-    }
-    final comparison = _compareLegacyDraftItems(first, second);
-    if (comparison > 0) {
-      return first;
-    }
-    if (comparison < 0) {
-      return second;
-    }
-    return first;
-  }
-
-  int _compareLegacyDraftItems(DraftSyncItem first, DraftSyncItem second) {
-    final firstUtc = first.updatedAt.toUtc();
-    final secondUtc = second.updatedAt.toUtc();
-    final firstUpdatedAt = DateTime.utc(
-      firstUtc.year,
-      firstUtc.month,
-      firstUtc.day,
-      firstUtc.hour,
-      firstUtc.minute,
-      firstUtc.second,
-    );
-    final secondUpdatedAt = DateTime.utc(
-      secondUtc.year,
-      secondUtc.month,
-      secondUtc.day,
-      secondUtc.hour,
-      secondUtc.minute,
-      secondUtc.second,
-    );
-    final timestampComparison = firstUpdatedAt.compareTo(secondUpdatedAt);
-    if (timestampComparison != 0) {
-      return timestampComparison;
-    }
-    return first.sourceId.trim().compareTo(second.sourceId.trim());
-  }
-
-  Timer? _trailingRefresh;
-
-  @override
-  void onRefreshDeferred() {
-    final host = getAttributes().getConnectionSettings().jid.toBare();
-    _trailingRefresh ??= Timer(rateLimiter.limit.refreshCooldown, () {
-      _trailingRefresh = null;
-      if (_pendingNotificationReads.isNotEmpty &&
-          host == getAttributes().getConnectionSettings().jid.toBare()) {
-        fireAndForget(refreshFromServer, operationName: refreshOperationName);
-      }
-    });
-  }
+  void emitRetractionId(String itemId) {}
 
   @override
   Future<void> close() async {
-    onNodeCleared();
-    await super.close();
-  }
-
-  @override
-  void onNodeCleared() {
-    _trailingRefresh?.cancel();
-    _trailingRefresh = null;
-    _changedDuringSnapshot = null;
-    _pendingNotificationReads.clear();
+    _activeSnapshot = null;
     _unreadableEncryptedItems.clear();
-  }
-
-  @override
-  void emitRetractionId(String itemId) {
-    emitRetraction(itemId);
-  }
-
-  @override
-  void emitRetraction(String itemId, {DraftSyncItem? previous}) {
-    _changedDuringSnapshot?.add(itemId);
-    _pendingNotificationReads.remove(itemId);
-    _unreadableEncryptedItems.remove(itemId);
-    getAttributes().sendEvent(
-      DraftSyncRetractedEvent(itemId, previous: previous),
-    );
+    await super.close();
   }
 }

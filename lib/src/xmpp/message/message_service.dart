@@ -4121,8 +4121,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       await manager.ensureNode(emitOperationEvents: false);
       _requireDraftSession(operationEpoch);
-      await manager.subscribe(emitOperationEvents: false);
-      _requireDraftSession(operationEpoch);
       final snapshot = await manager.fetchAllWithStatus(
         emitOperationEvents: false,
       );
@@ -5141,60 +5139,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       calendarTaskIcsMessage: payload.calendarTaskIcsMessage,
       forwardedBlocks: payload.forwardedBlocks,
     );
-  }
-
-  Future<void> _applyDraftSyncUpdate(DraftSyncItem payload) async {
-    final normalizedSyncId = payload.syncId.trim();
-    if (normalizedSyncId.isEmpty) {
-      return;
-    }
-    final operations = _draftSyncOperations;
-    final operationEpoch = lifecycleEpoch;
-    await operations.run(() async {
-      _requireDraftSession(operationEpoch);
-      final pendingRetractions = await _importLegacyDraftSyncState(
-        operationEpoch,
-      );
-      _requireDraftSession(operationEpoch);
-      try {
-        switch (payload) {
-          case DraftReplicaSyncPayload():
-            await _applyRemoteDraftReplica(payload);
-          case DraftSyncPayload():
-            if (pendingRetractions.contains(normalizedSyncId)) {
-              await _observeLegacyDraftRetraction(payload, operationEpoch);
-            } else {
-              await _applyLegacyDraftContent(payload);
-            }
-        }
-      } on FormatException {
-        return;
-      } on XmppUnknownException catch (error) {
-        if (error.wrapped is FormatException) {
-          return;
-        }
-        rethrow;
-      }
-      _requireDraftSession(operationEpoch);
-      final manager = _draftsManager;
-      if (manager != null) {
-        await _publishPendingDraftReplicas(
-          manager: manager,
-          syncId: normalizedSyncId,
-          operationEpoch: operationEpoch,
-        );
-        if (payload is DraftSyncPayload &&
-            pendingRetractions.contains(normalizedSyncId)) {
-          await _finishLegacyDraftRetractions(
-            manager: manager,
-            operationEpoch: operationEpoch,
-            pendingRetractions: {normalizedSyncId},
-            remoteLegacyIds: {normalizedSyncId},
-            remoteSnapshotComplete: false,
-          );
-        }
-      }
-    });
   }
 
   Future<List<FileMetadataData>> _draftAttachmentMetadataFromSyncInDb(
@@ -10381,9 +10325,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           operationName: 'MessageService.retryRoomRetractions',
         );
       })
-      ..registerHandler<DraftSyncUpdatedEvent>((event) async {
-        await _applyDraftSyncUpdate(event.payload);
-      })
       ..registerHandler<RecipientFolderRulesUpdatedEvent>((event) async {
         await _applyRecipientFolderRulesSnapshot(event.snapshot);
       })
@@ -11345,7 +11286,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   @override
   List<String> get discoFeatures => <String>[
     ...super.discoFeatures,
-    draftsNotifyFeature,
     messageCollectionsNotifyFeature,
     RecipientFolderRulesPubSubManager.notifyFeature,
     mdsDisplayedNotifyFeature,

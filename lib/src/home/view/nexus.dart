@@ -291,6 +291,14 @@ class DraftsDestination extends StatefulWidget {
 
 class _DraftsDestinationState extends State<DraftsDestination> {
   @override
+  void initState() {
+    super.initState();
+    if (widget.active) {
+      unawaited(context.read<DraftCubit>().refreshSavedDrafts());
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _selectDrafts();
@@ -299,7 +307,10 @@ class _DraftsDestinationState extends State<DraftsDestination> {
   @override
   void didUpdateWidget(DraftsDestination oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _selectDrafts();
+    if (widget.active && !oldWidget.active) {
+      _selectDrafts();
+      unawaited(context.read<DraftCubit>().refreshSavedDrafts());
+    }
   }
 
   void _selectDrafts() {

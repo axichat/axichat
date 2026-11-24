@@ -53,6 +53,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   bool get refreshOnRetractionEvent => false;
   bool get emitRetractionsOnClear => true;
   bool get emitRetractionsFromCompleteSnapshot => true;
+  bool get receivesNotifications => true;
   bool get fetchItemsIndividually => false;
   bool get failOnUnparsedItems => false;
 
@@ -102,6 +103,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
 
   @override
   bool handlesPubSubEvent(mox.XmppEvent event) {
+    if (!receivesNotifications) return false;
     final host = _selfPepHost();
     if (host == null) {
       return false;
@@ -131,6 +133,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
 
   @override
   Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (!receivesNotifications) return;
     if (event is mox.PubSubNotificationEvent) {
       fireAndForget(() => _handleNotification(event));
       return;
@@ -283,6 +286,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<void> subscribe({bool emitOperationEvents = true}) async {
+    if (!receivesNotifications) return;
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null || nodeSession.subscriptionReady) {
@@ -568,8 +572,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     return true;
   }
 
-  Future<void> refreshFromServer() => _refreshFromServer();
-
   AxiPubSubNodeConfig _nodeConfig(
     mox.AccessModel accessModel, {
     String? sendLastPublishedItem,
@@ -703,16 +705,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     if (rateLimiter.shouldRefreshNow()) {
       fireAndForget(_refreshFromServer, operationName: refreshOperationName);
-    } else {
-      onRefreshDeferred();
     }
     return false;
   }
-
-  void onRefreshDeferred() {}
-
-  bool Function() beginNotificationRead(String itemId) =>
-      () => true;
 
   Future<void> _handleNotification(mox.PubSubNotificationEvent event) async {
     if (event.item.node != nodeId) {
@@ -722,7 +717,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (host == null || !event.isFromPepOwner(host)) {
       return;
     }
-    final isCurrent = beginNotificationRead(event.item.id);
     if (!_shouldProcessSyncEvent()) {
       return;
     }
@@ -745,8 +739,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           if (payload != null &&
               item.id == itemId &&
               item.node == nodeId &&
-              item.hasValidOwnerPublisher(host) &&
-              isCurrent()) {
+              item.hasValidOwnerPublisher(host)) {
             parsed = await parsePayload(payload, itemId: itemId);
           }
         }
@@ -908,10 +901,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
   }
 
-  void onNodeCleared() {}
-
   void _clearCache() {
-    onNodeCleared();
     if (cache.isEmpty) {
       return;
     }

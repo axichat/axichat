@@ -526,6 +526,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _messageService.cloneDraftAttachmentMetadata(sourceMetadataIds);
   }
 
+  Future<void> refreshSavedDrafts() async {
+    if (_messageService.protocolActionsReady) {
+      await _messageService.syncDraftsSnapshot();
+    }
+  }
+
   Future<Draft?> loadDraft(int id) => _serializeDraftMutation(
     draftId: id,
     operation: () => _messageService.loadDraft(id),
