@@ -3015,9 +3015,9 @@ class _HomeSecondaryChatPane extends StatelessWidget {
         syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
         calendarSurfaceActive: chatCalendarActive,
         compactExitController: compactExitController,
-        operationOverlay: OperationOverlay(
-          padding: EdgeInsets.all(context.spacing.m),
-        ),
+        operationOverlay: active
+            ? OperationOverlay(padding: EdgeInsets.all(context.spacing.m))
+            : null,
       ),
     );
   }
@@ -3158,16 +3158,14 @@ class _VisibleHomeOperationOverlays extends StatelessWidget {
         chat: state.openJid != null,
       ),
       builder: (context, route) {
+        if (!visible || route.calendar) return const SizedBox.shrink();
         final size = MediaQuery.sizeOf(context);
         final compact =
             size.shortestSide < compactDeviceBreakpoint ||
             size.width < smallScreen;
-        return Offstage(
-          offstage: !visible || route.calendar,
-          child: MessageOperationOverlays(
-            showActivity: !route.chat,
-            extraBottomInset: route.chat && compact ? context.spacing.xl : 0,
-          ),
+        return MessageOperationOverlays(
+          showActivity: !route.chat,
+          extraBottomInset: route.chat && compact ? context.spacing.xl : 0,
         );
       },
     );

@@ -11,6 +11,7 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/email/demo/email_demo_screen.dart';
 import 'package:axichat/src/authentication/view/login_screen.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
@@ -154,7 +155,10 @@ class HomeShellRoute extends StatefulShellRouteData {
     GoRouterState state,
     StatefulNavigationShell navigationShell,
   ) {
-    return HomeRouteHost(navigationShell: navigationShell);
+    return AxiRouteVisibility(
+      current: ModalRoute.isCurrentOf(context) != false,
+      child: HomeRouteHost(navigationShell: navigationShell),
+    );
   }
 }
 

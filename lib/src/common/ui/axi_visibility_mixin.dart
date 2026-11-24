@@ -5,6 +5,27 @@ import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+class AxiRouteVisibility extends InheritedWidget {
+  const AxiRouteVisibility({
+    super.key,
+    required this.current,
+    required super.child,
+  });
+
+  final bool current;
+
+  static bool isCurrentOf(BuildContext context) =>
+      context
+              .dependOnInheritedWidgetOfExactType<AxiRouteVisibility>()
+              ?.current !=
+          false &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  @override
+  bool updateShouldNotify(AxiRouteVisibility oldWidget) =>
+      current != oldWidget.current;
+}
+
 mixin AxiVisibilityState<T extends StatefulWidget> on State<T> {
   late final AppLifecycleListener _visibilityLifecycle;
   ValueListenable<TickerModeData>? _visibilityTickerMode;

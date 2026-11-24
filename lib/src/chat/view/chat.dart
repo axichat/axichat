@@ -92,6 +92,7 @@ import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
@@ -948,6 +949,7 @@ class _ChatState extends State<Chat> {
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   final _messageListKey = GlobalKey();
   Set<String> _reportedReadThresholdMessageIds = const <String>{};
+  bool _routeIsCurrent = false;
   var _readThresholdSyncScheduled = false;
   final Object _composerTapRegionGroup = Object();
   final Object _selectionTapRegionGroup = Object();
@@ -1935,7 +1937,10 @@ class _ChatState extends State<Chat> {
   }
 
   void _syncReadThresholdIds() {
-    if (!mounted || _historySeeks.isNotEmpty) {
+    if (!mounted ||
+        !widget.active ||
+        !_routeIsCurrent ||
+        _historySeeks.isNotEmpty) {
       return;
     }
     final chatState = context.read<ChatBloc>().state;
@@ -1952,6 +1957,10 @@ class _ChatState extends State<Chat> {
       chatState,
       allowBeforeMessagesLoaded: loadingTimedOut,
     );
+    _reportReadThresholdIds(nextIds);
+  }
+
+  void _reportReadThresholdIds(Set<String> nextIds) {
     if (nextIds.length == _reportedReadThresholdMessageIds.length &&
         nextIds.containsAll(_reportedReadThresholdMessageIds)) {
       return;
@@ -2532,6 +2541,14 @@ class _ChatState extends State<Chat> {
       return;
     }
     context.read<ChatBloc>().add(ChatUnreadDividerScrollAbandoned(requestId));
+  }
+
+  void _refreshReadVisibility() {
+    if (widget.active && _routeIsCurrent) {
+      _scheduleReadThresholdSync();
+    } else {
+      _reportReadThresholdIds(const {});
+    }
   }
 
   void _scheduleReadThresholdSync() {
@@ -8669,6 +8686,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _enterHistoryItem(String key) {
+    if (!widget.active || !_routeIsCurrent) return;
     for (final item in _cachedTimelineItems) {
       if (item.id != key) continue;
       if (item is ChatTimelineMessageItem) {
@@ -8807,6 +8825,7 @@ class _ChatState extends State<Chat> {
   @override
   void didUpdateWidget(covariant Chat oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) _refreshReadVisibility();
     if (oldWidget.composerTransport != widget.composerTransport) {
       _resetRecipientsForChat(context.read<ChatBloc>().state.chat);
     }
@@ -8824,6 +8843,11 @@ class _ChatState extends State<Chat> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final current = AxiRouteVisibility.isCurrentOf(context);
+    if (_routeIsCurrent != current) {
+      _routeIsCurrent = current;
+      _refreshReadVisibility();
+    }
     final chatsState = context.read<ChatsCubit>().state;
     _consumePendingOpenMessageSelection(chatsState);
     _syncChatTimelineLoadingOverlayTimeout(context.read<ChatBloc>().state);

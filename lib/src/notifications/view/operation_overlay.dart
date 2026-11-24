@@ -31,11 +31,17 @@ class OperationOverlay extends StatelessWidget {
   final bool embeddedInScrollView;
 
   @override
-  Widget build(BuildContext context) => _OperationOverlay(
-    visibleKinds: visibleKinds,
-    padding: padding,
-    embeddedInScrollView: embeddedInScrollView,
-    visibility: context.watch<SettingsCubit>().state.reconnectOverlayVisibility,
+  Widget build(BuildContext context) => TickerMode(
+    enabled: AxiRouteVisibility.isCurrentOf(context),
+    child: _OperationOverlay(
+      visibleKinds: visibleKinds,
+      padding: padding,
+      embeddedInScrollView: embeddedInScrollView,
+      visibility: context
+          .watch<SettingsCubit>()
+          .state
+          .reconnectOverlayVisibility,
+    ),
   );
 }
 
@@ -58,10 +64,16 @@ class _OperationOverlay extends StatefulWidget {
 
 class _OperationOverlayState extends State<_OperationOverlay>
     with TickerProviderStateMixin, AxiVisibilityState<_OperationOverlay> {
+  static const _entryCurve = Curves.easeOutCubic;
+  static const _exitCurve = Curves.easeInCubic;
+  static const _entryOpacity = 0.0;
+  static const _entrySize = 0.0;
+  static const _exitMotionPhaseEnd = 0.72;
+
   static const _completionExitDelay = Duration(seconds: 1);
   static const _toastSlideOffset = Offset(0.22, 0.0);
 
-  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
+  final _listKey = GlobalKey<SliverAnimatedListState>();
   final List<_ToastEntry> _entries = <_ToastEntry>[];
   final List<_ToastEntry> _removingEntries = <_ToastEntry>[];
   final List<_PendingInsertion> _pendingInsertions = <_PendingInsertion>[];
@@ -438,11 +450,10 @@ class _OperationOverlayState extends State<_OperationOverlay>
     _removingEntries.add(removedEntry);
     listState.removeItem(
       index,
-      (context, animation) => _AnimatedToastListItem(
+      (context, animation) => _RemovingToastListItem(
         operation: removedEntry.operation,
         animation: animation,
         spinnerController: removedEntry.spinnerController,
-        removing: true,
       ),
       duration: duration,
     );
@@ -564,53 +575,59 @@ class _OperationOverlayState extends State<_OperationOverlay>
                   ? double.infinity
                   : context.sizing.menuMaxHeight,
             ),
-            child: AnimatedList(
-              key: _listKey,
-              initialItemCount: _entries.length,
+            child: CustomScrollView(
               shrinkWrap: true,
               primary: widget.embeddedInScrollView ? false : null,
               physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
               clipBehavior: Clip.none,
-              itemBuilder: (context, index, animation) {
-                final _ToastEntry entry = _entries[index];
-                return MouseRegion(
-                  key: ValueKey<String>(entry.operation.id),
-                  onEnter: (_) {
-                    entry.hovered = true;
-                    _updateExitTimer(entry);
-                  },
-                  onExit: (_) {
-                    entry.hovered = false;
-                    _updateExitTimer(entry);
-                  },
-                  child: Focus(
-                    onFocusChange: (value) {
-                      entry.focused = value;
-                      _updateExitTimer(entry);
-                    },
-                    child: Listener(
-                      onPointerDown: (event) {
-                        entry.heldPointers.add(event.pointer);
-                        _updateExitTimer(entry);
-                      },
-                      onPointerUp: (event) {
-                        entry.heldPointers.remove(event.pointer);
-                        _updateExitTimer(entry);
-                      },
-                      onPointerCancel: (event) {
-                        entry.heldPointers.remove(event.pointer);
-                        _updateExitTimer(entry);
-                      },
-                      child: _AnimatedToastListItem(
-                        operation: entry.operation,
-                        animation: animation,
-                        spinnerController: entry.spinnerController,
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              slivers: [
+                SliverAnimatedList(
+                  key: _listKey,
+                  initialItemCount: _entries.length,
+                  itemBuilder: (context, index, animation) {
+                    final entry = _entries[index];
+                    return _EnteringToastListItem(
+                      animation: animation,
+                      child: MouseRegion(
+                        key: ValueKey<String>(entry.operation.id),
+                        onEnter: (_) {
+                          entry.hovered = true;
+                          _updateExitTimer(entry);
+                        },
+                        onExit: (_) {
+                          entry.hovered = false;
+                          _updateExitTimer(entry);
+                        },
+                        child: Focus(
+                          onFocusChange: (value) {
+                            entry.focused = value;
+                            _updateExitTimer(entry);
+                          },
+                          child: Listener(
+                            onPointerDown: (event) {
+                              entry.heldPointers.add(event.pointer);
+                              _updateExitTimer(entry);
+                            },
+                            onPointerUp: (event) {
+                              entry.heldPointers.remove(event.pointer);
+                              _updateExitTimer(entry);
+                            },
+                            onPointerCancel: (event) {
+                              entry.heldPointers.remove(event.pointer);
+                              _updateExitTimer(entry);
+                            },
+                            child: _OperationToast(
+                              operation: entry.operation,
+                              spinnerController: entry.spinnerController,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -963,61 +980,20 @@ class _ToastEntry {
   }
 }
 
-class _AnimatedToastListItem extends StatelessWidget {
-  const _AnimatedToastListItem({
-    required this.operation,
-    required this.animation,
-    required this.spinnerController,
-    this.removing = false,
-  });
-
-  static const _entryCurve = Curves.easeOutCubic;
-  static const _exitCurve = Curves.easeInCubic;
-  static const _entryOpacity = 0.0;
-  static const _entrySize = 0.0;
-  static const _exitMotionPhaseEnd = 0.72;
-
-  final XmppOperation operation;
-  final Animation<double> animation;
-  final AnimationController spinnerController;
-  final bool removing;
-
-  @override
-  Widget build(BuildContext context) {
-    if (removing) {
-      return _RemovingToastListItem(
-        operation: operation,
-        animation: animation,
-        spinnerController: spinnerController,
-      );
-    }
-    return _EnteringToastListItem(
-      operation: operation,
-      animation: animation,
-      spinnerController: spinnerController,
-    );
-  }
-}
-
 class _EnteringToastListItem extends StatelessWidget {
-  const _EnteringToastListItem({
-    required this.operation,
-    required this.animation,
-    required this.spinnerController,
-  });
+  const _EnteringToastListItem({required this.animation, required this.child});
 
-  final XmppOperation operation;
   final Animation<double> animation;
-  final AnimationController spinnerController;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final CurvedAnimation curve = CurvedAnimation(
       parent: animation,
-      curve: _AnimatedToastListItem._entryCurve,
+      curve: _OperationOverlayState._entryCurve,
     );
     final Animation<double> fadeAnimation = Tween<double>(
-      begin: _AnimatedToastListItem._entryOpacity,
+      begin: _OperationOverlayState._entryOpacity,
       end: 1.0,
     ).animate(curve);
     final Animation<Offset> slideAnimation = Tween<Offset>(
@@ -1031,16 +1007,13 @@ class _EnteringToastListItem extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
           animation: curve,
-          child: _OperationToast(
-            operation: operation,
-            spinnerController: spinnerController,
-          ),
+          child: child,
           builder: (context, child) {
             return Align(
               alignment: Alignment.bottomLeft,
               heightFactor:
-                  _AnimatedToastListItem._entrySize +
-                  (1.0 - _AnimatedToastListItem._entrySize) * curve.value,
+                  _OperationOverlayState._entrySize +
+                  (1.0 - _OperationOverlayState._entrySize) * curve.value,
               child: FadeTransition(
                 opacity: fadeAnimation,
                 child: SlideTransition(position: slideAnimation, child: child),
@@ -1074,16 +1047,16 @@ class _RemovingToastListItem extends StatelessWidget {
       parent: removalProgress,
       curve: const Interval(
         0.0,
-        _AnimatedToastListItem._exitMotionPhaseEnd,
-        curve: _AnimatedToastListItem._exitCurve,
+        _OperationOverlayState._exitMotionPhaseEnd,
+        curve: _OperationOverlayState._exitCurve,
       ),
     );
     final Animation<double> collapseCurve = CurvedAnimation(
       parent: removalProgress,
       curve: const Interval(
-        _AnimatedToastListItem._exitMotionPhaseEnd,
+        _OperationOverlayState._exitMotionPhaseEnd,
         1.0,
-        curve: _AnimatedToastListItem._exitCurve,
+        curve: _OperationOverlayState._exitCurve,
       ),
     );
     final Animation<double> fadeAnimation = Tween<double>(
