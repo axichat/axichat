@@ -1417,13 +1417,10 @@ class _HistoryOperationSummary extends StatelessWidget {
           !(progress.stage == HistoryStage.checking &&
               progress.checked == 0 &&
               progress.total == null))
-        if (!progress.busy &&
-            progress.hasInboxCount &&
-            progress.stage == HistoryStage.more) ...[
-          '${l10n.historyInboxLabel} · ${progress.checkedLabel(l10n)}',
-          if (progress.sentTotal case final total? when total > 0)
-            '${l10n.historySentLabel} ${progress.sentChecked}/$total',
-        ] else
+        if (progress.source.transport.isEmail &&
+            progress.stage == HistoryStage.more)
+          ...progress.mailboxCounts(l10n)
+        else
           ?progress.activeCountLabel(l10n),
     ];
     return Column(

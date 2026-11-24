@@ -30,7 +30,10 @@ enum HistoryStage {
   paused,
   more,
   exhausted,
-  failed,
+  failed;
+
+  bool get _reportsSentFolders =>
+      this == chooseFolder || this == sentUnavailable;
 }
 
 final class HistoryProgress {
@@ -203,11 +206,15 @@ final class HistoryImports {
           (live && next.live && next.busy && next.added == 0)) {
         return;
       }
+      final hidden = _dismissed[source];
       if (live &&
-          _dismissed.containsKey(source) &&
+          hidden != null &&
           !_progress.containsKey(source) &&
-          (next.stage == HistoryStage.chooseFolder ||
-              next.stage == HistoryStage.sentUnavailable)) {
+          next.stage._reportsSentFolders) {
+        if (hidden.stage._reportsSentFolders) {
+          _dismissed[source] = next;
+          _updates.add(null);
+        }
         return;
       }
       _progress[source] = next;
@@ -266,6 +273,10 @@ final class HistoryImports {
             if (previous != null && !identical(previous, _dismissed[source])) {
               publish(previous);
             } else {
+              if (_dismissed[source]?.stage._reportsSentFolders == true &&
+                  next.sentFolder != null) {
+                _dismissed[source] = next;
+              }
               _progress.remove(source);
               _updates.add(null);
             }

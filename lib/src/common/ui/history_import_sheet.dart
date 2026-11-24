@@ -515,6 +515,15 @@ extension HistoryStageLabel on HistoryProgress {
   bool get hasInboxCount =>
       source.transport.isEmail && !live && (checked > 0 || total != null);
 
+  List<String> mailboxCounts(AppLocalizations l10n) => [
+    if (hasInboxCount) '${l10n.historyInboxLabel} · ${checkedLabel(l10n)}',
+    if (sentIndex case final index?)
+      '${l10n.historyIndexingSent} ${index.checked}/${index.total}'
+    else if (sentTotal case final total?
+        when total > 0 || stage != HistoryStage.more)
+      '${l10n.historySentLabel} $sentChecked/$total',
+  ];
+
   String? activeCountLabel(AppLocalizations l10n) {
     if (sentIndex case final index?) {
       return '${l10n.historySentLabel} ${index.checked}/${index.total}';
@@ -561,12 +570,8 @@ class HistoryImportCounts extends StatelessWidget {
       l10n.historyImportedTotal(progress.added),
       if (progress.source.transport.isXmpp)
         progress.checkedLabel(l10n)
-      else if (progress.hasInboxCount)
-        '${l10n.historyInboxLabel} · ${progress.checkedLabel(l10n)}',
-      if (progress.sentIndex case final index?)
-        '${l10n.historyIndexingSent} ${index.checked}/${index.total}'
-      else if (progress.sentTotal case final total?)
-        '${l10n.historySentLabel} ${progress.sentChecked}/$total',
+      else
+        ...progress.mailboxCounts(l10n),
     ];
     return Text(parts.join(' · '), style: context.textTheme.metadata);
   }
