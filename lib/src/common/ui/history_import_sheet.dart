@@ -24,10 +24,13 @@ void showHistoryImport(BuildContext context, {HistorySource? source}) {
     transport: source?.transport,
     address: source?.address,
   );
-  final current = GoRouter.of(context).routeInformationProvider.value.uri;
-  if (current.toString() == route.location) return;
-  if (current.path == ProfileRoute.path) {
+  final router = GoRouter.of(context);
+  final current = router.state.matchedLocation;
+  if (current == ProfileRoute.path) {
     unawaited(route.push<void>(context));
+  } else if (current == const HistoryImportRoute().location &&
+      router.routerDelegate.currentConfiguration.last is ImperativeRouteMatch) {
+    route.replace(context);
   } else {
     route.go(context);
   }
@@ -50,26 +53,35 @@ class HistoryImportPage extends Page<void> {
         builder: (context) {
           final page = ModalRoute.settingsOf(context)! as HistoryImportPage;
           return HistoryImportSheet(
-            key: ValueKey(page.source),
             source: page.source,
+            onSelected: (source) => showHistoryImport(context, source: source),
           );
         },
       );
 }
 
 class HistoryImportSheet extends StatefulWidget {
-  const HistoryImportSheet({super.key, this.source});
+  const HistoryImportSheet({super.key, this.source, required this.onSelected});
   final HistorySource? source;
+  final ValueChanged<HistorySource> onSelected;
   @override
   State<HistoryImportSheet> createState() => _HistoryImportSheetState();
 }
 
 class _HistoryImportSheetState extends State<HistoryImportSheet> {
-  late HistorySource? _source = widget.source;
   String? _sentFolder;
   int _limit = HistoryImports.defaultLimit;
   HistorySource? _unavailable;
   late final changes = context.read<ConnectivityCubit>().historyChanges;
+
+  @override
+  void didUpdateWidget(HistoryImportSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source) {
+      _sentFolder = null;
+      _unavailable = null;
+    }
+  }
 
   Future<void> _import(
     HistorySource source,
@@ -104,11 +116,12 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
         final available = context.watch<ConnectivityCubit>().historySources;
         final sources = {
           ...available,
-          if (_source case final source? when !available.containsKey(source))
+          if (widget.source case final source?
+              when !available.containsKey(source))
             source: false,
         };
         final selected =
-            _source ?? (sources.length == 1 ? sources.keys.single : null);
+            widget.source ?? (sources.length == 1 ? sources.keys.single : null);
         final progress =
             context
                 .watch<ConnectivityCubit>()
@@ -157,12 +170,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                               : LucideIcons.messagesSquare,
                           size: context.sizing.menuItemIconSize,
                         ),
-                        onPressed: () => setState(() {
-                          if (_source == entry.key) return;
-                          _source = entry.key;
-                          _sentFolder = null;
-                          _unavailable = null;
-                        }),
+                        onPressed: () => widget.onSelected(entry.key),
                         trailing: Icon(
                           entry.key == selected
                               ? LucideIcons.circleDot

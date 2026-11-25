@@ -8,6 +8,8 @@ import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/common/transport.dart'
+    show MessageTransportBehavior;
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -323,10 +325,19 @@ class HistoryImportRoute extends GoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String? redirect(BuildContext context, GoRouterState state) =>
-      (transport == null) != (address == null) || address?.isEmpty == true
-      ? const ProfileRoute().location
-      : null;
+  String? redirect(BuildContext context, GoRouterState state) {
+    final parameters = state.uri.queryParametersAll;
+    if (parameters.isEmpty) return null;
+    final account = address;
+    if (parameters['transport']?.length != 1 ||
+        parameters['address']?.length != 1 ||
+        account == null ||
+        account != account.trim() ||
+        transport?.acceptsRecipientAddress(account) != true) {
+      return const ProfileRoute().location;
+    }
+    return null;
+  }
 
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>
