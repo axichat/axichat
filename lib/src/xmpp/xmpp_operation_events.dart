@@ -34,6 +34,9 @@ enum XmppOperationKind {
 
 final class XmppPubSubOperation {
   XmppPubSubOperation(this.node, this.kind);
+  XmppPubSubOperation.globalHistory()
+    : this(mox.mamXmlns, XmppOperationKind.mamGlobalSync);
+
   final String node;
   final XmppOperationKind kind;
 
@@ -68,16 +71,21 @@ final class XmppPubSubOperation {
     };
   }
 
-  Future<T> run<T>({
-    required bool visible,
-    required void Function(XmppOperationEvent) emit,
-    required Future<T> Function() action,
-    required bool Function(T) succeeded,
-  }) async {
-    if (!visible) return action();
-    final report = XmppManualRefreshReport.current;
-    report?._pending.add(this);
-    void send(XmppOperationStage stage, bool success) => emit(
+  XmppOperationStage? _emittedStage;
+
+  static Future<T> observe<T>(
+    Set<XmppPubSubOperation> operations,
+    Future<T> Function() action,
+  ) => runZoned(action, zoneValues: {XmppPubSubOperation: operations});
+
+  void _send(
+    void Function(XmppOperationEvent) emit,
+    XmppOperationStage stage,
+    bool success,
+  ) {
+    if (_emittedStage?.isEnd == true || _emittedStage == stage) return;
+    _emittedStage = stage;
+    emit(
       XmppOperationEvent(
         kind: kind,
         stage: stage,
@@ -86,21 +94,47 @@ final class XmppPubSubOperation {
         error: success ? null : this,
       ),
     );
-    if (report == null) send(XmppOperationStage.start, true);
+  }
+
+  void start(void Function(XmppOperationEvent) emit) =>
+      _send(emit, XmppOperationStage.start, true);
+
+  void finish(
+    void Function(XmppOperationEvent) emit, {
+    required bool success,
+  }) => _send(emit, XmppOperationStage.end, success);
+
+  void _emitFailure(void Function(XmppOperationEvent) emit) {
+    _send(emit, XmppOperationStage.failed, false);
+  }
+
+  Future<T> run<T>({
+    required bool visible,
+    required void Function(XmppOperationEvent) emit,
+    required Future<T> Function() action,
+    required bool Function(T) succeeded,
+  }) async {
+    if (!visible) return action();
+    final report = XmppManualRefreshReport.current;
+    final observed =
+        Zone.current[XmppPubSubOperation] as Set<XmppPubSubOperation>?;
+    observed?.add(this);
+    report?._pending.add(this);
+    if (report == null) _send(emit, XmppOperationStage.start, true);
     var success = false;
     try {
       final result = await action();
       success = succeeded(result);
       return result;
     } finally {
+      if (success) observed?.remove(this);
       if (report == null) {
-        send(XmppOperationStage.end, success);
+        _send(emit, XmppOperationStage.end, success);
       } else if (report._pending.remove(this) && !success) {
         if (report.active) {
-          report.failures[node] = this;
+          report.failures.putIfAbsent(node, () => this);
         } else {
-          send(XmppOperationStage.start, true);
-          send(XmppOperationStage.end, false);
+          _emitFailure(emit);
         }
       }
     }
@@ -121,6 +155,10 @@ enum XmppRefreshStage {
 
 final class XmppManualRefreshReport {
   XmppRefreshStage? stage;
+  bool hasUnattributedFailure = false;
+  bool get ownsXmppFailure =>
+      failures.isNotEmpty && stage == null && !hasUnattributedFailure;
+  XmppPubSubOperation? historyOperation;
 
   static XmppManualRefreshReport? get current {
     final report =
@@ -129,7 +167,16 @@ final class XmppManualRefreshReport {
   }
 
   static bool failed(XmppRefreshStage stage) {
-    current?.stage = stage;
+    final report = current;
+    if (stage == XmppRefreshStage.history) {
+      if (report != null) {
+        final operation =
+            report.historyOperation ?? XmppPubSubOperation.globalHistory();
+        report.failures[operation.node] = operation;
+      }
+    } else {
+      report?.stage = stage;
+    }
     return false;
   }
 
@@ -139,14 +186,17 @@ final class XmppManualRefreshReport {
 
   void recordTimedOutOperations() {
     for (final operation in _pending) {
-      failures[operation.node] = operation;
+      failures.putIfAbsent(operation.node, () => operation);
     }
     _pending.clear();
   }
 
   bool active = false;
 
-  Future<T> run<T>(Future<T> Function() action) async {
+  Future<T> run<T>(
+    Future<T> Function() action, {
+    void Function(XmppOperationEvent)? emitFailure,
+  }) async {
     active = true;
     try {
       return await runZoned(
@@ -155,6 +205,11 @@ final class XmppManualRefreshReport {
       );
     } finally {
       active = false;
+      if (emitFailure != null) {
+        for (final operation in failures.values) {
+          operation._emitFailure(emitFailure);
+        }
+      }
     }
   }
 }
@@ -231,11 +286,12 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
   }
 }
 
-enum XmppOperationStage { start, end, cancel }
+enum XmppOperationStage { start, end, cancel, failed }
 
 extension XmppOperationStageState on XmppOperationStage {
   bool get isStart => this == XmppOperationStage.start;
-  bool get isEnd => this == XmppOperationStage.end;
+  bool get isEnd =>
+      this == XmppOperationStage.end || this == XmppOperationStage.failed;
   bool get isCancel => this == XmppOperationStage.cancel;
 }
 

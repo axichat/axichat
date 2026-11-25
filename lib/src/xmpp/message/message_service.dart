@@ -394,19 +394,6 @@ List<mox.XMLNode> messageDeliveryReceiptRequestSendingCallback(
   return <mox.XMLNode>[request!.toXML()];
 }
 
-final XmppOperationEvent _mamGlobalStartEvent = XmppOperationEvent(
-  kind: XmppOperationKind.mamGlobalSync,
-  stage: XmppOperationStage.start,
-);
-final XmppOperationEvent _mamGlobalSuccessEvent = XmppOperationEvent(
-  kind: XmppOperationKind.mamGlobalSync,
-  stage: XmppOperationStage.end,
-);
-final XmppOperationEvent _mamGlobalFailureEvent = XmppOperationEvent(
-  kind: XmppOperationKind.mamGlobalSync,
-  stage: XmppOperationStage.end,
-  isSuccess: false,
-);
 final XmppOperationEvent _mamMucStartEvent = XmppOperationEvent(
   kind: XmppOperationKind.mamMucSync,
   stage: XmppOperationStage.start,
@@ -1228,8 +1215,6 @@ const String _messageCollectionSyncSnapshotBootstrapOperationName =
     'MessageService.bootstrapMessageCollectionSnapshotOnNegotiations';
 const String _mdsDisplayedSyncSnapshotBootstrapOperationName =
     'MessageService.bootstrapMdsDisplayedSnapshotOnNegotiations';
-const String _calendarSyncFlushOperationName =
-    'MessageService.flushPendingCalendarSyncOnNegotiations';
 final _messageCollectionSyncSourceKey = XmppStateStore.registerKey(
   _messageCollectionSyncSourceKeyName,
 );
@@ -5729,14 +5714,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return warning;
   }
 
-  void registerCalendarSyncFlushCallback(Future<void> Function() callback) {
-    _calendarSyncFlushCallbacks.add(callback);
-  }
-
-  void unregisterCalendarSyncFlushCallback(Future<void> Function() callback) {
-    _calendarSyncFlushCallbacks.remove(callback);
-  }
-
   Stream<List<Message>> messageStreamForChat(
     String jid, {
     int start = 0,
@@ -9473,7 +9450,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<MamGlobalSyncOutcome>? get _activeGlobalMamSync =>
       _mamGlobalSyncOwner == null ? null : _mamGlobalSyncFuture;
   bool get _mamGlobalSyncInFlight => _mamGlobalSyncFuture != null;
-  Object? _mamGlobalSyncOwner;
+  XmppPubSubOperation? _mamGlobalSyncOwner;
+  XmppPubSubOperation? _pendingManualMamOperation;
   bool _mamCatchUpPendingCarbons = false;
   final Set<Completer<Never>> _mamStreamAbortWaiters = <Completer<Never>>{};
   bool _hasMamNegotiatedStream = false;
@@ -9483,8 +9461,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   bool _mamGlobalArchiveReplayInterrupted = false;
   final Map<String, _CalendarMamSession> _calendarMamSessions =
       <String, _CalendarMamSession>{};
-  final Set<Future<void> Function()> _calendarSyncFlushCallbacks =
-      <Future<void> Function()>{};
   StreamController<_CalendarSyncWork> _calendarSyncQueue =
       StreamController<_CalendarSyncWork>();
   StreamSubscription<void>? _calendarSyncQueueSubscription;
@@ -10356,20 +10332,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     registerBootstrapOperation(
       XmppBootstrapOperation(
-        key: _calendarSyncFlushOperationName,
-        priority: 2,
-        triggers: const <XmppBootstrapTrigger>{
-          XmppBootstrapTrigger.fullNegotiation,
-          XmppBootstrapTrigger.resumedNegotiation,
-        },
-        operationName: _calendarSyncFlushOperationName,
-        run: () async {
-          await _flushPendingCalendarSync();
-        },
-      ),
-    );
-    registerBootstrapOperation(
-      XmppBootstrapOperation(
         key: _pinSyncFlushOperationName,
         priority: 2,
         triggers: const <XmppBootstrapTrigger>{
@@ -10641,7 +10603,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final manualReport = XmppManualRefreshReport.current;
     final operationEpoch = lifecycleEpoch;
-    final syncOwner = Object();
+    final syncOwner =
+        _pendingManualMamOperation ?? XmppPubSubOperation.globalHistory();
+    _pendingManualMamOperation = null;
     _mamGlobalSyncOwner = syncOwner;
     var started = false;
     var success = false;
@@ -10724,7 +10688,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       started = true;
       final privateCalendarHadCompleteCoverage =
           _readPersonalCalendarSyncState().hasCompleteCoverage;
-      if (manualReport == null) emitXmppOperation(_mamGlobalStartEvent);
+      if (manualReport == null) syncOwner.start(emitXmppOperation);
       DateTime? start = after == null ? anchor : null;
       String? before = queryLatest ? '' : null;
       _log.info(
@@ -10957,9 +10921,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _mamGlobalSyncOwner = null;
       }
       if (started && manualReport == null) {
-        emitXmppOperation(
-          success ? _mamGlobalSuccessEvent : _mamGlobalFailureEvent,
-        );
+        syncOwner.finish(emitXmppOperation, success: success);
       }
     }
   }
@@ -14996,6 +14958,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Duration handoffTimeout = _mamHandoffTimeout,
   }) async {
     if (pageSize < 1) return MamGlobalSyncOutcome.failed;
+    final report = XmppManualRefreshReport.current;
+    if (report != null) {
+      report.historyOperation =
+          _mamGlobalSyncOwner ??
+          (_pendingManualMamOperation ??= XmppPubSubOperation.globalHistory());
+    }
     try {
       return await _untilMamDisconnect(() {
         final sync =
@@ -15011,6 +14979,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       });
     } on XmppDisconnectedException {
       return MamGlobalSyncOutcome.failed;
+    } finally {
+      if (report != null &&
+          identical(_pendingManualMamOperation, report.historyOperation)) {
+        _pendingManualMamOperation = null;
+      }
     }
   }
 
@@ -19717,17 +19690,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       isFromMam: event.isFromMAM,
       snapshotResult: snapshotResult,
     );
-  }
-
-  Future<void> _flushPendingCalendarSync() async {
-    final callbacks = _calendarSyncFlushCallbacks.toList(growable: false);
-    for (final callback in callbacks) {
-      try {
-        await callback();
-      } on Exception catch (error, stackTrace) {
-        _log.warning('Pending calendar sync flush failed.', error, stackTrace);
-      }
-    }
   }
 
   Future<void> _recordRejectedCalendarEnvelope({

@@ -150,6 +150,17 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 
     final batch = _activeOperations[key];
     if (batch == null) {
+      if (event.stage == XmppOperationStage.failed) {
+        final id = _startOperation(
+          event.kind,
+          accountJid: event.accountJid,
+          accountLabel: null,
+          retryable: false,
+          existingId: null,
+        );
+        _failOperation(id, failure: event.error);
+        return;
+      }
       _logger.fine(
         'Received XMPP activity end without recorded start: ${event.kind}.',
       );

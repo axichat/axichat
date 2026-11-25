@@ -157,7 +157,6 @@ class HomeState extends Equatable {
     required this.refreshStatus,
     this.refreshFailure,
     this.xmppRefreshStage,
-    this.syncFailures = const [],
     this.failedLinkedAccounts = const [],
     this.lastSyncedAt,
   });
@@ -195,7 +194,6 @@ class HomeState extends Equatable {
   final Map<HomeSearchSlot, TabSearchState> searchStates;
   final RequestStatus refreshStatus;
   final HomeRefreshFailure? refreshFailure;
-  final List<XmppPubSubOperation> syncFailures;
   final List<String> failedLinkedAccounts;
   final XmppRefreshStage? xmppRefreshStage;
   final DateTime? lastSyncedAt;
@@ -217,7 +215,6 @@ class HomeState extends Equatable {
     Map<HomeSearchSlot, TabSearchState>? searchStates,
     RequestStatus? refreshStatus,
     Object? xmppRefreshStage = _homeStateUnset,
-    List<XmppPubSubOperation>? syncFailures,
     List<String>? failedLinkedAccounts,
     Object? refreshFailure = _homeStateUnset,
     Object? lastSyncedAt = _homeStateUnset,
@@ -233,7 +230,6 @@ class HomeState extends Equatable {
       xmppRefreshStage: xmppRefreshStage == _homeStateUnset
           ? this.xmppRefreshStage
           : xmppRefreshStage as XmppRefreshStage?,
-      syncFailures: syncFailures ?? this.syncFailures,
       failedLinkedAccounts: failedLinkedAccounts ?? this.failedLinkedAccounts,
       refreshFailure: refreshFailure == _homeStateUnset
           ? this.refreshFailure
@@ -252,7 +248,6 @@ class HomeState extends Equatable {
     searchStates,
     refreshStatus,
     refreshFailure,
-    syncFailures,
     failedLinkedAccounts,
     xmppRefreshStage,
     lastSyncedAt,

@@ -2962,7 +2962,9 @@ class _HomeBlocScope extends StatelessWidget {
                 return;
               }
               final failure = state.refreshFailure;
-              if (failure == null) {
+              if (failure == null &&
+                  state.failedLinkedAccounts.isEmpty &&
+                  state.xmppRefreshStage == null) {
                 locate<HomeBloc>().add(const HomeRefreshStatusCleared());
                 return;
               }
@@ -2971,16 +2973,13 @@ class _HomeBlocScope extends StatelessWidget {
                   message: {
                     for (final account in state.failedLinkedAccounts)
                       '$account · ${context.l10n.chatsRefreshFailed}',
-                    if (state.syncFailures.isEmpty &&
-                        state.failedLinkedAccounts.isEmpty &&
-                        state.xmppRefreshStage == null)
+                    if (failure != null && state.xmppRefreshStage == null)
                       failure.resolve(context.l10n)
-                    else if (failure != HomeRefreshFailure.xmpp)
+                    else if (failure == HomeRefreshFailure.both ||
+                        failure == HomeRefreshFailure.email)
                       context.l10n.chatEmailSyncFailed,
                     if (state.xmppRefreshStage case final stage?)
                       stage.failureMessage(context.l10n),
-                    for (final part in state.syncFailures)
-                      part.failureMessage(context.l10n),
                   }.join('\n'),
                 ),
               );

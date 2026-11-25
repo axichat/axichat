@@ -1384,6 +1384,13 @@ class XmppService extends XmppBase
       return;
     }
     _handleDemoXmppOperationEvent(event);
+    if (SafeLogging.refreshDiagnosticsEnabled &&
+        (event.kind == XmppOperationKind.pubSubCalendarSnapshot ||
+            !event.isSuccess)) {
+      SafeLogging.traceRefresh(
+        'overlay kind=${event.kind.name} stage=${event.stage.name} success=${event.isSuccess} token=${identityHashCode(event.operationToken)}',
+      );
+    }
     _xmppOperationController.add(event);
   }
 
@@ -1821,9 +1828,10 @@ class XmppService extends XmppBase
   Timer? _connectingWatchdogTimer;
   final LinkedHashMap<Object, XmppBootstrapOperation> _bootstrapOperations =
       LinkedHashMap<Object, XmppBootstrapOperation>();
-  final Map<Object, Future<void>> _activeBootstrapOperationFutures =
-      <Object, Future<void>>{};
-  Future<_XmppBootstrapRunResult>? _manualBootstrap;
+  final _activeBootstrapOperations =
+      <Object, ({Future<void> future, Set<XmppPubSubOperation> operations})>{};
+  ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})?
+  _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
   @override
   int _bootstrapOperationEpoch = 0;
@@ -2162,9 +2170,18 @@ class XmppService extends XmppBase
     );
   }
 
-  void _recordManualBootstrapFailure(Object key) {
+  void _recordManualBootstrapFailure(
+    Object key,
+    Set<XmppPubSubOperation> observed,
+  ) {
     final report = XmppManualRefreshReport.current;
     if (report == null) return;
+    if (observed.isNotEmpty) {
+      for (final operation in observed) {
+        report.failures.putIfAbsent(operation.node, () => operation);
+      }
+      return;
+    }
     final operation = switch (key) {
       _draftSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
         draftsPubSubNode,
@@ -2194,7 +2211,12 @@ class XmppService extends XmppBase
       ),
       _ => null,
     };
-    if (operation != null) report.failures[operation.node] = operation;
+    if (operation != null) {
+      observed.add(operation);
+      report.failures.putIfAbsent(operation.node, () => operation);
+    } else {
+      report.hasUnattributedFailure = true;
+    }
   }
 
   Future<void> _startBootstrapOperationIfAllowed(
@@ -2253,7 +2275,6 @@ class XmppService extends XmppBase
       );
       rethrow;
     } on Exception {
-      _recordManualBootstrapFailure(operation.key);
       _recordBootstrapOutcome(
         completedOperations: completedOperations,
         laneOutcomes: laneOutcomes,
@@ -2324,7 +2345,8 @@ class XmppService extends XmppBase
     _scheduledMamCatchUp = null;
     _activeMamBootstrapResult = null;
     _manualBootstrap = null;
-    _activeBootstrapOperationFutures.clear();
+    _pendingManualMamOperation = null;
+    _activeBootstrapOperations.clear();
     _activeBootstrapOperationNames.clear();
   }
 
@@ -2349,13 +2371,31 @@ class XmppService extends XmppBase
     XmppBootstrapOperation operation, {
     required int runEpoch,
   }) {
-    final existing = _activeBootstrapOperationFutures[operation.key];
+    Future<void> join(
+      Future<void> future,
+      Set<XmppPubSubOperation> observed,
+    ) async {
+      try {
+        await future;
+      } on XmppAbortedException {
+        rethrow;
+      } on Exception {
+        _recordManualBootstrapFailure(operation.key, observed);
+        rethrow;
+      }
+      if (observed.isNotEmpty) {
+        _recordManualBootstrapFailure(operation.key, observed);
+      }
+    }
+
+    final existing = _activeBootstrapOperations[operation.key];
     if (existing != null) {
       if (operation.key == _mamGlobalBootstrapOperationName) {
         _joinScheduledMamCatchUp();
       }
-      return existing;
+      return join(existing.future, existing.operations);
     }
+    final observed = <XmppPubSubOperation>{};
     final operationDiagnosticName = _bootstrapOperationDiagnosticName(
       operation.operationName,
     );
@@ -2369,7 +2409,7 @@ class XmppService extends XmppBase
         _activeBootstrapOperationNames[operation.key] = operationDiagnosticName;
         SafeLogging.traceRefresh('start $operationDiagnosticName');
         _xmppLogger.fine('$operationDiagnosticName started.');
-        await operation.run();
+        await XmppPubSubOperation.observe(observed, operation.run);
         if (_bootstrapRunAborted(runEpoch)) {
           throw XmppAbortedException();
         }
@@ -2390,18 +2430,21 @@ class XmppService extends XmppBase
         SafeLogging.traceRefresh(
           'end $operationDiagnosticName ms=${timer.elapsedMilliseconds}',
         );
-        final current = _activeBootstrapOperationFutures[operation.key];
-        if (identical(current, future)) {
+        final current = _activeBootstrapOperations[operation.key];
+        if (identical(current?.future, future)) {
           if (operation.key == _mamGlobalBootstrapOperationName) {
             _activeMamBootstrapResult = null;
           }
-          _activeBootstrapOperationFutures.remove(operation.key);
+          _activeBootstrapOperations.remove(operation.key);
           _activeBootstrapOperationNames.remove(operation.key);
         }
       }
     });
-    _activeBootstrapOperationFutures[operation.key] = future;
-    return future;
+    _activeBootstrapOperations[operation.key] = (
+      future: future,
+      operations: observed,
+    );
+    return join(future, observed);
   }
 
   var _synchronousConnection = Completer<void>();
@@ -4477,9 +4520,12 @@ class XmppService extends XmppBase
       );
     }
     final _XmppBootstrapRunResult bootstrapResult;
+    final report = XmppManualRefreshReport.current;
+    final pending = _manualBootstrap ??= _startManualBootstrap(report);
     try {
-      final pending = _manualBootstrap ??= _runManualBootstrap();
-      bootstrapResult = await pending.timeout(manualRefreshBootstrapTimeout);
+      bootstrapResult = await pending.result.timeout(
+        manualRefreshBootstrapTimeout,
+      );
     } on TimeoutException catch (error, stackTrace) {
       _xmppLogger.warning(
         'Manual XMPP session sync timed out waiting for bootstrap operations: '
@@ -4488,14 +4534,25 @@ class XmppService extends XmppBase
         error,
         stackTrace,
       );
-      for (final key in _activeBootstrapOperationFutures.keys) {
-        _recordManualBootstrapFailure(key);
+      for (final entry in _activeBootstrapOperations.entries) {
+        if (_bootstrapOperations[entry.key]?.triggers.contains(
+              XmppBootstrapTrigger.manualRefresh,
+            ) ==
+            true) {
+          _recordManualBootstrapFailure(entry.key, entry.value.operations);
+        }
       }
-      XmppManualRefreshReport.current?.recordTimedOutOperations();
+      pending.report?.recordTimedOutOperations();
       SafeLogging.traceRefresh(
         'account sync deadline active=${_describeActiveBootstrapOperations()}',
       );
       return false;
+    } finally {
+      final shared = pending.report;
+      if (report != null && shared != null) {
+        report.failures.addAll(shared.failures);
+        if (shared.hasUnattributedFailure) report.hasUnattributedFailure = true;
+      }
     }
     if (bootstrapResult.hasPartialWork) {
       _xmppLogger.info(
@@ -4511,6 +4568,16 @@ class XmppService extends XmppBase
     await refreshSelfAvatarIfNeeded(force: true);
     _xmppLogger.info('Manual XMPP session sync completed.');
     return true;
+  }
+
+  ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})
+  _startManualBootstrap(XmppManualRefreshReport? caller) {
+    if (caller == null) return (result: _runManualBootstrap(), report: null);
+    final shared = XmppManualRefreshReport();
+    return (
+      result: shared.run(_runManualBootstrap, emitFailure: emitXmppOperation),
+      report: shared,
+    );
   }
 
   Future<_XmppBootstrapRunResult> _runManualBootstrap() async {

@@ -34,6 +34,7 @@ const String _calendarSyncOperationDelete = 'delete';
 const Duration _calendarSyncFutureTimestampTolerance = Duration(minutes: 2);
 
 enum CalendarSnapshotSyncOrigin {
+  bootstrap,
   userInteraction,
   background;
 
@@ -43,6 +44,7 @@ enum CalendarSnapshotSyncOrigin {
     if (this == userInteraction || other == userInteraction) {
       return userInteraction;
     }
+    if (this == bootstrap || other == bootstrap) return bootstrap;
     return background;
   }
 }
@@ -524,17 +526,6 @@ class CalendarSyncManager {
     _publishSnapshot(model, CalendarSnapshotSyncOrigin.userInteraction),
     _detached.future.then((_) => false),
   ]);
-
-  Future<void> flushPending() async {
-    if (_detached.isCompleted) return;
-    final refreshCalendarSnapshot = _refreshCalendarSnapshot;
-    if (refreshCalendarSnapshot != null) {
-      await Future.any([
-        refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background),
-        _detached.future.then((_) => false),
-      ]);
-    }
-  }
 
   Future<bool> _publishSnapshot(
     CalendarModel model,

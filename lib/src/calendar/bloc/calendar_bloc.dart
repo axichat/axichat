@@ -87,10 +87,6 @@ class CalendarBloc extends BaseCalendarBloc {
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
-      _calendarSyncFlushCallback = syncManager.flushPending;
-      _xmppService.registerCalendarSyncFlushCallback(
-        _calendarSyncFlushCallback!,
-      );
       _attachCalendarSyncSubscriptions();
     }
     _configureHomeCoordinators();
@@ -138,7 +134,6 @@ class CalendarBloc extends BaseCalendarBloc {
   _modelPublicationSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
-  Future<void> Function()? _calendarSyncFlushCallback;
 
   CalendarAvailabilityShareCoordinator? get availabilityCoordinator =>
       _availabilityCoordinator;
@@ -489,12 +484,6 @@ class CalendarBloc extends BaseCalendarBloc {
     if (!_observationEnded.isCompleted) _observationEnded.complete();
     _syncManager?.detach();
     await _modelPublicationSubscription?.cancel();
-    final calendarSyncFlushCallback = _calendarSyncFlushCallback;
-    if (calendarSyncFlushCallback != null) {
-      _xmppService.unregisterCalendarSyncFlushCallback(
-        calendarSyncFlushCallback,
-      );
-    }
     await _calendarSyncSubscription?.cancel();
     await _personalCalendarSnapshotSubscription?.cancel();
     await _calendarSyncWarningSubscription?.cancel();

@@ -171,7 +171,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeRefreshRequested event,
     Emitter<HomeState> emit,
   ) async {
-    await _runSync(emit, _runRefreshGesture, visibleFailure: true);
+    await _runSync(emit, _runRefreshGesture);
   }
 
   Future<void> _onEmailUnreadRefreshRequested(
@@ -183,9 +183,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   Future<void> _runSync(
     Emitter<HomeState> emit,
-    Future<_HomeRefreshOutcome> Function() action, {
-    required bool visibleFailure,
-  }) async {
+    Future<_HomeRefreshOutcome> Function() action,
+  ) async {
     final pending = _syncTask;
     if (pending != null) {
       await pending;
@@ -196,7 +195,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       state.copyWith(
         refreshStatus: RequestStatus.loading,
         refreshFailure: null,
-        syncFailures: const [],
         failedLinkedAccounts: const [],
         xmppRefreshStage: null,
       ),
@@ -205,7 +203,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     final timer = Stopwatch()..start();
     SafeLogging.traceRefresh('pull start');
     final report = XmppManualRefreshReport();
-    final task = _runAfterRefreshLoadingTick(() => report.run(action));
+    final task = _runAfterRefreshLoadingTick(
+      () => report.run(action, emitFailure: _xmppService.emitXmppOperation),
+    );
     _syncTask = task;
 
     try {
@@ -218,16 +218,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       if (outcome.isFailure ||
           report.failures.isNotEmpty ||
           report.failedLinkedAccounts.isNotEmpty) {
+        final homeFailure = switch (outcome) {
+          _HomeRefreshOutcome.failure when report.ownsXmppFailure =>
+            HomeRefreshFailure.email,
+          _HomeRefreshOutcome.xmppFailure when report.ownsXmppFailure => null,
+          _HomeRefreshOutcome.success => null,
+          _ => outcome.visibleFailure,
+        };
         emit(
           state.copyWith(
             refreshStatus: RequestStatus.failure,
-            refreshFailure: visibleFailure
-                ? (outcome.isFailure
-                      ? outcome.visibleFailure
-                      : HomeRefreshFailure.xmpp)
-                : null,
+            refreshFailure: homeFailure,
             xmppRefreshStage: report.stage,
-            syncFailures: List.unmodifiable(report.failures.values),
             failedLinkedAccounts: List.unmodifiable(
               report.failedLinkedAccounts,
             ),
@@ -247,7 +249,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       emit(
         state.copyWith(
           refreshStatus: RequestStatus.failure,
-          refreshFailure: visibleFailure ? HomeRefreshFailure.xmpp : null,
+          refreshFailure: HomeRefreshFailure.xmpp,
         ),
       );
     } finally {
@@ -475,10 +477,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     if (!_xmppService.hasConnectionSettings) {
       return _HomeRefreshTargetOutcome.skipped;
     }
-    final didSync = await _xmppService.syncSessionState();
-    return didSync
-        ? _HomeRefreshTargetOutcome.success
-        : _HomeRefreshTargetOutcome.failure;
+    try {
+      final didSync = await _xmppService.syncSessionState();
+      return didSync
+          ? _HomeRefreshTargetOutcome.success
+          : _HomeRefreshTargetOutcome.failure;
+    } on Exception catch (error, trace) {
+      _log.fine('XMPP refresh failed.', error, trace);
+      return _HomeRefreshTargetOutcome.failure;
+    }
   }
 
   Future<_HomeRefreshOutcome> _runEmailUnreadRefreshGesture() async {

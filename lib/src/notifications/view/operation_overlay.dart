@@ -266,6 +266,8 @@ class _OperationOverlayState extends State<_OperationOverlay>
     final finalOperation = pending.finalOperation;
     if (finalOperation != null) {
       _scheduleStatusReveal(entry, finalOperation);
+    } else if (operation.status == XmppOperationStatus.failure) {
+      _ensureExitScheduled(operation);
     }
     return true;
   }
@@ -276,6 +278,10 @@ class _OperationOverlayState extends State<_OperationOverlay>
     };
     _pendingInsertions.removeWhere((pending) {
       final XmppOperation? updated = incoming[pending.operation.id];
+      if (pending.operation.status == XmppOperationStatus.failure &&
+          pending.operation.failure is XmppPubSubOperation) {
+        return !_shouldDisplayOperation(pending.operation);
+      }
       if (updated == null) {
         return pending.finalOperation == null;
       }
@@ -317,7 +323,8 @@ class _OperationOverlayState extends State<_OperationOverlay>
       _PendingInsertion.fromOperation(
         operation,
         showFailureProgress:
-            widget.visibility != ReconnectOverlayVisibility.errorsOnly,
+            widget.visibility != ReconnectOverlayVisibility.errorsOnly &&
+            operation.failure is! XmppPubSubOperation,
       ),
     );
     _processInsertQueue();
