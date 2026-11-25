@@ -32,7 +32,6 @@ enum LegacyOmemoFailure {
   compromisedDevice,
   decryptionFailed,
   recipientKeyUnavailable,
-  snapshotKeyUnavailable,
   sessionRepairRequired,
   duplicateMessage,
   tooManyDevices,
@@ -444,45 +443,6 @@ final class LegacyOmemoDecryption {
   bool get isKeyTransport => plaintext == null;
 }
 
-final class LegacyOmemoSnapshot {
-  LegacyOmemoSnapshot({
-    required this.keyEnvelope,
-    required Uint8List iv,
-    required Uint8List payload,
-  }) : _iv = _copyLegacyOmemoBytes(iv),
-       _payload = _copyLegacyOmemoBytes(payload) {
-    if (_iv.length != LegacyOmemoCodec.ivLength ||
-        _payload.length < LegacyOmemoCodec.authenticationTagLength ||
-        keyEnvelope.isKeyTransport) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
-    }
-  }
-
-  final LegacyOmemoEnvelope keyEnvelope;
-  final Uint8List _iv;
-  final Uint8List _payload;
-  Uint8List get iv => _copyLegacyOmemoBytes(_iv);
-  Uint8List get payload => _copyLegacyOmemoBytes(_payload);
-}
-
-final class LegacyOmemoSnapshotKey {
-  LegacyOmemoSnapshotKey({
-    required this.digest,
-    required this.fingerprint,
-    required this.envelope,
-    required Map<int, String> deviceFingerprints,
-    required Uint8List keyMaterial,
-  }) : _keyMaterial = _copyLegacyOmemoBytes(keyMaterial),
-       deviceFingerprints = Map<int, String>.unmodifiable(deviceFingerprints);
-
-  final String digest;
-  final String fingerprint;
-  final LegacyOmemoEnvelope envelope;
-  final Uint8List _keyMaterial;
-  Uint8List get keyMaterial => _copyLegacyOmemoBytes(_keyMaterial);
-  final Map<int, String> deviceFingerprints;
-}
-
 abstract interface class LegacyOmemoAccountStore {
   String get accountJid;
 
@@ -546,8 +506,4 @@ abstract interface class LegacyOmemoAccountStore {
   Future<Set<int>> loadPendingDeviceRemovalIds();
 
   Future<void> savePendingDeviceRemovalIds(Set<int> deviceIds);
-
-  Future<LegacyOmemoSnapshotKey?> loadSnapshotKey(String context);
-
-  Future<void> saveSnapshotKey(String context, LegacyOmemoSnapshotKey key);
 }

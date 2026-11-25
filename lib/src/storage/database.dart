@@ -7750,11 +7750,7 @@ LIMIT 1
     );
     if (head.isLocalCheckpoint ||
         head.fullContext.counters.length >= draftSyncMaxCausalActors) {
-      await update(draftReplicaValues).replace(
-        head.publicationState == 'encryptedSource'
-            ? redacted.copyWith(publicationState: 'encryptedSource')
-            : redacted,
-      );
+      await update(draftReplicaValues).replace(redacted);
       return;
     }
     final actor = DraftReplicaValue.quoteWithdrawalActor(
@@ -9765,9 +9761,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         }
         if (value.publicationState == 'published') {
           await markDraftReplicaValuePublished(value.itemId, value.counter);
-        } else if ((value.publicationState == 'encryptedSource' ||
-                value.isLocalCheckpoint) &&
-            !existing.isLocalCheckpoint) {
+        } else if (value.isLocalCheckpoint && !existing.isLocalCheckpoint) {
           await (update(
             draftReplicaValues,
           )..where((row) => row.itemId.equals(value.itemId))).write(
@@ -9875,7 +9869,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       );
     }
     if (!value.isLocalCheckpoint &&
-        value.publicationState != 'encryptedSource' &&
         value.publicationState != 'pending' &&
         value.publicationState != 'published' &&
         value.publicationState != 'blocked') {

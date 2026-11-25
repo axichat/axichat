@@ -743,22 +743,6 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
   });
 
-  Future<String> decryptSnapshot(
-    String context,
-    LegacyOmemoSnapshot envelope,
-  ) async {
-    await refreshTrust(_engine.accountJid);
-    final decryption = await _engine.decryptSnapshot(
-      context: context,
-      envelope: envelope,
-    );
-    if (decryption.consumedPreKeyId != null) {
-      _bundleRevision += 1;
-      _scheduleBundlePublication();
-    }
-    return decryption.plaintext;
-  }
-
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
     required String expectedFingerprint,

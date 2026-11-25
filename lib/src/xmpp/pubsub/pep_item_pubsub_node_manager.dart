@@ -393,7 +393,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required FutureOr<TPayload?> Function(mox.XMLNode, {String? itemId})
     parseItem,
     bool clearCacheOnMissingNode = true,
-    bool Function(String)? retainedOnOtherDevice,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -427,7 +426,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     timer?.reset();
     final items = result.items;
     var hadParseFailure = false;
-    var retainedItems = 0;
     final parsed = <TPayload>[];
     for (final item in items) {
       final payload = item.payload;
@@ -439,9 +437,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       }
       final parsedPayload = await parseItem(payload, itemId: item.id);
       if (parsedPayload == null) {
-        if (retainedOnOtherDevice?.call(item.id) == true) {
-          retainedItems++;
-        } else if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
+        if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
           hadParseFailure = true;
         }
         continue;
@@ -451,18 +447,14 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
 
     SafeLogging.traceRefresh(
       'snapshot $nodeId count=${parsed.length} parseFailure=$hadParseFailure '
-      'retained=$retainedItems complete=${result.isComplete} error=${result.error.runtimeType} '
+      'complete=${result.isComplete} error=${result.error.runtimeType} '
       'fetchMs=$fetchMs parseMs=${timer?.elapsedMilliseconds}',
     );
     return (
       items: List<TPayload>.unmodifiable(parsed),
       isSuccess:
           result.error == null && (!failOnUnparsedItems || !hadParseFailure),
-      isComplete:
-          result.error == null &&
-          !hadParseFailure &&
-          retainedItems == 0 &&
-          result.isComplete,
+      isComplete: result.error == null && !hadParseFailure && result.isComplete,
     );
   }
 

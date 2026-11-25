@@ -4197,6 +4197,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       if (snapshot.isComplete && importsSucceeded) {
         await _markMissingPublishedDraftReplicasPending(
+          manager: manager,
           remoteCounters: acceptedRemoteCounters,
         );
       }
@@ -4219,8 +4220,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'drafts fetched=${snapshot.isSuccess} complete=${snapshot.isComplete} imports=$importsSucceeded published=$published retracted=$retracted',
       );
       return snapshot.isSuccess && importsSucceeded && published && retracted;
-    } on LegacyOmemoException catch (error, stack) {
-      return failed(error, stack);
     } on XmppAbortedException catch (error, stack) {
       return failed(error, stack);
     } on XmppException catch (error, stack) {
@@ -4541,8 +4540,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         syncId: normalized,
         operationEpoch: operationEpoch,
       );
-    } on LegacyOmemoException {
-      return false;
     } on XmppException {
       return false;
     } on ComposerAttachmentStagingException {
@@ -4565,38 +4562,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           payload,
           publicationState: payload.isSendCheckpoint
               ? 'localCheckpoint'
-              : payload.fromEncryptedSnapshot
-              ? 'encryptedSource'
               : 'published',
         );
-        final applied = await db.applyDraftReplicaValue(
+        return db.applyDraftReplicaValue(
           value: source,
           attachmentMetadata: payload.attachmentMetadata,
         );
-        if (payload.fromEncryptedSnapshot &&
-            !payload.isSendCheckpoint &&
-            source.fullContext.counters.length < draftSyncMaxCausalActors &&
-            (await db.getDraftReplicaValue(source.itemId))?.counter ==
-                source.counter) {
-          final actor = DraftReplicaValue.migrationActor(
-            source.itemId,
-            source.counter,
-          );
-          await db.applyDraftReplicaValue(
-            value: source.copyWith(
-              actorId: actor,
-              itemId: DraftReplicaValue.itemIdFor(
-                draftSyncId: source.draftSyncId,
-                actorId: actor,
-              ),
-              counter: 1,
-              causalContext: source.fullContext,
-              publicationState: 'pending',
-            ),
-            attachmentMetadata: payload.attachmentMetadata,
-          );
-        }
-        return applied;
       },
     );
   }
@@ -4622,12 +4593,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _markMissingPublishedDraftReplicasPending({
+    required DraftsPubSubManager manager,
     required Map<String, int> remoteCounters,
   }) async {
     await _dbOp<XmppDatabase>((db) async {
       final values = await db.getAllDraftReplicaValues();
       for (final value in values) {
         if (value.publicationState == 'published' &&
+            !manager.hasUnsupportedItem(value.itemId) &&
             remoteCounters[value.itemId] != value.counter) {
           await db.markDraftReplicaSyncIssue(
             itemId: value.itemId,
@@ -4650,7 +4623,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final actorId = await _ensureDraftSourceId();
     _requireDraftSession(operationEpoch);
     bool canPublishReplica(DraftReplicaValue value) {
-      if (value.actorId == actorId || value.migratedRevision != null) {
+      if (value.actorId == actorId) {
         return true;
       }
       final remoteCounter = remoteCounters[value.itemId];
@@ -4682,7 +4655,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     var publicationsSucceeded = !draftValues.any((value) => value.isBlocked);
     for (final value in values) {
       if (value.document?.lastSendAttempt == value.dot) continue;
-      if (!canPublishReplica(value)) {
+      if (manager.hasUnsupportedItem(value.itemId) ||
+          !canPublishReplica(value)) {
         if (syncId != null) publicationsSucceeded = false;
         continue;
       }
@@ -11324,18 +11298,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   @override
   List<mox.XmppManagerBase> get pubSubFeatureManagers {
-    final connection = _connection;
     return <mox.XmppManagerBase>[
       ...super.pubSubFeatureManagers,
-      DraftsPubSubManager(
-        decryptSnapshot: (context, envelope) async {
-          final manager = connection.getManager<LegacyOmemoManager>();
-          if (manager == null || !manager.isInitialized) {
-            throw const LegacyOmemoException(LegacyOmemoFailure.missingSession);
-          }
-          return manager.decryptSnapshot(context, envelope);
-        },
-      ),
+      DraftsPubSubManager(),
       MessageCollectionsPubSubManager(),
       RecipientFolderRulesPubSubManager(),
       MdsDisplayedPubSubManager(),
