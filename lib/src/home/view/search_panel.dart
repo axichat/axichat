@@ -250,6 +250,8 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                           ),
                           SizedBox(width: spacing.s),
                           AxiButton.ghost(
+                            size: AxiButtonSize.lg,
+                            padding: AxiButtonSize.regular.padding(spacing),
                             onPressed: () => locate<HomeBloc>().add(
                               const HomeSearchVisibilityChanged(false),
                             ),

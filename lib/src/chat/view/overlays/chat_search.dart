@@ -175,6 +175,8 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     if (context.designMode.isRefined) ...[
                       AxiIconButton.ghost(
                         iconData: LucideIcons.listFilter,
+                        buttonSize: context.sizing.inputHeight,
+                        tapTargetSize: context.sizing.inputHeight,
                         semanticLabel: l10n.commonFilter,
                         tooltip: l10n.commonFilter,
                         selected:
@@ -192,6 +194,8 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     ],
                     AxiButton(
                       variant: AxiButtonVariant.ghost,
+                      size: AxiButtonSize.lg,
+                      padding: AxiButtonSize.regular.padding(spacing),
                       onPressed: () =>
                           locate<ChatSearchCubit>().setActive(false),
                       child: Text(l10n.commonCancel),

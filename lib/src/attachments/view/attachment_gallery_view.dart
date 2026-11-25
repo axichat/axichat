@@ -376,20 +376,26 @@ class AttachmentGalleryControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.s,
       children: [
-        Row(
-          spacing: context.spacing.s,
-          children: [
-            Expanded(
-              child: AttachmentGallerySearchRow(
-                searchController: searchController,
-                onClearSearch: onClearSearch,
+        IntrinsicHeight(
+          child: Row(
+            spacing: context.spacing.s,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: AttachmentGallerySearchRow(
+                  searchController: searchController,
+                  onClearSearch: onClearSearch,
+                ),
               ),
-            ),
-            _AttachmentGalleryLayoutButton(
-              layout: layout,
-              onChanged: onLayoutChanged,
-            ),
-          ],
+              AspectRatio(
+                aspectRatio: 1,
+                child: _AttachmentGalleryLayoutButton(
+                  layout: layout,
+                  onChanged: onLayoutChanged,
+                ),
+              ),
+            ],
+          ),
         ),
         AttachmentGalleryFilterRow(
           sortOption: sortOption,
@@ -434,6 +440,8 @@ class _AttachmentGalleryLayoutButton extends StatelessWidget {
       iconData: icon,
       tooltip: label,
       semanticLabel: label,
+      buttonSize: context.sizing.inputHeight,
+      tapTargetSize: context.sizing.inputHeight,
       onPressed: () => onChanged(next),
     );
   }
