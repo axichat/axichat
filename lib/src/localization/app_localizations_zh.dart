@@ -9950,7 +9950,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return '允许未知发件人的消息直接进入收件箱；否则显示在$destination中。';
+    return '关闭后，请在$destination查看消息。';
   }
 
   @override
@@ -20128,7 +20128,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return '允許未知寄件者的訊息直接進入收件匣；否則顯示於$destination中。';
+    return '關閉後，請在$destination查看訊息。';
   }
 
   @override

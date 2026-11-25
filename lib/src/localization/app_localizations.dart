@@ -18010,7 +18010,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnknownSendersChatsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Allow messages from unknown senders straight to inbox; otherwise, {destination}.'**
+  /// **'When off, messages go to {destination}.'**
   String settingsUnknownSendersChatsDescription(String destination);
 
   /// No description provided for @messageRequestsWithCount.

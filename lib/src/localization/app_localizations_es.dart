@@ -10697,7 +10697,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return 'Permitir que los mensajes de remitentes desconocidos lleguen directamente a la bandeja de entrada; si no, a $destination.';
+    return 'Si se desactiva, los mensajes van a $destination.';
   }
 
   @override

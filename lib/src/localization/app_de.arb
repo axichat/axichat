@@ -4389,7 +4389,7 @@
   "messageRequestMoveToRequests": "Zu unbekannten Absendern verschieben",
   "messageRequestUpdateFailed": "Diese Nachrichtenanfrage konnte nicht aktualisiert werden.",
   "settingsUnknownSendersChats": "Unbekannte Absender in Chats anzeigen",
-  "settingsUnknownSendersChatsDescription": "Nachrichten unbekannter Absender direkt im Posteingang zulassen; sonst unter {destination}.",
+  "settingsUnknownSendersChatsDescription": "Ist die Option aus, landen Nachrichten unter {destination}.",
   "messageRequestsWithCount": "Unbekannte Absender ({count})",
   "providerSpamNotSpam": "Kein Spam",
   "providerSpamPreview": "Nachricht lesen",

@@ -4389,7 +4389,7 @@
   "messageRequestMoveToRequests": "移至未知发件人",
   "messageRequestUpdateFailed": "无法更新此消息请求。",
   "settingsUnknownSendersChats": "在聊天中显示未知发件人",
-  "settingsUnknownSendersChatsDescription": "允许未知发件人的消息直接进入收件箱；否则显示在{destination}中。",
+  "settingsUnknownSendersChatsDescription": "关闭后，请在{destination}查看消息。",
   "messageRequestsWithCount": "未知发件人（{count}）",
   "providerSpamNotSpam": "不是垃圾邮件",
   "providerSpamPreview": "阅读消息",

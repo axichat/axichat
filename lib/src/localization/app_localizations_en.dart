@@ -10526,7 +10526,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return 'Allow messages from unknown senders straight to inbox; otherwise, $destination.';
+    return 'When off, messages go to $destination.';
   }
 
   @override

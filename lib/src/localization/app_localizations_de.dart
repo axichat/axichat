@@ -10716,7 +10716,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return 'Nachrichten unbekannter Absender direkt im Posteingang zulassen; sonst unter $destination.';
+    return 'Ist die Option aus, landen Nachrichten unter $destination.';
   }
 
   @override

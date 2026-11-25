@@ -10746,7 +10746,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
-    return 'Autoriser les messages d’expéditeurs inconnus directement dans la boîte de réception ; sinon, dans $destination.';
+    return 'Si l’option est désactivée, les messages arrivent dans $destination.';
   }
 
   @override

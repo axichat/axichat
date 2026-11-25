@@ -4668,7 +4668,7 @@
   "messageRequestMoveToRequests": "Move to Unknown senders",
   "messageRequestUpdateFailed": "Failed to update this message request.",
   "settingsUnknownSendersChats": "Show unknown senders in Chats",
-  "settingsUnknownSendersChatsDescription": "Allow messages from unknown senders straight to inbox; otherwise, {destination}.",
+  "settingsUnknownSendersChatsDescription": "When off, messages go to {destination}.",
   "@settingsUnknownSendersChatsDescription": {
     "placeholders": {
       "destination": {
