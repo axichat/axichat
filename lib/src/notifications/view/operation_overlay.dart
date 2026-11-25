@@ -605,7 +605,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
               ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: context.sizing.menuMaxWidth,
+              maxWidth: context.sizing.toastMaxWidth,
               maxHeight: widget.embeddedInScrollView
                   ? double.infinity
                   : context.sizing.menuMaxHeight,
@@ -1434,7 +1434,7 @@ class MessageOperationOverlays extends StatelessWidget {
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: context.sizing.menuMaxWidth,
+              maxWidth: context.sizing.toastMaxWidth,
               maxHeight: context.sizing.menuMaxHeight,
             ),
             child: ScrollConfiguration(
@@ -1604,7 +1604,9 @@ class _HistoryOperationSummary extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
+          progress.source.address,
+          semanticsLabel:
+              '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
@@ -1619,10 +1621,17 @@ class _HistoryOperationSummary extends StatelessWidget {
                   HistoryStage.failed => l10n.historySyncFailed,
                   _ => progress.stageLabel(l10n),
                 },
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: context.textTheme.small,
         ),
         if (counts.isNotEmpty)
-          Text(counts.join(' · '), style: context.textTheme.metadata),
+          Text(
+            counts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.metadata,
+          ),
       ],
     );
   }
