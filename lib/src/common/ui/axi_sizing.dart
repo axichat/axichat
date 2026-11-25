@@ -64,6 +64,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.appBarScrolledUnderElevation,
     required this.dialogMaxWidth,
     required this.toastMaxWidth,
+    this.toastWidePaneWidthFraction = 0.8,
     required this.dialogMaxHeightFraction,
     required this.composeWindowWidth,
     required this.composeWindowExpandedWidth,
@@ -153,6 +154,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double appBarScrolledUnderElevation;
   final double dialogMaxWidth;
   final double toastMaxWidth;
+  final double toastWidePaneWidthFraction;
   final double countBadgeMinHeight;
   final double composerMinHeight;
   final double composerSubjectMinHeight;
@@ -257,6 +259,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? appBarScrolledUnderElevation,
     double? dialogMaxWidth,
     double? toastMaxWidth,
+    double? toastWidePaneWidthFraction,
     double? countBadgeMinHeight,
     double? composerMinHeight,
     double? composerSubjectMinHeight,
@@ -372,6 +375,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           appBarScrolledUnderElevation ?? this.appBarScrolledUnderElevation,
       dialogMaxWidth: dialogMaxWidth ?? this.dialogMaxWidth,
       toastMaxWidth: toastMaxWidth ?? this.toastMaxWidth,
+      toastWidePaneWidthFraction:
+          toastWidePaneWidthFraction ?? this.toastWidePaneWidthFraction,
       countBadgeMinHeight: countBadgeMinHeight ?? this.countBadgeMinHeight,
       composerMinHeight: composerMinHeight ?? this.composerMinHeight,
       composerSubjectMinHeight:

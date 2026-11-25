@@ -1427,8 +1427,6 @@ class _OperationOverlayTarget extends CompositedTransformTarget {
 class MessageOperationOverlays extends StatelessWidget {
   const MessageOperationOverlays({super.key});
 
-  static const _widePaneFraction = 0.8;
-
   @override
   Widget build(BuildContext context) {
     final scrollBehavior = ScrollConfiguration.of(context);
@@ -1443,7 +1441,7 @@ class MessageOperationOverlays extends StatelessWidget {
               maxWidth: pane.maxWidth < compactDeviceBreakpoint
                   ? context.sizing.toastMaxWidth
                   : math.min(
-                      pane.maxWidth * _widePaneFraction,
+                      pane.maxWidth * context.sizing.toastWidePaneWidthFraction,
                       context.sizing.toastMaxWidth,
                     ),
               maxHeight: context.sizing.menuMaxHeight,
