@@ -5413,7 +5413,9 @@ class _CalendarDayHeaderRow extends StatelessWidget {
             gridState: gridState,
             date: entry.value,
             devicePixelRatio: devicePixelRatio,
-            showRightDivider: entry.key != weekDates.length - 1 || !isWeekView,
+            showRightDivider:
+                entry.key != weekDates.length - 1 ||
+                (!isWeekView && trailingNav == null),
           );
           return useScrollableHeader
               ? SizedBox(width: dayColumnWidth, child: header)

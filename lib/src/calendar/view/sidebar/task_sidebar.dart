@@ -6001,7 +6001,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                     iconData: Icons.add,
                     semanticLabel: l10n.commonAdd,
                     tooltip: l10n.commonAdd,
-                    loading: widget.loading,
+                    busy: widget.loading,
                     onPressed: hasTitle && widget.enabled && !widget.loading
                         ? _submit
                         : null,
