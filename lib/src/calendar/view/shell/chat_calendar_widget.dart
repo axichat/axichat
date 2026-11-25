@@ -248,6 +248,7 @@ class _ChatCalendarWidgetState
         navigatorKey: _calendarNavigatorKey,
         modalAnchorKey: _calendarModalAnchorKey,
         enablePop: widget.surfacePopEnabled,
+        operationNoticeSurfaceActive: widget.active,
         child: calendarBody,
       ),
     );

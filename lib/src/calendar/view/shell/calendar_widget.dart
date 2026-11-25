@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -373,6 +374,8 @@ class _CalendarWidgetState
       navigatorKey: _calendarNavigatorKey,
       modalAnchorKey: _calendarModalAnchorKey,
       enablePop: widget.surfacePopEnabled,
+      operationNoticeSurfaceActive: widget.active,
+      showCalendarSync: true,
       child: calendarBody,
     );
   }
@@ -521,6 +524,8 @@ class CalendarSurfaceNavigator extends StatefulWidget {
     this.enablePop = _calendarSurfacePopEnabledDefault,
     this.useSheetBottomSafeArea = false,
     this.requestFocus = true,
+    this.operationNoticeSurfaceActive,
+    this.showCalendarSync = false,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
@@ -529,6 +534,8 @@ class CalendarSurfaceNavigator extends StatefulWidget {
   final bool enablePop;
   final bool useSheetBottomSafeArea;
   final bool requestFocus;
+  final bool? operationNoticeSurfaceActive;
+  final bool showCalendarSync;
 
   @override
   State<CalendarSurfaceNavigator> createState() =>
@@ -559,6 +566,7 @@ final class _CalendarSurfaceNavigatorState
 
   @override
   Widget build(BuildContext context) {
+    final operationNoticeSurfaceActive = widget.operationNoticeSurfaceActive;
     return CalendarModalScope(
       navigatorKey: widget.navigatorKey,
       modalAnchorKey: widget.modalAnchorKey,
@@ -591,7 +599,13 @@ final class _CalendarSurfaceNavigatorState
                       surfaceController: _surfaceController,
                       child: KeyedSubtree(
                         key: widget.modalAnchorKey,
-                        child: widget.child,
+                        child: operationNoticeSurfaceActive == null
+                            ? widget.child
+                            : _CalendarSurfaceNotices(
+                                foreground: operationNoticeSurfaceActive,
+                                showCalendarSync: widget.showCalendarSync,
+                                child: widget.child,
+                              ),
                       ),
                     ),
                   ),
@@ -601,6 +615,44 @@ final class _CalendarSurfaceNavigatorState
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CalendarSurfaceNotices extends StatelessWidget {
+  const _CalendarSurfaceNotices({
+    required this.foreground,
+    required this.showCalendarSync,
+    required this.child,
+  });
+
+  final bool foreground;
+  final bool showCalendarSync;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+    final modalTransition = route?.secondaryAnimation;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (foreground && showCalendarSync)
+          const CalendarSyncOperationOverlay(),
+        if (foreground && route != null && modalTransition != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            child: AnimatedBuilder(
+              animation: modalTransition,
+              builder: (context, _) =>
+                  route.isCurrent && modalTransition.isDismissed
+                  ? const SizedBox.shrink()
+                  : const MessageOperationOverlayObstruction(),
+            ),
+          ),
+      ],
     );
   }
 }

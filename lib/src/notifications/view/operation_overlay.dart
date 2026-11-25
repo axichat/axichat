@@ -26,11 +26,13 @@ class OperationOverlay extends StatelessWidget {
     this.visibleKinds,
     this.padding,
     this.embeddedInScrollView = false,
+    this.operationFilter,
   });
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
   final bool embeddedInScrollView;
+  final bool Function(XmppOperation)? operationFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +45,7 @@ class OperationOverlay extends StatelessWidget {
           visibleKinds: visibleKinds,
           padding: padding,
           embeddedInScrollView: embeddedInScrollView,
+          operationFilter: operationFilter,
           visibility: context
               .watch<SettingsCubit>()
               .state
@@ -59,12 +62,14 @@ class _OperationOverlay extends StatefulWidget {
     required this.padding,
     required this.embeddedInScrollView,
     required this.visibility,
+    required this.operationFilter,
   });
 
   final Set<XmppOperationKind>? visibleKinds;
   final EdgeInsetsGeometry? padding;
   final bool embeddedInScrollView;
   final ReconnectOverlayVisibility visibility;
+  final bool Function(XmppOperation)? operationFilter;
 
   @override
   State<_OperationOverlay> createState() => _OperationOverlayState();
@@ -124,6 +129,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   void didUpdateWidget(_OperationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visibleKinds != widget.visibleKinds ||
+        oldWidget.operationFilter != widget.operationFilter ||
         oldWidget.visibility != widget.visibility) {
       _syncOperations(context.read<XmppActivityCubit>().state.operations);
     }
@@ -684,6 +690,9 @@ class _OperationOverlayState extends State<_OperationOverlay>
   }
 
   bool _shouldDisplayOperation(XmppOperation operation) {
+    if (widget.operationFilter?.call(operation) == false) {
+      return false;
+    }
     final visibleKinds = widget.visibleKinds;
     if (visibleKinds != null && !visibleKinds.contains(operation.kind)) {
       return false;
@@ -1286,12 +1295,14 @@ class _MessageOperationOverlayHostState
     extends State<MessageOperationOverlayHost> {
   final _page = _OperationViewportLink();
   final _timeline = _OperationViewportLink();
-  late final _resizes = Listenable.merge([_page, _timeline]);
+  final _obstruction = _OperationViewportLink();
+  late final _resizes = Listenable.merge([_page, _timeline, _obstruction]);
 
   @override
   void dispose() {
     _page.dispose();
     _timeline.dispose();
+    _obstruction.dispose();
     super.dispose();
   }
 
@@ -1302,6 +1313,7 @@ class _MessageOperationOverlayHostState
     return _OperationOverlayLinks(
       page: _page,
       timeline: _timeline,
+      obstruction: _obstruction,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1337,9 +1349,10 @@ class _MessageOperationOverlayHostState
                       },
                       child: LayoutBuilder(
                         builder: (context, constraints) => Visibility(
-                          visible: !constraints.biggest.isEmpty,
+                          visible:
+                              _obstruction.leaderSize == null &&
+                              !constraints.biggest.isEmpty,
                           maintainState: true,
-                          maintainAnimation: true,
                           child: child!,
                         ),
                       ),
@@ -1382,11 +1395,13 @@ class _OperationOverlayLinks extends InheritedWidget {
   const _OperationOverlayLinks({
     required this.page,
     required this.timeline,
+    required this.obstruction,
     required super.child,
   });
 
   final _OperationViewportLink page;
   final _OperationViewportLink timeline;
+  final _OperationViewportLink obstruction;
 
   @override
   bool updateShouldNotify(_OperationOverlayLinks oldWidget) => false;
@@ -1424,6 +1439,45 @@ class _OperationOverlayTarget extends CompositedTransformTarget {
   void didUnmountRenderObject(covariant RenderObject renderObject) {
     if (link.leader == null) link.leaderSize = null;
     super.didUnmountRenderObject(renderObject);
+  }
+}
+
+class MessageOperationOverlayObstruction extends StatelessWidget {
+  const MessageOperationOverlayObstruction({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final links = context
+        .dependOnInheritedWidgetOfExactType<_OperationOverlayLinks>();
+    if (links == null || !TickerMode.valuesOf(context).enabled) {
+      return const SizedBox.shrink();
+    }
+    return _OperationOverlayTarget(
+      link: links.obstruction,
+      child: const SizedBox.shrink(),
+    );
+  }
+}
+
+bool _isRoutineCalendarSync(XmppOperation operation) =>
+    operation.kind == XmppOperationKind.pubSubCalendarSnapshot &&
+    !operation.manualRefresh &&
+    operation.status != XmppOperationStatus.failure;
+
+bool _isShellOperation(XmppOperation operation) =>
+    !_isRoutineCalendarSync(operation);
+
+class CalendarSyncOperationOverlay extends StatelessWidget {
+  const CalendarSyncOperationOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final links = context
+        .dependOnInheritedWidgetOfExactType<_OperationOverlayLinks>();
+    if (links == null) return const SizedBox.shrink();
+    return const PrimaryScrollController.none(
+      child: OperationOverlay(operationFilter: _isRoutineCalendarSync),
+    );
   }
 }
 
@@ -1468,6 +1522,7 @@ class MessageOperationOverlays extends StatelessWidget {
                     const OperationOverlay(
                       padding: EdgeInsets.zero,
                       embeddedInScrollView: true,
+                      operationFilter: _isShellOperation,
                     ),
                     const EmailHistoryImportOperationOverlay(inline: true),
                   ],
