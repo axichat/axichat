@@ -71,7 +71,7 @@ class HistoryImportSheet extends StatefulWidget {
 class _HistoryImportSheetState extends State<HistoryImportSheet> {
   String? _sentFolder;
   int _limit = HistoryImports.defaultLimit;
-  HistorySource? _unavailable;
+  final _unavailableSources = <HistorySource>{};
   late final changes = context.read<ConnectivityCubit>().historyChanges;
 
   @override
@@ -79,7 +79,6 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
     super.didUpdateWidget(oldWidget);
     if (widget.source != oldWidget.source) {
       _sentFolder = null;
-      _unavailable = null;
     }
   }
 
@@ -91,7 +90,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
     String? alias,
   }) async {
     setState(() {
-      _unavailable = null;
+      _unavailableSources.remove(source);
       if (chooseSentFolder) _sentFolder = null;
     });
     try {
@@ -103,7 +102,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
         confirmAlias: alias,
       );
     } on HistoryImportUnavailable {
-      if (mounted) setState(() => _unavailable = source);
+      if (mounted) setState(() => _unavailableSources.add(source));
     }
   }
 
@@ -144,6 +143,9 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                 progress.stage == HistoryStage.chooseFolder);
         final displayedLimit = busy || continuing ? progress!.limit : _limit;
         final stage = progress?.stage;
+        final showUnavailable =
+            _unavailableSources.contains(selected) &&
+            stage != HistoryStage.failed;
         final folderChoice =
             _sentFolder == null && stage == HistoryStage.chooseFolder
             ? progress!.sentFolder
@@ -236,7 +238,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
               ),
             if (selected?.transport.isEmail == true ||
                 progress != null ||
-                (_unavailable != null && _unavailable == selected))
+                showUnavailable)
               AxiSheetSection(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -244,9 +246,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                   children: [
                     if (progress != null)
                       _HistoryProgressText(progress: progress),
-                    if (_unavailable != null &&
-                        _unavailable == selected &&
-                        stage != HistoryStage.failed)
+                    if (showUnavailable)
                       AxiErrorText(l10n.historyImportUnavailable),
                     if (progress?.sentFolder case final folder?
                         when stage == HistoryStage.chooseFolder &&

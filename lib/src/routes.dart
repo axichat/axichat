@@ -113,11 +113,12 @@ class _RouteLocationPattern {
 class TransitionGoRouteData extends GoRouteData {
   const TransitionGoRouteData();
 
+  LocalKey _pageKey(GoRouterState state) => ValueKey(state.uri.toString());
+
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) {
-    final pageKey = ValueKey<String>(state.uri.toString());
     final child = UpdatePromptRouteGuard(child: build(context, state));
-    return AxiPage<void>(key: pageKey, child: child);
+    return AxiPage<void>(key: _pageKey(state), child: child);
   }
 }
 
@@ -282,6 +283,9 @@ class ProfileRoute extends TransitionGoRouteData
       '$path?$_sectionQueryKey=$linkedXmppAccountsSection';
   static const externalEmailAccountsLocation =
       '$path?$_sectionQueryKey=$externalEmailAccountsSection';
+
+  @override
+  LocalKey _pageKey(GoRouterState state) => state.pageKey;
 
   @override
   bool get authenticationRequired => true;
