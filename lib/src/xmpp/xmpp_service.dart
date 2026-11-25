@@ -1829,7 +1829,14 @@ class XmppService extends XmppBase
   final LinkedHashMap<Object, XmppBootstrapOperation> _bootstrapOperations =
       LinkedHashMap<Object, XmppBootstrapOperation>();
   final _activeBootstrapOperations =
-      <Object, ({Future<void> future, Set<XmppPubSubOperation> operations})>{};
+      <
+        Object,
+        ({
+          Future<void> future,
+          Set<XmppPubSubOperation> operations,
+          XmppPubSubOperation? fallback,
+        })
+      >{};
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})?
   _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
@@ -2170,52 +2177,56 @@ class XmppService extends XmppBase
     );
   }
 
+  XmppPubSubOperation? _bootstrapFailureOperation(Object key) => switch (key) {
+    _avatarRosterRefreshOperationName ||
+    _avatarConversationRefreshOperationName => XmppPubSubOperation(
+      mox.userAvatarMetadataXmlns,
+      XmppOperationKind.pubSubAvatarMetadata,
+    ),
+    _draftSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+      draftsPubSubNode,
+      XmppOperationKind.pubSubDrafts,
+    ),
+    ChatsService._conversationIndexBootstrapOperationName =>
+      XmppPubSubOperation(
+        conversationIndexNode,
+        XmppOperationKind.pubSubConversations,
+      ),
+    _personalCalendarSnapshotBootstrapOperationName => XmppPubSubOperation(
+      calendarSnapshotPubSubNode,
+      XmppOperationKind.pubSubCalendarSnapshot,
+    ),
+    ChatsService._chatSettingsBootstrapOperationName => XmppPubSubOperation(
+      chatSettingsPubSubNode,
+      XmppOperationKind.pubSubFetch,
+    ),
+    _messageCollectionSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+      messageCollectionsPubSubNode,
+      XmppOperationKind.pubSubFetch,
+    ),
+    _mdsDisplayedSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+      mdsDisplayedPubSubNode,
+      XmppOperationKind.pubSubFetch,
+    ),
+    _ => null,
+  };
+
   void _recordManualBootstrapFailure(
-    Object key,
     Set<XmppPubSubOperation> observed,
-  ) {
+    XmppPubSubOperation? fallback, {
+    bool timedOut = false,
+  }) {
     final report = XmppManualRefreshReport.current;
     if (report == null) return;
-    if (observed.isNotEmpty) {
-      for (final operation in observed) {
-        report.failures.putIfAbsent(operation.node, () => operation);
-      }
-      return;
-    }
-    final operation = switch (key) {
-      _draftSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
-        draftsPubSubNode,
-        XmppOperationKind.pubSubDrafts,
-      ),
-      ChatsService._conversationIndexBootstrapOperationName =>
-        XmppPubSubOperation(
-          conversationIndexNode,
-          XmppOperationKind.pubSubConversations,
-        ),
-      _personalCalendarSnapshotBootstrapOperationName => XmppPubSubOperation(
-        calendarSnapshotPubSubNode,
-        XmppOperationKind.pubSubCalendarSnapshot,
-      ),
-      ChatsService._chatSettingsBootstrapOperationName => XmppPubSubOperation(
-        chatSettingsPubSubNode,
-        XmppOperationKind.pubSubFetch,
-      ),
-      _messageCollectionSyncSnapshotBootstrapOperationName =>
-        XmppPubSubOperation(
-          messageCollectionsPubSubNode,
-          XmppOperationKind.pubSubFetch,
-        ),
-      _mdsDisplayedSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
-        mdsDisplayedPubSubNode,
-        XmppOperationKind.pubSubFetch,
-      ),
-      _ => null,
-    };
-    if (operation != null) {
-      observed.add(operation);
-      report.failures.putIfAbsent(operation.node, () => operation);
-    } else {
-      report.hasUnattributedFailure = true;
+    final operations = observed.isEmpty
+        ? [?fallback]
+        : observed;
+    if (operations.isEmpty) report.hasUnattributedFailure = true;
+    for (final operation in operations) {
+      report.failures.putIfAbsent(
+        operation.node,
+        () => timedOut ? operation.waitFailure : operation,
+      );
     }
   }
 
@@ -2374,17 +2385,18 @@ class XmppService extends XmppBase
     Future<void> join(
       Future<void> future,
       Set<XmppPubSubOperation> observed,
+      XmppPubSubOperation? fallback,
     ) async {
       try {
         await future;
       } on XmppAbortedException {
         rethrow;
       } on Exception {
-        _recordManualBootstrapFailure(operation.key, observed);
+        _recordManualBootstrapFailure(observed, fallback);
         rethrow;
       }
       if (observed.isNotEmpty) {
-        _recordManualBootstrapFailure(operation.key, observed);
+        _recordManualBootstrapFailure(observed, fallback);
       }
     }
 
@@ -2393,9 +2405,10 @@ class XmppService extends XmppBase
       if (operation.key == _mamGlobalBootstrapOperationName) {
         _joinScheduledMamCatchUp();
       }
-      return join(existing.future, existing.operations);
+      return join(existing.future, existing.operations, existing.fallback);
     }
     final observed = <XmppPubSubOperation>{};
+    final fallback = _bootstrapFailureOperation(operation.key);
     final operationDiagnosticName = _bootstrapOperationDiagnosticName(
       operation.operationName,
     );
@@ -2443,8 +2456,9 @@ class XmppService extends XmppBase
     _activeBootstrapOperations[operation.key] = (
       future: future,
       operations: observed,
+      fallback: fallback,
     );
-    return join(future, observed);
+    return join(future, observed, fallback);
   }
 
   var _synchronousConnection = Completer<void>();
@@ -4539,10 +4553,14 @@ class XmppService extends XmppBase
               XmppBootstrapTrigger.manualRefresh,
             ) ==
             true) {
-          _recordManualBootstrapFailure(entry.key, entry.value.operations);
+          _recordManualBootstrapFailure(
+            entry.value.operations,
+            entry.value.fallback,
+            timedOut: true,
+          );
         }
       }
-      pending.report?.recordTimedOutOperations();
+      report?.recordTimedOutOperations(source: pending.report);
       SafeLogging.traceRefresh(
         'account sync deadline active=${_describeActiveBootstrapOperations()}',
       );
@@ -4573,7 +4591,9 @@ class XmppService extends XmppBase
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})
   _startManualBootstrap(XmppManualRefreshReport? caller) {
     if (caller == null) return (result: _runManualBootstrap(), report: null);
-    final shared = XmppManualRefreshReport();
+    final shared = XmppManualRefreshReport(
+      isSessionCurrent: caller.isSessionCurrent,
+    );
     return (
       result: shared.run(_runManualBootstrap, emitFailure: emitXmppOperation),
       report: shared,

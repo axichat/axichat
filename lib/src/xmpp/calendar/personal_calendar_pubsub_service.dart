@@ -194,7 +194,8 @@ mixin PersonalCalendarPubSubService
       publishIfChanged: false,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
-    if (initial.status != CalendarSnapshotPublishStatus.idle) {
+    if (initial.status != CalendarSnapshotPublishStatus.idle &&
+        !initial.remoteSnapshotFound) {
       final mamOutcome = await rehydrateCalendarFromMam();
       if (!_canSeedPersonalCalendarPubSubAfterMam(mamOutcome)) {
         return initial.status;
@@ -281,36 +282,41 @@ mixin PersonalCalendarPubSubService
   Future<_PersonalCalendarSnapshotSyncResult>
   _startPersonalCalendarSnapshotSyncTask() {
     late final Future<_PersonalCalendarSnapshotSyncResult> task;
-    task =
-        XmppPubSubOperation(
-              calendarSnapshotPubSubNode,
-              XmppOperationKind.pubSubCalendarSnapshot,
-            )
-            .run(
-              visible:
-                  _personalCalendarSnapshotRequest!.origin.emitsOperationEvents,
-              emit: emitXmppOperation,
-              action: _drainPersonalCalendarSnapshotSync,
-              succeeded: (result) =>
-                  result.status == CalendarSnapshotPublishStatus.idle,
-            )
-            .whenComplete(() {
-              if (identical(_personalCalendarSnapshotTask, task)) {
-                _personalCalendarSnapshotTask = null;
-              }
-            });
+    task = _drainPersonalCalendarSnapshotSync().whenComplete(() {
+      if (identical(_personalCalendarSnapshotTask, task)) {
+        _personalCalendarSnapshotTask = null;
+      }
+    });
     _personalCalendarSnapshotTask = task;
     return task;
   }
 
   Future<_PersonalCalendarSnapshotSyncResult>
-  _drainPersonalCalendarSnapshotSync() async {
+  _drainPersonalCalendarSnapshotSync({bool feedbackOwned = false}) async {
     var result = const _PersonalCalendarSnapshotSyncResult(
       status: CalendarSnapshotPublishStatus.idle,
       remoteSnapshotFound: false,
     );
     while (_personalCalendarSnapshotPublishRequested ||
         _personalCalendarSnapshotRefreshRequested) {
+      if (_personalCalendarSnapshotRequest?.origin ==
+          CalendarSnapshotSyncOrigin.bootstrap) {
+        feedbackOwned = true;
+      }
+      if (!feedbackOwned &&
+          _personalCalendarSnapshotRequest?.origin.emitsOperationEvents ==
+              true) {
+        return XmppPubSubOperation(
+          calendarSnapshotPubSubNode,
+          XmppOperationKind.pubSubCalendarSnapshot,
+        ).run(
+          visible: true,
+          emit: emitXmppOperation,
+          action: () => _drainPersonalCalendarSnapshotSync(feedbackOwned: true),
+          succeeded: (value) =>
+              value.status == CalendarSnapshotPublishStatus.idle,
+        );
+      }
       final publishIfChanged = _personalCalendarSnapshotPublishRequested;
       _personalCalendarSnapshotPublishRequested = false;
       _personalCalendarSnapshotRefreshRequested = false;
@@ -415,53 +421,33 @@ mixin PersonalCalendarPubSubService
           publishIfChanged &&
           (snapshot.currentChecksum != mergedModel.checksum ||
               snapshot.ownChecksum != mergedModel.checksum);
-      if (!shouldPublish) {
-        await _notifyPersonalCalendarSnapshotStatus(
-          request,
-          CalendarSnapshotPublishStatus.idle,
+      var status =
+          manager.nodeSession.nodeReady && manager.nodeSession.subscriptionReady
+          ? CalendarSnapshotPublishStatus.idle
+          : CalendarSnapshotPublishStatus.pending;
+      if (shouldPublish) {
+        final payload = await PersonalCalendarSnapshotPubSubPayload.create(
+          model: mergedModel,
+          updatedAt: DateTime.timestamp().toUtc(),
+          sourceId: sourceId,
         );
-        return _PersonalCalendarSnapshotSyncResult(
-          status: CalendarSnapshotPublishStatus.idle,
-          remoteSnapshotFound: remoteSnapshotFound,
-        );
+        request.readModel();
+        if (payload == null) {
+          status = CalendarSnapshotPublishStatus.blocked;
+        } else {
+          SafeLogging.traceRefresh('calendar step=publish');
+          if (!await manager.publishSnapshot(
+            payload,
+            validateOwner: request.readModel,
+            emitOperationEvents: false,
+          )) {
+            status = CalendarSnapshotPublishStatus.pending;
+          }
+        }
       }
-      final payload = await PersonalCalendarSnapshotPubSubPayload.create(
-        model: mergedModel,
-        updatedAt: DateTime.timestamp().toUtc(),
-        sourceId: sourceId,
-      );
-      request.readModel();
-      if (payload == null) {
-        await _notifyPersonalCalendarSnapshotStatus(
-          request,
-          CalendarSnapshotPublishStatus.blocked,
-        );
-        return _PersonalCalendarSnapshotSyncResult(
-          status: CalendarSnapshotPublishStatus.blocked,
-          remoteSnapshotFound: remoteSnapshotFound,
-        );
-      }
-      SafeLogging.traceRefresh('calendar step=publish');
-      if (!await manager.publishSnapshot(
-        payload,
-        validateOwner: request.readModel,
-        emitOperationEvents: false,
-      )) {
-        await _notifyPersonalCalendarSnapshotStatus(
-          request,
-          CalendarSnapshotPublishStatus.pending,
-        );
-        return _PersonalCalendarSnapshotSyncResult(
-          status: CalendarSnapshotPublishStatus.pending,
-          remoteSnapshotFound: remoteSnapshotFound,
-        );
-      }
-      await _notifyPersonalCalendarSnapshotStatus(
-        request,
-        CalendarSnapshotPublishStatus.idle,
-      );
+      await _notifyPersonalCalendarSnapshotStatus(request, status);
       return _PersonalCalendarSnapshotSyncResult(
-        status: CalendarSnapshotPublishStatus.idle,
+        status: status,
         remoteSnapshotFound: remoteSnapshotFound,
       );
     } on CalendarSnapshotTooLargeException {

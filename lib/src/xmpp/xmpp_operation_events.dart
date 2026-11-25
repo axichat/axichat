@@ -33,15 +33,25 @@ enum XmppOperationKind {
 }
 
 final class XmppPubSubOperation {
-  XmppPubSubOperation(this.node, this.kind);
+  XmppPubSubOperation(this.node, this.kind) : _waitTimedOut = false;
+  XmppPubSubOperation._waitTimeout(this.node, this.kind) : _waitTimedOut = true;
   XmppPubSubOperation.globalHistory()
     : this(mox.mamXmlns, XmppOperationKind.mamGlobalSync);
 
   final String node;
   final XmppOperationKind kind;
+  final bool _waitTimedOut;
+  XmppOperationStage? _emittedStage;
+
+  XmppPubSubOperation get waitTimeout =>
+      XmppPubSubOperation._waitTimeout(node, kind);
+
+  XmppPubSubOperation get waitFailure =>
+      _emittedStage == XmppOperationStage.start ? waitTimeout : this;
 
   String failureMessage(AppLocalizations l10n) {
     final feature = switch (node) {
+      mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,
       'urn:axi:settings' => l10n.settingsButtonLabel,
       'urn:axi:chat-settings' => l10n.chatSettings,
       'urn:axi:contacts' => l10n.homeTabContacts,
@@ -52,8 +62,10 @@ final class XmppPubSubOperation {
       'urn:axi:message-collections' => l10n.homeTabFolders,
       _ => null,
     };
-    if (feature != null) return '$feature · ${l10n.chatsRefreshFailed}';
-    return switch (kind) {
+    if (feature != null) {
+      return '$feature · ${_waitTimedOut ? l10n.messageErrorServerTimeout : l10n.chatsRefreshFailed}';
+    }
+    final message = switch (kind) {
       XmppOperationKind.pubSubBookmarks =>
         l10n.xmppOperationPubSubBookmarksFailure,
       XmppOperationKind.pubSubDrafts => l10n.xmppOperationPubSubDraftsFailure,
@@ -69,9 +81,10 @@ final class XmppPubSubOperation {
       XmppOperationKind.mamGlobalSync => l10n.historySyncFailed,
       _ => l10n.xmppOperationPubSubFetchFailure,
     };
+    return _waitTimedOut
+        ? '$message · ${l10n.messageErrorServerTimeout}'
+        : message;
   }
-
-  XmppOperationStage? _emittedStage;
 
   static Future<T> observe<T>(
     Set<XmppPubSubOperation> operations,
@@ -133,7 +146,7 @@ final class XmppPubSubOperation {
       } else if (report._pending.remove(this) && !success) {
         if (report.active) {
           report.failures.putIfAbsent(node, () => this);
-        } else {
+        } else if (report.isSessionCurrent()) {
           _emitFailure(emit);
         }
       }
@@ -154,6 +167,9 @@ enum XmppRefreshStage {
 }
 
 final class XmppManualRefreshReport {
+  XmppManualRefreshReport({this.isSessionCurrent = _alwaysCurrent});
+  static bool _alwaysCurrent() => true;
+  final bool Function() isSessionCurrent;
   XmppRefreshStage? stage;
   bool hasUnattributedFailure = false;
   bool get ownsXmppFailure =>
@@ -184,11 +200,10 @@ final class XmppManualRefreshReport {
   final failures = <String, XmppPubSubOperation>{};
   final _pending = <XmppPubSubOperation>{};
 
-  void recordTimedOutOperations() {
-    for (final operation in _pending) {
-      failures.putIfAbsent(operation.node, () => operation);
+  void recordTimedOutOperations({XmppManualRefreshReport? source}) {
+    for (final operation in (source ?? this)._pending) {
+      failures.putIfAbsent(operation.node, () => operation.waitFailure);
     }
-    _pending.clear();
   }
 
   bool active = false;
@@ -205,7 +220,7 @@ final class XmppManualRefreshReport {
       );
     } finally {
       active = false;
-      if (emitFailure != null) {
+      if (emitFailure != null && isSessionCurrent()) {
         for (final operation in failures.values) {
           operation._emitFailure(emitFailure);
         }

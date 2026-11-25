@@ -202,7 +202,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
     final timer = Stopwatch()..start();
     SafeLogging.traceRefresh('pull start');
-    final report = XmppManualRefreshReport();
+    final epoch = _xmppService.lifecycleEpoch;
+    final report = XmppManualRefreshReport(
+      isSessionCurrent: () => _xmppService.lifecycleEpoch == epoch,
+    );
     final task = _runAfterRefreshLoadingTick(
       () => report.run(action, emitFailure: _xmppService.emitXmppOperation),
     );
@@ -210,6 +213,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
     try {
       final outcome = await task;
+      if (!report.isSessionCurrent()) {
+        emit(state.copyWith(refreshStatus: RequestStatus.none));
+        return;
+      }
       SafeLogging.traceRefresh(
         'pull end ms=${timer.elapsedMilliseconds} outcome=${outcome.name} '
         'features=${report.failures.keys.join(',')} '
@@ -248,8 +255,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       _log.fine('Home refresh failed.', error, stackTrace);
       emit(
         state.copyWith(
-          refreshStatus: RequestStatus.failure,
-          refreshFailure: HomeRefreshFailure.xmpp,
+          refreshStatus: report.isSessionCurrent()
+              ? RequestStatus.failure
+              : RequestStatus.none,
+          refreshFailure: report.isSessionCurrent()
+              ? HomeRefreshFailure.xmpp
+              : null,
         ),
       );
     } finally {

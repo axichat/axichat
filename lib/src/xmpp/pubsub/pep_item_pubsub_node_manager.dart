@@ -286,11 +286,19 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       final subscribed = await syncOperation.run(
         visible: emitOperationEvents,
         emit: getAttributes().sendEvent,
-        succeeded: (result) => !result.isType<mox.PubSubError>(),
-        action: () =>
-            pubsub.subscribe(host, nodeId, emitOperationEvents: false),
+        succeeded: (ready) => ready,
+        action: () async {
+          final result = await pubsub.subscribe(
+            host,
+            nodeId,
+            emitOperationEvents: false,
+          );
+          return result.isType<mox.SubscriptionInfo>() &&
+              result.get<mox.SubscriptionInfo>().state ==
+                  mox.SubscriptionState.subscribed;
+        },
       );
-      if (subscribed.isType<mox.PubSubError>()) return;
+      if (!subscribed) return;
       nodeSession.markSubscriptionReady();
     } finally {
       nodeSession.finishSubscribe(completer);

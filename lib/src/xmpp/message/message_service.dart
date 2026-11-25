@@ -14959,11 +14959,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     if (pageSize < 1) return MamGlobalSyncOutcome.failed;
     final report = XmppManualRefreshReport.current;
-    if (report != null) {
-      report.historyOperation =
-          _mamGlobalSyncOwner ??
-          (_pendingManualMamOperation ??= XmppPubSubOperation.globalHistory());
-    }
+    final operation = report == null
+        ? null
+        : _mamGlobalSyncOwner ??
+              (_pendingManualMamOperation ??=
+                  XmppPubSubOperation.globalHistory());
+    report?.historyOperation = operation;
     try {
       return await _untilMamDisconnect(() {
         final sync =
@@ -14974,14 +14975,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             );
         return sync.timeout(
           handoffTimeout,
-          onTimeout: () => MamGlobalSyncOutcome.failed,
+          onTimeout: () {
+            if (report != null) {
+              report.historyOperation = operation?.waitTimeout;
+            }
+            return MamGlobalSyncOutcome.failed;
+          },
         );
       });
     } on XmppDisconnectedException {
       return MamGlobalSyncOutcome.failed;
     } finally {
-      if (report != null &&
-          identical(_pendingManualMamOperation, report.historyOperation)) {
+      if (report != null && identical(_pendingManualMamOperation, operation)) {
         _pendingManualMamOperation = null;
       }
     }
