@@ -51,6 +51,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   final Map<String, Timer> _completionTimers = {};
   final Map<String, Future<void>> _publicationRetries = {};
   List<XmppOperation> _operations = const <XmppOperation>[];
+  final _refreshCompletions = <String, StreamSubscription<void>>{};
   Timer? _emitTimer;
   late final StreamSubscription<XmppOperationEvent> _subscription;
   late final StreamSubscription<ConnectionState> _connectivitySubscription;
@@ -103,26 +104,37 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     );
     final now = _now();
 
+    final principalJid = normalizedBareAddressValue(_xmppBase.myJid);
+    if (event.accountJid != null && principalJid == null) {
+      _logger.fine('Ignoring account activity without a principal identity.');
+      return;
+    }
+    final accountLabel =
+        event.accountJid != null &&
+            !sameBareAddress(event.accountJid, principalJid)
+        ? event.accountJid
+        : null;
     if (event.stage.isStart) {
-      final principalJid = normalizedBareAddressValue(_xmppBase.myJid);
-      if (event.accountJid != null && principalJid == null) {
-        _logger.fine('Ignoring account activity without a principal identity.');
-        return;
-      }
       final operationToken = event.operationToken;
       if (operationToken != null &&
           _activeOperations[key]?.hasOperationToken(operationToken) == true) {
+        if (event.manualRefresh) {
+          final id = _activeOperations[key]!.operationId;
+          _setOperations([
+            for (final op in _operations)
+              if (op.id == id && !op.manualRefresh)
+                op.copyWith(manualRefresh: true)
+              else
+                op,
+          ]);
+        }
         return;
       }
       final operationId = _startOperation(
         event.kind,
         manualRefresh: event.manualRefresh,
         accountJid: event.accountJid,
-        accountLabel:
-            event.accountJid != null &&
-                !sameBareAddress(event.accountJid, principalJid)
-            ? event.accountJid
-            : null,
+        accountLabel: accountLabel,
         retryable: event.retryable,
         existingId: _activeOperations[key]?.operationId,
       );
@@ -156,7 +168,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
           event.kind,
           manualRefresh: event.manualRefresh,
           accountJid: event.accountJid,
-          accountLabel: null,
+          accountLabel: accountLabel,
           retryable: false,
           existingId: null,
         );
@@ -256,7 +268,21 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }
 
   void _failOperation(String id, {Object? failure}) {
-    _updateOperation(id, status: XmppOperationStatus.failure, failure: failure);
+    final settled = failure is XmppPubSubOperation
+        ? failure.retainFailureUntil
+        : null;
+    _updateOperation(
+      id,
+      status: XmppOperationStatus.failure,
+      failure: failure,
+      retainFailure: settled != null,
+    );
+    if (settled != null) {
+      _refreshCompletions[id] = settled.asStream().listen((_) {
+        _refreshCompletions.remove(id);
+        _updateOperation(id, retainFailure: false);
+      });
+    }
   }
 
   void _updateTargetProgress(
@@ -326,6 +352,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   void _updateOperation(
     String id, {
     XmppOperationStatus? status,
+    bool? retainFailure,
     Object? failure,
   }) {
     final operations = List<XmppOperation>.of(_operations);
@@ -334,6 +361,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     _cancelCompletion(id);
     final updated = operations[index].copyWith(
       status: status,
+      retainFailure: retainFailure,
       failure: failure,
     );
     operations[index] = updated;
@@ -346,7 +374,8 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       _cancelRetention(operation.id);
       return;
     }
-    if (operation.kind == XmppOperationKind.draftSave ||
+    if (operation.retainFailure ||
+        operation.kind == XmppOperationKind.draftSave ||
         (operation.retryable &&
             operation.status == XmppOperationStatus.failure)) {
       _cancelRetention(operation.id);
@@ -433,11 +462,16 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   void _discardPreviousSessionConfirmations() {
     if (_lifecycleEpoch == _xmppBase.lifecycleEpoch) return;
     _lifecycleEpoch = _xmppBase.lifecycleEpoch;
+    for (final sub in _refreshCompletions.values) {
+      unawaited(sub.cancel());
+    }
+    _refreshCompletions.clear();
     _clearInProgressOperations();
     _setOperations(
       _operations
           .where(
             (operation) =>
+                !operation.retainFailure &&
                 operation.kind != XmppOperationKind.draftSave &&
                 !operation.retryable,
           )
@@ -584,6 +618,8 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 
   @override
   Future<void> close() async {
+    await Future.wait(_refreshCompletions.values.map((sub) => sub.cancel()));
+    _refreshCompletions.clear();
     await _subscription.cancel();
     await _connectivitySubscription.cancel();
     await Future.wait(_publicationRetries.values);

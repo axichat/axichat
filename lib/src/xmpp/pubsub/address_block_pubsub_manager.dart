@@ -243,8 +243,14 @@ sealed class AddressBlockNodeManager
   Future<bool> publishBlock(AddressBlockSyncPayload payload) =>
       owns(payload.address) ? publishItem(payload) : Future.value(false);
 
-  Future<bool> retractBlock(String address) =>
-      owns(address) ? retractItem(address) : Future.value(false);
+  Future<bool> retractBlock(String address) => owns(address)
+      ? syncOperation.run(
+          visible: XmppBootstrapActivity.current?.group?.kind == operationKind,
+          emit: getAttributes().sendEvent,
+          action: () => retractItem(address),
+          succeeded: (ok) => ok,
+        )
+      : Future.value(false);
 
   @override
   AddressBlockSyncPayload? parsePayload(

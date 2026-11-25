@@ -158,9 +158,17 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final activeEnsure = nodeSession.activeEnsure;
     if (activeEnsure != null) {
       await activeEnsure;
+      XmppBootstrapActivity.current?.recordReadiness(
+        operationKind,
+        nodeSession.nodeReady,
+      );
       return;
     }
     if (!nodeSession.shouldAttemptEnsure(ensureNodeBackoff)) {
+      XmppBootstrapActivity.current?.recordReadiness(
+        operationKind,
+        nodeSession.nodeReady,
+      );
       return;
     }
 
@@ -279,6 +287,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final activeSubscribe = nodeSession.activeSubscribe;
     if (activeSubscribe != null) {
       await activeSubscribe;
+      XmppBootstrapActivity.current?.recordReadiness(
+        operationKind,
+        nodeSession.subscriptionReady,
+      );
       return;
     }
     final completer = nodeSession.beginSubscribe();
@@ -286,7 +298,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       await syncOperation.run(
         visible:
             emitOperationEvents &&
-            (nodeSession.subscriptionState == mox.SubscriptionState.none ||
+            ((operationKind != null &&
+                    XmppBootstrapActivity.current?.group?.kind ==
+                        operationKind) ||
+                nodeSession.subscriptionState == mox.SubscriptionState.none ||
                 XmppManualRefreshReport.current != null),
         emit: getAttributes().sendEvent,
         succeeded: (ready) => ready,

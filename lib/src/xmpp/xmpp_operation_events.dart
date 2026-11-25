@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -32,6 +33,74 @@ enum XmppOperationKind {
   bool get canStartWhileDisconnected => this == XmppOperationKind.draftSave;
 }
 
+final class XmppBootstrapActivity {
+  XmppBootstrapActivity({this.group, this.accountJid, this.isCurrent});
+  final bool Function()? isCurrent;
+  final XmppPubSubOperation? group;
+  final String? accountJid;
+  final operations = <XmppPubSubOperation>{};
+  XmppManualRefreshReport? _manual;
+  final _outcome = Completer<bool>();
+  Future<bool>? _notice;
+  bool _stepFailed = false;
+
+  static XmppBootstrapActivity? get current {
+    final activity =
+        Zone.current[XmppBootstrapActivity] as XmppBootstrapActivity?;
+    return activity == null || activity._outcome.isCompleted ? null : activity;
+  }
+
+  void recordReadiness(XmppOperationKind? kind, bool ready) {
+    if (group != null && group!.kind == kind && !ready) _stepFailed = true;
+  }
+
+  void join(
+    XmppManualRefreshReport report,
+    void Function(XmppOperationEvent) emit,
+  ) {
+    _manual = report;
+    for (final operation in operations) {
+      operation.join(report, emit);
+    }
+  }
+
+  Future<void> run(Future<void> Function() action) async {
+    var completed = false;
+    try {
+      await runZoned(action, zoneValues: {XmppBootstrapActivity: this});
+      completed = true;
+    } finally {
+      _outcome.complete(completed && !_stepFailed);
+      await _notice;
+    }
+  }
+
+  Future<T> _step<T>(
+    XmppPubSubOperation child,
+    void Function(XmppOperationEvent) emit,
+    Future<T> Function() action,
+    bool Function(T) succeeded,
+  ) async {
+    _notice ??= group!.run(
+      visible: true,
+      emit: emit,
+      action: () => _outcome.future,
+      succeeded: (ok) => ok,
+    );
+    var ok = false;
+    try {
+      final result = await action();
+      ok = succeeded(result);
+      return result;
+    } finally {
+      if (!ok) _stepFailed = true;
+      SafeLogging.traceRefresh(
+        'sync step node=${child.node} kind=${child.kind.name} success=$ok',
+      );
+    }
+  }
+}
+
 final class XmppPubSubOperation {
   XmppPubSubOperation(this.node, this.kind) : _waitTimedOut = false;
   XmppPubSubOperation._waitTimeout(this.node, this.kind) : _waitTimedOut = true;
@@ -47,7 +116,8 @@ final class XmppPubSubOperation {
 
   XmppPubSubOperation get waitTimeout {
     _waitDeadlineReached = true;
-    return XmppPubSubOperation._waitTimeout(node, kind);
+    return XmppPubSubOperation._waitTimeout(node, kind)
+      .._accountJid = _accountJid;
   }
 
   XmppPubSubOperation get waitFailure =>
@@ -90,10 +160,28 @@ final class XmppPubSubOperation {
         : message;
   }
 
-  static Future<T> observe<T>(
-    Set<XmppPubSubOperation> operations,
-    Future<T> Function() action,
-  ) => runZoned(action, zoneValues: {XmppPubSubOperation: operations});
+  XmppManualRefreshReport? _manual;
+  String? _accountJid;
+  Future<void>? get retainFailureUntil => _manual?.retainFailureUntil;
+
+  void join(
+    XmppManualRefreshReport report,
+    void Function(XmppOperationEvent) emit,
+  ) {
+    final wasManual = _manual?.active == true;
+    _manual = report;
+    if (!wasManual && _emittedStage == XmppOperationStage.start) {
+      emit(
+        XmppOperationEvent(
+          kind: kind,
+          stage: XmppOperationStage.start,
+          operationToken: this,
+          manualRefresh: true,
+          accountJid: _accountJid,
+        ),
+      );
+    }
+  }
 
   void _send(
     void Function(XmppOperationEvent) emit,
@@ -108,15 +196,19 @@ final class XmppPubSubOperation {
         kind: kind,
         stage: stage,
         operationToken: this,
-        manualRefresh: XmppManualRefreshReport.current != null,
+        accountJid: _accountJid,
+        manualRefresh:
+            _manual != null || XmppManualRefreshReport.current != null,
         isSuccess: success,
         error: success ? null : this,
       ),
     );
   }
 
-  void start(void Function(XmppOperationEvent) emit) =>
-      _send(emit, XmppOperationStage.start, true);
+  void start(void Function(XmppOperationEvent) emit) {
+    _manual ??= XmppManualRefreshReport.current;
+    _send(emit, XmppOperationStage.start, true);
+  }
 
   void finish(void Function(XmppOperationEvent) emit, {required bool success}) {
     if (!success && _waitDeadlineReached) {
@@ -154,13 +246,22 @@ final class XmppPubSubOperation {
     required bool Function(T) succeeded,
   }) async {
     if (!visible) return action();
-    final report = XmppManualRefreshReport.current;
-    final observed =
-        Zone.current[XmppPubSubOperation] as Set<XmppPubSubOperation>?;
+    final activity = XmppBootstrapActivity.current;
+    if (activity != null &&
+        activity.group?.kind == kind &&
+        !identical(activity.group, this)) {
+      return activity._step(this, emit, action, succeeded);
+    }
+    _accountJid = activity?.accountJid;
+    final report = _manual =
+        activity?._manual ?? XmppManualRefreshReport.current;
+    final observed = activity?.operations;
     observed?.add(this);
     report?._pending.add(this);
-    if (report == null ||
-        (report.isSessionCurrent() && !report.failures.containsKey(node))) {
+    if (activity?.isCurrent?.call() != false &&
+        (report == null ||
+            (report.isSessionCurrent() &&
+                !report.failures.containsKey(node)))) {
       start(emit);
     }
     var success = false;
@@ -172,15 +273,18 @@ final class XmppPubSubOperation {
       _succeeded = success;
       if (success) observed?.remove(this);
       report?._pending.remove(this);
-      if (report == null) {
+      final reporting = _manual;
+      if (activity?.isCurrent?.call() == false) {
+        _cancelProgress(emit);
+      } else if (reporting == null) {
         finish(emit, success: success);
-      } else if (report.isSessionCurrent()) {
+      } else if (reporting.isSessionCurrent()) {
         if (success) {
           if (_emittedStage == XmppOperationStage.start) {
             finish(emit, success: true);
           }
         } else if (identical(
-          report.failures.putIfAbsent(node, () => this),
+          reporting.failures.putIfAbsent(node, () => this),
           this,
         )) {
           _emitFailure(emit, unsolicited: true);
@@ -205,7 +309,17 @@ enum XmppRefreshStage {
 }
 
 final class XmppManualRefreshReport {
-  XmppManualRefreshReport({this.isSessionCurrent = _alwaysCurrent});
+  XmppManualRefreshReport({
+    this.isSessionCurrent = _alwaysCurrent,
+    this.parent,
+  });
+  final XmppManualRefreshReport? parent;
+  final _settled = Completer<void>();
+  Future<void>? get retainFailureUntil {
+    if (parent case final home?) return home.retainFailureUntil;
+    return active ? _settled.future : null;
+  }
+
   static bool _alwaysCurrent() => true;
   final bool Function() isSessionCurrent;
   XmppRefreshStage? stage;
@@ -261,9 +375,11 @@ final class XmppManualRefreshReport {
       active = false;
       if (emitFailure != null && isSessionCurrent()) {
         for (final operation in failures.values) {
+          operation._manual ??= this;
           operation._emitFailure(emitFailure, unsolicited: sharedWork);
         }
       }
+      if (!_settled.isCompleted) _settled.complete();
     }
   }
 }

@@ -33,6 +33,7 @@ class XmppOperation {
     this.targetProgress,
     this.retryable = false,
     this.manualRefresh = false,
+    this.retainFailure = false,
     this.failure,
   });
 
@@ -46,6 +47,7 @@ class XmppOperation {
   final ({int succeeded, int total})? targetProgress;
   final bool retryable;
   final bool manualRefresh;
+  final bool retainFailure;
   final Object? failure;
 
   XmppOperationLabelKey get labelKey => switch (status) {
@@ -157,6 +159,8 @@ class XmppOperation {
     int? triggerRevision,
     ({int succeeded, int total})? targetProgress,
     bool? retryable,
+    bool? manualRefresh,
+    bool? retainFailure,
     Object? failure,
   }) => XmppOperation(
     id: id,
@@ -168,7 +172,8 @@ class XmppOperation {
     triggerRevision: triggerRevision ?? this.triggerRevision,
     targetProgress: targetProgress ?? this.targetProgress,
     retryable: retryable ?? this.retryable,
-    manualRefresh: manualRefresh,
+    manualRefresh: manualRefresh ?? this.manualRefresh,
+    retainFailure: retainFailure ?? this.retainFailure,
     failure: failure ?? this.failure,
   );
 }

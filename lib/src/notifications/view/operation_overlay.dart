@@ -367,7 +367,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   }
 
   void _ensureExitScheduled(XmppOperation operation) {
-    if (operation.retryable &&
+    if ((operation.retainFailure || operation.retryable) &&
         operation.status == XmppOperationStatus.failure) {
       _cancelExitTimer(operation.id);
       _cancelPendingRemoval(operation.id);

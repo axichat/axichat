@@ -1385,8 +1385,7 @@ class XmppService extends XmppBase
     }
     _handleDemoXmppOperationEvent(event);
     if (SafeLogging.refreshDiagnosticsEnabled &&
-        (event.kind == XmppOperationKind.pubSubCalendarSnapshot ||
-            !event.isSuccess)) {
+        (event.operationToken is XmppPubSubOperation || !event.isSuccess)) {
       SafeLogging.traceRefresh(
         'overlay kind=${event.kind.name} stage=${event.stage.name} success=${event.isSuccess} token=${identityHashCode(event.operationToken)}',
       );
@@ -1833,7 +1832,7 @@ class XmppService extends XmppBase
         Object,
         ({
           Future<void> future,
-          Set<XmppPubSubOperation> operations,
+          XmppBootstrapActivity activity,
           XmppPubSubOperation? fallback,
         })
       >{};
@@ -2178,6 +2177,15 @@ class XmppService extends XmppBase
   }
 
   XmppPubSubOperation? _bootstrapFailureOperation(Object key) => switch (key) {
+    _addressBlockSnapshotBootstrapOperationName ||
+    _addressBlockFlushPendingOperationName => XmppPubSubOperation(
+      addressBlockPubSubNode,
+      XmppOperationKind.pubSubAddressBlock,
+    ),
+    _mucBookmarksBootstrapOperationName => XmppPubSubOperation(
+      bookmarksNodeXmlns,
+      XmppOperationKind.pubSubBookmarks,
+    ),
     _avatarRosterRefreshOperationName ||
     _avatarConversationRefreshOperationName => XmppPubSubOperation(
       mox.userAvatarMetadataXmlns,
@@ -2403,10 +2411,26 @@ class XmppService extends XmppBase
       if (operation.key == _mamGlobalBootstrapOperationName) {
         _joinScheduledMamCatchUp();
       }
-      return join(existing.future, existing.operations, existing.fallback);
+      final report = XmppManualRefreshReport.current;
+      if (report != null) existing.activity.join(report, emitXmppOperation);
+      return join(
+        existing.future,
+        existing.activity.operations,
+        existing.fallback,
+      );
     }
-    final observed = <XmppPubSubOperation>{};
     final fallback = _bootstrapFailureOperation(operation.key);
+    final activity = XmppBootstrapActivity(
+      isCurrent: () => !_bootstrapRunAborted(runEpoch),
+      accountJid: validatedBareAddress(myJid),
+      group: switch (fallback?.kind) {
+        XmppOperationKind.pubSubAddressBlock ||
+        XmppOperationKind.pubSubBookmarks ||
+        XmppOperationKind.pubSubDrafts ||
+        XmppOperationKind.pubSubConversations => fallback,
+        _ => null,
+      },
+    );
     final operationDiagnosticName = _bootstrapOperationDiagnosticName(
       operation.operationName,
     );
@@ -2420,7 +2444,7 @@ class XmppService extends XmppBase
         _activeBootstrapOperationNames[operation.key] = operationDiagnosticName;
         SafeLogging.traceRefresh('start $operationDiagnosticName');
         _xmppLogger.fine('$operationDiagnosticName started.');
-        await XmppPubSubOperation.observe(observed, operation.run);
+        await activity.run(operation.run);
         if (_bootstrapRunAborted(runEpoch)) {
           throw XmppAbortedException();
         }
@@ -2453,10 +2477,10 @@ class XmppService extends XmppBase
     });
     _activeBootstrapOperations[operation.key] = (
       future: future,
-      operations: observed,
+      activity: activity,
       fallback: fallback,
     );
-    return join(future, observed, fallback);
+    return join(future, activity.operations, fallback);
   }
 
   var _synchronousConnection = Completer<void>();
@@ -4552,7 +4576,7 @@ class XmppService extends XmppBase
             ) ==
             true) {
           _recordManualBootstrapFailure(
-            entry.value.operations,
+            entry.value.activity.operations,
             entry.value.fallback,
             timedOut: true,
           );
@@ -4591,6 +4615,7 @@ class XmppService extends XmppBase
     if (caller == null) return (result: _runManualBootstrap(), report: null);
     final shared = XmppManualRefreshReport(
       isSessionCurrent: caller.isSessionCurrent,
+      parent: caller,
     );
     return (
       result: shared.run(

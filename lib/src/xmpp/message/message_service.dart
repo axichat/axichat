@@ -4136,10 +4136,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (manager == null) {
         return true;
       }
-      await manager.ensureNode(emitOperationEvents: false);
+      final showSnapshot =
+          XmppBootstrapActivity.current?.group?.kind ==
+          XmppOperationKind.pubSubDrafts;
+      await manager.ensureNode(emitOperationEvents: showSnapshot);
       _requireDraftSession(operationEpoch);
       final snapshot = await manager.fetchAllWithStatus(
-        emitOperationEvents: false,
+        emitOperationEvents: showSnapshot,
       );
       _requireDraftSession(operationEpoch);
       final remoteReplicas =
@@ -14964,6 +14967,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : _mamGlobalSyncOwner ??
               (_pendingManualMamOperation ??=
                   XmppPubSubOperation.globalHistory());
+    if (report != null && operation != null)
+      operation.join(report, emitXmppOperation);
     report?.historyOperation = operation;
     try {
       return await _untilMamDisconnect(() {
