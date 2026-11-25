@@ -999,6 +999,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
           typeReport: widget.typeReport,
           messageDetails: widget.messageDetails,
           detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+          wrapDetails: widget.galleryTapMode,
         );
         final frame = _ImageAttachmentFrame(
           metadata: metadata,
@@ -1425,21 +1426,22 @@ class _ImageAttachmentFrame extends StatelessWidget {
               };
         return _AttachmentMediaFrame(
           targetWidth: targetWidth,
-          aspectRatio: galleryTapMode && !context.designMode.isRefined
+          aspectRatio:
+              galleryLayout == null &&
+                  galleryTapMode &&
+                  !context.designMode.isRefined
               ? aspectRatio
               : null,
           child: builder(
             context,
             aspectRatio: aspectRatio,
-            targetWidth:
-                AttachmentGalleryCardContent._usesListRow(
-                  context,
-                  galleryLayout,
-                  constraints
-                      .deflate(EdgeInsets.all(context.spacing.s))
-                      .maxWidth,
-                )
-                ? context.sizing.listTileOneLineMinHeight
+            targetWidth: galleryLayout == AttachmentGalleryLayout.list
+                ? AttachmentGalleryCardContent._listThumbnailWidth(
+                    context,
+                    constraints
+                        .deflate(EdgeInsets.all(context.spacing.s))
+                        .maxWidth,
+                  )
                 : targetWidth,
           ),
         );
@@ -2464,6 +2466,7 @@ Future<void> _openImagePreview(
   BuildContext context, {
   required File file,
   required FileMetadataData metadata,
+  required bool wrapDetails,
   FileTypeReport? typeReport,
   List<InlineSpan> messageDetails = const <InlineSpan>[],
   Map<int, double> detailOpticalOffsetFactors = const <int, double>{},
@@ -2482,6 +2485,7 @@ Future<void> _openImagePreview(
         typeReport: typeReport,
         messageDetails: messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+        wrapDetails: wrapDetails,
       );
     },
   );
@@ -2528,6 +2532,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
     this.typeReport,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
+    required this.wrapDetails,
   });
 
   final BuildContext composeContext;
@@ -2536,6 +2541,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
   final FileTypeReport? typeReport;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
+  final bool wrapDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -2668,6 +2674,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                       metadata: metadata,
                       details: messageDetails,
                       detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      wrapDetails: wrapDetails,
                       actions: actions,
                     ),
                   ),
@@ -2686,12 +2693,14 @@ class _ImageAttachmentPreviewFooter extends StatelessWidget {
     required this.metadata,
     required this.details,
     required this.detailOpticalOffsetFactors,
+    required this.wrapDetails,
     required this.actions,
   });
 
   final FileMetadataData metadata;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
+  final bool wrapDetails;
   final List<AttachmentPreviewDialogAction> actions;
 
   @override
@@ -2709,6 +2718,7 @@ class _ImageAttachmentPreviewFooter extends StatelessWidget {
             ghostColors.foreground,
           ),
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          wrapDetails: wrapDetails,
           foregroundColor: ghostColors.foreground,
           supportingColor: ghostColors.foreground,
         ),
@@ -3143,6 +3153,7 @@ class _FileAttachmentState extends State<_FileAttachment>
                   hasLocalFile: hasLocalFile,
                   details: widget.messageDetails,
                   detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+                  wrapDetails: true,
                 ),
                 if (_error case final error?)
                   Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -3586,6 +3597,7 @@ class _GalleryDownloadCard extends StatelessWidget {
               hasLocalFile: false,
               details: details,
               detailOpticalOffsetFactors: const {},
+              wrapDetails: true,
             ),
             if (error case final message?)
               Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -4121,6 +4133,7 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
           hasLocalFile: hasLocalFile,
           details: details,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          wrapDetails: true,
         ),
       );
     }
@@ -4258,6 +4271,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     this.supportingColor,
     this.titleStyle,
     this.metadataStyle,
+    this.wrapDetails = false,
   });
 
   final FileMetadataData metadata;
@@ -4268,6 +4282,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
   final Color? supportingColor;
   final TextStyle? titleStyle;
   final TextStyle? metadataStyle;
+  final bool wrapDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -4280,7 +4295,9 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     );
     final resolvedForeground = foregroundColor ?? colors.foreground;
     final resolvedSupporting = supportingColor ?? colors.mutedForeground;
-    if (context.designMode.isRefined) {
+    if (wrapDetails || context.designMode.isRefined) {
+      final supportingStyle = (metadataStyle ?? context.textTheme.metadata)
+          .copyWith(color: resolvedSupporting);
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4293,18 +4310,24 @@ class _AttachmentMetadataSummary extends StatelessWidget {
               color: resolvedForeground,
             ),
           ),
-          Text.rich(
-            TextSpan(
-              text: sizeLabel,
-              children: [
-                if (details.isNotEmpty) const TextSpan(text: '  '),
-                ...details,
-              ],
+          if (wrapDetails)
+            Text.rich(
+              TextSpan(
+                text: sizeLabel,
+                children: [
+                  if (details.isNotEmpty)
+                    WidgetSpan(child: SizedBox(width: spacing.s)),
+                  ...details,
+                ],
+              ),
+              style: supportingStyle,
+            )
+          else
+            DynamicInlineText(
+              text: TextSpan(text: sizeLabel, style: supportingStyle),
+              details: details,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
             ),
-            style: (metadataStyle ?? context.textTheme.metadata).copyWith(
-              color: resolvedSupporting,
-            ),
-          ),
         ],
       );
     }
@@ -4351,59 +4374,77 @@ class AttachmentGalleryCardContent extends StatelessWidget {
   final Widget caption;
   final Widget? actions;
 
-  static bool _usesListRow(
-    BuildContext context,
-    AttachmentGalleryLayout? layout,
-    double width,
-  ) =>
-      layout == AttachmentGalleryLayout.list &&
-      width >= context.sizing.attachmentGalleryTileMaxCrossAxisExtent;
+  static double _listThumbnailWidth(BuildContext context, double width) =>
+      math.min(context.sizing.listTileOneLineMinHeight, width / 2);
 
   @override
   Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
     return AxiModalSurface(
       backgroundColor: context.colorScheme.card,
-      padding: EdgeInsets.all(context.spacing.s),
+      padding: EdgeInsets.all(spacing.s),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isList = _usesListRow(context, layout, constraints.maxWidth);
+          final isList = layout == AttachmentGalleryLayout.list;
+          final thumbnailWidth = isList
+              ? _listThumbnailWidth(context, constraints.maxWidth)
+              : null;
+          final trailingActions =
+              isList &&
+              actions != null &&
+              constraints.maxWidth >=
+                  thumbnailWidth! +
+                      sizing.iconButtonTapTarget +
+                      sizing.attachmentPreviewExtent +
+                      spacing.s * 2;
           final overlayActions =
               !isList &&
+              actions != null &&
               constraints.maxWidth >=
-                  context.sizing.iconButtonTapTarget +
-                      context.sizing.compactControlTapTarget;
-          return Flex(
-            direction: isList ? Axis.horizontal : Axis.vertical,
-            crossAxisAlignment: isList
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: context.spacing.s,
-            children: [
-              SizedBox(
-                width: isList ? context.sizing.listTileOneLineMinHeight : null,
-                child: AspectRatio(
-                  aspectRatio: context.sizing.attachmentGalleryTileAspectRatio,
-                  child: ClipRect(
-                    child: ColoredBox(
-                      color: context.colorScheme.muted,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          preview,
-                          if (overlayActions && actions != null)
-                            Align(
-                              alignment: AlignmentDirectional.topEnd,
-                              child: actions,
-                            ),
-                        ],
-                      ),
-                    ),
+                  sizing.iconButtonTapTarget + sizing.compactControlTapTarget;
+          final thumbnail = SizedBox(
+            width: thumbnailWidth,
+            child: AspectRatio(
+              aspectRatio: sizing.attachmentGalleryTileAspectRatio,
+              child: ClipRect(
+                child: ColoredBox(
+                  color: context.colorScheme.muted,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      preview,
+                      if (overlayActions)
+                        Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: actions,
+                        ),
+                    ],
                   ),
                 ),
               ),
-              if (isList) Expanded(child: caption) else caption,
-              if (!overlayActions && actions != null)
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: spacing.s,
+            children: [
+              if (isList)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: spacing.s,
+                  children: [
+                    thumbnail,
+                    Expanded(child: caption),
+                    if (trailingActions) actions!,
+                  ],
+                )
+              else ...[
+                thumbnail,
+                caption,
+              ],
+              if (actions != null && !trailingActions && !overlayActions)
                 Align(alignment: AlignmentDirectional.topEnd, child: actions),
             ],
           );

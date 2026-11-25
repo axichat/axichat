@@ -864,6 +864,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     final localPath = _effectiveLocalPath;
     final hasPath = localPath != null;
     final canResolve = hasPath || widget.downloadDelegate != null;
+    final layout = widget.layout;
+    final showDownload = !hasPath && widget.allowed && canResolve;
     final saveLabel = hasPath
         ? l10n.chatAttachmentExportConfirm
         : l10n.chatAttachmentDownloadAndSave;
@@ -946,7 +948,10 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
             decoration: ShadDecoration.none,
             shadows: const <BoxShadow>[],
             popover: (_) => AxiMenu(actions: menuActions),
-            child: AxiIconButton.secondary(
+            child: AxiIconButton.raw(
+              variant: layout == null
+                  ? AxiIconButtonVariant.ghost
+                  : AxiIconButtonVariant.secondary,
               iconData: Icons.more_horiz,
               semanticLabel: l10n.commonMoreOptions,
               tooltip: l10n.commonMoreOptions,
@@ -958,70 +963,132 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
             ),
           )
         : null;
-    final tile = AttachmentGalleryCardContent(
-      layout: widget.layout ?? AttachmentGalleryLayout.list,
-      preview: Center(
-        child: widget.metadataPending
-            ? const AxiProgressIndicator()
-            : Icon(
-                LucideIcons.file,
-                size: sizing.iconButtonIconSize,
-                color: colors.mutedForeground,
-              ),
-      ),
-      caption: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.xxs,
-        children: [
-          Text(
-            _galleryDisplayFilename(metadata.filename),
-            style: context.textTheme.fieldLabel,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text.rich(
-            TextSpan(
-              text: _galleryFileTileSizeLabel(
-                bytes: metadata.sizeBytes,
-                hasPath: hasPath,
-                l10n: l10n,
-              ),
-              children: [
-                if (widget.metaText case final meta?) TextSpan(text: '  $meta'),
-              ],
-            ),
-            style: context.textTheme.metadata,
-          ),
-          if (_error case final error?)
-            Semantics(liveRegion: true, child: AxiErrorText(error)),
-        ],
-      ),
-      actions: widget.metadataPending
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                ?actions,
-                if (!hasPath && widget.allowed && canResolve)
-                  AxiIconButton.secondary(
-                    iconData: LucideIcons.download,
-                    tooltip: l10n.commonDownload,
-                    semanticLabel: l10n.commonDownload,
-                    loading: _activeAction == _FileTileAction.download,
-                    onPressed: _busy ? null : _downloadAttachment,
-                  )
-                else if (widget.onAllowPressed != null && !widget.allowed)
-                  AxiIconButton.secondary(
-                    iconData: LucideIcons.download,
-                    tooltip: l10n.chatAttachmentLoad,
-                    semanticLabel: l10n.chatAttachmentLoad,
-                    onPressed: widget.onAllowPressed,
-                  ),
-              ],
-            ),
+    final filename = Text(
+      _galleryDisplayFilename(metadata.filename),
+      style: context.textTheme.fieldLabel,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
     );
+    final sizeLabel = _galleryFileTileSizeLabel(
+      bytes: metadata.sizeBytes,
+      hasPath: hasPath,
+      l10n: l10n,
+    );
+    final error = _error;
+    final loadButton = widget.onAllowPressed != null && !widget.allowed
+        ? AxiIconButton.secondary(
+            iconData: LucideIcons.download,
+            tooltip: l10n.chatAttachmentLoad,
+            semanticLabel: l10n.chatAttachmentLoad,
+            onPressed: widget.onAllowPressed,
+          )
+        : null;
+    final tile = layout == null
+        ? AxiModalSurface(
+            padding: EdgeInsets.all(context.spacing.s),
+            backgroundColor: colors.card,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: sizing.attachmentPreviewExtent,
+              ),
+              child: widget.metadataPending
+                  ? const Center(child: AxiProgressIndicator())
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: context.spacing.xs,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              LucideIcons.file,
+                              size: sizing.menuItemIconSize,
+                              color: colors.primary,
+                            ),
+                            const Spacer(),
+                            ?(actions ?? loadButton),
+                          ],
+                        ),
+                        filename,
+                        Text(sizeLabel, style: context.textTheme.metadata),
+                        if (error != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: AxiErrorText(error),
+                          ),
+                        if (widget.metaText case final meta?)
+                          Text(meta, style: context.textTheme.metadata),
+                        if (showDownload)
+                          Padding(
+                            padding: EdgeInsets.only(top: context.spacing.xs),
+                            child: AxiButton.secondary(
+                              leading: Icon(
+                                LucideIcons.download,
+                                size: sizing.menuItemIconSize,
+                              ),
+                              loading:
+                                  _activeAction == _FileTileAction.download,
+                              onPressed: _busy ? null : _downloadAttachment,
+                              child: Text(l10n.commonDownload),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          )
+        : AttachmentGalleryCardContent(
+            layout: layout,
+            preview: Center(
+              child: widget.metadataPending
+                  ? const AxiProgressIndicator()
+                  : Icon(
+                      LucideIcons.file,
+                      size: sizing.iconButtonIconSize,
+                      color: colors.mutedForeground,
+                    ),
+            ),
+            caption: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: context.spacing.xxs,
+              children: [
+                filename,
+                Text.rich(
+                  TextSpan(
+                    text: sizeLabel,
+                    children: [
+                      if (widget.metaText case final meta?) ...[
+                        WidgetSpan(child: SizedBox(width: context.spacing.s)),
+                        TextSpan(text: meta),
+                      ],
+                    ],
+                  ),
+                  style: context.textTheme.metadata,
+                ),
+                if (error != null)
+                  Semantics(liveRegion: true, child: AxiErrorText(error)),
+              ],
+            ),
+            actions: widget.metadataPending
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      ?actions,
+                      if (showDownload)
+                        AxiIconButton.secondary(
+                          iconData: LucideIcons.download,
+                          tooltip: l10n.commonDownload,
+                          semanticLabel: l10n.commonDownload,
+                          loading: _activeAction == _FileTileAction.download,
+                          onPressed: _busy ? null : _downloadAttachment,
+                        )
+                      else
+                        ?loadButton,
+                    ],
+                  ),
+          );
 
     final tapTarget = AttachmentPreviewTapTarget(
       onTap: widget.metadataPending || _busy ? null : _handleTileTap,
