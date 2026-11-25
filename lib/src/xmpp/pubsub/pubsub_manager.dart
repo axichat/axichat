@@ -1496,7 +1496,7 @@ class PubSubManager extends mox.PubSubManager {
             .any((f) => f.attributes['var'] == mox.pubsubPublishOptionsXmlns)) {
       return PrivatePepNodeStatus.rejected;
     }
-    for (final name in ['configure', 'affiliations', 'subscriptions']) {
+    for (final name in ['configure', 'affiliations']) {
       final response = await read(
         mox.XMLNode.xmlns(
           tag: 'pubsub',
@@ -1532,15 +1532,13 @@ class PubSubManager extends mox.PubSubManager {
       }
       for (final entry in entries.children) {
         final jid = entry.attributes['jid'];
-        final tag = name == 'affiliations' ? 'affiliation' : 'subscription';
-        if (entry.tag != tag ||
-            jid is! String ||
-            validatedBareAddress(jid) == null) {
+        final account = jid is String ? validatedBareAddress(jid) : null;
+        if (entry.tag != 'affiliation' || account == null) {
           return PrivatePepNodeStatus.retryable;
         }
-        if (validatedBareAddress(jid) == host.toString()) continue;
-        final state = entry.attributes[tag];
-        if (state != 'none' && !(tag == 'affiliation' && state == 'outcast')) {
+        if (account == host.toString()) continue;
+        final state = entry.attributes['affiliation'];
+        if (state != 'none' && state != 'outcast') {
           return PrivatePepNodeStatus.rejected;
         }
       }
