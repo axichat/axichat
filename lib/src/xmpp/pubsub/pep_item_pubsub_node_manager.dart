@@ -294,12 +294,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           if (nodeSession.subscriptionState != mox.SubscriptionState.none) {
             final revision = nodeSession.subscriptionRevision;
             final current = await pubsub.readOwnSubscriptionState(host, nodeId);
-            if (revision != nodeSession.subscriptionRevision ||
-                current == null) {
-              return nodeSession.subscriptionReady;
+            if (revision == nodeSession.subscriptionRevision) {
+              if (current == null) return false;
+              nodeSession.subscriptionState = current;
             }
-            nodeSession.subscriptionState = current;
-            if (current != mox.SubscriptionState.none) {
+            if (nodeSession.subscriptionState != mox.SubscriptionState.none) {
               return nodeSession.subscriptionReady;
             }
           }
@@ -933,26 +932,16 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return;
     }
     final host = _selfPepHost();
-    final subscriber = event.subscriberJid?.trim();
     if (host == null ||
         event.from != host ||
-        subscriber == null ||
-        subscriber.isEmpty) {
+        !_matchesSubscriberHost(subscriberJid: event.subscriberJid, host: host))
       return;
-    }
 
-    late final mox.JID subscriberJid;
-    try {
-      subscriberJid = mox.JID.fromString(subscriber).toBare();
-    } on Exception {
-      return;
-    }
-    if (subscriberJid.toString() != host.toString()) {
-      return;
-    }
-
+    final previous = nodeSession.subscriptionState;
     nodeSession.subscriptionState = event.state;
-    if (event.state == mox.SubscriptionState.none) await subscribe();
+    if (event.state == mox.SubscriptionState.none &&
+        previous == mox.SubscriptionState.subscribed)
+      await subscribe();
   }
 
   Future<void> _handleNodeDeleted(mox.PubSubNodeDeletedEvent event) async {
@@ -1038,14 +1027,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required String? subscriberJid,
     required mox.JID host,
   }) {
-    final raw = subscriberJid?.trim();
-    if (raw == null || raw.isEmpty) {
-      return false;
-    }
-    try {
-      return mox.JID.fromString(raw).toBare().toString() == host.toString();
-    } on Exception {
-      return false;
-    }
+    return parseJid(subscriberJid) == host;
   }
 }
