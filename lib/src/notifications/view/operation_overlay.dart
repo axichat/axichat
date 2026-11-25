@@ -1420,21 +1420,25 @@ class _OperationOverlayTarget extends CompositedTransformTarget {
 class MessageOperationOverlays extends StatelessWidget {
   const MessageOperationOverlays({super.key});
 
+  static const _widePaneFraction = 0.8;
+
   @override
   Widget build(BuildContext context) {
     final scrollBehavior = ScrollConfiguration.of(context);
     return Material(
       type: MaterialType.transparency,
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.m,
-          ),
+      child: LayoutBuilder(
+        builder: (context, pane) => Container(
+          alignment: Alignment.bottomLeft,
+          padding: EdgeInsets.all(context.spacing.m),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: context.sizing.toastMaxWidth,
+              maxWidth: pane.maxWidth < compactDeviceBreakpoint
+                  ? context.sizing.toastMaxWidth
+                  : math.min(
+                      pane.maxWidth * _widePaneFraction,
+                      context.sizing.toastMaxWidth,
+                    ),
               maxHeight: context.sizing.menuMaxHeight,
             ),
             child: ScrollConfiguration(
