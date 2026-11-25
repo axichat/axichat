@@ -1790,8 +1790,9 @@ class PubSubManager extends mox.PubSubManager {
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _requestItems(
     mox.JID jid,
     String node,
-    int? maxItems,
-  ) async {
+    int? maxItems, {
+    Set<String>? itemIds,
+  }) async {
     final response = await getAttributes().sendStanza(
       mox.StanzaDetails(
         mox.Stanza.iq(
@@ -1808,6 +1809,11 @@ class PubSubManager extends mox.PubSubManager {
                     _nodeAttr: node,
                     if (maxItems != null) 'max_items': maxItems.toString(),
                   },
+                  children: [
+                    if (itemIds != null)
+                      for (final id in itemIds)
+                        mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
+                  ],
                 ),
               ],
             ),
@@ -1840,6 +1846,9 @@ class PubSubManager extends mox.PubSubManager {
           id is! String ||
           id.isEmpty ||
           !ids.add(id) ||
+          (itemIds != null && !itemIds.contains(id)) ||
+          (item.attributes['publisher'] != null &&
+              item.attributes['publisher'] is! String) ||
           (item.attributes['xmlns'] != null &&
               item.attributes['xmlns'] != mox.pubsubXmlns) ||
           item.children.length > 1) {
@@ -1857,12 +1866,54 @@ class PubSubManager extends mox.PubSubManager {
     return moxlib.Result(items);
   }
 
+  Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> getItemsById(
+    mox.JID host,
+    String node,
+    Set<String> ids, {
+    required bool emitOperationEvents,
+  }) async {
+    if (ids.isEmpty || ids.contains('')) {
+      return moxlib.Result(mox.InvalidPayloadError());
+    }
+    if (ids.length == 1) {
+      final result = await getItem(
+        host,
+        node,
+        ids.single,
+        emitOperationEvents: emitOperationEvents,
+      );
+      if (result.isType<mox.PubSubError>()) {
+        return moxlib.Result(result.get<mox.PubSubError>());
+      }
+      return moxlib.Result([result.get<mox.PubSubItem>()]);
+    }
+    return _getItems(
+      host,
+      node,
+      itemIds: ids,
+      emitOperationEvents: emitOperationEvents,
+    );
+  }
+
   @override
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> getItems(
     mox.JID jid,
     String node, {
     int? maxItems,
     bool emitOperationEvents = true,
+  }) => _getItems(
+    jid,
+    node,
+    maxItems: maxItems,
+    emitOperationEvents: emitOperationEvents,
+  );
+
+  Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _getItems(
+    mox.JID jid,
+    String node, {
+    int? maxItems,
+    Set<String>? itemIds,
+    required bool emitOperationEvents,
   }) async {
     logger.fine('PubSub getItems start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
@@ -1872,7 +1923,7 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final request = _requestItems(jid, node, maxItems);
+      final request = _requestItems(jid, node, maxItems, itemIds: itemIds);
       final result = await (node == _calendarSnapshotNode
           ? request.timeout(itemRequestTimeout)
           : _nodeRequest(node, request));

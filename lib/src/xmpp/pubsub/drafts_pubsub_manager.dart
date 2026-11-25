@@ -1517,6 +1517,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       maxXmppStanzaBytes - _stanzaOverheadBytes;
   final String _maxItems;
   Object? _activeSnapshot;
+  static const _batchItemLimit = 16;
+  static const _smallItemBytes = _maxSnapshotBytes ~/ (2 * _batchItemLimit);
+  final _smallItemIds = <String>{};
   final _unsupportedItems = <String>{};
 
   bool hasUnsupportedItem(String id) => _unsupportedItems.contains(id);
@@ -1525,7 +1528,27 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   bool get receivesNotifications => false;
 
   @override
-  bool get fetchItemsIndividually => true;
+  bool get fetchInventoryFirst => true;
+
+  @override
+  int get maxConcurrentItemRequests => 8;
+
+  @override
+  List<Set<String>> groupItemRequests(Iterable<String> ids) {
+    final groups = <Set<String>>[];
+    var small = <String>{};
+    for (final id in ids) {
+      if (!_smallItemIds.contains(id)) {
+        groups.add({id});
+        continue;
+      }
+      if (small.isEmpty) groups.add(small);
+      small.add(id);
+      if (small.length == _batchItemLimit) small = <String>{};
+    }
+    _smallItemIds.clear();
+    return groups;
+  }
 
   @override
   bool get failOnUnparsedItems => true;
@@ -1540,9 +1563,12 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       emitOperationEvents: false,
       clearCacheOnMissingNode: false,
       parseItem: (payload, {itemId}) {
-        if (itemId == null || !identical(snapshot, _activeSnapshot))
+        if (itemId == null || !identical(snapshot, _activeSnapshot)) {
           return null;
-        final draft = parsePayload(payload, itemId: itemId);
+        }
+        final bytes = utf8.encode(payload.toXml()).length;
+        if (bytes <= _smallItemBytes) _smallItemIds.add(itemId);
+        final draft = _parseItem(payload, itemId, bytes);
         if (draft != null) {
           _unsupportedItems.remove(itemId);
         } else if (ignoreUnparsedPayload(payload, itemId: itemId)) {
@@ -1556,7 +1582,11 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       return (items: <DraftSyncItem>[], isSuccess: false, isComplete: false);
     }
     if (result.isComplete) _unsupportedItems.retainAll(unsupported);
-    return result;
+    return (
+      items: result.items,
+      isSuccess: result.isSuccess,
+      isComplete: result.isComplete && unsupported.isEmpty,
+    );
   }
 
   @override
@@ -1635,12 +1665,18 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       !hasUnsupportedItem(itemId) && await retractItem(itemId);
 
   @override
-  DraftSyncItem? parsePayload(mox.XMLNode payload, {String? itemId}) {
+  Future<DraftSyncItem?> parsePayload(
+    mox.XMLNode payload, {
+    String? itemId,
+  }) async => _parseItem(payload, itemId, utf8.encode(payload.toXml()).length);
+
+  DraftSyncItem? _parseItem(mox.XMLNode payload, String? itemId, int bytes) {
     if (itemId == null ||
         itemId.isEmpty ||
         !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes) ||
-        utf8.encode(payload.toXml()).length > _maxSnapshotBytes)
+        bytes > _maxSnapshotBytes) {
       return null;
+    }
     if (payload.tag == _draftTag &&
         payload.xmlns == draftsPubSubNode &&
         payload.attributes[_draftSyncIdAttr] == itemId) {
@@ -1766,6 +1802,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Future<void> close() async {
     _activeSnapshot = null;
     _unsupportedItems.clear();
+    _smallItemIds.clear();
     await super.close();
   }
 }

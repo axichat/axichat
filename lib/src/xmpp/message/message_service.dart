@@ -2212,6 +2212,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> _isPersonalCalendarPubSubMigrationComplete();
 
   String? _draftSourceId;
+  ({int epoch, Future<void> tail, Future<bool> result})? _draftSnapshotTask;
   AsyncQueue _draftSyncOperations = AsyncQueue();
   final Map<Object, DraftMutationOperation> _draftMutationTails = {};
   final _sendingDraftIdsController = StreamController<Set<int>>.broadcast();
@@ -4089,10 +4090,40 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return synchronized && stored.publicationState == 'published';
   }
 
-  Future<bool> syncDraftsSnapshot() async {
+  Future<bool> syncDraftsSnapshot() {
     final operations = _draftSyncOperations;
-    final operationEpoch = lifecycleEpoch;
-    return operations.run(() => _syncDraftsSnapshotPass(operationEpoch));
+    final epoch = lifecycleEpoch;
+    final active = _draftSnapshotTask;
+    if (active != null &&
+        active.epoch == epoch &&
+        identical(active.tail, operations.pending)) {
+      final manager = _draftsManager;
+      if (manager != null &&
+          XmppBootstrapActivity.current?.group?.kind ==
+              XmppOperationKind.pubSubDrafts) {
+        return manager.syncOperation.run(
+          visible: true,
+          emit: emitXmppOperation,
+          action: () => active.result,
+          succeeded: (ok) => ok,
+        );
+      }
+      return active.result;
+    }
+    late final Future<bool> result;
+    result = operations.run(() => _syncDraftsSnapshotPass(epoch)).whenComplete(
+      () {
+        if (identical(_draftSnapshotTask?.result, result)) {
+          _draftSnapshotTask = null;
+        }
+      },
+    );
+    _draftSnapshotTask = (
+      epoch: epoch,
+      tail: operations.pending,
+      result: result,
+    );
+    return result;
   }
 
   void _requireDraftSession(int operationEpoch) {
@@ -4197,7 +4228,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       if (snapshot.isComplete && importsSucceeded) {
         await _markMissingPublishedDraftReplicasPending(
-          manager: manager,
           remoteCounters: acceptedRemoteCounters,
         );
       }
@@ -4593,14 +4623,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _markMissingPublishedDraftReplicasPending({
-    required DraftsPubSubManager manager,
     required Map<String, int> remoteCounters,
   }) async {
     await _dbOp<XmppDatabase>((db) async {
       final values = await db.getAllDraftReplicaValues();
       for (final value in values) {
         if (value.publicationState == 'published' &&
-            !manager.hasUnsupportedItem(value.itemId) &&
             remoteCounters[value.itemId] != value.counter) {
           await db.markDraftReplicaSyncIssue(
             itemId: value.itemId,
@@ -4670,6 +4698,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final privacy = await manager.draftPrivacyStatus(value.itemId);
         _requireDraftSession(operationEpoch);
         if (privacy != PrivatePepNodeStatus.ready) {
+          SafeLogging.traceRefresh('draft publication privacy=${privacy.name}');
           publicationsSucceeded = false;
           if (privacy == PrivatePepNodeStatus.rejected) {
             await _markDraftReplicaSyncIssue(
@@ -4685,6 +4714,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationEpoch,
       );
       _requireDraftSession(operationEpoch);
+      if (preparation.status != _DraftReplicaPreparationStatus.ready) {
+        SafeLogging.traceRefresh(
+          'draft publication preparation=${preparation.status.name}',
+        );
+      }
       switch (preparation.status) {
         case _DraftReplicaPreparationStatus.retryable:
           publicationsSucceeded = false;
@@ -14932,8 +14966,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : _mamGlobalSyncOwner ??
               (_pendingManualMamOperation ??=
                   XmppPubSubOperation.globalHistory());
-    if (report != null && operation != null)
+    if (report != null && operation != null) {
       operation.join(report, emitXmppOperation);
+    }
     report?.historyOperation = operation;
     try {
       return await _untilMamDisconnect(() {
@@ -17069,6 +17104,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _draftWithdrawalSubscription = null;
     _draftSourceId = null;
     _draftSyncOperations = AsyncQueue();
+    _draftSnapshotTask = null;
     _scheduledDraftSyncIds = <String>{};
     await super._reset();
 
