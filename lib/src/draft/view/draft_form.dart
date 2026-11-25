@@ -294,7 +294,6 @@ class DraftFormState extends State<DraftForm> {
     if (widget.id == null &&
         (widget.quoteTarget != null || _forwardedBlocks.isNotEmpty)) {
       _bodyTextController.selection = const TextSelection.collapsed(offset: 0);
-      _bodyFocusNode.requestFocus();
     }
     _subjectFocusNode = FocusNode();
     _pendingAttachments = const [];
@@ -445,6 +444,10 @@ class DraftFormState extends State<DraftForm> {
 
   Future<void> _handleForwardUnblockOriginal(String blockId) async {
     if (_savingDraft || _discardingDraft) {
+      return;
+    }
+    if (_forwardPreviewUnblockedOriginal[blockId] == true) {
+      setState(() => _forwardPreviewUnblockedOriginal.remove(blockId));
       return;
     }
     final l10n = context.l10n;
@@ -3489,6 +3492,8 @@ class _DraftForwardedPreview extends StatelessWidget {
                       : context.l10n.chatMessageForwardFailed,
                 ),
                 Wrap(
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
                   children: [
                     AxiButton.outline(
                       loading: loadingIds.contains(block.blockId),
@@ -3566,7 +3571,9 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
         ),
         SizedBox(height: spacing.s),
         Wrap(
-          alignment: WrapAlignment.end,
+          spacing: spacing.s,
+          runSpacing: spacing.s,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             AxiButton.outline(
               size: AxiButtonSize.sm,

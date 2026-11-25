@@ -44,6 +44,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       _EmailHtmlDerivationPhase.loading;
   late String _normalizedHtmlBody;
   late bool _hasRenderableRemoteImages;
+  bool _hasOriginalRemoteImages = false;
   late bool _hasBlockedHtmlContent;
   late bool _hasCidHtmlImages;
   late String _preparedHtmlBodyForFallback;
@@ -67,6 +68,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     _derivationRequestId += 1;
     final requestId = _derivationRequestId;
     _normalizedHtmlBody = widget.html.trim();
+    _hasOriginalRemoteImages = false;
     if (_normalizedHtmlBody.isEmpty) {
       _derivationPhase = _EmailHtmlDerivationPhase.ready;
       _hasRenderableRemoteImages = false;
@@ -98,6 +100,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
         ? _EmailHtmlDerivationPhase.limited
         : _EmailHtmlDerivationPhase.ready;
     _hasRenderableRemoteImages = derivation.containsRemoteImages;
+    _hasOriginalRemoteImages = derivation.containsOriginalRemoteImages;
     _hasBlockedHtmlContent = derivation.containsBlockedWebViewContent;
     _hasCidHtmlImages = derivation.containsCidImages;
     _preparedHtmlBodyForFallback = derivation.preparedFlutterHtml;
@@ -142,8 +145,6 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     final onLinkTap = widget.onLinkTap;
     final onRemoteImagesApproved = widget.onRemoteImagesApproved;
     final onOriginalContentUnblocked = widget.onOriginalContentUnblocked;
-    final hasBlockedRemoteHtmlImages =
-        !shouldLoadSafeRemoteImages && _hasRenderableRemoteImages;
     final hasBlockedHtmlContent = _hasBlockedHtmlContent;
     final hasCidHtmlImages = _hasCidHtmlImages;
     final emailHtmlContentMode =
@@ -152,6 +153,14 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
         : EmailHtmlContentMode.safe;
     final isOriginalEmailContent =
         emailHtmlContentMode == EmailHtmlContentMode.originalPassive;
+    final hasRemoteImages = isOriginalEmailContent
+        ? _hasOriginalRemoteImages
+        : _hasRenderableRemoteImages;
+    final onAlwaysLoadImages = hasRemoteImages
+        ? widget.onAlwaysLoadImages
+        : null;
+    final hasBlockedRemoteHtmlImages =
+        !shouldLoadSafeRemoteImages && hasRemoteImages;
     final allowRemoteImagesInWebView = emailHtmlContentMode.allowsRemoteImages(
       shouldLoadSafeRemoteImages: shouldLoadSafeRemoteImages,
     );
@@ -174,7 +183,8 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
         : EmailOriginalContentAction.hidden;
     final showEmailActionRow =
         originalContentAction.isVisible ||
-        (hasBlockedRemoteHtmlImages && onRemoteImagesApproved != null);
+        (hasBlockedRemoteHtmlImages && onRemoteImagesApproved != null) ||
+        onAlwaysLoadImages != null;
     return Column(
       spacing: spacing.m,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,12 +192,12 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       children: [
         if (showEmailActionRow)
           EmailActionButtonRow(
-            onAlwaysLoadImages: widget.onAlwaysLoadImages,
+            onAlwaysLoadImages: onAlwaysLoadImages,
             onLoadImages: hasBlockedRemoteHtmlImages
                 ? onRemoteImagesApproved
                 : null,
             originalContentAction: originalContentAction,
-            onViewOriginal: hasBlockedHtmlContent && !isOriginalEmailContent
+            onViewOriginal: hasBlockedHtmlContent
                 ? onOriginalContentUnblocked
                 : null,
           ),

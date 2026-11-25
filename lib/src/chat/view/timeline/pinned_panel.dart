@@ -854,13 +854,22 @@ class PinnedMessageTile extends StatelessWidget {
             : emailDerivation.preparedFlutterHtml;
         if (preparedHtmlBody.trim().isNotEmpty) {
           if (canShow &&
-              !shouldLoadImages &&
-              emailDerivation.containsRemoteImages) {
+              emailDerivation.containsRemoteImages &&
+              (!shouldLoadImages ||
+                  (chat.canRememberEmailImagesFor(effectiveMessage) &&
+                      !chat.allowsEmailRemoteImages(
+                        globalEnabled: settings.autoLoadEmailImages,
+                      )))) {
             contentChildren.add(
               EmailImagePermissionActions(
-                onShowOnce: () =>
-                    onEmailImagesApproved(effectiveMessage.stanzaID),
-                onAlwaysShow: chat.canRememberEmailImagesFor(effectiveMessage)
+                onShowOnce: shouldLoadImages
+                    ? null
+                    : () => onEmailImagesApproved(effectiveMessage.stanzaID),
+                onAlwaysShow:
+                    chat.canRememberEmailImagesFor(effectiveMessage) &&
+                        !chat.allowsEmailRemoteImages(
+                          globalEnabled: settings.autoLoadEmailImages,
+                        )
                     ? () =>
                           locate<ChatBloc>().allowSenderImages(effectiveMessage)
                     : null,

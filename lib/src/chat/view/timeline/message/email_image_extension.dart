@@ -848,10 +848,12 @@ class EmailImagePermissionActions extends StatefulWidget {
     this.onAlwaysShow,
     this.download,
     this.attachmentBuilder,
+    this.displayAction,
   });
   final VoidCallback? onShowOnce;
   final Future<bool> Function()? onAlwaysShow;
   final Future<bool?> Function()? download;
+  final Widget? displayAction;
   final Widget Function(BuildContext, Widget?, {required bool showControls})?
   attachmentBuilder;
 
@@ -862,10 +864,12 @@ class EmailImagePermissionActions extends StatefulWidget {
 
 class _EmailImagePermissionActionsState
     extends State<EmailImagePermissionActions> {
-  bool _loadingOnce = false;
+  bool _downloading = false;
   bool _saving = false;
   bool _approvalFailed = false;
   bool _downloadFailed = false;
+
+  bool get _busy => _downloading || _saving;
 
   Future<bool?> _attempt(Future<bool?> Function() action) async {
     try {
@@ -880,37 +884,47 @@ class _EmailImagePermissionActionsState
   }
 
   Future<void> _show({required bool remember}) async {
-    if (_loadingOnce || _saving) return;
-    final onShowOnce = widget.onShowOnce;
+    if (_busy) return;
+    final onAlwaysShow = remember ? widget.onAlwaysShow : null;
+    if (remember && onAlwaysShow == null) return;
     final download = widget.download;
     if (!remember && download == null) {
-      onShowOnce?.call();
+      widget.onShowOnce?.call();
       return;
     }
     setState(() {
-      _saving = remember;
-      _loadingOnce = !remember;
+      _saving = onAlwaysShow != null;
+      _downloading = download != null;
       if (remember) _approvalFailed = false;
       _downloadFailed = false;
     });
+    await Future.wait<void>([
+      if (onAlwaysShow != null) _saveSenderPreference(onAlwaysShow),
+      if (download != null) _downloadImages(download, showOnce: !remember),
+    ]);
+  }
+
+  Future<void> _saveSenderPreference(Future<bool> Function() save) async {
     try {
-      final results = await Future.wait<bool?>([
-        if (remember) _attempt(widget.onAlwaysShow!),
-        if (download != null) _attempt(download),
-      ]);
-      if (!mounted) return;
-      if (remember) _approvalFailed = results.first == false;
-      _downloadFailed = download != null && results.last == false;
-      if (!remember && !_downloadFailed && !results.contains(null)) {
-        widget.onShowOnce?.call();
+      final result = await _attempt(save);
+      if (mounted) _approvalFailed = result == false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _downloadImages(
+    Future<bool?> Function() download, {
+    required bool showOnce,
+  }) async {
+    try {
+      final result = await _attempt(download);
+      if (mounted) {
+        _downloadFailed = result == false;
+        if (showOnce && result == true) widget.onShowOnce?.call();
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _loadingOnce = false;
-          _saving = false;
-        });
-      }
+      if (mounted) setState(() => _downloading = false);
     }
   }
 
@@ -918,10 +932,27 @@ class _EmailImagePermissionActionsState
   Widget build(BuildContext context) {
     final builder = widget.attachmentBuilder;
     final l10n = context.l10n;
+    final loadImagesPending =
+        _downloading && (!_saving || widget.onAlwaysShow == null);
+    final showSaveProgressBelowPreview =
+        builder != null && _saving && !_downloading;
+    final senderPreferenceAction =
+        widget.onAlwaysShow != null || showSaveProgressBelowPreview
+        ? AxiButton.ghost(
+            size: AxiButtonSize.toolbar,
+            loading: _saving,
+            disabledReason: context.settingOfflineReason,
+            onPressed: _busy || !context.canEditSynced
+                ? null
+                : () => _show(remember: true),
+            child: Text(l10n.emailAlwaysShowSenderImages),
+          )
+        : null;
     final actions =
         widget.onShowOnce == null &&
-            !_loadingOnce &&
-            !_saving &&
+            (senderPreferenceAction == null || showSaveProgressBelowPreview) &&
+            widget.displayAction == null &&
+            !loadImagesPending &&
             !_downloadFailed
         ? null
         : Column(
@@ -940,54 +971,49 @@ class _EmailImagePermissionActionsState
                   child: AxiErrorText(l10n.chatEmailImageFailedLabel),
                 ),
               Wrap(
-                spacing: context.spacing.xs,
-                runSpacing: context.spacing.xs,
+                spacing: context.spacing.s,
+                runSpacing: context.spacing.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  AxiButton.primary(
-                    size: AxiButtonSize.sm,
-                    loading:
-                        _loadingOnce ||
-                        (_saving && widget.onAlwaysShow == null),
-                    onPressed: _saving || _loadingOnce
-                        ? null
-                        : () => _show(remember: false),
-                    child: Text(
-                      widget.onShowOnce != null
-                          ? l10n.emailShowImagesOnce
-                          : _downloadFailed
-                          ? l10n.commonRetry
-                          : l10n.chatAttachmentDownload,
+                  if (widget.onShowOnce != null ||
+                      _downloadFailed ||
+                      loadImagesPending)
+                    AxiButton.outline(
+                      size: AxiButtonSize.toolbar,
+                      loading: loadImagesPending,
+                      onPressed: _busy ? null : () => _show(remember: false),
+                      child: Text(
+                        widget.onShowOnce != null
+                            ? l10n.chatEmailLoadImagesButton
+                            : _downloadFailed
+                            ? l10n.commonRetry
+                            : l10n.chatAttachmentDownload,
+                      ),
                     ),
-                  ),
-                  if (widget.onAlwaysShow != null)
-                    AxiButton.ghost(
-                      size: AxiButtonSize.sm,
-                      loading: _saving,
-                      disabledReason: context.settingOfflineReason,
-                      onPressed:
-                          _saving || _loadingOnce || !context.canEditSynced
-                          ? null
-                          : () => _show(remember: true),
-                      child: Text(l10n.emailAlwaysShowSenderImages),
-                    ),
+                  ?widget.displayAction,
+                  if (!showSaveProgressBelowPreview) ?senderPreferenceAction,
                 ],
               ),
             ],
           );
     final content = builder == null
         ? actions
-        : builder(context, actions, showControls: _loadingOnce || _saving);
-    if (!_approvalFailed) return content ?? const SizedBox.shrink();
+        : builder(context, actions, showControls: _downloading);
+    if (!showSaveProgressBelowPreview && !_approvalFailed) {
+      return content ?? const SizedBox.shrink();
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.xs,
       children: [
         if (content != null) Flexible(child: content),
-        Semantics(
-          liveRegion: true,
-          child: AxiErrorText(l10n.emailSenderImagePreferenceSaveFailed),
-        ),
+        if (showSaveProgressBelowPreview) senderPreferenceAction!,
+        if (_approvalFailed)
+          Semantics(
+            liveRegion: true,
+            child: AxiErrorText(l10n.emailSenderImagePreferenceSaveFailed),
+          ),
       ],
     );
   }
@@ -1076,26 +1102,17 @@ class EmailActionButtonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onLoadImages = this.onLoadImages;
-    final spacing = context.spacing;
     return Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: spacing.s,
-        runSpacing: spacing.s,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (onLoadImages != null)
-            EmailImagePermissionActions(
-              onShowOnce: onLoadImages,
-              onAlwaysShow: onAlwaysLoadImages,
-            ),
-          if (originalContentAction.isVisible)
-            EmailOriginalContentButton(
-              action: originalContentAction,
-              onTap: originalContentAction.isAvailable ? onViewOriginal : null,
-            ),
-        ],
+      alignment: AlignmentDirectional.centerStart,
+      child: EmailImagePermissionActions(
+        onShowOnce: onLoadImages,
+        onAlwaysShow: onAlwaysLoadImages,
+        displayAction: originalContentAction.isVisible
+            ? EmailOriginalContentButton(
+                action: originalContentAction,
+                onTap: onViewOriginal,
+              )
+            : null,
       ),
     );
   }
@@ -1144,9 +1161,15 @@ class _EmailOriginalContentButtonState
     if (widget.action.isActive) {
       return AxiButton.outline(
         size: AxiButtonSize.toolbar,
-        selected: true,
-        onPressed: null,
-        child: Text(context.l10n.chatEmailViewingOriginalButton),
+        selected: widget.onTap == null,
+        onPressed: widget.onTap == null || _pending
+            ? null
+            : () => unawaited(_handleTap()),
+        child: Text(
+          widget.onTap == null
+              ? context.l10n.chatEmailViewingOriginalButton
+              : '${context.l10n.chatEmailViewingOriginalButton} · ${context.l10n.commonUndo}',
+        ),
       );
     }
     return AxiButton.outline(

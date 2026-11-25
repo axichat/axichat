@@ -1109,8 +1109,12 @@ class _ChatState extends State<Chat> {
     BuildContext context,
     String contentKey, {
     String? messageId,
+    bool restore = true,
   }) async {
     if (_originalEmailContentKeys.contains(contentKey)) {
+      if (restore) {
+        setState(() => _originalEmailContentKeys.remove(contentKey));
+      }
       if (messageId != null) {
         _clearMultiSelection();
         _recordAndArmWebViewAutoScrollTarget(
@@ -2981,14 +2985,16 @@ class _ChatState extends State<Chat> {
     required EmailOriginalContentAction originalContentAction,
     required Future<void> Function()? onViewOriginal,
   }) {
-    if (onLoadImages == null && !originalContentAction.isVisible) {
+    if (onLoadImages == null &&
+        onAlwaysLoadImages == null &&
+        !originalContentAction.isVisible) {
       return null;
     }
     return EmailActionButtonRow(
       onLoadImages: onLoadImages,
       onAlwaysLoadImages: onAlwaysLoadImages,
       originalContentAction: originalContentAction,
-      onViewOriginal: originalContentAction.isAvailable ? onViewOriginal : null,
+      onViewOriginal: onViewOriginal,
     );
   }
 
@@ -3062,7 +3068,6 @@ class _ChatState extends State<Chat> {
     required bool isSingleSelection,
     required bool autoLoadEmailImages,
     required Message sourceMessage,
-    required bool hasRemoteHtmlImages,
     required String? rawHtmlBody,
     required String normalizedHtmlBody,
     required String? normalizedHtmlText,
@@ -3137,6 +3142,9 @@ class _ChatState extends State<Chat> {
           originalContentApproved: originalContentApproved,
           normalizedHtmlBody: normalizedHtmlBody,
         );
+    final hasRemoteHtmlImages = shouldRenderOriginalHtmlBody
+        ? emailDerivation.containsOriginalRemoteImages
+        : emailDerivation.containsRemoteImages;
     final shouldRenderSelectedHtmlBody =
         isSingleSelection && normalizedHtmlBody.trim().isNotEmpty;
     final displayedHtml = shouldRenderOriginalHtmlBody && rawHtmlBody != null
@@ -3175,11 +3183,12 @@ class _ChatState extends State<Chat> {
       originalContentVisible: shouldRenderOriginalHtmlBody,
     );
     final initialChildCount = bubbleTextChildren.length;
-    final onViewOriginal = originalContentAction.isAvailable
+    final onViewOriginal = originalContentAction.isVisible
         ? () => _handleOriginalEmailContentRequested(
             context,
             originalContentKey,
             messageId: timelineMessageId,
+            restore: originalContentAction.isActive,
           )
         : null;
 
@@ -3221,7 +3230,11 @@ class _ChatState extends State<Chat> {
         padding: EdgeInsets.only(bottom: context.spacing.xs),
         onLoadImages: shouldShowLoadImagesButton ? onLoadRequested : null,
         onAlwaysLoadImages:
-            chat?.canRememberEmailImagesFor(sourceMessage) == true
+            shouldRenderHtmlBody &&
+                hasRemoteHtmlImages &&
+                canShow &&
+                !autoLoadEmailImages &&
+                chat?.canRememberEmailImagesFor(sourceMessage) == true
             ? () {
                 final save = context.read<ChatBloc>().allowSenderImages(
                   sourceMessage,
@@ -3372,7 +3385,6 @@ class _ChatState extends State<Chat> {
           isSingleSelection: isSingleSelection,
           autoLoadEmailImages: autoLoadEmailImages,
           sourceMessage: sourceMessage,
-          hasRemoteHtmlImages: emailDerivation.containsRemoteImages,
           rawHtmlBody: block.resolvedHtmlBody,
           normalizedHtmlBody:
               block.emailDisplayBody?.selectedDisplayHtml ?? normalizedHtmlBody,
@@ -3921,7 +3933,6 @@ class _ChatState extends State<Chat> {
           isSingleSelection: isSingleSelection,
           autoLoadEmailImages: autoLoadEmailImages,
           sourceMessage: messageModel,
-          hasRemoteHtmlImages: inlineEmailDerivation.containsRemoteImages,
           rawHtmlBody: resolvedHtmlBody,
           normalizedHtmlBody:
               timelineMessageItem.emailDisplayBody?.selectedDisplayHtml ??

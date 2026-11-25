@@ -386,7 +386,10 @@ class DraftComposerView extends StatelessWidget {
               retainInputConnectionOnReadOnly: true,
               minLines: presentation.bodyMinLines,
               maxLines: null,
-              padding: fieldPadding,
+              padding: fieldPadding?.copyWith(
+                left: spacing.s,
+                right: spacing.s,
+              ),
               constraints: inputConstraints,
               scrollPhysics: presentation.fillsViewport
                   ? const NeverScrollableScrollPhysics()

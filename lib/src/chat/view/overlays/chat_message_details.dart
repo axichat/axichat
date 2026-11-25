@@ -182,7 +182,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                       message.stanzaID,
                     ));
             final alwaysShow =
-                canShow && chat.canRememberEmailImagesFor(message)
+                canShow && !autoLoad && chat.canRememberEmailImagesFor(message)
                 ? () => locate<ChatBloc>().allowSenderImages(message)
                 : null;
             void onRemoteImagesApproved() =>

@@ -300,6 +300,10 @@ pre, code {
     'xmpp',
   };
   static const Set<String> _remoteImageSchemes = <String>{'http', 'https'};
+  static final _remoteSrcsetCandidatePattern = RegExp(
+    r'(?:^|[,\s])((?:https?:)?//[^\s,]+)',
+    caseSensitive: false,
+  );
   static const Set<String> _sanitizedHostOptionalSchemes = <String>{
     'mailto',
     'xmpp',
@@ -836,16 +840,19 @@ pre, code {
       preparedFlutterHtml,
       includeLinkTargets: true,
     ).trim();
+    final hasRemoteImages = containsRenderableRemoteImages(normalizedHtml);
+    final hasBlockedContent = containsBlockedWebViewContent(normalizedHtml);
     final derivation = (
       preparedFlutterHtml: preparedFlutterHtml,
       exceededBudget: prepared.exceededBudget,
       visibleBodyText: visibleBodyText,
       isPlainTextHtml: isPlainTextHtml(normalizedHtml),
       hasHiddenLinkTargets: linkExpandedBodyText != visibleBodyText,
-      containsRemoteImages: containsRenderableRemoteImages(normalizedHtml),
-      containsBlockedWebViewContent: containsBlockedWebViewContent(
-        normalizedHtml,
-      ),
+      containsRemoteImages: hasRemoteImages,
+      containsOriginalRemoteImages:
+          hasRemoteImages ||
+          (hasBlockedContent && _containsOriginalRemoteImages(normalizedHtml)),
+      containsBlockedWebViewContent: hasBlockedContent,
       containsCidImages: containsCidImages(normalizedHtml),
     );
     _putEmailDerivation(key, derivation);
@@ -892,6 +899,8 @@ pre, code {
         final isPlainTextHtml = item['isPlainTextHtml'];
         final hasHiddenLinkTargets = item['hasHiddenLinkTargets'];
         final containsRemoteImages = item['containsRemoteImages'];
+        final containsOriginalRemoteImages =
+            item['containsOriginalRemoteImages'];
         final containsBlockedWebViewContent =
             item['containsBlockedWebViewContent'];
         final containsCidImages = item['containsCidImages'];
@@ -902,6 +911,7 @@ pre, code {
             isPlainTextHtml is! bool ||
             hasHiddenLinkTargets is! bool ||
             containsRemoteImages is! bool ||
+            containsOriginalRemoteImages is! bool ||
             containsBlockedWebViewContent is! bool ||
             containsCidImages is! bool ||
             exceededBudget is! bool) {
@@ -914,6 +924,7 @@ pre, code {
           isPlainTextHtml: isPlainTextHtml,
           hasHiddenLinkTargets: hasHiddenLinkTargets,
           containsRemoteImages: containsRemoteImages,
+          containsOriginalRemoteImages: containsOriginalRemoteImages,
           containsBlockedWebViewContent: containsBlockedWebViewContent,
           containsCidImages: containsCidImages,
         ));
@@ -974,6 +985,7 @@ pre, code {
       (derivation.isPlainTextHtml ? 1 : 0) +
       (derivation.hasHiddenLinkTargets ? 1 : 0) +
       (derivation.containsRemoteImages ? 1 : 0) +
+      (derivation.containsOriginalRemoteImages ? 1 : 0) +
       (derivation.containsBlockedWebViewContent ? 1 : 0) +
       (derivation.containsCidImages ? 1 : 0);
 
@@ -1027,7 +1039,18 @@ pre, code {
     return comparableRenderedText != comparableHtmlText;
   }
 
-  static List<String> imageSources(String html) {
+  static List<String> imageSources(String html) =>
+      _imageSources(html, includeResponsiveSources: false);
+
+  static bool _containsOriginalRemoteImages(String html) => _imageSources(
+    html,
+    includeResponsiveSources: true,
+  ).any((source) => source.startsWith('//') || _isRemoteImageSource(source));
+
+  static List<String> _imageSources(
+    String html, {
+    required bool includeResponsiveSources,
+  }) {
     try {
       final fragment = _parseHtmlFragment(_truncateHtmlInput(html));
       final budget = _HtmlNodeBudget(
@@ -1037,7 +1060,14 @@ pre, code {
       );
       final sources = <String>[];
       final seenSources = <String>{};
-      _collectImageSources(fragment.nodes, sources, seenSources, budget, 0);
+      _collectImageSources(
+        fragment.nodes,
+        sources,
+        seenSources,
+        budget,
+        0,
+        includeResponsiveSources: includeResponsiveSources,
+      );
       return sources;
     } on Exception {
       return const <String>[];
@@ -4063,8 +4093,9 @@ pre, code {
     List<String> sources,
     Set<String> seenSources,
     _HtmlNodeBudget budget,
-    int depth,
-  ) {
+    int depth, {
+    bool includeResponsiveSources = false,
+  }) {
     for (final node in nodes) {
       if (!budget.allow(depth)) {
         return;
@@ -4077,6 +4108,18 @@ pre, code {
             sources.add(source);
           }
         }
+        if (includeResponsiveSources &&
+            (tag == 'img' ||
+                (tag == 'source' && node.parent?.localName == 'picture'))) {
+          if (node.attributes['srcset'] case final srcset?) {
+            for (final match in _remoteSrcsetCandidatePattern.allMatches(
+              srcset,
+            )) {
+              final source = match.group(1)!;
+              if (seenSources.add(source)) sources.add(source);
+            }
+          }
+        }
       }
       if (node.nodes.isNotEmpty) {
         _collectImageSources(
@@ -4085,6 +4128,7 @@ pre, code {
           seenSources,
           budget,
           depth + 1,
+          includeResponsiveSources: includeResponsiveSources,
         );
       }
     }
@@ -4636,6 +4680,7 @@ List<Map<String, Object>> _deriveEmailHtmlDerivationsForCache(
       'isPlainTextHtml': derivation.isPlainTextHtml,
       'hasHiddenLinkTargets': derivation.hasHiddenLinkTargets,
       'containsRemoteImages': derivation.containsRemoteImages,
+      'containsOriginalRemoteImages': derivation.containsOriginalRemoteImages,
       'containsBlockedWebViewContent': derivation.containsBlockedWebViewContent,
       'containsCidImages': derivation.containsCidImages,
     });
@@ -4650,6 +4695,7 @@ typedef EmailHtmlDerivation = ({
   bool isPlainTextHtml,
   bool hasHiddenLinkTargets,
   bool containsRemoteImages,
+  bool containsOriginalRemoteImages,
   bool containsBlockedWebViewContent,
   bool containsCidImages,
 });
