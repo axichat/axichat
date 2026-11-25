@@ -52,6 +52,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   final Map<String, Future<void>> _publicationRetries = {};
   List<XmppOperation> _operations = const <XmppOperation>[];
   final _refreshCompletions = <String, StreamSubscription<void>>{};
+  final _failureNoticeIds = Expando<String>();
   Timer? _emitTimer;
   late final StreamSubscription<XmppOperationEvent> _subscription;
   late final StreamSubscription<ConnectionState> _connectivitySubscription;
@@ -164,6 +165,15 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     final batch = _activeOperations[key];
     if (batch == null) {
       if (event.stage == XmppOperationStage.failed) {
+        final failure = event.error;
+        final previousId = failure is XmppPubSubOperation
+            ? _failureNoticeIds[failure]
+            : null;
+        if (previousId != null &&
+            _operations.any((op) => op.id == previousId)) {
+          _failOperation(previousId, failure: failure);
+          return;
+        }
         final id = _startOperation(
           event.kind,
           manualRefresh: event.manualRefresh,
@@ -171,6 +181,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
           accountLabel: accountLabel,
           retryable: false,
           existingId: null,
+          restoredFailureId: previousId,
         );
         _failOperation(id, failure: event.error);
         return;
@@ -216,6 +227,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     required String? accountLabel,
     required bool retryable,
     required String? existingId,
+    String? restoredFailureId,
   }) {
     final operations = List<XmppOperation>.of(_operations);
     if (retryable) {
@@ -246,8 +258,10 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       return existing.id;
     }
 
-    final String operationId = generateRandomString(length: 10);
-    final String id = '${kind.name}-$operationId';
+    final id = switch (restoredFailureId) {
+      final String original => original,
+      null => '${kind.name}-${generateRandomString(length: 10)}',
+    };
     final XmppOperation operation = XmppOperation(
       id: id,
       kind: kind,
@@ -268,6 +282,8 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }
 
   void _failOperation(String id, {Object? failure}) {
+    if (failure is XmppPubSubOperation) _failureNoticeIds[failure] = id;
+    unawaited(_refreshCompletions.remove(id)?.cancel());
     final settled = failure is XmppPubSubOperation
         ? failure.retainFailureUntil
         : null;
@@ -618,23 +634,28 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 
   @override
   Future<void> close() async {
-    await Future.wait(_refreshCompletions.values.map((sub) => sub.cancel()));
-    _refreshCompletions.clear();
-    await _subscription.cancel();
-    await _connectivitySubscription.cancel();
-    await Future.wait(_publicationRetries.values);
-    _staleOperationTimer?.cancel();
-    _emitTimer?.cancel();
-    _emitTimer = null;
-    for (final timer in _completionTimers.values.toList(growable: false)) {
-      timer.cancel();
+    try {
+      await Future.wait([
+        _subscription.cancel(),
+        _connectivitySubscription.cancel(),
+      ]);
+      await Future.wait(_publicationRetries.values);
+    } finally {
+      _staleOperationTimer?.cancel();
+      _emitTimer?.cancel();
+      _emitTimer = null;
+      for (final timer in _completionTimers.values.toList(growable: false)) {
+        timer.cancel();
+      }
+      _completionTimers.clear();
+      await Future.wait(_refreshCompletions.values.map((sub) => sub.cancel()));
+      _refreshCompletions.clear();
+      for (final timer in _retentionTimers.values.toList(growable: false)) {
+        timer.cancel();
+      }
+      _retentionTimers.clear();
+      await super.close();
     }
-    _completionTimers.clear();
-    for (final timer in _retentionTimers.values.toList(growable: false)) {
-      timer.cancel();
-    }
-    _retentionTimers.clear();
-    return super.close();
   }
 }
 

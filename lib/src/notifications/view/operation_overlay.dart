@@ -256,6 +256,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (_entries.any((entry) => entry.operation.id == operation.id)) {
       return true;
     }
+    if (_removalDisposalTimers.containsKey(operation.id)) return false;
     final listState = _listKey.currentState;
     if (listState == null) {
       return false;
@@ -483,19 +484,21 @@ class _OperationOverlayState extends State<_OperationOverlay>
     }
     final duration = _resolveAnimationDuration();
     _removingEntries.add(removedEntry);
-    listState.removeItem(
-      index,
-      (context, animation) => _RemovingToastListItem(
+    listState.removeItem(index, (context, animation) {
+      if (_entries.any((entry) => entry.operation.id == id)) {
+        return const SizedBox.shrink();
+      }
+      return _RemovingToastListItem(
         operation: removedEntry.operation,
         animation: animation,
         spinnerController: removedEntry.spinnerController,
-      ),
-      duration: duration,
-    );
+      );
+    }, duration: duration);
     _removalDisposalTimers[removedEntry.operation.id] = Timer(duration, () {
       _removalDisposalTimers.remove(removedEntry.operation.id);
       _removingEntries.remove(removedEntry);
       removedEntry.dispose();
+      _processInsertQueue();
     });
   }
 

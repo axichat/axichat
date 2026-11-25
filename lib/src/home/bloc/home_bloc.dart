@@ -83,8 +83,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   StreamSubscription<void>? _emailSyncSubscription;
   EmailService? _emailSyncSubscriptionService;
   Future<void>? _emailSyncSubscriptionTask;
-  Future<_HomeRefreshOutcome>? _syncTask;
+  ({Future<_HomeRefreshOutcome> result, XmppManualRefreshReport report})?
+  _syncTask;
   Future<void>? _silentSyncTask;
+  bool _acceptsRefreshRequests = true;
 
   void _onActiveTabChanged(
     HomeActiveTabChanged event,
@@ -171,6 +173,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeRefreshRequested event,
     Emitter<HomeState> emit,
   ) async {
+    if (!_acceptsRefreshRequests) return;
     await _runSync(emit, _runRefreshGesture);
   }
 
@@ -187,7 +190,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   ) async {
     final pending = _syncTask;
     if (pending != null) {
-      await pending;
+      await pending.result;
       return;
     }
 
@@ -209,7 +212,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     final task = _runAfterRefreshLoadingTick(
       () => report.run(action, emitFailure: _xmppService.emitXmppOperation),
     );
-    _syncTask = task;
+    _syncTask = (result: task, report: report);
 
     try {
       final outcome = await task;
@@ -264,7 +267,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         ),
       );
     } finally {
-      if (identical(_syncTask, task)) {
+      if (identical(_syncTask?.result, task)) {
         _syncTask = null;
       }
     }
@@ -361,6 +364,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   @override
   Future<void> close() async {
+    _acceptsRefreshRequests = false;
+    _syncTask?.report.releaseFeedback();
     _emailService = null;
     await _reconcileEmailSyncSubscription();
     return super.close();

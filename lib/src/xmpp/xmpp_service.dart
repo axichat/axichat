@@ -4558,6 +4558,9 @@ class XmppService extends XmppBase
     final _XmppBootstrapRunResult bootstrapResult;
     final report = XmppManualRefreshReport.current;
     final pending = _manualBootstrap ??= _startManualBootstrap(report);
+    if (report != null) {
+      pending.report?.attach(report, emitFailure: emitXmppOperation);
+    }
     try {
       bootstrapResult = await pending.result.timeout(
         manualRefreshBootstrapTimeout,
@@ -4615,7 +4618,6 @@ class XmppService extends XmppBase
     if (caller == null) return (result: _runManualBootstrap(), report: null);
     final shared = XmppManualRefreshReport(
       isSessionCurrent: caller.isSessionCurrent,
-      parent: caller,
     );
     return (
       result: shared.run(

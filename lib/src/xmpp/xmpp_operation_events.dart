@@ -191,6 +191,14 @@ final class XmppPubSubOperation {
     if (_emittedStage?.isEnd == true || _emittedStage == stage) return;
     _emittedStage = stage;
     if (stage.isEnd) _succeeded = success;
+    _emit(emit, stage, success);
+  }
+
+  void _emit(
+    void Function(XmppOperationEvent) emit,
+    XmppOperationStage stage,
+    bool success,
+  ) {
     emit(
       XmppOperationEvent(
         kind: kind,
@@ -237,6 +245,11 @@ final class XmppPubSubOperation {
       return;
     }
     _send(emit, XmppOperationStage.failed, false);
+  }
+
+  void _restoreFailure(void Function(XmppOperationEvent) emit) {
+    if (_emittedStage != XmppOperationStage.failed) return;
+    _emit(emit, XmppOperationStage.failed, false);
   }
 
   Future<T> run<T>({
@@ -309,15 +322,44 @@ enum XmppRefreshStage {
 }
 
 final class XmppManualRefreshReport {
-  XmppManualRefreshReport({
-    this.isSessionCurrent = _alwaysCurrent,
-    this.parent,
-  });
-  final XmppManualRefreshReport? parent;
+  XmppManualRefreshReport({this.isSessionCurrent = _alwaysCurrent});
   final _settled = Completer<void>();
+  Set<XmppManualRefreshReport>? _callers;
+  Completer<void>? _callersSettled;
+
+  void attach(
+    XmppManualRefreshReport caller, {
+    void Function(XmppOperationEvent)? emitFailure,
+  }) {
+    final callers = _callers ??= {};
+    if (!caller.active || caller._settled.isCompleted || !callers.add(caller)) {
+      return;
+    }
+    if (callers.length == 1) {
+      _callersSettled = Completer<void>();
+      if (emitFailure != null && isSessionCurrent()) {
+        for (final failure in failures.values) {
+          failure._restoreFailure(emitFailure);
+        }
+      }
+    }
+    unawaited(
+      caller._settled.future.then((_) {
+        callers.remove(caller);
+        if (callers.isEmpty) _callersSettled!.complete();
+      }),
+    );
+  }
+
   Future<void>? get retainFailureUntil {
-    if (parent case final home?) return home.retainFailureUntil;
-    return active ? _settled.future : null;
+    if (_callers case final callers?) {
+      return callers.isEmpty ? null : _callersSettled!.future;
+    }
+    return active && !_settled.isCompleted ? _settled.future : null;
+  }
+
+  void releaseFeedback() {
+    if (!_settled.isCompleted) _settled.complete();
   }
 
   static bool _alwaysCurrent() => true;
@@ -379,7 +421,7 @@ final class XmppManualRefreshReport {
           operation._emitFailure(emitFailure, unsolicited: sharedWork);
         }
       }
-      if (!_settled.isCompleted) _settled.complete();
+      releaseFeedback();
     }
   }
 }
