@@ -300,6 +300,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return List<DraftReplicaValue>.unmodifiable(issues);
   }
 
+  int _searchGeneration = 0;
   DraftSearchSnapshot _searchSnapshot = const DraftSearchSnapshot(
     query: '',
     filterAttachmentsOnly: false,
@@ -345,6 +346,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   @override
   Future<void> close() async {
+    _searchGeneration++;
     await Future.wait(
       _syncRetries.values.map((retry) async {
         try {
@@ -364,6 +366,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (_searchSnapshot == snapshot) {
       return;
     }
+    _searchGeneration++;
     _searchSnapshot = snapshot;
     final items = _items;
     if (items == null) return;
@@ -526,9 +529,28 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _messageService.cloneDraftAttachmentMetadata(sourceMetadataIds);
   }
 
+  bool get hasOlderDrafts => _messageService.hasOlderDrafts;
+  bool get searchingDrafts => _searchSnapshot.query.isNotEmpty;
+
+  Future<bool> loadOlderDrafts({
+    required bool search,
+    required bool Function() active,
+  }) async {
+    final generation = _searchGeneration;
+    do {
+      if (!_messageService.protocolActionsReady) return false;
+      if (!await _messageService.syncDraftsSnapshot(older: true)) return false;
+    } while (search &&
+        generation == _searchGeneration &&
+        active() &&
+        searchingDrafts &&
+        hasOlderDrafts);
+    return true;
+  }
+
   Future<void> refreshSavedDrafts() async {
     if (_messageService.protocolActionsReady) {
-      await _messageService.syncDraftsSnapshot();
+      await _messageService.syncDraftsSnapshot(recent: true);
     }
   }
 

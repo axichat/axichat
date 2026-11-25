@@ -82,6 +82,7 @@ class AxiCollectionListView extends StatefulWidget {
     this.physics,
     this.autofocus = false,
     this.onLoadMore,
+    this.loadMoreOnLayout = true,
   });
 
   final List<Object> itemKeys;
@@ -96,6 +97,7 @@ class AxiCollectionListView extends StatefulWidget {
   final ScrollPhysics? physics;
   final bool autofocus;
   final VoidCallback? onLoadMore;
+  final bool loadMoreOnLayout;
 
   @override
   State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
@@ -179,7 +181,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
-        if (notification.depth == 0) {
+        if (widget.loadMoreOnLayout && notification.depth == 0) {
           _loadMoreIfNeeded(notification.metrics);
         }
         return false;

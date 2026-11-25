@@ -1717,6 +1717,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'El servidor rechazó esta actualización del borrador.';
 
   @override
+  String get draftSearchOlder => 'Buscar en borradores anteriores';
+
+  @override
   String get draftSyncRetryFailed =>
       'No se pudo reintentar la sincronización del borrador.';
 

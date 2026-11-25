@@ -32,6 +32,27 @@ class _DraftsListState extends State<DraftsList> {
   final Set<int> _deletingDraftIds = <int>{};
   final Set<int> _duplicatingDraftIds = <int>{};
 
+  bool _loadingOlder = false;
+  Future<void> _loadOlder({required bool search}) async {
+    if (_loadingOlder) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final success = await context.read<DraftCubit>().loadOlderDrafts(
+        search: search,
+        active: () => mounted,
+      );
+      if (mounted && !success) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(
+            message: context.l10n.xmppOperationPubSubDraftsFailure,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -227,7 +248,13 @@ class _DraftsListState extends State<DraftsList> {
             );
           }
 
+          final searching = context.watch<DraftCubit>().searchingDrafts;
           return _DraftsListBody(
+            searching: searching,
+            loadingOlder: _loadingOlder,
+            onOlder: context.watch<DraftCubit>().hasOlderDrafts
+                ? () => _loadOlder(search: searching)
+                : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
             l10n: l10n,
             openingDraftIds: _openingDraftIds,
@@ -249,6 +276,9 @@ class _DraftsListState extends State<DraftsList> {
 
 class _DraftsListBody extends StatelessWidget {
   const _DraftsListBody({
+    required this.searching,
+    required this.loadingOlder,
+    required this.onOlder,
     required this.items,
     required this.l10n,
     required this.openingDraftIds,
@@ -263,6 +293,9 @@ class _DraftsListBody extends StatelessWidget {
     required this.onRetryDraftSync,
   });
 
+  final bool searching;
+  final bool loadingOlder;
+  final VoidCallback? onOlder;
   final List<Draft> items;
   final AppLocalizations l10n;
   final Set<int> openingDraftIds;
@@ -286,6 +319,20 @@ class _DraftsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
+        loadMoreOnLayout: false,
+        onLoadMore: searching || loadingOlder ? null : onOlder,
+        leadingSlivers: [
+          if (onOlder != null)
+            SliverToBoxAdapter(
+              child: AxiButton.outline(
+                loading: loadingOlder,
+                onPressed: loadingOlder ? null : onOlder,
+                child: Text(
+                  searching ? l10n.draftSearchOlder : l10n.folderLoadMore,
+                ),
+              ),
+            ),
+        ],
         padding: EdgeInsets.only(
           top: spacing.m,
           bottom: context.sizing.buttonHeightRegular + spacing.m * 2,

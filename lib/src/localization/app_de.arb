@@ -524,6 +524,7 @@
   "messageReactionLimitReached": "Du hast das Reaktionslimit für diese Nachricht erreicht. Entferne eine deiner Reaktionen, bevor du eine weitere hinzufügst.",
   "draftSyncInvalidPayload": "Dieser Entwurf ist auf diesem Gerät gespeichert, aber einige Felder sind ungültig oder überschreiten die Synchronisierungslimits. Bearbeite den Entwurf, bevor du die Synchronisierung erneut versuchst.",
   "draftSyncServerRejected": "Der Server hat diese Entwurfsaktualisierung abgelehnt.",
+  "draftSearchOlder": "Ältere Entwürfe durchsuchen",
   "draftSyncRetryFailed": "Die Entwurfssynchronisierung konnte nicht erneut versucht werden.",
   "emailSubmissionUnknown": "Axichat konnte nicht bestätigen, ob diese E-Mail gesendet wurde. Erneutes Senden könnte ein Duplikat erzeugen.",
   "emailSubmissionLocalRecordFailed": "Die E-Mail wurde zum Versand angenommen, aber Axichat konnte ihren Status auf diesem Gerät nicht speichern.",

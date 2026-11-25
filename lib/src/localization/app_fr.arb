@@ -525,6 +525,7 @@
   "messageReactionLimitReached": "Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre.",
   "draftSyncInvalidPayload": "Ce brouillon est enregistré sur cet appareil, mais certains champs sont invalides ou dépassent les limites de synchronisation. Modifiez le brouillon avant de réessayer de le synchroniser.",
   "draftSyncServerRejected": "Le serveur a refusé cette mise à jour du brouillon.",
+  "draftSearchOlder": "Rechercher dans les anciens brouillons",
   "draftSyncRetryFailed": "La synchronisation du brouillon n’a pas pu être relancée.",
   "emailSubmissionUnknown": "Axichat n’a pas pu confirmer si cet e-mail a été envoyé. Le renvoyer pourrait créer un doublon.",
   "emailSubmissionLocalRecordFailed": "L’e-mail a été accepté pour envoi, mais Axichat n’a pas pu enregistrer son état sur cet appareil.",

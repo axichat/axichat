@@ -565,6 +565,17 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       if (elapsed < timeout) {
         continue;
       }
+      final active = _activeOperations.entries
+          .where((entry) => entry.value.operationId == operation.id)
+          .firstOrNull;
+      final revision = active?.key.pubSubOperation?.progressRevision;
+      if (active != null &&
+          revision != null &&
+          active.value.progressRevision != revision) {
+        active.value.progressRevision = revision;
+        _refreshOperationStartTime(operation.id, startedAt: now);
+        continue;
+      }
       staleIds.add(operation.id);
       staleById[operation.id] = operation;
     }
@@ -579,7 +590,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       _removeFromActiveOperationsIfCurrent(staleById[id]);
     }
 
-    final updatedOperations = List<XmppOperation>.of(operations);
+    final updatedOperations = List<XmppOperation>.of(_operations);
     var hasUpdates = false;
     for (var index = 0; index < updatedOperations.length; index += 1) {
       final operation = updatedOperations[index];
@@ -695,6 +706,7 @@ class _XmppOperationBatch {
   bool hadSuccess;
   Object? failure;
   DateTime startedAt;
+  int progressRevision = 0;
   int completionToken;
   final Map<({String? jid, int? deviceId}), _XmppOperationTargetBatch>
   targetBatches = <({String? jid, int? deviceId}), _XmppOperationTargetBatch>{};

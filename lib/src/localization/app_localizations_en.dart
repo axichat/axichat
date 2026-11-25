@@ -1686,6 +1686,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server rejected this draft update.';
 
   @override
+  String get draftSearchOlder => 'Search older drafts';
+
+  @override
   String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override

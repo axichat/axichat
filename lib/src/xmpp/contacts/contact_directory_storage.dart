@@ -373,11 +373,13 @@ mixin ContactDirectoryStorage
       if (_bootstrapRunAborted(epoch)) return;
       await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
       if (_bootstrapRunAborted(epoch)) return;
+      final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
       for (final item in snapshot.items) {
         if (_bootstrapRunAborted(epoch)) return;
         await _receiveContactUpdate(item, epoch);
       }
+      if (snapshot.isComplete) manager.recordCoverage(epoch, revision);
     } on TimeoutException {
       return;
     } on XmppAbortedException {
@@ -477,7 +479,9 @@ mixin ContactDirectoryStorage
         },
         operationName: _contactSyncSnapshotBootstrapOperationName,
         run: () async {
-          await syncContactsSnapshot();
+          if (_contactsManager?.coversStream(_bootstrapOperationEpoch) != true) {
+            await syncContactsSnapshot();
+          }
         },
       ),
     );

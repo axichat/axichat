@@ -505,6 +505,8 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (!_canPublishAddressBlocks(epoch)) return false;
     await manager.subscribe();
     if (!_canPublishAddressBlocks(epoch)) return false;
+    final stream = _bootstrapOperationEpoch;
+    final revision = manager.nodeSession.subscriptionRevision;
     final snapshot = await manager.fetchAllWithStatus();
     if (!_canPublishAddressBlocks(epoch) || !snapshot.isSuccess) {
       return false;
@@ -601,6 +603,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
       if (remoteByAddress.containsKey(address) || !isSnapshotComplete) {
         continue;
       }
+      final confirm = await manager.readItem(address);
+      if (!_canPublishAddressBlocks(epoch) || !confirm.success) return false;
+      if (confirm.item != null) continue;
       if (_shouldApplyMissingAddressBlockDeletion(
         address: address,
         localUpdatedAt: local.blockedAt,
@@ -630,6 +635,9 @@ mixin BlockingService on XmppBase, BaseStreamService {
           },
         ),
       );
+    }
+    if (isSnapshotComplete && stream == _bootstrapOperationEpoch) {
+      manager.recordCoverage(stream, revision);
     }
     return true;
   }
@@ -805,7 +813,12 @@ mixin BlockingService on XmppBase, BaseStreamService {
         },
         operationName: _addressBlockSnapshotBootstrapOperationName,
         run: () async {
-          await syncAddressBlockSnapshot();
+          if (_addressBlockManagers.any(
+                (manager) => !manager.coversStream(_bootstrapOperationEpoch),
+              ) &&
+              !await syncAddressBlockSnapshot()) {
+            throw XmppSyncIncompleteException();
+          }
         },
       ),
     );

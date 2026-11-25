@@ -83,6 +83,7 @@ class FolderMessagesList extends StatelessWidget {
                         ),
                       )
                     : AxiCollectionListView(
+                        loadMoreOnLayout: false,
                         onLoadMore:
                             state.hasMoreItems &&
                                 !state.itemsLoading &&
@@ -138,6 +139,13 @@ class FolderMessagesList extends StatelessWidget {
                         },
                       ),
               ),
+              if (state.hasMoreItems &&
+                  !state.itemsLoading &&
+                  !state.itemsFailed)
+                AxiButton.outline(
+                  onPressed: () => context.read<FoldersCubit>().loadMoreItems(),
+                  child: Text(context.l10n.folderLoadMore),
+                ),
               if (state.itemsFailed || items != null && state.itemsLoading)
                 Padding(
                   padding: EdgeInsets.all(context.spacing.m),

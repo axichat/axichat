@@ -621,6 +621,7 @@
   "messageReactionLimitReached": "You have reached this message’s reaction limit. Remove one of your reactions before adding another.",
   "draftSyncInvalidPayload": "This draft is saved on this device, but some fields are invalid or exceed sync limits. Edit the draft before retrying sync.",
   "draftSyncServerRejected": "The server rejected this draft update.",
+  "draftSearchOlder": "Search older drafts",
   "draftSyncRetryFailed": "Draft sync could not be retried.",
   "emailSubmissionUnknown": "Axichat couldn’t confirm whether this email was sent. Sending it again could create a duplicate.",
   "emailSubmissionLocalRecordFailed": "The email was accepted for sending, but Axichat couldn’t save its status on this device.",

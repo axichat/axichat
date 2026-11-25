@@ -3,6 +3,11 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+final class MucConfigurationChangedEvent extends mox.XmppEvent {
+  MucConfigurationChangedEvent(this.roomJid);
+  final String roomJid;
+}
+
 final class MucSelfPresenceEvent extends mox.XmppEvent {
   MucSelfPresenceEvent({
     required this.roomJid,
@@ -90,6 +95,32 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
+    mox.StanzaHandler(
+      stanzaTag: 'message',
+      tagName: 'x',
+      tagXmlns: _mucUserXmlns,
+      priority: _handlerPriority,
+      callback: (stanza, state) async {
+        final from = stanza.from;
+        if (from == null ||
+            stanza.type != 'groupchat' ||
+            validatedBareAddress(from) != from) {
+          return state;
+        }
+        final statuses = stanza
+            .firstTag('x', xmlns: _mucUserXmlns)
+            ?.findTags('status');
+        if (statuses?.any(
+              (status) =>
+                  status.attributes['code'] ==
+                  MucStatusCode.configurationChanged.code,
+            ) ==
+            true) {
+          getAttributes().sendEvent(MucConfigurationChangedEvent(from));
+        }
+        return state;
+      },
+    ),
     mox.StanzaHandler(
       stanzaTag: _presenceTag,
       priority: _handlerPriority,

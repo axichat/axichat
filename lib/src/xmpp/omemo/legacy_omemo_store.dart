@@ -405,6 +405,9 @@ final class _LegacyOmemoStoreState {
     }
     final local = json['localDevice'] as Map?;
     final state = _LegacyOmemoStoreState.empty();
+    if (json.containsKey('snapshotKeys')) {
+      state.retainedFields['snapshotKeys'] = json['snapshotKeys'];
+    }
     if (local != null) {
       final value = local.cast<String, dynamic>();
       state.localDevice = LegacyOmemoLocalDevice(
@@ -469,7 +472,10 @@ final class _LegacyOmemoStoreState {
   final Map<String, LegacyOmemoDeviceList> deviceLists;
   final Set<int> pendingDeviceRemovalIds;
 
+  final retainedFields = <String, dynamic>{};
+
   Map<String, dynamic> toJson() => <String, dynamic>{
+    ...retainedFields,
     'version': version,
     'localDevice': localDevice == null
         ? null

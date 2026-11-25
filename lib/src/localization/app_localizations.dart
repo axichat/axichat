@@ -2977,6 +2977,12 @@ abstract class AppLocalizations {
   /// **'The server rejected this draft update.'**
   String get draftSyncServerRejected;
 
+  /// No description provided for @draftSearchOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search older drafts'**
+  String get draftSearchOlder;
+
   /// No description provided for @draftSyncRetryFailed.
   ///
   /// In en, this message translates to:

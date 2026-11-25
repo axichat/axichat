@@ -1728,6 +1728,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le serveur a refusé cette mise à jour du brouillon.';
 
   @override
+  String get draftSearchOlder => 'Rechercher dans les anciens brouillons';
+
+  @override
   String get draftSyncRetryFailed =>
       'La synchronisation du brouillon n’a pas pu être relancée.';
 

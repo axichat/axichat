@@ -525,6 +525,7 @@
   "messageReactionLimitReached": "Has alcanzado el límite de reacciones para este mensaje. Elimina una de tus reacciones antes de añadir otra.",
   "draftSyncInvalidPayload": "Este borrador está guardado en este dispositivo, pero algunos campos no son válidos o superan los límites de sincronización. Edita el borrador antes de volver a intentar sincronizarlo.",
   "draftSyncServerRejected": "El servidor rechazó esta actualización del borrador.",
+  "draftSearchOlder": "Buscar en borradores anteriores",
   "draftSyncRetryFailed": "No se pudo reintentar la sincronización del borrador.",
   "emailSubmissionUnknown": "Axichat no pudo confirmar si se envió este correo. Volver a enviarlo podría crear un duplicado.",
   "emailSubmissionLocalRecordFailed": "El correo se aceptó para su envío, pero Axichat no pudo guardar su estado en este dispositivo.",

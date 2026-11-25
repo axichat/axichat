@@ -29,6 +29,10 @@ final class RemindersPubSubManager
   static const int maxPayloadBytes = 64 * 1024;
 
   @override
+  int get itemsPerRequest => 2;
+  @override
+  int get maxConcurrentItemRequests => 2;
+  @override
   String get nodeId => node;
   @override
   String get maxItemsValue => '1000';

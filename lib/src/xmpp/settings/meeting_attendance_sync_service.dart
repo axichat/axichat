@@ -139,6 +139,8 @@ mixin MeetingAttendanceSyncService on XmppBase, BaseStreamService
       if (manager == null || !pubSubSupport.canUsePepNodes) return;
       await manager.ensureNode();
       await manager.subscribe();
+      final stream = _bootstrapOperationEpoch;
+      final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
       if (!snapshot.isSuccess || myJid != account) return;
       final rules = await _attendanceRuleOperations.run(
@@ -167,10 +169,21 @@ mixin MeetingAttendanceSyncService on XmppBase, BaseStreamService
       final remote = {for (final rule in snapshot.items) rule.key: rule};
       for (final rule in rules.values) {
         if (myJid != account || !protocolActionsReady) return;
-        final existing = remote[rule.key];
-        if (existing == null || rule.compareRevision(existing) > 0) {
-          await manager.publishItem(rule);
+        var existing = remote[rule.key];
+        if (existing == null) {
+          final confirmed = await manager.readItem(manager.itemIdOf(rule));
+          if (myJid != account || !protocolActionsReady) return;
+          if (!confirmed.success) throw XmppSyncIncompleteException();
+          existing = confirmed.item;
         }
+        if (existing == null || rule.compareRevision(existing) > 0) {
+          if (!await manager.publishItem(rule)) {
+            throw XmppSyncIncompleteException();
+          }
+        }
+      }
+      if (snapshot.isComplete && _bootstrapOperationEpoch == stream) {
+        manager.recordCoverage(stream, revision);
       }
     },
   );
@@ -188,7 +201,14 @@ mixin MeetingAttendanceSyncService on XmppBase, BaseStreamService
           XmppBootstrapTrigger.manualRefresh,
         },
         operationName: 'MeetingAttendanceSyncService.sync',
-        run: _syncMeetingAttendanceChoices,
+        run: () async {
+          if (_connection
+                  .getManager<MeetingAttendancePubSubManager>()
+                  ?.coversStream(_bootstrapOperationEpoch) !=
+              true) {
+            await _syncMeetingAttendanceChoices();
+          }
+        },
       ),
     );
     manager.registerHandler<MeetingAttendanceUpdatedEvent>((event) async {

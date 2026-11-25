@@ -16,6 +16,7 @@ final class PubSubNodeSession {
   Completer<void>? _ensureCompleter;
   Completer<void>? _subscribeCompleter;
 
+  bool get configurationConfirmed => _nodeReady;
   bool get nodeReady => _nodeReady || _nodeUsableWithoutConfig;
   bool get subscriptionReady => subscriptionState.canReceiveEvents();
   mox.SubscriptionState get subscriptionState => _subscriptionState;

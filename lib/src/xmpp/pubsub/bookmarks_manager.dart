@@ -18,7 +18,7 @@ const _conferenceAutojoinAttr = 'autojoin';
 const _extensionsTag = 'extensions';
 const _nickTag = 'nick';
 const _passwordTag = 'password';
-const _defaultMaxItems = '1000';
+const _defaultMaxItems = 'max';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bookmarksBootstrapOperationName =
     'BookmarksManager.bootstrapOnNegotiations';
@@ -231,6 +231,14 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
   final SyncRateLimiter rateLimiter = SyncRateLimiter(bookmarksSyncRateLimit);
 
   @override
+  List<mox.AccessModel> get candidateAccessModels => const [
+    mox.AccessModel.whitelist,
+  ];
+
+  @override
+  bool get allowReadableNodeFallback => false;
+
+  @override
   String get nodeId => _bookmarksNode;
 
   @override
@@ -301,11 +309,6 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
     await retractItem(roomBareJid.toBare().toString());
   }
 
-  int? _resolveFetchLimit() {
-    final normalized = _maxItems.trim();
-    return int.tryParse(normalized);
-  }
-
   MucBookmark _mergeBookmarks({
     required MucBookmark incoming,
     MucBookmark? cached,
@@ -344,59 +347,17 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
   @override
   Future<({List<MucBookmark> items, bool isSuccess, bool isComplete})>
   fetchSnapshot() async {
-    final pubsub = _pubSub();
-    final host = _selfPepHost();
-    if (pubsub == null || host == null) {
-      return const (
-        items: <MucBookmark>[],
-        isSuccess: false,
-        isComplete: false,
-      );
-    }
-
-    final fetchLimit = _resolveFetchLimit();
-    final result = await pubsub.getItems(
-      host,
-      _bookmarksNode,
-      maxItems: fetchLimit,
+    final snapshot = await readItemSnapshot(
       emitOperationEvents: false,
+      parseItem: parsePayload,
+      clearCacheOnMissingNode: false,
     );
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      final missing =
-          error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
-      if (missing) {
-        final cachedItems = cache.values.toList(growable: false);
-        return (
-          items: List<MucBookmark>.unmodifiable(cachedItems),
-          isSuccess: true,
-          isComplete: false,
-        );
-      }
-      return const (
-        items: <MucBookmark>[],
-        isSuccess: false,
-        isComplete: false,
-      );
+    if (!snapshot.isSuccess) return snapshot;
+    if (snapshot.isComplete) cache.clear();
+    for (final item in snapshot.items) {
+      cache[itemIdOf(item)] = item;
     }
-
-    final items = result.get<List<mox.PubSubItem>>();
-    final parsed = items
-        .map(MucBookmark.fromPubSubItem)
-        .whereType<MucBookmark>()
-        .toList(growable: false);
-    final complete =
-        parsed.length == items.length &&
-        await pubsub.isItemSnapshotComplete(host, _bookmarksNode, items);
-    if (complete) cache.clear();
-    cache.addAll({
-      for (final entry in parsed) entry.roomBare.toBare().toString(): entry,
-    });
-    return (
-      items: List<MucBookmark>.unmodifiable(parsed),
-      isSuccess: true,
-      isComplete: complete,
-    );
+    return snapshot;
   }
 
   @override

@@ -1724,6 +1724,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Server hat diese Entwurfsaktualisierung abgelehnt.';
 
   @override
+  String get draftSearchOlder => 'Ältere Entwürfe durchsuchen';
+
+  @override
   String get draftSyncRetryFailed =>
       'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 

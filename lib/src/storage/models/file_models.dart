@@ -2778,11 +2778,31 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     );
   }
 
-  bool dominates(DraftReplicaValue other) => fullContext.contains(other.dot);
+  bool dominates(DraftReplicaValue other) {
+    if (fullContext.contains(other.dot)) return true;
+    final source = other.migratedRevision;
+    return source != null && causalContext.contains(source);
+  }
 
   bool get isLocalOnly => publicationState == 'localOnly';
   bool get isLocalCheckpoint =>
       isLocalOnly || publicationState == 'localCheckpoint';
+
+  static String migrationActor(String itemId, int counter) => const Uuid().v5(
+    Namespace.url.value,
+    jsonEncode(['urn:axi:drafts/plaintext-migration', itemId, counter]),
+  );
+
+  DraftDot? get migratedRevision {
+    if (counter != 1) return null;
+    for (final entry in causalContext.counters.entries) {
+      final parent = itemIdFor(draftSyncId: draftSyncId, actorId: entry.key);
+      if (actorId == migrationActor(parent, entry.value)) {
+        return DraftDot(actorId: entry.key, counter: entry.value);
+      }
+    }
+    return null;
+  }
 
   bool get isPending => publicationState == 'pending';
 

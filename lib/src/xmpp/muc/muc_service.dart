@@ -98,8 +98,6 @@ const _mucServiceDiscoveryBootstrapOperationName =
     'MucService.discoverServiceHostOnNegotiations';
 const _mucBookmarksBootstrapOperationName =
     'MucService.syncBookmarksOnNegotiations';
-const _mucManualRefreshRoomAvatarsOperationName =
-    'MucService.refreshRoomAvatarsOnManualRefresh';
 const _mucAutojoinBootstrapOperationName =
     'MucService.autojoinBookmarkedRoomsOnNegotiations';
 const _mucCreateRoomBookmarkTimeoutLog =
@@ -2082,8 +2080,16 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   Future<void> _persistMucPrejoinRoomsFromBookmarks(
     List<MucBookmark> bookmarks,
   ) async {
+    final covered = bookmarks
+        .map((bookmark) => bookmark.roomBare.toString())
+        .toSet();
     final rooms = await _collectMucPrejoinRoomsFromBookmarks(bookmarks);
-    await _persistMucPrejoinRooms(rooms);
+    final previous = await _loadMucPrejoinRooms();
+    await _persistMucPrejoinRooms([
+      ...rooms,
+      for (final room in previous)
+        if (!covered.contains(room.roomJid)) room,
+    ]);
   }
 
   Future<List<MucPrejoinRoom>> _collectMucPrejoinRoomsFromBookmarks(
@@ -2538,21 +2544,12 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         },
         operationName: _mucBookmarksBootstrapOperationName,
         run: () async {
-          await syncMucBookmarksSnapshot();
-        },
-      ),
-    );
-    registerBootstrapOperation(
-      XmppBootstrapOperation(
-        key: _mucManualRefreshRoomAvatarsOperationName,
-        priority: 1,
-        lane: 'mucBookmarks',
-        triggers: const <XmppBootstrapTrigger>{
-          XmppBootstrapTrigger.manualRefresh,
-        },
-        operationName: _mucManualRefreshRoomAvatarsOperationName,
-        run: () async {
-          await refreshKnownRoomAvatars();
+          if (_connection.getManager<BookmarksManager>()?.coversStream(
+                _bootstrapOperationEpoch,
+              ) !=
+              true) {
+            await syncMucBookmarksSnapshot();
+          }
         },
       ),
     );
@@ -2638,6 +2635,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           );
           return;
         }
+        await _refreshRoomAvatar(bareJid, expectedHash: event.hash);
       })
       ..registerHandler<mox.OwnDataChangedEvent>((event) async {
         await _handleOwnDataChanged(
@@ -2646,6 +2644,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           affiliation: event.affiliation,
           role: event.role,
         );
+      })
+      ..registerHandler<MucConfigurationChangedEvent>((event) async {
+        if (roomStateFor(event.roomJid)?.hasSelfPresence == true) {
+          await _refreshRoomAvatar(event.roomJid);
+        }
       })
       ..registerHandler<MucSubjectChangedEvent>((event) async {
         _updateRoomSubject(event.roomJid, event.subject);
@@ -5354,7 +5357,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
     for (final roomBare in toRemove) {
       try {
-        await _applyBookmarkRetraction(mox.JID.fromString(roomBare));
+        final read = await _connection.getManager<BookmarksManager>()?.readItem(
+          roomBare,
+        );
+        if (read == null || !read.success || read.item != null) continue;
+        final room = mox.JID.fromString(roomBare);
+        await _removeMucPrejoinRoom(room);
+        await _applyBookmarkRetraction(room);
       } on Exception {
         // Ignore leave failures when applying snapshot removals.
       }
@@ -5378,11 +5387,15 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
         await bookmarksManager.ensureNode();
         await bookmarksManager.subscribe();
+        final revision = bookmarksManager.nodeSession.subscriptionRevision;
         final snapshot = await bookmarksManager.fetchAllWithStatus();
         if (_bootstrapRunAborted(syncEpoch)) {
           throw XmppAbortedException();
         }
         await applyMucBookmarksSnapshot(snapshot);
+        if (snapshot.isComplete) {
+          bookmarksManager.recordCoverage(syncEpoch, revision);
+        }
         return snapshot.items;
       } on XmppAbortedException {
         return _emptyMucSnapshot;
@@ -5410,6 +5423,12 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       }
       final payload = await _fetchRoomAvatarPayload(normalizedRoom);
       final payloadHash = payload.hash?.trim();
+      if (expectedHash != null &&
+          payloadHash != null &&
+          payloadHash.isNotEmpty &&
+          expectedHash != payloadHash) {
+        return;
+      }
       if (await _roomAvatarMatchesStoredHash(normalizedRoom, payloadHash)) {
         return;
       }
@@ -5426,9 +5445,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (decoded == null) {
         return;
       }
-      final resolvedHash = payloadHash?.isNotEmpty == true
-          ? payloadHash!
-          : sha1.convert(decoded).toString();
+      final resolvedHash = sha1.convert(decoded).toString();
+      if (payloadHash != null &&
+          payloadHash.isNotEmpty &&
+          resolvedHash != payloadHash) {
+        return;
+      }
+      if (expectedHash != null &&
+          expectedHash.isNotEmpty &&
+          resolvedHash != expectedHash) {
+        return;
+      }
       await storeAvatarBytesForJid(
         jid: normalizedRoom,
         bytes: decoded,
@@ -5468,6 +5495,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return;
     }
     final resolvedHash = sha1.convert(vcardBytes).toString();
+    if (expectedHash != null &&
+        expectedHash.isNotEmpty &&
+        resolvedHash != expectedHash) {
+      return;
+    }
     await storeAvatarBytesForJid(
       jid: normalizedRoom,
       bytes: vcardBytes,

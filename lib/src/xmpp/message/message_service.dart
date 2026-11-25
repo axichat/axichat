@@ -2212,7 +2212,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> _isPersonalCalendarPubSubMigrationComplete();
 
   String? _draftSourceId;
-  ({int epoch, Future<void> tail, Future<bool> result})? _draftSnapshotTask;
+  ({
+    int epoch,
+    int stream,
+    bool recent,
+    bool older,
+    Future<void> tail,
+    Future<bool> result,
+  })?
+  _draftSnapshotTask;
   AsyncQueue _draftSyncOperations = AsyncQueue();
   final Map<Object, DraftMutationOperation> _draftMutationTails = {};
   final _sendingDraftIdsController = StreamController<Set<int>>.broadcast();
@@ -2353,7 +2361,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   StreamSubscription<Map<String, String>>? _draftWithdrawalSubscription;
   Set<String> _scheduledDraftSyncIds = <String>{};
-  ({int epoch, Future<void> future})? _messageCollectionSnapshotTask;
+  ({int epoch, int stream, bool recent, bool older, Future<void> future})?
+  _messageCollectionSnapshotTask;
   String? _messageCollectionSourceId;
   int? _pendingMessageCollectionSyncEpoch;
   ({int epoch, Future<void> future})? _messageCollectionPendingLoad;
@@ -4061,11 +4070,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> retryDraftReplicaSync(DraftReplicaValue value) async {
     if (!protocolActionsReady || value.isLocalCheckpoint) return false;
     final previousIssue = value.syncIssue;
-    await _dbOp<XmppDatabase>(
-      (db) => db.markDraftReplicaSyncIssue(
-        itemId: value.itemId,
-        counter: value.counter,
-        issue: null,
+    await _draftSyncOperations.run(
+      () => _dbOp<XmppDatabase>(
+        (db) => db.markDraftReplicaSyncIssue(
+          itemId: value.itemId,
+          counter: value.counter,
+          issue: null,
+        ),
       ),
     );
     final synchronized = await syncDraftsSnapshot();
@@ -4090,12 +4101,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return synchronized && stored.publicationState == 'published';
   }
 
-  Future<bool> syncDraftsSnapshot() {
+  int get negotiatedStreamEpoch => _bootstrapOperationEpoch;
+
+  bool get hasOlderDrafts =>
+      protocolActionsReady &&
+      pubSubSupport.canUsePepNodes &&
+      _draftsManager?.hasOlderItems == true;
+
+  Future<bool> syncDraftsSnapshot({bool recent = false, bool older = false}) {
     final operations = _draftSyncOperations;
     final epoch = lifecycleEpoch;
     final active = _draftSnapshotTask;
     if (active != null &&
         active.epoch == epoch &&
+        active.stream == negotiatedStreamEpoch &&
+        active.recent == recent &&
+        active.older == older &&
         identical(active.tail, operations.pending)) {
       final manager = _draftsManager;
       if (manager != null &&
@@ -4111,15 +4132,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return active.result;
     }
     late final Future<bool> result;
-    result = operations.run(() => _syncDraftsSnapshotPass(epoch)).whenComplete(
-      () {
-        if (identical(_draftSnapshotTask?.result, result)) {
-          _draftSnapshotTask = null;
-        }
-      },
-    );
+    final stream = negotiatedStreamEpoch;
+    result = operations
+        .run(
+          () => _syncDraftsSnapshotPass(
+            epoch,
+            stream: stream,
+            recent: recent,
+            older: older,
+          ),
+        )
+        .whenComplete(() {
+          if (identical(_draftSnapshotTask?.result, result)) {
+            _draftSnapshotTask = null;
+          }
+        });
     _draftSnapshotTask = (
       epoch: epoch,
+      stream: stream,
+      recent: recent,
+      older: older,
       tail: operations.pending,
       result: result,
     );
@@ -4132,7 +4164,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<bool> _syncDraftsSnapshotPass(int operationEpoch) async {
+  Future<bool> _syncDraftsSnapshotPass(
+    int operationEpoch, {
+    int? stream,
+    bool recent = false,
+    bool older = false,
+  }) async {
     bool failed(Exception error, StackTrace stack) {
       if (SafeLogging.refreshDiagnosticsEnabled) {
         SafeLogging.traceRefresh(
@@ -4160,22 +4197,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         supported: support.canUsePepNodes,
         featureLabel: 'draft sync',
       );
-      if (!decision.isAllowed) {
-        return true;
-      }
+      if (!decision.isAllowed) return !older;
       final manager = _draftsManager;
-      if (manager == null) {
-        return true;
-      }
+      if (manager == null) return !older;
       final showSnapshot =
           XmppBootstrapActivity.current?.group?.kind ==
           XmppOperationKind.pubSubDrafts;
       await manager.ensureNode(emitOperationEvents: showSnapshot);
       _requireDraftSession(operationEpoch);
-      final snapshot = await manager.fetchAllWithStatus(
-        emitOperationEvents: showSnapshot,
-      );
+      if (stream != null && stream != negotiatedStreamEpoch) return false;
+      if (recent || older) {
+        await manager.subscribe(emitOperationEvents: showSnapshot);
+      }
+      final snapshot = recent || older
+          ? await manager.syncOperation.run(
+              visible: showSnapshot,
+              emit: emitXmppOperation,
+              action: () => manager.readRecentPage(
+                older: older,
+                epoch: negotiatedStreamEpoch,
+              ),
+              succeeded: (read) => read.isSuccess,
+            )
+          : await manager.fetchAllWithStatus(emitOperationEvents: showSnapshot);
       _requireDraftSession(operationEpoch);
+      if (stream != null && stream != negotiatedStreamEpoch) return false;
       final remoteReplicas =
           snapshot.items.whereType<DraftReplicaSyncPayload>().toList()
             ..sort((first, second) {
@@ -4225,6 +4271,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           importsSucceeded = false;
         }
+      }
+      if ((recent || older) && importsSucceeded) {
+        manager.acknowledgePage(snapshot.items);
       }
       if (snapshot.isComplete && importsSucceeded) {
         await _markMissingPublishedDraftReplicasPending(
@@ -4300,26 +4349,65 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }, operationName: 'MessageService.refreshMessageCollectionsAfterLink');
   }
 
-  Future<void> syncMessageCollectionsSnapshot() {
+  final collectionHistoryAvailable = ValueNotifier(false);
+
+  bool get hasOlderCollectionItems =>
+      protocolActionsReady &&
+      pubSubSupport.canUsePepNodes &&
+      _messageCollectionsManager?.hasOlderItems == true;
+
+  Future<void> syncMessageCollectionsSnapshot({
+    bool recent = false,
+    bool older = false,
+  }) {
     final epoch = lifecycleEpoch;
+    final stream = negotiatedStreamEpoch;
     final active = _messageCollectionSnapshotTask;
-    if (active != null && active.epoch == epoch) {
-      return Future<void>.value();
+    if (active != null && active.epoch == epoch && active.stream == stream) {
+      if (active.recent == recent && active.older == older) {
+        return active.future;
+      }
+      return () async {
+        try {
+          await active.future;
+        } on XmppException {
+        }
+        if (epoch == lifecycleEpoch && stream == negotiatedStreamEpoch) {
+          await syncMessageCollectionsSnapshot(recent: recent, older: older);
+        }
+      }();
     }
     late final Future<void> task;
-    task = _syncMessageCollectionsSnapshot(epoch).whenComplete(() {
-      if (identical(_messageCollectionSnapshotTask?.future, task)) {
-        _messageCollectionSnapshotTask = null;
-      }
-    });
-    _messageCollectionSnapshotTask = (epoch: epoch, future: task);
+    task =
+        _syncMessageCollectionsSnapshot(
+          epoch,
+          stream,
+          recent: recent,
+          older: older,
+        ).whenComplete(() {
+          if (identical(_messageCollectionSnapshotTask?.future, task)) {
+            _messageCollectionSnapshotTask = null;
+          }
+        });
+    _messageCollectionSnapshotTask = (
+      epoch: epoch,
+      stream: stream,
+      recent: recent,
+      older: older,
+      future: task,
+    );
     return task;
   }
 
-  Future<void> _syncMessageCollectionsSnapshot(int epoch) async {
+  Future<void> _syncMessageCollectionsSnapshot(
+    int epoch,
+    int stream, {
+    required bool recent,
+    required bool older,
+  }) async {
     try {
       await database;
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
       await _ensurePendingMessageCollectionSyncLoaded();
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(
@@ -4329,24 +4417,59 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!decision.isAllowed) {
         return;
       }
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
       final manager = _messageCollectionsManager;
       if (manager == null) {
         return;
       }
       await manager.ensureNode();
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
       await manager.subscribe();
-      if (epoch != lifecycleEpoch) return;
-      await _syncRecipientFolderRulesSnapshot(epoch);
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
+      if (!older) await _syncRecipientFolderRulesSnapshot(epoch);
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
       await _flushPendingMessageCollectionSync(
         managerOverride: manager,
         managerReady: true,
       );
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
+      if (recent || older) {
+        final page = await manager.syncOperation.run(
+          emit: emitXmppOperation,
+          visible: true,
+          action: () => manager.readRecentPage(older: older, epoch: stream),
+          succeeded: (page) => page.isSuccess,
+        );
+        if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+          return;
+        }
+        manager.cacheSnapshot(page.items, isComplete: false);
+        for (final received in page.items) {
+          final item = manager.cache[received.itemId];
+          if (item == null) continue;
+          if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+            return;
+          }
+          switch (item) {
+            case MessageCollectionRecordSyncPayload():
+              if (!SystemMessageCollection.isSystemId(item.collectionId)) {
+                await _applyMessageCollectionDefinitionSyncUpdate(item);
+              }
+            case MessageCollectionSyncPayload():
+              if (!isInternalArchiveStorageJid(item.chatId)) {
+                await _applyMessageCollectionSyncUpdate(item);
+              }
+          }
+        }
+        manager.acknowledgePage(page.items);
+        collectionHistoryAvailable.value = hasOlderCollectionItems;
+        if (!page.isSuccess) throw XmppSyncIncompleteException();
+        return;
+      }
       final snapshot = await manager.fetchAllWithStatus();
-      if (epoch != lifecycleEpoch || !snapshot.isSuccess) {
+      if (epoch != lifecycleEpoch ||
+          stream != negotiatedStreamEpoch ||
+          !snapshot.isSuccess) {
         return;
       }
 
@@ -4376,7 +4499,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
       manager.cacheSnapshot(snapshot.items, isComplete: snapshot.isComplete);
       for (final remote in snapshot.items) {
-        if (epoch != lifecycleEpoch) return;
+        if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+          return;
+        }
         switch (remote) {
           case MessageCollectionRecordSyncPayload():
             if (SystemMessageCollection.isSystemId(remote.collectionId)) {
@@ -4426,18 +4551,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
       }
 
-      for (final local in localRecordsByItemId.values) {
-        if (epoch != lifecycleEpoch) return;
-        await _publishMessageCollectionDefinitionSyncEntry(
-          local,
-          deferPublication: true,
-        );
+      if (!snapshot.isComplete) throw XmppSyncIncompleteException();
+      for (final entry in localRecordsByItemId.entries) {
+        if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+          return;
+        }
+        final read = await manager.readItem(entry.key);
+        if (!read.success) throw XmppSyncIncompleteException();
+        if (read.item == null) {
+          await _publishMessageCollectionDefinitionSyncEntry(
+            entry.value,
+            deferPublication: true,
+          );
+        } else if (read.item
+            case final MessageCollectionRecordSyncPayload remote) {
+          await _applyMessageCollectionDefinitionSyncUpdate(remote);
+        }
       }
-      for (final local in localByItemId.values) {
-        if (epoch != lifecycleEpoch) return;
-        await _publishMessageCollectionSyncEntry(local, deferPublication: true);
+      for (final entry in localByItemId.entries) {
+        if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+          return;
+        }
+        final read = await manager.readItem(entry.key);
+        if (!read.success) throw XmppSyncIncompleteException();
+        if (read.item == null) {
+          await _publishMessageCollectionSyncEntry(
+            entry.value,
+            deferPublication: true,
+          );
+        } else if (read.item case final MessageCollectionSyncPayload remote) {
+          await _applyMessageCollectionSyncUpdate(remote);
+        }
       }
-      if (epoch != lifecycleEpoch) return;
+      if (epoch != lifecycleEpoch || stream != negotiatedStreamEpoch) return;
       await _flushPendingMessageCollectionSync(
         managerOverride: manager,
         managerReady: true,
@@ -4460,6 +4606,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       await manager.ensureNode();
       await manager.subscribe();
+      final stream = _bootstrapOperationEpoch;
+      final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
       if (!snapshot.isSuccess) {
         return;
@@ -4488,6 +4636,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           remoteByChat: remoteByChat,
           manager: manager,
         );
+        if (stream == _bootstrapOperationEpoch) {
+          manager.recordCoverage(stream, revision);
+        }
       }
     } on XmppAbortedException {
       return;
@@ -4748,6 +4899,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       SafeLogging.traceRefresh('draft publication outcome=${status.name}');
       switch (status) {
         case DraftReplicaPublishStatus.retryable:
+          final read = await manager.readItem(value.itemId);
+          _requireDraftSession(operationEpoch);
+          if (read.item case final DraftReplicaSyncPayload remote
+              when read.success) {
+            SafeLogging.traceRefresh(
+              'draft publication readback newer=${remote.counter > value.counter} equal=${remote.counter == value.counter}',
+            );
+            if (remote.counter >= value.counter) {
+              await _applyRemoteDraftReplica(remote);
+              final persisted =
+                  await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
+                    (db) => db.getDraftReplicaValue(value.itemId),
+                  );
+              if (persisted != null &&
+                  (persisted.counter > value.counter ||
+                      persisted.publicationState == 'published')) {
+                continue;
+              }
+            }
+          }
           publicationsSucceeded = false;
           continue;
         case DraftReplicaPublishStatus.payloadTooLarge:
@@ -8638,16 +8809,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (epoch != lifecycleEpoch) return;
     await manager.subscribe();
     if (epoch != lifecycleEpoch) return;
-    final snapshot = await manager.fetchAllWithStatus();
-    if (epoch != lifecycleEpoch ||
-        !snapshot.isSuccess ||
-        !snapshot.isComplete) {
-      return;
-    }
-    for (final remote in snapshot.items) {
+    final read = await manager.readItem(RecipientFolderRulesSnapshot.itemId);
+    if (epoch != lifecycleEpoch || !read.success) return;
+    final remote = read.item;
+    if (remote != null) {
       await _applyRecipientFolderRulesSnapshot(remote);
-    }
-    if (snapshot.items.isEmpty) {
+    } else {
       final local = await _recipientFolderRulesSnapshot(epoch);
       if (local.rules.isNotEmpty) {
         await _queueMessageCollectionPublish(
@@ -8668,14 +8835,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (epoch != lifecycleEpoch) return false;
     await manager.subscribe();
     if (epoch != lifecycleEpoch) return false;
-    final remote = await manager.fetchAllWithStatus();
-    if (epoch != lifecycleEpoch || !remote.isSuccess || !remote.isComplete) {
+    final read = await manager.readItem(RecipientFolderRulesSnapshot.itemId);
+    if (epoch != lifecycleEpoch || !read.success) return false;
+    final snapshot = read.item;
+    if (snapshot != null &&
+        !await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) {
       return false;
-    }
-    for (final snapshot in remote.items) {
-      if (!await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) {
-        return false;
-      }
     }
     final payload = await _recipientFolderRulesSnapshot(epoch);
     if (epoch != lifecycleEpoch ||
@@ -10226,7 +10391,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   _scheduleDraftSync(id);
                 }
               });
-          if (!await syncDraftsSnapshot()) throw XmppMessageException();
+          if (!await syncDraftsSnapshot(recent: true)) {
+            throw XmppMessageException();
+          }
         },
       ),
     );
@@ -10241,7 +10408,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
         operationName: _messageCollectionSyncSnapshotBootstrapOperationName,
         run: () async {
-          await syncMessageCollectionsSnapshot();
+          await syncMessageCollectionsSnapshot(recent: true);
         },
       ),
     );
@@ -10269,7 +10436,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
         operationName: _mdsDisplayedSyncSnapshotBootstrapOperationName,
         run: () async {
-          await syncMdsDisplayedSnapshot();
+          if (_mdsDisplayedManager?.coversStream(_bootstrapOperationEpoch) !=
+              true) {
+            await syncMdsDisplayedSnapshot();
+          }
         },
       ),
     );
@@ -10277,7 +10447,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       XmppBootstrapOperation(
         key: _mamGlobalBootstrapOperationName,
         priority: 1,
-        startAfter: _blocklistFetchOnLoginOperationName,
+        startAfter: const [_blocklistFetchOnLoginOperationName],
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
           XmppBootstrapTrigger.resumedNegotiation,
@@ -10390,6 +10560,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           case MessageCollectionSyncPayload():
             await _applyMessageCollectionSyncUpdate(payload);
         }
+      })
+      ..registerHandler<DraftItemUpdatedEvent>((event) async {
+        final epoch = lifecycleEpoch;
+        await _draftSyncOperations.run(() async {
+          if (myJid != event.account || epoch != lifecycleEpoch) return;
+          switch (event.item) {
+            case final DraftReplicaSyncPayload replica:
+              await _applyRemoteDraftReplica(replica);
+            case final DraftSyncPayload legacy:
+              await _applyLegacyDraftContent(legacy);
+          }
+        });
       })
       ..registerHandler<MdsDisplayedUpdatedEvent>((event) async {
         await _applyMdsDisplayedPayload(event.payload);
@@ -11344,6 +11526,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   @override
   List<String> get discoFeatures => <String>[
     ...super.discoFeatures,
+    '$draftsPubSubNode+notify',
     messageCollectionsNotifyFeature,
     RecipientFolderRulesPubSubManager.notifyFeature,
     mdsDisplayedNotifyFeature,
@@ -14201,7 +14384,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (local == null) {
         continue;
       }
-      final remote = remoteByChat[local.payload.chatId];
+      var remote = remoteByChat[local.payload.chatId];
+      if (remote == null) {
+        final check = await manager.readItem(local.payload.itemId);
+        if (myJid != accountJid || !check.success) continue;
+        remote = check.item;
+      }
       if (remote != null &&
           !await _isLocalMdsDisplayedCursorNewerThanRemote(
             remote: remote,
@@ -14380,10 +14568,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (pending == null) {
       return;
     }
-    final applied = await _applyMdsDisplayedPayload(pending, allowQueue: false);
-    if (applied) {
-      _pendingMdsDisplayedByChat.remove(normalizedChatId);
+    final account = myJid;
+    if (!protocolActionsReady || account == null) return;
+    final target = await _dbOpReturning<XmppDatabase, Message?>(
+      (db) => db.getMessageByServerStanzaId(
+        chatId: normalizedChatId,
+        serverStanzaId: pending.serverStanzaId,
+        serverStanzaBy: pending.serverStanzaBy,
+      ),
+    );
+    if (target == null ||
+        myJid != account ||
+        !identical(_pendingMdsDisplayedByChat[normalizedChatId], pending)) {
+      return;
     }
+    final read = await _mdsDisplayedManager?.readItem(pending.itemId);
+    if (myJid != account ||
+        read == null ||
+        !read.success ||
+        !identical(_pendingMdsDisplayedByChat[normalizedChatId], pending)) {
+      return;
+    }
+    _pendingMdsDisplayedByChat.remove(normalizedChatId);
+    if (read.item case final current?) await _applyMdsDisplayedPayload(current);
   }
 
   Future<bool> _isLocalMdsDisplayedCursorNewerThanRemote({

@@ -853,7 +853,7 @@ final class XmppBootstrapOperation {
     required this.operationName,
     required this.run,
     this.lane,
-    this.startAfter,
+    this.startAfter = const [],
   });
 
   final Object key;
@@ -862,7 +862,7 @@ final class XmppBootstrapOperation {
   final String operationName;
   final Future<void> Function() run;
   final Object? lane;
-  final Object? startAfter;
+  final List<Object> startAfter;
 }
 
 final class XmppMailPushHint {
@@ -874,6 +874,14 @@ final class XmppMailPushHint {
 }
 
 enum _XmppBootstrapOperationOutcome { success, failed, aborted, skipped }
+
+final class _ActiveBootstrapOperation {
+  const _ActiveBootstrapOperation(this.future, this.activity, this.fallback);
+
+  final Future<void> future;
+  final XmppBootstrapActivity activity;
+  final XmppPubSubOperation? fallback;
+}
 
 final class _XmppBootstrapRunResult {
   const _XmppBootstrapRunResult({
@@ -932,6 +940,7 @@ class XmppService extends XmppBase
 
   @visibleForTesting
   factory XmppService.forTesting({
+    bool mamNegotiated = false,
     required XmppConnection connection,
     required XmppDatabase database,
     required XmppStateStore stateStore,
@@ -951,6 +960,7 @@ class XmppService extends XmppBase
     service._stateStore.complete(stateStore);
     service._synchronousConnection.complete();
     service._streamNegotiationsDone.complete();
+    service._hasMamNegotiatedStream = mamNegotiated;
     service._connectionState = ConnectionState.connected;
     service._syncedEditsReady.value = true;
     return service;
@@ -1827,15 +1837,7 @@ class XmppService extends XmppBase
   Timer? _connectingWatchdogTimer;
   final LinkedHashMap<Object, XmppBootstrapOperation> _bootstrapOperations =
       LinkedHashMap<Object, XmppBootstrapOperation>();
-  final _activeBootstrapOperations =
-      <
-        Object,
-        ({
-          Future<void> future,
-          XmppBootstrapActivity activity,
-          XmppPubSubOperation? fallback,
-        })
-      >{};
+  final _activeBootstrapOperations = <Object, _ActiveBootstrapOperation>{};
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})?
   _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
@@ -2075,8 +2077,10 @@ class XmppService extends XmppBase
   }
 
   Future<_XmppBootstrapRunResult> _runBootstrapOperations(
-    XmppBootstrapTrigger trigger,
-  ) async {
+    XmppBootstrapTrigger trigger, {
+    Map<Object, _ActiveBootstrapOperation> joined = const {},
+    bool historyReady = false,
+  }) async {
     final operations =
         _bootstrapOperations.values
             .where((operation) => operation.triggers.contains(trigger))
@@ -2117,6 +2121,19 @@ class XmppService extends XmppBase
         'operationCount=${operations.length}.',
       );
       final scheduled = <Object, Future<void>>{};
+      if (historyReady &&
+          operations.any(
+            (operation) =>
+                operation.startAfter.contains(_mamGlobalBootstrapOperationName),
+          )) {
+        final archive =
+            _activeBootstrapOperations[_mamGlobalBootstrapOperationName] ??
+            joined[_mamGlobalBootstrapOperationName];
+        final report = XmppManualRefreshReport.current;
+        scheduled[_mamGlobalBootstrapOperationName] = archive == null
+            ? Future<void>.value()
+            : report?.waitForArchiveImport(archive.future) ?? archive.future;
+      }
       var previousPriorities = Future<void>.value();
       var index = 0;
       while (index < operations.length) {
@@ -2125,17 +2142,28 @@ class XmppService extends XmppBase
         while (index < operations.length &&
             operations[index].priority == priority) {
           final operation = operations[index++];
-          final ready = scheduled[operation.startAfter] ?? previousPriorities;
+          final ready = operation.startAfter.isEmpty
+              ? previousPriorities
+              : Future.wait<void>([
+                  for (final key in operation.startAfter)
+                    scheduled[key] ?? previousPriorities,
+                ]);
           final future = ready
               .then(
                 (_) => _startBootstrapOperationIfAllowed(
                   operation,
+                  joined: joined[operation.key],
                   runEpoch: runEpoch,
                   completedOperations: completedOperations,
                   laneOutcomes: laneOutcomes,
                 ),
               )
-              .onError<Exception>((_, _) {});
+              .onError<Exception>((_, _) {
+                completedOperations.putIfAbsent(
+                  operation.key,
+                  () => _XmppBootstrapOperationOutcome.failed,
+                );
+              });
           scheduled[operation.key] = future;
           futures.add(future);
         }
@@ -2212,6 +2240,10 @@ class XmppService extends XmppBase
       messageCollectionsPubSubNode,
       XmppOperationKind.pubSubFetch,
     ),
+    'ReminderSyncService.refresh' => XmppPubSubOperation(
+      RemindersPubSubManager.node,
+      XmppOperationKind.pubSubFetch,
+    ),
     _mdsDisplayedSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
       mdsDisplayedPubSubNode,
       XmppOperationKind.pubSubFetch,
@@ -2239,6 +2271,7 @@ class XmppService extends XmppBase
   Future<void> _startBootstrapOperationIfAllowed(
     XmppBootstrapOperation operation, {
     required int runEpoch,
+    required _ActiveBootstrapOperation? joined,
     required Map<Object, _XmppBootstrapOperationOutcome> completedOperations,
     required Map<Object, Map<int, _XmppBootstrapOperationOutcome>> laneOutcomes,
   }) async {
@@ -2273,7 +2306,11 @@ class XmppService extends XmppBase
       return;
     }
     try {
-      await _startBootstrapOperation(operation, runEpoch: runEpoch);
+      await _startBootstrapOperation(
+        operation,
+        runEpoch: runEpoch,
+        joined: joined,
+      );
       if (_bootstrapRunAborted(runEpoch)) {
         throw XmppAbortedException();
       }
@@ -2387,6 +2424,7 @@ class XmppService extends XmppBase
   Future<void> _startBootstrapOperation(
     XmppBootstrapOperation operation, {
     required int runEpoch,
+    _ActiveBootstrapOperation? joined,
   }) {
     Future<void> join(
       Future<void> future,
@@ -2406,7 +2444,7 @@ class XmppService extends XmppBase
       }
     }
 
-    final existing = _activeBootstrapOperations[operation.key];
+    final existing = _activeBootstrapOperations[operation.key] ?? joined;
     if (existing != null) {
       if (operation.key == _mamGlobalBootstrapOperationName) {
         _joinScheduledMamCatchUp();
@@ -2475,10 +2513,10 @@ class XmppService extends XmppBase
         }
       }
     });
-    _activeBootstrapOperations[operation.key] = (
-      future: future,
-      activity: activity,
-      fallback: fallback,
+    _activeBootstrapOperations[operation.key] = _ActiveBootstrapOperation(
+      future,
+      activity,
+      fallback,
     );
     return join(future, activity.operations, fallback);
   }
@@ -4530,6 +4568,9 @@ class XmppService extends XmppBase
       }
     }
 
+    final stream = _bootstrapOperationEpoch;
+    final joined = Map.of(_activeBootstrapOperations);
+    final report = XmppManualRefreshReport.current;
     const mamHistoryPageSize = 50;
     final mamOutcome = await syncGlobalMamCatchUpForRefresh(
       pageSize: mamHistoryPageSize,
@@ -4556,8 +4597,10 @@ class XmppService extends XmppBase
       );
     }
     final _XmppBootstrapRunResult bootstrapResult;
-    final report = XmppManualRefreshReport.current;
-    final pending = _manualBootstrap ??= _startManualBootstrap(report);
+    final pending = _manualBootstrap ??= _startManualBootstrap(
+      report,
+      stream == _bootstrapOperationEpoch ? joined : const {},
+    );
     if (report != null) {
       pending.report?.attach(report, emitFailure: emitXmppOperation);
     }
@@ -4614,28 +4657,31 @@ class XmppService extends XmppBase
   }
 
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})
-  _startManualBootstrap(XmppManualRefreshReport? caller) {
-    if (caller == null) return (result: _runManualBootstrap(), report: null);
+  _startManualBootstrap(
+    XmppManualRefreshReport? caller,
+    Map<Object, _ActiveBootstrapOperation> joined,
+  ) {
+    Future<_XmppBootstrapRunResult> run() async {
+      final epoch = _bootstrapOperationEpoch;
+      try {
+        return await _runBootstrapOperations(
+          XmppBootstrapTrigger.manualRefresh,
+          joined: joined,
+          historyReady: true,
+        );
+      } finally {
+        if (_bootstrapOperationEpoch == epoch) _manualBootstrap = null;
+      }
+    }
+
+    if (caller == null) return (result: run(), report: null);
     final shared = XmppManualRefreshReport(
       isSessionCurrent: caller.isSessionCurrent,
     );
     return (
-      result: shared.run(
-        _runManualBootstrap,
-        emitFailure: emitXmppOperation,
-        sharedWork: true,
-      ),
+      result: shared.run(run, emitFailure: emitXmppOperation, sharedWork: true),
       report: shared,
     );
-  }
-
-  Future<_XmppBootstrapRunResult> _runManualBootstrap() async {
-    final epoch = _bootstrapOperationEpoch;
-    try {
-      return await _runBootstrapOperations(XmppBootstrapTrigger.manualRefresh);
-    } finally {
-      if (_bootstrapOperationEpoch == epoch) _manualBootstrap = null;
-    }
   }
 
   Future<void> _waitForStreamNegotiationsDone({

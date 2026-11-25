@@ -1567,6 +1567,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSyncServerRejected => '服务器拒绝了此草稿更新。';
 
   @override
+  String get draftSearchOlder => '搜索较早的草稿';
+
+  @override
   String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
@@ -11741,6 +11744,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftSyncServerRejected => '伺服器拒絕了此草稿更新。';
+
+  @override
+  String get draftSearchOlder => '搜尋較早的草稿';
 
   @override
   String get draftSyncRetryFailed => '無法重試草稿同步。';

@@ -524,6 +524,7 @@
   "messageReactionLimitReached": "你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增。",
   "draftSyncInvalidPayload": "此草稿已儲存在此裝置上，但部分欄位無效或超出同步限制。請先編輯草稿，再重試同步。",
   "draftSyncServerRejected": "伺服器拒絕了此草稿更新。",
+  "draftSearchOlder": "搜尋較早的草稿",
   "draftSyncRetryFailed": "無法重試草稿同步。",
   "emailSubmissionUnknown": "Axichat 無法確認此郵件是否已傳送。再次傳送可能會產生重複郵件。",
   "emailSubmissionLocalRecordFailed": "郵件已獲接受傳送，但 Axichat 無法在此裝置上儲存其狀態。",

@@ -7750,7 +7750,11 @@ LIMIT 1
     );
     if (head.isLocalCheckpoint ||
         head.fullContext.counters.length >= draftSyncMaxCausalActors) {
-      await update(draftReplicaValues).replace(redacted);
+      await update(draftReplicaValues).replace(
+        head.publicationState == 'encryptedSource'
+            ? redacted.copyWith(publicationState: 'encryptedSource')
+            : redacted,
+      );
       return;
     }
     final actor = DraftReplicaValue.quoteWithdrawalActor(

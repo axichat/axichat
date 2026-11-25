@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'dart:async';
 
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
-import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -19,7 +17,7 @@ const String _displayedTag = 'displayed';
 const String _stanzaIdTag = 'stanza-id';
 const String _idAttr = 'id';
 const String _byAttr = 'by';
-const String _defaultMaxItems = '1000';
+const String _defaultMaxItems = 'max';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'MdsDisplayedPubSubManager.bootstrapOnNegotiations';
@@ -48,9 +46,13 @@ final class MdsDisplayedPayload {
     if (chatId == null || chatId.isEmpty) {
       return null;
     }
-    final stanzaId = node.firstTag(_stanzaIdTag, xmlns: mox.stableIdXmlns);
-    final id = stanzaId?.attributes[_idAttr]?.toString().trim();
-    final by = stanzaId?.attributes[_byAttr]?.toString().trim();
+    final stanzaIds = node
+        .findTags(_stanzaIdTag)
+        .where((child) => child.xmlns == mox.stableIdXmlns);
+    if (stanzaIds.length != 1) return null;
+    final stanzaId = stanzaIds.single;
+    final id = stanzaId.attributes[_idAttr]?.toString().trim();
+    final by = stanzaId.attributes[_byAttr]?.toString().trim();
     if (id == null || id.isEmpty || by == null || by.isEmpty) {
       return null;
     }
@@ -157,6 +159,9 @@ final class MdsDisplayedPubSubManager
   ];
 
   @override
+  bool get allowReadableNodeFallback => false;
+
+  @override
   bool get publishAutoCreate => true;
 
   @override
@@ -174,79 +179,6 @@ final class MdsDisplayedPubSubManager
       publishItem(payload);
 
   Future<bool> retractDisplayed(String chatId) => retractItem(chatId);
-
-  @override
-  Future<({List<MdsDisplayedPayload> items, bool isSuccess, bool isComplete})>
-  fetchSnapshot() async {
-    final pubsub = getAttributes().getManagerById<PubSubManager>(
-      mox.pubsubManager,
-    );
-    final host = _selfPepHost();
-    if (pubsub == null || host == null) {
-      return (
-        items: <MdsDisplayedPayload>[],
-        isSuccess: false,
-        isComplete: false,
-      );
-    }
-    final result = await pubsub.getItems(
-      host,
-      nodeId,
-      emitOperationEvents: false,
-    );
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      final missing =
-          error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
-      if (missing) {
-        return (
-          items: <MdsDisplayedPayload>[],
-          isSuccess: true,
-          isComplete: false,
-        );
-      }
-      return (
-        items: <MdsDisplayedPayload>[],
-        isSuccess: false,
-        isComplete: false,
-      );
-    }
-    final parsed = <MdsDisplayedPayload>[];
-    var hadParseFailure = false;
-    final items = result.get<List<mox.PubSubItem>>();
-    for (final item in items) {
-      final payload = item.payload;
-      if (payload == null || !item.hasValidOwnerPublisher(host)) {
-        hadParseFailure = true;
-        continue;
-      }
-      final parsedPayload = parsePayload(payload, itemId: item.id);
-      if (parsedPayload == null) {
-        hadParseFailure = true;
-        continue;
-      }
-      parsed.add(parsedPayload);
-    }
-    return (
-      items: List<MdsDisplayedPayload>.unmodifiable(parsed),
-      isSuccess: true,
-      isComplete:
-          !hadParseFailure &&
-          await pubsub.isItemSnapshotComplete(host, nodeId, items),
-    );
-  }
-
-  mox.JID? _selfPepHost() {
-    try {
-      return getAttributes().getConnectionSettings().jid.toBare();
-    } on Exception {
-      try {
-        return getAttributes().getFullJID().toBare();
-      } on Exception {
-        return null;
-      }
-    }
-  }
 
   @override
   MdsDisplayedPayload? parsePayload(mox.XMLNode payload, {String? itemId}) =>

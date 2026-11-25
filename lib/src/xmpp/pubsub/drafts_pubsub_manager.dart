@@ -8,6 +8,7 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models/file_models.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
@@ -1505,6 +1506,12 @@ enum DraftReplicaPublishStatus {
   serverRejected,
 }
 
+final class DraftItemUpdatedEvent extends mox.XmppEvent {
+  DraftItemUpdatedEvent(this.account, this.item);
+  final String account;
+  final DraftSyncItem item;
+}
+
 final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     implements PubSubHubDelegate {
   DraftsPubSubManager({String? maxItems})
@@ -1517,38 +1524,40 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       maxXmppStanzaBytes - _stanzaOverheadBytes;
   final String _maxItems;
   Object? _activeSnapshot;
-  static const _batchItemLimit = 16;
-  static const _smallItemBytes = _maxSnapshotBytes ~/ (2 * _batchItemLimit);
-  final _smallItemIds = <String>{};
   final _unsupportedItems = <String>{};
+
+  @override
+  void recordPageItem(String id, {required bool supported}) {
+    if (supported) {
+      _unsupportedItems.remove(id);
+    } else {
+      _unsupportedItems.add(id);
+    }
+  }
 
   bool hasUnsupportedItem(String id) => _unsupportedItems.contains(id);
 
   @override
-  bool get receivesNotifications => false;
+  bool handlesPubSubEvent(mox.XmppEvent event) {
+    if ((event is mox.PubSubNotificationEvent ||
+            event is mox.PubSubItemsRetractedEvent) &&
+        !nodeSession.subscriptionReady) {
+      return false;
+    }
+    return super.handlesPubSubEvent(event);
+  }
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (!handlesPubSubEvent(event)) return;
+    await super.onXmppEvent(event);
+  }
 
   @override
   bool get fetchInventoryFirst => true;
 
   @override
   int get maxConcurrentItemRequests => 8;
-
-  @override
-  List<Set<String>> groupItemRequests(Iterable<String> ids) {
-    final groups = <Set<String>>[];
-    var small = <String>{};
-    for (final id in ids) {
-      if (!_smallItemIds.contains(id)) {
-        groups.add({id});
-        continue;
-      }
-      if (small.isEmpty) groups.add(small);
-      small.add(id);
-      if (small.length == _batchItemLimit) small = <String>{};
-    }
-    _smallItemIds.clear();
-    return groups;
-  }
 
   @override
   bool get failOnUnparsedItems => true;
@@ -1566,9 +1575,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         if (itemId == null || !identical(snapshot, _activeSnapshot)) {
           return null;
         }
-        final bytes = utf8.encode(payload.toXml()).length;
-        if (bytes <= _smallItemBytes) _smallItemIds.add(itemId);
-        final draft = _parseItem(payload, itemId, bytes);
+        final draft = parsePayload(payload, itemId: itemId);
         if (draft != null) {
           _unsupportedItems.remove(itemId);
         } else if (ignoreUnparsedPayload(payload, itemId: itemId)) {
@@ -1593,7 +1600,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   bool ignoreUnparsedPayload(mox.XMLNode payload, {String? itemId}) =>
       itemId != null &&
       itemId.isNotEmpty &&
-      isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes) &&
       payload.xmlns != null &&
       payload.xmlns!.isNotEmpty &&
       payload.tag != _draftTag &&
@@ -1665,16 +1671,10 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       !hasUnsupportedItem(itemId) && await retractItem(itemId);
 
   @override
-  Future<DraftSyncItem?> parsePayload(
-    mox.XMLNode payload, {
-    String? itemId,
-  }) async => _parseItem(payload, itemId, utf8.encode(payload.toXml()).length);
-
-  DraftSyncItem? _parseItem(mox.XMLNode payload, String? itemId, int bytes) {
+  DraftSyncItem? parsePayload(mox.XMLNode payload, {String? itemId}) {
     if (itemId == null ||
         itemId.isEmpty ||
-        !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes) ||
-        bytes > _maxSnapshotBytes) {
+        !isWithinUtf8ByteLimit(itemId, maxBytes: draftSyncMaxIdBytes)) {
       return null;
     }
     if (payload.tag == _draftTag &&
@@ -1740,6 +1740,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       if (privacy == PrivatePepNodeStatus.rejected) {
         return (isSuccess: false, error: mox.UnsupportedAccessModelError());
       }
+      SafeLogging.traceRefresh('draft write privacy=${privacy.name}');
       if (privacy != PrivatePepNodeStatus.ready ||
           pubsub == null ||
           payload is! DraftReplicaSyncPayload) {
@@ -1781,6 +1782,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         },
       );
       if (result != null || !current()) {
+        SafeLogging.traceRefresh(
+          'draft write error=${result.runtimeType} current=${current()}',
+        );
         return (isSuccess: false, error: result);
       }
       cache[payload.itemId] = payload;
@@ -1793,7 +1797,14 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   }
 
   @override
-  void emitUpdatePayload(DraftSyncItem payload) {}
+  void emitUpdatePayload(DraftSyncItem payload) {
+    getAttributes().sendEvent(
+      DraftItemUpdatedEvent(
+        getAttributes().getConnectionSettings().jid.toBare().toString(),
+        payload,
+      ),
+    );
+  }
 
   @override
   void emitRetractionId(String itemId) {}
@@ -1802,7 +1813,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Future<void> close() async {
     _activeSnapshot = null;
     _unsupportedItems.clear();
-    _smallItemIds.clear();
     await super.close();
   }
 }

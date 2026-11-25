@@ -50,6 +50,11 @@ final class XmppBootstrapActivity {
     return activity == null || activity._outcome.isCompleted ? null : activity;
   }
 
+  void recordProgress() {
+    final operation = group;
+    if (operation != null) operation._progressRevision++;
+  }
+
   void recordReadiness(XmppOperationKind? kind, bool ready) {
     if (group != null && group!.kind == kind && !ready) _stepFailed = true;
   }
@@ -93,6 +98,7 @@ final class XmppBootstrapActivity {
       ok = succeeded(result);
       return result;
     } finally {
+      recordProgress();
       if (!ok) _stepFailed = true;
       SafeLogging.traceRefresh(
         'sync step node=${child.node} kind=${child.kind.name} success=$ok',
@@ -162,6 +168,8 @@ final class XmppPubSubOperation {
 
   XmppManualRefreshReport? _manual;
   String? _accountJid;
+  int _progressRevision = 0;
+  int get progressRevision => _progressRevision;
   Future<void>? get retainFailureUntil => _manual?.retainFailureUntil;
 
   void join(
@@ -170,7 +178,12 @@ final class XmppPubSubOperation {
   ) {
     final wasManual = _manual?.active == true;
     _manual = report;
-    if (!wasManual && _emittedStage == XmppOperationStage.start) {
+    if (!wasManual && _succeeded == false && report.isSessionCurrent()) {
+      if (identical(report.failures.putIfAbsent(node, () => this), this)) {
+        _emittedStage = XmppOperationStage.failed;
+        _restoreFailure(emit);
+      }
+    } else if (!wasManual && _emittedStage == XmppOperationStage.start) {
       emit(
         XmppOperationEvent(
           kind: kind,
@@ -393,6 +406,19 @@ final class XmppManualRefreshReport {
   final failedLinkedAccounts = <String>[];
   final failures = <String, XmppPubSubOperation>{};
   final _pending = <XmppPubSubOperation>{};
+
+  Future<void> waitForArchiveImport(Future<void> archive) async {
+    final operation = XmppPubSubOperation.globalHistory();
+    _pending.add(operation);
+    try {
+      await archive;
+    } on Exception {
+      failures.putIfAbsent(operation.node, () => operation);
+      rethrow;
+    } finally {
+      _pending.remove(operation);
+    }
+  }
 
   void recordTimedOutOperations({XmppManualRefreshReport? source}) {
     for (final operation in (source ?? this)._pending) {

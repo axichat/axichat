@@ -940,6 +940,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       XmppBootstrapOperation(
         key: _conversationIndexBootstrapOperationName,
         priority: 1,
+        startAfter: const [
+          _chatSettingsBootstrapOperationName,
+          _mucBookmarksBootstrapOperationName,
+        ],
         lane: 'conversationIndex',
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
@@ -948,7 +952,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         },
         operationName: _conversationIndexBootstrapOperationName,
         run: () async {
-          await syncConversationIndexSnapshot();
+          if (conversationIndexManager?.coversStream(
+                    _bootstrapOperationEpoch,
+                  ) !=
+                  true ||
+              _conversationAnnotationsManager?.coversStream(
+                    _bootstrapOperationEpoch,
+                  ) !=
+                  true) {
+            await syncConversationIndexSnapshot();
+          }
         },
       ),
     );
@@ -965,7 +978,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         operationName: _chatSettingsBootstrapOperationName,
         run: () async {
           if (operationEpoch != lifecycleEpoch) return;
-          await syncChatSettingsSnapshot();
+          if (_connection.getManager<ChatSettingsPubSubManager>()?.coversStream(
+                _bootstrapOperationEpoch,
+              ) !=
+              true) {
+            await syncChatSettingsSnapshot();
+          }
         },
       ),
     );
@@ -1088,13 +1106,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
       await manager.ensureNode();
       await manager.subscribe();
+      final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
       final annotationsManager = _conversationAnnotationsManager;
       ({List<ConvItem> items, bool isSuccess, bool isComplete})?
       annotationsSnapshot;
+      int? annotationRevision;
       if (annotationsManager != null) {
         await annotationsManager.ensureNode();
         await annotationsManager.subscribe();
+        annotationRevision =
+            annotationsManager.nodeSession.subscriptionRevision;
         annotationsSnapshot = await annotationsManager.fetchAllWithStatus();
       }
       if (_bootstrapRunAborted(syncEpoch)) {
@@ -1104,6 +1126,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         snapshot,
         annotationsSnapshot: annotationsSnapshot,
       );
+      if (snapshot.isComplete) manager.recordCoverage(syncEpoch, revision);
+      if (annotationsSnapshot?.isComplete == true &&
+          annotationRevision != null) {
+        annotationsManager?.recordCoverage(syncEpoch, annotationRevision);
+      }
       return [
         ...snapshot.items,
         if (annotationsSnapshot?.isSuccess == true)
@@ -1304,6 +1331,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _requireChatSettingsSession(operationEpoch);
       await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
       _requireChatSettingsSession(operationEpoch);
+      final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
       _requireChatSettingsSession(operationEpoch);
       if (!snapshot.isSuccess) {
@@ -1330,6 +1358,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         syncEpoch: syncEpoch,
         operationEpoch: operationEpoch,
       );
+      if (snapshot.isComplete) manager.recordCoverage(syncEpoch, revision);
       return List<ChatSettingsSyncPayload>.unmodifiable(validItems);
     } on TimeoutException {
       return _emptyChatSettingsSnapshot;
@@ -1351,6 +1380,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     manager.cache.addAll({for (final item in items) item.itemId: item});
     await _reconcileStoredChatSettingsSnapshot(
       items,
+      manager: manager,
       isComplete: isComplete,
       operationEpoch: operationEpoch,
     );
@@ -1365,6 +1395,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Future<void> _reconcileStoredChatSettingsSnapshot(
     List<ChatSettingsSyncPayload> items, {
+    required ChatSettingsPubSubManager manager,
     required bool isComplete,
     required int operationEpoch,
   }) => _chatSettingsLocalOperations.run(() async {
@@ -1424,6 +1455,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         );
         for (final existing in states.values.toList(growable: false)) {
           if (remoteItemIds.contains(existing.itemId)) continue;
+          final verified = await manager.readItem(existing.itemId);
+          _requireChatSettingsSession(operationEpoch);
+          if (!verified.success) throw XmppSyncIncompleteException();
+          final remote = verified.item;
+          if (remote != null) manager.cache[remote.itemId] = remote;
           final identity = ChatSettingsSyncIdentity(
             accountJid: existing.accountJid,
             addressKey: existing.addressKey,
@@ -1431,7 +1467,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           states[existing.itemId] = _reconciledChatSettingsState(
             existing: existing,
             identity: identity,
-            server: emptyServer,
+            server: remote == null
+                ? emptyServer
+                : _chatSettingsServerValues(remote, payloads),
           );
         }
       }
@@ -2820,6 +2858,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         if (chat.chatSettingsSyncIdentity?.accountJid != null) continue;
         if (knownPeers.contains(identity.peer)) continue;
         if (chat.archived) continue;
+        final verified = await conversationIndexManager?.readItem(
+          ConvItem.itemIdFor(kind: identity.kind, peer: identity.peer),
+        );
+        if (verified == null || !verified.success || verified.item != null) {
+          continue;
+        }
         await db.markChatArchived(jid: chat.chatId, archived: true);
       }
     }, awaitDatabase: true);
@@ -2996,6 +3040,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (manager.cachedForIdentity(kind: item.kind, peer: item.peer) != null) {
         return true;
       }
+      final read = await manager.readItem(item.itemId);
+      if (!read.success) return false;
+      if (read.item != null) {
+        await _applyConversationIndexItems([read.item!]);
+        return true;
+      }
       return manager.upsert(item);
     }
     if (!_conversationAnnotationsSnapshotResolved) return false;
@@ -3004,6 +3054,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (annotationsManager == null) return false;
     if (annotationsManager.cachedForItem(item) != null) {
       await manager.retract(item.itemId);
+      return true;
+    }
+    final read = await annotationsManager.readItem(item.itemId);
+    if (!read.success) return false;
+    if (read.item != null) {
+      await _applyConversationIndexItems([read.item!]);
       return true;
     }
     final published = await annotationsManager.upsert(item);

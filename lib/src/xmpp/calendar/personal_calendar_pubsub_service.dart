@@ -337,6 +337,7 @@ mixin PersonalCalendarPubSubService
     _PersonalCalendarSnapshotSyncRequest request, {
     required bool publishIfChanged,
   }) async {
+    final stream = _bootstrapOperationEpoch;
     if (!protocolActionsReady) {
       await _notifyPersonalCalendarSnapshotStatus(
         request,
@@ -374,10 +375,12 @@ mixin PersonalCalendarPubSubService
           remoteSnapshotFound: false,
         );
       }
+      manager.invalidateCoverage();
       SafeLogging.traceRefresh('calendar step=setup');
       await manager.ensureNode(emitOperationEvents: false);
       SafeLogging.traceRefresh('calendar step=subscribe');
       await manager.subscribe(emitOperationEvents: false);
+      final revision = manager.nodeSession.subscriptionRevision;
       final sourceId = await _ensurePersonalCalendarSnapshotSourceId();
       SafeLogging.traceRefresh('calendar step=fetch');
       final snapshot = await manager.fetchSnapshotsWithStatus(
@@ -447,6 +450,10 @@ mixin PersonalCalendarPubSubService
               !manager.nodeSession.subscriptionReady)) {
         status = CalendarSnapshotPublishStatus.pending;
       }
+      if (status == CalendarSnapshotPublishStatus.idle &&
+          stream == _bootstrapOperationEpoch) {
+        manager.recordCoverage(stream, revision);
+      }
       await _notifyPersonalCalendarSnapshotStatus(request, status);
       return _PersonalCalendarSnapshotSyncResult(
         status: status,
@@ -483,6 +490,13 @@ mixin PersonalCalendarPubSubService
   }
 
   Future<void> _syncPersonalCalendarSnapshotOnBootstrap() async {
+    if (_personalCalendarSnapshotTask == null &&
+        _personalCalendarSnapshotManager?.coversStream(
+              _bootstrapOperationEpoch,
+            ) ==
+            true) {
+      return;
+    }
     final status = await _requestPersonalCalendarSnapshotSyncFromBloc(
       PersonalCalendarSnapshotSyncSignalKind.bootstrap,
     );
@@ -670,6 +684,7 @@ mixin PersonalCalendarPubSubService
       XmppBootstrapOperation(
         key: _personalCalendarSnapshotBootstrapOperationName,
         priority: 2,
+        startAfter: const [_mamGlobalBootstrapOperationName],
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
           XmppBootstrapTrigger.resumedNegotiation,

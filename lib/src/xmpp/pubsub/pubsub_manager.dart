@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 
 import 'package:axichat/src/xmpp/pubsub/chat_settings_pubsub_manager.dart'
     show chatSettingsPubSubNode;
@@ -248,126 +249,130 @@ class PubSubManager extends mox.PubSubManager {
     final ids = <String>[];
     final seenIds = <String>{};
     final cursors = <String>{};
-    var seenItemCount = 0;
     String? after;
-    for (var page = 0; page < _maxItemInventoryPages; page++) {
-      final mox.XMLNode? response;
-      try {
-        response = await getAttributes()
-            .sendStanza(
-              mox.StanzaDetails(
-                mox.Stanza.iq(
-                  type: _iqGet,
-                  to: jid.toString(),
-                  children: [
-                    mox.XMLNode.xmlns(
-                      tag: 'query',
-                      xmlns: mox.discoItemsXmlns,
-                      attributes: {_nodeAttr: ?node},
-                      children: [
-                        mox.XMLNode.xmlns(
-                          tag: 'set',
-                          xmlns: _rsmXmlns,
-                          children: [
-                            mox.XMLNode(
-                              tag: 'max',
-                              text: '$_itemInventoryPageSize',
-                            ),
-                            if (after != null)
-                              mox.XMLNode(tag: 'after', text: after),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                shouldEncrypt: false,
-              ),
-            )
-            .timeout(itemRequestTimeout);
-      } on TimeoutException {
-        return (ids: ids, isComplete: false, error: mox.UnknownPubSubError());
+    for (var page = 0; page <= _maxItemInventoryPages; page++) {
+      final terminalProbe = page == _maxItemInventoryPages;
+      final result = await readIdentifierPage(
+        jid,
+        node: node,
+        after: after,
+        limit: terminalProbe ? 1 : _itemInventoryPageSize,
+      );
+      if (result.error != null) {
+        return (ids: ids, isComplete: false, error: result.error);
       }
-      if (response == null || response.attributes['type'] != _iqResult) {
-        return (
-          ids: ids,
-          isComplete: false,
-          error: response == null
-              ? mox.UnknownPubSubError()
-              : mox.getPubSubError(response),
-        );
+      if (terminalProbe && (result.ids.isNotEmpty || result.next != null)) {
+        break;
       }
-      final query = response.firstTag('query', xmlns: mox.discoItemsXmlns);
-      if (query == null || query.attributes[_nodeAttr] != node) {
-        return (
-          ids: ids,
-          isComplete: false,
-          error: mox.MalformedResponseError(),
-        );
-      }
-      final items = query.findTags(_itemTag);
-      for (final item in items) {
-        final id = item.attributes[node == null ? _nodeAttr : 'name'];
-        final host = item.attributes[_jidAttr];
-        if (node == null &&
-            !item.attributes.containsKey(_nodeAttr) &&
-            host is String &&
-            validatedBareAddress(host) == jid.toString()) {
-          seenItemCount++;
-          continue;
-        }
-        if (id is! String ||
-            id.isEmpty ||
-            host != jid.toString() ||
-            (node != null && item.attributes.containsKey(_nodeAttr)) ||
-            !seenIds.add(id)) {
+      XmppBootstrapActivity.current?.recordProgress();
+      for (final id in result.ids) {
+        if (!seenIds.add(id)) {
           return (
             ids: ids,
             isComplete: false,
             error: mox.MalformedResponseError(),
           );
         }
-        seenItemCount++;
         ids.add(id);
         if (maxItems != null && ids.length >= maxItems) {
           return (ids: ids, isComplete: false, error: null);
         }
       }
-      final rsm = query.firstTag('set', xmlns: _rsmXmlns);
-      if (rsm == null && after == null) {
-        return (ids: ids, isComplete: true, error: null);
-      }
-      final count = int.tryParse(rsm?.firstTag('count')?.innerText() ?? '');
-      if (items.isEmpty) {
-        if (rsm == null || (count != null && count > seenItemCount)) {
-          return (
-            ids: ids,
-            isComplete: false,
-            error: mox.MalformedResponseError(),
-          );
-        }
-        return (ids: ids, isComplete: true, error: null);
-      }
-      final last = rsm?.firstTag('last')?.innerText();
-      if (last == null || last.isEmpty || !cursors.add(last)) {
-        return (
-          ids: ids,
-          isComplete: false,
-          error: mox.MalformedResponseError(),
-        );
-      }
-      final firstIndex = int.tryParse(
-        rsm?.firstTag('first')?.attributes['index']?.toString() ?? '',
-      );
-      if (firstIndex != null &&
-          count != null &&
-          firstIndex == seenItemCount - items.length &&
-          firstIndex + items.length == count) {
-        return (ids: ids, isComplete: true, error: null);
-      }
-      after = last;
+      after = result.next;
+      if (after == null) return (ids: ids, isComplete: true, error: null);
+      if (!cursors.add(after)) break;
     }
     return (ids: ids, isComplete: false, error: mox.MalformedResponseError());
+  }
+
+  Future<({List<String> ids, String? next, mox.PubSubError? error})>
+  readIdentifierPage(
+    mox.JID jid, {
+    String? node,
+    String? after,
+    int limit = _itemInventoryPageSize,
+  }) async {
+    final ids = <String>[];
+    final mox.XMLNode? response;
+    try {
+      response = await getAttributes()
+          .sendStanza(
+            mox.StanzaDetails(
+              mox.Stanza.iq(
+                type: _iqGet,
+                to: jid.toString(),
+                children: [
+                  mox.XMLNode.xmlns(
+                    tag: 'query',
+                    xmlns: mox.discoItemsXmlns,
+                    attributes: {_nodeAttr: ?node},
+                    children: [
+                      mox.XMLNode.xmlns(
+                        tag: 'set',
+                        xmlns: _rsmXmlns,
+                        children: [
+                          mox.XMLNode(tag: 'max', text: '$limit'),
+                          if (after != null)
+                            mox.XMLNode(tag: 'after', text: after),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              shouldEncrypt: false,
+            ),
+          )
+          .timeout(itemRequestTimeout);
+    } on TimeoutException {
+      return (ids: ids, next: null, error: mox.UnknownPubSubError());
+    }
+    if (response == null || response.attributes['type'] != _iqResult) {
+      return (
+        ids: ids,
+        next: null,
+        error: response == null
+            ? mox.UnknownPubSubError()
+            : mox.getPubSubError(response),
+      );
+    }
+    final query = response.firstTag('query', xmlns: mox.discoItemsXmlns);
+    if (query == null || query.attributes[_nodeAttr] != node) {
+      return (ids: ids, next: null, error: mox.MalformedResponseError());
+    }
+    final items = query.findTags(_itemTag);
+    final pageIds = <String>{};
+    for (final item in items) {
+      final id = item.attributes[node == null ? _nodeAttr : 'name'];
+      final host = item.attributes[_jidAttr];
+      if (node == null &&
+          !item.attributes.containsKey(_nodeAttr) &&
+          host is String &&
+          validatedBareAddress(host) == jid.toString()) {
+        continue;
+      }
+      if (id is! String ||
+          id.isEmpty ||
+          host != jid.toString() ||
+          (node != null && item.attributes.containsKey(_nodeAttr)) ||
+          !pageIds.add(id)) {
+        return (ids: ids, next: null, error: mox.MalformedResponseError());
+      }
+      ids.add(id);
+    }
+    final rsm = query.firstTag('set', xmlns: _rsmXmlns);
+    if (rsm == null && after == null) {
+      return (ids: ids, next: null, error: null);
+    }
+    if (rsm == null) {
+      return (ids: ids, next: null, error: mox.MalformedResponseError());
+    }
+    if (items.isEmpty) return (ids: ids, next: null, error: null);
+    final last = rsm.firstTag('last')?.innerText();
+    if (last == null || last.isEmpty || last == after) {
+      return (ids: ids, next: null, error: mox.MalformedResponseError());
+    }
+    return (ids: ids, next: last, error: null);
   }
 
   Future<bool> isItemSnapshotComplete(
@@ -429,7 +434,7 @@ class PubSubManager extends mox.PubSubManager {
       return moxlib.Result(mox.MalformedResponseError());
     }
     final matches = items.findTags(_itemTag);
-    if (privateRequest && items.children.length != matches.length) {
+    if (items.children.length != matches.length) {
       return moxlib.Result(mox.MalformedResponseError());
     }
     if (matches.isEmpty) return moxlib.Result(mox.NoItemReturnedError());
@@ -531,6 +536,28 @@ class PubSubManager extends mox.PubSubManager {
       logger.fine('Skipping $featureLabel (unsupported).');
     }
     return decision;
+  }
+
+  ({mox.JID host, int epoch, Future<bool> result})? _pagingCapability;
+
+  Future<bool> supportsItemPaging(mox.JID host, int epoch) {
+    final cached = _pagingCapability;
+    if (cached != null && cached.host == host && cached.epoch == epoch) {
+      return cached.result;
+    }
+    final disco = getAttributes().getManagerById<mox.DiscoManager>(
+      mox.discoManager,
+    );
+    if (disco == null) return Future.value(false);
+    final result =
+        _discoFeaturesFor(discoManager: disco, jid: host, demoOffline: false)
+            .timeout(itemRequestTimeout, onTimeout: () => null)
+            .then(
+              (features) =>
+                  features?.contains('${mox.pubsubXmlns}#rsm') == true,
+            );
+    _pagingCapability = (host: host, epoch: epoch, result: result);
+    return result;
   }
 
   Future<PubSubSupport> refreshSupport({
@@ -1423,16 +1450,35 @@ class PubSubManager extends mox.PubSubManager {
       host,
       mox.Stanza.iq(type: 'get', to: host.toString(), children: [child]),
     );
-    PrivatePepNodeStatus failure(mox.XMLNode? iq) =>
-        iq?.attributes['type'] == 'error' &&
-            mox.getPubSubError(iq!) is mox.ItemForbiddenError
-        ? PrivatePepNodeStatus.rejected
-        : PrivatePepNodeStatus.retryable;
+    PrivatePepNodeStatus failure(mox.XMLNode? iq) {
+      final error = iq?.firstTag('error');
+      if (iq?.attributes['type'] != 'error' || error == null) {
+        return PrivatePepNodeStatus.retryable;
+      }
+      for (final condition in error.children) {
+        if (condition.xmlns != 'urn:ietf:params:xml:ns:xmpp-stanzas' ||
+            condition.tag == 'text') {
+          continue;
+        }
+        SafeLogging.traceRefresh('draft privacy error=${condition.tag}');
+        if (const {
+          'feature-not-implemented',
+          'forbidden',
+          'not-allowed',
+        }.contains(condition.tag)) {
+          return PrivatePepNodeStatus.rejected;
+        }
+      }
+      return PrivatePepNodeStatus.retryable;
+    }
 
     final discovery = await read(
       mox.XMLNode.xmlns(tag: 'query', xmlns: mox.discoInfoXmlns),
     );
     if (session != _privateSession) return PrivatePepNodeStatus.retryable;
+    SafeLogging.traceRefresh(
+      'draft privacy discovery result=${discovery?.attributes['type']}',
+    );
     if (discovery?.attributes['type'] != 'result') return failure(discovery);
     final info = discovery!.firstTag('query', xmlns: mox.discoInfoXmlns);
     if (info == null || info.attributes['node'] != null) {
@@ -1461,16 +1507,23 @@ class PubSubManager extends mox.PubSubManager {
         ),
       );
       if (session != _privateSession) return PrivatePepNodeStatus.retryable;
+      SafeLogging.traceRefresh(
+        'draft privacy step=$name type=${response?.attributes['type']} error=${response?.attributes['type'] == 'error' ? mox.getPubSubError(response!).runtimeType : null}',
+      );
       if (response?.attributes['type'] != 'result') return failure(response);
       final entries = response!
           .firstTag('pubsub', xmlns: mox.pubsubOwnerXmlns)
           ?.firstTag(name);
+      SafeLogging.traceRefresh(
+        'draft privacy step=$name container=${entries != null} nodeMatches=${entries?.attributes['node'] == node}',
+      );
       if (entries == null || entries.attributes['node'] != node) {
         return PrivatePepNodeStatus.retryable;
       }
       if (name == 'configure') {
         final form = entries.firstTag(_dataFormTag, xmlns: _dataFormXmlns);
         final access = form == null ? null : resolveAccessModelValue(form);
+        SafeLogging.traceRefresh('draft privacy access=${access?.name}');
         if (access == null) return PrivatePepNodeStatus.retryable;
         if (access != mox.AccessModel.whitelist) {
           return PrivatePepNodeStatus.rejected;
@@ -1787,11 +1840,62 @@ class PubSubManager extends mox.PubSubManager {
     }
   }
 
+  Future<({mox.PubSubItem? item, String? cursor, mox.PubSubError? error})>
+  readSingleItemPage(
+    mox.JID host,
+    String node, {
+    required bool backwards,
+    String? cursor,
+  }) async {
+    mox.XMLNode? page;
+    final result =
+        await _requestItems(
+          host,
+          node,
+          null,
+          pageRequest: mox.XMLNode.xmlns(
+            tag: 'set',
+            xmlns: _rsmXmlns,
+            children: [
+              mox.XMLNode(tag: 'max', text: '1'),
+              if (backwards || cursor != null)
+                mox.XMLNode(
+                  tag: backwards ? 'before' : 'after',
+                  text: cursor ?? '',
+                ),
+            ],
+          ),
+          onPage: (set) => page = set,
+        ).timeout(
+          itemRequestTimeout,
+          onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+        );
+    if (result.isType<mox.PubSubError>()) {
+      return (item: null, cursor: null, error: result.get<mox.PubSubError>());
+    }
+    final items = result.get<List<mox.PubSubItem>>();
+    final first = page?.firstTag('first')?.innerText();
+    final last = page?.firstTag('last')?.innerText();
+    if (items.isEmpty && first == null && last == null) {
+      return (item: null, cursor: null, error: null);
+    }
+    if (items.length != 1 ||
+        first == null ||
+        first.isEmpty ||
+        first != last ||
+        cursor == first) {
+      return (item: null, cursor: null, error: mox.MalformedResponseError());
+    }
+    return (item: items.single, cursor: first, error: null);
+  }
+
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _requestItems(
     mox.JID jid,
     String node,
     int? maxItems, {
     Set<String>? itemIds,
+    mox.XMLNode? pageRequest,
+    void Function(mox.XMLNode?)? onPage,
   }) async {
     final response = await getAttributes().sendStanza(
       mox.StanzaDetails(
@@ -1815,6 +1919,7 @@ class PubSubManager extends mox.PubSubManager {
                         mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
                   ],
                 ),
+                ?pageRequest,
               ],
             ),
           ],
@@ -1825,6 +1930,15 @@ class PubSubManager extends mox.PubSubManager {
     if (response == null) return moxlib.Result(mox.UnknownPubSubError());
     if (response.attributes['type'] != _iqResult) {
       return moxlib.Result(mox.getPubSubError(response));
+    }
+    final pubsub = response.firstTag(_pubsubTag, xmlns: mox.pubsubXmlns);
+    onPage?.call(pubsub?.firstTag('set', xmlns: _rsmXmlns));
+    if (pageRequest != null &&
+        pubsub != null &&
+        pubsub.children.every(
+          (child) => child.tag == 'set' && child.xmlns == _rsmXmlns,
+        )) {
+      return moxlib.Result(<mox.PubSubItem>[]);
     }
     final containers = response
         .firstTag(_pubsubTag, xmlns: mox.pubsubXmlns)
