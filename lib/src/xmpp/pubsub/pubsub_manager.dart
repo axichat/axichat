@@ -198,6 +198,12 @@ class PubSubManager extends mox.PubSubManager {
 
   void _cancelControlReplies() {
     _privateSession++;
+    for (final entry in _subscriptionAttempts.entries) {
+      if (entry.value.events != null) _uncertainSubscriptions.add(entry.key);
+    }
+    _subscriptionAttempts.clear();
+    _subscriptionChecks.clear();
+    _unsupportedSubscriptionReads.clear();
     for (final pending in _controlReplies.values) {
       if (!pending.response.isCompleted) pending.response.complete(null);
     }
@@ -491,8 +497,8 @@ class PubSubManager extends mox.PubSubManager {
   static const String _nodeRedactedLabel = '<redacted>';
   static const String _nodeJidMarker = '@';
 
-  final Map<_SubscriptionCacheKey, mox.SubscriptionInfo> _subscriptionCache =
-      {};
+  final _subscriptionCache =
+      <_SubscriptionScope, Map<String?, _CachedSubscription>>{};
   final Map<_SendLastCacheKey, String?> _sendLastValueCache = {};
   final Map<_SendLastCacheKey, Future<String?>> _sendLastValueInFlight = {};
   final Map<String, String?> _sendLastDefaultCache = {};
@@ -783,10 +789,104 @@ class PubSubManager extends mox.PubSubManager {
     mox.JID host,
     String node,
   ) async {
-    final session = _privateSession;
-    if (host != getAttributes().getConnectionSettings().jid.toBare()) {
-      return null;
+    final owner = getAttributes().getConnectionSettings().jid.toBare();
+    if (host != owner) return null;
+    final scope = (host: host, node: node, owner: owner);
+    final verified = await _verifySubscriptions(scope);
+    if (verified == null || verified.isType<mox.PubSubError>()) return null;
+    return _subscriptionState(scope).state;
+  }
+
+  mox.SubscriptionInfo _subscriptionState(
+    _SubscriptionScope scope, {
+    String? subId,
+  }) {
+    final entries = _subscriptionCache[scope]?.values
+        .map((entry) => entry.info)
+        .where((entry) => subId == null || entry.subId == subId);
+    final current =
+        entries?.where((entry) => entry.canReceiveEvents).firstOrNull ??
+        entries?.firstOrNull;
+    return current ??
+        mox.SubscriptionInfo(
+          jid: scope.owner.toString(),
+          node: scope.node,
+          subId: subId,
+          state: mox.SubscriptionState.none,
+        );
+  }
+
+  final _subscriptionChecks = <_SubscriptionScope, _SubscriptionCheck>{};
+  final _unsupportedSubscriptionReads = <_SubscriptionScope>{};
+
+  Future<_SubscriptionListResult?> _verifySubscriptions(
+    _SubscriptionScope scope, {
+    bool notify = false,
+  }) {
+    final pending = _subscriptionChecks[scope];
+    if (pending != null) {
+      if (notify) {
+        pending.revision++;
+        pending.notify = true;
+      }
+      return pending.result.future;
     }
+    final check = _SubscriptionCheck()..notify = notify;
+    _subscriptionChecks[scope] = check;
+    check.result.complete(_verifySubscriptionList(scope, check));
+    return check.result.future;
+  }
+
+  Future<_SubscriptionListResult?> _verifySubscriptionList(
+    _SubscriptionScope scope,
+    _SubscriptionCheck check,
+  ) async {
+    try {
+      final clock = Stopwatch()..start();
+      while (true) {
+        final remaining = privateRequestTimeout - clock.elapsed;
+        if (remaining <= Duration.zero) break;
+        final revision = check.revision;
+        final result = await _readSubscriptions(scope, remaining);
+        if (!identical(_subscriptionChecks[scope], check)) return null;
+        if (result.isType<mox.PubSubError>()) {
+          if (result.get<mox.PubSubError>()
+              is SubscriptionRetrievalUnsupported) {
+            _unsupportedSubscriptionReads.add(scope);
+          }
+          return result;
+        }
+        if (revision != check.revision) continue;
+        _replaceSubscriptions(
+          scope,
+          result.get<Map<String?, mox.SubscriptionInfo>>().map(
+            (id, info) => MapEntry(id, _verifiedSubscription(scope, info)),
+          ),
+        );
+        _uncertainSubscriptions.remove(scope);
+        _unverifiedRemovals.remove(scope);
+        if (check.notify) {
+          _notifySubscription(scope.host, _subscriptionState(scope));
+        }
+        return result;
+      }
+      return moxlib.Result(mox.UnknownPubSubError());
+    } finally {
+      if (identical(_subscriptionChecks[scope], check)) {
+        _subscriptionChecks.remove(scope);
+      }
+    }
+  }
+
+  Future<_SubscriptionListResult> _readSubscriptions(
+    _SubscriptionScope scope,
+    Duration timeout,
+  ) async {
+    if (_unsupportedSubscriptionReads.contains(scope)) {
+      return moxlib.Result(SubscriptionRetrievalUnsupported());
+    }
+    final (:host, :node, :owner) = scope;
+    final session = _privateSession;
     final reply = await _privateIq(
       host,
       mox.Stanza.iq(
@@ -802,66 +902,151 @@ class PubSubManager extends mox.PubSubManager {
           ),
         ],
       ),
+      timeout: timeout,
     );
     if (session != _privateSession ||
         reply == null ||
-        reply.attributes['type'] != _iqResult)
-      return null;
+        (host != owner &&
+            parseJid(reply.attributes['from']?.toString()) != host)) {
+      return moxlib.Result(mox.UnknownPubSubError());
+    }
+    if (reply.attributes['type'] == 'error') {
+      final error = reply.firstTag('error');
+      if (error?.firstTag(
+                'feature-not-implemented',
+                xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas',
+              ) !=
+              null ||
+          error
+                  ?.firstTag(
+                    'unsupported',
+                    xmlns: 'http://jabber.org/protocol/pubsub#errors',
+                  )
+                  ?.attributes['feature'] ==
+              'retrieve-subscriptions') {
+        return moxlib.Result(SubscriptionRetrievalUnsupported());
+      }
+      return moxlib.Result(mox.getPubSubError(reply));
+    }
+    if (reply.attributes['type'] != _iqResult) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
     final list = reply
         .firstTag('pubsub', xmlns: mox.pubsubXmlns)
         ?.firstTag('subscriptions');
     if (list == null ||
         (list.attributes['node'] != null && list.attributes['node'] != node)) {
-      return null;
+      return moxlib.Result(mox.MalformedResponseError());
     }
-    var current = mox.SubscriptionState.none;
+    final entries = <String?, mox.SubscriptionInfo>{};
     for (final entry in list.children) {
-      final jid = entry.attributes['jid'];
-      if (entry.tag != 'subscription' ||
-          entry.attributes['node'] != node ||
-          jid is! String) {
-        return null;
-      }
-      final subscriber = parseJid(jid);
-      if (subscriber == null || subscriber.toBare() != host) return null;
+      final subscriber = parseJid(entry.attributes['jid']?.toString());
       final state = mox.SubscriptionState.fromString(
         entry.attributes['subscription']?.toString(),
       );
-      if (state == null) return null;
-      if (subscriber == host &&
-          !current.canReceiveEvents() &&
-          state != mox.SubscriptionState.none)
-        current = state;
+      if (entry.tag != 'subscription' ||
+          entry.attributes['node'] != node ||
+          subscriber?.toBare() != owner ||
+          state == null) {
+        return moxlib.Result(mox.MalformedResponseError());
+      }
+      final id = entry.attributes['subid']?.toString();
+      if (subscriber == owner && state != mox.SubscriptionState.none) {
+        if (entries.containsKey(id)) {
+          return moxlib.Result(mox.MalformedResponseError());
+        }
+        entries[id] = mox.SubscriptionInfo(
+          jid: owner.toString(),
+          node: node,
+          state: state,
+          subId: id,
+        );
+      }
     }
-    return current;
+    return moxlib.Result(entries);
   }
 
-  final _subscriptionObservers =
-      <void Function(mox.JID, mox.SubscriptionInfo)>{};
+  final _subscriptionAttempts = <_SubscriptionScope, _SubscribeAttempt>{};
+  final _uncertainSubscriptions = <_SubscriptionScope>{};
+  final _unverifiedRemovals = <_SubscriptionScope>{};
+
+  bool _needsSubscriptionRead(_SubscriptionScope scope) =>
+      _uncertainSubscriptions.contains(scope) ||
+      _unverifiedRemovals.contains(scope);
 
   @override
   Future<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>> subscribe(
     mox.JID jid,
     String node, {
     bool emitOperationEvents = true,
-  }) async {
-    logger.fine('PubSub subscribe start. node=${_safeNodeLabel(node)}.');
+  }) {
+    final owner = getAttributes().getConnectionSettings().jid.toBare();
+    final key = (host: jid, node: node, owner: owner);
+    final pending = _subscriptionAttempts[key];
+    if (pending != null) return pending.result.future;
+    if (!_unverifiedRemovals.contains(key)) _subscriptionChecks.remove(key);
+    final attempt = _SubscribeAttempt();
+    _subscriptionAttempts[key] = attempt;
+    attempt.result.complete(
+      _subscribe(jid, node, owner, attempt, emitOperationEvents).whenComplete(
+        () {
+          if (identical(_subscriptionAttempts[key], attempt)) {
+            _subscriptionAttempts.remove(key);
+          }
+        },
+      ),
+    );
+    return attempt.result.future;
+  }
+
+  Future<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>> _subscribe(
+    mox.JID jid,
+    String node,
+    mox.JID owner,
+    _SubscribeAttempt attempt,
+    bool emitOperationEvents,
+  ) async {
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
     if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
-    final subscriberJid = _subscriberBareJid(attrs);
+    final subscriberJid = owner.toString();
+    final key = (host: jid, node: node, owner: owner);
     final session = _privateSession;
-    mox.SubscriptionInfo? newer;
-    void observe(mox.JID sender, mox.SubscriptionInfo info) {
-      if (sender == jid && info.node == node && info.jid == subscriberJid)
-        newer = info;
-    }
-
-    _subscriptionObservers.add(observe);
     var success = false;
     try {
+      if (_needsSubscriptionRead(key)) {
+        final clock = Stopwatch()..start();
+        final verified = await _verifySubscriptions(key);
+        var outcome = verified;
+        while (outcome == null && session == _privateSession) {
+          final replacement = _subscriptionChecks[key];
+          final remaining = privateRequestTimeout - clock.elapsed;
+          if (replacement == null || remaining <= Duration.zero) break;
+          try {
+            outcome = await replacement.result.future.timeout(remaining);
+          } on TimeoutException {
+            return moxlib.Result(mox.UnknownPubSubError());
+          }
+        }
+        if (session != _privateSession) {
+          return moxlib.Result(mox.UnknownPubSubError());
+        }
+        if (_needsSubscriptionRead(key)) {
+          if (outcome != null && outcome.isType<mox.PubSubError>()) {
+            return moxlib.Result(outcome.get<mox.PubSubError>());
+          }
+          return moxlib.Result(mox.UnknownPubSubError());
+        }
+        final stored = _subscriptionState(key);
+        if (stored.state != mox.SubscriptionState.none) {
+          success = stored.canReceiveEvents;
+          return moxlib.Result(stored);
+        }
+        if (verified == null) return moxlib.Result(mox.UnknownPubSubError());
+      }
+      final events = attempt.events = <String?, mox.SubscriptionInfo>{};
       final request = attrs.sendStanza(
         mox.StanzaDetails(
           mox.Stanza.iq(
@@ -877,20 +1062,19 @@ class PubSubManager extends mox.PubSubManager {
                   .build(),
             ],
           ),
+          bypassQueue: true,
           shouldEncrypt: false,
         ),
       );
-      final result = await _nodeRequest(
-        node,
-        request,
-      ).timeout(itemRequestTimeout, onTimeout: () => null);
-      if (session != _privateSession)
+      final mox.XMLNode? result;
+      try {
+        result = await request.timeout(privateRequestTimeout);
+      } on TimeoutException {
+        if (session == _privateSession) _uncertainSubscriptions.add(key);
         return moxlib.Result(mox.UnknownPubSubError());
-      if (newer case final current?) {
-        success = current.canReceiveEvents;
-        return moxlib.Result(current);
       }
-      if (result == null) {
+      if (session != _privateSession || result == null) {
+        if (session == _privateSession) _uncertainSubscriptions.add(key);
         logger.fine('PubSub subscribe failed: null response.');
         return moxlib.Result(mox.UnknownPubSubError());
       }
@@ -902,11 +1086,13 @@ class PubSubManager extends mox.PubSubManager {
 
       final pubsub = result.firstTag('pubsub', xmlns: mox.pubsubXmlns);
       if (pubsub == null) {
+        _uncertainSubscriptions.add(key);
         logger.fine('PubSub subscribe failed: missing pubsub element.');
         return moxlib.Result(mox.UnknownPubSubError());
       }
       final subscription = pubsub.firstTag('subscription');
       if (subscription == null) {
+        _uncertainSubscriptions.add(key);
         logger.fine('PubSub subscribe failed: missing subscription element.');
         return moxlib.Result(mox.UnknownPubSubError());
       }
@@ -917,8 +1103,8 @@ class PubSubManager extends mox.PubSubManager {
           (result.attributes['from'] != null &&
               parseJid(result.attributes['from']?.toString()) != jid) ||
           subscription.attributes['node'] != node ||
-          parseJid(subscription.attributes['jid'] as String?) !=
-              parseJid(subscriberJid)) {
+          parseJid(subscription.attributes['jid'] as String?) != owner) {
+        _uncertainSubscriptions.add(key);
         return moxlib.Result(mox.MalformedResponseError());
       }
       final subId = subscription.attributes['subid'] as String?;
@@ -932,12 +1118,49 @@ class PubSubManager extends mox.PubSubManager {
         subId: subId,
         configurationRequired: configurationRequired,
       );
-      _recordSubscription(subscriptionInfo);
+      final exact = events[subId];
+      if (subId != null && exact != null) {
+        final latest = events.keys.lastWhere((id) => id == subId || id == null);
+        if (latest == subId) {
+          final provisional = events[null];
+          if (provisional != null &&
+              identical(_subscriptionCache[key]?[null]?.info, provisional)) {
+            _replaceSubscriptions(
+              key,
+              {...?_subscriptionCache[key]}..remove(null),
+            );
+            unawaited(_verifySubscriptions(key, notify: true));
+          }
+          success = exact.canReceiveEvents;
+          return moxlib.Result(exact);
+        }
+      }
+      if ((events.containsKey(null) &&
+              (subId != null ||
+                  events.length > 1 ||
+                  _hasNamedSubscription(key))) ||
+          (subId == null && events.keys.any((id) => id != null))) {
+        final verified = await _verifySubscriptions(key, notify: true);
+        if (verified == null || verified.isType<mox.PubSubError>()) {
+          if (session == _privateSession) _uncertainSubscriptions.add(key);
+          if (verified == null) return moxlib.Result(mox.UnknownPubSubError());
+          return moxlib.Result(verified.get<mox.PubSubError>());
+        }
+        final current = _subscriptionState(key, subId: subId);
+        success = current.canReceiveEvents;
+        return moxlib.Result(current);
+      }
+      final current = events[subId];
+      if (current != null) {
+        success = current.canReceiveEvents;
+        return moxlib.Result(current);
+      }
+      _recordSubscription(key, subscriptionInfo);
+      if (events.isNotEmpty) _notifySubscription(jid, _subscriptionState(key));
       logger.fine('PubSub subscribe succeeded. node=${_safeNodeLabel(node)}.');
       success = true;
       return moxlib.Result(subscriptionInfo);
     } finally {
-      _subscriptionObservers.remove(observe);
       if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
@@ -956,44 +1179,56 @@ class PubSubManager extends mox.PubSubManager {
     if (operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
-    final subscriberJid = _subscriberBareJid(attrs);
+    final owner = attrs.getConnectionSettings().jid.toBare();
+    final scope = (host: jid, node: node, owner: owner);
+    final session = _privateSession;
+    final before = _subscriptionCache[scope];
     var success = false;
     try {
       final result = await super.unsubscribe(jid, node, subId: subId);
       if (result.isType<mox.PubSubError>()) {
         final error = result.get<mox.PubSubError>();
-        if (error is mox.MalformedResponseError) {
-          logger.fine(
-            'PubSub unsubscribe accepted malformed response. '
-            'node=${_safeNodeLabel(node)}.',
-          );
-          success = true;
-          return const moxlib.Result(true);
-        }
-        logger.fine(
-          'PubSub unsubscribe failed. node=${_safeNodeLabel(node)} '
-          'error=${error.runtimeType}.',
-        );
+        if (error is! mox.MalformedResponseError) return result;
+      } else if (!result.get<bool>()) {
         return result;
       }
-      _removeSubscription(jid: subscriberJid, node: node, subId: subId);
+      if (session != _privateSession) {
+        return moxlib.Result(mox.UnknownPubSubError());
+      }
+      _subscriptionChecks.remove(scope);
+      final retained = {...?_subscriptionCache[scope]};
+      var needsVerification = false;
+      for (final id in retained.keys.toList()) {
+        if (subId != null && subId != id) continue;
+        final previous = before?[id];
+        final current = retained[id]!;
+        if (previous != null &&
+            identical(current.revision, previous.revision)) {
+          if (id == null && !identical(previous.info, current.info)) {
+            needsVerification = true;
+          }
+          retained.remove(id);
+        } else {
+          needsVerification = true;
+        }
+      }
+      _replaceSubscriptions(scope, retained);
+      if (needsVerification) {
+        _unverifiedRemovals.add(scope);
+        unawaited(_verifySubscriptions(scope, notify: true));
+      } else if (subId == null && retained.isEmpty) {
+        _uncertainSubscriptions.remove(scope);
+        _unverifiedRemovals.remove(scope);
+      }
       logger.fine(
         'PubSub unsubscribe succeeded. node=${_safeNodeLabel(node)}.',
       );
       success = true;
-      return result;
+      return const moxlib.Result(true);
     } finally {
       if (operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
-    }
-  }
-
-  String _subscriberBareJid(mox.XmppManagerAttributes attrs) {
-    try {
-      return attrs.getConnectionSettings().jid.toBare().toString();
-    } on Exception {
-      return attrs.getFullJID().toBare().toString();
     }
   }
 
@@ -1132,6 +1367,7 @@ class PubSubManager extends mox.PubSubManager {
     mox.JID host,
     mox.Stanza stanza, {
     (String, String, String)? write,
+    Duration? timeout,
   }) async {
     final id = const Uuid().v4();
     final response = Completer<mox.XMLNode?>();
@@ -1166,7 +1402,7 @@ class PubSubManager extends mox.PubSubManager {
     try {
       unawaited(dispatch());
       return await response.future.timeout(
-        privateRequestTimeout,
+        timeout ?? privateRequestTimeout,
         onTimeout: () => null,
       );
     } finally {
@@ -1785,8 +2021,14 @@ class PubSubManager extends mox.PubSubManager {
     }
 
     final subscription = event.firstTag(_subscriptionTag);
-    if (subscription != null && fromRaw != null) {
-      _handleSubscriptionEvent(subscription, from);
+    if (subscription != null) {
+      await _handleSubscriptionEvent(
+        subscription,
+        from,
+        delayed:
+            message.firstTag('delay', xmlns: 'urn:xmpp:delay') != null ||
+            message.firstTag('x', xmlns: 'jabber:x:delay') != null,
+      );
     }
 
     final configuration = event.firstTag(_configurationTag);
@@ -1814,7 +2056,11 @@ class PubSubManager extends mox.PubSubManager {
     return state;
   }
 
-  void _handleSubscriptionEvent(mox.XMLNode subscription, mox.JID from) {
+  Future<void> _handleSubscriptionEvent(
+    mox.XMLNode subscription,
+    mox.JID from, {
+    required bool delayed,
+  }) async {
     final node = subscription.attributes[_nodeAttr]?.toString().trim();
     if (node == null || node.isEmpty || node == _draftsNode) return;
 
@@ -1823,37 +2069,62 @@ class PubSubManager extends mox.PubSubManager {
     final state = mox.SubscriptionState.fromString(
       subscription.attributes[_subscriptionAttr]?.toString(),
     );
+    final scope = (host: from, node: node, owner: owner);
     if (state == null ||
-        from != owner ||
-        subscriberJid == null ||
-        parseJid(subscriberJid) != owner)
+        parseJid(subscriberJid) != owner ||
+        (from != owner &&
+            !_subscriptionAttempts.containsKey(scope) &&
+            !_subscriptionCache.containsKey(scope) &&
+            !_needsSubscriptionRead(scope))) {
       return;
+    }
     final subId = subscription.attributes[_subIdAttr]?.toString();
-
     final info = mox.SubscriptionInfo(
-      jid: subscriberJid,
+      jid: owner.toString(),
       node: node,
       state: state,
       subId: subId,
     );
-
-    _recordSubscription(info);
-    for (final observe in _subscriptionObservers) {
-      observe(from, info);
+    final events = _subscriptionAttempts[scope]?.events;
+    if (!delayed && events != null) {
+      events
+        ..remove(subId)
+        ..[subId] = info;
     }
+    if (delayed || (subId == null && _hasNamedSubscription(scope))) {
+      if (delayed && events != null) return;
+      unawaited(_verifySubscriptions(scope, notify: true));
+      return;
+    }
+    final check = _subscriptionChecks[scope];
+    if (check != null) check.revision++;
+    final confirmsRemoval =
+        state == mox.SubscriptionState.none &&
+        (subId == null ||
+            _subscriptionCache[scope]?.containsKey(subId) == true);
+    _recordSubscription(scope, info);
+    if (confirmsRemoval && !_subscriptionCache.containsKey(scope)) {
+      _unverifiedRemovals.remove(scope);
+    }
+    _notifySubscription(from, _subscriptionState(scope));
+  }
 
+  bool _hasNamedSubscription(_SubscriptionScope scope) =>
+      _subscriptionCache[scope]?.keys.any((id) => id != null) == true;
+
+  void _notifySubscription(mox.JID from, mox.SubscriptionInfo info) {
     getAttributes().sendEvent(
       PubSubSubscriptionChangedEvent(
         from: from,
-        node: node,
-        subscriberJid: subscriberJid,
-        state: state,
-        subId: subId,
+        node: info.node,
+        subscriberJid: info.jid,
+        state: info.state,
+        subId: info.subId,
       ),
     );
     logger.fine(
-      'PubSub subscription event. node=${_safeNodeLabel(node)} '
-      'state=${state.value}.',
+      'PubSub subscription event. node=${_safeNodeLabel(info.node)} '
+      'state=${info.state.value}.',
     );
   }
 
@@ -1873,28 +2144,50 @@ class PubSubManager extends mox.PubSubManager {
     logger.fine('PubSub configuration event. node=${_safeNodeLabel(node)}.');
   }
 
-  void _recordSubscription(mox.SubscriptionInfo info) {
+  void _recordSubscription(
+    _SubscriptionScope scope,
+    mox.SubscriptionInfo info,
+  ) {
+    final entries = {...?_subscriptionCache[scope]};
     if (info.state == mox.SubscriptionState.none) {
-      _removeSubscription(jid: info.jid, node: info.node, subId: info.subId);
-      return;
+      entries.remove(info.subId);
+    } else {
+      entries[info.subId] = (info: info, revision: Object());
     }
-    final key = _SubscriptionCacheKey(
-      jid: info.jid,
-      node: info.node,
-      subId: info.subId,
-    );
-    _subscriptionCache[key] = info;
-    subscriptionManager.addSubscription(info);
+    _replaceSubscriptions(scope, entries);
   }
 
-  void _removeSubscription({
-    required String jid,
-    required String node,
-    String? subId,
-  }) {
-    final key = _SubscriptionCacheKey(jid: jid, node: node, subId: subId);
-    _subscriptionCache.remove(key);
-    subscriptionManager.removeSubscription(jid, node, subId: subId);
+  _CachedSubscription _verifiedSubscription(
+    _SubscriptionScope scope,
+    mox.SubscriptionInfo info,
+  ) {
+    final previous = _subscriptionCache[scope]?[info.subId];
+    return (
+      info: info,
+      revision: previous != null && previous.info.state == info.state
+          ? previous.revision
+          : Object(),
+    );
+  }
+
+  void _replaceSubscriptions(
+    _SubscriptionScope scope,
+    Map<String?, _CachedSubscription> entries,
+  ) {
+    if (entries.isEmpty) {
+      _subscriptionCache.remove(scope);
+    } else {
+      _subscriptionCache[scope] = entries;
+    }
+    if (scope.host == scope.owner) {
+      subscriptionManager.removeSubscription(
+        scope.owner.toString(),
+        scope.node,
+      );
+      for (final entry in entries.values) {
+        subscriptionManager.addSubscription(entry.info);
+      }
+    }
   }
 
   Future<void> disposeSupport() async {
@@ -1905,26 +2198,30 @@ class PubSubManager extends mox.PubSubManager {
   }
 }
 
-final class _SubscriptionCacheKey {
-  const _SubscriptionCacheKey({
-    required this.jid,
-    required this.node,
-    required this.subId,
-  });
+typedef _SubscriptionScope = ({mox.JID host, String node, mox.JID owner});
+typedef _CachedSubscription = ({mox.SubscriptionInfo info, Object revision});
+typedef _SubscriptionListResult =
+    moxlib.Result<mox.PubSubError, Map<String?, mox.SubscriptionInfo>>;
 
-  final String jid;
-  final String node;
-  final String? subId;
+final class _SubscriptionCheck {
+  final result = Completer<_SubscriptionListResult?>();
+  int revision = 0;
+  bool notify = false;
+}
 
+final class _SubscribeAttempt {
+  final result =
+      Completer<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>>();
+  Map<String?, mox.SubscriptionInfo>? events;
+}
+
+final class SubscriptionRetrievalUnsupported extends mox.PubSubError {
   @override
-  bool operator ==(Object other) =>
-      other is _SubscriptionCacheKey &&
-      other.jid == jid &&
-      other.node == node &&
-      other.subId == subId;
-
+  String get message =>
+      'The service does not support retrieving subscriptions.';
   @override
-  int get hashCode => Object.hash(jid, node, subId);
+  String get recoverySuggestion =>
+      'Wait for a subscription notification or reconnect to check the service again.';
 }
 
 final class _SendLastCacheKey {

@@ -308,10 +308,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             nodeId,
             emitOperationEvents: false,
           );
+          if (result.isType<mox.PubSubError>()) return false;
           if (revision != nodeSession.subscriptionRevision) {
             return nodeSession.subscriptionReady;
           }
-          if (result.isType<mox.PubSubError>()) return false;
           nodeSession.subscriptionState = result
               .get<mox.SubscriptionInfo>()
               .state;
