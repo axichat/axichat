@@ -3442,7 +3442,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _requireActiveDraftSendOperation(sendOperation, draftId: id);
     }
     if (id != null) _requireDraftNotSending(id, sendOperation: sendOperation);
-    if (kind == _DraftSaveKind.edit) emitXmppOperation(_draftSaveStartEvent);
+    final showSaveNotice = kind == _DraftSaveKind.edit && !autoSave;
+    if (showSaveNotice) emitXmppOperation(_draftSaveStartEvent);
     var draftSaveSucceeded = false;
     try {
       var existingDraft = id == null
@@ -3733,7 +3734,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       return draftSave.draft;
     } finally {
-      if (kind == _DraftSaveKind.edit) {
+      if (showSaveNotice) {
         emitXmppOperation(
           draftSaveSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
         );
