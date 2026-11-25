@@ -33,21 +33,26 @@ enum XmppOperationKind {
 }
 
 final class XmppPubSubOperation {
-  XmppPubSubOperation(this.node, this.kind) : _waitTimedOut = false;
-  XmppPubSubOperation._waitTimeout(this.node, this.kind) : _waitTimedOut = true;
+  XmppPubSubOperation(this.node, this.kind) : _waitedFor = null;
+  XmppPubSubOperation._waitTimeout(XmppPubSubOperation operation)
+    : node = operation.node,
+      kind = operation.kind,
+      _waitedFor = operation;
   XmppPubSubOperation.globalHistory()
     : this(mox.mamXmlns, XmppOperationKind.mamGlobalSync);
 
   final String node;
   final XmppOperationKind kind;
-  final bool _waitTimedOut;
+  final XmppPubSubOperation? _waitedFor;
+  bool get _waitTimedOut => _waitedFor != null;
+  bool _reportedWaitTimeout = false;
+  bool? _succeeded;
   XmppOperationStage? _emittedStage;
 
-  XmppPubSubOperation get waitTimeout =>
-      XmppPubSubOperation._waitTimeout(node, kind);
+  XmppPubSubOperation get waitTimeout => XmppPubSubOperation._waitTimeout(this);
 
   XmppPubSubOperation get waitFailure =>
-      _emittedStage == XmppOperationStage.start ? waitTimeout : this;
+      _succeeded == false ? this : waitTimeout;
 
   String failureMessage(AppLocalizations l10n) {
     final feature = switch (node) {
@@ -98,6 +103,7 @@ final class XmppPubSubOperation {
   ) {
     if (_emittedStage?.isEnd == true || _emittedStage == stage) return;
     _emittedStage = stage;
+    if (stage.isEnd) _succeeded = success;
     emit(
       XmppOperationEvent(
         kind: kind,
@@ -117,7 +123,12 @@ final class XmppPubSubOperation {
     required bool success,
   }) => _send(emit, XmppOperationStage.end, success);
 
-  void _emitFailure(void Function(XmppOperationEvent) emit) {
+  void _emitFailure(
+    void Function(XmppOperationEvent) emit, {
+    bool unsolicited = false,
+  }) {
+    if (unsolicited && _reportedWaitTimeout && _emittedStage == null) return;
+    _waitedFor?._reportedWaitTimeout = true;
     _send(emit, XmppOperationStage.failed, false);
   }
 
@@ -140,6 +151,7 @@ final class XmppPubSubOperation {
       success = succeeded(result);
       return result;
     } finally {
+      _succeeded = success;
       if (success) observed?.remove(this);
       if (report == null) {
         _send(emit, XmppOperationStage.end, success);
@@ -147,7 +159,7 @@ final class XmppPubSubOperation {
         if (report.active) {
           report.failures.putIfAbsent(node, () => this);
         } else if (report.isSessionCurrent()) {
-          _emitFailure(emit);
+          _emitFailure(emit, unsolicited: true);
         }
       }
     }
@@ -211,6 +223,7 @@ final class XmppManualRefreshReport {
   Future<T> run<T>(
     Future<T> Function() action, {
     void Function(XmppOperationEvent)? emitFailure,
+    bool sharedWork = false,
   }) async {
     active = true;
     try {
@@ -222,7 +235,7 @@ final class XmppManualRefreshReport {
       active = false;
       if (emitFailure != null && isSessionCurrent()) {
         for (final operation in failures.values) {
-          operation._emitFailure(emitFailure);
+          operation._emitFailure(emitFailure, unsolicited: sharedWork);
         }
       }
     }

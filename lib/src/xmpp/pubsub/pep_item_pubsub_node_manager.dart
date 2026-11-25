@@ -273,7 +273,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (!receivesNotifications) return;
     final pubsub = _pubSub();
     final host = _selfPepHost();
-    if (pubsub == null || host == null || nodeSession.subscriptionReady) {
+    if (pubsub == null ||
+        host == null ||
+        nodeSession.subscriptionState != mox.SubscriptionState.none) {
       return;
     }
     final activeSubscribe = nodeSession.activeSubscribe;
@@ -283,7 +285,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     final completer = nodeSession.beginSubscribe();
     try {
-      final subscribed = await syncOperation.run(
+      await syncOperation.run(
         visible: emitOperationEvents,
         emit: getAttributes().sendEvent,
         succeeded: (ready) => ready,
@@ -293,13 +295,13 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             nodeId,
             emitOperationEvents: false,
           );
-          return result.isType<mox.SubscriptionInfo>() &&
-              result.get<mox.SubscriptionInfo>().state ==
-                  mox.SubscriptionState.subscribed;
+          if (result.isType<mox.PubSubError>()) return false;
+          nodeSession.subscriptionState = result
+              .get<mox.SubscriptionInfo>()
+              .state;
+          return nodeSession.subscriptionReady;
         },
       );
-      if (!subscribed) return;
-      nodeSession.markSubscriptionReady();
     } finally {
       nodeSession.finishSubscribe(completer);
     }
@@ -932,12 +934,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return;
     }
 
-    if (event.state == mox.SubscriptionState.subscribed) {
-      nodeSession.markSubscriptionReady();
-      return;
-    }
-    nodeSession.markSubscriptionStale();
-    await subscribe();
+    nodeSession.subscriptionState = event.state;
+    if (event.state == mox.SubscriptionState.none) await subscribe();
   }
 
   Future<void> _handleNodeDeleted(mox.PubSubNodeDeletedEvent event) async {

@@ -421,10 +421,7 @@ mixin PersonalCalendarPubSubService
           publishIfChanged &&
           (snapshot.currentChecksum != mergedModel.checksum ||
               snapshot.ownChecksum != mergedModel.checksum);
-      var status =
-          manager.nodeSession.nodeReady && manager.nodeSession.subscriptionReady
-          ? CalendarSnapshotPublishStatus.idle
-          : CalendarSnapshotPublishStatus.pending;
+      var status = CalendarSnapshotPublishStatus.idle;
       if (shouldPublish) {
         final payload = await PersonalCalendarSnapshotPubSubPayload.create(
           model: mergedModel,
@@ -444,6 +441,11 @@ mixin PersonalCalendarPubSubService
             status = CalendarSnapshotPublishStatus.pending;
           }
         }
+      }
+      if (status == CalendarSnapshotPublishStatus.idle &&
+          (!manager.nodeSession.nodeReady ||
+              !manager.nodeSession.subscriptionReady)) {
+        status = CalendarSnapshotPublishStatus.pending;
       }
       await _notifyPersonalCalendarSnapshotStatus(request, status);
       return _PersonalCalendarSnapshotSyncResult(

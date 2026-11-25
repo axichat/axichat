@@ -3,18 +3,20 @@
 
 import 'dart:async';
 
+import 'package:moxxmpp/moxxmpp.dart' as mox;
+
 final class PubSubNodeSession {
   DateTime? _lastEnsureAttempt;
   bool _ensureInFlight = false;
   bool _ensurePending = false;
   bool _nodeReady = false;
   bool _nodeUsableWithoutConfig = false;
-  bool _subscriptionReady = false;
+  mox.SubscriptionState subscriptionState = mox.SubscriptionState.none;
   Completer<void>? _ensureCompleter;
   Completer<void>? _subscribeCompleter;
 
   bool get nodeReady => _nodeReady || _nodeUsableWithoutConfig;
-  bool get subscriptionReady => _subscriptionReady;
+  bool get subscriptionReady => subscriptionState.canReceiveEvents();
   bool get ensureInFlight => _ensureInFlight;
   Future<void>? get activeEnsure => _ensureCompleter?.future;
   Future<void>? get activeSubscribe => _subscribeCompleter?.future;
@@ -75,17 +77,17 @@ final class PubSubNodeSession {
   }
 
   void markSubscriptionReady() {
-    _subscriptionReady = true;
+    subscriptionState = mox.SubscriptionState.subscribed;
   }
 
   void markSubscriptionStale() {
-    _subscriptionReady = false;
+    subscriptionState = mox.SubscriptionState.none;
   }
 
   void resetForNodeRebuild() {
     _nodeReady = false;
     _nodeUsableWithoutConfig = false;
-    _subscriptionReady = false;
+    markSubscriptionStale();
     _lastEnsureAttempt = null;
     _ensurePending = true;
   }

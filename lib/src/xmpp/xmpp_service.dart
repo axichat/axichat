@@ -2218,9 +2218,7 @@ class XmppService extends XmppBase
   }) {
     final report = XmppManualRefreshReport.current;
     if (report == null) return;
-    final operations = observed.isEmpty
-        ? [?fallback]
-        : observed;
+    final operations = observed.isEmpty ? [?fallback] : observed;
     if (operations.isEmpty) report.hasUnattributedFailure = true;
     for (final operation in operations) {
       report.failures.putIfAbsent(
@@ -4595,7 +4593,11 @@ class XmppService extends XmppBase
       isSessionCurrent: caller.isSessionCurrent,
     );
     return (
-      result: shared.run(_runManualBootstrap, emitFailure: emitXmppOperation),
+      result: shared.run(
+        _runManualBootstrap,
+        emitFailure: emitXmppOperation,
+        sharedWork: true,
+      ),
       report: shared,
     );
   }
