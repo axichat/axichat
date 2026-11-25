@@ -9,6 +9,8 @@ import 'dart:math' as math;
 import 'package:axichat/src/attachments/view/attachment_file_preview.dart';
 import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart'
+    show AttachmentGalleryLayout;
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
@@ -395,6 +397,7 @@ class ChatAttachmentPreview extends StatefulWidget {
     this.surfaceShape,
     this.maxWidthFraction,
     this.galleryTapMode = false,
+    this.galleryLayout,
     this.messageDetails = const <InlineSpan>[],
     this.detailOpticalOffsetFactors = const <int, double>{},
   });
@@ -410,6 +413,7 @@ class ChatAttachmentPreview extends StatefulWidget {
   final OutlinedBorder? surfaceShape;
   final double? maxWidthFraction;
   final bool galleryTapMode;
+  final AttachmentGalleryLayout? galleryLayout;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
 
@@ -530,6 +534,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
     return RepaintBoundary(
       child: _AttachmentSurfaceScope(
         galleryTapMode: widget.galleryTapMode,
+        galleryLayout: widget.galleryLayout,
         shape: resolvedShape,
         maxWidthFraction: maxWidthFraction,
         child: EmailImagePermissionActions(
@@ -808,44 +813,55 @@ class _BlockedAttachment extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final surface = _AttachmentSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing.s,
-        children: [
-          if (permissionActions == null)
-            Text(
-              l10n.chatAttachmentBlockedTitle,
-              style: context.textTheme.small.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          _AttachmentFileNameText(
-            filename: metadata.filename,
+    final caption = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: spacing.s,
+      children: [
+        if (permissionActions == null)
+          Text(
+            l10n.chatAttachmentBlockedTitle,
             style: context.textTheme.small.copyWith(
-              color: colors.mutedForeground,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          if (permissionActions case final actions?)
-            actions
-          else ...[
-            if (restrictionReason case final reason?)
-              Text(reason, style: context.textTheme.small),
-            if (onAllowPressed != null)
-              AxiButton.primary(
-                size: AxiButtonSize.sm,
-                onPressed: onAllowPressed,
-                child: Text(l10n.chatAttachmentLoad),
-              ),
-          ],
-          if (messageDetails.isNotEmpty)
-            _AttachmentTimelineDetails(
-              details: messageDetails,
-              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+        _AttachmentFileNameText(
+          filename: metadata.filename,
+          style: context.textTheme.small.copyWith(
+            color: colors.mutedForeground,
+          ),
+        ),
+        if (permissionActions case final actions?)
+          actions
+        else ...[
+          if (restrictionReason case final reason?)
+            Text(reason, style: context.textTheme.small),
+          if (onAllowPressed != null)
+            AxiButton.primary(
+              size: AxiButtonSize.sm,
+              onPressed: onAllowPressed,
+              child: Text(l10n.chatAttachmentLoad),
             ),
         ],
-      ),
+        if (messageDetails.isNotEmpty)
+          _AttachmentTimelineDetails(
+            details: messageDetails,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          ),
+      ],
     );
+    final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
+    final surface = layout == null
+        ? _AttachmentSurface(child: caption)
+        : AttachmentGalleryCardContent(
+            layout: layout,
+            preview: Icon(
+              LucideIcons.lock,
+              size: context.sizing.iconButtonIconSize,
+              color: colors.mutedForeground,
+            ),
+            caption: caption,
+          );
     if (!galleryTapMode) {
       return surface;
     }
@@ -1315,6 +1331,20 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
+    if (layout != null) {
+      return AttachmentGalleryCardContent(
+        layout: layout,
+        preview: Center(child: AxiProgressIndicator(color: color)),
+        caption: Semantics(
+          liveRegion: true,
+          child: Text(
+            context.l10n.chatAttachmentLoading,
+            style: context.textTheme.metadata,
+          ),
+        ),
+      );
+    }
     if (context.designMode.isRefined && !galleryTapMode) {
       return _AttachmentSurface(
         child: Semantics(
@@ -1376,6 +1406,9 @@ class _ImageAttachmentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
     return LayoutBuilder(
       builder: (context, constraints) {
         final targetWidth = _resolveAttachmentWidth(
@@ -1398,7 +1431,16 @@ class _ImageAttachmentFrame extends StatelessWidget {
           child: builder(
             context,
             aspectRatio: aspectRatio,
-            targetWidth: targetWidth,
+            targetWidth:
+                AttachmentGalleryCardContent._usesListRow(
+                  context,
+                  galleryLayout,
+                  constraints
+                      .deflate(EdgeInsets.all(context.spacing.s))
+                      .maxWidth,
+                )
+                ? context.sizing.listTileOneLineMinHeight
+                : targetWidth,
           ),
         );
       },
@@ -1489,9 +1531,7 @@ class _AttachmentMediaLayersRenderObject extends RenderBox
 
   set painter(_AttachmentVignettePainter value) {
     if (!value.shouldRepaint(_painter)) return;
-    final previous = _painter;
     _painter = value;
-    if (previous.curveDepth != value.curveDepth) markNeedsLayout();
     markNeedsPaint();
   }
 
@@ -1519,6 +1559,12 @@ class _AttachmentMediaLayersRenderObject extends RenderBox
       child.parentData = _AttachmentMediaParentData();
     }
   }
+
+  double _fadeHeight(double captionHeight, double? baseline) => math.max(
+    captionHeight,
+    _painter.curveDepth +
+        (captionHeight - (baseline ?? 0)) * _vignetteFadeFactor,
+  );
 
   double _vignetteTop(double mediaHeight, double captionHeight) =>
       captionHeight > mediaHeight * _maxVignetteHeightFraction
@@ -1603,16 +1649,14 @@ class _AttachmentMediaLayersRenderObject extends RenderBox
         (vignette.parentData! as _AttachmentMediaParentData).offset;
     context.paintChild(media, offset + mediaOffset);
     if (vignetteOffset.dy < media.size.height) {
-      final baseline = vignette.getDistanceToBaseline(
-        TextBaseline.alphabetic,
-        onlyReal: true,
-      );
-      final heightBelowBaseline = vignette.size.height - (baseline ?? 0.0);
       final fadeHeight = math.min(
-        media.size.height,
-        math.max(
+        media.size.height * _maxVignetteHeightFraction,
+        _fadeHeight(
           vignette.size.height,
-          _painter.curveDepth + heightBelowBaseline * _vignetteFadeFactor,
+          vignette.getDistanceToBaseline(
+            TextBaseline.alphabetic,
+            onlyReal: true,
+          ),
         ),
       );
       context.canvas
@@ -3079,6 +3123,35 @@ class _FileAttachmentState extends State<_FileAttachment>
       ),
     );
     if (widget.galleryTapMode) {
+      final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
+      if (layout != null) {
+        return AttachmentPreviewTapTarget(
+          onTap: _busy ? null : _handleGalleryFileTap,
+          label: previewEnabled ? previewTooltip : l10n.commonMoreOptions,
+          busy: _busy,
+          onLongPress: _busy ? null : _actionsController.show,
+          child: AttachmentGalleryCardContent(
+            layout: layout,
+            preview: attachmentIcon,
+            caption: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: spacing.xxs,
+              children: [
+                _AttachmentMetadataSummary(
+                  metadata: metadata,
+                  hasLocalFile: hasLocalFile,
+                  details: widget.messageDetails,
+                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+                ),
+                if (_error case final error?)
+                  Semantics(liveRegion: true, child: AxiErrorText(error)),
+              ],
+            ),
+            actions: menuButton,
+          ),
+        );
+      }
       return AttachmentPreviewTapTarget(
         onTap: _busy ? null : _handleGalleryFileTap,
         label: previewEnabled ? previewTooltip : l10n.commonMoreOptions,
@@ -3469,6 +3542,67 @@ class _FileAttachmentState extends State<_FileAttachment>
   }
 }
 
+class _GalleryDownloadCard extends StatelessWidget {
+  const _GalleryDownloadCard({
+    required this.layout,
+    required this.metadata,
+    required this.details,
+    required this.icon,
+    required this.label,
+    required this.downloading,
+    required this.error,
+    required this.onPressed,
+  });
+
+  final AttachmentGalleryLayout layout;
+  final FileMetadataData metadata;
+  final List<InlineSpan> details;
+  final IconData icon;
+  final String label;
+  final bool downloading;
+  final String? error;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return AttachmentPreviewTapTarget(
+      onTap: onPressed,
+      label: label,
+      busy: downloading,
+      child: AttachmentGalleryCardContent(
+        layout: layout,
+        preview: Icon(
+          icon,
+          size: context.sizing.iconButtonIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+        caption: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.spacing.xxs,
+          children: [
+            _AttachmentMetadataSummary(
+              metadata: metadata,
+              hasLocalFile: false,
+              details: details,
+              detailOpticalOffsetFactors: const {},
+            ),
+            if (error case final message?)
+              Semantics(liveRegion: true, child: AxiErrorText(message)),
+          ],
+        ),
+        actions: AxiIconButton.secondary(
+          iconData: LucideIcons.download,
+          tooltip: label,
+          semanticLabel: label,
+          loading: downloading,
+          onPressed: downloading ? null : onPressed,
+        ),
+      ),
+    );
+  }
+}
+
 class _EncryptedAttachment extends StatelessWidget {
   const _EncryptedAttachment({
     required this.metadata,
@@ -3500,6 +3634,21 @@ class _EncryptedAttachment extends StatelessWidget {
     final openTooltip = galleryTapMode
         ? l10n.chatAttachmentDownload
         : l10n.chatAttachmentDownloadAndPreview;
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
+    if (galleryLayout != null) {
+      return _GalleryDownloadCard(
+        layout: galleryLayout,
+        metadata: metadata,
+        details: messageDetails,
+        icon: LucideIcons.fileLock,
+        label: openTooltip,
+        downloading: downloading,
+        error: error,
+        onPressed: onPressed,
+      );
+    }
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3635,6 +3784,21 @@ class _RemoteImageAttachment extends StatelessWidget {
     final openTooltip = galleryTapMode
         ? l10n.chatAttachmentDownload
         : l10n.chatAttachmentDownloadAndPreview;
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
+    if (galleryLayout != null) {
+      return _GalleryDownloadCard(
+        layout: galleryLayout,
+        metadata: metadata,
+        details: messageDetails,
+        icon: LucideIcons.image,
+        label: openTooltip,
+        downloading: downloading,
+        error: error,
+        onPressed: onPressed,
+      );
+    }
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3770,6 +3934,21 @@ class _RemoteVideoAttachment extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final openLabel = l10n.attachmentDownloadVideo;
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
+    if (galleryLayout != null) {
+      return _GalleryDownloadCard(
+        layout: galleryLayout,
+        metadata: metadata,
+        details: messageDetails,
+        icon: LucideIcons.video,
+        label: openLabel,
+        downloading: downloading,
+        error: error,
+        onPressed: onPressed,
+      );
+    }
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
       hasLocalFile: false,
@@ -3930,6 +4109,21 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
+    if (galleryLayout != null) {
+      return AttachmentGalleryCardContent(
+        layout: galleryLayout,
+        preview: media,
+        caption: _AttachmentMetadataSummary(
+          metadata: metadata,
+          hasLocalFile: hasLocalFile,
+          details: details,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+        ),
+      );
+    }
     final curveDepth = spacing.m;
     final metadataSummary = _AttachmentMetadataSummary(
       metadata: metadata,
@@ -4099,15 +4293,17 @@ class _AttachmentMetadataSummary extends StatelessWidget {
               color: resolvedForeground,
             ),
           ),
-          DynamicInlineText(
-            text: TextSpan(
+          Text.rich(
+            TextSpan(
               text: sizeLabel,
-              style: (metadataStyle ?? context.textTheme.metadata).copyWith(
-                color: resolvedSupporting,
-              ),
+              children: [
+                if (details.isNotEmpty) const TextSpan(text: '  '),
+                ...details,
+              ],
             ),
-            details: details,
-            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            style: (metadataStyle ?? context.textTheme.metadata).copyWith(
+              color: resolvedSupporting,
+            ),
           ),
         ],
       );
@@ -4141,9 +4337,86 @@ class _AttachmentMetadataSummary extends StatelessWidget {
   }
 }
 
+class AttachmentGalleryCardContent extends StatelessWidget {
+  const AttachmentGalleryCardContent({
+    super.key,
+    required this.layout,
+    required this.preview,
+    required this.caption,
+    this.actions,
+  });
+
+  final AttachmentGalleryLayout layout;
+  final Widget preview;
+  final Widget caption;
+  final Widget? actions;
+
+  static bool _usesListRow(
+    BuildContext context,
+    AttachmentGalleryLayout? layout,
+    double width,
+  ) =>
+      layout == AttachmentGalleryLayout.list &&
+      width >= context.sizing.attachmentGalleryTileMaxCrossAxisExtent;
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiModalSurface(
+      backgroundColor: context.colorScheme.card,
+      padding: EdgeInsets.all(context.spacing.s),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isList = _usesListRow(context, layout, constraints.maxWidth);
+          final overlayActions =
+              !isList &&
+              constraints.maxWidth >=
+                  context.sizing.iconButtonTapTarget +
+                      context.sizing.compactControlTapTarget;
+          return Flex(
+            direction: isList ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: isList
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: context.spacing.s,
+            children: [
+              SizedBox(
+                width: isList ? context.sizing.listTileOneLineMinHeight : null,
+                child: AspectRatio(
+                  aspectRatio: context.sizing.attachmentGalleryTileAspectRatio,
+                  child: ClipRect(
+                    child: ColoredBox(
+                      color: context.colorScheme.muted,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          preview,
+                          if (overlayActions && actions != null)
+                            Align(
+                              alignment: AlignmentDirectional.topEnd,
+                              child: actions,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (isList) Expanded(child: caption) else caption,
+              if (!overlayActions && actions != null)
+                Align(alignment: AlignmentDirectional.topEnd, child: actions),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _AttachmentSurfaceScope extends InheritedWidget {
   const _AttachmentSurfaceScope({
     required this.galleryTapMode,
+    required this.galleryLayout,
     required this.shape,
     required this.maxWidthFraction,
     required super.child,
@@ -4152,6 +4425,7 @@ class _AttachmentSurfaceScope extends InheritedWidget {
   final OutlinedBorder shape;
   final double maxWidthFraction;
   final bool galleryTapMode;
+  final AttachmentGalleryLayout? galleryLayout;
 
   static _AttachmentSurfaceScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AttachmentSurfaceScope>();
@@ -4159,6 +4433,7 @@ class _AttachmentSurfaceScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_AttachmentSurfaceScope oldWidget) =>
       galleryTapMode != oldWidget.galleryTapMode ||
+      galleryLayout != oldWidget.galleryLayout ||
       shape != oldWidget.shape ||
       maxWidthFraction != oldWidget.maxWidthFraction;
 }
@@ -4218,6 +4493,18 @@ class _AttachmentError extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
+    if (layout != null) {
+      return AttachmentGalleryCardContent(
+        layout: layout,
+        preview: Icon(
+          LucideIcons.fileWarning,
+          size: sizing.iconButtonIconSize,
+          color: colors.destructive,
+        ),
+        caption: Semantics(liveRegion: true, child: AxiErrorText(message)),
+      );
+    }
     return _AttachmentSurface(
       child: Row(
         children: [

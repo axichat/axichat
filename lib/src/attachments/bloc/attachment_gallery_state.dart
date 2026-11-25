@@ -26,6 +26,17 @@ abstract class AttachmentGalleryState with _$AttachmentGalleryState {
   }) = _AttachmentGalleryState;
 }
 
+extension AttachmentGalleryLayoutState on AttachmentGalleryState {
+  AttachmentGalleryLayout get layout =>
+      layoutOverride ??
+      switch (typeFilter) {
+        AttachmentGalleryTypeFilter.images ||
+        AttachmentGalleryTypeFilter.videos => AttachmentGalleryLayout.grid,
+        AttachmentGalleryTypeFilter.all ||
+        AttachmentGalleryTypeFilter.files => AttachmentGalleryLayout.list,
+      };
+}
+
 @freezed
 abstract class AttachmentGalleryEntryData with _$AttachmentGalleryEntryData {
   const factory AttachmentGalleryEntryData({

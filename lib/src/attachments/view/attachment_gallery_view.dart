@@ -203,6 +203,12 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                       ),
                       child: AttachmentGalleryControls(
                         searchController: _searchController,
+                        layout: state.layout,
+                        onLayoutChanged: (layout) {
+                          context.read<AttachmentGalleryBloc>().add(
+                            AttachmentGalleryLayoutChanged(layout: layout),
+                          );
+                        },
                         showEmailHistoryHint: includesEmail,
                         sortOption: state.sortOption,
                         onSortChanged: (value) {
@@ -287,13 +293,16 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                           ),
                           sliver: SliverLayoutBuilder(
                             builder: (context, constraints) {
-                              final columns = math.max(
-                                1,
-                                (constraints.crossAxisExtent /
-                                        sizing
-                                            .attachmentGalleryTileMaxCrossAxisExtent)
-                                    .ceil(),
-                              );
+                              final columns =
+                                  state.layout == AttachmentGalleryLayout.list
+                                  ? 1
+                                  : math.max(
+                                      1,
+                                      (constraints.crossAxisExtent /
+                                              sizing
+                                                  .attachmentGalleryTileMaxCrossAxisExtent)
+                                          .ceil(),
+                                    );
                               return _AttachmentGalleryGrid(
                                 crossAxisCount: columns,
                                 mainAxisSpacing: spacing.s,
@@ -307,6 +316,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                                           focusNode: focusNode,
                                           child: AttachmentGalleryEntry(
                                             entry: state.entries[index],
+                                            layout: state.layout,
                                             showChatLabel: widget.showChatLabel,
                                             metaSeparator: context
                                                 .l10n
@@ -336,6 +346,8 @@ class AttachmentGalleryControls extends StatelessWidget {
   const AttachmentGalleryControls({
     super.key,
     required this.searchController,
+    required this.layout,
+    required this.onLayoutChanged,
     required this.showEmailHistoryHint,
     required this.sortOption,
     required this.onSortChanged,
@@ -347,6 +359,8 @@ class AttachmentGalleryControls extends StatelessWidget {
   });
 
   final TextEditingController searchController;
+  final AttachmentGalleryLayout layout;
+  final ValueChanged<AttachmentGalleryLayout> onLayoutChanged;
   final bool showEmailHistoryHint;
   final AttachmentGallerySortOption sortOption;
   final ValueChanged<AttachmentGallerySortOption> onSortChanged;
@@ -362,9 +376,20 @@ class AttachmentGalleryControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.s,
       children: [
-        AttachmentGallerySearchRow(
-          searchController: searchController,
-          onClearSearch: onClearSearch,
+        Row(
+          spacing: context.spacing.s,
+          children: [
+            Expanded(
+              child: AttachmentGallerySearchRow(
+                searchController: searchController,
+                onClearSearch: onClearSearch,
+              ),
+            ),
+            _AttachmentGalleryLayoutButton(
+              layout: layout,
+              onChanged: onLayoutChanged,
+            ),
+          ],
         ),
         AttachmentGalleryFilterRow(
           sortOption: sortOption,
@@ -376,6 +401,40 @@ class AttachmentGalleryControls extends StatelessWidget {
         ),
         if (showEmailHistoryHint) const _GalleryEmailHistoryHint(),
       ],
+    );
+  }
+}
+
+class _AttachmentGalleryLayoutButton extends StatelessWidget {
+  const _AttachmentGalleryLayoutButton({
+    required this.layout,
+    required this.onChanged,
+  });
+
+  final AttachmentGalleryLayout layout;
+  final ValueChanged<AttachmentGalleryLayout> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = switch (layout) {
+      AttachmentGalleryLayout.list => AttachmentGalleryLayout.grid,
+      AttachmentGalleryLayout.grid => AttachmentGalleryLayout.list,
+    };
+    final (icon, label) = switch (next) {
+      AttachmentGalleryLayout.grid => (
+        LucideIcons.grid2x2,
+        context.l10n.attachmentGalleryLayoutGridLabel,
+      ),
+      AttachmentGalleryLayout.list => (
+        LucideIcons.list,
+        context.l10n.attachmentGalleryLayoutListLabel,
+      ),
+    };
+    return AxiIconButton.secondary(
+      iconData: icon,
+      tooltip: label,
+      semanticLabel: label,
+      onPressed: () => onChanged(next),
     );
   }
 }
@@ -530,11 +589,13 @@ class AttachmentGalleryEntry extends StatelessWidget {
     super.key,
     required this.showChatLabel,
     required this.entry,
+    required this.layout,
     required this.metaSeparator,
   });
 
   final bool showChatLabel;
   final AttachmentGalleryEntryData entry;
+  final AttachmentGalleryLayout layout;
   final String metaSeparator;
 
   @override
@@ -609,6 +670,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
           l10n: context.l10n,
         );
         return AttachmentGalleryTile(
+          layout: layout,
           metadata: metadata,
           metadataPending: metadataPending,
           allowed: restriction == null && !needsPermission,
@@ -647,6 +709,7 @@ class AttachmentGalleryTile extends StatelessWidget {
     required this.metadataReloadDelegate,
     required this.onAllowPressed,
     required this.metaText,
+    this.layout,
     this.imagePermission,
     this.restrictionReason,
   });
@@ -658,6 +721,7 @@ class AttachmentGalleryTile extends StatelessWidget {
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
   final String? metaText;
+  final AttachmentGalleryLayout? layout;
   final AttachmentImagePermission? imagePermission;
   final String? restrictionReason;
 
@@ -667,18 +731,22 @@ class AttachmentGalleryTile extends StatelessWidget {
     final metaLabel = metaText;
     final metadata = this.metadata;
     if (metadata == null) {
+      final label = metadataPending
+          ? context.l10n.chatAttachmentLoading
+          : context.l10n.chatAttachmentUnavailable;
       return AttachmentPreviewTapTarget(
         onTap: null,
-        label: metadataPending
-            ? context.l10n.chatAttachmentLoading
-            : context.l10n.chatAttachmentUnavailable,
+        label: label,
         busy: metadataPending,
         child: ExcludeSemantics(
-          child: Text(
-            metadataPending
-                ? context.l10n.chatAttachmentLoading
-                : context.l10n.chatAttachmentUnavailable,
-            style: context.textTheme.muted,
+          child: AttachmentGalleryCardContent(
+            layout: layout ?? AttachmentGalleryLayout.list,
+            preview: Center(
+              child: metadataPending
+                  ? const AxiProgressIndicator()
+                  : const Icon(LucideIcons.fileWarning),
+            ),
+            caption: Text(label, style: context.textTheme.muted),
           ),
         ),
       );
@@ -688,6 +756,7 @@ class AttachmentGalleryTile extends StatelessWidget {
         !(metadata.path != null &&
             ComposerAttachmentDragScope.enabledOf(context))) {
       return AttachmentGalleryFileTile(
+        layout: layout,
         metadata: metadata,
         metadataPending: metadataPending,
         allowed: allowed,
@@ -708,6 +777,7 @@ class AttachmentGalleryTile extends StatelessWidget {
       restrictionReason: restrictionReason,
       maxWidthFraction: previewMaxWidthFraction,
       galleryTapMode: true,
+      galleryLayout: layout,
       messageDetails: metaLabel == null
           ? const <InlineSpan>[]
           : [TextSpan(text: metaLabel)],
@@ -728,6 +798,7 @@ class AttachmentGalleryFileTile extends StatefulWidget {
     required this.metadataReloadDelegate,
     required this.onAllowPressed,
     required this.metaText,
+    this.layout,
   });
 
   final FileMetadataData metadata;
@@ -737,6 +808,7 @@ class AttachmentGalleryFileTile extends StatefulWidget {
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
   final String? metaText;
+  final AttachmentGalleryLayout? layout;
 
   @override
   State<AttachmentGalleryFileTile> createState() =>
@@ -787,7 +859,6 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     super.build(context);
     final metadata = widget.metadata;
     final l10n = context.l10n;
-    final spacing = context.spacing;
     final colors = context.colorScheme;
     final sizing = context.sizing;
     final localPath = _effectiveLocalPath;
@@ -867,110 +938,89 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
               onPressed: widget.onAllowPressed,
             ),
           ];
-    final tile = AxiModalSurface(
-      padding: EdgeInsets.all(spacing.s),
-      backgroundColor: colors.card,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: sizing.attachmentPreviewExtent),
+    final actions = widget.allowed || hasPath
+        ? AxiPopover(
+            controller: _actionsController,
+            closeOnTapOutside: true,
+            padding: EdgeInsets.zero,
+            decoration: ShadDecoration.none,
+            shadows: const <BoxShadow>[],
+            popover: (_) => AxiMenu(actions: menuActions),
+            child: AxiIconButton.secondary(
+              iconData: Icons.more_horiz,
+              semanticLabel: l10n.commonMoreOptions,
+              tooltip: l10n.commonMoreOptions,
+              loading: _busy && _activeAction != _FileTileAction.download,
+              iconSize: sizing.inputSuffixIconSize,
+              buttonSize: sizing.compactControlSize,
+              tapTargetSize: sizing.compactControlTapTarget,
+              onPressed: _busy ? null : _actionsController.toggle,
+            ),
+          )
+        : null;
+    final tile = AttachmentGalleryCardContent(
+      layout: widget.layout ?? AttachmentGalleryLayout.list,
+      preview: Center(
         child: widget.metadataPending
-            ? Center(child: AxiProgressIndicator(color: colors.primary))
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: spacing.xs,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.file,
-                        size: sizing.menuItemIconSize,
-                        color: colors.primary,
-                      ),
-                      const Spacer(),
-                      if (widget.allowed || hasPath)
-                        AxiPopover(
-                          controller: _actionsController,
-                          closeOnTapOutside: true,
-                          padding: EdgeInsets.zero,
-                          decoration: ShadDecoration.none,
-                          shadows: const <BoxShadow>[],
-                          popover: (context) {
-                            return AxiMenu(actions: menuActions);
-                          },
-                          child: AxiIconButton.ghost(
-                            iconData: Icons.more_horiz,
-                            semanticLabel: l10n.commonMoreOptions,
-                            tooltip: l10n.commonMoreOptions,
-                            loading:
-                                _busy &&
-                                _activeAction != _FileTileAction.download,
-                            iconSize: sizing.inputSuffixIconSize,
-                            buttonSize: sizing.compactControlSize,
-                            tapTargetSize: sizing.compactControlTapTarget,
-                            onPressed: _busy ? null : _actionsController.toggle,
-                          ),
-                        )
-                      else
-                        AxiIconButton.ghost(
-                          iconData: LucideIcons.download,
-                          semanticLabel: l10n.chatAttachmentLoad,
-                          tooltip: l10n.chatAttachmentLoad,
-                          iconSize: sizing.inputSuffixIconSize,
-                          buttonSize: sizing.compactControlSize,
-                          tapTargetSize: sizing.compactControlTapTarget,
-                          onPressed: widget.onAllowPressed,
-                        ),
-                    ],
-                  ),
-                  Text(
-                    _galleryDisplayFilename(metadata.filename),
-                    style: context.designMode.isRefined
-                        ? context.textTheme.fieldLabel
-                        : context.textTheme.small.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    _galleryFileTileSizeLabel(
-                      bytes: metadata.sizeBytes,
-                      hasPath: hasPath,
-                      l10n: l10n,
-                    ),
-                    style: context.designMode.isRefined
-                        ? context.textTheme.metadata
-                        : context.textTheme.muted,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (_error case final error?)
-                    Semantics(liveRegion: true, child: AxiErrorText(error)),
-                  if (widget.metaText != null)
-                    Text(
-                      widget.metaText!,
-                      style: context.designMode.isRefined
-                          ? context.textTheme.metadata
-                          : context.textTheme.muted,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (!hasPath && widget.allowed && canResolve)
-                    Padding(
-                      padding: EdgeInsets.only(top: spacing.xs),
-                      child: AxiButton.secondary(
-                        leading: Icon(
-                          LucideIcons.download,
-                          size: sizing.menuItemIconSize,
-                        ),
-                        loading: _activeAction == _FileTileAction.download,
-                        onPressed: _busy ? null : _downloadAttachment,
-                        child: Text(l10n.commonDownload),
-                      ),
-                    ),
-                ],
+            ? const AxiProgressIndicator()
+            : Icon(
+                LucideIcons.file,
+                size: sizing.iconButtonIconSize,
+                color: colors.mutedForeground,
               ),
       ),
+      caption: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.xxs,
+        children: [
+          Text(
+            _galleryDisplayFilename(metadata.filename),
+            style: context.textTheme.fieldLabel,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text.rich(
+            TextSpan(
+              text: _galleryFileTileSizeLabel(
+                bytes: metadata.sizeBytes,
+                hasPath: hasPath,
+                l10n: l10n,
+              ),
+              children: [
+                if (widget.metaText case final meta?) TextSpan(text: '  $meta'),
+              ],
+            ),
+            style: context.textTheme.metadata,
+          ),
+          if (_error case final error?)
+            Semantics(liveRegion: true, child: AxiErrorText(error)),
+        ],
+      ),
+      actions: widget.metadataPending
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ?actions,
+                if (!hasPath && widget.allowed && canResolve)
+                  AxiIconButton.secondary(
+                    iconData: LucideIcons.download,
+                    tooltip: l10n.commonDownload,
+                    semanticLabel: l10n.commonDownload,
+                    loading: _activeAction == _FileTileAction.download,
+                    onPressed: _busy ? null : _downloadAttachment,
+                  )
+                else if (widget.onAllowPressed != null && !widget.allowed)
+                  AxiIconButton.secondary(
+                    iconData: LucideIcons.download,
+                    tooltip: l10n.chatAttachmentLoad,
+                    semanticLabel: l10n.chatAttachmentLoad,
+                    onPressed: widget.onAllowPressed,
+                  ),
+              ],
+            ),
     );
 
     final tapTarget = AttachmentPreviewTapTarget(
