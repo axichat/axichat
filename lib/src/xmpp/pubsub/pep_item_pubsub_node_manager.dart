@@ -273,9 +273,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (!receivesNotifications) return;
     final pubsub = _pubSub();
     final host = _selfPepHost();
-    if (pubsub == null ||
-        host == null ||
-        nodeSession.subscriptionState != mox.SubscriptionState.none) {
+    if (pubsub == null || host == null || nodeSession.subscriptionReady) {
       return;
     }
     final activeSubscribe = nodeSession.activeSubscribe;
@@ -286,15 +284,34 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final completer = nodeSession.beginSubscribe();
     try {
       await syncOperation.run(
-        visible: emitOperationEvents,
+        visible:
+            emitOperationEvents &&
+            (nodeSession.subscriptionState == mox.SubscriptionState.none ||
+                XmppManualRefreshReport.current != null),
         emit: getAttributes().sendEvent,
         succeeded: (ready) => ready,
         action: () async {
+          if (nodeSession.subscriptionState != mox.SubscriptionState.none) {
+            final revision = nodeSession.subscriptionRevision;
+            final current = await pubsub.readOwnSubscriptionState(host, nodeId);
+            if (revision != nodeSession.subscriptionRevision ||
+                current == null) {
+              return nodeSession.subscriptionReady;
+            }
+            nodeSession.subscriptionState = current;
+            if (current != mox.SubscriptionState.none) {
+              return nodeSession.subscriptionReady;
+            }
+          }
+          final revision = nodeSession.subscriptionRevision;
           final result = await pubsub.subscribe(
             host,
             nodeId,
             emitOperationEvents: false,
           );
+          if (revision != nodeSession.subscriptionRevision) {
+            return nodeSession.subscriptionReady;
+          }
           if (result.isType<mox.PubSubError>()) return false;
           nodeSession.subscriptionState = result
               .get<mox.SubscriptionInfo>()

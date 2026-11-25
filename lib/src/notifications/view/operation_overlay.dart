@@ -708,9 +708,9 @@ class _OperationOverlayState extends State<_OperationOverlay>
       return true;
     }
     return switch (operation.kind) {
-      XmppOperationKind.pubSubDrafts => false,
-      XmppOperationKind.pubSubFetch => false,
-      XmppOperationKind.pubSubAvatarMetadata => false,
+      XmppOperationKind.pubSubDrafts ||
+      XmppOperationKind.pubSubFetch ||
+      XmppOperationKind.pubSubAvatarMetadata => operation.manualRefresh,
       XmppOperationKind.mamFetch => false,
       _ => true,
     };

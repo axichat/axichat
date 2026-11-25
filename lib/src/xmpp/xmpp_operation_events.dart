@@ -33,23 +33,22 @@ enum XmppOperationKind {
 }
 
 final class XmppPubSubOperation {
-  XmppPubSubOperation(this.node, this.kind) : _waitedFor = null;
-  XmppPubSubOperation._waitTimeout(XmppPubSubOperation operation)
-    : node = operation.node,
-      kind = operation.kind,
-      _waitedFor = operation;
+  XmppPubSubOperation(this.node, this.kind) : _waitTimedOut = false;
+  XmppPubSubOperation._waitTimeout(this.node, this.kind) : _waitTimedOut = true;
   XmppPubSubOperation.globalHistory()
     : this(mox.mamXmlns, XmppOperationKind.mamGlobalSync);
 
   final String node;
   final XmppOperationKind kind;
-  final XmppPubSubOperation? _waitedFor;
-  bool get _waitTimedOut => _waitedFor != null;
-  bool _reportedWaitTimeout = false;
+  final bool _waitTimedOut;
+  bool _waitDeadlineReached = false;
   bool? _succeeded;
   XmppOperationStage? _emittedStage;
 
-  XmppPubSubOperation get waitTimeout => XmppPubSubOperation._waitTimeout(this);
+  XmppPubSubOperation get waitTimeout {
+    _waitDeadlineReached = true;
+    return XmppPubSubOperation._waitTimeout(node, kind);
+  }
 
   XmppPubSubOperation get waitFailure =>
       _succeeded == false ? this : waitTimeout;
@@ -109,6 +108,7 @@ final class XmppPubSubOperation {
         kind: kind,
         stage: stage,
         operationToken: this,
+        manualRefresh: XmppManualRefreshReport.current != null,
         isSuccess: success,
         error: success ? null : this,
       ),
@@ -118,17 +118,32 @@ final class XmppPubSubOperation {
   void start(void Function(XmppOperationEvent) emit) =>
       _send(emit, XmppOperationStage.start, true);
 
-  void finish(
-    void Function(XmppOperationEvent) emit, {
-    required bool success,
-  }) => _send(emit, XmppOperationStage.end, success);
+  void finish(void Function(XmppOperationEvent) emit, {required bool success}) {
+    if (!success && _waitDeadlineReached) {
+      _cancelProgress(emit);
+      return;
+    }
+    if (!success && XmppManualRefreshReport.current != null) {
+      _emitFailure(emit);
+    } else {
+      _send(emit, XmppOperationStage.end, success);
+    }
+  }
+
+  void _cancelProgress(void Function(XmppOperationEvent) emit) {
+    if (_emittedStage == XmppOperationStage.start) {
+      _send(emit, XmppOperationStage.cancel, true);
+    }
+  }
 
   void _emitFailure(
     void Function(XmppOperationEvent) emit, {
     bool unsolicited = false,
   }) {
-    if (unsolicited && _reportedWaitTimeout && _emittedStage == null) return;
-    _waitedFor?._reportedWaitTimeout = true;
+    if (unsolicited && _waitDeadlineReached) {
+      _cancelProgress(emit);
+      return;
+    }
     _send(emit, XmppOperationStage.failed, false);
   }
 
@@ -144,7 +159,10 @@ final class XmppPubSubOperation {
         Zone.current[XmppPubSubOperation] as Set<XmppPubSubOperation>?;
     observed?.add(this);
     report?._pending.add(this);
-    if (report == null) _send(emit, XmppOperationStage.start, true);
+    if (report == null ||
+        (report.isSessionCurrent() && !report.failures.containsKey(node))) {
+      start(emit);
+    }
     var success = false;
     try {
       final result = await action();
@@ -153,13 +171,21 @@ final class XmppPubSubOperation {
     } finally {
       _succeeded = success;
       if (success) observed?.remove(this);
+      report?._pending.remove(this);
       if (report == null) {
-        _send(emit, XmppOperationStage.end, success);
-      } else if (report._pending.remove(this) && !success) {
-        if (report.active) {
-          report.failures.putIfAbsent(node, () => this);
-        } else if (report.isSessionCurrent()) {
+        finish(emit, success: success);
+      } else if (report.isSessionCurrent()) {
+        if (success) {
+          if (_emittedStage == XmppOperationStage.start) {
+            finish(emit, success: true);
+          }
+        } else if (identical(
+          report.failures.putIfAbsent(node, () => this),
+          this,
+        )) {
           _emitFailure(emit, unsolicited: true);
+        } else {
+          _cancelProgress(emit);
         }
       }
     }
@@ -330,6 +356,7 @@ final class XmppOperationEvent extends mox.XmppEvent {
     this.isSuccess = true,
     this.accountJid,
     this.operationToken,
+    this.manualRefresh = false,
     this.trackingTarget,
     this.retryable = false,
     this.error,
@@ -340,6 +367,7 @@ final class XmppOperationEvent extends mox.XmppEvent {
   final bool isSuccess;
   final String? accountJid;
   final Object? operationToken;
+  final bool manualRefresh;
   final ({String? jid, int? deviceId})? trackingTarget;
   final bool retryable;
   final Object? error;

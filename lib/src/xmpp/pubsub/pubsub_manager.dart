@@ -779,6 +779,58 @@ class PubSubManager extends mox.PubSubManager {
     return result;
   }
 
+  Future<mox.SubscriptionState?> readOwnSubscriptionState(
+    mox.JID host,
+    String node,
+  ) async {
+    if (host != getAttributes().getConnectionSettings().jid.toBare()) {
+      return null;
+    }
+    final reply = await _privateIq(
+      host,
+      mox.Stanza.iq(
+        type: _iqGet,
+        to: host.toString(),
+        children: [
+          mox.XMLNode.xmlns(
+            tag: 'pubsub',
+            xmlns: mox.pubsubXmlns,
+            children: [
+              mox.XMLNode(tag: 'subscriptions', attributes: {'node': node}),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (reply == null || reply.attributes['type'] != _iqResult) return null;
+    final list = reply
+        .firstTag('pubsub', xmlns: mox.pubsubXmlns)
+        ?.firstTag('subscriptions');
+    if (list == null ||
+        (list.attributes['node'] != null && list.attributes['node'] != node)) {
+      return null;
+    }
+    var current = mox.SubscriptionState.none;
+    for (final entry in list.children) {
+      final jid = entry.attributes['jid'];
+      if (entry.tag != 'subscription' ||
+          entry.attributes['node'] != node ||
+          jid is! String) {
+        return null;
+      }
+      final subscriber = parseJid(jid);
+      if (subscriber == null || subscriber.toBare() != host) return null;
+      if (subscriber != host) continue;
+      final state = mox.SubscriptionState.fromString(
+        entry.attributes['subscription']?.toString(),
+      );
+      if (state == null) return null;
+      if (state.canReceiveEvents()) return state;
+      if (state != mox.SubscriptionState.none) current = state;
+    }
+    return current;
+  }
+
   @override
   Future<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>> subscribe(
     mox.JID jid,

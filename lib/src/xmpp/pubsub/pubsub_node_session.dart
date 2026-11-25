@@ -11,12 +11,20 @@ final class PubSubNodeSession {
   bool _ensurePending = false;
   bool _nodeReady = false;
   bool _nodeUsableWithoutConfig = false;
-  mox.SubscriptionState subscriptionState = mox.SubscriptionState.none;
+  mox.SubscriptionState _subscriptionState = mox.SubscriptionState.none;
+  int _subscriptionRevision = 0;
   Completer<void>? _ensureCompleter;
   Completer<void>? _subscribeCompleter;
 
   bool get nodeReady => _nodeReady || _nodeUsableWithoutConfig;
   bool get subscriptionReady => subscriptionState.canReceiveEvents();
+  mox.SubscriptionState get subscriptionState => _subscriptionState;
+  int get subscriptionRevision => _subscriptionRevision;
+  set subscriptionState(mox.SubscriptionState state) {
+    _subscriptionState = state;
+    _subscriptionRevision++;
+  }
+
   bool get ensureInFlight => _ensureInFlight;
   Future<void>? get activeEnsure => _ensureCompleter?.future;
   Future<void>? get activeSubscribe => _subscribeCompleter?.future;

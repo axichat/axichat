@@ -116,6 +116,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       }
       final operationId = _startOperation(
         event.kind,
+        manualRefresh: event.manualRefresh,
         accountJid: event.accountJid,
         accountLabel:
             event.accountJid != null &&
@@ -153,6 +154,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       if (event.stage == XmppOperationStage.failed) {
         final id = _startOperation(
           event.kind,
+          manualRefresh: event.manualRefresh,
           accountJid: event.accountJid,
           accountLabel: null,
           retryable: false,
@@ -197,6 +199,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 
   String _startOperation(
     XmppOperationKind kind, {
+    required bool manualRefresh,
     required String? accountJid,
     required String? accountLabel,
     required bool retryable,
@@ -236,6 +239,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     final XmppOperation operation = XmppOperation(
       id: id,
       kind: kind,
+      manualRefresh: manualRefresh,
       accountJid: accountJid,
       accountLabel: accountLabel,
       retryable: retryable,
@@ -274,6 +278,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       status: operation.status,
       triggerRevision: operation.triggerRevision,
       retryable: operation.retryable,
+      manualRefresh: operation.manualRefresh,
       failure: operation.failure,
       targetProgress: targetProgress,
     );

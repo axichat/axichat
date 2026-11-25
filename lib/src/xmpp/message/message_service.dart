@@ -10601,7 +10601,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int pageSize,
     required bool explicitRecovery,
   }) async {
-    final manualReport = XmppManualRefreshReport.current;
     final operationEpoch = lifecycleEpoch;
     final syncOwner =
         _pendingManualMamOperation ?? XmppPubSubOperation.globalHistory();
@@ -10688,7 +10687,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       started = true;
       final privateCalendarHadCompleteCoverage =
           _readPersonalCalendarSyncState().hasCompleteCoverage;
-      if (manualReport == null) syncOwner.start(emitXmppOperation);
+      syncOwner.start(emitXmppOperation);
       DateTime? start = after == null ? anchor : null;
       String? before = queryLatest ? '' : null;
       _log.info(
@@ -10920,7 +10919,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (identical(_mamGlobalSyncOwner, syncOwner)) {
         _mamGlobalSyncOwner = null;
       }
-      if (started && manualReport == null) {
+      if (started && lifecycleEpoch == operationEpoch) {
         syncOwner.finish(emitXmppOperation, success: success);
       }
     }
