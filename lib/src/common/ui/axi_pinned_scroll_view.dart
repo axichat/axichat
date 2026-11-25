@@ -11,6 +11,7 @@ class AxiPinnedScrollView extends StatefulWidget {
     required this.body,
     this.footer,
     this.physics,
+    this.bodyViewportOverlay,
     this.fillViewport = false,
     this.minimumViewportHeight,
     super.key,
@@ -20,6 +21,7 @@ class AxiPinnedScrollView extends StatefulWidget {
   final Widget body;
   final Widget? footer;
   final ScrollPhysics? physics;
+  final Widget? bodyViewportOverlay;
   final bool fillViewport;
   final double? minimumViewportHeight;
 
@@ -57,24 +59,35 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
                 controller: _bodyController,
                 thumbVisibility: true,
                 child: LayoutBuilder(
-                  builder: (context, bodyConstraints) => SingleChildScrollView(
-                    controller: _bodyController,
-                    physics: widget.physics,
-                    child: widget.fillViewport
-                        ? ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight:
-                                  bodyConstraints.minHeight +
-                                  (widget.minimumViewportHeight == null
-                                      ? 0
-                                      : (widget.minimumViewportHeight! -
-                                                constraints.maxHeight)
-                                            .clamp(0.0, double.infinity)),
-                            ),
-                            child: widget.body,
-                          )
-                        : widget.body,
-                  ),
+                  builder: (context, bodyConstraints) {
+                    final viewport = SingleChildScrollView(
+                      controller: _bodyController,
+                      physics: widget.physics,
+                      child: widget.fillViewport
+                          ? ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight:
+                                    bodyConstraints.minHeight +
+                                    (widget.minimumViewportHeight == null
+                                        ? 0
+                                        : (widget.minimumViewportHeight! -
+                                                  constraints.maxHeight)
+                                              .clamp(0.0, double.infinity)),
+                              ),
+                              child: widget.body,
+                            )
+                          : widget.body,
+                    );
+                    final overlay = widget.bodyViewportOverlay;
+                    if (overlay == null) return viewport;
+                    return Stack(
+                      fit: StackFit.passthrough,
+                      children: [
+                        viewport,
+                        Positioned.fill(child: overlay),
+                      ],
+                    );
+                  },
                 ),
               ),
               widget.footer ?? const SizedBox.shrink(),

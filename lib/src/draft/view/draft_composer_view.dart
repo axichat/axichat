@@ -18,6 +18,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -517,6 +518,7 @@ class DraftComposerView extends StatelessWidget {
         child: AxiPinnedScrollView(
           fillViewport: true,
           minimumViewportHeight: minimumContentHeight,
+          bodyViewportOverlay: const _DraftOperationViewport(),
           header: const SizedBox.shrink(),
           body: _DraftComposerFillLayout(
             prefix: prefix,
@@ -551,6 +553,29 @@ class DraftComposerView extends StatelessWidget {
         role: FocusRegionRole.editor,
         label: context.l10n.focusRegionComposer,
         child: content,
+      ),
+    );
+  }
+}
+
+class _DraftOperationViewport extends StatelessWidget {
+  const _DraftOperationViewport();
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = AxiSurfaceScope.maybeControllerOf(context);
+    if (surfaces == null) {
+      return const MessageOperationOverlayAnchor.page(child: SizedBox.expand());
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: surfaces.canPopNotifier,
+      builder: (context, unobstructed, _) => Align(
+        alignment: Alignment.bottomLeft,
+        child: MessageOperationOverlayAnchor.page(
+          child: unobstructed
+              ? const SizedBox.expand()
+              : const SizedBox.shrink(),
+        ),
       ),
     );
   }

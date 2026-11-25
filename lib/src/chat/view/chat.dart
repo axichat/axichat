@@ -9658,15 +9658,17 @@ class _ChatState extends State<Chat> {
 
   Future<String?> _pickEmoji() async {
     if (!mounted) return null;
+    final emojiSizeMax = context.read<Policy>().getMaxEmojiSize();
     return showAdaptiveBottomSheet<String>(
       context: context,
+      useRootNavigator: resolveCommandSurface(context) == CommandSurface.sheet,
       dialogMaxWidth: context.sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) {
         final picker = SizedBox(
           height: sheetContext.sizing.emojiPickerHeight,
           child: AxiEmojiPicker(
-            emojiSizeMax: sheetContext.read<Policy>().getMaxEmojiSize(),
+            emojiSizeMax: emojiSizeMax,
             onEmojiSelected: (_, emoji) =>
                 Navigator.of(sheetContext).pop(emoji.emoji),
           ),

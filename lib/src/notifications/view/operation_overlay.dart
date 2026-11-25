@@ -1281,13 +1281,13 @@ class MessageOperationOverlayHost extends StatefulWidget {
 
 class _MessageOperationOverlayHostState
     extends State<MessageOperationOverlayHost> {
-  final _home = _OperationViewportLink();
+  final _page = _OperationViewportLink();
   final _timeline = _OperationViewportLink();
-  late final _resizes = Listenable.merge([_home, _timeline]);
+  late final _resizes = Listenable.merge([_page, _timeline]);
 
   @override
   void dispose() {
-    _home.dispose();
+    _page.dispose();
     _timeline.dispose();
     super.dispose();
   }
@@ -1297,7 +1297,7 @@ class _MessageOperationOverlayHostState
     final padding = MediaQuery.viewPaddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return _OperationOverlayLinks(
-      home: _home,
+      page: _page,
       timeline: _timeline,
       child: Stack(
         fit: StackFit.expand,
@@ -1312,7 +1312,7 @@ class _MessageOperationOverlayHostState
                 math.max(padding.bottom, keyboard),
               ),
               child: CompositedTransformFollower(
-                link: _home,
+                link: _page,
                 targetAnchor: Alignment.bottomLeft,
                 followerAnchor: Alignment.bottomLeft,
                 child: CompositedTransformFollower(
@@ -1326,13 +1326,20 @@ class _MessageOperationOverlayHostState
                       constraintsTransform: (constraints) {
                         final viewport =
                             _timeline.leaderSize ??
-                            _home.leaderSize ??
+                            _page.leaderSize ??
                             constraints.biggest;
                         return BoxConstraints.tight(
                           constraints.loosen().constrain(viewport),
                         );
                       },
-                      child: child,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Visibility(
+                          visible: !constraints.biggest.isEmpty,
+                          maintainState: true,
+                          maintainAnimation: true,
+                          child: child!,
+                        ),
+                      ),
                     ),
                     child: const MessageOperationOverlays(),
                   ),
@@ -1370,12 +1377,12 @@ class _OperationViewportLink extends LayerLink with ChangeNotifier {
 
 class _OperationOverlayLinks extends InheritedWidget {
   const _OperationOverlayLinks({
-    required this.home,
+    required this.page,
     required this.timeline,
     required super.child,
   });
 
-  final _OperationViewportLink home;
+  final _OperationViewportLink page;
   final _OperationViewportLink timeline;
 
   @override
@@ -1383,7 +1390,7 @@ class _OperationOverlayLinks extends InheritedWidget {
 }
 
 class MessageOperationOverlayAnchor extends StatelessWidget {
-  const MessageOperationOverlayAnchor.home({super.key, required this.child})
+  const MessageOperationOverlayAnchor.page({super.key, required this.child})
     : _timeline = false;
   const MessageOperationOverlayAnchor.timeline({super.key, required this.child})
     : _timeline = true;
@@ -1401,7 +1408,7 @@ class MessageOperationOverlayAnchor extends StatelessWidget {
       return child;
     }
     return _OperationOverlayTarget(
-      link: _timeline ? links.timeline : links.home,
+      link: _timeline ? links.timeline : links.page,
       child: child,
     );
   }

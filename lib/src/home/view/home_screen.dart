@@ -1273,7 +1273,7 @@ class _HomeShellTopFrame extends StatelessWidget {
                 top: context.sizing.appBarHeight,
                 bottom: MediaQuery.viewInsetsOf(context).bottom,
               ),
-              child: const MessageOperationOverlayAnchor.home(
+              child: const MessageOperationOverlayAnchor.page(
                 child: SizedBox.expand(),
               ),
             ),
