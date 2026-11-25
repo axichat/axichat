@@ -1038,6 +1038,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
           )
         : AttachmentGalleryCardContent(
             layout: layout,
+            filename: metadata.filename,
             preview: Center(
               child: widget.metadataPending
                   ? const AxiProgressIndicator()
@@ -1053,40 +1054,42 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
               spacing: context.spacing.xxs,
               children: [
                 filename,
-                Text.rich(
-                  TextSpan(
-                    text: sizeLabel,
-                    children: [
-                      if (widget.metaText case final meta?) ...[
-                        WidgetSpan(child: SizedBox(width: context.spacing.s)),
-                        TextSpan(text: meta),
-                      ],
-                    ],
-                  ),
+                AttachmentCaptionDetails(
+                  sizeLabel: sizeLabel,
                   style: context.textTheme.metadata,
+                  details: [
+                    if (widget.metaText case final meta?) TextSpan(text: meta),
+                  ],
                 ),
                 if (error != null)
                   Semantics(liveRegion: true, child: AxiErrorText(error)),
               ],
             ),
-            actions: widget.metadataPending
+            actions:
+                widget.metadataPending ||
+                    (actions == null && !showDownload && loadButton == null)
                 ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      ?actions,
-                      if (showDownload)
-                        AxiIconButton.secondary(
-                          iconData: LucideIcons.download,
-                          tooltip: l10n.commonDownload,
-                          semanticLabel: l10n.commonDownload,
-                          loading: _activeAction == _FileTileAction.download,
-                          onPressed: _busy ? null : _downloadAttachment,
-                        )
-                      else
-                        ?loadButton,
-                    ],
+                : (
+                    width: showDownload || loadButton != null
+                        ? sizing.iconButtonTapTarget
+                        : sizing.compactControlTapTarget,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        ?actions,
+                        if (showDownload)
+                          AxiIconButton.secondary(
+                            iconData: LucideIcons.download,
+                            tooltip: l10n.commonDownload,
+                            semanticLabel: l10n.commonDownload,
+                            loading: _activeAction == _FileTileAction.download,
+                            onPressed: _busy ? null : _downloadAttachment,
+                          )
+                        else
+                          ?loadButton,
+                      ],
+                    ),
                   ),
           );
 

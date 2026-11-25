@@ -3143,6 +3143,7 @@ class _FileAttachmentState extends State<_FileAttachment>
           child: AttachmentGalleryCardContent(
             layout: layout,
             preview: attachmentIcon,
+            filename: metadata.filename,
             caption: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -3159,7 +3160,7 @@ class _FileAttachmentState extends State<_FileAttachment>
                   Semantics(liveRegion: true, child: AxiErrorText(error)),
               ],
             ),
-            actions: menuButton,
+            actions: (child: menuButton, width: sizing.menuItemHeight),
           ),
         );
       }
@@ -3582,6 +3583,7 @@ class _GalleryDownloadCard extends StatelessWidget {
       busy: downloading,
       child: AttachmentGalleryCardContent(
         layout: layout,
+        filename: metadata.filename,
         preview: Icon(
           icon,
           size: context.sizing.iconButtonIconSize,
@@ -3603,12 +3605,15 @@ class _GalleryDownloadCard extends StatelessWidget {
               Semantics(liveRegion: true, child: AxiErrorText(message)),
           ],
         ),
-        actions: AxiIconButton.secondary(
-          iconData: LucideIcons.download,
-          tooltip: label,
-          semanticLabel: label,
-          loading: downloading,
-          onPressed: downloading ? null : onPressed,
+        actions: (
+          width: context.sizing.iconButtonTapTarget,
+          child: AxiIconButton.secondary(
+            iconData: LucideIcons.download,
+            tooltip: label,
+            semanticLabel: label,
+            loading: downloading,
+            onPressed: downloading ? null : onPressed,
+          ),
         ),
       ),
     );
@@ -4261,6 +4266,34 @@ class _AttachmentVignettePainter extends CustomPainter {
       curveDepth != oldDelegate.curveDepth;
 }
 
+class AttachmentCaptionDetails extends StatelessWidget {
+  const AttachmentCaptionDetails({
+    super.key,
+    required this.sizeLabel,
+    required this.style,
+    this.details = const [],
+  });
+
+  final String sizeLabel;
+  final TextStyle style;
+  final List<InlineSpan> details;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      child: Wrap(
+        spacing: context.spacing.s,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(sizeLabel, style: style),
+          for (final detail in details) Text.rich(detail, style: style),
+        ],
+      ),
+    );
+  }
+}
+
 class _AttachmentMetadataSummary extends StatelessWidget {
   const _AttachmentMetadataSummary({
     required this.metadata,
@@ -4310,24 +4343,11 @@ class _AttachmentMetadataSummary extends StatelessWidget {
               color: resolvedForeground,
             ),
           ),
-          if (wrapDetails)
-            Text.rich(
-              TextSpan(
-                text: sizeLabel,
-                children: [
-                  if (details.isNotEmpty)
-                    WidgetSpan(child: SizedBox(width: spacing.s)),
-                  ...details,
-                ],
-              ),
-              style: supportingStyle,
-            )
-          else
-            DynamicInlineText(
-              text: TextSpan(text: sizeLabel, style: supportingStyle),
-              details: details,
-              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-            ),
+          AttachmentCaptionDetails(
+            sizeLabel: sizeLabel,
+            details: details,
+            style: supportingStyle,
+          ),
         ],
       );
     }
@@ -4366,21 +4386,52 @@ class AttachmentGalleryCardContent extends StatelessWidget {
     required this.layout,
     required this.preview,
     required this.caption,
+    this.filename,
     this.actions,
   });
 
   final AttachmentGalleryLayout layout;
   final Widget preview;
   final Widget caption;
-  final Widget? actions;
+  final String? filename;
+  final ({Widget child, double width})? actions;
 
   static double _listThumbnailWidth(BuildContext context, double width) =>
       math.min(context.sizing.listTileOneLineMinHeight, width / 2);
+
+  bool _captionFitsBesideActions(BuildContext context, double width) {
+    if (width < context.sizing.attachmentPreviewExtent) return false;
+    final filename = this.filename;
+    if (filename == null) return true;
+
+    final style = DefaultTextStyle.of(context).style
+        .merge(context.textTheme.fieldLabel)
+        .copyWith(
+          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+          letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+          wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+        );
+    final painter = TextPainter(
+      text: TextSpan(
+        text: sanitizeUnicodeControls(filename).value,
+        style: style,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 2,
+      ellipsis: '…',
+    )..layout(maxWidth: width);
+    final fits = !painter.didExceedMaxLines;
+    painter.dispose();
+    return fits;
+  }
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final actions = this.actions;
     return AxiModalSurface(
       backgroundColor: context.colorScheme.card,
       padding: EdgeInsets.all(spacing.s),
@@ -4391,13 +4442,15 @@ class AttachmentGalleryCardContent extends StatelessWidget {
               ? _listThumbnailWidth(context, constraints.maxWidth)
               : null;
           final trailingActions =
-              isList &&
+              thumbnailWidth != null &&
               actions != null &&
-              constraints.maxWidth >=
-                  thumbnailWidth! +
-                      sizing.iconButtonTapTarget +
-                      sizing.attachmentPreviewExtent +
-                      spacing.s * 2;
+              _captionFitsBesideActions(
+                context,
+                constraints.maxWidth -
+                    thumbnailWidth -
+                    actions.width -
+                    spacing.s * 2,
+              );
           final overlayActions =
               !isList &&
               actions != null &&
@@ -4417,7 +4470,7 @@ class AttachmentGalleryCardContent extends StatelessWidget {
                       if (overlayActions)
                         Align(
                           alignment: AlignmentDirectional.topEnd,
-                          child: actions,
+                          child: actions.child,
                         ),
                     ],
                   ),
@@ -4437,7 +4490,7 @@ class AttachmentGalleryCardContent extends StatelessWidget {
                   children: [
                     thumbnail,
                     Expanded(child: caption),
-                    if (trailingActions) actions!,
+                    if (trailingActions) actions.child,
                   ],
                 )
               else ...[
@@ -4445,7 +4498,10 @@ class AttachmentGalleryCardContent extends StatelessWidget {
                 caption,
               ],
               if (actions != null && !trailingActions && !overlayActions)
-                Align(alignment: AlignmentDirectional.topEnd, child: actions),
+                Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: actions.child,
+                ),
             ],
           );
         },

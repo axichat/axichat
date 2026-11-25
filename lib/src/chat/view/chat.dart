@@ -4107,7 +4107,7 @@ class _ChatState extends State<Chat> {
       String? semanticsLabel,
     }) => TextSpan(
       text: String.fromCharCode(icon.codePoint),
-      semanticsLabel: semanticsLabel,
+      semanticsLabel: semanticsLabel ?? '',
       style: baseStyle.copyWith(
         color: color,
         fontFamily: icon.fontFamily,
