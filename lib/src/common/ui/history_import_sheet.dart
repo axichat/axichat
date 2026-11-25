@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/history_import.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -8,69 +10,62 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 export 'package:axichat/src/common/history_import.dart';
 export 'package:axichat/src/common/transport.dart' show MessageTransport;
 
-Future<void> showHistoryImport(BuildContext context, {HistorySource? source}) {
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final existing = _HistoryImportSheet.open[navigator];
-  if (existing != null) {
-    if (source != null) existing.selection.value = source;
-    return existing.closed;
+void showHistoryImport(BuildContext context, {HistorySource? source}) {
+  final route = HistoryImportRoute(
+    transport: source?.transport,
+    address: source?.address,
+  );
+  final current = GoRouter.of(context).routeInformationProvider.value.uri;
+  if (current.toString() == route.location) return;
+  if (current.path == ProfileRoute.path) {
+    unawaited(route.push<void>(context));
+  } else {
+    route.go(context);
   }
-  final locate = context.read;
-  final selection = ValueNotifier(source);
-  final closed =
-      showAdaptiveBottomSheet<void>(
+}
+
+class HistoryImportPage extends Page<void> {
+  const HistoryImportPage({required super.key, this.source});
+
+  final HistorySource? source;
+
+  @override
+  Route<void> createRoute(BuildContext context) =>
+      createAdaptiveSheetRoute<void>(
         context: context,
-        useRootNavigator: true,
+        navigator: Navigator.of(context),
+        settings: this,
         surfacePadding: EdgeInsets.zero,
         isScrollControlled: true,
         semanticsLabel: context.l10n.historyImportTitle,
-        builder: (_) => BlocProvider.value(
-          value: locate<ConnectivityCubit>(),
-          child: ValueListenableBuilder<HistorySource?>(
-            valueListenable: selection,
-            builder: (_, source, _) => _HistoryImportSheet(
-              source: source,
-              onSelect: (value) => selection.value = value,
-            ),
-          ),
-        ),
-      ).whenComplete(() {
-        _HistoryImportSheet.open[navigator] = null;
-        selection.dispose();
-      });
-  _HistoryImportSheet.open[navigator] = (selection: selection, closed: closed);
-  return closed;
+        builder: (context) {
+          final page = ModalRoute.settingsOf(context)! as HistoryImportPage;
+          return HistoryImportSheet(
+            key: ValueKey(page.source),
+            source: page.source,
+          );
+        },
+      );
 }
 
-class _HistoryImportSheet extends StatefulWidget {
-  const _HistoryImportSheet({required this.source, required this.onSelect});
-  static final open =
-      Expando<
-        ({ValueNotifier<HistorySource?> selection, Future<void> closed})
-      >();
+class HistoryImportSheet extends StatefulWidget {
+  const HistoryImportSheet({super.key, this.source});
   final HistorySource? source;
-  final ValueChanged<HistorySource> onSelect;
   @override
-  State<_HistoryImportSheet> createState() => _HistoryImportSheetState();
+  State<HistoryImportSheet> createState() => _HistoryImportSheetState();
 }
 
-class _HistoryImportSheetState extends State<_HistoryImportSheet> {
-  @override
-  void didUpdateWidget(_HistoryImportSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.source != widget.source) {
-      _sentFolder = null;
-      _unavailable = null;
-    }
-  }
-
+class _HistoryImportSheetState extends State<HistoryImportSheet> {
+  late HistorySource? _source = widget.source;
   String? _sentFolder;
   int _limit = HistoryImports.defaultLimit;
   HistorySource? _unavailable;
@@ -109,12 +104,11 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
         final available = context.watch<ConnectivityCubit>().historySources;
         final sources = {
           ...available,
-          if (widget.source case final source?
-              when !available.containsKey(source))
+          if (_source case final source? when !available.containsKey(source))
             source: false,
         };
         final selected =
-            widget.source ?? (sources.length == 1 ? sources.keys.single : null);
+            _source ?? (sources.length == 1 ? sources.keys.single : null);
         final progress =
             context
                 .watch<ConnectivityCubit>()
@@ -163,7 +157,12 @@ class _HistoryImportSheetState extends State<_HistoryImportSheet> {
                               : LucideIcons.messagesSquare,
                           size: context.sizing.menuItemIconSize,
                         ),
-                        onPressed: () => widget.onSelect(entry.key),
+                        onPressed: () => setState(() {
+                          if (_source == entry.key) return;
+                          _source = entry.key;
+                          _sentFolder = null;
+                          _unavailable = null;
+                        }),
                         trailing: Icon(
                           entry.key == selected
                               ? LucideIcons.circleDot

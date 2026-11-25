@@ -29,6 +29,41 @@ Future<T?> showFadeScaleDialog<T>({
   String? semanticsLabel,
   void Function(Route<T>)? onRouteCreated,
 }) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final route = createFadeScaleDialogRoute<T>(
+    context: context,
+    navigator: navigator,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    barrierColor: barrierColor,
+    barrierLabel: barrierLabel,
+    routeSettings: routeSettings,
+    anchorPoint: anchorPoint,
+    useSafeArea: useSafeArea,
+    transitionDuration: transitionDuration,
+    requestFocus: requestFocus,
+    initialFocusNode: initialFocusNode,
+    semanticsLabel: semanticsLabel,
+  );
+  onRouteCreated?.call(route);
+  return navigator.push(route);
+}
+
+Route<T> createFadeScaleDialogRoute<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  Color? barrierColor,
+  String? barrierLabel,
+  required NavigatorState navigator,
+  RouteSettings? routeSettings,
+  Offset? anchorPoint,
+  bool useSafeArea = true,
+  Duration? transitionDuration,
+  bool? requestFocus,
+  FocusNode? initialFocusNode,
+  String? semanticsLabel,
+}) {
   final Color resolvedBarrierColor = barrierColor ?? context.dialogBarrierColor;
   final String resolvedBarrierLabel =
       barrierLabel ??
@@ -37,11 +72,10 @@ Future<T?> showFadeScaleDialog<T>({
       ? Duration.zero
       : transitionDuration ?? baseAnimationDuration;
   final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
-  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
   final settingsCubit = context.read<SettingsCubit>();
 
-  final route = RawDialogRoute<T>(
+  return RawDialogRoute<T>(
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       final Widget child = BlocProvider<SettingsCubit>.value(
         value: settingsCubit,
@@ -74,6 +108,4 @@ Future<T?> showFadeScaleDialog<T>({
       );
     },
   );
-  onRouteCreated?.call(route);
-  return navigator.push(route);
 }

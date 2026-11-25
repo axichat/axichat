@@ -11,6 +11,7 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/email/demo/email_demo_screen.dart';
 import 'package:axichat/src/authentication/view/login_screen.dart';
@@ -40,10 +41,13 @@ T Function<T>() _resolveLocate(BuildContext context, GoRouterState state) {
   return context.read;
 }
 
+final appNavigatorKey = GlobalKey<NavigatorState>();
+
 final routeLocations = UnmodifiableMapView(<String, AuthenticationRouteData>{
   const HomeRoute().location: const HomeRoute(),
   const MeetingsRoute().location: const MeetingsRoute(),
   const ProfileRoute().location: const ProfileRoute(),
+  const HistoryImportRoute().location: const HistoryImportRoute(),
   const AvatarEditorRoute().location: const AvatarEditorRoute(),
   const ArchivesRoute().location: const ArchivesRoute(),
   const BlocklistRoute().location: const BlocklistRoute(),
@@ -126,7 +130,10 @@ class TransitionGoRouteData extends GoRouteData {
         ),
         TypedStatefulShellBranch<ProfileShellBranchData>(
           routes: <TypedRoute<RouteData>>[
-            TypedGoRoute<ProfileRoute>(path: ProfileRoute.path),
+            TypedGoRoute<ProfileRoute>(
+              path: ProfileRoute.path,
+              routes: [TypedGoRoute<HistoryImportRoute>(path: 'history')],
+            ),
             TypedGoRoute<ArchivesRoute>(path: ArchivesRoute.path),
             TypedGoRoute<BlocklistRoute>(path: BlocklistRoute.path),
             TypedGoRoute<ArchivedChatRoute>(path: ArchivedChatRoute.path),
@@ -140,6 +147,7 @@ class TransitionGoRouteData extends GoRouteData {
       ],
     ),
     TypedGoRoute<AvatarEditorRoute>(path: AvatarEditorRoute.path),
+    TypedGoRoute<EmailDemoRoute>(path: EmailDemoRoute.path),
   ],
 )
 class AuthenticatedShellRoute extends ShellRouteData {
@@ -307,6 +315,37 @@ class ProfileRoute extends TransitionGoRouteData
   );
 }
 
+class HistoryImportRoute extends GoRouteData
+    with $HistoryImportRoute, AuthenticationRouteData {
+  const HistoryImportRoute({this.transport, this.address});
+
+  static final $parentNavigatorKey = appNavigatorKey;
+  final MessageTransport? transport;
+  final String? address;
+
+  @override
+  bool get authenticationRequired => true;
+
+  @override
+  String? redirect(BuildContext context, GoRouterState state) =>
+      (transport == null) != (address == null) || address?.isEmpty == true
+      ? const ProfileRoute().location
+      : null;
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      HistoryImportPage(
+        key: state.pageKey,
+        source: switch ((transport, address)) {
+          (final transport?, final address?) => HistorySource(
+            transport,
+            address,
+          ),
+          _ => null,
+        },
+      );
+}
+
 class AvatarEditorRoute extends TransitionGoRouteData
     with $AvatarEditorRoute, AuthenticationRouteData {
   const AvatarEditorRoute();
@@ -460,16 +499,17 @@ class GuestCalendarRoute extends TransitionGoRouteData
       const GuestCalendarWidget();
 }
 
-@TypedGoRoute<EmailDemoRoute>(path: '/email-demo')
 class EmailDemoRoute extends TransitionGoRouteData
     with $EmailDemoRoute, AuthenticationRouteData {
   const EmailDemoRoute();
+
+  static const path = '/email-demo';
 
   @override
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location('/email-demo');
+  String get location => GoRouteData.$location(path);
 
   @override
   void go(BuildContext context) => context.go(location);

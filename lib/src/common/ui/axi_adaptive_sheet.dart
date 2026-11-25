@@ -43,6 +43,56 @@ Future<T?> showAdaptiveBottomSheet<T>({
           group: group,
           child: Builder(builder: builder),
         );
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final route = createAdaptiveSheetRoute<T>(
+    context: context,
+    navigator: navigator,
+    builder: routeBuilder,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    useBottomSafeArea: useBottomSafeArea,
+    preferDialogOnMobile: preferDialogOnMobile,
+    showDragHandle: showDragHandle,
+    enableDrag: enableDrag,
+    isDismissible: isDismissible,
+    showCloseButton: showCloseButton,
+    requestFocus: requestFocus,
+    initialFocusNode: initialFocusNode,
+    semanticsLabel: semanticsLabel,
+    backgroundColor: backgroundColor,
+    barrierColor: barrierColor,
+    dialogInsetPadding: dialogInsetPadding,
+    dialogMaxWidth: dialogMaxWidth,
+    dialogMaxHeightFraction: dialogMaxHeightFraction,
+    surfacePadding: surfacePadding,
+  );
+  group?._track(route);
+  return navigator.push(route);
+}
+
+Route<T> createAdaptiveSheetRoute<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = true,
+  bool useBottomSafeArea = true,
+  bool preferDialogOnMobile = false,
+  bool showDragHandle = false,
+  bool enableDrag = true,
+  required NavigatorState navigator,
+  bool isDismissible = true,
+  bool showCloseButton = false,
+  bool? requestFocus,
+  FocusNode? initialFocusNode,
+  String? semanticsLabel,
+  Color? backgroundColor,
+  Color? barrierColor,
+  EdgeInsets? dialogInsetPadding,
+  double? dialogMaxWidth,
+  double? dialogMaxHeightFraction,
+  EdgeInsetsGeometry? surfacePadding,
+  RouteSettings? settings,
+}) {
   final commandSurface = preferDialogOnMobile
       ? CommandSurface.menu
       : resolveCommandSurface(context);
@@ -62,12 +112,12 @@ Future<T?> showAdaptiveBottomSheet<T>({
   final double resolvedDialogMaxWidth = dialogMaxWidth ?? sizing.dialogMaxWidth;
   final double resolvedDialogMaxHeightFraction =
       dialogMaxHeightFraction ?? sizing.dialogMaxHeightFraction;
-  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
 
   if (commandSurface == CommandSurface.sheet) {
     final localizations = MaterialLocalizations.of(context);
-    final route = ModalBottomSheetRoute<T>(
+    return ModalBottomSheetRoute<T>(
+      settings: settings,
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: navigator.context,
@@ -98,7 +148,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
           showDragHandle: showDragHandle,
           showCloseButton: showCloseButton,
           onClose: () => Navigator.of(sheetContext).maybePop(),
-          child: Builder(builder: routeBuilder),
+          child: Builder(builder: builder),
         );
         final Widget surface = SizedBox(
           width: double.infinity,
@@ -125,20 +175,18 @@ Future<T?> showAdaptiveBottomSheet<T>({
         );
       },
     );
-    group?._track(route);
-    return navigator.push(route);
   }
 
-  return showFadeScaleDialog<T>(
+  return createFadeScaleDialogRoute<T>(
     context: context,
     barrierColor: barrierColor,
-    useRootNavigator: useRootNavigator,
+    navigator: navigator,
     barrierDismissible: isDismissible,
     useSafeArea: useSafeArea,
     requestFocus: requestFocus,
     initialFocusNode: initialFocusNode,
     semanticsLabel: semanticsLabel,
-    onRouteCreated: group?._track,
+    routeSettings: settings,
     builder: (dialogContext) {
       final mediaQuery = MediaQuery.of(dialogContext);
       final Size size = mediaQuery.size;
@@ -146,7 +194,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
         showCloseButton: showCloseButton,
         showDragHandle: false,
         onClose: () => Navigator.of(dialogContext).maybePop(),
-        child: routeBuilder(dialogContext),
+        child: builder(dialogContext),
       );
       final Widget constrainedChild = ConstrainedBox(
         constraints: BoxConstraints(

@@ -810,6 +810,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   );
 
   late final GoRouter _router = GoRouter(
+    navigatorKey: appNavigatorKey,
     restorationScopeId: 'app',
     redirect: (context, routerState) {
       if (!context.read<AuthenticationCubit>().state.allowsForegroundAccess) {

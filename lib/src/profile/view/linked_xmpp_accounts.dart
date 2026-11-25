@@ -494,10 +494,10 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     );
   }
 
-  Future<void> _loadOlderConversations() async {
+  void _loadOlderConversations() {
     final account = widget.account;
     if (account == null) return;
-    await showHistoryImport(
+    showHistoryImport(
       context,
       source: HistorySource(MessageTransport.xmpp, account.accountJid),
     );
