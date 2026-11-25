@@ -1550,43 +1550,31 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus({bool emitOperationEvents = true}) async {
-    if (emitOperationEvents) {
-      getAttributes().sendEvent(
-        XmppOperationEvent(
-          kind: operationKind,
-          stage: XmppOperationStage.start,
-        ),
-      );
-    }
-    var success = false;
+  fetchSnapshot() async {
     final snapshot = Object();
+    final retainedOnOtherDevice = <String>{};
     _activeSnapshot = snapshot;
     bool current() => identical(_activeSnapshot, snapshot);
     try {
       final result = await readItemSnapshot(
         emitOperationEvents: false,
         clearCacheOnMissingNode: false,
-        parseItem: (payload, {itemId}) =>
-            current() ? parsePayload(payload, itemId: itemId) : null,
+        retainedOnOtherDevice: retainedOnOtherDevice.contains,
+        parseItem: (payload, {itemId}) => current()
+            ? _parseDraftPayload(
+                payload,
+                itemId: itemId,
+                retainedOnOtherDevice: retainedOnOtherDevice,
+              )
+            : null,
       );
       if (!current()) {
         return (items: <DraftSyncItem>[], isSuccess: false, isComplete: false);
       }
       if (result.isComplete) _unreadableEncryptedItems.clear();
-      success = result.isSuccess;
       return result;
     } finally {
       if (current()) _activeSnapshot = null;
-      if (emitOperationEvents) {
-        getAttributes().sendEvent(
-          XmppOperationEvent(
-            kind: operationKind,
-            stage: XmppOperationStage.end,
-            isSuccess: success,
-          ),
-        );
-      }
     }
   }
 
@@ -1690,9 +1678,13 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       await retractItem(itemId);
 
   @override
-  Future<DraftSyncItem?> parsePayload(
+  Future<DraftSyncItem?> parsePayload(mox.XMLNode payload, {String? itemId}) =>
+      _parseDraftPayload(payload, itemId: itemId);
+
+  Future<DraftSyncItem?> _parseDraftPayload(
     mox.XMLNode payload, {
-    String? itemId,
+    required String? itemId,
+    Set<String>? retainedOnOtherDevice,
   }) async {
     final inventory = _activeSnapshot;
     if (itemId == null ||
@@ -1758,7 +1750,15 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       if (decoded == null || decoded.itemId != itemId) return null;
       _unreadableEncryptedItems.remove(itemId);
       return decoded;
-    } on LegacyOmemoException {
+    } on LegacyOmemoException catch (error) {
+      if (error case LegacyOmemoException(
+        failure: LegacyOmemoFailure.snapshotKeyUnavailable,
+        cause: LegacyOmemoException(
+          failure: LegacyOmemoFailure.notEncryptedForDevice,
+        ),
+      )) {
+        retainedOnOtherDevice?.add(itemId);
+      }
       return null;
     } on FormatException {
       return null;

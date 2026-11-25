@@ -7,6 +7,16 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 class SafeLogging {
+  static const refreshDiagnosticsEnabled = bool.fromEnvironment(
+    'AXICHAT_REFRESH_DIAGNOSTICS',
+  );
+
+  static void traceRefresh(String message) {
+    if (refreshDiagnosticsEnabled) {
+      debugPrintSynchronously('AXI_REFRESH $message');
+    }
+  }
+
   static const historyDiagnosticsEnabled =
       kDebugMode && bool.fromEnvironment('AXICHAT_HISTORY_DIAGNOSTICS');
 

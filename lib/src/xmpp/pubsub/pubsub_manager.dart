@@ -1467,6 +1467,76 @@ class PubSubManager extends mox.PubSubManager {
     }
   }
 
+  Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _requestItems(
+    mox.JID jid,
+    String node,
+    int? maxItems,
+  ) async {
+    final response = await getAttributes().sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.iq(
+          type: _iqGet,
+          to: jid.toString(),
+          children: [
+            mox.XMLNode.xmlns(
+              tag: _pubsubTag,
+              xmlns: mox.pubsubXmlns,
+              children: [
+                mox.XMLNode(
+                  tag: _itemsTag,
+                  attributes: {
+                    _nodeAttr: node,
+                    if (maxItems != null) 'max_items': maxItems.toString(),
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+        shouldEncrypt: false,
+      ),
+    );
+    if (response == null) return moxlib.Result(mox.UnknownPubSubError());
+    if (response.attributes['type'] != _iqResult) {
+      return moxlib.Result(mox.getPubSubError(response));
+    }
+    final containers = response
+        .firstTag(_pubsubTag, xmlns: mox.pubsubXmlns)
+        ?.findTags(_itemsTag);
+    if (containers == null || containers.length != 1) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
+    final container = containers.single;
+    if (container.attributes[_nodeAttr] != node ||
+        (container.attributes['xmlns'] != null &&
+            container.attributes['xmlns'] != mox.pubsubXmlns)) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
+    final items = <mox.PubSubItem>[];
+    final ids = <String>{};
+    for (final item in container.children) {
+      final id = item.attributes['id'];
+      if (item.tag != _itemTag ||
+          id is! String ||
+          id.isEmpty ||
+          !ids.add(id) ||
+          (item.attributes['xmlns'] != null &&
+              item.attributes['xmlns'] != mox.pubsubXmlns) ||
+          item.children.length > 1) {
+        return moxlib.Result(mox.MalformedResponseError());
+      }
+      items.add(
+        mox.PubSubItem(
+          id: id,
+          node: node,
+          payload: item.children.firstOrNull,
+          publisher: item.attributes['publisher'] as String?,
+        ),
+      );
+    }
+    return moxlib.Result(items);
+  }
+
   @override
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> getItems(
     mox.JID jid,
@@ -1482,7 +1552,7 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final request = super.getItems(jid, node, maxItems: maxItems);
+      final request = _requestItems(jid, node, maxItems);
       final result = await (node == _calendarSnapshotNode
           ? request.timeout(itemRequestTimeout)
           : _nodeRequest(node, request));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'dart:async';
 
 import 'package:axichat/src/common/sync_rate_limiter.dart';
@@ -176,7 +177,7 @@ final class MdsDisplayedPubSubManager
 
   @override
   Future<({List<MdsDisplayedPayload> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus({bool emitOperationEvents = true}) async {
+  fetchSnapshot() async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
     );
@@ -191,18 +192,17 @@ final class MdsDisplayedPubSubManager
     final result = await pubsub.getItems(
       host,
       nodeId,
-      emitOperationEvents: emitOperationEvents,
+      emitOperationEvents: false,
     );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
       final missing =
           error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
       if (missing) {
-        cache.clear();
         return (
           items: <MdsDisplayedPayload>[],
           isSuccess: true,
-          isComplete: true,
+          isComplete: false,
         );
       }
       return (
@@ -213,9 +213,10 @@ final class MdsDisplayedPubSubManager
     }
     final parsed = <MdsDisplayedPayload>[];
     var hadParseFailure = false;
-    for (final item in result.get<List<mox.PubSubItem>>()) {
+    final items = result.get<List<mox.PubSubItem>>();
+    for (final item in items) {
       final payload = item.payload;
-      if (payload == null) {
+      if (payload == null || !item.hasValidOwnerPublisher(host)) {
         hadParseFailure = true;
         continue;
       }
@@ -229,7 +230,9 @@ final class MdsDisplayedPubSubManager
     return (
       items: List<MdsDisplayedPayload>.unmodifiable(parsed),
       isSuccess: true,
-      isComplete: !hadParseFailure,
+      isComplete:
+          !hadParseFailure &&
+          await pubsub.isItemSnapshotComplete(host, nodeId, items),
     );
   }
 

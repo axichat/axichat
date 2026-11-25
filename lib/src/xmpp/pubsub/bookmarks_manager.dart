@@ -343,7 +343,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
 
   @override
   Future<({List<MucBookmark> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus({bool emitOperationEvents = true}) async {
+  fetchSnapshot() async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
@@ -359,7 +359,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
       host,
       _bookmarksNode,
       maxItems: fetchLimit,
-      emitOperationEvents: emitOperationEvents,
+      emitOperationEvents: false,
     );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
@@ -385,17 +385,17 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
         .map(MucBookmark.fromPubSubItem)
         .whereType<MucBookmark>()
         .toList(growable: false);
-    cache
-      ..clear()
-      ..addAll({
-        for (final entry in parsed) entry.roomBare.toBare().toString(): entry,
-      });
+    final complete =
+        parsed.length == items.length &&
+        await pubsub.isItemSnapshotComplete(host, _bookmarksNode, items);
+    if (complete) cache.clear();
+    cache.addAll({
+      for (final entry in parsed) entry.roomBare.toBare().toString(): entry,
+    });
     return (
       items: List<MucBookmark>.unmodifiable(parsed),
       isSuccess: true,
-      isComplete:
-          parsed.length == items.length &&
-          await pubsub.isItemSnapshotComplete(host, _bookmarksNode, items),
+      isComplete: complete,
     );
   }
 

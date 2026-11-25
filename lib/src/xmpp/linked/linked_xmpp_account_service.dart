@@ -6,6 +6,7 @@ import 'package:axichat/src/xmpp/message/account_mam_query_gate.dart';
 import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/history_import.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/async_queue.dart';
@@ -305,6 +306,42 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
 
   bool canImportHistory(String accountJid) =>
       _sessions[accountJid]?.canImportHistory == true;
+
+  Future<List<String>> refreshForHome() async {
+    final targets = await _operations.run(() async {
+      final principal = _principalJid;
+      if (principal == null || !_foreground) {
+        return <String, _LinkedXmppSession?>{};
+      }
+      _ensureActivePrincipal(principal);
+      final db = await _principalService.database;
+      final accounts = await db.getLinkedXmppAccounts(principalJid: principal);
+      await _reconcileLocked(accounts);
+      return {
+        for (final account in accounts)
+          if (account.enabled)
+            account.accountJid: _sessions[account.accountJid],
+      };
+    });
+    final results = await Future.wait(
+      targets.entries.map((target) async {
+        final session = target.value;
+        if (session == null) return target.key;
+        try {
+          await session.refreshForHome();
+          return null;
+        } on Exception catch (error, stack) {
+          _log.fine('Linked XMPP home refresh failed.', error, stack);
+          return target.key;
+        }
+      }),
+    );
+    final failed = results.whereType<String>().toList(growable: false);
+    SafeLogging.traceRefresh(
+      'linked XMPP enabled=${targets.length} failed=${failed.length}',
+    );
+    return failed;
+  }
 
   Future<void> importHistory(String accountJid, int limit) async {
     final principal = _principalJid;

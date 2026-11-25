@@ -2592,9 +2592,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             }
           }
           if (existing == null) {
-            if (!item.isDirect) {
-              continue;
-            }
+            if (!item.isDirect) continue;
+            final room = await db.getAccountChat(
+              type: ChatType.groupChat,
+              accountJid: principalJid,
+              peerJid: peer,
+            );
+            if (room != null) continue;
             final lastVisibleSelfMessage = isSelfChat
                 ? await db.getLastMessageForChat(peer)
                 : null;

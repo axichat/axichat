@@ -1823,6 +1823,7 @@ class XmppService extends XmppBase
       LinkedHashMap<Object, XmppBootstrapOperation>();
   final Map<Object, Future<void>> _activeBootstrapOperationFutures =
       <Object, Future<void>>{};
+  Future<_XmppBootstrapRunResult>? _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
   @override
   int _bootstrapOperationEpoch = 0;
@@ -1942,6 +1943,12 @@ class XmppService extends XmppBase
   ) async {
     _ensureNetworkAvailabilityListener();
     if (_bootstrapOperations.containsKey(_mamGlobalBootstrapOperationName)) {
+      if (_bootstrapOperations.containsKey(
+            _blocklistFetchOnLoginOperationName,
+          ) &&
+          (_archiveBlocklist == null || _archiveBlocklist!.isCompleted)) {
+        _archiveBlocklist = Completer<bool>();
+      }
       _scheduledMamCatchUp ??= Completer<Completer<MamGlobalSyncOutcome>?>();
     }
     _hasMamNegotiatedStream = true;
@@ -2155,6 +2162,41 @@ class XmppService extends XmppBase
     );
   }
 
+  void _recordManualBootstrapFailure(Object key) {
+    final report = XmppManualRefreshReport.current;
+    if (report == null) return;
+    final operation = switch (key) {
+      _draftSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+        draftsPubSubNode,
+        XmppOperationKind.pubSubDrafts,
+      ),
+      ChatsService._conversationIndexBootstrapOperationName =>
+        XmppPubSubOperation(
+          conversationIndexNode,
+          XmppOperationKind.pubSubConversations,
+        ),
+      _personalCalendarSnapshotBootstrapOperationName => XmppPubSubOperation(
+        calendarSnapshotPubSubNode,
+        XmppOperationKind.pubSubCalendarSnapshot,
+      ),
+      ChatsService._chatSettingsBootstrapOperationName => XmppPubSubOperation(
+        chatSettingsPubSubNode,
+        XmppOperationKind.pubSubFetch,
+      ),
+      _messageCollectionSyncSnapshotBootstrapOperationName =>
+        XmppPubSubOperation(
+          messageCollectionsPubSubNode,
+          XmppOperationKind.pubSubFetch,
+        ),
+      _mdsDisplayedSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+        mdsDisplayedPubSubNode,
+        XmppOperationKind.pubSubFetch,
+      ),
+      _ => null,
+    };
+    if (operation != null) report.failures[operation.node] = operation;
+  }
+
   Future<void> _startBootstrapOperationIfAllowed(
     XmppBootstrapOperation operation, {
     required int runEpoch,
@@ -2211,6 +2253,7 @@ class XmppService extends XmppBase
       );
       rethrow;
     } on Exception {
+      _recordManualBootstrapFailure(operation.key);
       _recordBootstrapOutcome(
         completedOperations: completedOperations,
         laneOutcomes: laneOutcomes,
@@ -2274,11 +2317,13 @@ class XmppService extends XmppBase
       'XMPP bootstrap operations invalidated: '
       'activeOperations=${_describeActiveBootstrapOperations()}.',
     );
+    _releaseArchiveBlocklist();
     _bootstrapOperationEpoch++;
     _mamCatchUpPendingCarbons = false;
     _scheduledMamCatchUp?.complete(null);
     _scheduledMamCatchUp = null;
     _activeMamBootstrapResult = null;
+    _manualBootstrap = null;
     _activeBootstrapOperationFutures.clear();
     _activeBootstrapOperationNames.clear();
   }
@@ -2316,11 +2361,13 @@ class XmppService extends XmppBase
     );
     late final Future<void> future;
     future = Future<void>.microtask(() async {
+      final timer = Stopwatch()..start();
       try {
         if (_bootstrapRunAborted(runEpoch)) {
           throw XmppAbortedException();
         }
         _activeBootstrapOperationNames[operation.key] = operationDiagnosticName;
+        SafeLogging.traceRefresh('start $operationDiagnosticName');
         _xmppLogger.fine('$operationDiagnosticName started.');
         await operation.run();
         if (_bootstrapRunAborted(runEpoch)) {
@@ -2331,9 +2378,18 @@ class XmppService extends XmppBase
         _xmppLogger.fine('$operationDiagnosticName aborted.');
         rethrow;
       } on Exception catch (error, stackTrace) {
+        if (SafeLogging.refreshDiagnosticsEnabled) {
+          final cause = error is XmppException ? error.wrapped : error;
+          SafeLogging.traceRefresh(
+            'failed $operationDiagnosticName cause=${cause.runtimeType} stack=${stackTrace.toString().split('\n').take(8).join(' ')}',
+          );
+        }
         _xmppLogger.fine('$operationDiagnosticName failed.', error, stackTrace);
         rethrow;
       } finally {
+        SafeLogging.traceRefresh(
+          'end $operationDiagnosticName ms=${timer.elapsedMilliseconds}',
+        );
         final current = _activeBootstrapOperationFutures[operation.key];
         if (identical(current, future)) {
           if (operation.key == _mamGlobalBootstrapOperationName) {
@@ -4212,27 +4268,6 @@ class XmppService extends XmppBase
     return requestReconnect(ReconnectTrigger.immediateRetry);
   }
 
-  Future<bool> _recoverFromManualRefreshBootstrapTimeout() async {
-    _xmppLogger.warning(
-      'Recovering from manual XMPP session sync bootstrap timeout by reconnecting.',
-    );
-    _reconnectBlocked = false;
-    if (!_sessionReconnectEnabled ||
-        _connectInFlight ||
-        !_synchronousConnection.isCompleted ||
-        !_connection.hasConnectionSettings) {
-      _invalidateBootstrapOperations();
-      return false;
-    }
-    if (connectionState == ConnectionState.connected ||
-        connectionState == ConnectionState.error) {
-      _setConnectionState(ConnectionState.notConnected);
-    } else {
-      _invalidateBootstrapOperations();
-    }
-    return requestReconnect(ReconnectTrigger.immediateRetry);
-  }
-
   Future<bool> requestReconnect(ReconnectTrigger trigger) async {
     if (!_hasInitializedConnection) {
       _xmppLogger.info(
@@ -4397,7 +4432,7 @@ class XmppService extends XmppBase
         _xmppLogger.info(
           'Manual XMPP session sync failed: reconnect request was rejected.',
         );
-        return false;
+        return XmppManualRefreshReport.failed(XmppRefreshStage.connection);
       }
       try {
         await _waitForStreamNegotiationsDone(timeout: negotiationTimeout);
@@ -4412,7 +4447,7 @@ class XmppService extends XmppBase
           error,
           stackTrace,
         );
-        return false;
+        return XmppManualRefreshReport.failed(XmppRefreshStage.connection);
       }
     }
 
@@ -4433,13 +4468,18 @@ class XmppService extends XmppBase
       _xmppLogger.info(
         'Manual XMPP session sync failed: unacceptable MAM outcome=$mamOutcome.',
       );
-      return false;
+      return XmppManualRefreshReport.failed(
+        _archiveBlocklist != null &&
+                _archiveBlocklist!.isCompleted &&
+                !await _archiveBlocklist!.future
+            ? XmppRefreshStage.blocklist
+            : XmppRefreshStage.history,
+      );
     }
     final _XmppBootstrapRunResult bootstrapResult;
     try {
-      bootstrapResult = await _runBootstrapOperations(
-        XmppBootstrapTrigger.manualRefresh,
-      ).timeout(manualRefreshBootstrapTimeout);
+      final pending = _manualBootstrap ??= _runManualBootstrap();
+      bootstrapResult = await pending.timeout(manualRefreshBootstrapTimeout);
     } on TimeoutException catch (error, stackTrace) {
       _xmppLogger.warning(
         'Manual XMPP session sync timed out waiting for bootstrap operations: '
@@ -4448,7 +4488,13 @@ class XmppService extends XmppBase
         error,
         stackTrace,
       );
-      await _recoverFromManualRefreshBootstrapTimeout();
+      for (final key in _activeBootstrapOperationFutures.keys) {
+        _recordManualBootstrapFailure(key);
+      }
+      XmppManualRefreshReport.current?.recordTimedOutOperations();
+      SafeLogging.traceRefresh(
+        'account sync deadline active=${_describeActiveBootstrapOperations()}',
+      );
       return false;
     }
     if (bootstrapResult.hasPartialWork) {
@@ -4465,6 +4511,15 @@ class XmppService extends XmppBase
     await refreshSelfAvatarIfNeeded(force: true);
     _xmppLogger.info('Manual XMPP session sync completed.');
     return true;
+  }
+
+  Future<_XmppBootstrapRunResult> _runManualBootstrap() async {
+    final epoch = _bootstrapOperationEpoch;
+    try {
+      return await _runBootstrapOperations(XmppBootstrapTrigger.manualRefresh);
+    } finally {
+      if (_bootstrapOperationEpoch == epoch) _manualBootstrap = null;
+    }
   }
 
   Future<void> _waitForStreamNegotiationsDone({

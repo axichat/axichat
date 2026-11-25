@@ -69,6 +69,7 @@ class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
       } on Exception {
         return;
       }
+      if (!event.item.hasValidOwnerPublisher(from)) return;
       if (_shouldSkipAvatarJid(from)) {
         logger.fine('Avatar notification skipped; jid marked skippable.');
         return;
@@ -110,61 +111,80 @@ class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
       return;
     }
 
-    final bareFrom = from.toBare();
-    final normalizedItemId = itemId?.trim();
-    if (normalizedItemId?.isNotEmpty == true) {
-      final itemResult = await pubsub.getItem(
-        bareFrom,
-        mox.userAvatarMetadataXmlns,
-        normalizedItemId!,
-      );
-      if (!itemResult.isType<mox.PubSubError>()) {
-        final fetchedPayload = itemResult.get<mox.PubSubItem>().payload;
-        if (fetchedPayload != null) {
-          logger.fine('Avatar metadata fetched via item lookup.');
-          await _emitFromPayload(from: from, payload: fetchedPayload);
-          return;
-        }
-      }
-      logger.fine('Avatar item lookup failed; falling back to getItems.');
-    }
-
-    var itemsResult = await pubsub.getItems(
-      bareFrom,
-      mox.userAvatarMetadataXmlns,
-      maxItems: _maxMetadataItems,
+    final result = await _readMetadataItems(
+      pubsub,
+      from.toBare(),
+      itemId: itemId,
+      isOwnAvatar: from.toBare() == getAttributes().getFullJID().toBare(),
+      emit: getAttributes().sendEvent,
     );
-    if (itemsResult.isType<mox.PubSubError>()) {
-      final error = itemsResult.get<mox.PubSubError>();
-      final shouldRetry =
-          error is mox.EjabberdMaxItemsError ||
-          error is mox.MalformedResponseError ||
-          error is mox.UnknownPubSubError;
-      logger.fine(
-        'Avatar getItems failed with ${error.runtimeType}; '
-        'retry=$shouldRetry.',
-      );
-      if (!shouldRetry) return;
-      itemsResult = await pubsub.getItems(
-        bareFrom,
-        mox.userAvatarMetadataXmlns,
-      );
-      if (itemsResult.isType<mox.PubSubError>()) return;
-    }
-
-    final items = itemsResult.get<List<mox.PubSubItem>>();
-    if (items.isEmpty) {
-      logger.fine('Avatar getItems returned empty list; emitting clear event.');
-      getAttributes().sendEvent(
-        mox.UserAvatarUpdatedEvent(from, const <mox.UserAvatarMetadata>[]),
-      );
-      return;
-    }
-
+    if (result.isType<mox.PubSubError>()) return;
+    final items = result.get<List<mox.PubSubItem>>();
+    if (items.isEmpty || !items.first.hasValidOwnerPublisher(from)) return;
     final payload = items.first.payload;
-    if (payload == null) return;
-    await _emitFromPayload(from: from, payload: payload);
+    if (payload != null) await _emitFromPayload(from: from, payload: payload);
   }
+
+  static Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>>
+  _readMetadataItems(
+    mox.PubSubManager pubsub,
+    mox.JID jid, {
+    String? itemId,
+    required bool isOwnAvatar,
+    required void Function(XmppOperationEvent) emit,
+  }) =>
+      XmppPubSubOperation(
+        mox.userAvatarMetadataXmlns,
+        XmppOperationKind.pubSubAvatarMetadata,
+      ).run(
+        visible: isOwnAvatar,
+        emit: emit,
+        succeeded: (result) =>
+            !result.isType<mox.PubSubError>() ||
+            result.get<mox.PubSubError>() is mox.ItemNotFoundError ||
+            result.get<mox.PubSubError>() is mox.NoItemReturnedError,
+        action: () async {
+          const node = mox.userAvatarMetadataXmlns;
+          if (itemId != null) {
+            final item =
+                await (pubsub is PubSubManager
+                        ? pubsub.getItem(
+                            jid,
+                            node,
+                            itemId,
+                            emitOperationEvents: false,
+                          )
+                        : pubsub.getItem(jid, node, itemId))
+                    .timeout(AvatarService._avatarRefreshTimeout);
+            if (!item.isType<mox.PubSubError>() &&
+                item.get<mox.PubSubItem>().payload != null) {
+              return moxlib.Result([item.get<mox.PubSubItem>()]);
+            }
+          }
+          Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> fetch(
+            int? limit,
+          ) =>
+              (pubsub is PubSubManager
+                      ? pubsub.getItems(
+                          jid,
+                          node,
+                          maxItems: limit,
+                          emitOperationEvents: false,
+                        )
+                      : pubsub.getItems(jid, node, maxItems: limit))
+                  .timeout(AvatarService._avatarRefreshTimeout);
+          final result = await fetch(_maxMetadataItems);
+          if (result.isType<mox.PubSubError>()) {
+            final error = result.get<mox.PubSubError>();
+            if (error is mox.EjabberdMaxItemsError ||
+                error is mox.MalformedResponseError ||
+                error is mox.UnknownPubSubError) {
+              return fetch(null);
+            }
+          }
+          return result;
+        },
+      );
 
   bool _shouldSkipAvatarJid(mox.JID jid) =>
       shouldSkipJid?.call(jid) ?? _skipAvatarJidDefault;
@@ -173,18 +193,37 @@ class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
     required mox.JID from,
     required mox.XMLNode payload,
   }) async {
+    final metadata = parseMetadata(payload);
+    if (metadata == null) return;
+    getAttributes().sendEvent(mox.UserAvatarUpdatedEvent(from, metadata));
+  }
+
+  static List<mox.UserAvatarMetadata>? parseMetadata(mox.XMLNode payload) {
     if (payload.tag != _metadataTag ||
         payload.attributes['xmlns'] != mox.userAvatarMetadataXmlns) {
-      logger.warning('Received invalid user avatar metadata payload.');
-      return;
+      return null;
     }
-
-    final metadata = payload
-        .findTags(_infoTag)
-        .map(mox.UserAvatarMetadata.fromXML)
-        .toList();
-    logger.fine('Avatar metadata parsed. count=${metadata.length}.');
-    getAttributes().sendEvent(mox.UserAvatarUpdatedEvent(from, metadata));
+    if (payload.children.isEmpty) {
+      return payload.innerText().trim().isEmpty ? [] : null;
+    }
+    final metadata = <mox.UserAvatarMetadata>[];
+    for (final info in payload.findTags(_infoTag)) {
+      final attrs = info.attributes;
+      if ((attrs['xmlns'] != null &&
+              attrs['xmlns'] != mox.userAvatarMetadataXmlns) ||
+          attrs['id'] is! String ||
+          (attrs['id'] as String).isEmpty ||
+          attrs['type'] is! String ||
+          int.tryParse(attrs['bytes']?.toString() ?? '') == null) {
+        continue;
+      }
+      try {
+        metadata.add(mox.UserAvatarMetadata.fromXML(info));
+      } on FormatException {
+        continue;
+      }
+    }
+    return metadata.isEmpty ? null : metadata;
   }
 
   @override
@@ -237,7 +276,13 @@ class RoomAwareVCardManager extends mox.VCardManager {
       return state;
     }
 
-    final hash = x.firstTag('photo')?.innerText() ?? '';
+    final photo = x.firstTag('photo');
+    if (photo == null ||
+        (photo.attributes['xmlns'] != null &&
+            photo.attributes['xmlns'] != x.attributes['xmlns'])) {
+      return state;
+    }
+    final hash = photo.innerText();
     getAttributes().sendEvent(
       roomAvatarJid
           ? RoomVCardAvatarUpdatedEvent(jid, hash)
@@ -281,6 +326,7 @@ final class _PendingSelfAvatarPublish {
     required this.height,
     required this.public,
     this.jid,
+    this.retryRequired = false,
   });
 
   final String path;
@@ -290,6 +336,7 @@ final class _PendingSelfAvatarPublish {
   final int height;
   final bool public;
   final String? jid;
+  final bool retryRequired;
 
   static _PendingSelfAvatarPublish? fromJson(Map<String, dynamic> json) {
     final path = json[_pathKey] as String?;
@@ -297,7 +344,9 @@ final class _PendingSelfAvatarPublish {
     final mimeType = json[_mimeKey] as String?;
     final width = json[_widthKey] as int?;
     final height = json[_heightKey] as int?;
-    if (path == null ||
+    final visibility = json[_publicKey];
+    if (visibility is! bool ||
+        path == null ||
         hash == null ||
         mimeType == null ||
         width == null ||
@@ -310,7 +359,8 @@ final class _PendingSelfAvatarPublish {
       mimeType: mimeType,
       width: width,
       height: height,
-      public: (json[_publicKey] as bool?) ?? true,
+      public: visibility,
+      retryRequired: json[_retryKey] == true,
       jid: json[_jidKey] as String?,
     );
   }
@@ -322,6 +372,7 @@ final class _PendingSelfAvatarPublish {
     _widthKey: width,
     _heightKey: height,
     _publicKey: public,
+    if (retryRequired) _retryKey: true,
     _jidKey: jid,
   };
 
@@ -332,6 +383,7 @@ final class _PendingSelfAvatarPublish {
   static const _heightKey = 'height';
   static const _publicKey = 'public';
   static const _jidKey = 'jid';
+  static const _retryKey = 'retryRequired';
 }
 
 final class _SelfAvatarRefreshRequest {
@@ -340,6 +392,7 @@ final class _SelfAvatarRefreshRequest {
     this.preferPubSub = false,
     this.notifyCached = false,
     this.publishPending = false,
+    this.explicitSaveHash,
     this.metadata,
     this.vcardHash,
     this.clearReason,
@@ -349,6 +402,7 @@ final class _SelfAvatarRefreshRequest {
   final bool preferPubSub;
   final bool notifyCached;
   final bool publishPending;
+  final String? explicitSaveHash;
   final List<mox.UserAvatarMetadata>? metadata;
   final String? vcardHash;
   final String? clearReason;
@@ -358,6 +412,7 @@ final class _SelfAvatarRefreshRequest {
 
   bool get isBootstrapOnly =>
       includesBootstrapWork &&
+      explicitSaveHash == null &&
       !force &&
       metadata == null &&
       vcardHash == null &&
@@ -369,6 +424,7 @@ final class _SelfAvatarRefreshRequest {
       preferPubSub: preferPubSub || other.preferPubSub,
       notifyCached: notifyCached || other.notifyCached,
       publishPending: publishPending || other.publishPending,
+      explicitSaveHash: other.explicitSaveHash ?? explicitSaveHash,
       metadata: other.metadata ?? metadata,
       vcardHash: other.metadata != null ? null : other.vcardHash ?? vcardHash,
       clearReason: other.clearReason ?? clearReason,
@@ -384,6 +440,10 @@ final class _AvatarMetadataLoaded extends _AvatarMetadataLoadResult {
   const _AvatarMetadataLoaded(this.metadata);
 
   final mox.UserAvatarMetadata metadata;
+}
+
+final class _AvatarMetadataDisabled extends _AvatarMetadataLoadResult {
+  const _AvatarMetadataDisabled();
 }
 
 final class _AvatarMetadataMissing extends _AvatarMetadataLoadResult {
@@ -413,6 +473,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
   Future<void>? _selfAvatarRefreshFuture;
   Future<void> _selfAvatarStateOperation = Future<void>.value();
   Object _selfAvatarRefreshOwner = Object();
+  int _selfAvatarEditRevision = 0;
   _SelfAvatarRefreshRequest? _activeSelfAvatarRefreshRequest;
   _SelfAvatarRefreshRequest? _pendingSelfAvatarRefreshRequest;
   Directory? _avatarDirectory;
@@ -434,8 +495,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
   static const Duration _avatarPublishVerificationTimeout = Duration(
     seconds: 5,
   );
-  static const Duration _selfAvatarRepairCooldown = Duration(minutes: 2);
-  static const bool _allowAvatarPublisherFallback = true;
   static const bool _avatarSkipDefault = true;
   static const String _avatarClearReasonMetadataEmpty = 'metadata_empty';
   static const String _avatarClearReasonVcardEmpty = 'vcard_empty';
@@ -444,8 +503,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
       'pubsub_node_deleted';
   static const String _avatarClearReasonPubSubNodePurged = 'pubsub_node_purged';
   static const String _avatarScopedCacheDirectory = 'v2';
-  static const String _mimePng = 'image/png';
-  static const String _mimeJpeg = 'image/jpeg';
   static const List<int> _pngMagicBytes = <int>[
     0x89,
     0x50,
@@ -462,7 +519,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
       LinkedHashMap();
   final Map<String, Future<Uint8List?>> _avatarLoadsInFlight = {};
   final Map<String, Future<void>> _avatarFileOperations = {};
-  DateTime? _selfAvatarRepairLastAttempt;
   @override
   final selfAvatarPathKey = XmppStateStore.registerKey('self_avatar_path');
   @override
@@ -1064,10 +1120,12 @@ mixin AvatarService on XmppBase, BaseStreamService {
       throw XmppAvatarException(XmppDisconnectedException());
     }
 
+    _selfAvatarEditRevision++;
     final path = await _writeAvatarFile(bytes: payload.bytes);
     return _runSelfAvatarStateOperation(() async {
       await _persistOwnAvatar(path, payload.hash);
       await _persistPendingSelfAvatarPublish(
+        accountJid: myBareJid,
         path: path,
         payload: payload,
         public: public,
@@ -1091,9 +1149,16 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
     final result = await _storeSelfAvatarDraft(payload, public: public);
     if (_hasSelfAvatarNegotiatedStream) {
-      fireAndForget(() async {
-        await _bootstrapSelfAvatarIfReady();
-      }, operationName: 'AvatarService.publishSavedSelfAvatar');
+      fireAndForget(
+        () => _requestSelfAvatarRefresh(
+          _SelfAvatarRefreshRequest(
+            preferPubSub: true,
+            publishPending: true,
+            explicitSaveHash: payload.hash,
+          ),
+        ),
+        operationName: 'AvatarService.publishSavedSelfAvatar',
+      );
     }
     return result;
   }
@@ -1263,7 +1328,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
     _avatarLoadsInFlight.clear();
     _avatarFileOperations.clear();
     _avatarDirectory = null;
-    _selfAvatarRepairLastAttempt = null;
     _selfAvatarRefreshFuture = null;
     _selfAvatarStateOperation = Future<void>.value();
     _selfAvatarRefreshOwner = Object();
@@ -1347,8 +1411,11 @@ mixin AvatarService on XmppBase, BaseStreamService {
       await _notifyCachedSelfAvatarIfAvailable();
     }
     if (!_ownsSelfAvatarRefresh(owner)) return;
-    if (request.publishPending &&
-        await _publishPendingSelfAvatarIfAvailable()) {
+    if (request.metadata == null &&
+        request.publishPending &&
+        await _publishPendingSelfAvatarIfAvailable(
+          explicitSaveHash: request.explicitSaveHash,
+        )) {
       return;
     }
     if (!_ownsSelfAvatarRefresh(owner)) return;
@@ -1399,6 +1466,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
         );
         return;
       }
+      final editRevision = _selfAvatarEditRevision;
       final existingHash = await _storedAvatarHash(bareJid);
       mox.UserAvatarMetadata? selectedMetadata;
       if (metadata != null) {
@@ -1409,7 +1477,15 @@ mixin AvatarService on XmppBase, BaseStreamService {
             selectedMetadata = loaded.metadata;
           case _AvatarMetadataMissing():
             if (!_ownsSelfAvatarRefresh(owner)) return;
-            await _maybeRepairSelfAvatar(bareJid, owner: owner);
+            await _publishPendingSelfAvatarIfAvailable(
+              verifyRemoteMetadata: false,
+            );
+            return;
+          case _AvatarMetadataDisabled():
+            if (_ownsSelfAvatarRefresh(owner) &&
+                editRevision == _selfAvatarEditRevision) {
+              await _clearAvatarForJid(bareJid);
+            }
             return;
           case _AvatarMetadataLoadFailed():
             return;
@@ -1615,9 +1691,12 @@ mixin AvatarService on XmppBase, BaseStreamService {
       return false;
     }
     final directJids = <String>{};
+    final principal = _myJid?.toBare().toString();
+    if (principal == null) return false;
     for (final chat in chats) {
       if (chat.archived || chat.isDetachedArchive) continue;
       if (!chat.transport.isXmpp) continue;
+      if (chat.accountJid != principal) continue;
       if (chat.type != ChatType.chat) continue;
       final jid = chat.peerJid?.trim();
       if (jid == null || jid.isEmpty) continue;
@@ -1687,20 +1766,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
   }
 
-  Future<void> prefetchAvatarForJid(String jid) async {
-    final bareJid = _avatarSafeBareJid(jid);
-    if (bareJid == null) return;
-    if (await _shouldSkipAvatarForBareJid(bareJid)) return;
-
-    switch (await _loadMetadata(bareJid)) {
-      case final _AvatarMetadataLoaded loaded:
-        await _refreshAvatarForJid(bareJid, metadata: [loaded.metadata]);
-      case _AvatarMetadataMissing():
-        await _refreshAvatarFromVCardRequest(bareJid);
-      case _AvatarMetadataLoadFailed():
-        await _refreshAvatarFromVCardRequest(bareJid);
-    }
-  }
+  Future<void> prefetchAvatarForJid(String jid) => _refreshAvatarForJid(jid);
 
   Future<void> refreshSelfAvatarIfNeeded({bool force = false}) async {
     final bareJid = _myJid?.toBare().toString();
@@ -1741,6 +1807,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
 
   Future<void> _refreshAvatarFromVCardRequest(
     String bareJid, {
+    Object? owner,
     bool force = false,
   }) async {
     final normalizedJid = bareJid.trim();
@@ -1765,7 +1832,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
         _avatarLog.fine('VCardManager unavailable; skipping refresh.');
         return;
       }
-      final startedRefresh = _startAvatarRefresh(normalizedJid);
+      final startedRefresh = owner ?? _startAvatarRefresh(normalizedJid);
       if (startedRefresh == null) {
         _avatarLog.fine('VCard request already in progress; skipping.');
         return;
@@ -1848,7 +1915,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     } catch (error, stackTrace) {
       _avatarLog.warning('Failed to refresh vCard avatar.', error, stackTrace);
     } finally {
-      if (refreshToken != null) {
+      if (owner == null && refreshToken != null) {
         _finishAvatarRefresh(normalizedJid, refreshToken);
         if (isSelf) {
           _emitSelfAvatarHydrating();
@@ -1915,7 +1982,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
         'metadataProvided=${metadata != null}.',
       );
       if (manager == null) {
-        _avatarLog.fine('UserAvatarManager unavailable; skipping refresh.');
+        await _refreshAvatarFromVCardRequest(bareJid);
         return;
       }
       final startedRefresh = _startAvatarRefresh(bareJid);
@@ -1941,19 +2008,32 @@ mixin AvatarService on XmppBase, BaseStreamService {
         switch (await _loadMetadata(bareJid)) {
           case final _AvatarMetadataLoaded loaded:
             selectedMetadata = loaded.metadata;
+          case _AvatarMetadataDisabled():
+            if (_ownsAvatarRefresh(bareJid, refreshToken)) {
+              await _clearAvatarForJid(bareJid);
+            }
+            return;
           case _AvatarMetadataMissing():
             _unmarkPubSubAvatarPreferred(bareJid);
             _avatarLog.fine(
               'Avatar metadata missing; requesting vCard fallback.',
             );
-            await _refreshAvatarFromVCardRequest(bareJid, force: true);
+            await _refreshAvatarFromVCardRequest(
+              bareJid,
+              force: true,
+              owner: refreshToken,
+            );
             return;
           case _AvatarMetadataLoadFailed():
             _avatarLog.fine(
               'Avatar metadata load failed; requesting vCard fallback.',
             );
             if (!isSelf) {
-              await _refreshAvatarFromVCardRequest(bareJid, force: true);
+              await _refreshAvatarFromVCardRequest(
+                bareJid,
+                force: true,
+                owner: refreshToken,
+              );
             }
             return;
         }
@@ -2027,37 +2107,12 @@ mixin AvatarService on XmppBase, BaseStreamService {
       _avatarLog.fine('PubSubManager unavailable; cannot load metadata.');
       return const _AvatarMetadataLoadFailed();
     }
-    const maxMetadataItems = 1;
-    const metadataInfoTag = 'info';
-
-    Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> getItems(
-      int? maxItems,
-    ) async => pubsub.getItems(
+    final result = await RoomAwareUserAvatarManager._readMetadataItems(
+      pubsub,
       mox.JID.fromString(jid),
-      mox.userAvatarMetadataXmlns,
-      maxItems: maxItems,
+      isOwnAvatar: jid == _myJid?.toBare().toString(),
+      emit: emitXmppOperation,
     );
-
-    var result = await _withAvatarRefreshTimeout(
-      getItems(maxMetadataItems),
-      operationName: 'Avatar metadata fetch',
-    );
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      final shouldRetry =
-          error is mox.EjabberdMaxItemsError ||
-          error is mox.MalformedResponseError ||
-          error is mox.UnknownPubSubError;
-      _avatarLog.fine(
-        'Metadata fetch failed with ${error.runtimeType}; retry=$shouldRetry.',
-      );
-      if (shouldRetry) {
-        result = await _withAvatarRefreshTimeout(
-          getItems(null),
-          operationName: 'Avatar metadata fetch retry',
-        );
-      }
-    }
 
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
@@ -2075,29 +2130,19 @@ mixin AvatarService on XmppBase, BaseStreamService {
       return const _AvatarMetadataMissing();
     }
 
-    final filteredItems = _filterAvatarItemsByPublisher(
-      items: items,
-      ownerBare: jid,
-    );
-    if (filteredItems.isEmpty) {
-      _avatarLog.fine('Metadata filtered out by publisher checks.');
-      return const _AvatarMetadataMissing();
+    final item = items.first;
+    if (!item.hasValidOwnerPublisher(mox.JID.fromString(jid))) {
+      return const _AvatarMetadataLoadFailed();
     }
-
-    final payload = filteredItems.first.payload;
+    final payload = item.payload;
     if (payload == null) {
       _avatarLog.fine('Metadata payload missing.');
       return const _AvatarMetadataLoadFailed();
     }
 
-    final metadata = payload
-        .findTags(metadataInfoTag)
-        .map(mox.UserAvatarMetadata.fromXML)
-        .toList();
-    if (metadata.isEmpty) {
-      _avatarLog.fine('Metadata payload contains no usable entries.');
-      return const _AvatarMetadataMissing();
-    }
+    final metadata = RoomAwareUserAvatarManager.parseMetadata(payload);
+    if (metadata == null) return const _AvatarMetadataLoadFailed();
+    if (metadata.isEmpty) return const _AvatarMetadataDisabled();
 
     final selected = _selectMetadata(metadata);
     if (selected == null) {
@@ -2201,17 +2246,43 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
   }
 
-  Future<void> _clearAvatarForJid(String jid, {String? reason}) async {
+  Future<void> _clearAvatarForJid(
+    String jid, {
+    String? reason,
+    _PendingSelfAvatarPublish? expectedPending,
+  }) async {
     final bareJid = _avatarSafeBareJid(jid);
     if (bareJid == null) return;
-    final existingPath = await _storedAvatarPath(bareJid);
+    _avatarRefreshInProgress.remove(bareJid);
     final myBareJid = _myJid?.toBare().toString();
     final isSelf = myBareJid != null && myBareJid == bareJid;
-    _avatarLog.fine(
-      'Clearing avatar. isSelf=$isSelf reason=$reason '
-      'hasCachedFile=${existingPath?.trim().isNotEmpty == true}.',
-    );
+    _avatarLog.fine('Clearing avatar. isSelf=$isSelf reason=$reason.');
 
+    if (isSelf && isStateStoreReady) {
+      final revision = _selfAvatarEditRevision;
+      final cleared = await _runSelfAvatarStateOperation(() async {
+        if (expectedPending != null) {
+          final current = await _readPendingSelfAvatarPublish();
+          if (current == null ||
+              !_pendingSelfAvatarMatches(
+                current: current,
+                expected: expectedPending,
+                selfJid: bareJid,
+              )) {
+            return false;
+          }
+        }
+        if (revision != _selfAvatarEditRevision ||
+            !_isSelfAvatarTarget(bareJid)) {
+          return false;
+        }
+        await _clearPendingSelfAvatarPublish();
+        await _persistStoredSelfAvatar(null);
+        _setCachedSelfAvatar(null);
+        return true;
+      });
+      if (!cleared || revision != _selfAvatarEditRevision) return;
+    }
     await _dbOp<XmppDatabase>((db) async {
       final rosterItem = await db.getRosterItem(bareJid);
       final chat = await db.getChat(bareJid);
@@ -2231,14 +2302,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
       }
     }, awaitDatabase: true);
 
-    if (myBareJid != null && myBareJid == bareJid && isStateStoreReady) {
-      await _persistStoredSelfAvatar(null);
-      _setCachedSelfAvatar(null);
-    }
-
-    if (existingPath != null && existingPath.isNotEmpty) {
-      await _deleteAvatarCacheFile(existingPath);
-    }
   }
 
   Future<void> _deleteAvatarCacheFile(String path) async {
@@ -2764,71 +2827,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
     required mox.AccessModel accessModel,
   }) => '$node$_avatarConfigKeySeparator${accessModel.value}';
 
-  Future<void> _maybeRepairSelfAvatar(
-    String bareJid, {
-    required Object owner,
-  }) async {
-    if (!_ownsSelfAvatarRefresh(owner)) return;
-    if (await _publishPendingSelfAvatarIfAvailable(
-      verifyRemoteMetadata: false,
-    )) {
-      return;
-    }
-    if (!_ownsSelfAvatarRefresh(owner)) return;
-    final lastAttempt = _selfAvatarRepairLastAttempt;
-    if (lastAttempt != null &&
-        DateTime.now().difference(lastAttempt) < _selfAvatarRepairCooldown) {
-      _avatarLog.fine('Skipping self avatar repair; cooldown active.');
-      return;
-    }
-    final existingPath = await _storedAvatarPath(bareJid);
-    if (existingPath == null || existingPath.trim().isEmpty) return;
-    if (!_ownsSelfAvatarRefresh(owner)) return;
-    final bytes = await loadAvatarBytes(existingPath);
-    if (bytes == null || bytes.isEmpty) return;
-    if (bytes.length > _maxAvatarBytes) return;
-    if (!_ownsSelfAvatarRefresh(owner)) return;
-
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return;
-
-    final mimeType = _detectAvatarMimeType(bytes);
-    final hash = sha1.convert(bytes).toString();
-
-    final payload = AvatarUploadPayload(
-      bytes: bytes,
-      mimeType: mimeType,
-      width: decoded.width,
-      height: decoded.height,
-      hash: hash,
-      jid: bareJid,
-    );
-    _selfAvatarRepairLastAttempt = DateTime.now();
-    try {
-      if (!_ownsSelfAvatarRefresh(owner)) return;
-      await _publishAvatarRemoteWithFallback(
-        payload: payload,
-        targetJid: bareJid,
-        public: true,
-      );
-      final pending = await _readPendingSelfAvatarPublish();
-      if (pending == null || pending.hash.trim() == hash) {
-        _markPubSubAvatarPreferred(bareJid);
-        final vCardManager = _connection.getManager<mox.VCardManager>();
-        vCardManager?.setLastHash(bareJid, hash);
-      }
-    } catch (error, stackTrace) {
-      _avatarLog.warning('Failed to repair missing server avatar.', error);
-      _avatarLog.fine('Repair failure details', error, stackTrace);
-    }
-  }
-
-  String _detectAvatarMimeType(Uint8List bytes) {
-    if (_matchesSignature(bytes, _pngMagicBytes)) return _mimePng;
-    if (_matchesSignature(bytes, _jpegMagicBytes)) return _mimeJpeg;
-    return _mimePng;
-  }
-
   Future<Uint8List?> loadAvatarBytes(String path) async {
     final normalizedPath = path.trim();
     if (normalizedPath.isEmpty) return null;
@@ -3002,6 +3000,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       _avatarSafeBareJid(targetJid) == _myJid?.toBare().toString();
 
   Future<void> _persistPendingSelfAvatarPublish({
+    required String accountJid,
     required String path,
     required AvatarUploadPayload payload,
     required bool public,
@@ -3014,7 +3013,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       width: payload.width,
       height: payload.height,
       public: public,
-      jid: payload.jid,
+      jid: accountJid,
     );
     try {
       await _dbOp<XmppStateStore>(
@@ -3128,14 +3127,15 @@ mixin AvatarService on XmppBase, BaseStreamService {
     required _PendingSelfAvatarPublish expected,
     required String selfJid,
   }) {
-    final currentJid = _avatarSafeBareJid(current.jid ?? selfJid);
-    final expectedJid = _avatarSafeBareJid(expected.jid ?? selfJid);
+    final currentJid = _avatarSafeBareJid(current.jid);
+    final expectedJid = _avatarSafeBareJid(expected.jid);
     return current.hash.trim() == expected.hash.trim() &&
         current.mimeType.trim() == expected.mimeType.trim() &&
         current.width == expected.width &&
         current.height == expected.height &&
         current.public == expected.public &&
-        currentJid == expectedJid;
+        currentJid == selfJid &&
+        expectedJid == selfJid;
   }
 
   Future<bool> _clearPendingSelfAvatarIfCurrent(
@@ -3185,31 +3185,84 @@ mixin AvatarService on XmppBase, BaseStreamService {
     return stored;
   }
 
+  Future<void> _requireExplicitAvatarRetry(
+    _PendingSelfAvatarPublish expected,
+    String account,
+    int revision,
+  ) => _runSelfAvatarStateOperation(() async {
+    final current = await _readPendingSelfAvatarPublish();
+    if (revision != _selfAvatarEditRevision ||
+        current == null ||
+        current.retryRequired ||
+        !_pendingSelfAvatarMatches(
+          current: current,
+          expected: expected,
+          selfJid: account,
+        )) {
+      return;
+    }
+    final json = current.toJson()..[_PendingSelfAvatarPublish._retryKey] = true;
+    await _dbOp<XmppStateStore>(
+      (store) => store.write(
+        key: selfAvatarPendingPublishKey,
+        value: jsonEncode(json),
+      ),
+      awaitDatabase: true,
+    );
+  });
+
   Future<bool> _publishPendingSelfAvatarIfAvailable({
     bool verifyRemoteMetadata = true,
+    String? explicitSaveHash,
   }) async {
+    final editRevision = _selfAvatarEditRevision;
     final pending = await _readPendingSelfAvatarPublish();
     if (pending == null) return false;
     final myBareJid = _myJid?.toBare().toString();
     if (myBareJid == null || myBareJid.isEmpty) return false;
-    final targetJid = _avatarSafeBareJid(pending.jid ?? myBareJid);
+    final targetJid = _avatarSafeBareJid(pending.jid);
     if (targetJid == null || targetJid != myBareJid) {
-      await _clearPendingSelfAvatarIfCurrent(pending);
       return false;
     }
     if (verifyRemoteMetadata) {
-      final remoteBytes = await _loadPublishedAvatarDataForHash(
-        targetJid,
-        pending.hash,
-      );
-      if (remoteBytes != null) {
-        await _storePendingSelfAvatarFromRemoteIfCurrent(
-          expected: pending,
-          targetJid: targetJid,
-          bytes: remoteBytes,
-        );
+      try {
+        switch (await _loadMetadata(targetJid)) {
+          case _AvatarMetadataLoadFailed():
+            await _requireExplicitAvatarRetry(pending, targetJid, editRevision);
+            return true;
+          case _AvatarMetadataDisabled():
+            if (explicitSaveHash != pending.hash) {
+              await _clearAvatarForJid(targetJid, expectedPending: pending);
+              return true;
+            }
+          case _AvatarMetadataMissing():
+            break;
+          case _AvatarMetadataLoaded(:final metadata):
+            if (metadata.id == pending.hash) {
+              final remoteBytes = await _loadPublishedAvatarDataForHash(
+                targetJid,
+                pending.hash,
+              );
+              if (remoteBytes != null) {
+                await _storePendingSelfAvatarFromRemoteIfCurrent(
+                  expected: pending,
+                  targetJid: targetJid,
+                  bytes: remoteBytes,
+                );
+                return true;
+              }
+            }
+        }
+      } on TimeoutException {
+        await _requireExplicitAvatarRetry(pending, targetJid, editRevision);
+        return true;
+      } on XmppAvatarException {
+        await _requireExplicitAvatarRetry(pending, targetJid, editRevision);
         return true;
       }
+    }
+    if (pending.retryRequired || editRevision != _selfAvatarEditRevision) {
+      return true;
     }
     final bytes = await loadAvatarBytes(pending.path);
     if (bytes == null || bytes.isEmpty) {
@@ -3217,6 +3270,9 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
     final currentPending = await _readPendingSelfAvatarPublish();
     if (currentPending == null) return false;
+    if (_pendingSelfAvatarRefreshRequest?.metadata?.isEmpty == true) {
+      return true;
+    }
     if (!_pendingSelfAvatarUploadMatches(
       current: currentPending,
       expected: pending,
@@ -3242,6 +3298,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       );
       publishSucceeded = true;
     } on Exception catch (error, stackTrace) {
+      await _requireExplicitAvatarRetry(pending, targetJid, editRevision);
       _avatarLog.fine('Pending self avatar publish failed.', error, stackTrace);
     } finally {
       emitXmppOperation(
@@ -3266,20 +3323,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
   ) async {
     final normalizedHash = hash.trim();
     if (normalizedHash.isEmpty) return null;
-    late final _AvatarMetadataLoadResult metadataResult;
-    try {
-      metadataResult = await _loadMetadata(jid);
-    } on TimeoutException {
-      return null;
-    }
-    switch (metadataResult) {
-      case _AvatarMetadataLoaded(:final metadata):
-        if (metadata.id != normalizedHash) return null;
-      case _AvatarMetadataMissing() || _AvatarMetadataLoadFailed():
-        return null;
-    }
     final pubsub = _connection.getManager<mox.PubSubManager>();
-    if (pubsub == null) return null;
+    if (pubsub == null) throw XmppAvatarException();
     const avatarDataTag = 'data';
     try {
       final result = await _withAvatarRefreshTimeout(
@@ -3290,26 +3335,35 @@ mixin AvatarService on XmppBase, BaseStreamService {
         ),
         operationName: 'Avatar data verification',
       );
-      if (result.isType<mox.PubSubError>()) return null;
+      if (result.isType<mox.PubSubError>()) {
+        final error = result.get<mox.PubSubError>();
+        if (error is mox.ItemNotFoundError ||
+            error is mox.NoItemReturnedError) {
+          return null;
+        }
+        throw XmppAvatarException(error);
+      }
       final payload = result.get<mox.PubSubItem>().payload;
       if (payload == null ||
           payload.tag != avatarDataTag ||
           payload.attributes['xmlns'] != mox.userAvatarDataXmlns) {
-        return null;
+        throw XmppAvatarException();
       }
       final encoded = payload.innerText().replaceAll(RegExp(r'\s+'), '');
       if (encoded.isEmpty || encoded.length > _maxAvatarBase64Length) {
-        return null;
+        throw XmppAvatarException();
       }
       final bytes = base64Decode(encoded);
-      if (bytes.isEmpty || bytes.length > _maxAvatarBytes) return null;
-      if (!_isSupportedAvatarBytes(bytes)) return null;
-      if (sha1.convert(bytes).toString() != normalizedHash) return null;
+      if (bytes.isEmpty || bytes.length > _maxAvatarBytes) {
+        throw XmppAvatarException();
+      }
+      if (!_isSupportedAvatarBytes(bytes)) throw XmppAvatarException();
+      if (sha1.convert(bytes).toString() != normalizedHash) {
+        throw XmppAvatarException();
+      }
       return bytes;
     } on FormatException {
-      return null;
-    } on TimeoutException {
-      return null;
+      throw XmppAvatarException();
     }
   }
 
@@ -3487,6 +3541,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
               width: pending.width,
               height: pending.height,
               public: pending.public,
+              retryRequired: pending.retryRequired,
               jid: pending.jid,
             ).toJson(),
           ),
@@ -3612,32 +3667,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
     } on Exception {
       return null;
     }
-  }
-
-  bool _isAvatarItemPublisherTrusted({
-    required mox.PubSubItem item,
-    required String ownerBare,
-  }) {
-    final publisher = item.publisher?.trim();
-    if (publisher == null || publisher.isEmpty) {
-      return _allowAvatarPublisherFallback;
-    }
-    final normalizedPublisher = _avatarSafeBareJid(publisher);
-    if (normalizedPublisher == null) return false;
-    return normalizedPublisher == ownerBare;
-  }
-
-  List<mox.PubSubItem> _filterAvatarItemsByPublisher({
-    required List<mox.PubSubItem> items,
-    required String ownerBare,
-  }) {
-    final List<mox.PubSubItem> filtered = items
-        .where(
-          (item) =>
-              _isAvatarItemPublisherTrusted(item: item, ownerBare: ownerBare),
-        )
-        .toList(growable: false);
-    return filtered;
   }
 
   Future<bool> _hasCachedAvatarFile(String? path) async {

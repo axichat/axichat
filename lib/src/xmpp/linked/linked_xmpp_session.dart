@@ -92,9 +92,12 @@ final class _LinkedXmppSession {
   final Map<String, Completer<void>> _mamPageCompletions =
       <String, Completer<void>>{};
   final Completer<void> _stopped = Completer<void>();
-  final Completer<void> _firstNegotiation = Completer<void>();
+  Completer<void> _negotiation = Completer<void>();
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
+  late bool _authenticationRecorded = account.authenticatedAt != null;
   bool _archiveAvailable = false;
+  Future<bool>? _archiveDiscovery;
+  Future<void>? _archiveCatchUp;
   int? _archiveStartedEpoch;
   bool _bootstrapOnNegotiation = false;
   XmppConnection? _connection;
@@ -152,7 +155,7 @@ final class _LinkedXmppSession {
     if (_phase == _LinkedXmppSessionPhase.idle) {
       await _connect();
       try {
-        await _untilStopped(_firstNegotiation.future.timeout(_connectTimeout));
+        await _untilStopped(_negotiation.future.timeout(_connectTimeout));
       } on TimeoutException catch (error) {
         throw LinkedXmppAccountException(
           LinkedXmppAccountFailure.connection,
@@ -465,6 +468,9 @@ final class _LinkedXmppSession {
           _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
           _archiveAvailable = false;
+          _archiveDiscovery = null;
+          _archiveCatchUp = null;
+          if (_negotiation.isCompleted) _negotiation = Completer<void>();
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.connecting);
         } else if ((event.state == mox.XmppConnectionState.error ||
@@ -473,6 +479,9 @@ final class _LinkedXmppSession {
           _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
           _archiveAvailable = false;
+          _archiveDiscovery = null;
+          _archiveCatchUp = null;
+          if (_negotiation.isCompleted) _negotiation = Completer<void>();
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.error);
         }
@@ -481,18 +490,21 @@ final class _LinkedXmppSession {
       if (event is mox.StreamNegotiationsDoneEvent) {
         await _connection?.completeReconnect();
         _archiveAvailable = false;
+        _archiveDiscovery = null;
+        _archiveCatchUp = null;
         _negotiatedStreamEpoch += 1;
         final streamEpoch = _negotiatedStreamEpoch;
         _phase = _LinkedXmppSessionPhase.syncing;
         onStatus(LinkedXmppAccountStatus.syncing);
-        if (!_firstNegotiation.isCompleted) {
-          if (account.authenticatedAt == null) {
+        if (!_negotiation.isCompleted) {
+          if (!_authenticationRecorded) {
             await database.markLinkedXmppAccountAuthenticated(
               principalJid: principalJid,
               accountJid: account.accountJid,
             );
+            _authenticationRecorded = true;
           }
-          _firstNegotiation.complete();
+          _negotiation.complete();
         }
         fireAndForget(
           () => messageService.retryPendingXmppAcknowledgementsForAccount(
@@ -576,10 +588,9 @@ final class _LinkedXmppSession {
         operationName: 'LinkedXmppSession.blocklistBootstrap',
       );
     }
-    fireAndForget(
-      () => _resolveArchiveReadiness(connection, streamEpoch: streamEpoch),
-      operationName: 'LinkedXmppSession.archiveBootstrap',
-    );
+    fireAndForget(() async {
+      await _discoverArchive(connection, streamEpoch);
+    }, operationName: 'LinkedXmppSession.archiveBootstrap');
     await Future.wait<bool>(<Future<bool>>[
       _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
@@ -625,45 +636,85 @@ final class _LinkedXmppSession {
     }
   }
 
-  Future<void> _resolveArchiveReadiness(
-    XmppConnection connection, {
-    required int streamEpoch,
-  }) async {
+  Future<bool> _discoverArchive(XmppConnection connection, int epoch) =>
+      _archiveDiscovery ??= _resolveArchiveReadiness(connection, epoch);
+
+  Future<bool> _resolveArchiveReadiness(
+    XmppConnection connection,
+    int epoch,
+  ) async {
     final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
     final disco = connection.getManagerById<mox.DiscoManager>(mox.discoManager);
+    if (manager == null || disco == null) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
     try {
-      if (!_isCurrentStream(streamEpoch) || manager == null || disco == null) {
-        return;
+      final bareSupported = await disco
+          .supportsFeature(
+            mox.JID.fromString(account.accountJid).toBare(),
+            mox.mamXmlns,
+          )
+          .timeout(_mamQueryTimeout);
+      final supported =
+          bareSupported ||
+          await manager.isSupported().timeout(_mamQueryTimeout);
+      if (!_isCurrentStream(epoch)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.connection,
+        );
       }
-      final bareArchiveSupported = await disco.supportsFeature(
-        mox.JID.fromString(account.accountJid).toBare(),
-        mox.mamXmlns,
-      );
-      if (!_isCurrentStream(streamEpoch)) return;
-      if (!bareArchiveSupported && !await manager.isSupported()) {
-        if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
-        return;
-      }
-      _archiveAvailable = true;
-      _startArchiveWhenReady(connection, streamEpoch);
-    } on LinkedXmppAccountException catch (error, stackTrace) {
-      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
-      _log.warning(
-        'Linked XMPP archive synchronization failed; live traffic remains '
-        'available.',
-        error.wrapped,
-        stackTrace,
-      );
-    } on Exception catch (error, stackTrace) {
-      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
-      _log.warning(
-        'Linked XMPP archive discovery failed; live traffic remains '
-        'available.',
-        error,
-        stackTrace,
-      );
+      _archiveAvailable = supported;
+      _startArchiveWhenReady(connection, epoch);
+      return supported;
+    } on Exception {
+      if (_isCurrentStream(epoch)) _archiveDiscovery = null;
+      rethrow;
     }
   }
+
+  Future<void> refreshForHome() async {
+    if (_phase == _LinkedXmppSessionPhase.reconnecting) {
+      await _connection?.requestReconnect(ReconnectTrigger.immediateRetry);
+    }
+    await _untilStopped(_negotiation.future.timeout(_connectTimeout));
+    final connection = outboundConnection;
+    if (connection == null) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    final epoch = _negotiatedStreamEpoch;
+    if (!await _untilStopped(_discoverArchive(connection, epoch))) return;
+    final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
+    if (manager == null || !_isCurrentStream(epoch)) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
+    await _untilStopped(_catchUpArchive(manager, epoch));
+  }
+
+  Future<void> _catchUpArchive(mox.MAMManager manager, int epoch) =>
+      _archiveCatchUp ??= _archiveOperations.run(() async {
+        try {
+          if (!_isCurrentStream(epoch)) {
+            throw const LinkedXmppAccountException(
+              LinkedXmppAccountFailure.connection,
+            );
+          }
+          await _ensureArchiveBlocklist();
+          await _syncArchive(
+            manager,
+            streamEpoch: epoch,
+            seenCursors: <String>{},
+          );
+          if (!_isCurrentStream(epoch)) {
+            throw const LinkedXmppAccountException(
+              LinkedXmppAccountFailure.connection,
+            );
+          }
+        } finally {
+          if (_isCurrentStream(epoch)) _archiveCatchUp = null;
+        }
+      });
 
   void _startArchiveWhenReady(XmppConnection connection, int streamEpoch) {
     if (!_isCurrentStream(streamEpoch) ||
@@ -679,15 +730,7 @@ final class _LinkedXmppSession {
     if (manager == null) return;
     _archiveStartedEpoch = streamEpoch;
     fireAndForget(
-      () => _archiveOperations.run(() async {
-        if (_isCurrentStream(streamEpoch)) {
-          await _syncArchive(
-            manager,
-            streamEpoch: streamEpoch,
-            seenCursors: <String>{},
-          );
-        }
-      }),
+      () => _catchUpArchive(manager, streamEpoch),
       operationName: 'LinkedXmppSession.archiveCatchUp',
     );
   }

@@ -1269,6 +1269,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         emailService.handleNetworkAvailable,
                         operationName: 'App.emailNetworkAvailable',
                       );
+                    } else if (state.networkAvailability.isUnavailable) {
+                      fireAndForget(
+                        emailService.handleNetworkLost,
+                        operationName: 'App.emailNetworkLost',
+                      );
                     }
                   },
                 ),

@@ -4116,6 +4116,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _syncDraftsSnapshotPass(int operationEpoch) async {
+    bool failed(Exception error, StackTrace stack) {
+      if (SafeLogging.refreshDiagnosticsEnabled) {
+        SafeLogging.traceRefresh(
+          'drafts failure=${error.runtimeType} at=${stack.toString().split('\n').first}',
+        );
+      }
+      return false;
+    }
+
     try {
       _requireDraftSession(operationEpoch);
       final pendingRetractions = await _importLegacyDraftSyncState(
@@ -4217,21 +4226,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             remoteLegacyIds: legacyItems.map((item) => item.syncId).toSet(),
             remoteSnapshotComplete: snapshot.isComplete,
           );
+      SafeLogging.traceRefresh(
+        'drafts fetched=${snapshot.isSuccess} complete=${snapshot.isComplete} imports=$importsSucceeded published=$published retracted=$retracted',
+      );
       return snapshot.isSuccess && importsSucceeded && published && retracted;
-    } on LegacyOmemoException {
-      return false;
-    } on XmppAbortedException {
-      return false;
-    } on XmppException {
-      return false;
-    } on ComposerAttachmentStagingException {
-      return false;
-    } on FileSystemException {
-      return false;
-    } on FormatException {
-      return false;
-    } on DraftMutationException {
-      return false;
+    } on LegacyOmemoException catch (error, stack) {
+      return failed(error, stack);
+    } on XmppAbortedException catch (error, stack) {
+      return failed(error, stack);
+    } on XmppException catch (error, stack) {
+      return failed(error, stack);
+    } on ComposerAttachmentStagingException catch (error, stack) {
+      return failed(error, stack);
+    } on FileSystemException catch (error, stack) {
+      return failed(error, stack);
+    } on FormatException catch (error, stack) {
+      return failed(error, stack);
+    } on DraftMutationException catch (error, stack) {
+      return failed(error, stack);
     }
   }
 
@@ -4657,14 +4669,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return value.isQuoteWithdrawalSuccessor || remoteSnapshotComplete;
     }
 
-    final published =
-        await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
-          (db) => syncId == null
-              ? db.getAllDraftReplicaValues()
-              : db.getDraftReplicaValues(syncId),
-        );
+    final draftValues = syncId == null
+        ? const <DraftReplicaValue>[]
+        : await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
+            (db) => db.getDraftReplicaValues(syncId),
+          );
     if (syncId != null &&
-        published.any(
+        draftValues.any(
           (value) =>
               value.publicationState == 'pending' &&
               value.actorId != actorId &&
@@ -4678,14 +4689,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ? await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
             (db) => db.getDraftReplicaValuesNeedingPublication(),
           )
-        : (await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
-            (db) => db.getDraftReplicaValues(syncId),
-          )).where((value) => value.publicationState == 'pending');
-    var publicationsSucceeded = !published.any((value) => value.isBlocked);
+        : draftValues.where((value) => value.publicationState == 'pending');
+    var publicationsSucceeded = !draftValues.any((value) => value.isBlocked);
     for (final value in values) {
       if (value.document?.lastSendAttempt == value.dot) continue;
       if (!canPublishReplica(value)) {
-        publicationsSucceeded = false;
+        if (syncId != null) publicationsSucceeded = false;
         continue;
       }
       final stored = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
@@ -4739,6 +4748,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         emitOperationEvents: false,
       );
       _requireDraftSession(operationEpoch);
+      SafeLogging.traceRefresh('draft publication outcome=${status.name}');
       switch (status) {
         case DraftReplicaPublishStatus.retryable:
           publicationsSucceeded = false;
@@ -10292,7 +10302,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               : null;
           final account = myJid;
           if (account == null) throw XmppAbortedException();
-          final historyStart = _principalHistoryBoundary(account);
+          final historyStart = _archiveBlocklistReady().then((ready) {
+            if (!ready || _bootstrapRunAborted(runEpoch)) return null;
+            return _principalHistoryBoundary(account);
+          });
           final sync = _catchUpPrincipalOnLogin(
             account,
             runEpoch,
@@ -10626,12 +10639,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int pageSize,
     required bool explicitRecovery,
   }) async {
+    final manualReport = XmppManualRefreshReport.current;
     final operationEpoch = lifecycleEpoch;
     final syncOwner = Object();
     _mamGlobalSyncOwner = syncOwner;
     var started = false;
     var success = false;
     try {
+      if (!await _archiveBlocklistReady()) return MamGlobalSyncOutcome.failed;
+
       await database;
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
@@ -10708,7 +10724,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       started = true;
       final privateCalendarHadCompleteCoverage =
           _readPersonalCalendarSyncState().hasCompleteCoverage;
-      emitXmppOperation(_mamGlobalStartEvent);
+      if (manualReport == null) emitXmppOperation(_mamGlobalStartEvent);
       DateTime? start = after == null ? anchor : null;
       String? before = queryLatest ? '' : null;
       _log.info(
@@ -10940,7 +10956,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (identical(_mamGlobalSyncOwner, syncOwner)) {
         _mamGlobalSyncOwner = null;
       }
-      if (started) {
+      if (started && manualReport == null) {
         emitXmppOperation(
           success ? _mamGlobalSuccessEvent : _mamGlobalFailureEvent,
         );
@@ -11025,7 +11041,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int epoch,
     Future<Object?> historyStart,
   ) async {
-    if (await historyStart == null && await resolveMamSupport()) {
+    final boundary = await historyStart;
+    if (!await _archiveBlocklistReady()) return MamGlobalSyncOutcome.failed;
+    if (boundary == null && await resolveMamSupport()) {
       if (_bootstrapRunAborted(epoch) || myJid != account) {
         throw XmppAbortedException();
       }
@@ -11093,6 +11111,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
 
+    if (!await _archiveBlocklistReady(retry: true).timeout(_mamQueryTimeout)) {
+      throw XmppMessageException();
+    }
+    check();
     final key = _principalHistoryCursorKey(accountJid);
     var boundary = await _principalHistoryBoundary(accountJid);
     check();
@@ -14930,7 +14952,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _catchUpAfterCarbons(int epoch) async {
     while (!_bootstrapRunAborted(epoch)) {
-      if (!_mamCatchUpPendingCarbons) return;
+      if (!_mamCatchUpPendingCarbons ||
+          !await _archiveBlocklistReady() ||
+          _bootstrapRunAborted(epoch)) {
+        return;
+      }
       final active = _mamGlobalSyncFuture;
       if (active == null) {
         await syncGlobalMamCatchUp();
@@ -14994,6 +15020,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final runEpoch = _bootstrapOperationEpoch;
     if (!_hasMamNegotiatedStream || _bootstrapRunAborted(runEpoch)) {
+      return MamGlobalSyncOutcome.failed;
+    }
+    if (!await _archiveBlocklistReady(retry: manualHandoffTimeout != null) ||
+        _bootstrapRunAborted(runEpoch)) {
       return MamGlobalSyncOutcome.failed;
     }
     if (manualHandoffTimeout != null &&

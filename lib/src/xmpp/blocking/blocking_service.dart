@@ -111,7 +111,19 @@ Future<mox.XMLNode> _sendBlockIq(
           response.attributes['type'] != 'error')) {
     throw TimeoutException('No blocklist acknowledgement.');
   }
-  if (response.attributes['type'] == 'error') throw XmppBlocklistException();
+  if (response.attributes['type'] == 'error') {
+    if (iq.attributes['type'] == 'get' &&
+        response
+                .firstTag('error')
+                ?.firstTag(
+                  'feature-not-implemented',
+                  xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas',
+                ) !=
+            null) {
+      throw XmppBlockUnsupportedException();
+    }
+    throw XmppBlocklistException();
+  }
   return response;
 }
 
@@ -1264,8 +1276,50 @@ mixin BlockingService on XmppBase, BaseStreamService {
     }
   }
 
+  Completer<bool>? _archiveBlocklist;
+
+  void _releaseArchiveBlocklist() {
+    final pending = _archiveBlocklist;
+    if (pending != null && !pending.isCompleted) pending.complete(false);
+    _archiveBlocklist = null;
+  }
+
+  Future<bool> _archiveBlocklistReady({bool retry = false}) async {
+    final pending = _archiveBlocklist;
+    if (pending == null) return true;
+    if (!retry || !pending.isCompleted) return pending.future;
+    if (await pending.future) return true;
+    if (!identical(_archiveBlocklist, pending)) {
+      return _archiveBlocklist?.future ?? false;
+    }
+    final next = Completer<bool>();
+    _archiveBlocklist = next;
+    try {
+      await requestBlocklist();
+    } on XmppException {
+      return false;
+    } on TimeoutException {
+      return false;
+    } on SocketException {
+      return false;
+    }
+    return next.future;
+  }
+
   Future<void> requestBlocklist() async {
-    await _refreshPrincipalBlocklist(lifecycleEpoch, _bootstrapOperationEpoch);
+    final pending = _archiveBlocklist;
+    var ready = false;
+    try {
+      await _refreshPrincipalBlocklist(
+        lifecycleEpoch,
+        _bootstrapOperationEpoch,
+      );
+      ready = true;
+    } on XmppBlockUnsupportedException {
+      ready = true;
+    } finally {
+      if (pending != null && !pending.isCompleted) pending.complete(ready);
+    }
   }
 
   Future<List<String>?> _refreshPrincipalBlocklist(

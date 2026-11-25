@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_node_session.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_error_extensions.dart';
@@ -77,24 +78,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   TPayload mergeRefreshedItem(TPayload incoming, {TPayload? cached}) =>
       incoming;
 
-  XmppOperationEvent? get _ensureStartEvent => operationKind == null
-      ? null
-      : XmppOperationEvent(
-          kind: operationKind!,
-          stage: XmppOperationStage.start,
-        );
-
-  XmppOperationEvent? get _ensureSuccessEvent => operationKind == null
-      ? null
-      : XmppOperationEvent(kind: operationKind!, stage: XmppOperationStage.end);
-
-  XmppOperationEvent? get _ensureFailureEvent => operationKind == null
-      ? null
-      : XmppOperationEvent(
-          kind: operationKind!,
-          stage: XmppOperationStage.end,
-          isSuccess: false,
-        );
+  XmppPubSubOperation get syncOperation => XmppPubSubOperation(
+    nodeId,
+    operationKind ?? XmppOperationKind.pubSubFetch,
+  );
 
   @override
   Future<bool> isSupported() async => true;
@@ -178,108 +165,104 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
 
     final completer = nodeSession.beginEnsure();
-    var success = false;
-    final ensureStartEvent = _ensureStartEvent;
-    if (emitOperationEvents && ensureStartEvent != null) {
-      getAttributes().sendEvent(ensureStartEvent);
-    }
     try {
-      final sendLastPublishedItem =
-          sendLastPublishedItemValue ??
-          await _resolveSendLastPublishedItem(pubsub, host);
-      final configs = <mox.AccessModel, AxiPubSubNodeConfig>{
-        for (final candidate in candidateAccessModels)
-          candidate: _nodeConfig(
-            candidate,
-            sendLastPublishedItem: sendLastPublishedItem,
-          ),
-      };
-      final errors = <mox.AccessModel, mox.PubSubError>{};
-      for (final candidate in candidateAccessModels) {
-        final error = await _configureNodeWithFallback(
-          pubsub,
-          host,
-          nodeId,
-          configs[candidate]!,
-          emitOperationEvents: emitOperationEvents,
-        );
-        if (error == null) {
-          _setAccessModel(candidate);
-          success = true;
-          return;
-        }
-        errors[candidate] = error;
-      }
-      final shouldCreateNode = errors.values.any(
-        (error) => error.indicatesMissingNode,
-      );
-      if (!shouldCreateNode) {
-        if (allowReadableNodeFallback &&
-            await _canReadExistingNode(
+      await syncOperation.run(
+        visible: emitOperationEvents,
+        emit: getAttributes().sendEvent,
+        succeeded: (ready) => ready,
+        action: () async {
+          final sendLastPublishedItem =
+              sendLastPublishedItemValue ??
+              await _resolveSendLastPublishedItem(pubsub, host);
+          final configs = <mox.AccessModel, AxiPubSubNodeConfig>{
+            for (final candidate in candidateAccessModels)
+              candidate: _nodeConfig(
+                candidate,
+                sendLastPublishedItem: sendLastPublishedItem,
+              ),
+          };
+          final errors = <mox.AccessModel, mox.PubSubError>{};
+          for (final candidate in candidateAccessModels) {
+            final error = await _configureNodeWithFallback(
               pubsub,
               host,
-              emitOperationEvents: emitOperationEvents,
-            )) {
-          nodeSession.markNodeUsableWithoutConfig();
-          success = true;
-        }
-        return;
-      }
-
-      for (final candidate in candidateAccessModels) {
-        try {
-          await pubsub.createNodeWithConfig(
-            host,
-            configs[candidate]!.toNodeConfig(),
-            nodeId: nodeId,
-            emitOperationEvents: emitOperationEvents,
-          );
-          final appliedError = await _configureNodeWithFallback(
-            pubsub,
-            host,
-            nodeId,
-            configs[candidate]!,
-            emitOperationEvents: emitOperationEvents,
-          );
-          if (appliedError == null) {
-            _setAccessModel(candidate);
-            success = true;
-            return;
+              nodeId,
+              configs[candidate]!,
+              emitOperationEvents: false,
+            );
+            if (error == null) {
+              _setAccessModel(candidate);
+              return true;
+            }
+            errors[candidate] = error;
           }
-        } on Exception {
-          // ignore and retry below
-        }
-      }
+          final shouldCreateNode = errors.values.any(
+            (error) => error.indicatesMissingNode,
+          );
+          if (!shouldCreateNode) {
+            if (allowReadableNodeFallback &&
+                await _canReadExistingNode(
+                  pubsub,
+                  host,
+                  emitOperationEvents: false,
+                )) {
+              nodeSession.markNodeUsableWithoutConfig();
+              return true;
+            }
+            return false;
+          }
 
-      try {
-        await pubsub.createNode(
-          host,
-          nodeId: nodeId,
-          emitOperationEvents: emitOperationEvents,
-        );
-      } on Exception {
-        return;
-      }
-      for (final candidate in candidateAccessModels) {
-        final appliedError = await _configureNodeWithFallback(
-          pubsub,
-          host,
-          nodeId,
-          configs[candidate]!,
-          emitOperationEvents: emitOperationEvents,
-        );
-        if (appliedError == null) {
-          _setAccessModel(candidate);
-          success = true;
-          return;
-        }
-      }
+          for (final candidate in candidateAccessModels) {
+            try {
+              await pubsub.createNodeWithConfig(
+                host,
+                configs[candidate]!.toNodeConfig(),
+                nodeId: nodeId,
+                emitOperationEvents: false,
+              );
+              final appliedError = await _configureNodeWithFallback(
+                pubsub,
+                host,
+                nodeId,
+                configs[candidate]!,
+                emitOperationEvents: false,
+              );
+              if (appliedError == null) {
+                _setAccessModel(candidate);
+                return true;
+              }
+            } on Exception {
+              // ignore and retry below
+            }
+          }
+
+          try {
+            await pubsub.createNode(
+              host,
+              nodeId: nodeId,
+              emitOperationEvents: false,
+            );
+          } on Exception {
+            return false;
+          }
+          for (final candidate in candidateAccessModels) {
+            final appliedError = await _configureNodeWithFallback(
+              pubsub,
+              host,
+              nodeId,
+              configs[candidate]!,
+              emitOperationEvents: false,
+            );
+            if (appliedError == null) {
+              _setAccessModel(candidate);
+              return true;
+            }
+          }
+          return false;
+        },
+      );
     } finally {
       nodeSession.completeEnsure(completer);
-      final ensureEvent = success ? _ensureSuccessEvent : _ensureFailureEvent;
-      if (emitOperationEvents && ensureEvent != null) {
-        getAttributes().sendEvent(ensureEvent);
-      }
       if (nodeSession.takePendingRetry()) {
         fireAndForget(_bootstrap, operationName: bootstrapOperationName);
       }
@@ -300,18 +283,14 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     final completer = nodeSession.beginSubscribe();
     try {
-      final result = await pubsub.subscribe(
-        host,
-        nodeId,
-        emitOperationEvents: emitOperationEvents,
+      final subscribed = await syncOperation.run(
+        visible: emitOperationEvents,
+        emit: getAttributes().sendEvent,
+        succeeded: (result) => !result.isType<mox.PubSubError>(),
+        action: () =>
+            pubsub.subscribe(host, nodeId, emitOperationEvents: false),
       );
-      if (result.isType<mox.PubSubError>()) {
-        final error = result.get<mox.PubSubError>();
-        if (error is mox.MalformedResponseError) {
-          return;
-        }
-        return;
-      }
+      if (subscribed.isType<mox.PubSubError>()) return;
       nodeSession.markSubscriptionReady();
     } finally {
       nodeSession.finishSubscribe(completer);
@@ -319,17 +298,31 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus({bool emitOperationEvents = true}) => readItemSnapshot(
-    emitOperationEvents: emitOperationEvents,
-    parseItem: parsePayload,
+  fetchAllWithStatus({bool emitOperationEvents = true}) => syncOperation.run(
+    visible: emitOperationEvents,
+    emit: getAttributes().sendEvent,
+    action: fetchSnapshot,
+    succeeded: (snapshot) => snapshot.isSuccess,
   );
 
-  Future<({bool success, TPayload? item})> readItem(String id) async {
+  Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
+  fetchSnapshot() =>
+      readItemSnapshot(emitOperationEvents: false, parseItem: parsePayload);
+
+  Future<({bool success, TPayload? item})> readItem(String id) =>
+      syncOperation.run(
+        visible: true,
+        emit: getAttributes().sendEvent,
+        action: () => _readItem(id),
+        succeeded: (read) => read.success,
+      );
+
+  Future<({bool success, TPayload? item})> _readItem(String id) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) return (success: false, item: null);
     final result = await pubsub
-        .getItem(host, nodeId, id)
+        .getItem(host, nodeId, id, emitOperationEvents: false)
         .timeout(
           PubSubManager.itemRequestTimeout,
           onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
@@ -359,6 +352,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required FutureOr<TPayload?> Function(mox.XMLNode, {String? itemId})
     parseItem,
     bool clearCacheOnMissingNode = true,
+    bool Function(String)? retainedOnOtherDevice,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -371,6 +365,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return (items: <TPayload>[], isSuccess: true, isComplete: true);
     }
 
+    final timer = SafeLogging.refreshDiagnosticsEnabled
+        ? (Stopwatch()..start())
+        : null;
     final result = await _fetchItems(
       pubsub,
       host,
@@ -385,8 +382,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return (items: <TPayload>[], isSuccess: false, isComplete: false);
     }
 
+    final fetchMs = timer?.elapsedMilliseconds;
+    timer?.reset();
     final items = result.items;
     var hadParseFailure = false;
+    var retainedItems = 0;
     final parsed = <TPayload>[];
     for (final item in items) {
       final payload = item.payload;
@@ -398,7 +398,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       }
       final parsedPayload = await parseItem(payload, itemId: item.id);
       if (parsedPayload == null) {
-        if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
+        if (retainedOnOtherDevice?.call(item.id) == true) {
+          retainedItems++;
+        } else if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
           hadParseFailure = true;
         }
         continue;
@@ -406,11 +408,20 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       parsed.add(parsedPayload);
     }
 
+    SafeLogging.traceRefresh(
+      'snapshot $nodeId count=${parsed.length} parseFailure=$hadParseFailure '
+      'retained=$retainedItems complete=${result.isComplete} error=${result.error.runtimeType} '
+      'fetchMs=$fetchMs parseMs=${timer?.elapsedMilliseconds}',
+    );
     return (
       items: List<TPayload>.unmodifiable(parsed),
       isSuccess:
           result.error == null && (!failOnUnparsedItems || !hadParseFailure),
-      isComplete: result.error == null && !hadParseFailure && result.isComplete,
+      isComplete:
+          result.error == null &&
+          !hadParseFailure &&
+          retainedItems == 0 &&
+          result.isComplete,
     );
   }
 
@@ -571,53 +582,65 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     TPayload payload, {
     bool emitOperationEvents = true,
   }) async {
-    final pubsub = _pubSub();
-    final host = _selfPepHost();
-    if (pubsub == null || host == null) {
-      return (isSuccess: false, error: null);
-    }
-    final itemId = itemIdOf(payload);
-    final payloadXml = await payloadToXml(payload);
-    final result = await pubsub.publish(
-      host,
-      nodeId,
-      payloadXml,
-      id: itemId,
-      options: _publishOptions(),
-      autoCreate: publishAutoCreate,
-      createNodeConfig: publishAutoCreate
-          ? _nodeConfig(accessModel).toNodeConfig()
-          : null,
-      emitOperationEvents: emitOperationEvents,
+    return syncOperation.run(
+      visible: emitOperationEvents,
+      emit: getAttributes().sendEvent,
+      succeeded: (result) => result.isSuccess,
+      action: () async {
+        final pubsub = _pubSub();
+        final host = _selfPepHost();
+        if (pubsub == null || host == null) {
+          return (isSuccess: false, error: null);
+        }
+        final itemId = itemIdOf(payload);
+        final payloadXml = await payloadToXml(payload);
+        final result = await pubsub.publish(
+          host,
+          nodeId,
+          payloadXml,
+          id: itemId,
+          options: _publishOptions(),
+          autoCreate: publishAutoCreate,
+          createNodeConfig: publishAutoCreate
+              ? _nodeConfig(accessModel).toNodeConfig()
+              : null,
+          emitOperationEvents: false,
+        );
+        if (result.isType<mox.PubSubError>()) {
+          final error = result.get<mox.PubSubError>();
+          if (sendLastPublishedItemValue == null ||
+              error is! mox.PreconditionsNotMetError) {
+            return (isSuccess: false, error: error);
+          }
+          final strippedResult = await pubsub.publish(
+            host,
+            nodeId,
+            payloadXml,
+            id: itemId,
+            options: _publishOptions(includeSendLastPublishedItem: false),
+            autoCreate: publishAutoCreate,
+            createNodeConfig: publishAutoCreate
+                ? _nodeConfig(accessModel).toNodeConfig()
+                : null,
+            emitOperationEvents: false,
+          );
+          if (strippedResult.isType<mox.PubSubError>()) {
+            return (
+              isSuccess: false,
+              error: strippedResult.get<mox.PubSubError>(),
+            );
+          }
+          if (!strippedResult.get<bool>()) {
+            return (isSuccess: false, error: null);
+          }
+        } else if (!result.get<bool>()) {
+          return (isSuccess: false, error: null);
+        }
+        cache[itemId] = payload;
+        emitUpdatePayload(payload);
+        return (isSuccess: true, error: null);
+      },
     );
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      if (sendLastPublishedItemValue == null ||
-          error is! mox.PreconditionsNotMetError) {
-        return (isSuccess: false, error: error);
-      }
-      final strippedResult = await pubsub.publish(
-        host,
-        nodeId,
-        payloadXml,
-        id: itemId,
-        options: _publishOptions(includeSendLastPublishedItem: false),
-        autoCreate: publishAutoCreate,
-        createNodeConfig: publishAutoCreate
-            ? _nodeConfig(accessModel).toNodeConfig()
-            : null,
-        emitOperationEvents: emitOperationEvents,
-      );
-      if (strippedResult.isType<mox.PubSubError>()) {
-        return (isSuccess: false, error: strippedResult.get<mox.PubSubError>());
-      }
-      if (!strippedResult.get<bool>()) return (isSuccess: false, error: null);
-    } else if (!result.get<bool>()) {
-      return (isSuccess: false, error: null);
-    }
-    cache[itemId] = payload;
-    emitUpdatePayload(payload);
-    return (isSuccess: true, error: null);
   }
 
   Future<bool> retractItem(String itemId) async {

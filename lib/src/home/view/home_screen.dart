@@ -71,6 +71,7 @@ import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/spam/view/spam_list.dart';
 import 'package:axichat/src/storage/database.dart' as db;
 import 'package:axichat/src/storage/models.dart' as m;
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:animations/animations.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
@@ -2925,6 +2926,7 @@ class _HomeBlocScope extends StatelessWidget {
         final locate = context.read;
         final settings = locate<SettingsCubit>().state;
         return HomeBloc(
+          refreshLinkedXmpp: locate<LinkedXmppAccountService>().refreshForHome,
           xmppService: locate<XmppService>(),
           emailService: settings.endpointConfig.smtpEnabled
               ? locate<EmailService>()
@@ -2965,7 +2967,22 @@ class _HomeBlocScope extends StatelessWidget {
                 return;
               }
               ShadToaster.maybeOf(context)?.show(
-                FeedbackToast.error(message: failure.resolve(context.l10n)),
+                FeedbackToast.error(
+                  message: {
+                    for (final account in state.failedLinkedAccounts)
+                      '$account · ${context.l10n.chatsRefreshFailed}',
+                    if (state.syncFailures.isEmpty &&
+                        state.failedLinkedAccounts.isEmpty &&
+                        state.xmppRefreshStage == null)
+                      failure.resolve(context.l10n)
+                    else if (failure != HomeRefreshFailure.xmpp)
+                      context.l10n.chatEmailSyncFailed,
+                    if (state.xmppRefreshStage case final stage?)
+                      stage.failureMessage(context.l10n),
+                    for (final part in state.syncFailures)
+                      part.failureMessage(context.l10n),
+                  }.join('\n'),
+                ),
               );
               locate<HomeBloc>().add(const HomeRefreshStatusCleared());
             },

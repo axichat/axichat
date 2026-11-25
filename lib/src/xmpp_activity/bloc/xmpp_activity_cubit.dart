@@ -97,6 +97,9 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     final key = _XmppOperationKey(
       kind: event.kind,
       accountJid: event.accountJid,
+      pubSubOperation: event.operationToken is XmppPubSubOperation
+          ? event.operationToken as XmppPubSubOperation
+          : null,
     );
     final now = _now();
 
@@ -120,6 +123,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
             ? event.accountJid
             : null,
         retryable: event.retryable,
+        existingId: _activeOperations[key]?.operationId,
       );
       final batch = _activeOperations[key];
       if (batch == null) {
@@ -185,6 +189,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     required String? accountJid,
     required String? accountLabel,
     required bool retryable,
+    required String? existingId,
   }) {
     final operations = List<XmppOperation>.of(_operations);
     if (retryable) {
@@ -201,8 +206,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     }
     final index = operations.lastIndexWhere(
       (item) =>
-          item.kind == kind &&
-          item.accountJid == accountJid &&
+          item.id == existingId &&
           item.status == XmppOperationStatus.inProgress,
     );
     if (index != -1) {
@@ -469,18 +473,6 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     _setOperations(operations);
   }
 
-  DateTime _startedAtForOperation(XmppOperation operation) {
-    final key = _XmppOperationKey(
-      kind: operation.kind,
-      accountJid: operation.accountJid,
-    );
-    final activeBatch = _activeOperations[key];
-    if (activeBatch == null || activeBatch.operationId != operation.id) {
-      return operation.startedAt;
-    }
-    return activeBatch.startedAt;
-  }
-
   Duration _maxDurationForOperationKind(XmppOperationKind kind) {
     return switch (kind) {
       XmppOperationKind.mamGlobalSync => _longMamSyncTimeout,
@@ -503,7 +495,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
         continue;
       }
       final timeout = _maxDurationForOperationKind(operation.kind);
-      final elapsed = now.difference(_startedAtForOperation(operation));
+      final elapsed = now.difference(operation.startedAt);
       if (elapsed < timeout) {
         continue;
       }
@@ -550,9 +542,9 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
           operation.retryable) {
         continue;
       }
-      final expiresAt = _startedAtForOperation(
-        operation,
-      ).add(_maxDurationForOperationKind(operation.kind));
+      final expiresAt = operation.startedAt.add(
+        _maxDurationForOperationKind(operation.kind),
+      );
       if (deadline == null || expiresAt.isBefore(deadline)) {
         deadline = expiresAt;
       }
@@ -569,15 +561,9 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     if (operation == null) {
       return;
     }
-    final key = _XmppOperationKey(
-      kind: operation.kind,
-      accountJid: operation.accountJid,
+    _activeOperations.removeWhere(
+      (_, batch) => batch.operationId == operation.id,
     );
-    final current = _activeOperations[key];
-    if (current == null || current.operationId != operation.id) {
-      return;
-    }
-    _activeOperations.remove(key);
   }
 
   @override
@@ -601,7 +587,12 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 }
 
 class _XmppOperationKey {
-  const _XmppOperationKey({required this.kind, this.accountJid});
+  const _XmppOperationKey({
+    required this.kind,
+    this.accountJid,
+    this.pubSubOperation,
+  });
+  final XmppPubSubOperation? pubSubOperation;
 
   final XmppOperationKind kind;
   final String? accountJid;
@@ -610,11 +601,12 @@ class _XmppOperationKey {
   bool operator ==(Object other) {
     return other is _XmppOperationKey &&
         other.kind == kind &&
-        other.accountJid == accountJid;
+        other.accountJid == accountJid &&
+        other.pubSubOperation == pubSubOperation;
   }
 
   @override
-  int get hashCode => Object.hash(kind, accountJid);
+  int get hashCode => Object.hash(kind, accountJid, pubSubOperation);
 }
 
 class _XmppOperationBatch {

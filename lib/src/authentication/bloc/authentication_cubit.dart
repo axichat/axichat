@@ -358,9 +358,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           if (connectionState == ConnectionState.connected) {
             await _triggerEmailReconnect();
             await _flushPendingAccountDeletions();
-          } else if (connectionState == ConnectionState.notConnected ||
-              connectionState == ConnectionState.error) {
-            await _emailService?.handleNetworkLost();
           }
           return connectionState;
         })

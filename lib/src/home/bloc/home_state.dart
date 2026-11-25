@@ -39,10 +39,15 @@ enum HomeSearchSlot {
 
 enum HomeRefreshFailure {
   email,
-  xmpp;
+  xmpp,
+  both;
 
   String resolve(AppLocalizations l10n) => switch (this) {
     HomeRefreshFailure.email => l10n.chatEmailSyncFailed,
+    HomeRefreshFailure.both => [
+      l10n.chatEmailSyncFailed,
+      l10n.xmppOperationPubSubFetchFailure,
+    ].join('\n'),
     HomeRefreshFailure.xmpp => l10n.xmppOperationPubSubFetchFailure,
   };
 }
@@ -151,6 +156,9 @@ class HomeState extends Equatable {
     required this.searchStates,
     required this.refreshStatus,
     this.refreshFailure,
+    this.xmppRefreshStage,
+    this.syncFailures = const [],
+    this.failedLinkedAccounts = const [],
     this.lastSyncedAt,
   });
 
@@ -187,6 +195,9 @@ class HomeState extends Equatable {
   final Map<HomeSearchSlot, TabSearchState> searchStates;
   final RequestStatus refreshStatus;
   final HomeRefreshFailure? refreshFailure;
+  final List<XmppPubSubOperation> syncFailures;
+  final List<String> failedLinkedAccounts;
+  final XmppRefreshStage? xmppRefreshStage;
   final DateTime? lastSyncedAt;
 
   TabSearchState? get currentTabState =>
@@ -205,6 +216,9 @@ class HomeState extends Equatable {
     Object? activeTab = _homeStateUnset,
     Map<HomeSearchSlot, TabSearchState>? searchStates,
     RequestStatus? refreshStatus,
+    Object? xmppRefreshStage = _homeStateUnset,
+    List<XmppPubSubOperation>? syncFailures,
+    List<String>? failedLinkedAccounts,
     Object? refreshFailure = _homeStateUnset,
     Object? lastSyncedAt = _homeStateUnset,
   }) {
@@ -216,6 +230,11 @@ class HomeState extends Equatable {
           : activeTab as HomeTab?,
       searchStates: searchStates ?? this.searchStates,
       refreshStatus: refreshStatus ?? this.refreshStatus,
+      xmppRefreshStage: xmppRefreshStage == _homeStateUnset
+          ? this.xmppRefreshStage
+          : xmppRefreshStage as XmppRefreshStage?,
+      syncFailures: syncFailures ?? this.syncFailures,
+      failedLinkedAccounts: failedLinkedAccounts ?? this.failedLinkedAccounts,
       refreshFailure: refreshFailure == _homeStateUnset
           ? this.refreshFailure
           : refreshFailure as HomeRefreshFailure?,
@@ -233,6 +252,9 @@ class HomeState extends Equatable {
     searchStates,
     refreshStatus,
     refreshFailure,
+    syncFailures,
+    failedLinkedAccounts,
+    xmppRefreshStage,
     lastSyncedAt,
   ];
 }

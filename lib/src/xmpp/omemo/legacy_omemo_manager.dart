@@ -313,7 +313,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       );
     }
     final items = result.get<List<mox.PubSubItem>>();
-    if (items.isEmpty || items.first.payload == null) {
+    if (items.isNotEmpty && items.first.payload == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+    if (items.isEmpty) {
       if (allowMissing) {
         final deviceList = await _rememberDeviceList(
           jid.toBare().toString(),

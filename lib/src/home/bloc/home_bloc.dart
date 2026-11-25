@@ -4,12 +4,14 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/email_recipient_models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:logging/logging.dart';
@@ -29,8 +31,8 @@ enum _HomeRefreshOutcome {
 
   HomeRefreshFailure get visibleFailure => switch (this) {
     _HomeRefreshOutcome.emailFailure => HomeRefreshFailure.email,
-    _HomeRefreshOutcome.xmppFailure ||
-    _HomeRefreshOutcome.failure => HomeRefreshFailure.xmpp,
+    _HomeRefreshOutcome.xmppFailure => HomeRefreshFailure.xmpp,
+    _HomeRefreshOutcome.failure => HomeRefreshFailure.both,
     _HomeRefreshOutcome.success => throw StateError(
       'Successful refresh has no failure.',
     ),
@@ -53,10 +55,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeBloc({
     required XmppService xmppService,
     EmailService? emailService,
+    Future<List<String>> Function()? refreshLinkedXmpp,
     required List<HomeTab> tabs,
     Map<HomeTab, SearchFilterId?> initialFilters = const {},
   }) : _xmppService = xmppService,
        _emailService = emailService,
+       _refreshLinkedXmpp = refreshLinkedXmpp,
        super(HomeState.initial(tabs: tabs, initialFilters: initialFilters)) {
     on<HomeActiveTabChanged>(_onActiveTabChanged);
     on<HomeSearchVisibilityChanged>(_onSearchVisibilityChanged);
@@ -73,6 +77,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   final XmppService _xmppService;
+  final Future<List<String>> Function()? _refreshLinkedXmpp;
   final Logger _log = Logger('HomeBloc');
   EmailService? _emailService;
   StreamSubscription<void>? _emailSyncSubscription;
@@ -191,19 +196,41 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       state.copyWith(
         refreshStatus: RequestStatus.loading,
         refreshFailure: null,
+        syncFailures: const [],
+        failedLinkedAccounts: const [],
+        xmppRefreshStage: null,
       ),
     );
 
-    final task = _runAfterSilentSync(action);
+    final timer = Stopwatch()..start();
+    SafeLogging.traceRefresh('pull start');
+    final report = XmppManualRefreshReport();
+    final task = _runAfterRefreshLoadingTick(() => report.run(action));
     _syncTask = task;
 
     try {
       final outcome = await task;
-      if (outcome.isFailure) {
+      SafeLogging.traceRefresh(
+        'pull end ms=${timer.elapsedMilliseconds} outcome=${outcome.name} '
+        'features=${report.failures.keys.join(',')} '
+        'linkedFailures=${report.failedLinkedAccounts.length}',
+      );
+      if (outcome.isFailure ||
+          report.failures.isNotEmpty ||
+          report.failedLinkedAccounts.isNotEmpty) {
         emit(
           state.copyWith(
             refreshStatus: RequestStatus.failure,
-            refreshFailure: visibleFailure ? outcome.visibleFailure : null,
+            refreshFailure: visibleFailure
+                ? (outcome.isFailure
+                      ? outcome.visibleFailure
+                      : HomeRefreshFailure.xmpp)
+                : null,
+            xmppRefreshStage: report.stage,
+            syncFailures: List.unmodifiable(report.failures.values),
+            failedLinkedAccounts: List.unmodifiable(
+              report.failedLinkedAccounts,
+            ),
           ),
         );
         return;
@@ -259,13 +286,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   ) async {
     await Future<void>.delayed(Duration.zero);
     return action();
-  }
-
-  Future<_HomeRefreshOutcome> _runAfterSilentSync(
-    Future<_HomeRefreshOutcome> Function() action,
-  ) async {
-    await _silentSyncTask;
-    return _runAfterRefreshLoadingTick(action);
   }
 
   Future<void> _runSilentSyncTask(
@@ -407,10 +427,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     final outcomes = await Future.wait([
       _runEmailSessionSync(),
       _runXmppSessionSync(),
+      _runLinkedXmppSessionSync(),
     ]);
     final emailOutcome = outcomes.first;
-    final xmppOutcome = outcomes.last;
+    final xmppOutcome = outcomes[1];
 
+    if (xmppOutcome.isFailure && emailOutcome.isFailure) {
+      return _HomeRefreshOutcome.failure;
+    }
     if (xmppOutcome.isFailure) {
       return _HomeRefreshOutcome.xmppFailure;
     }
@@ -420,15 +444,31 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     return _HomeRefreshOutcome.success;
   }
 
+  Future<_HomeRefreshTargetOutcome> _runLinkedXmppSessionSync() async {
+    final refresh = _refreshLinkedXmpp;
+    if (refresh == null) return _HomeRefreshTargetOutcome.skipped;
+    final failed = await refresh();
+    XmppManualRefreshReport.current?.failedLinkedAccounts.addAll(failed);
+    return failed.isEmpty
+        ? _HomeRefreshTargetOutcome.success
+        : _HomeRefreshTargetOutcome.failure;
+  }
+
   Future<_HomeRefreshTargetOutcome> _runEmailSessionSync() async {
+    await _silentSyncTask;
     final emailService = _emailService;
     if (emailService == null) {
       return _HomeRefreshTargetOutcome.skipped;
     }
-    final didSync = await emailService.syncSessionState();
-    return didSync
-        ? _HomeRefreshTargetOutcome.success
-        : _HomeRefreshTargetOutcome.failure;
+    try {
+      final didSync = await emailService.syncSessionState();
+      return didSync
+          ? _HomeRefreshTargetOutcome.success
+          : _HomeRefreshTargetOutcome.failure;
+    } on Exception catch (error, trace) {
+      _log.fine('Email refresh failed.', error, trace);
+      return _HomeRefreshTargetOutcome.failure;
+    }
   }
 
   Future<_HomeRefreshTargetOutcome> _runXmppSessionSync() async {

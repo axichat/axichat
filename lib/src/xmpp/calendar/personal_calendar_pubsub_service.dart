@@ -33,6 +33,23 @@ final class PersonalCalendarSnapshotSyncSignal {
     Completer<CalendarSnapshotPublishStatus>? completer,
   }) : _completer = completer ?? Completer<CalendarSnapshotPublishStatus>();
 
+  final XmppManualRefreshReport? _refreshReport =
+      XmppManualRefreshReport.current;
+
+  Future<CalendarSnapshotPublishStatus> handle(
+    Future<CalendarSnapshotPublishStatus> Function(
+      PersonalCalendarSnapshotSyncSignal,
+    )
+    action,
+  ) {
+    final report = _refreshReport;
+    if (report == null || !report.active) return action(this);
+    return runZoned(
+      () => action(this),
+      zoneValues: {XmppManualRefreshReport: report},
+    );
+  }
+
   final PersonalCalendarSnapshotSyncSignalKind kind;
   final CalendarModel? remoteModel;
   final Completer<CalendarSnapshotPublishStatus> _completer;
@@ -458,6 +475,13 @@ mixin PersonalCalendarPubSubService
       PersonalCalendarSnapshotSyncSignalKind.bootstrap,
     );
     if (status != CalendarSnapshotPublishStatus.idle) {
+      final report = XmppManualRefreshReport.current;
+      if (report != null) {
+        report.failures[calendarSnapshotPubSubNode] = XmppPubSubOperation(
+          calendarSnapshotPubSubNode,
+          XmppOperationKind.pubSubCalendarSnapshot,
+        );
+      }
       throw XmppSyncIncompleteException();
     }
   }

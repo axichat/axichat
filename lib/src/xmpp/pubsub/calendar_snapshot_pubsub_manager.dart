@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
@@ -304,6 +305,25 @@ final class CalendarSnapshotPubSubManager
     required String sourceId,
     bool emitOperationEvents = true,
   }) async {
+    return syncOperation.run(
+      visible: emitOperationEvents,
+      emit: getAttributes().sendEvent,
+      action: () => _readSnapshots(sourceId),
+      succeeded: (snapshot) => snapshot.isSuccess,
+    );
+  }
+
+  static const int _replicaReadConcurrency = 4;
+
+  Future<
+    ({
+      List<PersonalCalendarSnapshotPubSubPayload> items,
+      String? currentChecksum,
+      String? ownChecksum,
+      bool isSuccess,
+    })
+  >
+  _readSnapshots(String sourceId) async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
     );
@@ -331,9 +351,7 @@ final class CalendarSnapshotPubSubManager
         isSuccess: false,
       );
     }
-    final legacy = await fetchAllWithStatus(
-      emitOperationEvents: emitOperationEvents,
-    );
+    final legacy = await fetchAllWithStatus(emitOperationEvents: false);
     if (!legacy.isSuccess || legacy.items.length > 1) {
       return (
         items: items,
@@ -348,58 +366,75 @@ final class CalendarSnapshotPubSubManager
             .where((node) => node.startsWith(replicaNodePrefix))
             .toList()
           ..sort();
-    for (final node in nodes) {
-      final result = await pubsub
-          .getItem(
-            host,
-            node,
-            PersonalCalendarSnapshotPubSubPayload.currentItemId,
-            emitOperationEvents: emitOperationEvents,
-          )
-          .timeout(PubSubManager.itemRequestTimeout);
-      if (result.isType<mox.PubSubError>()) {
-        final error = result.get<mox.PubSubError>();
-        if (error is mox.ItemNotFoundError ||
-            error is mox.NoItemReturnedError) {
-          final contents = await pubsub.getItemIds(host, node);
-          if (contents.error == null &&
-              contents.isComplete &&
-              contents.itemIds.isEmpty) {
-            continue;
+    SafeLogging.traceRefresh('calendar replicaCount=${nodes.length}');
+    for (
+      var offset = 0;
+      offset < nodes.length;
+      offset += _replicaReadConcurrency
+    ) {
+      final batch = nodes
+          .skip(offset)
+          .take(_replicaReadConcurrency)
+          .toList(growable: false);
+      final results = await Future.wait(
+        batch.map(
+          (node) => pubsub
+              .getItem(
+                host,
+                node,
+                PersonalCalendarSnapshotPubSubPayload.currentItemId,
+                emitOperationEvents: false,
+              )
+              .timeout(PubSubManager.itemRequestTimeout),
+        ),
+      );
+      for (var index = 0; index < batch.length; index++) {
+        final node = batch[index];
+        final result = results[index];
+        if (result.isType<mox.PubSubError>()) {
+          final error = result.get<mox.PubSubError>();
+          if (error is mox.ItemNotFoundError ||
+              error is mox.NoItemReturnedError) {
+            final contents = await pubsub.getItemIds(host, node);
+            if (contents.error == null &&
+                contents.isComplete &&
+                contents.itemIds.isEmpty) {
+              continue;
+            }
           }
+          return (
+            items: items,
+            currentChecksum: null,
+            ownChecksum: null,
+            isSuccess: false,
+          );
         }
-        return (
-          items: items,
-          currentChecksum: null,
-          ownChecksum: null,
-          isSuccess: false,
-        );
+        final item = result.get<mox.PubSubItem>();
+        final xml = item.payload;
+        if (item.node != node ||
+            item.id != PersonalCalendarSnapshotPubSubPayload.currentItemId ||
+            xml == null) {
+          return (
+            items: items,
+            currentChecksum: null,
+            ownChecksum: null,
+            isSuccess: false,
+          );
+        }
+        final payload = parsePayload(xml, itemId: item.id);
+        if (payload == null ||
+            xml.attributes[_sourceIdAttr] != payload.sourceId ||
+            _replicaNodeForSource(payload.sourceId) != node) {
+          return (
+            items: items,
+            currentChecksum: null,
+            ownChecksum: null,
+            isSuccess: false,
+          );
+        }
+        items.add(payload);
+        if (node == ownNode) ownChecksum = payload.checksum;
       }
-      final item = result.get<mox.PubSubItem>();
-      final xml = item.payload;
-      if (item.node != node ||
-          item.id != PersonalCalendarSnapshotPubSubPayload.currentItemId ||
-          xml == null) {
-        return (
-          items: items,
-          currentChecksum: null,
-          ownChecksum: null,
-          isSuccess: false,
-        );
-      }
-      final payload = parsePayload(xml, itemId: item.id);
-      if (payload == null ||
-          xml.attributes[_sourceIdAttr] != payload.sourceId ||
-          _replicaNodeForSource(payload.sourceId) != node) {
-        return (
-          items: items,
-          currentChecksum: null,
-          ownChecksum: null,
-          isSuccess: false,
-        );
-      }
-      items.add(payload);
-      if (node == ownNode) ownChecksum = payload.checksum;
     }
     return (
       items: items,

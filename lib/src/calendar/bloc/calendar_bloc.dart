@@ -421,8 +421,8 @@ class CalendarBloc extends BaseCalendarBloc {
           _pendingPersonalCalendarSnapshotDispatch =
               _pendingPersonalCalendarSnapshotDispatch.then((_) async {
                 try {
-                  final status = await _handlePersonalCalendarSnapshotSignal(
-                    signal,
+                  final status = await signal.handle(
+                    _handlePersonalCalendarSnapshotSignal,
                   );
                   signal.complete(status);
                 } catch (error, stackTrace) {
