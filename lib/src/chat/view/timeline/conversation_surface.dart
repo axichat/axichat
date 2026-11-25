@@ -14,6 +14,7 @@ enum _ChatTimelineLoadingPhase {
 
 class _ChatTimelineViewport extends StatelessWidget {
   const _ChatTimelineViewport({
+    required this.active,
     required this.loadingMessages,
     required this.hideTimelineUntilInitialReadiness,
     required this.messageListKey,
@@ -32,6 +33,7 @@ class _ChatTimelineViewport extends StatelessWidget {
     this.banner,
   });
 
+  final bool active;
   final bool loadingMessages;
   final bool hideTimelineUntilInitialReadiness;
   final Key messageListKey;
@@ -117,7 +119,13 @@ class _ChatTimelineViewport extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) => Column(
                   children: [
-                    const Spacer(),
+                    Expanded(
+                      child: active
+                          ? const MessageOperationOverlayAnchor.timeline(
+                              child: SizedBox.expand(),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                     if (loadingPhase.paintsTimeline)
                       ConstrainedBox(
                         constraints: BoxConstraints(
@@ -653,6 +661,14 @@ class _ChatMainConversationSection extends StatelessWidget {
           onMessageLinkTap: onMessageLinkTap,
         ),
         timelineViewport: _ChatTimelineViewport(
+          active:
+              active &&
+              (!isWelcomeChat ||
+                  context.select<ChatsCubit, bool>(
+                    (cubit) =>
+                        cubit.state.openJid != null &&
+                        cubit.state.openJid == chatEntity?.chatId,
+                  )),
           loadingMessages: loadingMessages,
           hideTimelineUntilInitialReadiness: hideTimelineUntilInitialReadiness,
           messageListKey: messageListKey,

@@ -157,15 +157,11 @@ class AuthenticatedShellRoute extends ShellRouteData {
   Widget builder(BuildContext context, GoRouterState state, Widget navigator) =>
       AxiRouteVisibility(
         current: AxiRouteVisibility.isCurrentOf(context),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            navigator,
-            if (context.select(
-              (AuthenticationCubit cubit) => cubit.state.allowsForegroundAccess,
-            ))
-              const MessageOperationOverlays(),
-          ],
+        child: MessageOperationOverlayHost(
+          enabled: context.select(
+            (AuthenticationCubit cubit) => cubit.state.allowsForegroundAccess,
+          ),
+          child: navigator,
         ),
       );
 }

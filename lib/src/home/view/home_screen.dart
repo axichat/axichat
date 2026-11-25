@@ -61,6 +61,7 @@ import 'package:axichat/src/folders/view/recipient_folder_rules.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -1256,10 +1257,29 @@ class _HomeShellTopFrame extends StatelessWidget {
     final minimizedDraftsVisible =
         EnvScope.of(context).commandSurface == CommandSurface.sheet &&
         showMinimizedDrafts;
-    final routedChild = MediaQuery.removePadding(
-      context: context,
-      removeTop: true,
-      child: child,
+    final routedChild = Stack(
+      fit: StackFit.expand,
+      children: [
+        MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: child,
+        ),
+        Positioned.fill(
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: context.sizing.appBarHeight,
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: const MessageOperationOverlayAnchor.home(
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
     return ColoredBox(
       color: context.colorScheme.background,

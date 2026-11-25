@@ -17,6 +17,7 @@ import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class OperationOverlay extends StatelessWidget {
@@ -1263,31 +1264,173 @@ String _resolveOperationLabel(
   };
 }
 
+class MessageOperationOverlayHost extends StatefulWidget {
+  const MessageOperationOverlayHost({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<MessageOperationOverlayHost> createState() =>
+      _MessageOperationOverlayHostState();
+}
+
+class _MessageOperationOverlayHostState
+    extends State<MessageOperationOverlayHost> {
+  final _home = _OperationViewportLink();
+  final _timeline = _OperationViewportLink();
+  late final _resizes = Listenable.merge([_home, _timeline]);
+
+  @override
+  void dispose() {
+    _home.dispose();
+    _timeline.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = MediaQuery.viewPaddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return _OperationOverlayLinks(
+      home: _home,
+      timeline: _timeline,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (widget.enabled)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                padding.left,
+                padding.top + context.sizing.appBarHeight,
+                padding.right,
+                math.max(padding.bottom, keyboard),
+              ),
+              child: CompositedTransformFollower(
+                link: _home,
+                targetAnchor: Alignment.bottomLeft,
+                followerAnchor: Alignment.bottomLeft,
+                child: CompositedTransformFollower(
+                  link: _timeline,
+                  targetAnchor: Alignment.bottomLeft,
+                  followerAnchor: Alignment.bottomLeft,
+                  child: ListenableBuilder(
+                    listenable: _resizes,
+                    builder: (context, child) => ConstraintsTransformBox(
+                      alignment: Alignment.bottomLeft,
+                      constraintsTransform: (constraints) {
+                        final viewport =
+                            _timeline.leaderSize ??
+                            _home.leaderSize ??
+                            constraints.biggest;
+                        return BoxConstraints.tight(
+                          constraints.loosen().constrain(viewport),
+                        );
+                      },
+                      child: child,
+                    ),
+                    child: const MessageOperationOverlays(),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OperationViewportLink extends LayerLink with ChangeNotifier {
+  int? _pendingResize;
+
+  @override
+  set leaderSize(Size? size) {
+    if (size == super.leaderSize) return;
+    super.leaderSize = size;
+    _pendingResize ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _pendingResize = null;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    final pending = _pendingResize;
+    if (pending != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(pending);
+    }
+    super.dispose();
+  }
+}
+
+class _OperationOverlayLinks extends InheritedWidget {
+  const _OperationOverlayLinks({
+    required this.home,
+    required this.timeline,
+    required super.child,
+  });
+
+  final _OperationViewportLink home;
+  final _OperationViewportLink timeline;
+
+  @override
+  bool updateShouldNotify(_OperationOverlayLinks oldWidget) => false;
+}
+
+class MessageOperationOverlayAnchor extends StatelessWidget {
+  const MessageOperationOverlayAnchor.home({super.key, required this.child})
+    : _timeline = false;
+  const MessageOperationOverlayAnchor.timeline({super.key, required this.child})
+    : _timeline = true;
+
+  final bool _timeline;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final links = context
+        .dependOnInheritedWidgetOfExactType<_OperationOverlayLinks>();
+    if (links == null ||
+        !TickerMode.valuesOf(context).enabled ||
+        !AxiRouteVisibility.isCurrentOf(context)) {
+      return child;
+    }
+    return _OperationOverlayTarget(
+      link: _timeline ? links.timeline : links.home,
+      child: child,
+    );
+  }
+}
+
+class _OperationOverlayTarget extends CompositedTransformTarget {
+  const _OperationOverlayTarget({required super.link, required super.child});
+
+  @override
+  void didUnmountRenderObject(covariant RenderObject renderObject) {
+    if (link.leader == null) link.leaderSize = null;
+    super.didUnmountRenderObject(renderObject);
+  }
+}
+
 class MessageOperationOverlays extends StatelessWidget {
   const MessageOperationOverlays({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final viewPadding = MediaQuery.viewPaddingOf(context);
     final scrollBehavior = ScrollConfiguration.of(context);
     return Material(
       type: MaterialType.transparency,
       child: Align(
-        alignment: Alignment.topLeft,
+        alignment: Alignment.bottomLeft,
         child: Padding(
-          padding: EdgeInsets.only(
-            top:
-                viewPadding.top +
-                context.sizing.appBarHeight +
-                context.spacing.s,
-            left: context.spacing.m + viewPadding.left,
-            right: context.spacing.m + viewPadding.right,
-            bottom:
-                context.spacing.l +
-                math.max(
-                  MediaQuery.viewInsetsOf(context).bottom,
-                  viewPadding.bottom,
-                ),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.m,
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
