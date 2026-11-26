@@ -334,29 +334,32 @@ class _DraftsListBody extends StatelessWidget {
       child: AxiCollectionListView(
         loadMoreOnLayout: false,
         onLoadMore: loadingOlder || onOlder == null ? null : onAutoLoadOlder,
-        footer: Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            spacing.s,
-            horizontalPadding,
-            context.sizing.buttonHeightRegular + spacing.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (onOlder != null)
-                AxiButton.outline(
+        footer: onOlder == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  spacing.s,
+                  horizontalPadding,
+                  context.sizing.buttonHeightRegular + spacing.xl,
+                ),
+                child: AxiButton.outline(
                   loading: loadingOlder,
                   onPressed: loadingOlder ? null : onOlder,
                   child: Text(
                     searching ? l10n.draftSearchOlder : l10n.folderLoadMore,
                   ),
                 ),
-            ],
-          ),
+              ),
+        padding: EdgeInsets.only(
+          top: spacing.m,
+          bottom: onOlder == null
+              ? context.sizing.buttonHeightRegular + spacing.xl
+              : 0,
         ),
-        padding: EdgeInsets.only(top: spacing.m),
         itemKeys: [for (final item in items) item.id],
+        traverseItemChildren: (index) =>
+            issuesForDraft(items[index]).isNotEmpty,
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
           child: Center(
@@ -599,9 +602,11 @@ class _DraftListTileState extends State<_DraftListTile> {
                 ),
                 for (final issue in widget.issueRows)
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.s,
-                      vertical: spacing.xs,
+                    padding: EdgeInsetsDirectional.only(
+                      start: spacing.s,
+                      end: spacing.s + iconCutoutDepth,
+                      top: spacing.xs,
+                      bottom: spacing.xs,
                     ),
                     child: issue,
                   ),

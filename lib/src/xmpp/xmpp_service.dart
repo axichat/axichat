@@ -2131,7 +2131,16 @@ class XmppService extends XmppBase
         final archive =
             _activeBootstrapOperations[_mamGlobalBootstrapOperationName] ??
             joined[_mamGlobalBootstrapOperationName];
-        final report = XmppManualRefreshReport.current;
+        final report =
+            operations.any(
+              (operation) =>
+                  !operation.finishAfterManualRefresh &&
+                  operation.startAfter.contains(
+                    _mamGlobalBootstrapOperationName,
+                  ),
+            )
+            ? XmppManualRefreshReport.current
+            : null;
         scheduled[_mamGlobalBootstrapOperationName] = archive == null
             ? Future<void>.value()
             : report?.waitForArchiveImport(archive.future) ?? archive.future;
@@ -2185,14 +2194,16 @@ class XmppService extends XmppBase
       );
     }
     return _bootstrapRunResultFor(
-      operations: operations,
+      operations: trigger == XmppBootstrapTrigger.manualRefresh
+          ? operations.where((operation) => !operation.finishAfterManualRefresh)
+          : operations,
       completedOperations: completedOperations,
       aborted: _bootstrapRunAborted(runEpoch),
     );
   }
 
   _XmppBootstrapRunResult _bootstrapRunResultFor({
-    required List<XmppBootstrapOperation> operations,
+    required Iterable<XmppBootstrapOperation> operations,
     required Map<Object, _XmppBootstrapOperationOutcome> completedOperations,
     required bool aborted,
   }) {

@@ -140,11 +140,26 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     final manager = _connection.getManager<RemindersPubSubManager>();
     if (manager == null || !pubSubSupport.canUsePepNodes) return;
     final stream = _bootstrapOperationEpoch;
+    await manager.syncOperation.run(
+      visible: true,
+      emit: emitXmppOperation,
+      action: () => _reconcileReminderRules(manager, account, stream),
+      succeeded: (_) => true,
+    );
+  }
+
+  Future<void> _reconcileReminderRules(
+    RemindersPubSubManager manager,
+    String account,
+    int stream,
+  ) async {
     await manager.ensureNode(emitOperationEvents: false);
     await manager.subscribe(emitOperationEvents: false);
     _requireReminderStream(account, stream);
     final revision = manager.nodeSession.subscriptionRevision;
-    final snapshot = await manager.fetchAllWithStatus();
+    final snapshot = await manager.fetchAllWithStatus(
+      emitOperationEvents: false,
+    );
     _requireReminderStream(account, stream);
     if (!snapshot.isSuccess) throw XmppSyncIncompleteException();
     final rules = await _mergeReminderRules(account, snapshot.items, stream);
@@ -152,11 +167,21 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     for (final rule in rules.values) {
       final existing = remote[rule.target];
       if (existing == null || rule.compareRevision(existing) > 0) {
-        await _syncReminderRule(account, rule.target, stream);
+        await _syncReminderRule(
+          account,
+          rule.target,
+          stream,
+          reportSync: false,
+        );
       }
     }
     _requireReminderStream(account, stream);
-    if (!snapshot.isComplete) throw XmppSyncIncompleteException();
+    if (!snapshot.isComplete ||
+        !manager.nodeSession.configurationConfirmed ||
+        !manager.nodeSession.subscriptionReady ||
+        revision != manager.nodeSession.subscriptionRevision) {
+      throw XmppSyncIncompleteException();
+    }
     manager.recordCoverage(stream, revision);
   }
 
@@ -171,11 +196,26 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
   Future<void> _syncReminderRule(
     String account,
     ReminderTarget target,
-    int stream,
-  ) => _reminderSyncOperations.run(() async {
+    int stream, {
+    bool reportSync = true,
+  }) => _reminderSyncOperations.run(() async {
     _requireReminderStream(account, stream);
     final manager = _connection.getManager<RemindersPubSubManager>();
     if (manager == null || !pubSubSupport.canUsePepNodes) return;
+    await manager.syncOperation.run(
+      visible: reportSync,
+      emit: emitXmppOperation,
+      action: () => _reconcileReminderRule(manager, account, target, stream),
+      succeeded: (_) => true,
+    );
+  });
+
+  Future<void> _reconcileReminderRule(
+    RemindersPubSubManager manager,
+    String account,
+    ReminderTarget target,
+    int stream,
+  ) async {
     await manager.ensureNode(emitOperationEvents: false);
     _requireReminderStream(account, stream);
     final confirmed = await manager.readItem(
@@ -192,10 +232,10 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     _requireReminderStream(account, stream);
     if (local != null &&
         (existing == null || local.compareRevision(existing) > 0) &&
-        !await manager.publishItem(local)) {
+        !await manager.publishItem(local, emitOperationEvents: false)) {
       throw XmppSyncIncompleteException();
     }
-  });
+  }
 
   Future<Map<ReminderTarget, ReminderRule>> _mergeReminderRules(
     String account,
@@ -232,16 +272,15 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     if (manager == null || manager.coversStream(stream)) return;
     final account = _reminderAccount();
     const recentRequestTimeout = Duration(seconds: 2);
-    final page = await manager.readRecentPage(
-      older: false,
-      epoch: stream,
-      limit: 1,
-      itemTimeout: recentRequestTimeout,
-    );
+    final recent = await manager.readLatestItem(timeout: recentRequestTimeout);
     _requireReminderStream(account, stream);
-    if (!page.isSuccess) return;
-    await _mergeReminderRules(account, page.items, stream);
-    manager.acknowledgePage(page.items);
+    if (recent.item case final rule? when recent.success) {
+      try {
+        await _mergeReminderRules(account, [rule], stream);
+      } on XmppUnknownException catch (error) {
+        if (error.wrapped is! FileSystemException) rethrow;
+      }
+    }
   }
 
   @override

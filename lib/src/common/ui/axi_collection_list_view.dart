@@ -108,6 +108,7 @@ class AxiCollectionListView extends StatefulWidget {
     this.autofocus = false,
     this.onLoadMore,
     this.loadMoreOnLayout = true,
+    this.traverseItemChildren,
   });
 
   final List<Object> itemKeys;
@@ -124,6 +125,7 @@ class AxiCollectionListView extends StatefulWidget {
   final bool autofocus;
   final VoidCallback? onLoadMore;
   final bool loadMoreOnLayout;
+  final bool Function(int index)? traverseItemChildren;
 
   @override
   State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
@@ -186,7 +188,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
       revealItem: _revealItem,
       emptyLabel: widget.emptyLabel,
       child: widget.itemKeys.isEmpty
-          ? context.designMode.isRefined
+          ? context.designMode.isRefined && widget.footer == null
                 ? SliverFillRemaining(
                     hasScrollBody: false,
                     child: widget.empty ?? const SizedBox.shrink(),
@@ -200,6 +202,8 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
               itemBuilder: (context, index) => AxiCollectionItem(
                 key: ValueKey(widget.itemKeys[index]),
                 itemKey: widget.itemKeys[index],
+                traverseChildren:
+                    widget.traverseItemChildren?.call(index) == true,
                 builder: (context, focusNode) =>
                     widget.itemBuilder(context, index, focusNode),
               ),

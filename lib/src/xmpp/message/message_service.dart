@@ -4076,6 +4076,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
         return false;
       }
+      final actorId = await _ensureDraftSourceId();
+      if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+        return false;
+      }
       await _dbOp<XmppDatabase>(
         (db) => db.markDraftReplicaSyncIssue(
           itemId: value.itemId,
@@ -4083,7 +4087,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           issue: null,
         ),
       );
-      final actorId = await _ensureDraftSourceId();
       if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
         return false;
       }

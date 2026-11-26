@@ -345,7 +345,6 @@ final class ChatSettingsPubSubManager
   _unresolvedSnapshot;
   static const _maxTargetedAttempts = 8;
   static const _targetedReadBatchSize = 4;
-  static const _targetedReadTimeout = Duration(seconds: 3);
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(settingsSyncRateLimit);
@@ -397,15 +396,7 @@ final class ChatSettingsPubSubManager
 
   Future<List<({bool success, ChatSettingsSyncPayload? item})>> _recheckItems(
     List<String> ids,
-  ) => Future.wait(
-    ids.map(
-      (id) => readItem(
-        id,
-        emitOperationEvents: false,
-        itemTimeout: _targetedReadTimeout,
-      ),
-    ),
-  );
+  ) => Future.wait(ids.map((id) => readItem(id, emitOperationEvents: false)));
 
   Future<
     ({List<ChatSettingsSyncPayload> items, bool isSuccess, bool isComplete})
@@ -417,6 +408,7 @@ final class ChatSettingsPubSubManager
         action: () async {
           final revision = nodeSession.subscriptionRevision;
           final unresolved = _unresolvedSnapshot;
+          final verified = <String, ChatSettingsSyncPayload>{};
           if (unresolved != null) {
             SafeLogging.traceRefresh(
               'chat settings unresolved=${unresolved.ids.length} '
@@ -434,6 +426,9 @@ final class ChatSettingsPubSubManager
               unresolved.attempts < _maxTargetedAttempts) {
             final ids = unresolved.ids.take(_targetedReadBatchSize).toList();
             final reads = await _recheckItems(ids);
+            for (final read in reads) {
+              if (read.item case final item?) verified[item.itemId] = item;
+            }
             if (reads.every((read) => !read.success)) {
               _unresolvedSnapshot = (
                 stream: stream,
@@ -453,9 +448,14 @@ final class ChatSettingsPubSubManager
             emitOperationEvents: false,
             parseItem: parsePayload,
             recoverRejected: (ids) async {
-              final batch = ids.take(_targetedReadBatchSize).toList();
+              final batch = ids
+                  .where((id) => !verified.containsKey(id))
+                  .take(_targetedReadBatchSize)
+                  .toList();
               final results = await _recheckItems(batch);
               return {
+                for (final id in ids)
+                  if (verified[id] case final item?) id: item,
                 for (var index = 0; index < batch.length; index++)
                   if (results[index].item case final item?) batch[index]: item,
               };
