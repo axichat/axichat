@@ -982,9 +982,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 _bootstrapOperationEpoch,
               ) !=
               true) {
-            await syncChatSettingsSnapshot(
-              retryUnresolved: XmppManualRefreshReport.current != null,
-            );
+            await syncChatSettingsSnapshot(retryUnresolved: true);
           }
         },
       ),

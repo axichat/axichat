@@ -102,11 +102,18 @@ final class ChatSettingsSyncPayload {
       normalized,
       maxBytes: chatSettingsSyncMaxPayloadBytes,
     )) {
+      SafeLogging.traceRefresh('chat settings data exceeds byte limit');
       return null;
     }
     try {
-      return normalizeSettingsData(jsonDecode(normalized));
+      final decoded = jsonDecode(normalized);
+      if (decoded is! Map) {
+        SafeLogging.traceRefresh('chat settings data is not a JSON object');
+        return null;
+      }
+      return normalizeSettingsData(decoded);
     } on FormatException {
+      SafeLogging.traceRefresh('chat settings data is invalid JSON');
       return null;
     }
   }
@@ -334,7 +341,11 @@ final class ChatSettingsPubSubManager
   static const String managerId = 'axi.chat.settings';
 
   final String _maxItems;
-  ({int stream, int revision, Set<String> ids})? _unresolvedSnapshot;
+  ({int stream, int revision, Set<String> ids, int attempts})?
+  _unresolvedSnapshot;
+  static const _maxTargetedAttempts = 8;
+  static const _targetedReadBatchSize = 4;
+  static const _targetedReadTimeout = Duration(seconds: 3);
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(settingsSyncRateLimit);
@@ -384,6 +395,18 @@ final class ChatSettingsPubSubManager
 
   Future<bool> retractSettings(String itemId) => retractItem(itemId);
 
+  Future<List<({bool success, ChatSettingsSyncPayload? item})>> _recheckItems(
+    List<String> ids,
+  ) => Future.wait(
+    ids.map(
+      (id) => readItem(
+        id,
+        emitOperationEvents: false,
+        itemTimeout: _targetedReadTimeout,
+      ),
+    ),
+  );
+
   Future<
     ({List<ChatSettingsSyncPayload> items, bool isSuccess, bool isComplete})
   >
@@ -394,40 +417,56 @@ final class ChatSettingsPubSubManager
         action: () async {
           final revision = nodeSession.subscriptionRevision;
           final unresolved = _unresolvedSnapshot;
+          if (unresolved != null) {
+            SafeLogging.traceRefresh(
+              'chat settings unresolved=${unresolved.ids.length} '
+              'targeted=$retryUnresolved '
+              'sameStream=${unresolved.stream == stream} '
+              'sameSubscription=${unresolved.revision == revision} '
+              'subscribed=${nodeSession.subscriptionReady}',
+            );
+          }
           if (retryUnresolved &&
               unresolved != null &&
               unresolved.stream == stream &&
               unresolved.revision == revision &&
-              nodeSession.subscriptionReady) {
-            final repaired = <ChatSettingsSyncPayload>[];
-            final remaining = <String>{};
-            for (final id in unresolved.ids) {
-              final read = await readItem(id, emitOperationEvents: false);
-              if (!read.success) {
-                remaining.add(id);
-              } else if (read.item case final item?) {
-                repaired.add(item);
-              }
-            }
-            if (remaining.isNotEmpty) {
+              nodeSession.subscriptionReady &&
+              unresolved.attempts < _maxTargetedAttempts) {
+            final ids = unresolved.ids.take(_targetedReadBatchSize).toList();
+            final reads = await _recheckItems(ids);
+            if (reads.every((read) => !read.success)) {
               _unresolvedSnapshot = (
                 stream: stream,
                 revision: revision,
-                ids: remaining,
+                attempts: unresolved.attempts + 1,
+                ids: {...unresolved.ids.skip(ids.length), ...ids},
               );
-              return (items: repaired, isSuccess: true, isComplete: false);
+              return (
+                items: <ChatSettingsSyncPayload>[],
+                isSuccess: true,
+                isComplete: false,
+              );
             }
           }
           _unresolvedSnapshot = null;
           return readItemSnapshot(
             emitOperationEvents: false,
             parseItem: parsePayload,
+            recoverRejected: (ids) async {
+              final batch = ids.take(_targetedReadBatchSize).toList();
+              final results = await _recheckItems(batch);
+              return {
+                for (var index = 0; index < batch.length; index++)
+                  if (results[index].item case final item?) batch[index]: item,
+              };
+            },
             onVerifiedInventory: (ids) {
               if (ids.isNotEmpty) {
                 _unresolvedSnapshot = (
                   stream: stream,
                   revision: revision,
                   ids: ids,
+                  attempts: 0,
                 );
               }
             },

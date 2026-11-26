@@ -89,7 +89,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
-  readRecentPage({required bool older, required int epoch}) async {
+  readRecentPage({
+    required bool older,
+    required int epoch,
+    int limit = 5,
+    Duration itemTimeout = PubSubManager.itemRequestTimeout,
+  }) async {
     final previous = _historyPage;
     if (previous?.epoch != epoch) _unappliedPages.clear();
     final pending = _unappliedPages[older];
@@ -97,6 +102,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       final refreshed = await _readPage(
         previous,
         older: older,
+        limit: limit,
+        itemTimeout: itemTimeout,
         retryIds: pending.items.map(itemIdOf),
       );
       if (refreshed.isSuccess && _historyPage?.epoch == epoch) {
@@ -108,7 +115,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         ? previous
         : _PubSubPagePosition(epoch);
     if (previous == null || previous.epoch != epoch) _historyPage = page;
-    final result = await _readPage(page, older: older);
+    final result = await _readPage(
+      page,
+      older: older,
+      limit: limit,
+      itemTimeout: itemTimeout,
+    );
     if (result.isSuccess &&
         _historyPage?.epoch == epoch &&
         (older ||
@@ -127,6 +139,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})> _readPage(
     _PubSubPagePosition position, {
     required bool older,
+    required int limit,
+    required Duration itemTimeout,
     Iterable<String>? retryIds,
   }) async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
@@ -146,7 +160,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         final read = await pubsub
             .getItem(host, nodeId, item.id, emitOperationEvents: false)
             .timeout(
-              PubSubManager.itemRequestTimeout,
+              itemTimeout,
               onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
             );
         if (read.isType<mox.PubSubError>()) return false;
@@ -174,7 +188,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       final read = await pubsub
           .getItem(host, nodeId, id, emitOperationEvents: false)
           .timeout(
-            PubSubManager.itemRequestTimeout,
+            itemTimeout,
             onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
           );
       if (read.isType<mox.PubSubError>()) {
@@ -200,12 +214,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return success;
     }
     if (!position.hasMore) return success;
-    var remaining = 5;
+    var remaining = limit;
     if (!older) {
       final recent = await pubsub
           .getItems(host, nodeId, maxItems: 1, emitOperationEvents: false)
           .timeout(
-            PubSubManager.itemRequestTimeout,
+            itemTimeout,
             onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
           );
       if (recent.isType<mox.PubSubError>()) {
@@ -223,6 +237,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       if (items.length != 1 || !await accept(items.single)) return failed;
       position.headId = items.single.id;
       remaining--;
+      if (remaining == 0) return success;
       final paging = await pubsub.supportsItemPaging(host, position.epoch);
       SafeLogging.traceRefresh('recent $nodeId paging=$paging');
       if (!paging) return success;
@@ -595,21 +610,25 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   Future<({bool success, TPayload? item})> readItem(
     String id, {
     bool emitOperationEvents = true,
+    Duration itemTimeout = PubSubManager.itemRequestTimeout,
   }) => syncOperation.run(
     visible: emitOperationEvents,
     emit: getAttributes().sendEvent,
-    action: () => _readItem(id),
+    action: () => _readItem(id, itemTimeout: itemTimeout),
     succeeded: (read) => read.success,
   );
 
-  Future<({bool success, TPayload? item})> _readItem(String id) async {
+  Future<({bool success, TPayload? item})> _readItem(
+    String id, {
+    Duration itemTimeout = PubSubManager.itemRequestTimeout,
+  }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) return (success: false, item: null);
     final result = await pubsub
         .getItem(host, nodeId, id, emitOperationEvents: false)
         .timeout(
-          PubSubManager.itemRequestTimeout,
+          itemTimeout,
           onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
         );
     if (result.isType<mox.PubSubError>()) {
@@ -638,6 +657,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     parseItem,
     bool clearCacheOnMissingNode = true,
     void Function(Set<String> rejectedIds)? onVerifiedInventory,
+    Future<Map<String, TPayload>> Function(Set<String> ids)? recoverRejected,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -671,8 +691,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final fetchMs = timer?.elapsedMilliseconds;
     timer?.reset();
     final items = result.items;
-    var hadParseFailure = false;
     final rejectedIds = <String>{};
+    final invalidPayloadIds = <String>{};
     final parsed = <TPayload>[];
     for (final item in items) {
       final payload = item.payload;
@@ -680,7 +700,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           item.node != nodeId ||
           !item.hasValidOwnerPublisher(host)) {
         rejectedIds.add(item.id);
-        hadParseFailure = true;
         SafeLogging.traceRefresh(
           'snapshot $nodeId rejected item envelope '
           'hasPayload=${payload != null} nodeMatches=${item.node == nodeId} '
@@ -692,12 +711,20 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       if (parsedPayload == null) {
         if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
           rejectedIds.add(item.id);
-          hadParseFailure = true;
+          invalidPayloadIds.add(item.id);
         }
         continue;
       }
       parsed.add(parsedPayload);
     }
+    if (recoverRejected != null &&
+        result.isComplete &&
+        invalidPayloadIds.isNotEmpty) {
+      final recovered = await recoverRejected(invalidPayloadIds);
+      rejectedIds.removeAll(recovered.keys);
+      parsed.addAll(recovered.values);
+    }
+    final hadParseFailure = rejectedIds.isNotEmpty;
     if (onVerifiedInventory != null && result.isComplete) {
       onVerifiedInventory(Set.unmodifiable(rejectedIds));
     }
