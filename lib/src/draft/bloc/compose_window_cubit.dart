@@ -22,7 +22,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
       final openWindow = showOpenDraft(draftId);
       if (openWindow != null) return openWindow;
       final existingIndex = state.windows.indexWhere(
-        (entry) => entry.seed.id == draftId,
+        (entry) => entry.draftId == draftId,
       );
       if (existingIndex != -1) {
         final windows = List<ComposeWindowEntry>.of(state.windows);
@@ -42,6 +42,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
       id: _nextId++,
       view: ComposeWindowView.normal,
       seed: seed,
+      draftId: draftId,
       session: _nextSession++,
     );
     emit(ComposeWindowState(windows: [...state.windows, entry]));
@@ -50,7 +51,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
 
   int? showOpenDraft(int draftId) {
     final index = state.windows.indexWhere(
-      (entry) => entry.seed.id == draftId && !entry.isMinimized,
+      (entry) => entry.draftId == draftId && !entry.isMinimized,
     );
     if (index == -1) return null;
     final windows = List<ComposeWindowEntry>.of(state.windows);
@@ -59,26 +60,8 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
     return entry.id;
   }
 
-  void recordDraft(int windowId, ResolvedDraft resolvedDraft) {
-    final index = state.windows.indexWhere((entry) => entry.id == windowId);
-    if (index == -1) return;
-    final current = state.windows[index];
-    final draft = resolvedDraft.draft;
-    final causalToken = draft.causalToken!;
-    if (current.seed.id == draft.id &&
-        current.seed.causalToken == causalToken) {
-      return;
-    }
-    _updateWindow(
-      windowId,
-      (entry) => entry.copyWith(
-        seed: ComposeDraftSeed.fromResolvedDraft(
-          resolvedDraft,
-          causalToken: causalToken,
-        ),
-      ),
-    );
-  }
+  void recordDraft(int windowId, int draftId) =>
+      _updateWindow(windowId, (entry) => entry.copyWith(draftId: draftId));
 
   void minimize(int id) => _updateWindow(
     id,
@@ -89,7 +72,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
     final index = state.windows.indexWhere((entry) => entry.id == windowId);
     if (index == -1) return;
     final current = state.windows[index];
-    final currentDraftId = current.seed.id;
+    final currentDraftId = current.draftId;
     final restoredDraftId = seed.id;
     if (currentDraftId == null ||
         restoredDraftId == null ||
@@ -126,7 +109,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
   void closeMissingMinimizedDrafts(Set<int> availableDraftIds) {
     final windows = state.windows
         .where((entry) {
-          final draftId = entry.seed.id;
+          final draftId = entry.draftId;
           return !entry.isMinimized ||
               draftId == null ||
               availableDraftIds.contains(draftId);

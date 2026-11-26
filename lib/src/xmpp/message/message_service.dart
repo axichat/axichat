@@ -15,6 +15,18 @@ final class DraftSendCheckpoint {
   final bool recipientsSaved;
 }
 
+enum DraftHistoryLoadResult { checked, exhausted, failed }
+
+final class _DraftSnapshotResult {
+  const _DraftSnapshotResult(
+    this.synced, {
+    this.history = DraftHistoryLoadResult.failed,
+  });
+
+  final bool synced;
+  final DraftHistoryLoadResult history;
+}
+
 enum _DraftMutationPhase { queued, executing, settled }
 
 class DraftMutationOperation {
@@ -2218,7 +2230,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool recent,
     bool older,
     Future<void> tail,
-    Future<bool> result,
+    Future<_DraftSnapshotResult> result,
   })?
   _draftSnapshotTask;
   AsyncQueue _draftSyncOperations = AsyncQueue();
@@ -4091,7 +4103,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return false;
       }
       if (value.actorId != actorId) {
-        return _syncDraftsSnapshotPass(operationEpoch, stream: stream);
+        return (await _syncDraftsSnapshotPass(
+          operationEpoch,
+          stream: stream,
+        )).synced;
       }
       return _syncDraftItemFromStorage(value.draftSyncId, operationEpoch);
     });
@@ -4121,12 +4136,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   int get negotiatedStreamEpoch => _bootstrapOperationEpoch;
 
-  bool get hasOlderDrafts =>
+  bool get canLoadDraftHistory =>
       protocolActionsReady &&
       pubSubSupport.canUsePepNodes &&
-      _draftsManager?.hasOlderItems == true;
+      _draftsManager != null;
 
-  Future<bool> syncDraftsSnapshot({bool recent = false, bool older = false}) {
+  bool get hasOlderDrafts =>
+      canLoadDraftHistory &&
+      _draftsManager?.historyExhaustedFor(negotiatedStreamEpoch) == false;
+
+  Future<bool> syncDraftsSnapshot({bool recent = false}) async =>
+      (await _queueDraftSnapshot(recent: recent)).synced;
+
+  Future<DraftHistoryLoadResult> loadOlderDraftsPage() async {
+    if (!canLoadDraftHistory) return DraftHistoryLoadResult.failed;
+    return (await _queueDraftSnapshot(older: true)).history;
+  }
+
+  Future<_DraftSnapshotResult> _queueDraftSnapshot({
+    bool recent = false,
+    bool older = false,
+  }) {
     final operations = _draftSyncOperations;
     final epoch = lifecycleEpoch;
     final active = _draftSnapshotTask;
@@ -4144,12 +4174,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           visible: true,
           emit: emitXmppOperation,
           action: () => active.result,
-          succeeded: (ok) => ok,
+          succeeded: (result) => result.synced,
         );
       }
       return active.result;
     }
-    late final Future<bool> result;
+    late final Future<_DraftSnapshotResult> result;
     final stream = negotiatedStreamEpoch;
     result = operations
         .run(
@@ -4182,19 +4212,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<bool> _syncDraftsSnapshotPass(
+  Future<_DraftSnapshotResult> _syncDraftsSnapshotPass(
     int operationEpoch, {
     int? stream,
     bool recent = false,
     bool older = false,
   }) async {
-    bool failed(Exception error, StackTrace stack) {
+    _DraftSnapshotResult failed(Exception error, StackTrace stack) {
       if (SafeLogging.refreshDiagnosticsEnabled) {
         SafeLogging.traceRefresh(
           'drafts failure=${error.runtimeType} at=${stack.toString().split('\n').first}',
         );
       }
-      return false;
+      return const _DraftSnapshotResult(false);
     }
 
     try {
@@ -4204,10 +4234,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       _requireDraftSession(operationEpoch);
       if (!_connection.hasConnectionSettings) {
-        return true;
+        return const _DraftSnapshotResult(true);
       }
       if (!protocolActionsReady) {
-        return false;
+        return const _DraftSnapshotResult(false);
       }
       final support = await refreshPubSubSupport();
       _requireDraftSession(operationEpoch);
@@ -4215,31 +4245,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         supported: support.canUsePepNodes,
         featureLabel: 'draft sync',
       );
-      if (!decision.isAllowed) return !older;
+      if (!decision.isAllowed) return _DraftSnapshotResult(!older);
       final manager = _draftsManager;
-      if (manager == null) return !older;
+      if (manager == null) return _DraftSnapshotResult(!older);
       final showSnapshot =
           XmppBootstrapActivity.current?.group?.kind ==
           XmppOperationKind.pubSubDrafts;
       await manager.ensureNode(emitOperationEvents: showSnapshot);
       _requireDraftSession(operationEpoch);
-      if (stream != null && stream != negotiatedStreamEpoch) return false;
+      if (stream != null && stream != negotiatedStreamEpoch) {
+        return const _DraftSnapshotResult(false);
+      }
       if (recent || older) {
         await manager.subscribe(emitOperationEvents: showSnapshot);
       }
+      final pageStream = negotiatedStreamEpoch;
       final snapshot = recent || older
           ? await manager.syncOperation.run(
               visible: showSnapshot,
               emit: emitXmppOperation,
-              action: () => manager.readRecentPage(
-                older: older,
-                epoch: negotiatedStreamEpoch,
-              ),
+              action: () =>
+                  manager.readRecentPage(older: older, epoch: pageStream),
               succeeded: (read) => read.isSuccess,
             )
           : await manager.fetchAllWithStatus(emitOperationEvents: showSnapshot);
       _requireDraftSession(operationEpoch);
-      if (stream != null && stream != negotiatedStreamEpoch) return false;
+      if (stream != null && stream != negotiatedStreamEpoch) {
+        return const _DraftSnapshotResult(false);
+      }
       final remoteReplicas =
           snapshot.items.whereType<DraftReplicaSyncPayload>().toList()
             ..sort((first, second) {
@@ -4293,6 +4326,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if ((recent || older) && importsSucceeded) {
         manager.acknowledgePage(snapshot.items);
       }
+      if (older) {
+        _requireDraftSession(operationEpoch);
+        if (!snapshot.isSuccess || !importsSucceeded) {
+          return const _DraftSnapshotResult(false);
+        }
+        return _DraftSnapshotResult(
+          true,
+          history: manager.historyExhaustedFor(pageStream)
+              ? DraftHistoryLoadResult.exhausted
+              : DraftHistoryLoadResult.checked,
+        );
+      }
       if (snapshot.isComplete && importsSucceeded) {
         await _markMissingPublishedDraftReplicasPending(
           remoteCounters: acceptedRemoteCounters,
@@ -4316,7 +4361,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       SafeLogging.traceRefresh(
         'drafts fetched=${snapshot.isSuccess} complete=${snapshot.isComplete} imports=$importsSucceeded published=$published retracted=$retracted',
       );
-      return snapshot.isSuccess && importsSucceeded && published && retracted;
+      _requireDraftSession(operationEpoch);
+      return _DraftSnapshotResult(
+        snapshot.isSuccess && importsSucceeded && published && retracted,
+      );
     } on XmppAbortedException catch (error, stack) {
       return failed(error, stack);
     } on XmppException catch (error, stack) {
@@ -4842,7 +4890,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               value.fullContext.counters.length >= draftSyncMaxCausalActors &&
               !value.isQuoteWithdrawalSuccessor,
         )) {
-      return _syncDraftsSnapshotPass(operationEpoch);
+      return (await _syncDraftsSnapshotPass(operationEpoch)).synced;
     }
     final values = syncId == null
         ? await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(

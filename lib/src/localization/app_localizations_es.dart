@@ -1483,7 +1483,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSaved => 'Borrador guardado';
 
   @override
-  String get draftAutosaved => 'Guardado automáticamente';
+  String get draftAutosaved => 'Guardado';
 
   @override
   String get draftAutosaving => 'Guardando…';
@@ -1690,11 +1690,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get draftSyncPayloadTooLarge =>
-      'Este borrador es demasiado grande para sincronizarse.';
+      'Borrador demasiado grande para sincronizar';
 
   @override
-  String get draftSyncAttachmentUnavailable =>
-      'Un archivo adjunto no está disponible en este dispositivo, por lo que el borrador no se puede sincronizar.';
+  String get draftSyncAttachmentUnavailable => 'Archivo adjunto no disponible';
 
   @override
   String get messageXmppContentTooLong =>
@@ -1709,15 +1708,34 @@ class AppLocalizationsEs extends AppLocalizations {
       'Has alcanzado el límite de reacciones para este mensaje. Elimina una de tus reacciones antes de añadir otra.';
 
   @override
-  String get draftSyncInvalidPayload =>
-      'Este borrador está guardado en este dispositivo, pero algunos campos no son válidos o superan los límites de sincronización. Edita el borrador antes de volver a intentar sincronizarlo.';
+  String get draftSyncInvalidPayload => 'Edita el borrador para sincronizarlo';
 
   @override
-  String get draftSyncServerRejected =>
-      'El servidor rechazó esta actualización del borrador.';
+  String get draftSyncServerRejected => 'Sincronización rechazada';
 
   @override
   String get draftSearchOlder => 'Buscar en borradores anteriores';
+
+  @override
+  String get draftLoadOlder => 'Cargar borradores anteriores';
+
+  @override
+  String get draftHistoryPageChecked => 'Borradores anteriores revisados';
+
+  @override
+  String get draftHistoryEnd => 'No hay más borradores';
+
+  @override
+  String get draftHistoryLoadFailed =>
+      'No se pudieron cargar los borradores anteriores';
+
+  @override
+  String get draftHistoryReconnect =>
+      'Vuelve a conectarte para cargar borradores anteriores.';
+
+  @override
+  String get draftHistoryUnavailable =>
+      'El historial de borradores no está disponible para esta cuenta.';
 
   @override
   String get draftSyncRetryFailed =>

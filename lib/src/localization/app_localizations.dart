@@ -2608,7 +2608,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftAutosaved.
   ///
   /// In en, this message translates to:
-  /// **'Autosaved'**
+  /// **'Saved'**
   String get draftAutosaved;
 
   /// No description provided for @draftAutosaving.
@@ -2938,13 +2938,13 @@ abstract class AppLocalizations {
   /// No description provided for @draftSyncPayloadTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'This draft is too large to sync.'**
+  /// **'Draft too large to sync'**
   String get draftSyncPayloadTooLarge;
 
   /// No description provided for @draftSyncAttachmentUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'An attachment is unavailable on this device, so this draft cannot sync.'**
+  /// **'Attachment unavailable'**
   String get draftSyncAttachmentUnavailable;
 
   /// No description provided for @messageXmppContentTooLong.
@@ -2968,13 +2968,13 @@ abstract class AppLocalizations {
   /// No description provided for @draftSyncInvalidPayload.
   ///
   /// In en, this message translates to:
-  /// **'This draft is saved on this device, but some fields are invalid or exceed sync limits. Edit the draft before retrying sync.'**
+  /// **'Draft needs edits to sync'**
   String get draftSyncInvalidPayload;
 
   /// No description provided for @draftSyncServerRejected.
   ///
   /// In en, this message translates to:
-  /// **'The server rejected this draft update.'**
+  /// **'Sync rejected'**
   String get draftSyncServerRejected;
 
   /// No description provided for @draftSearchOlder.
@@ -2982,6 +2982,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search older drafts'**
   String get draftSearchOlder;
+
+  /// No description provided for @draftLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older drafts'**
+  String get draftLoadOlder;
+
+  /// No description provided for @draftHistoryPageChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Older drafts checked'**
+  String get draftHistoryPageChecked;
+
+  /// No description provided for @draftHistoryEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'No more drafts'**
+  String get draftHistoryEnd;
+
+  /// No description provided for @draftHistoryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load older drafts'**
+  String get draftHistoryLoadFailed;
+
+  /// No description provided for @draftHistoryReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect to load older drafts.'**
+  String get draftHistoryReconnect;
+
+  /// No description provided for @draftHistoryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft history is unavailable for this account.'**
+  String get draftHistoryUnavailable;
 
   /// No description provided for @draftSyncRetryFailed.
   ///

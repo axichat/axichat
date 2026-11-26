@@ -1490,7 +1490,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSaved => 'Entwurf gespeichert';
 
   @override
-  String get draftAutosaved => 'Automatisch gespeichert';
+  String get draftAutosaved => 'Gespeichert';
 
   @override
   String get draftAutosaving => 'Wird gespeichert…';
@@ -1696,12 +1696,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSyncIssueTitle => 'Nicht synchronisiert';
 
   @override
-  String get draftSyncPayloadTooLarge =>
-      'Dieser Entwurf ist zu groß für die Synchronisierung.';
+  String get draftSyncPayloadTooLarge => 'Entwurf zu groß zum Synchronisieren';
 
   @override
-  String get draftSyncAttachmentUnavailable =>
-      'Ein Anhang ist auf diesem Gerät nicht verfügbar, daher kann dieser Entwurf nicht synchronisiert werden.';
+  String get draftSyncAttachmentUnavailable => 'Anhang nicht verfügbar';
 
   @override
   String get messageXmppContentTooLong =>
@@ -1717,14 +1715,34 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get draftSyncInvalidPayload =>
-      'Dieser Entwurf ist auf diesem Gerät gespeichert, aber einige Felder sind ungültig oder überschreiten die Synchronisierungslimits. Bearbeite den Entwurf, bevor du die Synchronisierung erneut versuchst.';
+      'Entwurf zum Synchronisieren bearbeiten';
 
   @override
-  String get draftSyncServerRejected =>
-      'Der Server hat diese Entwurfsaktualisierung abgelehnt.';
+  String get draftSyncServerRejected => 'Synchronisierung abgelehnt';
 
   @override
   String get draftSearchOlder => 'Ältere Entwürfe durchsuchen';
+
+  @override
+  String get draftLoadOlder => 'Ältere Entwürfe laden';
+
+  @override
+  String get draftHistoryPageChecked => 'Ältere Entwürfe geprüft';
+
+  @override
+  String get draftHistoryEnd => 'Keine weiteren Entwürfe';
+
+  @override
+  String get draftHistoryLoadFailed =>
+      'Ältere Entwürfe konnten nicht geladen werden';
+
+  @override
+  String get draftHistoryReconnect =>
+      'Stell die Verbindung wieder her, um ältere Entwürfe zu laden.';
+
+  @override
+  String get draftHistoryUnavailable =>
+      'Für dieses Konto ist kein Entwurfsverlauf verfügbar.';
 
   @override
   String get draftSyncRetryFailed =>

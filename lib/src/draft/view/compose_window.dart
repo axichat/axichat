@@ -263,17 +263,8 @@ class _ComposeWindowBody extends StatelessWidget {
                   context.read<ComposeWindowCubit>().closeWindow(id),
               onDiscarded: () =>
                   context.read<ComposeWindowCubit>().closeWindow(id),
-              onDraftSaved: (draft) async {
-                final resolvedDraft = await context
-                    .read<DraftCubit>()
-                    .resolveDraft(draft);
-                if (context.mounted) {
-                  context.read<ComposeWindowCubit>().recordDraft(
-                    id,
-                    resolvedDraft,
-                  );
-                }
-              },
+              onDraftSaved: (draft) =>
+                  context.read<ComposeWindowCubit>().recordDraft(id, draft.id),
             ),
           ),
           if (onReturnToSource != null)
@@ -401,7 +392,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   }
 
   Future<void> _restoreMinimizedDraft() async {
-    final draftId = widget.entry.seed.id;
+    final draftId = widget.entry.draftId;
     if (draftId == null) {
       _showMinimizeFailure();
       return;

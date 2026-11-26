@@ -13,7 +13,6 @@ class AxiPinnedScrollView extends StatefulWidget {
     this.physics,
     this.bodyViewportOverlay,
     this.fillViewport = false,
-    this.minimumViewportHeight,
     super.key,
   });
 
@@ -23,7 +22,6 @@ class AxiPinnedScrollView extends StatefulWidget {
   final ScrollPhysics? physics;
   final Widget? bodyViewportOverlay;
   final bool fillViewport;
-  final double? minimumViewportHeight;
 
   @override
   State<AxiPinnedScrollView> createState() => _AxiPinnedScrollViewState();
@@ -66,13 +64,7 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
                       child: widget.fillViewport
                           ? ConstrainedBox(
                               constraints: BoxConstraints(
-                                minHeight:
-                                    bodyConstraints.minHeight +
-                                    (widget.minimumViewportHeight == null
-                                        ? 0
-                                        : (widget.minimumViewportHeight! -
-                                                  constraints.maxHeight)
-                                              .clamp(0.0, double.infinity)),
+                                minHeight: bodyConstraints.minHeight,
                               ),
                               child: widget.body,
                             )

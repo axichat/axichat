@@ -36,7 +36,7 @@ class ComposeDraftContent extends StatefulWidget {
   final Widget? subjectTrailing;
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
-  final FutureOr<void> Function(Draft)? onDraftSaved;
+  final ValueChanged<Draft>? onDraftSaved;
   final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 

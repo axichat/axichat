@@ -133,6 +133,7 @@ class ComposeWindowEntry extends Equatable {
     required this.id,
     required this.view,
     required this.seed,
+    required this.draftId,
     required this.session,
     this.offset,
   });
@@ -140,6 +141,7 @@ class ComposeWindowEntry extends Equatable {
   final int id;
   final ComposeWindowView view;
   final ComposeDraftSeed seed;
+  final int? draftId;
   final int session;
   final Offset? offset;
 
@@ -150,6 +152,7 @@ class ComposeWindowEntry extends Equatable {
   ComposeWindowEntry copyWith({
     ComposeWindowView? view,
     ComposeDraftSeed? seed,
+    int? draftId,
     int? session,
     Offset? offset,
   }) {
@@ -157,11 +160,15 @@ class ComposeWindowEntry extends Equatable {
       id: id,
       view: view ?? this.view,
       seed: seed ?? this.seed,
+      draftId: switch (draftId) {
+        final int updatedId => updatedId,
+        null => this.draftId,
+      },
       session: session ?? this.session,
       offset: offset ?? this.offset,
     );
   }
 
   @override
-  List<Object?> get props => [id, view, seed, session, offset];
+  List<Object?> get props => [id, view, seed, draftId, session, offset];
 }

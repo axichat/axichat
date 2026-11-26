@@ -84,6 +84,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   bool get hasOlderItems =>
       _unappliedPages.isNotEmpty || (_historyPage?.hasMore ?? true);
 
+  bool historyExhaustedFor(int epoch) =>
+      _historyPage?.epoch == epoch &&
+      _historyPage?.hasMore == false &&
+      !_unappliedPages.containsKey(true);
+
   void acknowledgePage(List<TPayload> items) {
     _unappliedPages.removeWhere((_, page) => identical(page.items, items));
   }

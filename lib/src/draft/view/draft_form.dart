@@ -102,7 +102,7 @@ class DraftForm extends StatefulWidget {
 
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
-  final FutureOr<void> Function(Draft)? onDraftSaved;
+  final ValueChanged<Draft>? onDraftSaved;
   final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 
@@ -190,6 +190,7 @@ class DraftFormState extends State<DraftForm> {
   Timer? _autosaveSavedIndicatorTimer;
   List<Object?>? _lastSavedSignature;
   DateTime? _lastAutosaveAt;
+  String? _autosaveError;
   bool _autosaveInFlight = false;
   ({Future<void> completion, Future<Draft?> persistedDraft})?
   _draftPersistenceOperation;
@@ -777,10 +778,7 @@ class DraftFormState extends State<DraftForm> {
                           !_hasPendingRecipientInput &&
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
-                          _sameDraftSignature(
-                            _lastSavedSignature,
-                            _currentDraftSignature(),
-                          );
+                          _matchesSavedDraft;
                       return DraftComposerView(
                         presentation: widget.minimumContentHeight == null
                             ? DraftComposerPresentation.standalone
@@ -872,6 +870,11 @@ class DraftFormState extends State<DraftForm> {
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,
+                        autosaveError:
+                            _autosaveEnabled &&
+                                widget.minimumContentHeight != null
+                            ? _autosaveError
+                            : null,
                         autosaveUpdating: _updatingAutosavePreference,
                         onAutosaveChanged: _recipients.canSaveDraft
                             ? _handleAutosaveEnabledChanged
@@ -897,11 +900,30 @@ class DraftFormState extends State<DraftForm> {
                 if (widget.minimumContentHeight != null) {
                   return form;
                 }
-                return SingleChildScrollView(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewPaddingOf(context).bottom,
-                  ),
-                  child: form,
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_autosaveEnabled && _autosaveError != null)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: context.spacing.s,
+                          vertical: context.spacing.xs,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: AxiErrorText(_autosaveError!),
+                        ),
+                      ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.only(
+                          bottom: MediaQuery.viewPaddingOf(context).bottom,
+                        ),
+                        child: form,
+                      ),
+                    ),
+                  ],
                 );
               },
             );
@@ -1893,6 +1915,7 @@ class DraftFormState extends State<DraftForm> {
         draft.mayHaveBeenSent || _partialSendNoticeVisible;
     onDraftPersisted(draft);
     if (!mounted || saveEpoch != _saveEpoch) return draft;
+    widget.onDraftSaved?.call(draft);
     await _applySavedDraftAttachmentMetadata(
       draft: draft,
       deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
@@ -1904,16 +1927,13 @@ class DraftFormState extends State<DraftForm> {
         draft.attachmentMetadata.values,
       );
       _lastAutosaveAt = autoSave ? DateTime.now() : null;
+      _autosaveError = null;
     });
     if (autoSave) {
       _scheduleAutosaveSavedIndicatorDismissal();
     } else {
       _autosaveSavedIndicatorTimer?.cancel();
       _autosaveSavedIndicatorTimer = null;
-    }
-    final onDraftSaved = widget.onDraftSaved;
-    if (onDraftSaved != null) {
-      await onDraftSaved(draft);
     }
     return draft;
   }
@@ -1991,6 +2011,11 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted || _preparingSend) {
       return;
     }
+    if (_autosaveError != null && _matchesSavedDraft) {
+      _autosaveTimer?.cancel();
+      setState(() => _autosaveError = null);
+      return;
+    }
     if (!_autosaveEnabled || !_recipients.canSaveDraft) {
       _autosaveTimer?.cancel();
       return;
@@ -2014,6 +2039,7 @@ class DraftFormState extends State<DraftForm> {
     _autosaveSavedIndicatorTimer?.cancel();
     _autosaveSavedIndicatorTimer = null;
     _lastAutosaveAt = null;
+    _autosaveError = null;
   }
 
   void _scheduleAutosaveSavedIndicatorDismissal() {
@@ -2234,7 +2260,7 @@ class DraftFormState extends State<DraftForm> {
         (id == null && !_hasDraftableContent())) {
       return;
     }
-    if (_sameDraftSignature(_lastSavedSignature, _currentDraftSignature())) {
+    if (_matchesSavedDraft) {
       return;
     }
     setState(() => _autosaveInFlight = true);
@@ -2245,25 +2271,26 @@ class DraftFormState extends State<DraftForm> {
       onSubmitted: (signature) => submittedSignature = signature,
     );
     List<Object?>? processedSignature;
+    String? failure;
     try {
       if (await operation != null) {
         processedSignature = _lastSavedSignature;
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        _showToast(context.l10n.draftAttachmentFailed);
+        failure = context.l10n.draftAttachmentFailed;
       }
     } on XmppException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        failure = context.l10n.chatDraftSaveFailed;
       }
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        failure = context.l10n.chatDraftSaveFailed;
       }
     } on FileSystemException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        failure = context.l10n.chatDraftSaveFailed;
       }
     } on DraftMutationException catch (error) {
       if (mounted) {
@@ -2278,18 +2305,24 @@ class DraftFormState extends State<DraftForm> {
             _autosaveTimer?.cancel();
           }
         }
-        _showToast(switch (error) {
+        failure = switch (error) {
           DraftMutationException.sendInProgress =>
             context.l10n.draftSendInProgress,
           DraftMutationException.staleEditor =>
             context.l10n.draftConflictChanged,
           DraftMutationException.draftUnavailable =>
             context.l10n.chatDraftUnavailable,
-        });
+        };
       }
     } finally {
       if (mounted) {
-        setState(() => _autosaveInFlight = false);
+        setState(() {
+          _autosaveInFlight = false;
+          if (_saveEpoch == attemptedSaveEpoch && failure != null) {
+            _lastAutosaveAt = null;
+            _autosaveError = _matchesSavedDraft ? null : failure;
+          }
+        });
       } else {
         _autosaveInFlight = false;
       }
@@ -2321,6 +2354,9 @@ class DraftFormState extends State<DraftForm> {
         hasAttachments ||
         _forwardedBlocks.any((block) => block.hasContent);
   }
+
+  bool get _matchesSavedDraft =>
+      _sameDraftSignature(_lastSavedSignature, _currentDraftSignature());
 
   List<Object?> _currentDraftSignature() {
     final recipients = _recipients.includedRecipients;
@@ -3101,10 +3137,8 @@ class DraftFormState extends State<DraftForm> {
             );
       _lastAutosaveAt = null;
     });
-    if (!checkpoint.recipientsSaved) return;
-    final onDraftSaved = widget.onDraftSaved;
-    if (onDraftSaved != null) {
-      await onDraftSaved(draft);
+    if (checkpoint.recipientsSaved) {
+      widget.onDraftSaved?.call(draft);
     }
   }
 

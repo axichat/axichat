@@ -376,88 +376,74 @@ class _PendingFileAttachment extends StatelessWidget {
         : colors.foreground;
     final borderColor = isFailed ? colors.destructive : colors.border;
     final sizeLabel = formatBytes(pending.attachment.sizeBytes, context.l10n);
-    return IntrinsicWidth(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-        child: Container(
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor,
-              width: context.borderSide.width,
-            ),
+    return Container(
+      constraints: BoxConstraints(minHeight: sizing.iconButtonTapTarget),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor, width: context.borderSide.width),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: spacing.s,
+        vertical: spacing.xs,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            attachmentIcon(pending.attachment, typeReport: typeReport),
+            size: sizing.menuItemIconSize,
+            color: foreground,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.m,
-            vertical: spacing.s,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: sizing.iconButtonSize,
-                height: sizing.iconButtonSize,
-                decoration: BoxDecoration(
-                  color: colors.card,
-                  borderRadius: context.radius,
+          SizedBox(width: spacing.s),
+          Flexible(
+            fit: FlexFit.loose,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  pending.attachment.fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.metadata.strong.copyWith(
+                    color: foreground,
+                  ),
                 ),
-                child: Icon(
-                  attachmentIcon(pending.attachment, typeReport: typeReport),
-                  color: foreground,
-                ),
-              ),
-              SizedBox(width: spacing.m),
-              Flexible(
-                fit: FlexFit.loose,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  spacing: spacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      pending.attachment.fileName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.small.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: foreground,
+                      sizeLabel,
+                      style: context.textTheme.metadata.copyWith(
+                        color: isFailed && !context.designMode.isRefined
+                            ? foreground
+                            : colors.mutedForeground,
                       ),
                     ),
-                    SizedBox(height: spacing.xs),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          sizeLabel,
-                          style: context.textTheme.small.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                        if (!isFailed &&
-                            pending.status !=
-                                PendingAttachmentStatus.queued) ...[
-                          SizedBox(width: spacing.xs),
-                          PendingAttachmentStatusInlineBadge(
-                            status: pending.status,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (isFailed)
-                      Text(
-                        pending.errorMessage?.label(context.l10n) ??
-                            context.l10n.chatAttachmentStatusFailed,
-                        style: context.textTheme.metadata.copyWith(
-                          color: context.colorScheme.destructive,
-                        ),
+                    if (!isFailed &&
+                        pending.status != PendingAttachmentStatus.queued)
+                      PendingAttachmentStatusInlineBadge(
+                        status: pending.status,
                       ),
                   ],
                 ),
-              ),
-            ],
+                if (isFailed)
+                  Text(
+                    pending.errorMessage?.label(context.l10n) ??
+                        context.l10n.chatAttachmentStatusFailed,
+                    style: context.textTheme.metadata.copyWith(
+                      color: context.designMode.isRefined
+                          ? colors.destructive
+                          : foreground,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

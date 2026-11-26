@@ -1356,7 +1356,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSaved => '草稿已保存';
 
   @override
-  String get draftAutosaved => '已自动保存';
+  String get draftAutosaved => '已保存';
 
   @override
   String get draftAutosaving => '正在保存…';
@@ -1544,10 +1544,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSyncIssueTitle => '未同步';
 
   @override
-  String get draftSyncPayloadTooLarge => '此草稿太大，无法同步。';
+  String get draftSyncPayloadTooLarge => '草稿过大，无法同步';
 
   @override
-  String get draftSyncAttachmentUnavailable => '此设备上缺少一个附件，因此无法同步此草稿。';
+  String get draftSyncAttachmentUnavailable => '附件不可用';
 
   @override
   String get messageXmppContentTooLong => '此消息太大，无法通过 XMPP 发送。请缩短消息或引用内容。';
@@ -1560,14 +1560,31 @@ class AppLocalizationsZh extends AppLocalizations {
       '你已达到这条消息的表情回应数量上限。请先移除一个自己的表情回应，再添加新的。';
 
   @override
-  String get draftSyncInvalidPayload =>
-      '此草稿已保存在此设备上，但部分字段无效或超出同步限制。请先编辑草稿，再重试同步。';
+  String get draftSyncInvalidPayload => '编辑草稿后才能同步';
 
   @override
-  String get draftSyncServerRejected => '服务器拒绝了此草稿更新。';
+  String get draftSyncServerRejected => '同步被拒绝';
 
   @override
   String get draftSearchOlder => '搜索较早的草稿';
+
+  @override
+  String get draftLoadOlder => '加载较早的草稿';
+
+  @override
+  String get draftHistoryPageChecked => '已检查较早的草稿';
+
+  @override
+  String get draftHistoryEnd => '没有更多草稿';
+
+  @override
+  String get draftHistoryLoadFailed => '无法加载较早的草稿';
+
+  @override
+  String get draftHistoryReconnect => '重新连接以加载较早的草稿。';
+
+  @override
+  String get draftHistoryUnavailable => '此账号无法查看草稿历史。';
 
   @override
   String get draftSyncRetryFailed => '无法重试草稿同步。';
@@ -11535,7 +11552,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSaved => '草稿已儲存';
 
   @override
-  String get draftAutosaved => '已自動儲存';
+  String get draftAutosaved => '已儲存';
 
   @override
   String get draftAutosaving => '正在儲存…';
@@ -11723,10 +11740,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSyncIssueTitle => '未同步';
 
   @override
-  String get draftSyncPayloadTooLarge => '此草稿太大，無法同步。';
+  String get draftSyncPayloadTooLarge => '草稿過大，無法同步';
 
   @override
-  String get draftSyncAttachmentUnavailable => '此裝置缺少一個附件，因此無法同步此草稿。';
+  String get draftSyncAttachmentUnavailable => '附件無法使用';
 
   @override
   String get messageXmppContentTooLong => '此訊息太大，無法透過 XMPP 傳送。請縮短訊息或引用內容。';
@@ -11739,14 +11756,31 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增。';
 
   @override
-  String get draftSyncInvalidPayload =>
-      '此草稿已儲存在此裝置上，但部分欄位無效或超出同步限制。請先編輯草稿，再重試同步。';
+  String get draftSyncInvalidPayload => '編輯草稿後才能同步';
 
   @override
-  String get draftSyncServerRejected => '伺服器拒絕了此草稿更新。';
+  String get draftSyncServerRejected => '同步遭拒';
 
   @override
   String get draftSearchOlder => '搜尋較早的草稿';
+
+  @override
+  String get draftLoadOlder => '載入較早的草稿';
+
+  @override
+  String get draftHistoryPageChecked => '已檢查較早的草稿';
+
+  @override
+  String get draftHistoryEnd => '沒有更多草稿';
+
+  @override
+  String get draftHistoryLoadFailed => '無法載入較早的草稿';
+
+  @override
+  String get draftHistoryReconnect => '重新連線以載入較早的草稿。';
+
+  @override
+  String get draftHistoryUnavailable => '此帳戶無法查看草稿記錄。';
 
   @override
   String get draftSyncRetryFailed => '無法重試草稿同步。';

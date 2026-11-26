@@ -1494,7 +1494,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSaved => 'Brouillon enregistré';
 
   @override
-  String get draftAutosaved => 'Enregistré automatiquement';
+  String get draftAutosaved => 'Enregistré';
 
   @override
   String get draftAutosaving => 'Enregistrement…';
@@ -1701,11 +1701,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftSyncPayloadTooLarge =>
-      'Ce brouillon est trop volumineux pour être synchronisé.';
+      'Brouillon trop volumineux pour la synchronisation';
 
   @override
-  String get draftSyncAttachmentUnavailable =>
-      'Une pièce jointe n’est pas disponible sur cet appareil, ce brouillon ne peut donc pas être synchronisé.';
+  String get draftSyncAttachmentUnavailable => 'Pièce jointe indisponible';
 
   @override
   String get messageXmppContentTooLong =>
@@ -1721,14 +1720,34 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftSyncInvalidPayload =>
-      'Ce brouillon est enregistré sur cet appareil, mais certains champs sont invalides ou dépassent les limites de synchronisation. Modifiez le brouillon avant de réessayer de le synchroniser.';
+      'Brouillon à modifier pour le synchroniser';
 
   @override
-  String get draftSyncServerRejected =>
-      'Le serveur a refusé cette mise à jour du brouillon.';
+  String get draftSyncServerRejected => 'Synchronisation refusée';
 
   @override
   String get draftSearchOlder => 'Rechercher dans les anciens brouillons';
+
+  @override
+  String get draftLoadOlder => 'Charger les anciens brouillons';
+
+  @override
+  String get draftHistoryPageChecked => 'Anciens brouillons vérifiés';
+
+  @override
+  String get draftHistoryEnd => 'Aucun autre brouillon';
+
+  @override
+  String get draftHistoryLoadFailed =>
+      'Impossible de charger les anciens brouillons';
+
+  @override
+  String get draftHistoryReconnect =>
+      'Reconnectez-vous pour charger les anciens brouillons.';
+
+  @override
+  String get draftHistoryUnavailable =>
+      'L’historique des brouillons est indisponible pour ce compte.';
 
   @override
   String get draftSyncRetryFailed =>

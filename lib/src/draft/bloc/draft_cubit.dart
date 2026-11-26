@@ -530,22 +530,24 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   bool get hasOlderDrafts => _messageService.hasOlderDrafts;
+  bool get canLoadDraftHistory => _messageService.canLoadDraftHistory;
   bool get searchingDrafts => _searchSnapshot.query.isNotEmpty;
 
-  Future<bool> loadOlderDrafts({
+  Future<DraftHistoryLoadResult> loadOlderDrafts({
     required bool search,
     required bool Function() active,
   }) async {
     final generation = _searchGeneration;
-    do {
-      if (!_messageService.protocolActionsReady) return false;
-      if (!await _messageService.syncDraftsSnapshot(older: true)) return false;
-    } while (search &&
+    var result = await _messageService.loadOlderDraftsPage();
+    while (result == DraftHistoryLoadResult.checked &&
+        search &&
         generation == _searchGeneration &&
         active() &&
         searchingDrafts &&
-        hasOlderDrafts);
-    return true;
+        hasOlderDrafts) {
+      result = await _messageService.loadOlderDraftsPage();
+    }
+    return result;
   }
 
   Future<void> refreshSavedDrafts() async {

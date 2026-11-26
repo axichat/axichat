@@ -1455,7 +1455,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSaved => 'Draft saved';
 
   @override
-  String get draftAutosaved => 'Autosaved';
+  String get draftAutosaved => 'Saved';
 
   @override
   String get draftAutosaving => 'Saving…';
@@ -1659,11 +1659,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSyncIssueTitle => 'Not synced';
 
   @override
-  String get draftSyncPayloadTooLarge => 'This draft is too large to sync.';
+  String get draftSyncPayloadTooLarge => 'Draft too large to sync';
 
   @override
-  String get draftSyncAttachmentUnavailable =>
-      'An attachment is unavailable on this device, so this draft cannot sync.';
+  String get draftSyncAttachmentUnavailable => 'Attachment unavailable';
 
   @override
   String get messageXmppContentTooLong =>
@@ -1678,15 +1677,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'You have reached this message’s reaction limit. Remove one of your reactions before adding another.';
 
   @override
-  String get draftSyncInvalidPayload =>
-      'This draft is saved on this device, but some fields are invalid or exceed sync limits. Edit the draft before retrying sync.';
+  String get draftSyncInvalidPayload => 'Draft needs edits to sync';
 
   @override
-  String get draftSyncServerRejected =>
-      'The server rejected this draft update.';
+  String get draftSyncServerRejected => 'Sync rejected';
 
   @override
   String get draftSearchOlder => 'Search older drafts';
+
+  @override
+  String get draftLoadOlder => 'Load older drafts';
+
+  @override
+  String get draftHistoryPageChecked => 'Older drafts checked';
+
+  @override
+  String get draftHistoryEnd => 'No more drafts';
+
+  @override
+  String get draftHistoryLoadFailed => 'Couldn’t load older drafts';
+
+  @override
+  String get draftHistoryReconnect => 'Reconnect to load older drafts.';
+
+  @override
+  String get draftHistoryUnavailable =>
+      'Draft history is unavailable for this account.';
 
   @override
   String get draftSyncRetryFailed => 'Draft sync could not be retried.';

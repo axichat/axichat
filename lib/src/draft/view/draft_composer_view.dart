@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
@@ -33,8 +32,6 @@ enum DraftComposerPresentation {
   bool get compact => this != embedded;
 
   bool get fillsViewport => this == standaloneMobile;
-
-  int get bodyMinLines => fillsViewport ? 1 : 7;
 }
 
 class DraftComposerView extends StatelessWidget {
@@ -85,6 +82,7 @@ class DraftComposerView extends StatelessWidget {
     required this.showAutosaveHint,
     this.autosaveEnabled = false,
     this.autosaveSaving = false,
+    this.autosaveError,
     this.autosaveUpdating = false,
     this.onAutosaveChanged,
     required this.canDiscard,
@@ -162,6 +160,7 @@ class DraftComposerView extends StatelessWidget {
   final bool showAutosaveHint;
   final bool autosaveEnabled;
   final bool autosaveSaving;
+  final String? autosaveError;
   final bool autosaveUpdating;
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
@@ -195,6 +194,9 @@ class DraftComposerView extends StatelessWidget {
           )
         : null;
     final onAutosaveChanged = this.onAutosaveChanged;
+    final subjectHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(context.sizing.inputHeight);
 
     final prefix = Column(
       mainAxisSize: MainAxisSize.min,
@@ -272,51 +274,50 @@ class DraftComposerView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: Semantics(
-                      label: l10n.draftSubjectSemantics,
-                      textField: true,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) => AxiTextFormField(
-                          controller: subjectController,
-                          focusNode: subjectFocusNode,
-                          readOnly: !enabled,
-                          retainInputConnectionOnReadOnly: true,
-                          maxLines: 1,
-                          padding: fieldPadding,
-                          constraints:
-                              fieldPadding == null ||
-                                  !context.designMode.isRefined
-                              ? null
-                              : BoxConstraints(
-                                  minHeight: fieldPadding
-                                      .deflateSize(
-                                        Size(0, context.sizing.inputHeight),
-                                      )
-                                      .height,
-                                ),
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: enabled
-                              ? (_) => onSubjectSubmitted()
-                              : null,
-                          leading: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth / 2,
+                    child: SizedBox(
+                      height: subjectHeight,
+                      child: Semantics(
+                        label: l10n.draftSubjectSemantics,
+                        textField: true,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => AxiInput(
+                            controller: subjectController,
+                            focusNode: subjectFocusNode,
+                            style: context.designMode.isRefined
+                                ? textTheme.fieldInput
+                                : null,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            readOnly: !enabled,
+                            retainInputConnectionOnReadOnly: true,
+                            maxLines: 1,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: fieldPadding?.left ?? spacing.s,
                             ),
-                            child: Text(
-                              '${l10n.chatSubjectHint}: ',
-                              style: textTheme.small.copyWith(
-                                color: colors.mutedForeground,
+                            textInputAction: TextInputAction.next,
+                            onSubmitted: enabled
+                                ? (_) => onSubjectSubmitted()
+                                : null,
+                            leading: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth / 2,
+                              ),
+                              child: Text(
+                                '${l10n.chatSubjectHint}:',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.fieldLabelSecondary,
                               ),
                             ),
+                            trailing: subjectTrailing,
+                            groupId: tapRegionGroup,
                           ),
-                          trailing: subjectTrailing,
-                          groupId: tapRegionGroup,
                         ),
                       ),
                     ),
                   ),
                   SizedBox(width: spacing.s),
                   _DraftSendButton(
+                    size: subjectHeight,
                     readyToSend: readyToSend,
                     sending: sending,
                     disabledReason: disabledSendReason,
@@ -368,38 +369,25 @@ class DraftComposerView extends StatelessWidget {
     );
     final body = Padding(
       padding: horizontalPadding,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final inputConstraints = presentation.fillsViewport
-              ? BoxConstraints(
-                  minHeight: constraints.deflate(fieldPadding!).minHeight,
-                )
-              : null;
-          return Semantics(
-            label: l10n.draftMessageSemantics,
-            textField: true,
-            child: AxiTextFormField(
-              controller: bodyController,
-              focusNode: bodyFocusNode,
-              undoController: bodyUndoController,
-              readOnly: !enabled,
-              retainInputConnectionOnReadOnly: true,
-              minLines: presentation.bodyMinLines,
-              maxLines: null,
-              padding: fieldPadding?.copyWith(
-                left: spacing.s,
-                right: spacing.s,
-              ),
-              constraints: inputConstraints,
-              scrollPhysics: presentation.fillsViewport
-                  ? const NeverScrollableScrollPhysics()
-                  : null,
-              textInputAction: TextInputAction.newline,
-              placeholder: Text(l10n.draftMessageHint),
-              groupId: tapRegionGroup,
-            ),
-          );
-        },
+      child: Semantics(
+        label: l10n.draftMessageSemantics,
+        textField: true,
+        child: AxiTextFormField(
+          controller: bodyController,
+          focusNode: bodyFocusNode,
+          undoController: bodyUndoController,
+          readOnly: !enabled,
+          retainInputConnectionOnReadOnly: true,
+          minLines: 2,
+          maxLines: null,
+          padding: fieldPadding,
+          scrollPhysics: presentation.fillsViewport
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          textInputAction: TextInputAction.newline,
+          placeholder: Text(l10n.draftMessageHint),
+          groupId: tapRegionGroup,
+        ),
       ),
     );
     final bodyTools = switch (bodyUndoController) {
@@ -491,16 +479,19 @@ class DraftComposerView extends StatelessWidget {
                     AxiSwitch(
                       value: autosaveEnabled,
                       enabled: enabled && !autosaveSaving && !autosaveUpdating,
-                      label: Text(
-                        l10n.draftAutosave,
-                        style: textTheme.metadata,
+                      label: Wrap(
+                        spacing: spacing.s,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(l10n.draftAutosave, style: textTheme.metadata),
+                          if (autosaveSaving || showAutosaveHint)
+                            _DraftAutosaveStatus(saving: autosaveSaving),
+                        ],
                       ),
                       onChanged: onAutosaveChanged,
                     ),
                 ],
                 trailing: [
-                  if (autosaveSaving || showAutosaveHint)
-                    _DraftAutosaveStatus(saving: autosaveSaving),
                   if (recipients.canSaveDraft)
                     AxiButton.outline(
                       onPressed: canSave ? onSavePressed : null,
@@ -508,11 +499,24 @@ class DraftComposerView extends StatelessWidget {
                     ),
                 ],
               ),
+              if (autosaveError case final message?)
+                Padding(
+                  padding: EdgeInsets.only(top: spacing.xs),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: AxiErrorText(message),
+                  ),
+                ),
               SizedBox(height: spacing.s),
             ],
           ),
         ),
       ],
+    );
+    final Widget editor = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [prefix, body, bodyTools, forwarded],
     );
     final Widget composer;
     if (presentation.fillsViewport) {
@@ -520,15 +524,9 @@ class DraftComposerView extends StatelessWidget {
         height: minimumContentHeight,
         child: AxiPinnedScrollView(
           fillViewport: true,
-          minimumViewportHeight: minimumContentHeight,
           bodyViewportOverlay: const _DraftOperationViewport(),
           header: const SizedBox.shrink(),
-          body: _DraftComposerFillLayout(
-            prefix: prefix,
-            body: body,
-            bodyTools: bodyTools,
-            forwarded: forwarded,
-          ),
+          body: editor,
           footer: suffix,
         ),
       );
@@ -536,7 +534,7 @@ class DraftComposerView extends StatelessWidget {
       composer = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [prefix, body, bodyTools, forwarded, suffix],
+        children: [editor, suffix],
       );
     }
     final attachmentDropEnabled =
@@ -632,102 +630,6 @@ class _DraftBodyUndoButtons extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _DraftComposerFillLayout extends MultiChildRenderObjectWidget {
-  _DraftComposerFillLayout({
-    required Widget prefix,
-    required Widget body,
-    required Widget bodyTools,
-    required Widget forwarded,
-  }) : super(children: [prefix, body, bodyTools, forwarded]);
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderDraftComposerFillLayout();
-}
-
-class _DraftComposerFillParentData extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderDraftComposerFillLayout extends RenderBox
-    with
-        ContainerRenderObjectMixin<
-          RenderBox,
-          ContainerBoxParentData<RenderBox>
-        >,
-        RenderBoxContainerDefaultsMixin<
-          RenderBox,
-          ContainerBoxParentData<RenderBox>
-        > {
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! ContainerBoxParentData<RenderBox>) {
-      child.parentData = _DraftComposerFillParentData();
-    }
-  }
-
-  Size _measure(BoxConstraints constraints, {required bool dry}) {
-    final prefix = firstChild!;
-    final body = childAfter(prefix)!;
-    final bodyTools = childAfter(body)!;
-    final forwarded = lastChild!;
-    final fullWidth = BoxConstraints.tightFor(width: constraints.maxWidth);
-    Size measure(RenderBox child, BoxConstraints childConstraints) {
-      if (dry) return child.getDryLayout(childConstraints);
-      child.layout(childConstraints, parentUsesSize: true);
-      return child.size;
-    }
-
-    final prefixHeight = measure(prefix, fullWidth).height;
-    final bodyToolsHeight = measure(bodyTools, fullWidth).height;
-    final forwardedHeight = measure(forwarded, fullWidth).height;
-    final bodyHeight = measure(
-      body,
-      fullWidth.copyWith(
-        minHeight: math.max(
-          0,
-          constraints.minHeight - prefixHeight - bodyToolsHeight,
-        ),
-      ),
-    ).height;
-    if (!dry) {
-      (prefix.parentData! as ContainerBoxParentData<RenderBox>).offset =
-          Offset.zero;
-      (body.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(
-        0,
-        prefixHeight,
-      );
-      (bodyTools.parentData! as ContainerBoxParentData<RenderBox>).offset =
-          Offset(0, prefixHeight + bodyHeight);
-      (forwarded.parentData! as ContainerBoxParentData<RenderBox>).offset =
-          Offset(0, prefixHeight + bodyHeight + bodyToolsHeight);
-    }
-    return constraints.constrain(
-      Size(
-        constraints.maxWidth,
-        prefixHeight + bodyHeight + bodyToolsHeight + forwardedHeight,
-      ),
-    );
-  }
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      _measure(constraints, dry: true);
-
-  @override
-  void performLayout() {
-    size = _measure(constraints, dry: false);
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    defaultPaint(context, offset);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    return defaultHitTestChildren(result, position: position);
   }
 }
 
@@ -1090,6 +992,7 @@ class _DraftTaskDragGhost extends StatelessWidget {
 
 class _DraftSendButton extends StatelessWidget {
   const _DraftSendButton({
+    required this.size,
     required this.readyToSend,
     required this.sending,
     this.disabledReason,
@@ -1097,6 +1000,7 @@ class _DraftSendButton extends StatelessWidget {
     required this.contextMenuActions,
   });
 
+  final double size;
   final bool readyToSend;
   final bool sending;
   final String? disabledReason;
@@ -1121,6 +1025,7 @@ class _DraftSendButton extends StatelessWidget {
         onPressed: readyToSend && !sending ? onPressed : null,
         loading: sending,
         iconColorOverride: iconColor,
+        size: size,
       ),
     );
   }
@@ -1263,6 +1168,7 @@ class _DraftComposerIconButton extends StatelessWidget {
     this.disabledReason,
     this.loading = false,
     this.iconColorOverride,
+    this.size,
   });
 
   final String tooltip;
@@ -1271,6 +1177,7 @@ class _DraftComposerIconButton extends StatelessWidget {
   final String? disabledReason;
   final bool loading;
   final Color? iconColorOverride;
+  final double? size;
 
   @override
   Widget build(BuildContext context) {
@@ -1292,8 +1199,8 @@ class _DraftComposerIconButton extends StatelessWidget {
       borderColor: context.borderSide.color,
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
-      buttonSize: sizing.iconButtonSize,
-      tapTargetSize: sizing.iconButtonTapTarget,
+      buttonSize: size ?? sizing.iconButtonSize,
+      tapTargetSize: size ?? sizing.iconButtonTapTarget,
       iconSize: sizing.iconButtonIconSize,
     );
   }

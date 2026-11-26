@@ -12,7 +12,6 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -27,32 +26,31 @@ class DraftsList extends StatefulWidget {
   State<DraftsList> createState() => _DraftsListState();
 }
 
+enum _OlderDraftsStatus { idle, loading, checked, exhausted, failed }
+
 class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
   final Set<int> _deletingDraftIds = <int>{};
   final Set<int> _duplicatingDraftIds = <int>{};
 
-  bool _loadingOlder = false;
-  bool _loadOlderFailed = false;
+  _OlderDraftsStatus _olderStatus = _OlderDraftsStatus.idle;
 
-  Future<void> _loadOlder({required bool search, bool retry = false}) async {
-    if (_loadingOlder || (_loadOlderFailed && !retry)) return;
-    setState(() => _loadingOlder = true);
+  Future<void> _loadOlder({required bool search}) async {
+    if (_olderStatus == _OlderDraftsStatus.loading) return;
+    setState(() => _olderStatus = _OlderDraftsStatus.loading);
+    var status = _OlderDraftsStatus.failed;
     try {
-      final success = await context.read<DraftCubit>().loadOlderDrafts(
+      final result = await context.read<DraftCubit>().loadOlderDrafts(
         search: search,
         active: () => mounted,
       );
-      if (mounted) setState(() => _loadOlderFailed = !success);
-      if (mounted && !success) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(
-            message: context.l10n.xmppOperationPubSubDraftsFailure,
-          ),
-        );
-      }
+      status = switch (result) {
+        DraftHistoryLoadResult.checked => _OlderDraftsStatus.checked,
+        DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
+        DraftHistoryLoadResult.failed => _OlderDraftsStatus.failed,
+      };
     } finally {
-      if (mounted) setState(() => _loadingOlder = false);
+      if (mounted) setState(() => _olderStatus = status);
     }
   }
 
@@ -233,7 +231,6 @@ class _DraftsListState extends State<DraftsList> {
             previous.sendingDraftIds != current.sendingDraftIds ||
             previous.retryingSyncItems != current.retryingSyncItems,
         builder: (context, state) {
-          final l10n = context.l10n;
           final cachedItems =
               context.watch<DraftCubit>()[DraftCubit.itemsCacheKey]
                   as List<Draft>?;
@@ -252,17 +249,24 @@ class _DraftsListState extends State<DraftsList> {
           }
 
           final searching = context.watch<DraftCubit>().searchingDrafts;
+          final ready = context.canEditSynced;
+          final historyUnavailable = switch (_olderStatus) {
+            _OlderDraftsStatus.checked || _OlderDraftsStatus.failed
+                when !ready =>
+              context.l10n.draftHistoryReconnect,
+            _OlderDraftsStatus.checked || _OlderDraftsStatus.failed
+                when !context.watch<DraftCubit>().canLoadDraftHistory =>
+              context.l10n.draftHistoryUnavailable,
+            _ => null,
+          };
           return _DraftsListBody(
             searching: searching,
-            loadingOlder: _loadingOlder,
-            onOlder: context.watch<DraftCubit>().hasOlderDrafts
-                ? () => _loadOlder(search: searching, retry: true)
-                : null,
-            onAutoLoadOlder: !searching && !_loadOlderFailed
-                ? () => _loadOlder(search: false)
+            olderStatus: _olderStatus,
+            historyUnavailable: historyUnavailable,
+            onOlder: ready && context.watch<DraftCubit>().hasOlderDrafts
+                ? () => _loadOlder(search: searching)
                 : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
-            l10n: l10n,
             openingDraftIds: _openingDraftIds,
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
@@ -286,11 +290,10 @@ class _DraftsListState extends State<DraftsList> {
 class _DraftsListBody extends StatelessWidget {
   const _DraftsListBody({
     required this.searching,
-    required this.loadingOlder,
+    required this.olderStatus,
+    required this.historyUnavailable,
     required this.onOlder,
-    required this.onAutoLoadOlder,
     required this.items,
-    required this.l10n,
     required this.openingDraftIds,
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
@@ -305,11 +308,10 @@ class _DraftsListBody extends StatelessWidget {
   });
 
   final bool searching;
-  final bool loadingOlder;
+  final _OlderDraftsStatus olderStatus;
+  final String? historyUnavailable;
   final VoidCallback? onOlder;
-  final VoidCallback? onAutoLoadOlder;
   final List<Draft> items;
-  final AppLocalizations l10n;
   final Set<int> openingDraftIds;
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
@@ -324,42 +326,38 @@ class _DraftsListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final spacing = context.spacing;
-    final textScaler = MediaQuery.textScalerOf(context);
     final horizontalPadding = EnvScope.of(context).isDesktopPlatform
         ? spacing.xs
         : spacing.s;
+    final showFooter =
+        onOlder != null || olderStatus != _OlderDraftsStatus.idle;
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
-        loadMoreOnLayout: false,
-        onLoadMore: loadingOlder || onOlder == null ? null : onAutoLoadOlder,
-        footer: onOlder == null
+        footer: !showFooter
             ? null
             : Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  spacing.s,
-                  horizontalPadding,
-                  context.sizing.buttonHeightRegular + spacing.xl,
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: spacing.s,
                 ),
-                child: AxiButton.outline(
-                  loading: loadingOlder,
-                  onPressed: loadingOlder ? null : onOlder,
-                  child: Text(
-                    searching ? l10n.draftSearchOlder : l10n.folderLoadMore,
-                  ),
+                child: _OlderDraftsFooter(
+                  status: olderStatus,
+                  searching: searching,
+                  onLoad: onOlder,
+                  unavailable: historyUnavailable,
                 ),
               ),
         padding: EdgeInsets.only(
           top: spacing.m,
-          bottom: onOlder == null
+          bottom: !showFooter
               ? context.sizing.buttonHeightRegular + spacing.xl
               : 0,
         ),
         itemKeys: [for (final item in items) item.id],
-        traverseItemChildren: (index) =>
-            issuesForDraft(items[index]).isNotEmpty,
+        traverseItemChildren: (_) => true,
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
           child: Center(
@@ -383,9 +381,9 @@ class _DraftsListBody extends StatelessWidget {
           return ListItemPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              textScaler.scale(spacing.xs),
+              spacing.xs,
               horizontalPadding,
-              textScaler.scale(spacing.xs + spacing.xxs),
+              spacing.xs,
             ),
             child: _DraftListTile(
               draft: item,
@@ -410,7 +408,7 @@ class _DraftsListBody extends StatelessWidget {
                 AxiMenuAction(
                   key: (item.id, 'duplicate'),
                   label: context.l10n.draftDuplicate,
-                  leading: const Icon(LucideIcons.copy),
+                  icon: LucideIcons.copy,
                   enabled:
                       !busy && !item.hasConflict && item.causalToken != null,
                   onPressed: () => unawaited(onDuplicateDraft(item)),
@@ -418,7 +416,7 @@ class _DraftsListBody extends StatelessWidget {
                 AxiMenuAction(
                   key: (item.id, 'delete'),
                   label: context.l10n.commonDelete,
-                  leading: const Icon(LucideIcons.trash2),
+                  icon: LucideIcons.trash2,
                   destructive: true,
                   enabled: !busy,
                   onPressed: () => unawaited(onDeleteDraft(item.id)),
@@ -427,6 +425,73 @@ class _DraftsListBody extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _OlderDraftsFooter extends StatelessWidget {
+  const _OlderDraftsFooter({
+    required this.status,
+    required this.searching,
+    required this.onLoad,
+    required this.unavailable,
+  });
+
+  final _OlderDraftsStatus status;
+  final bool searching;
+  final VoidCallback? onLoad;
+  final String? unavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final label = switch (status) {
+      _OlderDraftsStatus.checked => l10n.draftHistoryPageChecked,
+      _OlderDraftsStatus.exhausted when onLoad == null => l10n.draftHistoryEnd,
+      _OlderDraftsStatus.failed => l10n.draftHistoryLoadFailed,
+      _ => null,
+    };
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: context.sizing.buttonHeightRegular + context.spacing.xl,
+      ),
+      child: Column(
+        children: [
+          if (label != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: context.textTheme.metadata.copyWith(
+                  color: status == _OlderDraftsStatus.failed
+                      ? context.colorScheme.destructive
+                      : context.colorScheme.mutedForeground,
+                ),
+              ),
+            ),
+          if (onLoad != null ||
+              unavailable != null ||
+              status == _OlderDraftsStatus.loading)
+            AxiButton.ghost(
+              loading: status == _OlderDraftsStatus.loading,
+              onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
+              child: Text(
+                status == _OlderDraftsStatus.failed
+                    ? l10n.commonRetry
+                    : searching
+                    ? l10n.draftSearchOlder
+                    : l10n.draftLoadOlder,
+              ),
+            ),
+          if (unavailable case final message?)
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: context.textTheme.metadata,
+            ),
+        ],
       ),
     );
   }
@@ -456,6 +521,7 @@ class _DraftListTile extends StatefulWidget {
 class _DraftListTileState extends State<_DraftListTile> {
   final AxiPopoverController _actionsController = AxiPopoverController();
   bool _focused = false;
+  bool _actionsExpanded = false;
 
   @override
   void dispose() {
@@ -505,8 +571,37 @@ class _DraftListTileState extends State<_DraftListTile> {
         : material.formatShortDate(timestamp);
     final iconCutoutDepth = sizing.iconButtonSize / 2 + spacing.xxs;
     final borderColor = _focused ? colors.primary : colors.border;
+    final desktop = EnvScope.of(context).isDesktopPlatform;
+    final direction = Directionality.of(context);
+    final isLtr = direction == TextDirection.ltr;
+    final actionLabel = _actionsExpanded && !desktop
+        ? context.l10n.commonClose
+        : context.l10n.commonMoreOptions;
+    final more = AxiIconButton(
+      iconData: _actionsExpanded && !desktop
+          ? LucideIcons.x
+          : LucideIcons.ellipsisVertical,
+      semanticLabel: actionLabel,
+      tooltip: actionLabel,
+      onPressed: widget.busy
+          ? null
+          : desktop
+          ? _actionsController.toggle
+          : () => setState(() => _actionsExpanded = !_actionsExpanded),
+      iconSize: sizing.iconButtonIconSize,
+      buttonSize: sizing.iconButtonSize,
+      tapTargetSize: sizing.iconButtonSize,
+      color: colors.mutedForeground,
+      backgroundColor: colors.card,
+      pressedBackgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: context.borderSide.width,
+      cornerRadius: context.radii.squircle,
+    );
+    final trailingInset = spacing.s + textScaler.scale(iconCutoutDepth);
     return AxiActionContextMenuRegion(
       actions: widget.actions,
+      longPressEnabled: false,
       child: CutoutSurface(
         backgroundColor: colors.card,
         borderColor: borderColor,
@@ -516,147 +611,185 @@ class _DraftListTileState extends State<_DraftListTile> {
         ),
         cutouts: [
           CutoutSpec(
-            edge: CutoutEdge.right,
-            alignment: const Alignment(1, 0),
+            edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
+            alignment: AlignmentDirectional.centerEnd.resolve(direction),
             depth: iconCutoutDepth,
             thickness: sizing.iconButtonSize + spacing.xxs * 2,
             cornerRadius: context.radii.squircle,
-            child: AxiPopover(
-              controller: _actionsController,
-              closeOnTapOutside: true,
-              padding: EdgeInsets.zero,
-              decoration: ShadDecoration.none,
-              shadows: const <BoxShadow>[],
-              popover: (context) => AxiMenu(
-                actions: [
-                  for (final action in widget.actions)
-                    AxiMenuAction(
-                      key: action.key,
-                      label: action.label,
-                      leading: action.leading,
-                      enabled: action.enabled,
-                      destructive: action.destructive,
-                      onPressed: () {
-                        _actionsController.hide();
-                        action.onPressed?.call();
-                      },
+            child: desktop
+                ? AxiPopover(
+                    controller: _actionsController,
+                    closeOnTapOutside: true,
+                    padding: EdgeInsets.zero,
+                    decoration: ShadDecoration.none,
+                    shadows: const <BoxShadow>[],
+                    popover: (context) => AxiMenu(
+                      actions: [
+                        for (final action in widget.actions)
+                          AxiMenuAction(
+                            key: action.key,
+                            label: action.label,
+                            icon: action.icon,
+                            enabled: action.enabled,
+                            destructive: action.destructive,
+                            onPressed: () {
+                              _actionsController.hide();
+                              action.onPressed?.call();
+                            },
+                          ),
+                      ],
                     ),
-                ],
-              ),
-              child: AxiIconButton(
-                iconData: LucideIcons.ellipsisVertical,
-                semanticLabel: context.l10n.commonMoreOptions,
-                tooltip: context.l10n.commonMoreOptions,
-                onPressed: widget.busy ? null : _actionsController.toggle,
-                iconSize: sizing.iconButtonIconSize,
-                buttonSize: sizing.iconButtonSize,
-                tapTargetSize: sizing.iconButtonSize,
-                color: colors.mutedForeground,
-                backgroundColor: colors.card,
-                pressedBackgroundColor: colors.card,
-                borderColor: colors.border,
-                borderWidth: context.borderSide.width,
-                cornerRadius: context.radii.squircle,
-              ),
-            ),
+                    child: more,
+                  )
+                : Semantics(expanded: _actionsExpanded, child: more),
           ),
         ],
-        child: LayoutBuilder(
-          builder: (context, constraints) => SizedBox(
-            width: (constraints.maxWidth - textScaler.scale(iconCutoutDepth))
-                .clamp(0.0, constraints.maxWidth),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AxiListTile(
-                  key: Key(widget.draft.id.toString()),
-                  focusNode: widget.focusNode,
-                  skipTraversal: true,
-                  busy: widget.busy,
-                  onFocusChange: (focused) {
-                    if (_focused != focused) setState(() => _focused = focused);
-                  },
-                  onTap: widget.onTap,
-                  paintSurface: false,
-                  showFocusIndicator: false,
-                  tapBounce: false,
-                  contentPadding: EdgeInsetsDirectional.only(
-                    start: textScaler.scale(spacing.s),
-                    end: textScaler.scale(spacing.s + iconCutoutDepth),
-                    top: textScaler.scale(spacing.xs),
-                    bottom: textScaler.scale(spacing.xs),
-                  ),
-                  titleWidget: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.chatTitle,
-                  ),
-                  minTileHeight: sizing.chatTileMinHeight,
-                  minVerticalPadding: spacing.xs,
-                  subtitleWidget: _DraftPreview(
-                    draft: widget.draft,
-                    timestamp: timestampLabel,
-                  ),
-                ),
-                for (final issue in widget.issueRows)
-                  Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: spacing.s,
-                      end: spacing.s + iconCutoutDepth,
-                      top: spacing.xs,
-                      bottom: spacing.xs,
-                    ),
-                    child: issue,
-                  ),
-              ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiListTile(
+              key: Key(draft.id.toString()),
+              focusNode: widget.focusNode,
+              skipTraversal: true,
+              busy: widget.busy,
+              onFocusChange: (focused) {
+                if (_focused != focused) setState(() => _focused = focused);
+              },
+              onTap: widget.onTap,
+              paintSurface: false,
+              showFocusIndicator: false,
+              tapBounce: false,
+              contentPadding: EdgeInsetsDirectional.only(
+                start: spacing.s,
+                end: trailingInset,
+                top: spacing.s,
+                bottom: spacing.s,
+              ),
+              titleWidget: _DraftHeading(title: title, date: timestampLabel),
+              minTileHeight: sizing.chatTileMinHeight,
+              minVerticalPadding: spacing.xs,
+              subtitleWidget: _DraftPreview(draft: draft),
             ),
-          ),
+            if (widget.issueRows.isNotEmpty)
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: spacing.s,
+                  end: trailingInset,
+                  bottom: spacing.s,
+                ),
+                child: Column(
+                  spacing: spacing.xs,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.issueRows,
+                ),
+              ),
+            AxiAnimatedSize(
+              duration: context.reduceOrnamentalMotion
+                  ? Duration.zero
+                  : baseAnimationDuration,
+              curve: Curves.easeInOutCubic,
+              alignment: AlignmentDirectional.topStart,
+              child: _actionsExpanded && !desktop
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: spacing.s,
+                        end: trailingInset,
+                        bottom: spacing.s,
+                      ),
+                      child: AxiMenu.inline(actions: widget.actions),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
         ),
       ).withTapBounce(),
     );
   }
 }
 
-class _DraftPreview extends StatelessWidget {
-  const _DraftPreview({required this.draft, required this.timestamp});
+class _DraftHeading extends StatelessWidget {
+  const _DraftHeading({required this.title, required this.date});
 
-  final Draft draft;
-  final String timestamp;
+  final String title;
+  final String date;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (draft.hasConflict) AxiErrorText(context.l10n.draftConflictTitle),
-      if (draft.subject?.trim() case final String subject
-          when subject.isNotEmpty)
-        Text(
-          subject,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.chatPreviewSubject,
-        ),
-      if (draft.body?.trim().isNotEmpty == true ||
-          draft.forwardedBlocks.any((block) => block.hasContent))
-        Text(
-          draftListSubtitleLabel(draft),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.supporting,
-        ),
-      if (draft.attachmentMetadata.isNotEmpty)
-        Text(
-          context.l10n.draftAttachmentCount(
-            draft.attachmentMetadata.values.length,
-          ),
-          style: context.textTheme.metadata,
-        ),
-      Text(timestamp, style: context.textTheme.metadata),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final titleText = Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.textTheme.chatTitle,
+      );
+      final dateText = Text(date, style: context.textTheme.metadata);
+      final datePainter = TextPainter(
+        text: TextSpan(text: date, style: context.textTheme.metadata),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final dateFits = datePainter.width <= constraints.maxWidth / 3;
+      datePainter.dispose();
+      if (!dateFits) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [titleText, dateText],
+        );
+      }
+      return Row(
+        spacing: context.spacing.s,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(child: titleText),
+          dateText,
+        ],
+      );
+    },
   );
+}
+
+class _DraftPreview extends StatelessWidget {
+  const _DraftPreview({required this.draft});
+
+  final Draft draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final hasPreview =
+        draft.body?.trim().isNotEmpty == true ||
+        draft.forwardedBlocks.any((block) => block.hasContent);
+    final attachmentCount = draft.attachmentMetadata.values.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (draft.subject?.trim() case final String subject
+            when subject.isNotEmpty)
+          Text(
+            subject,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.chatPreviewSubject,
+          ),
+        if (hasPreview)
+          Text(
+            draftListSubtitleLabel(draft),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.supporting,
+          ),
+        if (attachmentCount > 0)
+          Text(
+            l10n.draftAttachmentCount(attachmentCount),
+            style: context.textTheme.metadata,
+          ),
+        if (draft.hasConflict) AxiErrorText(l10n.draftConflictTitle),
+      ],
+    );
+  }
 }
 
 class _DraftSyncIssues extends StatelessWidget {
@@ -747,58 +880,38 @@ class _DraftSyncIssueRow extends StatelessWidget {
           DraftSyncIssue.payloadTooLarge => true,
           _ => false,
         };
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScaler = MediaQuery.textScalerOf(context);
-        final stackAction =
-            constraints.maxWidth <
-            textScaler.scale(context.sizing.composeWindowMinWidth / 2);
-        final message = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (showTitle)
-              Text(
-                _title(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.p,
-              ),
-            if (showTitle) SizedBox(height: spacing.xxs),
-            AxiErrorText(_message(context)),
-          ],
-        );
-        final action = AxiButton.outline(
-          onPressed: retrying
-              ? null
-              : needsEdit
-              ? onEdit
-              : () => onRetry(value),
-          loading: retrying,
-          child: Text(
-            needsEdit ? context.l10n.chatActionEdit : context.l10n.commonRetry,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showTitle)
+          Text(
+            _title(context),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.chatTitle,
           ),
-        );
-        if (stackAction) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              message,
-              SizedBox(height: spacing.xs),
-              Align(alignment: AlignmentDirectional.centerEnd, child: action),
-            ],
-          );
-        }
-        return Row(
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: spacing.xs,
           children: [
-            Expanded(child: message),
-            SizedBox(width: spacing.s),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
-              child: action,
+            AxiErrorText(_message(context)),
+            AxiButton.ghost(
+              size: AxiButtonSize.toolbar,
+              onPressed: retrying
+                  ? null
+                  : needsEdit
+                  ? onEdit
+                  : () => onRetry(value),
+              loading: retrying,
+              child: Text(
+                needsEdit
+                    ? context.l10n.chatActionEdit
+                    : context.l10n.commonRetry,
+              ),
             ),
           ],
-        );
-      },
+        ),
+      ],
     );
   }
 }
