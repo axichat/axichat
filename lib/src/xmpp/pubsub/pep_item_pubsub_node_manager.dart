@@ -592,13 +592,15 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   fetchSnapshot() =>
       readItemSnapshot(emitOperationEvents: false, parseItem: parsePayload);
 
-  Future<({bool success, TPayload? item})> readItem(String id) =>
-      syncOperation.run(
-        visible: true,
-        emit: getAttributes().sendEvent,
-        action: () => _readItem(id),
-        succeeded: (read) => read.success,
-      );
+  Future<({bool success, TPayload? item})> readItem(
+    String id, {
+    bool emitOperationEvents = true,
+  }) => syncOperation.run(
+    visible: emitOperationEvents,
+    emit: getAttributes().sendEvent,
+    action: () => _readItem(id),
+    succeeded: (read) => read.success,
+  );
 
   Future<({bool success, TPayload? item})> _readItem(String id) async {
     final pubsub = _pubSub();
@@ -635,6 +637,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required FutureOr<TPayload?> Function(mox.XMLNode, {String? itemId})
     parseItem,
     bool clearCacheOnMissingNode = true,
+    void Function(Set<String> rejectedIds)? onVerifiedInventory,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -669,23 +672,34 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     timer?.reset();
     final items = result.items;
     var hadParseFailure = false;
+    final rejectedIds = <String>{};
     final parsed = <TPayload>[];
     for (final item in items) {
       final payload = item.payload;
       if (payload == null ||
           item.node != nodeId ||
           !item.hasValidOwnerPublisher(host)) {
+        rejectedIds.add(item.id);
         hadParseFailure = true;
+        SafeLogging.traceRefresh(
+          'snapshot $nodeId rejected item envelope '
+          'hasPayload=${payload != null} nodeMatches=${item.node == nodeId} '
+          'ownerMatches=${item.hasValidOwnerPublisher(host)}',
+        );
         continue;
       }
       final parsedPayload = await parseItem(payload, itemId: item.id);
       if (parsedPayload == null) {
         if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
+          rejectedIds.add(item.id);
           hadParseFailure = true;
         }
         continue;
       }
       parsed.add(parsedPayload);
+    }
+    if (onVerifiedInventory != null && result.isComplete) {
+      onVerifiedInventory(Set.unmodifiable(rejectedIds));
     }
 
     SafeLogging.traceRefresh(

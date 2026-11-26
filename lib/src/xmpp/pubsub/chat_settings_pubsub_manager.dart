@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
@@ -138,11 +139,16 @@ final class ChatSettingsSyncPayload {
   }
 
   static ChatSettingsSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
-    if (node.tag != _chatSettingsTag) {
+    ChatSettingsSyncPayload? reject(String reason) {
+      SafeLogging.traceRefresh('chat settings rejected reason=$reason');
       return null;
     }
+
+    if (node.tag != _chatSettingsTag) {
+      return reject('tag');
+    }
     if (node.attributes['xmlns']?.toString() != chatSettingsPubSubNode) {
-      return null;
+      return reject('namespace');
     }
     final addressKey = normalizedAddressValue(
       node.attributes[_addressAttr]?.toString(),
@@ -152,26 +158,25 @@ final class ChatSettingsSyncPayload {
       node.attributes[_accountAttr]?.toString(),
     );
     final rawUpdatedAt = node.attributes[_updatedAtAttr]?.toString().trim();
-    if (addressKey == null ||
-        (accountAttributePresent && accountJid == null) ||
-        rawUpdatedAt == null) {
-      return null;
-    }
-    final updatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
+    if (addressKey == null) return reject('address');
+    if (accountAttributePresent && accountJid == null) return reject('account');
+    final updatedAt = rawUpdatedAt == null
+        ? null
+        : DateTime.tryParse(rawUpdatedAt)?.toUtc();
     if (updatedAt == null) {
-      return null;
+      return reject('timestamp');
     }
     final settings = decodeSettingsData(
       node.firstTag(_chatSettingsDataTag)?.innerText(),
     );
     if (settings == null) {
-      return null;
+      return reject('settings data');
     }
     if (accountJid == null &&
         ChatConversationSetting.values.any(
           (field) => settings[field.syncKey] is bool,
         )) {
-      return null;
+      return reject('account required');
     }
     final payload = ChatSettingsSyncPayload(
       accountJid: accountJid,
@@ -184,7 +189,7 @@ final class ChatSettingsSyncPayload {
     if (resolvedItemId != null &&
         resolvedItemId.isNotEmpty &&
         resolvedItemId != payload.itemId) {
-      return null;
+      return reject('item ID');
     }
     return payload;
   }
@@ -329,6 +334,7 @@ final class ChatSettingsPubSubManager
   static const String managerId = 'axi.chat.settings';
 
   final String _maxItems;
+  ({int stream, int revision, Set<String> ids})? _unresolvedSnapshot;
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(settingsSyncRateLimit);
@@ -377,6 +383,58 @@ final class ChatSettingsPubSubManager
       publishConfirmedItem(payload);
 
   Future<bool> retractSettings(String itemId) => retractItem(itemId);
+
+  Future<
+    ({List<ChatSettingsSyncPayload> items, bool isSuccess, bool isComplete})
+  >
+  reconcileSnapshot(int stream, {required bool retryUnresolved}) =>
+      syncOperation.run(
+        visible: true,
+        emit: getAttributes().sendEvent,
+        action: () async {
+          final revision = nodeSession.subscriptionRevision;
+          final unresolved = _unresolvedSnapshot;
+          if (retryUnresolved &&
+              unresolved != null &&
+              unresolved.stream == stream &&
+              unresolved.revision == revision &&
+              nodeSession.subscriptionReady) {
+            final repaired = <ChatSettingsSyncPayload>[];
+            final remaining = <String>{};
+            for (final id in unresolved.ids) {
+              final read = await readItem(id, emitOperationEvents: false);
+              if (!read.success) {
+                remaining.add(id);
+              } else if (read.item case final item?) {
+                repaired.add(item);
+              }
+            }
+            if (remaining.isNotEmpty) {
+              _unresolvedSnapshot = (
+                stream: stream,
+                revision: revision,
+                ids: remaining,
+              );
+              return (items: repaired, isSuccess: true, isComplete: false);
+            }
+          }
+          _unresolvedSnapshot = null;
+          return readItemSnapshot(
+            emitOperationEvents: false,
+            parseItem: parsePayload,
+            onVerifiedInventory: (ids) {
+              if (ids.isNotEmpty) {
+                _unresolvedSnapshot = (
+                  stream: stream,
+                  revision: revision,
+                  ids: ids,
+                );
+              }
+            },
+          );
+        },
+        succeeded: (snapshot) => snapshot.isSuccess,
+      );
 
   @override
   ChatSettingsSyncPayload? parsePayload(

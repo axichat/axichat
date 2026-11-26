@@ -982,7 +982,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 _bootstrapOperationEpoch,
               ) !=
               true) {
-            await syncChatSettingsSnapshot();
+            await syncChatSettingsSnapshot(
+              retryUnresolved: XmppManualRefreshReport.current != null,
+            );
           }
         },
       ),
@@ -1160,7 +1162,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
   }
 
-  Future<List<ChatSettingsSyncPayload>> syncChatSettingsSnapshot() async {
+  Future<List<ChatSettingsSyncPayload>> syncChatSettingsSnapshot({
+    bool retryUnresolved = false,
+  }) async {
     final operationEpoch = lifecycleEpoch;
     final pendingSync = _chatSettingsLoginSync;
     if (pendingSync != null &&
@@ -1169,8 +1173,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     final syncEpoch = _bootstrapOperationEpoch;
     final task = _chatSettingsSyncOperations.run(
-      () =>
-          _syncChatSettingsSnapshot(syncEpoch, operationEpoch: operationEpoch),
+      () => _syncChatSettingsSnapshot(
+        syncEpoch,
+        operationEpoch: operationEpoch,
+        retryUnresolved: retryUnresolved,
+      ),
     );
     _chatSettingsLoginSync = task;
     _chatSettingsLoginSyncEpoch = syncEpoch;
@@ -1318,6 +1325,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<List<ChatSettingsSyncPayload>> _syncChatSettingsSnapshot(
     int syncEpoch, {
     required int operationEpoch,
+    bool retryUnresolved = false,
   }) async {
     try {
       _requireChatSettingsSession(operationEpoch);
@@ -1332,7 +1340,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
       _requireChatSettingsSession(operationEpoch);
       final revision = manager.nodeSession.subscriptionRevision;
-      final snapshot = await manager.fetchAllWithStatus();
+      final snapshot = await manager.reconcileSnapshot(
+        syncEpoch,
+        retryUnresolved: retryUnresolved,
+      );
       _requireChatSettingsSession(operationEpoch);
       if (!snapshot.isSuccess) {
         return _emptyChatSettingsSnapshot;
