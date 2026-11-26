@@ -40,6 +40,7 @@ final class XmppBootstrapActivity {
   final String? accountJid;
   final operations = <XmppPubSubOperation>{};
   XmppManualRefreshReport? _manual;
+  bool _visibleOnManualRefresh = false;
   final _outcome = Completer<bool>();
   Future<bool>? _notice;
   bool _stepFailed = false;
@@ -52,7 +53,13 @@ final class XmppBootstrapActivity {
 
   void recordProgress() {
     final operation = group;
-    if (operation != null) operation._progressRevision++;
+    if (operation != null) {
+      operation._progressRevision++;
+      return;
+    }
+    for (final active in operations) {
+      active._progressRevision++;
+    }
   }
 
   void recordReadiness(XmppOperationKind? kind, bool ready) {
@@ -66,6 +73,13 @@ final class XmppBootstrapActivity {
     _manual = report;
     for (final operation in operations) {
       operation.join(report, emit);
+    }
+  }
+
+  void showForManualRefresh(void Function(XmppOperationEvent) emit) {
+    _visibleOnManualRefresh = true;
+    for (final operation in operations) {
+      operation._showForManualRefresh(emit);
     }
   }
 
@@ -129,19 +143,21 @@ final class XmppPubSubOperation {
   XmppPubSubOperation get waitFailure =>
       _succeeded == false ? this : waitTimeout;
 
+  String? featureLabel(AppLocalizations l10n) => switch (node) {
+    mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,
+    'urn:axi:settings' => l10n.settingsButtonLabel,
+    'urn:axi:chat-settings' => l10n.chatSettings,
+    'urn:axi:contacts' => l10n.homeTabContacts,
+    'urn:axi:reminders' => l10n.calendarRemindersTitle,
+    'urn:axi:meeting_attendance' => l10n.homeRailCalendar,
+    'urn:xmpp:mds:displayed:0' => l10n.chatCapabilityReadReceipts,
+    'urn:axi:recipient-folder-rules' ||
+    'urn:axi:message-collections' => l10n.homeTabFolders,
+    _ => null,
+  };
+
   String failureMessage(AppLocalizations l10n) {
-    final feature = switch (node) {
-      mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,
-      'urn:axi:settings' => l10n.settingsButtonLabel,
-      'urn:axi:chat-settings' => l10n.chatSettings,
-      'urn:axi:contacts' => l10n.homeTabContacts,
-      'urn:axi:reminders' => l10n.calendarRemindersTitle,
-      'urn:axi:meeting_attendance' => l10n.homeRailCalendar,
-      'urn:xmpp:mds:displayed:0' => l10n.chatCapabilityReadReceipts,
-      'urn:axi:recipient-folder-rules' ||
-      'urn:axi:message-collections' => l10n.homeTabFolders,
-      _ => null,
-    };
+    final feature = featureLabel(l10n);
     if (feature != null) {
       return '$feature · ${_waitTimedOut ? l10n.messageErrorServerTimeout : l10n.chatsRefreshFailed}';
     }
@@ -167,6 +183,7 @@ final class XmppPubSubOperation {
   }
 
   XmppManualRefreshReport? _manual;
+  bool _visibleOnManualRefresh = false;
   String? _accountJid;
   int _progressRevision = 0;
   int get progressRevision => _progressRevision;
@@ -183,7 +200,15 @@ final class XmppPubSubOperation {
         _emittedStage = XmppOperationStage.failed;
         _restoreFailure(emit);
       }
-    } else if (!wasManual && _emittedStage == XmppOperationStage.start) {
+    } else if (!wasManual) {
+      _showForManualRefresh(emit);
+    }
+  }
+
+  void _showForManualRefresh(void Function(XmppOperationEvent) emit) {
+    if (_visibleOnManualRefresh) return;
+    _visibleOnManualRefresh = true;
+    if (_emittedStage == XmppOperationStage.start) {
       emit(
         XmppOperationEvent(
           kind: kind,
@@ -219,7 +244,9 @@ final class XmppPubSubOperation {
         operationToken: this,
         accountJid: _accountJid,
         manualRefresh:
-            _manual != null || XmppManualRefreshReport.current != null,
+            _visibleOnManualRefresh ||
+            _manual != null ||
+            XmppManualRefreshReport.current != null,
         isSuccess: success,
         error: success ? null : this,
       ),
@@ -275,10 +302,13 @@ final class XmppPubSubOperation {
     final activity = XmppBootstrapActivity.current;
     if (activity != null &&
         activity.group?.kind == kind &&
+        (kind != XmppOperationKind.pubSubFetch ||
+            activity.group?.node == node) &&
         !identical(activity.group, this)) {
       return activity._step(this, emit, action, succeeded);
     }
     _accountJid = activity?.accountJid;
+    _visibleOnManualRefresh = activity?._visibleOnManualRefresh == true;
     final report = _manual =
         activity?._manual ?? XmppManualRefreshReport.current;
     final observed = activity?.operations;

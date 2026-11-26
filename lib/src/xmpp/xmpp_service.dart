@@ -854,6 +854,7 @@ final class XmppBootstrapOperation {
     required this.run,
     this.lane,
     this.startAfter = const [],
+    this.finishAfterManualRefresh = false,
   });
 
   final Object key;
@@ -863,6 +864,7 @@ final class XmppBootstrapOperation {
   final Future<void> Function() run;
   final Object? lane;
   final List<Object> startAfter;
+  final bool finishAfterManualRefresh;
 }
 
 final class XmppMailPushHint {
@@ -2142,6 +2144,9 @@ class XmppService extends XmppBase
         while (index < operations.length &&
             operations[index].priority == priority) {
           final operation = operations[index++];
+          final background =
+              trigger == XmppBootstrapTrigger.manualRefresh &&
+              operation.finishAfterManualRefresh;
           final ready = operation.startAfter.isEmpty
               ? previousPriorities
               : Future.wait<void>([
@@ -2156,6 +2161,7 @@ class XmppService extends XmppBase
                   runEpoch: runEpoch,
                   completedOperations: completedOperations,
                   laneOutcomes: laneOutcomes,
+                  background: background,
                 ),
               )
               .onError<Exception>((_, _) {
@@ -2165,7 +2171,7 @@ class XmppService extends XmppBase
                 );
               });
           scheduled[operation.key] = future;
-          futures.add(future);
+          if (!background) futures.add(future);
         }
         previousPriorities = Future.wait<void>(futures);
       }
@@ -2236,12 +2242,21 @@ class XmppService extends XmppBase
       chatSettingsPubSubNode,
       XmppOperationKind.pubSubFetch,
     ),
+    _contactSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
+      contactsPubSubNode,
+      XmppOperationKind.pubSubFetch,
+    ),
     _messageCollectionSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
       messageCollectionsPubSubNode,
       XmppOperationKind.pubSubFetch,
     ),
+    'ReminderSyncService.sync' ||
     'ReminderSyncService.refresh' => XmppPubSubOperation(
       RemindersPubSubManager.node,
+      XmppOperationKind.pubSubFetch,
+    ),
+    'MeetingAttendanceSyncService.sync' => XmppPubSubOperation(
+      MeetingAttendancePubSubManager.node,
       XmppOperationKind.pubSubFetch,
     ),
     _mdsDisplayedSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
@@ -2274,6 +2289,7 @@ class XmppService extends XmppBase
     required _ActiveBootstrapOperation? joined,
     required Map<Object, _XmppBootstrapOperationOutcome> completedOperations,
     required Map<Object, Map<int, _XmppBootstrapOperationOutcome>> laneOutcomes,
+    required bool background,
   }) async {
     if (_bootstrapRunAborted(runEpoch)) {
       _recordBootstrapOutcome(
@@ -2310,6 +2326,7 @@ class XmppService extends XmppBase
         operation,
         runEpoch: runEpoch,
         joined: joined,
+        background: background,
       );
       if (_bootstrapRunAborted(runEpoch)) {
         throw XmppAbortedException();
@@ -2425,6 +2442,7 @@ class XmppService extends XmppBase
     XmppBootstrapOperation operation, {
     required int runEpoch,
     _ActiveBootstrapOperation? joined,
+    required bool background,
   }) {
     Future<void> join(
       Future<void> future,
@@ -2450,6 +2468,10 @@ class XmppService extends XmppBase
         _joinScheduledMamCatchUp();
       }
       final report = XmppManualRefreshReport.current;
+      if (background) {
+        existing.activity.showForManualRefresh(emitXmppOperation);
+        return existing.future;
+      }
       if (report != null) existing.activity.join(report, emitXmppOperation);
       return join(
         existing.future,
@@ -2466,9 +2488,12 @@ class XmppService extends XmppBase
         XmppOperationKind.pubSubBookmarks ||
         XmppOperationKind.pubSubDrafts ||
         XmppOperationKind.pubSubConversations => fallback,
+        XmppOperationKind.pubSubFetch when operation.finishAfterManualRefresh =>
+          fallback,
         _ => null,
       },
     );
+    if (background) activity.showForManualRefresh(emitXmppOperation);
     final operationDiagnosticName = _bootstrapOperationDiagnosticName(
       operation.operationName,
     );
@@ -2482,7 +2507,14 @@ class XmppService extends XmppBase
         _activeBootstrapOperationNames[operation.key] = operationDiagnosticName;
         SafeLogging.traceRefresh('start $operationDiagnosticName');
         _xmppLogger.fine('$operationDiagnosticName started.');
-        await activity.run(operation.run);
+        if (background) {
+          await runZoned(
+            () => activity.run(operation.run),
+            zoneValues: {XmppManualRefreshReport: null},
+          );
+        } else {
+          await activity.run(operation.run);
+        }
         if (_bootstrapRunAborted(runEpoch)) {
           throw XmppAbortedException();
         }
@@ -2518,7 +2550,7 @@ class XmppService extends XmppBase
       activity,
       fallback,
     );
-    return join(future, activity.operations, fallback);
+    return background ? future : join(future, activity.operations, fallback);
   }
 
   var _synchronousConnection = Completer<void>();
@@ -4617,10 +4649,10 @@ class XmppService extends XmppBase
         stackTrace,
       );
       for (final entry in _activeBootstrapOperations.entries) {
-        if (_bootstrapOperations[entry.key]?.triggers.contains(
-              XmppBootstrapTrigger.manualRefresh,
-            ) ==
-            true) {
+        final operation = _bootstrapOperations[entry.key];
+        if (operation != null &&
+            !operation.finishAfterManualRefresh &&
+            operation.triggers.contains(XmppBootstrapTrigger.manualRefresh)) {
           _recordManualBootstrapFailure(
             entry.value.activity.operations,
             entry.value.fallback,

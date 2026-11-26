@@ -34,6 +34,7 @@ class XmppOperation {
     this.retryable = false,
     this.manualRefresh = false,
     this.retainFailure = false,
+    this.pubSubOperation,
     this.failure,
   });
 
@@ -48,6 +49,7 @@ class XmppOperation {
   final bool retryable;
   final bool manualRefresh;
   final bool retainFailure;
+  final XmppPubSubOperation? pubSubOperation;
   final Object? failure;
 
   XmppOperationLabelKey get labelKey => switch (status) {
@@ -174,6 +176,7 @@ class XmppOperation {
     retryable: retryable ?? this.retryable,
     manualRefresh: manualRefresh ?? this.manualRefresh,
     retainFailure: retainFailure ?? this.retainFailure,
+    pubSubOperation: pubSubOperation,
     failure: failure ?? this.failure,
   );
 }

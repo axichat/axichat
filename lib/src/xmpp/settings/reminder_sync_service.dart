@@ -7,7 +7,6 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     implements ReminderService {
   final AsyncQueue _reminderRuleOperations = AsyncQueue();
   final AsyncQueue _reminderSyncOperations = AsyncQueue();
-  Future<void>? _negotiatedReminderSync;
 
   RegisteredStateKey _reminderRulesKey(String account) =>
       XmppStateStore.registerKey(
@@ -115,7 +114,7 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     }
     if (protocolActionsReady) {
       fireAndForget(
-        _syncReminderRules,
+        () => _syncReminderRule(account, target, _bootstrapOperationEpoch),
         operationName: 'ReminderSyncService.publish',
       );
     }
@@ -135,58 +134,91 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     }
   }
 
-  Future<void> _syncReminderRules() => _reminderSyncOperations.run(() async {
+  Future<void> _syncReminderRules() async {
     if (!protocolActionsReady) return;
     final account = _reminderAccount();
     final manager = _connection.getManager<RemindersPubSubManager>();
     if (manager == null || !pubSubSupport.canUsePepNodes) return;
-    await manager.ensureNode();
-    await manager.subscribe();
     final stream = _bootstrapOperationEpoch;
+    await manager.ensureNode(emitOperationEvents: false);
+    await manager.subscribe(emitOperationEvents: false);
+    _requireReminderStream(account, stream);
     final revision = manager.nodeSession.subscriptionRevision;
     final snapshot = await manager.fetchAllWithStatus();
-    if (!snapshot.isSuccess || myJid != account) return;
-    final rules = await _mergeReminderRules(account, snapshot.items);
+    _requireReminderStream(account, stream);
+    if (!snapshot.isSuccess) throw XmppSyncIncompleteException();
+    final rules = await _mergeReminderRules(account, snapshot.items, stream);
     final remote = {for (final rule in snapshot.items) rule.target: rule};
     for (final rule in rules.values) {
-      if (myJid != account || !protocolActionsReady) return;
-      var existing = remote[rule.target];
-      if (existing == null) {
-        final confirmed = await manager.readItem(manager.itemIdOf(rule));
-        if (myJid != account || !protocolActionsReady) return;
-        if (!confirmed.success) throw XmppSyncIncompleteException();
-        existing = confirmed.item;
-      }
+      final existing = remote[rule.target];
       if (existing == null || rule.compareRevision(existing) > 0) {
-        if (!await manager.publishItem(rule)) {
-          throw XmppSyncIncompleteException();
-        }
+        await _syncReminderRule(account, rule.target, stream);
       }
     }
-    if (snapshot.isComplete && _bootstrapOperationEpoch == stream) {
-      manager.recordCoverage(stream, revision);
+    _requireReminderStream(account, stream);
+    if (!snapshot.isComplete) throw XmppSyncIncompleteException();
+    manager.recordCoverage(stream, revision);
+  }
+
+  void _requireReminderStream(String account, int stream) {
+    if (myJid != account ||
+        _bootstrapRunAborted(stream) ||
+        !protocolActionsReady) {
+      throw XmppAbortedException();
+    }
+  }
+
+  Future<void> _syncReminderRule(
+    String account,
+    ReminderTarget target,
+    int stream,
+  ) => _reminderSyncOperations.run(() async {
+    _requireReminderStream(account, stream);
+    final manager = _connection.getManager<RemindersPubSubManager>();
+    if (manager == null || !pubSubSupport.canUsePepNodes) return;
+    await manager.ensureNode(emitOperationEvents: false);
+    _requireReminderStream(account, stream);
+    final confirmed = await manager.readItem(
+      target.key,
+      emitOperationEvents: false,
+    );
+    _requireReminderStream(account, stream);
+    if (!confirmed.success) throw XmppSyncIncompleteException();
+    final existing = confirmed.item;
+    final rules = await _mergeReminderRules(account, [
+      if (existing != null) existing,
+    ], stream);
+    final local = rules[target];
+    _requireReminderStream(account, stream);
+    if (local != null &&
+        (existing == null || local.compareRevision(existing) > 0) &&
+        !await manager.publishItem(local)) {
+      throw XmppSyncIncompleteException();
     }
   });
 
   Future<Map<ReminderTarget, ReminderRule>> _mergeReminderRules(
     String account,
     List<ReminderRule> incomingRules,
+    int stream,
   ) => _reminderRuleOperations.run(
     () async =>
         await _dbOpReturning<XmppStateStore, Map<ReminderTarget, ReminderRule>>(
           (store) async {
-            if (myJid != account) throw XmppAbortedException();
-            final local = {
-              ..._readReminderRules(
-                store.read(key: _reminderRulesKey(account)),
-              ),
-            };
+            _requireReminderStream(account, stream);
+            final previousRules = _readReminderRules(
+              store.read(key: _reminderRulesKey(account)),
+            );
+            final updates = <ReminderTarget, ReminderRule>{};
             for (final incoming in incomingRules) {
-              final previous = local[incoming.target];
+              final previous =
+                  updates[incoming.target] ?? previousRules[incoming.target];
               if (previous == null || incoming.compareRevision(previous) > 0) {
-                local[incoming.target] = incoming;
+                updates[incoming.target] = incoming;
               }
             }
+            if (updates.isEmpty) return previousRules;
+            final local = {...previousRules, ...updates};
             await _writeReminderRules(store, account, local);
             return local;
           },
@@ -198,26 +230,18 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     final manager = _connection.getManager<RemindersPubSubManager>();
     final stream = _bootstrapOperationEpoch;
     if (manager == null || manager.coversStream(stream)) return;
-    if (_negotiatedReminderSync == null) {
-      await _syncReminderRules();
-      return;
-    }
     final account = _reminderAccount();
-    await manager.syncOperation.run(
-      visible: true,
-      emit: emitXmppOperation,
-      action: () async {
-        final page = await manager.readRecentPage(older: false, epoch: stream);
-        if (myJid != account || stream != _bootstrapOperationEpoch) {
-          throw XmppAbortedException();
-        }
-        if (!page.isSuccess) throw XmppSyncIncompleteException();
-        await _mergeReminderRules(account, page.items);
-        manager.acknowledgePage(page.items);
-        return true;
-      },
-      succeeded: (ok) => ok,
+    const recentRequestTimeout = Duration(seconds: 2);
+    final page = await manager.readRecentPage(
+      older: false,
+      epoch: stream,
+      limit: 1,
+      itemTimeout: recentRequestTimeout,
     );
+    _requireReminderStream(account, stream);
+    if (!page.isSuccess) return;
+    await _mergeReminderRules(account, page.items, stream);
+    manager.acknowledgePage(page.items);
   }
 
   @override
@@ -230,22 +254,16 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
         triggers: const {
           XmppBootstrapTrigger.fullNegotiation,
           XmppBootstrapTrigger.resumedNegotiation,
+          XmppBootstrapTrigger.manualRefresh,
         },
+        finishAfterManualRefresh: true,
         operationName: 'ReminderSyncService.sync',
         run: () async {
           if (_connection.getManager<RemindersPubSubManager>()?.coversStream(
                 _bootstrapOperationEpoch,
               ) !=
               true) {
-            final scan = _syncReminderRules();
-            _negotiatedReminderSync = scan;
-            try {
-              await scan;
-            } finally {
-              if (identical(_negotiatedReminderSync, scan)) {
-                _negotiatedReminderSync = null;
-              }
-            }
+            await _syncReminderRules();
           }
         },
       ),
@@ -279,7 +297,11 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
         });
       });
       if (localRevisionIsNewer && myJid == account) {
-        await _syncReminderRules();
+        await _syncReminderRule(
+          account,
+          event.rule.target,
+          _bootstrapOperationEpoch,
+        );
       }
     });
   }

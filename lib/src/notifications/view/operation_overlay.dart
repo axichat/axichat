@@ -742,6 +742,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     final List<XmppOperation> resolved = <XmppOperation>[];
     for (final operation in operations) {
       if (operation.kind != XmppOperationKind.pubSubFetch ||
+          operation.pubSubOperation?.featureLabel(context.l10n) != null ||
           operation.failure is XmppPubSubOperation) {
         resolved.add(operation);
         continue;
@@ -783,10 +784,13 @@ class _OperationToast extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final l10n = context.l10n;
+    final feature = operation.pubSubOperation?.featureLabel(l10n);
     final operationLabel = switch (operation.failure) {
       final XmppPubSubOperation cause
           when operation.status == XmppOperationStatus.failure =>
         cause.failureMessage(l10n),
+      _ when feature != null =>
+        '$feature · ${_resolveOperationLabel(l10n, operation.labelKey)}',
       _ => _resolveOperationLabel(l10n, operation.labelKey),
     };
     final statusLabel = switch (operation.targetProgress) {
