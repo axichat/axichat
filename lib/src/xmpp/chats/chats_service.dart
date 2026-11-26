@@ -1393,6 +1393,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       items,
       manager: manager,
       isComplete: isComplete,
+      unresolvedIds: manager.unresolvedSnapshotIds(syncEpoch),
       operationEpoch: operationEpoch,
     );
     _requireChatSettingsSession(operationEpoch);
@@ -1408,6 +1409,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     List<ChatSettingsSyncPayload> items, {
     required ChatSettingsPubSubManager manager,
     required bool isComplete,
+    required Set<String> unresolvedIds,
     required int operationEpoch,
   }) => _chatSettingsLocalOperations.run(() async {
     _requireChatSettingsSession(operationEpoch);
@@ -1422,6 +1424,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       for (final payload in items) {
         final identity = _chatSettingsIdentityForPayload(payload);
         remoteItemIds.add(identity.itemId);
+        final counterpartId = switch (payload.accountJid) {
+          null => ChatSettingsSyncPayload.itemIdForAccount(
+            accountJid: principalJid,
+            addressKey: payload.addressKey,
+          ),
+          final account when sameBareAddress(account, principalJid) =>
+            ChatSettingsSyncPayload.itemIdFor(addressKey: payload.addressKey),
+          _ => null,
+        };
+        if (unresolvedIds.contains(counterpartId)) continue;
         final server = _chatSettingsServerValues(payload, payloads);
         final previous = _storedChatSettingsResolution(identity, states)?.state;
         final reconciled = _reconciledChatSettingsState(
@@ -1441,6 +1453,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       for (final existing in states.values.toList(growable: false)) {
         if (existing.accountJid == null ||
             !sameBareAddress(existing.accountJid, principalJid) ||
+            unresolvedIds.contains(existing.itemId) ||
             payloads.containsKey(existing.itemId)) {
           continue;
         }

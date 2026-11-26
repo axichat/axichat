@@ -346,6 +346,16 @@ final class ChatSettingsPubSubManager
   static const _maxTargetedAttempts = 8;
   static const _targetedReadBatchSize = 4;
 
+  Set<String> unresolvedSnapshotIds(int stream) {
+    final snapshot = _unresolvedSnapshot;
+    if (snapshot == null ||
+        snapshot.stream != stream ||
+        snapshot.revision != nodeSession.subscriptionRevision) {
+      return const {};
+    }
+    return snapshot.ids;
+  }
+
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(settingsSyncRateLimit);
 
