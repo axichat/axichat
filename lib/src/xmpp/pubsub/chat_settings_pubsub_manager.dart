@@ -408,7 +408,6 @@ final class ChatSettingsPubSubManager
         action: () async {
           final revision = nodeSession.subscriptionRevision;
           final unresolved = _unresolvedSnapshot;
-          final recoveredIds = <String>{};
           if (unresolved != null) {
             SafeLogging.traceRefresh(
               'chat settings unresolved=${unresolved.ids.length} '
@@ -426,9 +425,6 @@ final class ChatSettingsPubSubManager
               unresolved.attempts < _maxTargetedAttempts) {
             final ids = unresolved.ids.take(_targetedReadBatchSize).toList();
             final reads = await _recheckItems(ids);
-            for (final read in reads) {
-              if (read.item case final item?) recoveredIds.add(item.itemId);
-            }
             if (reads.every((read) => !read.success)) {
               _unresolvedSnapshot = (
                 stream: stream,
@@ -448,15 +444,29 @@ final class ChatSettingsPubSubManager
             emitOperationEvents: false,
             parseItem: parsePayload,
             recoverRejected: (ids) async {
-              final batch = [
-                ...ids.where(recoveredIds.contains),
-                ...ids.where((id) => !recoveredIds.contains(id)),
-              ].take(_targetedReadBatchSize).toList();
-              final results = await _recheckItems(batch);
-              return {
-                for (var index = 0; index < batch.length; index++)
-                  batch[index]: ?results[index].item,
-              };
+              final pending = ids.toList(growable: false);
+              final recovered = <String, ChatSettingsSyncPayload>{};
+              for (
+                var offset = 0;
+                offset < pending.length;
+                offset += _targetedReadBatchSize
+              ) {
+                final activity = XmppBootstrapActivity.current;
+                if (activity?.isCurrent?.call() == false ||
+                    nodeSession.subscriptionRevision != revision) {
+                  return <String, ChatSettingsSyncPayload>{};
+                }
+                final results = await _recheckItems(
+                  pending.skip(offset).take(_targetedReadBatchSize).toList(),
+                );
+                for (final read in results) {
+                  if (read.item case final item?) recovered[item.itemId] = item;
+                }
+                activity?.recordProgress();
+              }
+              return nodeSession.subscriptionRevision == revision
+                  ? recovered
+                  : <String, ChatSettingsSyncPayload>{};
             },
             onVerifiedInventory: (ids) {
               if (ids.isNotEmpty) {

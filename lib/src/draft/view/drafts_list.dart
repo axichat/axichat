@@ -748,44 +748,57 @@ class _DraftSyncIssueRow extends StatelessWidget {
           _ => false,
         };
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (showTitle)
-                  Text(
-                    _title(context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.p,
-                  ),
-                if (showTitle) SizedBox(height: spacing.xxs),
-                AxiErrorText(_message(context)),
-              ],
-            ),
-          ),
-          SizedBox(width: spacing.s),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
-            child: AxiButton.outline(
-              onPressed: retrying
-                  ? null
-                  : needsEdit
-                  ? onEdit
-                  : () => onRetry(value),
-              loading: retrying,
-              child: Text(
-                needsEdit
-                    ? context.l10n.chatActionEdit
-                    : context.l10n.commonRetry,
+      builder: (context, constraints) {
+        final textScaler = MediaQuery.textScalerOf(context);
+        final stackAction =
+            constraints.maxWidth <
+            textScaler.scale(context.sizing.composeWindowMinWidth / 2);
+        final message = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (showTitle)
+              Text(
+                _title(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.p,
               ),
-            ),
+            if (showTitle) SizedBox(height: spacing.xxs),
+            AxiErrorText(_message(context)),
+          ],
+        );
+        final action = AxiButton.outline(
+          onPressed: retrying
+              ? null
+              : needsEdit
+              ? onEdit
+              : () => onRetry(value),
+          loading: retrying,
+          child: Text(
+            needsEdit ? context.l10n.chatActionEdit : context.l10n.commonRetry,
           ),
-        ],
-      ),
+        );
+        if (stackAction) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              message,
+              SizedBox(height: spacing.xs),
+              Align(alignment: AlignmentDirectional.centerEnd, child: action),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: message),
+            SizedBox(width: spacing.s),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+              child: action,
+            ),
+          ],
+        );
+      },
     );
   }
 }
