@@ -1205,11 +1205,15 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (event.itemIds.isEmpty || !_shouldProcessSyncEvent()) {
       return;
     }
+    await handleItemRetractions(event.itemIds);
+  }
+
+  Future<void> handleItemRetractions(Iterable<String> itemIds) async {
     if (refreshOnRetractionEvent) {
       await _refreshFromServer();
       return;
     }
-    for (final itemId in event.itemIds) {
+    for (final itemId in itemIds) {
       final normalized = itemId.trim();
       if (normalized.isEmpty) {
         continue;

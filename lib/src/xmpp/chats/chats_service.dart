@@ -939,6 +939,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _conversationIndexBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 1,
         startAfter: const [
           _chatSettingsBootstrapOperationName,

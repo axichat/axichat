@@ -194,6 +194,7 @@ mixin MeetingAttendanceSyncService on XmppBase, BaseStreamService
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: 'MeetingAttendanceSyncService.sync',
+        finishAfterManualRefresh: true,
         priority: 0,
         triggers: const {
           XmppBootstrapTrigger.fullNegotiation,

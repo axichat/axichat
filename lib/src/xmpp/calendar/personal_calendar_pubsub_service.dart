@@ -683,6 +683,7 @@ mixin PersonalCalendarPubSubService
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _personalCalendarSnapshotBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 2,
         startAfter: const [_mamGlobalBootstrapOperationName],
         triggers: const <XmppBootstrapTrigger>{

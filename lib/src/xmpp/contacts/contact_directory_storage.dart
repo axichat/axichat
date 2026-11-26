@@ -471,6 +471,7 @@ mixin ContactDirectoryStorage
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _contactSyncSnapshotBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
@@ -479,7 +480,8 @@ mixin ContactDirectoryStorage
         },
         operationName: _contactSyncSnapshotBootstrapOperationName,
         run: () async {
-          if (_contactsManager?.coversStream(_bootstrapOperationEpoch) != true) {
+          if (_contactsManager?.coversStream(_bootstrapOperationEpoch) !=
+              true) {
             await syncContactsSnapshot();
           }
         },

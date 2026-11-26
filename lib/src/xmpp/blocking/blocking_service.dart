@@ -464,11 +464,12 @@ mixin BlockingService on XmppBase, BaseStreamService {
 
   Future<bool> syncAddressBlockSnapshot() async {
     final epoch = lifecycleEpoch;
+    final stream = _bootstrapOperationEpoch;
     if (!protocolActionsReady) return false;
-    if (_addressBlockSnapshotEpoch == epoch) {
+    if (_addressBlockSnapshotEpoch == stream) {
       return true;
     }
-    _addressBlockSnapshotEpoch = epoch;
+    _addressBlockSnapshotEpoch = stream;
     try {
       await _ensurePendingAddressBlockSyncLoaded();
       if (!_canPublishAddressBlocks(epoch)) return false;
@@ -484,14 +485,19 @@ mixin BlockingService on XmppBase, BaseStreamService {
       await _flushPendingAddressBlockSync();
       var complete = true;
       for (final manager in _addressBlockManagers) {
-        if (!_canPublishAddressBlocks(epoch)) return false;
-        if (!await _syncAddressBlockNode(manager, epoch)) complete = false;
+        if (!_canPublishAddressBlocks(epoch) || _bootstrapRunAborted(stream)) {
+          return false;
+        }
+        if (manager.coversStream(stream)) continue;
+        if (!await _syncAddressBlockNode(manager, epoch, stream)) {
+          complete = false;
+        }
       }
       return complete;
     } on XmppAbortedException {
       return false;
     } finally {
-      if (_addressBlockSnapshotEpoch == epoch) {
+      if (_addressBlockSnapshotEpoch == stream) {
         _addressBlockSnapshotEpoch = null;
       }
     }
@@ -500,15 +506,18 @@ mixin BlockingService on XmppBase, BaseStreamService {
   Future<bool> _syncAddressBlockNode(
     AddressBlockNodeManager manager,
     int epoch,
+    int stream,
   ) async {
+    bool streamIsCurrent() =>
+        _canPublishAddressBlocks(epoch) && !_bootstrapRunAborted(stream);
+
     await manager.ensureNode();
-    if (!_canPublishAddressBlocks(epoch)) return false;
+    if (!streamIsCurrent()) return false;
     await manager.subscribe();
-    if (!_canPublishAddressBlocks(epoch)) return false;
-    final stream = _bootstrapOperationEpoch;
+    if (!streamIsCurrent()) return false;
     final revision = manager.nodeSession.subscriptionRevision;
     final snapshot = await manager.fetchAllWithStatus();
-    if (!_canPublishAddressBlocks(epoch) || !snapshot.isSuccess) {
+    if (!streamIsCurrent() || !snapshot.isSuccess) {
       return false;
     }
     final mailbox = manager.nodeId == mailboxBlockPubSubNode;
@@ -557,7 +566,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
     final localSourceId = await _ensureAddressBlockSourceId();
 
     for (final entry in remoteByAddress.entries) {
-      if (!_canPublishAddressBlocks(epoch)) return false;
+      if (!streamIsCurrent()) return false;
       final remoteAddress = entry.key;
       final remote = entry.value;
       if (_pendingAddressBlockRetractions.contains(remoteAddress)) {
@@ -597,14 +606,14 @@ mixin BlockingService on XmppBase, BaseStreamService {
     }
 
     for (final entry in localByAddress.entries) {
-      if (!_canPublishAddressBlocks(epoch)) return false;
+      if (!streamIsCurrent()) return false;
       final address = entry.key;
       final local = entry.value;
       if (remoteByAddress.containsKey(address) || !isSnapshotComplete) {
         continue;
       }
       final confirm = await manager.readItem(address);
-      if (!_canPublishAddressBlocks(epoch) || !confirm.success) return false;
+      if (!streamIsCurrent() || !confirm.success) return false;
       if (confirm.item != null) continue;
       if (_shouldApplyMissingAddressBlockDeletion(
         address: address,
@@ -625,7 +634,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
       }
       await publishAddressBlockSync(local);
     }
-    if (!_canPublishAddressBlocks(epoch)) return false;
+    if (!streamIsCurrent()) return false;
     if (isSnapshotComplete) {
       await _dbOpReturning<XmppStateStore, void>(
         (store) => store.writeAll(
@@ -639,7 +648,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
     if (isSnapshotComplete && stream == _bootstrapOperationEpoch) {
       manager.recordCoverage(stream, revision);
     }
-    return true;
+    return isSnapshotComplete;
   }
 
   Future<void> setAddressBlockStatus({
@@ -806,6 +815,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _addressBlockSnapshotBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,

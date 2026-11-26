@@ -436,9 +436,6 @@ final class MessageCollectionsPubSubManager
   XmppOperationKind? get operationKind => null;
 
   @override
-  bool get refreshOnRetractionEvent => true;
-
-  @override
   bool get rebuildNodeOnPurge => false;
 
   @override
@@ -505,4 +502,15 @@ final class MessageCollectionsPubSubManager
 
   @override
   void emitRetractionId(String itemId) {}
+
+  @override
+  Future<void> handleItemRetractions(Iterable<String> itemIds) async {
+    for (final id in itemIds) {
+      final read = await readItem(id, emitOperationEvents: false);
+      if (read.item case final item? when read.success) {
+        cacheSnapshot([item], isComplete: false);
+        emitUpdatePayload(cache[item.itemId]!);
+      }
+    }
+  }
 }

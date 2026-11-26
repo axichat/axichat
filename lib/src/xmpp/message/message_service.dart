@@ -4070,19 +4070,33 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> retryDraftReplicaSync(DraftReplicaValue value) async {
     if (!protocolActionsReady || value.isLocalCheckpoint) return false;
     final previousIssue = value.syncIssue;
-    await _draftSyncOperations.run(
-      () => _dbOp<XmppDatabase>(
+    final operationEpoch = lifecycleEpoch;
+    final stream = negotiatedStreamEpoch;
+    final synchronized = await _draftSyncOperations.run(() async {
+      if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+        return false;
+      }
+      await _dbOp<XmppDatabase>(
         (db) => db.markDraftReplicaSyncIssue(
           itemId: value.itemId,
           counter: value.counter,
           issue: null,
         ),
-      ),
-    );
-    final synchronized = await syncDraftsSnapshot();
+      );
+      final actorId = await _ensureDraftSourceId();
+      if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
+        return false;
+      }
+      if (value.actorId != actorId) {
+        return _syncDraftsSnapshotPass(operationEpoch, stream: stream);
+      }
+      return _syncDraftItemFromStorage(value.draftSyncId, operationEpoch);
+    });
+    if (operationEpoch != lifecycleEpoch) return false;
     final stored = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
       (db) => db.getDraftReplicaValue(value.itemId),
     );
+    if (operationEpoch != lifecycleEpoch) return false;
     if (stored == null || stored.counter != value.counter) {
       return true;
     }
@@ -4090,13 +4104,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     if (stored.publicationState == 'pending' && previousIssue != null) {
-      await _dbOp<XmppDatabase>(
-        (db) => db.markDraftReplicaSyncIssue(
+      await _dbOp<XmppDatabase>((db) async {
+        _requireDraftSession(operationEpoch);
+        await db.markDraftReplicaSyncIssue(
           itemId: value.itemId,
           counter: value.counter,
           issue: previousIssue,
-        ),
-      );
+        );
+      });
     }
     return synchronized && stored.publicationState == 'published';
   }
@@ -10428,6 +10443,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _mdsDisplayedSyncSnapshotBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,

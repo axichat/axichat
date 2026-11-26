@@ -2536,6 +2536,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _mucBookmarksBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 0,
         lane: 'mucBookmarks',
         triggers: const <XmppBootstrapTrigger>{
