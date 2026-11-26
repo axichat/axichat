@@ -747,38 +747,45 @@ class _DraftSyncIssueRow extends StatelessWidget {
           DraftSyncIssue.payloadTooLarge => true,
           _ => false,
         };
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (showTitle)
-                Text(
-                  _title(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.p,
-                ),
-              if (showTitle) SizedBox(height: spacing.xxs),
-              AxiErrorText(_message(context)),
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showTitle)
+                  Text(
+                    _title(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.p,
+                  ),
+                if (showTitle) SizedBox(height: spacing.xxs),
+                AxiErrorText(_message(context)),
+              ],
+            ),
           ),
-        ),
-        SizedBox(width: spacing.s),
-        AxiButton.outline(
-          onPressed: retrying
-              ? null
-              : needsEdit
-              ? onEdit
-              : () => onRetry(value),
-          loading: retrying,
-          child: Text(
-            needsEdit ? context.l10n.chatActionEdit : context.l10n.commonRetry,
+          SizedBox(width: spacing.s),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+            child: AxiButton.outline(
+              onPressed: retrying
+                  ? null
+                  : needsEdit
+                  ? onEdit
+                  : () => onRetry(value),
+              loading: retrying,
+              child: Text(
+                needsEdit
+                    ? context.l10n.chatActionEdit
+                    : context.l10n.commonRetry,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

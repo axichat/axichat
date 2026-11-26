@@ -609,6 +609,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final host = _selfPepHost();
     const failed = (success: false, item: null);
     if (pubsub == null || host == null) return failed;
+    final elapsed = Stopwatch()..start();
     final response = await pubsub
         .getItems(host, nodeId, maxItems: 1, emitOperationEvents: false)
         .timeout(
@@ -621,23 +622,31 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (items.length != 1) return failed;
     final item = items.single;
     final payload = item.payload;
-    if (payload == null ||
+    if (item.id.trim().isEmpty ||
         item.node != nodeId ||
         !item.hasValidOwnerPublisher(host)) {
       return failed;
+    }
+    if (payload == null) {
+      final remaining = timeout - elapsed.elapsed;
+      if (remaining <= Duration.zero) return failed;
+      return _readItem(item.id, timeout: remaining);
     }
     final parsed = await parsePayload(payload, itemId: item.id);
     return (success: parsed != null, item: parsed);
   }
 
-  Future<({bool success, TPayload? item})> _readItem(String id) async {
+  Future<({bool success, TPayload? item})> _readItem(
+    String id, {
+    Duration timeout = PubSubManager.itemRequestTimeout,
+  }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) return (success: false, item: null);
     final result = await pubsub
         .getItem(host, nodeId, id, emitOperationEvents: false)
         .timeout(
-          PubSubManager.itemRequestTimeout,
+          timeout,
           onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
         );
     if (result.isType<mox.PubSubError>()) {

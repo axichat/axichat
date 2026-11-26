@@ -408,7 +408,7 @@ final class ChatSettingsPubSubManager
         action: () async {
           final revision = nodeSession.subscriptionRevision;
           final unresolved = _unresolvedSnapshot;
-          final verified = <String, ChatSettingsSyncPayload>{};
+          final recoveredIds = <String>{};
           if (unresolved != null) {
             SafeLogging.traceRefresh(
               'chat settings unresolved=${unresolved.ids.length} '
@@ -427,7 +427,7 @@ final class ChatSettingsPubSubManager
             final ids = unresolved.ids.take(_targetedReadBatchSize).toList();
             final reads = await _recheckItems(ids);
             for (final read in reads) {
-              if (read.item case final item?) verified[item.itemId] = item;
+              if (read.item case final item?) recoveredIds.add(item.itemId);
             }
             if (reads.every((read) => !read.success)) {
               _unresolvedSnapshot = (
@@ -448,16 +448,14 @@ final class ChatSettingsPubSubManager
             emitOperationEvents: false,
             parseItem: parsePayload,
             recoverRejected: (ids) async {
-              final batch = ids
-                  .where((id) => !verified.containsKey(id))
-                  .take(_targetedReadBatchSize)
-                  .toList();
+              final batch = [
+                ...ids.where(recoveredIds.contains),
+                ...ids.where((id) => !recoveredIds.contains(id)),
+              ].take(_targetedReadBatchSize).toList();
               final results = await _recheckItems(batch);
               return {
-                for (final id in ids)
-                  if (verified[id] case final item?) id: item,
                 for (var index = 0; index < batch.length; index++)
-                  if (results[index].item case final item?) batch[index]: item,
+                  batch[index]: ?results[index].item,
               };
             },
             onVerifiedInventory: (ids) {

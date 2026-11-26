@@ -173,6 +173,7 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
           stream,
           reportSync: false,
         );
+        XmppBootstrapActivity.current?.recordProgress();
       }
     }
     _requireReminderStream(account, stream);
@@ -225,9 +226,7 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
     _requireReminderStream(account, stream);
     if (!confirmed.success) throw XmppSyncIncompleteException();
     final existing = confirmed.item;
-    final rules = await _mergeReminderRules(account, [
-      if (existing != null) existing,
-    ], stream);
+    final rules = await _mergeReminderRules(account, [?existing], stream);
     final local = rules[target];
     _requireReminderStream(account, stream);
     if (local != null &&
