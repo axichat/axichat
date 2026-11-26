@@ -731,7 +731,8 @@ class _FocusedPathTasks extends StatelessWidget {
                     final actions = taskListReorderActions(
                       context: context,
                       listKey: path.id,
-                      taskIds: [for (final task in tasks) task.id],
+                      index: index,
+                      itemCount: tasks.length,
                       taskId: task.id,
                       onReorder: onReorder,
                     );

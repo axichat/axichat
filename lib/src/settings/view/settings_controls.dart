@@ -183,6 +183,20 @@ class _SettingsControlsState extends State<SettingsControls> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<SettingsCubit, SettingsState>(
+      buildWhen: (previous, current) {
+        if (previous.copyWith(
+              globalSettingStatuses: current.globalSettingStatuses,
+            ) !=
+            current) {
+          return true;
+        }
+        return GlobalSettingId.values.any(
+          (id) =>
+              !_SettingsSwitchRow.settingIds.contains(id) &&
+              previous.globalSettingStatuses[id] !=
+                  current.globalSettingStatuses[id],
+        );
+      },
       listenWhen: _appIconUpdateFailed,
       listener: (context, state) {
         ShadToaster.maybeOf(context)?.show(
@@ -232,11 +246,7 @@ class _SettingsControlsState extends State<SettingsControls> {
         final chatItems = context.select<ChatsCubit, List<Chat>>(
           (cubit) => cubit.state.items ?? const <Chat>[],
         );
-        final emailEnabled = context
-            .watch<SettingsCubit>()
-            .state
-            .endpointConfig
-            .smtpEnabled;
+        final emailEnabled = state.endpointConfig.smtpEnabled;
         final hasActiveEmailSession = context.select<ConnectivityCubit, bool>(
           (cubit) => cubit.state.hasActiveEmailSession,
         );
@@ -2234,28 +2244,64 @@ class _SettingsSwitchRow extends StatelessWidget {
   final bool enabled;
   final EdgeInsetsGeometry? contentPadding;
 
+  static const Set<GlobalSettingId> settingIds = {
+    GlobalSettingId.unknownSenderPolicy,
+    GlobalSettingId.lowMotion,
+    GlobalSettingId.colorfulAvatars,
+    GlobalSettingId.chatNotificationsMuted,
+    GlobalSettingId.emailNotificationsMuted,
+    GlobalSettingId.notificationPreviews,
+    GlobalSettingId.chatSendOnEnter,
+    GlobalSettingId.chatReadReceipts,
+    GlobalSettingId.typingIndicators,
+    GlobalSettingId.attachmentAutoDownloadImages,
+    GlobalSettingId.attachmentAutoDownloadVideos,
+    GlobalSettingId.attachmentAutoDownloadDocuments,
+    GlobalSettingId.attachmentAutoDownloadArchives,
+    GlobalSettingId.emailSendConfirmation,
+    GlobalSettingId.emailSendOnEnter,
+    GlobalSettingId.emailReadReceipts,
+    GlobalSettingId.emailImageAutoload,
+    GlobalSettingId.emailComposerWatermark,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final loading = state.isGlobalSettingLoading(settingId);
-    return _SettingsControlRow(
-      title: title,
-      subtitle: subtitle,
-      subtitleHighlight: subtitleHighlight,
-      state: state,
-      settingId: settingId,
-      chats: chats,
-      contentPadding: contentPadding,
-      trailing: Semantics(
-        enabled: enabled && !loading,
-        child: ExcludeFocus(
-          excluding: !enabled,
-          child: AxiSwitch(
-            value: value,
-            enabled: enabled && !loading,
-            onChanged: enabled && !loading ? onChanged : null,
+    return BlocSelector<SettingsCubit, SettingsState, RequestStatus?>(
+      selector: (current) => current.globalSettingStatuses[settingId],
+      builder: (context, status) {
+        final statuses = Map<GlobalSettingId, RequestStatus>.of(
+          state.globalSettingStatuses,
+        );
+        if (status == null) {
+          statuses.remove(settingId);
+        } else {
+          statuses[settingId] = status;
+        }
+        final current = state.copyWith(globalSettingStatuses: statuses);
+        return _SettingsControlRow(
+          title: title,
+          subtitle: subtitle,
+          subtitleHighlight: subtitleHighlight,
+          state: current,
+          settingId: settingId,
+          chats: chats,
+          contentPadding: contentPadding,
+          trailing: Semantics(
+            enabled: enabled && !current.isGlobalSettingLoading(settingId),
+            child: ExcludeFocus(
+              excluding: !enabled,
+              child: AxiSwitch(
+                value: value,
+                enabled: enabled && !current.isGlobalSettingLoading(settingId),
+                onChanged: enabled && !current.isGlobalSettingLoading(settingId)
+                    ? onChanged
+                    : null,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

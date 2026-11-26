@@ -395,13 +395,15 @@ extension SettingsStateSync on SettingsState {
     Iterable<GlobalSettingId> hints = const {},
   }) {
     final hinted = hints.toSet();
+    final currentJson = syncedSettingsJson;
+    final nextJson = nextState.syncedSettingsJson;
     if (hinted.isNotEmpty) {
       return hinted.where((settingId) {
         final key = settingId.jsonKey;
         if (key == null) return true;
         return !const DeepCollectionEquality().equals(
-          syncedSettingsJson[key],
-          nextState.syncedSettingsJson[key],
+          currentJson[key],
+          nextJson[key],
         );
       }).toSet();
     }
@@ -409,8 +411,8 @@ extension SettingsStateSync on SettingsState {
       final key = settingId.jsonKey;
       if (key == null) return false;
       return !const DeepCollectionEquality().equals(
-        syncedSettingsJson[key],
-        nextState.syncedSettingsJson[key],
+        currentJson[key],
+        nextJson[key],
       );
     }).toSet();
   }

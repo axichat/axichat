@@ -208,9 +208,8 @@ class _TaskChecklistState extends State<TaskChecklist> {
                                   : taskListReorderActions(
                                       context: context,
                                       listKey: widget.controller,
-                                      taskIds: [
-                                        for (final item in items) item.id,
-                                      ],
+                                      index: index,
+                                      itemCount: items.length,
                                       taskId: item.id,
                                       onReorder: (from, to) {
                                         if (widget.enabled) {

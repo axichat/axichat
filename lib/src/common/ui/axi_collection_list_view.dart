@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:flutter/rendering.dart';
@@ -10,30 +12,46 @@ Future<bool> revealAxiCollectionItem({
   required BuildContext context,
   required Object itemKey,
   required AxiCollectionFocusController collectionController,
-  required ScrollController scrollController,
+  ScrollController? scrollController,
+  RenderSliver? Function()? collectionSliver,
 }) async {
   while (context.mounted &&
-      collectionController.isFocusRequestCurrent(itemKey) &&
-      scrollController.hasClients) {
+      collectionController.isFocusRequestCurrent(itemKey)) {
     final targetContext = collectionController.itemContext(itemKey);
     if (targetContext != null && targetContext.mounted) {
       await Scrollable.ensureVisible(targetContext);
       return context.mounted &&
           collectionController.isFocusRequestCurrent(itemKey);
     }
-    final position = scrollController.position;
-    if (!position.hasContentDimensions || position.viewportDimension <= 0) {
+    final position = scrollController == null
+        ? Scrollable.maybeOf(context)?.position
+        : scrollController.hasClients
+        ? scrollController.position
+        : null;
+    if (position == null ||
+        !position.hasContentDimensions ||
+        position.viewportDimension <= 0) {
       return false;
     }
     final keys = collectionController.itemKeys;
     final targetIndex = keys.indexOf(itemKey);
     if (targetIndex < 0) return false;
 
+    final sliver = collectionSliver?.call();
+    final geometry = sliver?.geometry;
+    final start = geometry == null
+        ? position.minScrollExtent
+        : sliver!.constraints.precedingScrollExtent;
     double nextOffset;
     if (targetIndex == 0) {
-      nextOffset = position.minScrollExtent;
+      nextOffset = start;
     } else if (targetIndex == keys.length - 1) {
-      nextOffset = position.maxScrollExtent;
+      nextOffset = geometry == null
+          ? position.maxScrollExtent
+          : math.max(
+              start,
+              start + geometry.scrollExtent - position.viewportDimension / 2,
+            );
     } else {
       int? nearestIndex;
       double? nearestDistance;
@@ -56,11 +74,17 @@ Future<bool> revealAxiCollectionItem({
           (targetIndex > nearestIndex
               ? position.viewportDimension
               : -position.viewportDimension);
+    }
+    if (geometry != null) {
       nextOffset = nextOffset.clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
+        position.pixels - position.viewportDimension,
+        position.pixels + position.viewportDimension,
       );
     }
+    nextOffset = nextOffset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
     if (nextOffset == position.pixels) return false;
     position.jumpTo(nextOffset);
     await WidgetsBinding.instance.endOfFrame;

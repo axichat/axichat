@@ -422,6 +422,13 @@ extension CalendarStateExtensions on CalendarState {
     return false;
   }
 
+  Iterable<CalendarTask> tasksInFocusedPath(Iterable<CalendarTask> tasks) {
+    final CalendarCriticalPath? focus = focusedCriticalPath;
+    if (focus == null) return tasks;
+    final Set<String> taskIds = focus.taskIds.map(baseTaskIdFrom).toSet();
+    return tasks.where((task) => taskIds.contains(task.baseId));
+  }
+
   DateTime get weekStart {
     final date = selectedDate;
     final weekday = date.weekday;

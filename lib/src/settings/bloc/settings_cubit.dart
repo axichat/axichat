@@ -1437,10 +1437,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         .where((settingId) => settingId.isSynced)
         .toSet();
     final patch = <String, dynamic>{};
+    late final syncedSettings = nextState.syncedSettingsJson;
     for (final settingId in changedSyncedSettingIds) {
       final key = settingId.jsonKey;
       if (key != null) {
-        patch[key] = nextState.syncedSettingsJson[key];
+        patch[key] = syncedSettings[key];
       }
     }
     if (changedSyncedSettingIds.isNotEmpty && service?.myJid != null) {

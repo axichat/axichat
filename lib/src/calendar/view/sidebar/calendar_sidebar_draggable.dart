@@ -38,7 +38,8 @@ class CalendarSidebarDraggable extends StatefulWidget {
       _CalendarSidebarDraggableState();
 }
 
-class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
+class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
+    with AutomaticKeepAliveClientMixin<CalendarSidebarDraggable> {
   bool _dragSessionActive = false;
   bool _suppressDrag = false;
   Rect? _sourceBounds;
@@ -46,7 +47,13 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
   double? _pointerNormalized;
   double? _pointerOffsetY;
   int? _activePointerId;
+  int? _routedPointerId;
   Offset? _trackedPointer;
+  VoidCallback? _onSessionEnded;
+  ValueChanged<Offset>? _onPositionChanged;
+
+  @override
+  bool get wantKeepAlive => _dragSessionActive;
 
   bool _isDragExcluded(Offset localPosition) {
     final RenderBox? box = context.findRenderObject() as RenderBox?;
@@ -178,30 +185,35 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
       return;
     }
     _dragSessionActive = true;
+    _onSessionEnded = widget.onDragSessionEnded;
+    _onPositionChanged = widget.onDragGlobalPositionChanged;
+    updateKeepAlive();
     _startPointerTracking();
     widget.onDragSessionStarted?.call();
     notifyCalendarTaskDragTipTaskPickedUp(context);
     final Offset? pointer = _trackedPointer;
     if (pointer != null) {
-      widget.onDragGlobalPositionChanged?.call(pointer);
+      _onPositionChanged?.call(pointer);
     }
   }
 
   void _handleDragUpdated(DragUpdateDetails details) {
     if (_activePointerId == null) {
       _trackedPointer = details.globalPosition;
-      widget.onDragGlobalPositionChanged?.call(details.globalPosition);
+      _onPositionChanged?.call(details.globalPosition);
     }
   }
 
-  void _handleDragFinished({required bool cancelled}) {
-    if (_dragSessionActive) {
-      _dragSessionActive = false;
-      widget.onDragSessionEnded?.call();
-    }
+  void _handleDragFinished() {
+    if (!_dragSessionActive) return;
+    _dragSessionActive = false;
+    if (mounted) updateKeepAlive();
+    final onSessionEnded = _onSessionEnded;
+    _onSessionEnded = null;
+    _onPositionChanged = null;
     _stopPointerTracking();
     _resetCachedPointer();
-    _activePointerId = null;
+    onSessionEnded?.call();
   }
 
   void _startPointerTracking() {
@@ -213,6 +225,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
       pointerId,
       _handlePointerRoute,
     );
+    _routedPointerId = pointerId;
   }
 
   void _handlePointerRoute(PointerEvent event) {
@@ -221,7 +234,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
     }
     if (event is PointerMoveEvent) {
       _trackedPointer = event.position;
-      widget.onDragGlobalPositionChanged?.call(event.position);
+      _onPositionChanged?.call(event.position);
       return;
     }
     if (event is PointerUpEvent || event is PointerCancelEvent) {
@@ -230,24 +243,26 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
   }
 
   void _stopPointerTracking() {
-    final int? pointerId = _activePointerId;
+    final int? pointerId = _routedPointerId;
     if (pointerId != null) {
       RendererBinding.instance.pointerRouter.removeRoute(
         pointerId,
         _handlePointerRoute,
       );
+      _routedPointerId = null;
     }
     _activePointerId = null;
   }
 
   @override
   void dispose() {
-    _stopPointerTracking();
+    if (!_dragSessionActive) _stopPointerTracking();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final Widget listener = Listener(
       onPointerDown: _handlePointerDown,
       onPointerUp: _handlePointerUpOrCancel,
@@ -267,8 +282,8 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
         rootOverlay: true,
         onDragStarted: _handleDragStarted,
         onDragUpdate: _handleDragUpdated,
-        onDragEnd: (_) => _handleDragFinished(cancelled: false),
-        onDraggableCanceled: (_, _) => _handleDragFinished(cancelled: true),
+        onDragCompleted: _handleDragFinished,
+        onDraggableCanceled: (_, _) => _handleDragFinished(),
         child: listener,
       );
     }
@@ -282,8 +297,8 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable> {
       rootOverlay: true,
       onDragStarted: _handleDragStarted,
       onDragUpdate: _handleDragUpdated,
-      onDragEnd: (_) => _handleDragFinished(cancelled: false),
-      onDraggableCanceled: (_, _) => _handleDragFinished(cancelled: true),
+      onDragCompleted: _handleDragFinished,
+      onDraggableCanceled: (_, _) => _handleDragFinished(),
       child: listener,
     );
   }

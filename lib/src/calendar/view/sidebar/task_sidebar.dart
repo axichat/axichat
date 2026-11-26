@@ -63,8 +63,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
         ParentData,
+        BoxHitTestResult,
+        ContainerParentDataMixin,
+        ContainerRenderObjectMixin,
         RenderBox,
+        RenderObject,
+        RenderSliver,
+        RenderSliverHelpers,
         RendererBinding,
+        SliverHitTestResult,
         SliverMultiBoxAdaptorParentData;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -146,9 +153,10 @@ enum _TaskCreationPhase { dispatched, submitting }
 enum _SelectionCloseAction { apply, discard, cancel }
 
 final class _TaskEditPopoverController extends AxiPopoverController {
-  _TaskEditPopoverController({required this.canHide});
+  _TaskEditPopoverController({required this.canHide, required this.section});
 
   final Future<bool> Function() canHide;
+  final CalendarSidebarSection? section;
   bool _forceHide = false;
 
   @override
@@ -220,6 +228,19 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       debugLabel: 'sidebar-reminders-section',
     ),
   };
+  late final _SidebarDropHover _dropHover = _SidebarDropHover(
+    onExit: () {
+      final externalSection = _externalGridHoverSection;
+      if (externalSection != null &&
+          _sectionKeys[externalSection]?.currentContext == null) {
+        _externalGridHoverSection = null;
+      }
+      widget.onNonGridDragRegionHoverChanged?.call(
+        _externalGridHoverSection != null,
+      );
+      _stopSidebarAutoScroll();
+    },
+  );
   Ticker? _sidebarAutoScrollTicker;
   double _sidebarAutoScrollOffsetPerFrame = 0;
   static const double _autoScrollHorizontalSlop = 32.0;
@@ -301,6 +322,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _selectionPendingEndDelta != Duration.zero;
 
   bool _externalGridDragActive = false;
+  CalendarSidebarSection? _externalGridHoverSection;
 
   bool get _hasPrecisePointerInput =>
       RendererBinding.instance.mouseTracker.mouseIsConnected;
@@ -340,29 +362,23 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (current == CalendarSidebarSection.unscheduled) {
       return;
     }
-    _sidebarController.expandSection(CalendarSidebarSection.unscheduled);
+    _expandSectionForDrag(CalendarSidebarSection.unscheduled);
   }
 
   void handleExternalGridDragPosition(Offset globalPosition) {
     if (!_externalGridDragActive) {
       return;
     }
-    if (!_isTouchOnlyInput) {
-      widget.onNonGridDragRegionHoverChanged?.call(false);
-      return;
-    }
-    final CalendarSidebarSection? hoveredSection = _sectionForGlobalPosition(
-      globalPosition,
+    final hoveredSection = _isTouchOnlyInput
+        ? _sectionForGlobalPosition(globalPosition)
+        : null;
+    _externalGridHoverSection = hoveredSection;
+    widget.onNonGridDragRegionHoverChanged?.call(
+      hoveredSection != null || _dropHover.value != null,
     );
-    if (hoveredSection == null) {
-      widget.onNonGridDragRegionHoverChanged?.call(false);
-      return;
+    if (hoveredSection != null) {
+      _expandSectionForDrag(hoveredSection);
     }
-    widget.onNonGridDragRegionHoverChanged?.call(true);
-    if (_sidebarController.state.expandedSection == hoveredSection) {
-      return;
-    }
-    _sidebarController.expandSection(hoveredSection);
   }
 
   void handleExternalGridDragEnded() {
@@ -370,6 +386,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
     _externalGridDragActive = false;
+    _externalGridHoverSection = null;
+    _dropHover.clear();
+    _stopSidebarAutoScroll();
     widget.onNonGridDragRegionHoverChanged?.call(false);
   }
 
@@ -380,17 +399,15 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       if (context == null) {
         continue;
       }
-      final RenderBox? box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) {
+      final renderObject = context.findRenderObject();
+      if (renderObject is! RenderSliver ||
+          renderObject.geometry?.visible != true) {
         continue;
       }
-      final Size size = box.size;
-      final bool hasSize = size.isFinite && size.width > 0 && size.height > 0;
-      if (!hasSize) {
-        continue;
-      }
-      final Offset origin = box.localToGlobal(Offset.zero);
-      final Rect rect = origin & size;
+      final Rect rect = MatrixUtils.transformRect(
+        renderObject.getTransformTo(null),
+        renderObject.paintBounds,
+      );
       if (rect.contains(globalPosition)) {
         return entry.key;
       }
@@ -562,6 +579,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _draftController.dispose();
     _selectionRecurrenceNotifier.dispose();
     _selectionRecurrenceMixedNotifier.dispose();
+    _dropHover.dispose();
     _sidebarAutoScrollTicker?.dispose();
     for (final controller in _popoverControllersByAnchor.values.toList(
       growable: false,
@@ -745,9 +763,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                           List<CalendarTask> orderedReminders = const [];
                           final List<CalendarCriticalPath> queuedCriticalPaths =
                               _queuedPathsForState(state);
-                          Widget contentBody;
+                          Widget contentSliver;
                           if (state.isSelectionMode) {
-                            contentBody = _SelectionPanel<B>(
+                            final selection = _SelectionPanel<B>(
                               tasks: selectionTasks,
                               uiState: uiState,
                               locationHelper: locationHelper,
@@ -864,19 +882,20 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ),
                               onToggleCompletion: _toggleSidebarTaskCompletion,
                             );
-                            contentBody = Form(
-                              key: _selectionFormKey,
-                              child: contentBody,
+                            contentSliver = SliverToBoxAdapter(
+                              child: Form(
+                                key: _selectionFormKey,
+                                child: selection,
+                              ),
                             );
                           } else {
                             final List<CalendarTask> allUnscheduledTasks =
                                 _sortTasksByDeadline(
-                                  state.unscheduledTasks.where((task) {
-                                    if (!state.isTaskInFocusedPath(task)) {
-                                      return false;
-                                    }
-                                    return true;
-                                  }).toList(),
+                                  state
+                                      .tasksInFocusedPath(
+                                        state.unscheduledTasks,
+                                      )
+                                      .toList(),
                                 );
                             unscheduledTasks = allUnscheduledTasks.where((
                               task,
@@ -923,12 +942,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             }
                             final List<CalendarTask> allReminderTasks =
                                 _sortTasksByDeadline(
-                                  state.reminderTasks.where((task) {
-                                    if (!state.isTaskInFocusedPath(task)) {
-                                      return false;
-                                    }
-                                    return true;
-                                  }).toList(),
+                                  state
+                                      .tasksInFocusedPath(state.reminderTasks)
+                                      .toList(),
                                 );
                             reminderTasks = allReminderTasks.where((task) {
                               if (settingsState.hideCompletedReminders &&
@@ -969,7 +985,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             }
                             unscheduledTasks = orderedUnscheduled;
                             reminderTasks = orderedReminders;
-                            contentBody = _UnscheduledSidebarContent(
+                            contentSliver = _UnscheduledSidebarContent(
                               uiState: uiState,
                               locationHelper: locationHelper,
                               formActivityListenable: _formActivityListenable,
@@ -1082,44 +1098,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   .read<SettingsCubit>()
                                   .setHideCompletedReminders(value),
                               sectionKeys: _sectionKeys,
-                              onToggleSection: _sidebarController.toggleSection,
+                              dropHover: _dropHover,
+                              onToggleSection: _toggleSection,
                               onSectionDragEnter:
                                   _handleSidebarSectionDragEnter,
-                              onSectionDragLeave: () {
-                                widget.onNonGridDragRegionHoverChanged?.call(
-                                  false,
-                                );
-                              },
-                              onTaskDropped: _handleTaskDroppedIntoSidebar,
-                              onTaskPayloadDropped: (payload) {
-                                widget.onNonGridDragRegionHoverChanged?.call(
-                                  false,
-                                );
-                                widget.onDragPayloadConsumed?.call(payload);
-                              },
                               onTaskListHover: _handleSidebarDragTargetHover,
-                              onTaskListLeave: () {
-                                widget.onNonGridDragRegionHoverChanged?.call(
-                                  false,
-                                );
-                                _stopSidebarAutoScroll();
-                              },
-                              onTaskListDrop: (details) {
-                                widget.onNonGridDragRegionHoverChanged?.call(
-                                  false,
-                                );
-                                _stopSidebarAutoScroll();
-                                _forwardSidebarGlobalPosition(
-                                  details.globalPosition,
-                                  notifyParent: false,
-                                );
-                                _handleTaskDroppedIntoSidebar(
-                                  details.payload.task,
-                                );
-                                widget.onDragPayloadConsumed?.call(
-                                  details.payload,
-                                );
-                              },
+                              onTaskListDrop: _handleSidebarDrop,
                               onUnscheduledReorder: (oldIndex, newIndex) {
                                 _handleTaskListReorder(
                                   visibleTasks: orderedUnscheduled,
@@ -1169,7 +1153,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             );
                           }
 
-                          final Widget content = Column(
+                          final Widget header = Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (ResponsiveHelper.isExpanded(context))
@@ -1198,7 +1182,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                       ),
                               ),
                               criticalPathsPanel,
-                              contentBody,
                             ],
                           );
 
@@ -1208,14 +1191,19 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               calendarSidebarScrollbarRadius,
                             ),
                             thickness: _layoutTheme.sidebarScrollbarThickness,
-                            child: SingleChildScrollView(
+                            child: CustomScrollView(
                               key: _scrollViewportKey,
                               controller: _scrollController,
-                              padding: scrollPadding,
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.manual,
                               physics: const ClampingScrollPhysics(),
-                              child: content,
+                              slivers: [
+                                SliverToBoxAdapter(child: header),
+                                SliverPadding(
+                                  padding: scrollPadding,
+                                  sliver: contentSliver,
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -2175,7 +2163,47 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   void _handleSidebarSectionDragEnter(CalendarSidebarSection section) {
     widget.onNonGridDragRegionHoverChanged?.call(true);
+    _stopSidebarAutoScroll();
+    _expandSectionForDrag(section);
+  }
+
+  CalendarSidebarSection? get _activeEditorSection {
+    final controller = _activePopoverController;
+    return controller is _TaskEditPopoverController ? controller.section : null;
+  }
+
+  void _expandSectionForDrag(CalendarSidebarSection section) {
+    final editorSection = _activeEditorSection;
+    if (editorSection != null && editorSection != section) return;
     _sidebarController.expandSection(section);
+  }
+
+  Future<void> _toggleSection(CalendarSidebarSection section) async {
+    final state = _sidebarController.state;
+    final taskId = state.activePopoverTaskId;
+    final editorSection = _activeEditorSection;
+    if (taskId != null &&
+        editorSection != null &&
+        state.expandedSection == editorSection) {
+      if (!await _canCloseTaskPopover(taskId) || !mounted) return;
+      final current = _sidebarController.state;
+      final anchor = current.activePopoverAnchorToken;
+      if (current.expandedSection != state.expandedSection ||
+          (anchor != null && anchor != state.activePopoverAnchorToken)) {
+        return;
+      }
+      _closeTaskPopover(taskId);
+    }
+    _sidebarController.toggleSection(section);
+  }
+
+  void _handleSidebarDrop(CalendarDropDetails details) {
+    _externalGridHoverSection = null;
+    _dropHover.clear();
+    _stopSidebarAutoScroll();
+    widget.onNonGridDragRegionHoverChanged?.call(false);
+    _handleTaskDroppedIntoSidebar(details.payload.task);
+    widget.onDragPayloadConsumed?.call(details.payload);
   }
 
   void _handleTaskDroppedIntoSidebar(CalendarTask dropped) {
@@ -2201,12 +2229,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _handleSidebarDragSessionStarted() {
     widget.onNonGridDragRegionHoverChanged?.call(false);
     if (_isTouchOnlyInput) {
-      _sidebarController.expandSection(CalendarSidebarSection.unscheduled);
+      _expandSectionForDrag(CalendarSidebarSection.unscheduled);
     }
     widget.onDragSessionStarted?.call();
   }
 
   void _handleSidebarDragSessionEnded() {
+    if (!mounted) return;
+    _dropHover.clear();
     widget.onNonGridDragRegionHoverChanged?.call(false);
     _stopSidebarAutoScroll();
     widget.onDragSessionEnded?.call();
@@ -2216,6 +2246,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     Offset globalPosition, {
     bool notifyParent = true,
   }) {
+    if (!mounted) return;
     _handleSidebarAutoScroll(globalPosition);
     if (notifyParent) {
       widget.onDragGlobalPositionChanged?.call(globalPosition);
@@ -2990,16 +3021,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     List<CalendarTask> tasks,
     List<String> order,
   ) {
-    final Map<String, int> positions = {
-      for (var i = 0; i < order.length; i++) order[i]: i,
+    final tasksById = <String, CalendarTask>{
+      for (final task in tasks) task.id: task,
     };
-    final List<CalendarTask> ordered = tasks.toList()
-      ..sort((a, b) {
-        final int indexA = positions[a.id] ?? order.length;
-        final int indexB = positions[b.id] ?? order.length;
-        return indexA.compareTo(indexB);
-      });
-    return ordered;
+    return [for (final id in order) ?tasksById.remove(id), ...tasksById.values];
   }
 
   void _handleTaskListReorder({
@@ -3523,6 +3548,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   AxiPopoverController _popoverControllerFor(
     TaskPopoverAnchorToken anchorToken,
     String taskId,
+    CalendarSidebarSection? section,
   ) {
     final AxiPopoverController? existing =
         _popoverControllersByAnchor[anchorToken];
@@ -3531,6 +3557,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
     final AxiPopoverController controller = _TaskEditPopoverController(
       canHide: () => _canCloseTaskPopover(taskId),
+      section: section,
     );
     controller.addListener(() {
       if (!mounted) return;
@@ -4947,13 +4974,10 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.taskListSortMode,
     required this.onTaskListSortModeChanged,
     required this.sectionKeys,
+    required this.dropHover,
     required this.onToggleSection,
     required this.onSectionDragEnter,
-    required this.onSectionDragLeave,
-    required this.onTaskDropped,
-    required this.onTaskPayloadDropped,
     required this.onTaskListHover,
-    required this.onTaskListLeave,
     required this.onTaskListDrop,
     required this.onUnscheduledReorder,
     required this.onReminderReorder,
@@ -5023,13 +5047,10 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final Future<void> Function(CalendarTaskListSortMode mode)
   onTaskListSortModeChanged;
   final Map<CalendarSidebarSection, GlobalKey> sectionKeys;
+  final _SidebarDropHover dropHover;
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
-  final VoidCallback onSectionDragLeave;
-  final ValueChanged<CalendarTask> onTaskDropped;
-  final ValueChanged<CalendarDragPayload> onTaskPayloadDropped;
   final _CalendarDragDetailsCallback onTaskListHover;
-  final VoidCallback onTaskListLeave;
   final _CalendarDragDetailsCallback onTaskListDrop;
   final void Function(int oldIndex, int newIndex) onUnscheduledReorder;
   final void Function(int oldIndex, int newIndex) onReminderReorder;
@@ -5044,54 +5065,58 @@ class _UnscheduledSidebarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnimatedCrossFade(
-          duration: calendarSidebarToggleDuration,
-          crossFadeState: showAddTaskSection
-              ? CrossFadeState.showFirst
-              : CrossFadeState.showSecond,
-          sizeCurve: Curves.easeInOut,
-          firstChild: _AddTaskSection(
-            uiState: uiState,
-            locationHelper: locationHelper,
-            formActivityListenable: formActivityListenable,
-            hasSidebarFormValues: hasSidebarFormValues,
-            onClearFieldsPressed: onClearFieldsPressed,
-            onCollapse: onHideAddTaskSection,
-            titleController: titleController,
-            titleFocusNode: titleFocusNode,
-            addTaskFormKey: addTaskFormKey,
-            quickTaskValidator: quickTaskValidator,
-            quickTaskAutovalidateMode: quickTaskAutovalidateMode,
-            onQuickTaskChanged: onQuickTaskChanged,
-            draftController: draftController,
-            onImportantChanged: onImportantChanged,
-            onUrgentChanged: onUrgentChanged,
-            sidebarController: sidebarController,
-            onAdvancedToggle: onAdvancedToggle,
-            onAdvancedOptionsClosed: onAdvancedOptionsClosed,
-            descriptionController: descriptionController,
-            locationController: locationController,
-            checklistController: checklistController,
-            onDeadlineChanged: onDeadlineChanged,
-            onStartChanged: onStartChanged,
-            onEndChanged: onEndChanged,
-            onScheduleCleared: onScheduleCleared,
-            onRecurrenceChanged: onRecurrenceChanged,
-            addTask: onAddTask,
-            isTaskFormActionLocked: isTaskFormActionLocked,
-            isTaskCreationSubmitting: isTaskCreationSubmitting,
-            onAddToCriticalPath: onAddToCriticalPath,
-            onRemindersChanged: onRemindersChanged,
-            onReminderPermissionsRequested: onReminderPermissionsRequested,
-            queuedCriticalPaths: queuedCriticalPaths,
-            onRemoveQueuedCriticalPath: onRemoveQueuedCriticalPath,
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: AnimatedCrossFade(
+            duration: calendarSidebarToggleDuration,
+            crossFadeState: showAddTaskSection
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            sizeCurve: Curves.easeInOut,
+            firstChild: _AddTaskSection(
+              uiState: uiState,
+              locationHelper: locationHelper,
+              formActivityListenable: formActivityListenable,
+              hasSidebarFormValues: hasSidebarFormValues,
+              onClearFieldsPressed: onClearFieldsPressed,
+              onCollapse: onHideAddTaskSection,
+              titleController: titleController,
+              titleFocusNode: titleFocusNode,
+              addTaskFormKey: addTaskFormKey,
+              quickTaskValidator: quickTaskValidator,
+              quickTaskAutovalidateMode: quickTaskAutovalidateMode,
+              onQuickTaskChanged: onQuickTaskChanged,
+              draftController: draftController,
+              onImportantChanged: onImportantChanged,
+              onUrgentChanged: onUrgentChanged,
+              sidebarController: sidebarController,
+              onAdvancedToggle: onAdvancedToggle,
+              onAdvancedOptionsClosed: onAdvancedOptionsClosed,
+              descriptionController: descriptionController,
+              locationController: locationController,
+              checklistController: checklistController,
+              onDeadlineChanged: onDeadlineChanged,
+              onStartChanged: onStartChanged,
+              onEndChanged: onEndChanged,
+              onScheduleCleared: onScheduleCleared,
+              onRecurrenceChanged: onRecurrenceChanged,
+              addTask: onAddTask,
+              isTaskFormActionLocked: isTaskFormActionLocked,
+              isTaskCreationSubmitting: isTaskCreationSubmitting,
+              onAddToCriticalPath: onAddToCriticalPath,
+              onRemindersChanged: onRemindersChanged,
+              onReminderPermissionsRequested: onReminderPermissionsRequested,
+              queuedCriticalPaths: queuedCriticalPaths,
+              onRemoveQueuedCriticalPath: onRemoveQueuedCriticalPath,
+            ),
+            secondChild: _CollapsedAddTaskSection(
+              onExpand: onShowAddTaskSection,
+            ),
           ),
-          secondChild: _CollapsedAddTaskSection(onExpand: onShowAddTaskSection),
         ),
-        if (!showAddTaskSection) SizedBox(height: context.spacing.xs),
+        if (!showAddTaskSection)
+          SliverToBoxAdapter(child: SizedBox(height: context.spacing.xs)),
         _TaskSectionsPanel(
           unscheduledTasks: unscheduledTasks,
           reminderTasks: reminderTasks,
@@ -5119,13 +5144,10 @@ class _UnscheduledSidebarContent extends StatelessWidget {
           onTaskListSortModeChanged: onTaskListSortModeChanged,
           uiState: uiState,
           sectionKeys: sectionKeys,
+          dropHover: dropHover,
           onToggleSection: onToggleSection,
           onSectionDragEnter: onSectionDragEnter,
-          onSectionDragLeave: onSectionDragLeave,
-          onTaskDropped: onTaskDropped,
-          onTaskPayloadDropped: onTaskPayloadDropped,
           onTaskListHover: onTaskListHover,
-          onTaskListLeave: onTaskListLeave,
           onTaskListDrop: onTaskListDrop,
           onUnscheduledReorder: onUnscheduledReorder,
           onReminderReorder: onReminderReorder,
@@ -5214,13 +5236,10 @@ class _TaskSectionsPanel extends StatelessWidget {
     required this.onTaskListSortModeChanged,
     required this.uiState,
     required this.sectionKeys,
+    required this.dropHover,
     required this.onToggleSection,
     required this.onSectionDragEnter,
-    required this.onSectionDragLeave,
-    required this.onTaskDropped,
-    required this.onTaskPayloadDropped,
     required this.onTaskListHover,
-    required this.onTaskListLeave,
     required this.onTaskListDrop,
     required this.onUnscheduledReorder,
     required this.onReminderReorder,
@@ -5255,13 +5274,10 @@ class _TaskSectionsPanel extends StatelessWidget {
   onTaskListSortModeChanged;
   final CalendarSidebarState uiState;
   final Map<CalendarSidebarSection, GlobalKey> sectionKeys;
+  final _SidebarDropHover dropHover;
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
-  final VoidCallback onSectionDragLeave;
-  final ValueChanged<CalendarTask> onTaskDropped;
-  final ValueChanged<CalendarDragPayload> onTaskPayloadDropped;
   final _CalendarDragDetailsCallback onTaskListHover;
-  final VoidCallback onTaskListLeave;
   final _CalendarDragDetailsCallback onTaskListDrop;
   final void Function(int oldIndex, int newIndex) onUnscheduledReorder;
   final void Function(int oldIndex, int newIndex) onReminderReorder;
@@ -5276,15 +5292,18 @@ class _TaskSectionsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return SliverMainAxisGroup(
+      slivers: [
         if (ResponsiveHelper.isExpanded(context)) ...[
-          _TaskListSortToolbar(
-            mode: taskListSortMode,
-            onChanged: onTaskListSortModeChanged,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: context.spacing.xs),
+              child: _TaskListSortToolbar(
+                mode: taskListSortMode,
+                onChanged: onTaskListSortModeChanged,
+              ),
+            ),
           ),
-          SizedBox(height: context.spacing.xs),
         ],
         _SidebarAccordionSection(
           title: context.l10n.calendarUnscheduledTitle,
@@ -5294,7 +5313,9 @@ class _TaskSectionsPanel extends StatelessWidget {
           sectionKey: sectionKeys[CalendarSidebarSection.unscheduled],
           onToggleSection: onToggleSection,
           onSectionDragEnter: onSectionDragEnter,
-          onSectionDragLeave: onSectionDragLeave,
+          onDrop: onTaskListDrop,
+          onDragHover: onTaskListHover,
+          dropHover: dropHover,
           status: unscheduledOrderSyncing
               ? AxiProgressIndicator(
                   semanticsLabel: context.l10n.settingsSyncStatusSyncing,
@@ -5310,17 +5331,12 @@ class _TaskSectionsPanel extends StatelessWidget {
             value: hideCompletedUnscheduled,
             onChanged: onToggleHideCompletedUnscheduled,
           ),
-          onTaskDropped: onTaskDropped,
-          onTaskPayloadDropped: onTaskPayloadDropped,
-          collapsedChild: _CollapsedTaskPreview(tasks: unscheduledTasks),
+          tasks: unscheduledTasks,
           expandedChild: _SidebarTaskList(
             tasks: unscheduledTasks,
             dragTipLocation: CalendarTaskDragTipLocation.unscheduled,
             emptyLabel: context.l10n.calendarUnscheduledEmptyLabel,
             emptyHint: context.l10n.calendarUnscheduledEmptyHint,
-            onDragHover: onTaskListHover,
-            onDragLeave: onTaskListLeave,
-            onDrop: onTaskListDrop,
             reorderable: taskListSortMode.allowsManualReorder,
             onReorder: onUnscheduledReorder,
             requiresLongPressForReorder: requiresLongPressForReorder,
@@ -5337,7 +5353,7 @@ class _TaskSectionsPanel extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(height: context.spacing.xs),
+        SliverToBoxAdapter(child: SizedBox(height: context.spacing.xs)),
         _SidebarAccordionSection(
           title: context.l10n.calendarRemindersTitle,
           section: CalendarSidebarSection.reminders,
@@ -5346,7 +5362,9 @@ class _TaskSectionsPanel extends StatelessWidget {
           sectionKey: sectionKeys[CalendarSidebarSection.reminders],
           onToggleSection: onToggleSection,
           onSectionDragEnter: onSectionDragEnter,
-          onSectionDragLeave: onSectionDragLeave,
+          onDrop: onTaskListDrop,
+          onDragHover: onTaskListHover,
+          dropHover: dropHover,
           status: reminderOrderSyncing
               ? AxiProgressIndicator(
                   semanticsLabel: context.l10n.settingsSyncStatusSyncing,
@@ -5362,17 +5380,12 @@ class _TaskSectionsPanel extends StatelessWidget {
             value: hideCompletedReminders,
             onChanged: onToggleHideCompletedReminders,
           ),
-          onTaskDropped: onTaskDropped,
-          onTaskPayloadDropped: onTaskPayloadDropped,
-          collapsedChild: _CollapsedTaskPreview(tasks: reminderTasks),
+          tasks: reminderTasks,
           expandedChild: _SidebarTaskList(
             tasks: reminderTasks,
             dragTipLocation: CalendarTaskDragTipLocation.reminders,
             emptyLabel: context.l10n.calendarRemindersEmptyLabel,
             emptyHint: context.l10n.calendarRemindersEmptyHint,
-            onDragHover: onTaskListHover,
-            onDragLeave: onTaskListLeave,
-            onDrop: onTaskListDrop,
             reorderable: taskListSortMode.allowsManualReorder,
             onReorder: onReminderReorder,
             requiresLongPressForReorder: requiresLongPressForReorder,
@@ -5434,14 +5447,14 @@ class _SidebarAccordionSection extends StatelessWidget {
     required this.section,
     required this.itemCount,
     required this.expandedChild,
-    required this.collapsedChild,
+    required this.tasks,
     required this.uiState,
     required this.sectionKey,
+    required this.dropHover,
+    required this.onDrop,
+    required this.onDragHover,
     required this.onToggleSection,
     required this.onSectionDragEnter,
-    required this.onSectionDragLeave,
-    required this.onTaskDropped,
-    required this.onTaskPayloadDropped,
     this.trailing,
     this.status,
   });
@@ -5450,14 +5463,14 @@ class _SidebarAccordionSection extends StatelessWidget {
   final CalendarSidebarSection section;
   final int itemCount;
   final Widget expandedChild;
-  final Widget collapsedChild;
+  final List<CalendarTask> tasks;
   final CalendarSidebarState uiState;
   final GlobalKey? sectionKey;
+  final _SidebarDropHover dropHover;
+  final _CalendarDragDetailsCallback onDrop;
+  final _CalendarDragDetailsCallback onDragHover;
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
-  final VoidCallback onSectionDragLeave;
-  final ValueChanged<CalendarTask> onTaskDropped;
-  final ValueChanged<CalendarDragPayload> onTaskPayloadDropped;
   final Widget? trailing;
   final Widget? status;
 
@@ -5465,26 +5478,49 @@ class _SidebarAccordionSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isExpanded = uiState.expandedSection == section;
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            color: sidebarBackgroundColor,
-            border: Border(
-              bottom: section == CalendarSidebarSection.unscheduled
-                  ? BorderSide(
-                      color: calendarBorderColor,
-                      width: calendarBorderStroke,
+    return ValueListenableBuilder<CalendarSidebarSection?>(
+      valueListenable: dropHover,
+      builder: (context, hoveredSection, child) {
+        final isDropTarget = hoveredSection == section;
+        final border = context.borderSide.copyWith(color: calendarBorderColor);
+        return TweenAnimationBuilder<Decoration>(
+          tween: DecorationTween(
+            end: BoxDecoration(
+              color: isDropTarget
+                  ? Color.alphaBlend(
+                      calendarPrimaryColor.withValues(
+                        alpha: context.motion.tapHoverAlpha,
+                      ),
+                      sidebarBackgroundColor,
                     )
-                  : BorderSide.none,
+                  : sidebarBackgroundColor,
+              border: isDropTarget
+                  ? Border.fromBorderSide(
+                      context.borderSide.copyWith(color: calendarPrimaryColor),
+                    )
+                  : Border(
+                      bottom: section == CalendarSidebarSection.unscheduled
+                          ? border
+                          : BorderSide.none,
+                    ),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AxiPlainHeaderButton(
+          duration: calendarSlotHoverAnimationDuration,
+          builder: (context, decoration, child) => DecoratedSliver(
+            key: sectionKey,
+            decoration: decoration,
+            sliver: child,
+          ),
+          child: child,
+        );
+      },
+      child: _SidebarSectionScope(
+        hover: dropHover,
+        section: section,
+        child: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: AxiPlainHeaderButton(
                 onPressed: () => onToggleSection(section),
                 padding: EdgeInsets.symmetric(
                   horizontal: context.spacing.m,
@@ -5526,9 +5562,9 @@ class _SidebarAccordionSection extends StatelessWidget {
                                   title.toUpperCase(),
                                   style: context.textTheme.sectionLabelM,
                                 ),
-                                if (status != null) ...[
+                                if (status case final status?) ...[
                                   SizedBox(height: context.spacing.xxs),
-                                  status!,
+                                  status,
                                 ],
                               ],
                             ),
@@ -5540,98 +5576,32 @@ class _SidebarAccordionSection extends StatelessWidget {
                   ),
                 ),
               ),
-              ClipRect(
-                child: AnimatedCrossFade(
-                  duration: calendarSidebarAdvancedAnimationDuration,
-                  firstChild: const SizedBox.shrink(),
-                  secondChild: Container(
-                    padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
-                    child: expandedChild,
-                  ),
-                  crossFadeState: isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  sizeCurve: Curves.easeInOutCubic,
-                  alignment: Alignment.topCenter,
-                ),
+            ),
+            _SidebarSectionDropTarget(
+              target: _SidebarDragTarget(
+                key: ValueKey(section),
+                section: section,
+                hover: dropHover,
+                onEnter: onSectionDragEnter,
+                onMove: onDragHover,
+                onDrop: onDrop,
               ),
-              AnimatedCrossFade(
-                duration: calendarSidebarToggleDuration,
-                firstChild: Row(
-                  children: [
-                    Expanded(
-                      child: CalendarDragTargetRegion(
-                        onEnter: (_) => onSectionDragEnter(section),
-                        onMove: (_) => onSectionDragEnter(section),
-                        onLeave: (_) => onSectionDragLeave(),
-                        onDrop: (details) {
-                          onSectionDragEnter(section);
-                          onTaskDropped(details.payload.task);
-                          onTaskPayloadDropped(details.payload);
-                        },
-                        builder: (context, isHovering, _) {
-                          return MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => onToggleSection(section),
-                              child: AnimatedContainer(
-                                key: ValueKey('${section.name}-collapsed'),
-                                duration:
-                                    calendarTaskSplitPreviewAnimationDuration,
-                                padding: EdgeInsets.fromLTRB(
-                                  context.spacing.m,
-                                  context.spacing.s,
-                                  context.spacing.m,
-                                  context.spacing.s,
-                                ),
-                                constraints: BoxConstraints(
-                                  minHeight: context.sizing.buttonHeightRegular,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isHovering
-                                      ? calendarPrimaryColor.withValues(
-                                          alpha: 0.12,
-                                        )
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(
-                                    context.radii.container,
-                                  ),
-                                  border: isHovering
-                                      ? Border.all(
-                                          color: calendarPrimaryColor,
-                                          width: context.borderSide.width,
-                                        )
-                                      : null,
-                                ),
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: collapsedChild,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
+              sliver: isExpanded
+                  ? SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: context.spacing.xs,
                       ),
+                      sliver: expandedChild,
+                    )
+                  : _CollapsedTaskPreview(
+                      tasks: tasks,
+                      onExpand: () => onToggleSection(section),
                     ),
-                  ],
-                ),
-                secondChild: const SizedBox.shrink(),
-                crossFadeState: isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                sizeCurve: Curves.easeInOut,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
-
-    if (sectionKey == null) {
-      return content;
-    }
-    return KeyedSubtree(key: sectionKey, child: content);
   }
 }
 
@@ -5680,53 +5650,223 @@ class _HideCompletedToggle extends StatelessWidget {
 }
 
 class _CollapsedTaskPreview extends StatelessWidget {
-  const _CollapsedTaskPreview({required this.tasks});
+  const _CollapsedTaskPreview({required this.tasks, required this.onExpand});
 
   final List<CalendarTask> tasks;
+  final VoidCallback onExpand;
 
   @override
   Widget build(BuildContext context) {
-    if (tasks.isEmpty) {
-      return Text(
-        context.l10n.calendarNothingHere,
-        style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: tasks
-          .map(
-            (task) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xxs),
-              child: Text(
-                context.l10n.commonBulletLabel(task.title),
-                semanticsLabel: task.title,
-                style: context.designMode.isRefined
-                    ? context.textTheme.compactBody
-                    : context.textTheme.label.copyWith(
-                        color: calendarSubtitleColor,
-                      ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          )
-          .toList(),
+    return SliverList.builder(
+      itemCount: tasks.isEmpty ? 1 : tasks.length,
+      itemBuilder: (context, index) => AxiPlainHeaderButton(
+        skipTraversal: true,
+        onPressed: onExpand,
+        padding: EdgeInsets.fromLTRB(
+          context.spacing.m,
+          index == 0 ? context.spacing.s : 0,
+          context.spacing.m,
+          index + 1 >= tasks.length ? context.spacing.s : context.spacing.xxs,
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: tasks.isEmpty
+              ? Text(
+                  context.l10n.calendarNothingHere,
+                  style: context.textTheme.label.copyWith(
+                    color: calendarSubtitleColor,
+                  ),
+                )
+              : Text(
+                  context.l10n.commonBulletLabel(tasks[index].title),
+                  semanticsLabel: tasks[index].title,
+                  style: context.designMode.isRefined
+                      ? context.textTheme.compactBody
+                      : context.textTheme.label.copyWith(
+                          color: calendarSubtitleColor,
+                        ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+        ),
+      ),
     );
   }
 }
 
-class _SidebarTaskList extends StatelessWidget {
+class _SidebarDropHover extends ValueNotifier<CalendarSidebarSection?> {
+  _SidebarDropHover({required this.onExit}) : super(null);
+
+  final VoidCallback onExit;
+  Object? _owner;
+  Object? _pendingExit;
+
+  void enter(CalendarSidebarSection section, Object owner) {
+    _owner = owner;
+    _pendingExit = null;
+    value = section;
+  }
+
+  void leave(Object owner) {
+    if (!identical(_owner, owner)) return;
+    final exit = Object();
+    _pendingExit = exit;
+    scheduleMicrotask(() {
+      if (!identical(_pendingExit, exit)) return;
+      clear();
+      onExit();
+    });
+  }
+
+  void clear() {
+    _owner = null;
+    _pendingExit = null;
+    value = null;
+  }
+
+  @override
+  void dispose() {
+    _owner = null;
+    _pendingExit = null;
+    super.dispose();
+  }
+}
+
+class _SidebarDragTarget extends StatefulWidget {
+  const _SidebarDragTarget({
+    super.key,
+    required this.section,
+    required this.hover,
+    required this.onEnter,
+    required this.onMove,
+    required this.onDrop,
+  });
+
+  final CalendarSidebarSection section;
+  final _SidebarDropHover hover;
+  final ValueChanged<CalendarSidebarSection> onEnter;
+  final _CalendarDragDetailsCallback onMove;
+  final _CalendarDragDetailsCallback onDrop;
+
+  @override
+  State<_SidebarDragTarget> createState() => _SidebarDragTargetState();
+}
+
+class _SidebarDragTargetState extends State<_SidebarDragTarget> {
+  @override
+  void dispose() {
+    widget.hover.leave(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CalendarDragTargetRegion(
+    onEnter: (_) {
+      widget.hover.enter(widget.section, this);
+      widget.onEnter(widget.section);
+    },
+    onMove: widget.onMove,
+    onLeave: (_) => widget.hover.leave(this),
+    onDrop: widget.onDrop,
+    builder: (_, _, _) => const SizedBox.expand(),
+  );
+}
+
+class _SidebarSectionScope extends InheritedWidget {
+  const _SidebarSectionScope({
+    required this.hover,
+    required this.section,
+    required super.child,
+  });
+
+  final _SidebarDropHover hover;
+  final CalendarSidebarSection section;
+
+  @override
+  bool updateShouldNotify(_SidebarSectionScope oldWidget) =>
+      hover != oldWidget.hover || section != oldWidget.section;
+}
+
+class _SidebarSectionDropTarget extends MultiChildRenderObjectWidget {
+  _SidebarSectionDropTarget({required Widget sliver, required Widget target})
+    : super(children: [sliver, target]);
+
+  @override
+  _RenderSidebarSectionDropTarget createRenderObject(BuildContext context) =>
+      _RenderSidebarSectionDropTarget();
+}
+
+class _SidebarSectionDropParentData extends ParentData
+    with ContainerParentDataMixin<RenderObject> {}
+
+class _RenderSidebarSectionDropTarget extends RenderSliver
+    with
+        ContainerRenderObjectMixin<RenderObject, _SidebarSectionDropParentData>,
+        RenderSliverHelpers {
+  RenderSliver get _sliver => firstChild! as RenderSliver;
+  RenderBox get _target => lastChild! as RenderBox;
+
+  @override
+  void setupParentData(RenderObject child) {
+    if (child.parentData is! _SidebarSectionDropParentData) {
+      child.parentData = _SidebarSectionDropParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    _sliver.layout(constraints, parentUsesSize: true);
+    final sectionGeometry = _sliver.geometry!;
+    geometry = sectionGeometry;
+    _target.layout(
+      constraints.asBoxConstraints(
+        minExtent: sectionGeometry.hitTestExtent,
+        maxExtent: sectionGeometry.hitTestExtent,
+      ),
+      parentUsesSize: true,
+    );
+  }
+
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) {
+    final hitContent = _sliver.hitTest(
+      result,
+      mainAxisPosition: mainAxisPosition,
+      crossAxisPosition: crossAxisPosition,
+    );
+    final hitTarget = hitTestBoxChild(
+      BoxHitTestResult.wrap(result),
+      _target,
+      mainAxisPosition: mainAxisPosition,
+      crossAxisPosition: crossAxisPosition,
+    );
+    return hitContent || hitTarget;
+  }
+
+  @override
+  double childMainAxisPosition(RenderObject child) => 0;
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    if (child == _target) applyPaintTransformForBoxChild(_target, transform);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_sliver.geometry!.visible) context.paintChild(_sliver, offset);
+  }
+}
+
+class _SidebarTaskList extends StatefulWidget {
   const _SidebarTaskList({
     required this.tasks,
     required this.dragTipLocation,
     required this.emptyLabel,
     required this.emptyHint,
-    required this.onDragHover,
-    required this.onDragLeave,
-    required this.onDrop,
     this.reorderable = false,
     this.onReorder,
     this.requiresLongPressForReorder = false,
@@ -5739,9 +5879,6 @@ class _SidebarTaskList extends StatelessWidget {
   final CalendarTaskDragTipLocation dragTipLocation;
   final String emptyLabel;
   final String? emptyHint;
-  final _CalendarDragDetailsCallback onDragHover;
-  final VoidCallback onDragLeave;
-  final _CalendarDragDetailsCallback onDrop;
   final bool reorderable;
   final void Function(int oldIndex, int newIndex)? onReorder;
   final bool requiresLongPressForReorder;
@@ -5756,91 +5893,121 @@ class _SidebarTaskList extends StatelessWidget {
   taskTileBuilder;
 
   @override
+  State<_SidebarTaskList> createState() => _SidebarTaskListState();
+}
+
+class _SidebarTaskListState extends State<_SidebarTaskList> {
+  final _focus = AxiCollectionFocusController();
+  final _listKey = GlobalKey();
+  final _rowFocusKeys = <String, GlobalKey>{};
+
+  @override
+  void didUpdateWidget(covariant _SidebarTaskList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.reorderable) {
+      _rowFocusKeys.clear();
+    } else if (_rowFocusKeys.isNotEmpty && oldWidget.tasks != widget.tasks) {
+      final ids = widget.tasks.map((task) => task.id).toSet();
+      _rowFocusKeys.removeWhere((id, _) => !ids.contains(id));
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _revealTask(Object key) => revealAxiCollectionItem(
+    context: context,
+    itemKey: key,
+    collectionController: _focus,
+    collectionSliver: () {
+      final renderObject = _listKey.currentContext?.findRenderObject();
+      return renderObject is RenderSliver ? renderObject : null;
+    },
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final tasks = widget.tasks;
     final taskIndexes = <Key, int>{
       for (final (index, task) in tasks.indexed) ValueKey(task.id): index,
     };
-    return CalendarDragTargetRegion(
-      onEnter: onDragHover,
-      onMove: onDragHover,
-      onLeave: (_) => onDragLeave(),
-      onDrop: onDrop,
-      builder: (context, isHovering, _) => AnimatedContainer(
-        duration: calendarSlotHoverAnimationDuration,
-        decoration: BoxDecoration(
-          color: isHovering
-              ? calendarPrimaryColor.withValues(
-                  alpha: context.motion.tapHoverAlpha,
-                )
-              : sidebarBackgroundColor,
-          border: isHovering
-              ? Border.fromBorderSide(
-                  context.borderSide.copyWith(color: calendarPrimaryColor),
-                )
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AxiCollectionFocus(
-              itemKeys: [for (final task in tasks) task.id],
-              emptyLabel: emptyLabel,
-              child: tasks.isEmpty
-                  ? _SidebarEmptyState(
-                      label: emptyLabel,
-                      hint: emptyHint,
-                      isHovering: isHovering,
-                    )
-                  : reorderable && onReorder != null
-                  ? ReorderableListView.builder(
-                      shrinkWrap: true,
-                      buildDefaultDragHandles: false,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.spacing.s,
-                        vertical: context.spacing.xxs,
-                      ),
-                      itemCount: tasks.length,
-                      onReorderItem: onReorder!,
-                      proxyDecorator: (_, index, _) => IgnorePointer(
-                        child: Material(
-                          color: Colors.transparent,
-                          child: taskTileBuilder(
-                            tasks[index],
-                            TaskListReorderHandle(
-                              index: index,
-                              requiresLongPress: requiresLongPressForReorder,
+    Widget taskRow(BuildContext context, int index) => _SidebarCollectionTask(
+      key: ValueKey(tasks[index].id),
+      focusKey: widget.reorderable
+          ? _rowFocusKeys.putIfAbsent(tasks[index].id, GlobalKey.new)
+          : null,
+      owner: widget,
+      index: index,
+    );
+
+    final onReorder = widget.onReorder;
+    return SliverMainAxisGroup(
+      slivers: [
+        AxiCollectionFocus.sliver(
+          controller: _focus,
+          itemKeys: [for (final task in tasks) task.id],
+          emptyLabel: widget.emptyLabel,
+          revealItem: _revealTask,
+          child: tasks.isEmpty
+              ? SliverToBoxAdapter(
+                  child: Builder(
+                    builder: (context) {
+                      final scope = context
+                          .dependOnInheritedWidgetOfExactType<
+                            _SidebarSectionScope
+                          >()!;
+                      return ValueListenableBuilder<CalendarSidebarSection?>(
+                        valueListenable: scope.hover,
+                        builder: (context, hoveredSection, _) =>
+                            _SidebarEmptyState(
+                              label: widget.emptyLabel,
+                              hint: widget.emptyHint,
+                              isHovering: hoveredSection == scope.section,
                             ),
-                            enableInteraction: false,
+                      );
+                    },
+                  ),
+                )
+              : SliverPadding(
+                  key: _listKey,
+                  padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
+                  sliver: widget.reorderable && onReorder != null
+                      ? SliverReorderableList(
+                          itemCount: tasks.length,
+                          onReorderItem: onReorder,
+                          proxyDecorator: (_, index, _) => IgnorePointer(
+                            child: Material(
+                              color: Colors.transparent,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: context.spacing.s,
+                                ),
+                                child: widget.taskTileBuilder(
+                                  tasks[index],
+                                  TaskListReorderHandle(
+                                    index: index,
+                                    requiresLongPress:
+                                        widget.requiresLongPressForReorder,
+                                  ),
+                                  enableInteraction: false,
+                                ),
+                              ),
+                            ),
                           ),
+                          itemBuilder: taskRow,
+                        )
+                      : SliverList.builder(
+                          itemCount: tasks.length,
+                          findChildIndexCallback: (key) => taskIndexes[key],
+                          itemBuilder: taskRow,
                         ),
-                      ),
-                      itemBuilder: (context, index) => _SidebarCollectionTask(
-                        key: ValueKey(tasks[index].id),
-                        owner: this,
-                        index: index,
-                      ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.spacing.s,
-                        vertical: context.spacing.xxs,
-                      ),
-                      itemCount: tasks.length,
-                      findChildIndexCallback: (key) => taskIndexes[key],
-                      itemBuilder: (context, index) => _SidebarCollectionTask(
-                        key: ValueKey(tasks[index].id),
-                        owner: this,
-                        index: index,
-                      ),
-                    ),
-            ),
-            trailingAddForm,
-          ],
+                ),
         ),
-      ),
+        SliverToBoxAdapter(child: widget.trailingAddForm),
+      ],
     );
   }
 }
@@ -5848,12 +6015,14 @@ class _SidebarTaskList extends StatelessWidget {
 class _SidebarCollectionTask extends StatelessWidget {
   const _SidebarCollectionTask({
     super.key,
+    this.focusKey,
     required this.owner,
     required this.index,
   });
 
   final _SidebarTaskList owner;
   final int index;
+  final GlobalKey? focusKey;
 
   @override
   Widget build(BuildContext context) {
@@ -5867,12 +6036,14 @@ class _SidebarCollectionTask extends StatelessWidget {
             context: context,
             listKey: owner.dragTipLocation,
             disabledReason: offlineReason,
-            taskIds: [for (final task in owner.tasks) task.id],
+            index: index,
+            itemCount: owner.tasks.length,
             taskId: task.id,
             onReorder: onReorder,
           )
         : const <AxiMenuAction>[];
     return AxiCollectionItem(
+      key: focusKey,
       itemKey: task.id,
       builder: (context, focusNode) => TaskTileFocus(
         focusNode: focusNode,
@@ -5883,18 +6054,21 @@ class _SidebarCollectionTask extends StatelessWidget {
           taskId: task.id,
           order: index,
           enabled: owner.showDragTipCandidates,
-          child: owner.taskTileBuilder(
-            task,
-            actions.isEmpty
-                ? null
-                : SyncedEditControl(
-                    reason: offlineReason,
-                    child: TaskListReorderHandle(
-                      index: index,
-                      requiresLongPress: owner.requiresLongPressForReorder,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
+            child: owner.taskTileBuilder(
+              task,
+              actions.isEmpty
+                  ? null
+                  : SyncedEditControl(
+                      reason: offlineReason,
+                      child: TaskListReorderHandle(
+                        index: index,
+                        requiresLongPress: owner.requiresLongPressForReorder,
+                      ),
                     ),
-                  ),
-            requiresLongPress: false,
+              requiresLongPress: false,
+            ),
           ),
         ),
       ),
@@ -6271,8 +6445,22 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
 }
 
 class _SidebarTaskTileState<B extends BaseCalendarBloc>
-    extends State<_SidebarTaskTile<B>> {
+    extends State<_SidebarTaskTile<B>>
+    with AutomaticKeepAliveClientMixin<_SidebarTaskTile<B>> {
   late final TaskPopoverAnchorToken _anchorToken = TaskPopoverAnchorToken();
+
+  @override
+  bool get wantKeepAlive =>
+      widget.uiState.activePopoverAnchorToken == _anchorToken;
+
+  @override
+  void didUpdateWidget(covariant _SidebarTaskTile<B> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uiState.activePopoverAnchorToken !=
+        widget.uiState.activePopoverAnchorToken) {
+      updateKeepAlive();
+    }
+  }
 
   @override
   void dispose() {
@@ -6300,6 +6488,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final TaskSidebarState<B> host = widget.host;
     final CalendarTask task = widget.task;
     final CalendarSidebarState uiState = widget.uiState;
@@ -6363,6 +6552,9 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
           final AxiPopoverController controller = host._popoverControllerFor(
             _anchorToken,
             task.id,
+            tileContext
+                .dependOnInheritedWidgetOfExactType<_SidebarSectionScope>()
+                ?.section,
           );
           final scaffoldMessenger = ScaffoldMessenger.maybeOf(tileContext);
           final Widget tileChild = CalendarTaskListTileSurface(

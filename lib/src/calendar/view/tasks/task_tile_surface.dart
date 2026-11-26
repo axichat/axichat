@@ -13,19 +13,19 @@ List<AxiMenuAction> taskListReorderActions({
   required BuildContext context,
   String? disabledReason,
   required Object listKey,
-  required List<String> taskIds,
+  required int index,
+  required int itemCount,
   required String taskId,
   required void Function(int oldIndex, int newIndex) onReorder,
 }) {
-  final index = taskIds.indexOf(taskId);
-  if (index < 0) return const <AxiMenuAction>[];
+  if (index < 0 || index >= itemCount) return const <AxiMenuAction>[];
   final l10n = context.l10n;
   return [
     for (final (kind, label, destination) in [
       ('up', l10n.accessibilityMoveUp, index - 1),
       ('down', l10n.accessibilityMoveDown, index + 1),
       ('first', l10n.accessibilityMoveFirst, 0),
-      ('last', l10n.accessibilityMoveLast, taskIds.length - 1),
+      ('last', l10n.accessibilityMoveLast, itemCount - 1),
     ])
       AxiMenuAction(
         key: (listKey, taskId, kind),
@@ -34,7 +34,7 @@ List<AxiMenuAction> taskListReorderActions({
         enabled:
             disabledReason == null &&
             destination >= 0 &&
-            destination < taskIds.length &&
+            destination < itemCount &&
             destination != index,
         onPressed: () => onReorder(index, destination),
       ),
