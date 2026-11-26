@@ -16,6 +16,23 @@ sealed class DraftState extends Equatable {
   final List<Draft>? items;
   final List<Draft>? visibleItems;
   final List<DraftReplicaValue> syncIssues;
+
+  Iterable<DraftReplicaValue> syncIssuesForDraft(Draft draft) =>
+      syncIssues.where(
+        (issue) =>
+            issue.kind == DraftReplicaKind.content &&
+            issue.draftSyncId == draft.draftSyncId &&
+            draft.draftHeadItemIds.contains(issue.itemId),
+      );
+
+  Iterable<DraftReplicaValue> get syncIssuesWithoutDraft => syncIssues.where(
+    (issue) => !(items ?? const <Draft>[]).any(
+      (draft) =>
+          issue.kind == DraftReplicaKind.content &&
+          issue.draftSyncId == draft.draftSyncId &&
+          draft.draftHeadItemIds.contains(issue.itemId),
+    ),
+  );
   final Set<String> sendingOwnerIds;
   final Set<int> sendingDraftIds;
   final Set<(String, int)> retryingSyncItems;

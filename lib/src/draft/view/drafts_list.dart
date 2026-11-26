@@ -33,14 +33,17 @@ class _DraftsListState extends State<DraftsList> {
   final Set<int> _duplicatingDraftIds = <int>{};
 
   bool _loadingOlder = false;
-  Future<void> _loadOlder({required bool search}) async {
-    if (_loadingOlder) return;
+  bool _loadOlderFailed = false;
+
+  Future<void> _loadOlder({required bool search, bool retry = false}) async {
+    if (_loadingOlder || (_loadOlderFailed && !retry)) return;
     setState(() => _loadingOlder = true);
     try {
       final success = await context.read<DraftCubit>().loadOlderDrafts(
         search: search,
         active: () => mounted,
       );
+      if (mounted) setState(() => _loadOlderFailed = !success);
       if (mounted && !success) {
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.error(
@@ -253,7 +256,10 @@ class _DraftsListState extends State<DraftsList> {
             searching: searching,
             loadingOlder: _loadingOlder,
             onOlder: context.watch<DraftCubit>().hasOlderDrafts
-                ? () => _loadOlder(search: searching)
+                ? () => _loadOlder(search: searching, retry: true)
+                : null,
+            onAutoLoadOlder: !searching && !_loadOlderFailed
+                ? () => _loadOlder(search: false)
                 : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
             l10n: l10n,
@@ -261,7 +267,10 @@ class _DraftsListState extends State<DraftsList> {
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
             sendingDraftIds: state.sendingDraftIds,
-            syncIssues: state.syncIssues,
+            issuesForDraft: state.syncIssuesForDraft,
+            unmatchedIssues: searching
+                ? const []
+                : state.syncIssuesWithoutDraft,
             retryingSyncItems: state.retryingSyncItems,
             onOpenDraft: _openDraft,
             onDeleteDraft: _deleteDraft,
@@ -279,13 +288,15 @@ class _DraftsListBody extends StatelessWidget {
     required this.searching,
     required this.loadingOlder,
     required this.onOlder,
+    required this.onAutoLoadOlder,
     required this.items,
     required this.l10n,
     required this.openingDraftIds,
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
     required this.sendingDraftIds,
-    required this.syncIssues,
+    required this.issuesForDraft,
+    required this.unmatchedIssues,
     required this.retryingSyncItems,
     required this.onOpenDraft,
     required this.onDeleteDraft,
@@ -296,13 +307,15 @@ class _DraftsListBody extends StatelessWidget {
   final bool searching;
   final bool loadingOlder;
   final VoidCallback? onOlder;
+  final VoidCallback? onAutoLoadOlder;
   final List<Draft> items;
   final AppLocalizations l10n;
   final Set<int> openingDraftIds;
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
   final Set<int> sendingDraftIds;
-  final List<DraftReplicaValue> syncIssues;
+  final Iterable<DraftReplicaValue> Function(Draft) issuesForDraft;
+  final Iterable<DraftReplicaValue> unmatchedIssues;
   final Set<(String, int)> retryingSyncItems;
   final ValueChanged<int> onOpenDraft;
   final Future<void> Function(int) onDeleteDraft;
@@ -320,23 +333,29 @@ class _DraftsListBody extends StatelessWidget {
       color: context.colorScheme.background,
       child: AxiCollectionListView(
         loadMoreOnLayout: false,
-        onLoadMore: searching || loadingOlder ? null : onOlder,
-        leadingSlivers: [
-          if (onOlder != null)
-            SliverToBoxAdapter(
-              child: AxiButton.outline(
-                loading: loadingOlder,
-                onPressed: loadingOlder ? null : onOlder,
-                child: Text(
-                  searching ? l10n.draftSearchOlder : l10n.folderLoadMore,
+        onLoadMore: loadingOlder || onOlder == null ? null : onAutoLoadOlder,
+        footer: Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            spacing.s,
+            horizontalPadding,
+            context.sizing.buttonHeightRegular + spacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (onOlder != null)
+                AxiButton.outline(
+                  loading: loadingOlder,
+                  onPressed: loadingOlder ? null : onOlder,
+                  child: Text(
+                    searching ? l10n.draftSearchOlder : l10n.folderLoadMore,
+                  ),
                 ),
-              ),
-            ),
-        ],
-        padding: EdgeInsets.only(
-          top: spacing.m,
-          bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+            ],
+          ),
         ),
+        padding: EdgeInsets.only(top: spacing.m),
         itemKeys: [for (final item in items) item.id],
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
@@ -344,10 +363,10 @@ class _DraftsListBody extends StatelessWidget {
             child: Text(l10n.draftsEmpty, style: context.textTheme.supporting),
           ),
         ),
-        header: syncIssues.isEmpty
+        header: unmatchedIssues.isEmpty
             ? null
             : _DraftSyncIssues(
-                issues: syncIssues,
+                issues: unmatchedIssues.toList(growable: false),
                 retryingSyncItems: retryingSyncItems,
                 onRetry: onRetryDraftSync,
               ),
@@ -370,6 +389,20 @@ class _DraftsListBody extends StatelessWidget {
               focusNode: focusNode,
               busy: busy,
               onTap: busy ? null : () => onOpenDraft(item.id),
+              issueRows: [
+                for (final issue in issuesForDraft(item))
+                  _DraftSyncIssueRow(
+                    key: ValueKey((issue.itemId, issue.counter)),
+                    value: issue,
+                    retrying: retryingSyncItems.contains((
+                      issue.itemId,
+                      issue.counter,
+                    )),
+                    onRetry: onRetryDraftSync,
+                    onEdit: busy ? null : () => onOpenDraft(item.id),
+                    showTitle: false,
+                  ),
+              ],
               actions: [
                 AxiMenuAction(
                   key: (item.id, 'duplicate'),
@@ -403,6 +436,7 @@ class _DraftListTile extends StatefulWidget {
     required this.busy,
     required this.onTap,
     required this.actions,
+    required this.issueRows,
   });
 
   final Draft draft;
@@ -410,6 +444,7 @@ class _DraftListTile extends StatefulWidget {
   final bool busy;
   final VoidCallback? onTap;
   final List<AxiMenuAction> actions;
+  final List<Widget> issueRows;
 
   @override
   State<_DraftListTile> createState() => _DraftListTileState();
@@ -465,13 +500,6 @@ class _DraftListTileState extends State<_DraftListTile> {
         : timestamp.year == now.year
         ? material.formatShortMonthDay(timestamp)
         : material.formatShortDate(timestamp);
-    final timestampPainter = TextPainter(
-      text: TextSpan(text: timestampLabel, style: context.textTheme.metadata),
-      textDirection: Directionality.of(context),
-      textScaler: textScaler,
-    )..layout();
-    final timestampSize = timestampPainter.size;
-    timestampPainter.dispose();
     final iconCutoutDepth = sizing.iconButtonSize / 2 + spacing.xxs;
     final borderColor = _focused ? colors.primary : colors.border;
     return AxiActionContextMenuRegion(
@@ -529,19 +557,6 @@ class _DraftListTileState extends State<_DraftListTile> {
               ),
             ),
           ),
-          CutoutSpec(
-            edge: CutoutEdge.bottom,
-            alignment: const Alignment(0.52, 1),
-            depth:
-                (timestampSize.height / 2 + textScaler.scale(spacing.xs)) /
-                textScaler.scale(1),
-            thickness:
-                (timestampSize.width + textScaler.scale(spacing.xs * 2)) /
-                textScaler.scale(1),
-            interiorClearance: 0,
-            cornerRadius: context.radii.container - spacing.xxs,
-            child: Text(timestampLabel, style: context.textTheme.muted),
-          ),
         ],
         child: LayoutBuilder(
           builder: (context, constraints) => SizedBox(
@@ -577,9 +592,19 @@ class _DraftListTileState extends State<_DraftListTile> {
                   ),
                   minTileHeight: sizing.chatTileMinHeight,
                   minVerticalPadding: spacing.xs,
-                  subtitleWidget: _DraftPreview(draft: widget.draft),
+                  subtitleWidget: _DraftPreview(
+                    draft: widget.draft,
+                    timestamp: timestampLabel,
+                  ),
                 ),
-                SizedBox(height: textScaler.scale(spacing.s)),
+                for (final issue in widget.issueRows)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: spacing.s,
+                      vertical: spacing.xs,
+                    ),
+                    child: issue,
+                  ),
               ],
             ),
           ),
@@ -590,9 +615,10 @@ class _DraftListTileState extends State<_DraftListTile> {
 }
 
 class _DraftPreview extends StatelessWidget {
-  const _DraftPreview({required this.draft});
+  const _DraftPreview({required this.draft, required this.timestamp});
 
   final Draft draft;
+  final String timestamp;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -623,6 +649,7 @@ class _DraftPreview extends StatelessWidget {
           ),
           style: context.textTheme.metadata,
         ),
+      Text(timestamp, style: context.textTheme.metadata),
     ],
   );
 }
@@ -674,10 +701,14 @@ class _DraftSyncIssueRow extends StatelessWidget {
     required this.value,
     required this.retrying,
     required this.onRetry,
+    this.onEdit,
+    this.showTitle = true,
   });
 
   final DraftReplicaValue value;
   final bool retrying;
+  final VoidCallback? onEdit;
+  final bool showTitle;
   final Future<void> Function(DraftReplicaValue) onRetry;
 
   String _title(BuildContext context) {
@@ -704,6 +735,13 @@ class _DraftSyncIssueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final needsEdit =
+        !showTitle &&
+        switch (DraftSyncIssue.fromStorage(value.syncIssue)) {
+          DraftSyncIssue.invalidPayload ||
+          DraftSyncIssue.payloadTooLarge => true,
+          _ => false,
+        };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -711,22 +749,29 @@ class _DraftSyncIssueRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _title(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.p,
-              ),
-              SizedBox(height: spacing.xxs),
+              if (showTitle)
+                Text(
+                  _title(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.p,
+                ),
+              if (showTitle) SizedBox(height: spacing.xxs),
               AxiErrorText(_message(context)),
             ],
           ),
         ),
         SizedBox(width: spacing.s),
         AxiButton.outline(
-          onPressed: retrying ? null : () => onRetry(value),
+          onPressed: retrying
+              ? null
+              : needsEdit
+              ? onEdit
+              : () => onRetry(value),
           loading: retrying,
-          child: Text(context.l10n.commonRetry),
+          child: Text(
+            needsEdit ? context.l10n.chatActionEdit : context.l10n.commonRetry,
+          ),
         ),
       ],
     );
