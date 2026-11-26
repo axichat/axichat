@@ -1275,7 +1275,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<DraftReplicaValue>> getDraftReplicaSyncIssues();
 
-  Stream<List<DraftReplicaValue>> watchDraftReplicaSyncIssues();
+  Stream<List<DraftSyncIssueEntry>> watchDraftReplicaSyncIssues();
 
   Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
     bool preparingSend = false,
@@ -9157,14 +9157,38 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   @override
-  Stream<List<DraftReplicaValue>> watchDraftReplicaSyncIssues() {
-    return (select(draftReplicaValues)
-          ..where((row) => row.publicationState.equals('blocked'))
+  Stream<List<DraftSyncIssueEntry>> watchDraftReplicaSyncIssues() {
+    final query =
+        select(draftReplicaValues).join([
+            leftOuterJoin(
+              drafts,
+              drafts.draftSyncId.equalsExp(draftReplicaValues.draftSyncId),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([
+            drafts.id,
+            drafts.draftHeadItemIds,
+            drafts.draftCausalContext,
+          ])
+          ..where(draftReplicaValues.publicationState.equals('blocked'))
           ..orderBy([
-            (row) => OrderingTerm.desc(row.createdAt),
-            (row) => OrderingTerm.asc(row.itemId),
-          ]))
-        .watch();
+            OrderingTerm.desc(draftReplicaValues.createdAt),
+            OrderingTerm.asc(draftReplicaValues.itemId),
+          ]);
+    return query.map((row) {
+      final value = row.readTable(draftReplicaValues);
+      final headIds = row.readWithConverter(drafts.draftHeadItemIds);
+      final context = row.readWithConverter(drafts.draftCausalContext);
+      final canOpenRevision =
+          value.kind == DraftReplicaKind.content &&
+          headIds?.singleOrNull == value.itemId &&
+          context?.counters[value.actorId] == value.counter;
+      return DraftSyncIssueEntry(
+        value: value,
+        editableDraftId: canOpenRevision ? row.read(drafts.id) : null,
+      );
+    }).watch();
   }
 
   @override

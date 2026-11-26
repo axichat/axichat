@@ -250,7 +250,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
          DraftsAvailable(
            items: null,
            visibleItems: null,
-           syncIssues: const <DraftReplicaValue>[],
+           syncIssues: const <DraftSyncIssueEntry>[],
            sendingDraftIds: messageService.sendingDraftIds,
          ),
        ) {
@@ -276,10 +276,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   final Object _draftOperationOwner = Object();
   EmailService? _emailService;
   List<Draft>? _items;
-  List<DraftReplicaValue> _syncIssues = const <DraftReplicaValue>[];
+  List<DraftSyncIssueEntry> _syncIssues = const [];
   final Map<
     (String, int),
-    ({DraftReplicaValue value, Completer<bool> completion})
+    ({DraftSyncIssueEntry issue, Completer<bool> completion})
   >
   _syncRetries = {};
   final Set<String> _sendingOwnerIds = <String>{};
@@ -287,17 +287,21 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   Set<(String, int)> get _retryingSyncItems =>
       Set<(String, int)>.unmodifiable(_syncRetries.keys);
 
-  List<DraftReplicaValue> get _visibleSyncIssues {
+  List<DraftSyncIssueEntry> get _visibleSyncIssues {
     final issues =
-        <String, DraftReplicaValue>{
+        <String, DraftSyncIssueEntry>{
           for (final retry in _syncRetries.values)
-            retry.value.itemId: retry.value,
-          for (final issue in _syncIssues) issue.itemId: issue,
+            retry.issue.value.itemId: retry.issue,
+          for (final issue in _syncIssues) issue.value.itemId: issue,
         }.values.toList()..sort((first, second) {
-          final byDate = second.createdAt.compareTo(first.createdAt);
-          return byDate == 0 ? first.itemId.compareTo(second.itemId) : byDate;
+          final byDate = second.value.createdAt.compareTo(
+            first.value.createdAt,
+          );
+          return byDate == 0
+              ? first.value.itemId.compareTo(second.value.itemId)
+              : byDate;
         });
-    return List<DraftReplicaValue>.unmodifiable(issues);
+    return List<DraftSyncIssueEntry>.unmodifiable(issues);
   }
 
   int _searchGeneration = 0;
@@ -308,7 +312,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   );
 
   late final StreamSubscription<List<Draft>> _draftsSubscription;
-  late final StreamSubscription<List<DraftReplicaValue>>
+  late final StreamSubscription<List<DraftSyncIssueEntry>>
   _draftSyncIssuesSubscription;
   late final StreamSubscription<Set<int>> _sendingDraftIdsSubscription;
 
@@ -1338,44 +1342,44 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     ),
   );
 
-  Future<bool> retryDraftReplicaSync(DraftReplicaValue value) {
-    final key = (value.itemId, value.counter);
+  Future<bool> retryDraftReplicaSync(DraftSyncIssueEntry issue) {
+    final key = issue.revision;
     final active = _syncRetries[key];
     if (active != null) return active.completion.future;
     final completion = Completer<bool>();
-    _syncRetries[key] = (value: value, completion: completion);
+    _syncRetries[key] = (issue: issue, completion: completion);
     emit(_currentLifecycleState());
-    completion.complete(_retryDraftReplica(value));
+    completion.complete(_retryDraftReplica(issue));
     return completion.future;
   }
 
-  Future<bool> _retryDraftReplica(DraftReplicaValue value) async {
+  Future<bool> _retryDraftReplica(DraftSyncIssueEntry issue) async {
     try {
-      final synchronized = await _messageService.retryDraftReplicaSync(value);
+      final synchronized = await _messageService.retryDraftReplicaSync(
+        issue.value,
+      );
       if (synchronized) {
         _syncIssues = _syncIssues
-            .where(
-              (issue) =>
-                  issue.itemId != value.itemId ||
-                  issue.counter != value.counter,
-            )
+            .where((entry) => entry.revision != issue.revision)
             .toList(growable: false);
       } else {
-        _retainFailedSyncIssue(value);
+        _retainFailedSyncIssue(issue);
       }
       return synchronized;
     } on XmppException {
-      _retainFailedSyncIssue(value);
+      _retainFailedSyncIssue(issue);
       rethrow;
     } finally {
-      _syncRetries.remove((value.itemId, value.counter));
+      _syncRetries.remove(issue.revision);
       emit(_currentLifecycleState());
     }
   }
 
-  void _retainFailedSyncIssue(DraftReplicaValue value) {
-    if (_syncIssues.any((issue) => issue.itemId == value.itemId)) return;
-    _syncIssues = [..._syncIssues, value];
+  void _retainFailedSyncIssue(DraftSyncIssueEntry issue) {
+    if (_syncIssues.any((entry) => entry.value.itemId == issue.value.itemId)) {
+      return;
+    }
+    _syncIssues = [..._syncIssues, issue];
   }
 
   Future<Draft> _appendAttachmentToDraft({

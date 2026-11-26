@@ -2413,12 +2413,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     getFunction: (db) => db.getDrafts(start: start, end: end),
   );
 
-  Stream<List<DraftReplicaValue>> draftSyncIssuesStream() =>
-      createSingleItemStream<List<DraftReplicaValue>, XmppDatabase>(
-        watchFunction: (db) async {
-          final initial = await db.getDraftReplicaSyncIssues();
-          return db.watchDraftReplicaSyncIssues().startWith(initial);
-        },
+  Stream<List<DraftSyncIssueEntry>> draftSyncIssuesStream() =>
+      createSingleItemStream<List<DraftSyncIssueEntry>, XmppDatabase>(
+        watchFunction: (db) async => db.watchDraftReplicaSyncIssues(),
       );
 
   Future<Draft?> loadDraft(int id) async {

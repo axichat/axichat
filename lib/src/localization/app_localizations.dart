@@ -2929,16 +2929,10 @@ abstract class AppLocalizations {
   /// **'Reopen this draft to review it before sending.'**
   String get draftConflictSendBlocked;
 
-  /// No description provided for @draftSyncIssueTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Not synced'**
-  String get draftSyncIssueTitle;
-
   /// No description provided for @draftSyncPayloadTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'Draft too large to sync'**
+  /// **'Too large to sync'**
   String get draftSyncPayloadTooLarge;
 
   /// No description provided for @draftSyncAttachmentUnavailable.
@@ -2965,17 +2959,17 @@ abstract class AppLocalizations {
   /// **'You have reached this message’s reaction limit. Remove one of your reactions before adding another.'**
   String get messageReactionLimitReached;
 
-  /// No description provided for @draftSyncInvalidPayload.
+  /// No description provided for @draftSyncFailed.
   ///
   /// In en, this message translates to:
-  /// **'Draft needs edits to sync'**
-  String get draftSyncInvalidPayload;
+  /// **'Couldn’t sync'**
+  String get draftSyncFailed;
 
-  /// No description provided for @draftSyncServerRejected.
+  /// No description provided for @draftSyncRetryFailed.
   ///
   /// In en, this message translates to:
-  /// **'Sync rejected'**
-  String get draftSyncServerRejected;
+  /// **'Draft sync could not be retried.'**
+  String get draftSyncRetryFailed;
 
   /// No description provided for @draftSearchOlder.
   ///
@@ -3018,12 +3012,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Draft history is unavailable for this account.'**
   String get draftHistoryUnavailable;
-
-  /// No description provided for @draftSyncRetryFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Draft sync could not be retried.'**
-  String get draftSyncRetryFailed;
 
   /// No description provided for @emailSubmissionUnknown.
   ///

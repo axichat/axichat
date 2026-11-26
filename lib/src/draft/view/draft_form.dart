@@ -28,6 +28,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
+import 'package:axichat/src/draft/view/draft_sync_status.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -661,7 +662,9 @@ class DraftFormState extends State<DraftForm> {
                   child: BlocConsumer<DraftCubit, DraftState>(
                     buildWhen: (previous, current) =>
                         previous.isSendingOwner(_sendOwnerId) !=
-                        current.isSendingOwner(_sendOwnerId),
+                            current.isSendingOwner(_sendOwnerId) ||
+                        previous.syncIssues != current.syncIssues ||
+                        previous.retryingSyncItems != current.retryingSyncItems,
                     listener: (context, state) {
                       if (state is DraftSending) {
                         if (state.ownerId == _sendOwnerId && mounted) {
@@ -700,6 +703,13 @@ class DraftFormState extends State<DraftForm> {
                           !_discardingDraft &&
                           !_duplicatingDraft;
                       final editable = enabled;
+                      final syncIssues = state.syncIssuesForDraft(
+                        id,
+                        _baseCausalToken,
+                      );
+                      final existingBanner = _partialSendNoticeVisible
+                          ? _DraftPartialSendBanner(banner: widget.banner)
+                          : widget.banner;
                       final bodyText = _bodyTextController.text.trim();
                       final subjectText = _subjectTextController.text.trim();
                       final pendingAttachments = _pendingAttachments;
@@ -834,9 +844,29 @@ class DraftFormState extends State<DraftForm> {
                                   _handleForwardPreviewLinkTap(url),
                                 ),
                               ),
-                        banner: _partialSendNoticeVisible
-                            ? _DraftPartialSendBanner(banner: widget.banner)
-                            : widget.banner,
+                        banner: syncIssues.isEmpty
+                            ? existingBanner
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (existingBanner != null) existingBanner,
+                                  for (final issue in syncIssues)
+                                    Padding(
+                                      key: ValueKey(issue.revision),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: context.spacing.s,
+                                        vertical: context.spacing.xs,
+                                      ),
+                                      child: DraftSyncStatus(
+                                        entry: issue,
+                                        enabled: editable,
+                                        retrying: state.retryingSyncItems
+                                            .contains(issue.revision),
+                                      ),
+                                    ),
+                                ],
+                              ),
                         subjectTrailing: widget.subjectTrailing,
                         loadingAttachments: _loadingAttachments,
                         loadingAttachmentCount: _normalizedMetadataIds([

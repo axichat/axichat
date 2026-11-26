@@ -224,12 +224,27 @@ enum DraftSyncIssue {
   attachmentUnavailable,
   serverRejected;
 
+  bool get canRetry => this == attachmentUnavailable || this == serverRejected;
+
   static DraftSyncIssue fromStorage(String? value) {
     return DraftSyncIssue.values.firstWhere(
       (issue) => issue.name == value,
       orElse: () => DraftSyncIssue.serverRejected,
     );
   }
+}
+
+final class DraftSyncIssueEntry {
+  const DraftSyncIssueEntry({
+    required this.value,
+    required this.editableDraftId,
+  });
+
+  final DraftReplicaValue value;
+  final int? editableDraftId;
+
+  (String, int) get revision => (value.itemId, value.counter);
+  DraftSyncIssue get issue => DraftSyncIssue.fromStorage(value.syncIssue);
 }
 
 enum DraftRecipientKind {

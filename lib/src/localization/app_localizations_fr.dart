@@ -1697,11 +1697,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Rouvre ce brouillon et vérifie-le avant de l’envoyer.';
 
   @override
-  String get draftSyncIssueTitle => 'Non synchronisé';
-
-  @override
   String get draftSyncPayloadTooLarge =>
-      'Brouillon trop volumineux pour la synchronisation';
+      'Trop volumineux pour la synchronisation';
 
   @override
   String get draftSyncAttachmentUnavailable => 'Pièce jointe indisponible';
@@ -1719,11 +1716,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre.';
 
   @override
-  String get draftSyncInvalidPayload =>
-      'Brouillon à modifier pour le synchroniser';
+  String get draftSyncFailed => 'Impossible de synchroniser';
 
   @override
-  String get draftSyncServerRejected => 'Synchronisation refusée';
+  String get draftSyncRetryFailed =>
+      'La synchronisation du brouillon n’a pas pu être relancée.';
 
   @override
   String get draftSearchOlder => 'Rechercher dans les anciens brouillons';
@@ -1748,10 +1745,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get draftHistoryUnavailable =>
       'L’historique des brouillons est indisponible pour ce compte.';
-
-  @override
-  String get draftSyncRetryFailed =>
-      'La synchronisation du brouillon n’a pas pu être relancée.';
 
   @override
   String get emailSubmissionUnknown =>

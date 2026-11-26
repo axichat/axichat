@@ -1686,11 +1686,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Vuelve a abrir este borrador y revísalo antes de enviarlo.';
 
   @override
-  String get draftSyncIssueTitle => 'Sin sincronizar';
-
-  @override
-  String get draftSyncPayloadTooLarge =>
-      'Borrador demasiado grande para sincronizar';
+  String get draftSyncPayloadTooLarge => 'Demasiado grande para sincronizar';
 
   @override
   String get draftSyncAttachmentUnavailable => 'Archivo adjunto no disponible';
@@ -1708,10 +1704,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Has alcanzado el límite de reacciones para este mensaje. Elimina una de tus reacciones antes de añadir otra.';
 
   @override
-  String get draftSyncInvalidPayload => 'Edita el borrador para sincronizarlo';
+  String get draftSyncFailed => 'No se pudo sincronizar';
 
   @override
-  String get draftSyncServerRejected => 'Sincronización rechazada';
+  String get draftSyncRetryFailed =>
+      'No se pudo reintentar la sincronización del borrador.';
 
   @override
   String get draftSearchOlder => 'Buscar en borradores anteriores';
@@ -1736,10 +1733,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get draftHistoryUnavailable =>
       'El historial de borradores no está disponible para esta cuenta.';
-
-  @override
-  String get draftSyncRetryFailed =>
-      'No se pudo reintentar la sincronización del borrador.';
 
   @override
   String get emailSubmissionUnknown =>

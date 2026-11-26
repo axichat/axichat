@@ -1541,10 +1541,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftConflictSendBlocked => '请重新打开此草稿，检查后再发送。';
 
   @override
-  String get draftSyncIssueTitle => '未同步';
-
-  @override
-  String get draftSyncPayloadTooLarge => '草稿过大，无法同步';
+  String get draftSyncPayloadTooLarge => '内容过大，无法同步';
 
   @override
   String get draftSyncAttachmentUnavailable => '附件不可用';
@@ -1560,10 +1557,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '你已达到这条消息的表情回应数量上限。请先移除一个自己的表情回应，再添加新的。';
 
   @override
-  String get draftSyncInvalidPayload => '编辑草稿后才能同步';
+  String get draftSyncFailed => '无法同步';
 
   @override
-  String get draftSyncServerRejected => '同步被拒绝';
+  String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
   String get draftSearchOlder => '搜索较早的草稿';
@@ -1585,9 +1582,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get draftHistoryUnavailable => '此账号无法查看草稿历史。';
-
-  @override
-  String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
   String get emailSubmissionUnknown => 'Axichat 无法确认此邮件是否已发送。再次发送可能会产生重复邮件。';
@@ -11737,10 +11731,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftConflictSendBlocked => '請重新開啟此草稿，檢查後再傳送。';
 
   @override
-  String get draftSyncIssueTitle => '未同步';
-
-  @override
-  String get draftSyncPayloadTooLarge => '草稿過大，無法同步';
+  String get draftSyncPayloadTooLarge => '內容過大，無法同步';
 
   @override
   String get draftSyncAttachmentUnavailable => '附件無法使用';
@@ -11756,10 +11747,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增。';
 
   @override
-  String get draftSyncInvalidPayload => '編輯草稿後才能同步';
+  String get draftSyncFailed => '無法同步';
 
   @override
-  String get draftSyncServerRejected => '同步遭拒';
+  String get draftSyncRetryFailed => '無法重試草稿同步。';
 
   @override
   String get draftSearchOlder => '搜尋較早的草稿';
@@ -11781,9 +11772,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftHistoryUnavailable => '此帳戶無法查看草稿記錄。';
-
-  @override
-  String get draftSyncRetryFailed => '無法重試草稿同步。';
 
   @override
   String get emailSubmissionUnknown => 'Axichat 無法確認此郵件是否已傳送。再次傳送可能會產生重複郵件。';

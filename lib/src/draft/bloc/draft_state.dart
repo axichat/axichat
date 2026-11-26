@@ -15,24 +15,25 @@ sealed class DraftState extends Equatable {
 
   final List<Draft>? items;
   final List<Draft>? visibleItems;
-  final List<DraftReplicaValue> syncIssues;
+  final List<DraftSyncIssueEntry> syncIssues;
 
-  Iterable<DraftReplicaValue> syncIssuesForDraft(Draft draft) =>
-      syncIssues.where(
-        (issue) =>
-            issue.kind == DraftReplicaKind.content &&
-            issue.draftSyncId == draft.draftSyncId &&
-            draft.draftHeadItemIds.contains(issue.itemId),
-      );
+  Iterable<DraftSyncIssueEntry> syncIssuesForDraft(
+    int? localDraftId,
+    DraftCausalToken? token,
+  ) {
+    if (localDraftId == null || token == null) return const [];
+    return syncIssues.where(
+      (entry) =>
+          entry.editableDraftId == localDraftId &&
+          entry.value.draftSyncId == token.draftId &&
+          token.headItemIds.contains(entry.value.itemId) &&
+          token.context.counters[entry.value.actorId] == entry.value.counter,
+    );
+  }
 
-  Iterable<DraftReplicaValue> get syncIssuesWithoutDraft => syncIssues.where(
-    (issue) => !(items ?? const <Draft>[]).any(
-      (draft) =>
-          issue.kind == DraftReplicaKind.content &&
-          issue.draftSyncId == draft.draftSyncId &&
-          draft.draftHeadItemIds.contains(issue.itemId),
-    ),
-  );
+  Iterable<DraftSyncIssueEntry> get recoverySyncIssues =>
+      syncIssues.where((entry) => entry.editableDraftId == null);
+
   final Set<String> sendingOwnerIds;
   final Set<int> sendingDraftIds;
   final Set<(String, int)> retryingSyncItems;

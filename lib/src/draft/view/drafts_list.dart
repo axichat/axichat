@@ -11,6 +11,7 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
+import 'package:axichat/src/draft/view/draft_sync_status.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -196,25 +197,6 @@ class _DraftsListState extends State<DraftsList> {
     }
   }
 
-  Future<void> _retryDraftSync(DraftReplicaValue value) async {
-    try {
-      final synchronized = await context
-          .read<DraftCubit>()
-          .retryDraftReplicaSync(value);
-      if (!synchronized && mounted) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.draftSyncRetryFailed),
-        );
-      }
-    } on XmppException {
-      if (mounted) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.draftSyncRetryFailed),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return MultiBlocListener(
@@ -271,15 +253,13 @@ class _DraftsListState extends State<DraftsList> {
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
             sendingDraftIds: state.sendingDraftIds,
-            issuesForDraft: state.syncIssuesForDraft,
-            unmatchedIssues: searching
+            recoveryIssues: searching
                 ? const []
-                : state.syncIssuesWithoutDraft,
+                : state.recoverySyncIssues.toList(growable: false),
             retryingSyncItems: state.retryingSyncItems,
             onOpenDraft: _openDraft,
             onDeleteDraft: _deleteDraft,
             onDuplicateDraft: _duplicateDraft,
-            onRetryDraftSync: _retryDraftSync,
           );
         },
       ),
@@ -298,13 +278,11 @@ class _DraftsListBody extends StatelessWidget {
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
     required this.sendingDraftIds,
-    required this.issuesForDraft,
-    required this.unmatchedIssues,
+    required this.recoveryIssues,
     required this.retryingSyncItems,
     required this.onOpenDraft,
     required this.onDeleteDraft,
     required this.onDuplicateDraft,
-    required this.onRetryDraftSync,
   });
 
   final bool searching;
@@ -316,13 +294,11 @@ class _DraftsListBody extends StatelessWidget {
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
   final Set<int> sendingDraftIds;
-  final Iterable<DraftReplicaValue> Function(Draft) issuesForDraft;
-  final Iterable<DraftReplicaValue> unmatchedIssues;
+  final List<DraftSyncIssueEntry> recoveryIssues;
   final Set<(String, int)> retryingSyncItems;
   final ValueChanged<int> onOpenDraft;
   final Future<void> Function(int) onDeleteDraft;
   final Future<void> Function(Draft) onDuplicateDraft;
-  final Future<void> Function(DraftReplicaValue) onRetryDraftSync;
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +332,10 @@ class _DraftsListBody extends StatelessWidget {
               ? context.sizing.buttonHeightRegular + spacing.xl
               : 0,
         ),
-        itemKeys: [for (final item in items) item.id],
+        itemKeys: [
+          for (final issue in recoveryIssues) issue.revision,
+          for (final item in items) item.id,
+        ],
         traverseItemChildren: (_) => true,
         emptyLabel: l10n.draftsEmpty,
         empty: ExcludeSemantics(
@@ -364,15 +343,50 @@ class _DraftsListBody extends StatelessWidget {
             child: Text(l10n.draftsEmpty, style: context.textTheme.supporting),
           ),
         ),
-        header: unmatchedIssues.isEmpty
-            ? null
-            : _DraftSyncIssues(
-                issues: unmatchedIssues.toList(growable: false),
-                retryingSyncItems: retryingSyncItems,
-                onRetry: onRetryDraftSync,
-              ),
         itemBuilder: (context, index, focusNode) {
-          final item = items[index];
+          if (index < recoveryIssues.length) {
+            final issue = recoveryIssues[index];
+            return ListItemPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: spacing.xs,
+              ),
+              child: Focus(
+                focusNode: focusNode,
+                child: ListenableBuilder(
+                  listenable: focusNode,
+                  builder: (context, child) => AxiModalSurface(
+                    borderColor: focusNode.hasPrimaryFocus
+                        ? context.colorScheme.ring
+                        : null,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: spacing.s,
+                      vertical: spacing.xs,
+                    ),
+                    child: child!,
+                  ),
+                  child: DraftSyncStatus(
+                    entry: issue,
+                    retrying: retryingSyncItems.contains(issue.revision),
+                    title: switch (issue.value.kind) {
+                      DraftReplicaKind.content => switch (issue
+                          .value
+                          .document
+                          ?.subject
+                          ?.trim()) {
+                        final subject? when subject.isNotEmpty => subject,
+                        _ => l10n.draftNoSubject,
+                      },
+                      DraftReplicaKind.sent => l10n.draftConflictSentVersion,
+                      DraftReplicaKind.discarded =>
+                        l10n.draftConflictDiscardedVersion,
+                    },
+                  ),
+                ),
+              ),
+            );
+          }
+          final item = items[index - recoveryIssues.length];
           final busy =
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||
@@ -390,20 +404,6 @@ class _DraftsListBody extends StatelessWidget {
               focusNode: focusNode,
               busy: busy,
               onTap: busy ? null : () => onOpenDraft(item.id),
-              issueRows: [
-                for (final issue in issuesForDraft(item))
-                  _DraftSyncIssueRow(
-                    key: ValueKey((issue.itemId, issue.counter)),
-                    value: issue,
-                    retrying: retryingSyncItems.contains((
-                      issue.itemId,
-                      issue.counter,
-                    )),
-                    onRetry: onRetryDraftSync,
-                    onEdit: busy ? null : () => onOpenDraft(item.id),
-                    showTitle: false,
-                  ),
-              ],
               actions: [
                 AxiMenuAction(
                   key: (item.id, 'duplicate'),
@@ -504,7 +504,6 @@ class _DraftListTile extends StatefulWidget {
     required this.busy,
     required this.onTap,
     required this.actions,
-    required this.issueRows,
   });
 
   final Draft draft;
@@ -512,7 +511,6 @@ class _DraftListTile extends StatefulWidget {
   final bool busy;
   final VoidCallback? onTap;
   final List<AxiMenuAction> actions;
-  final List<Widget> issueRows;
 
   @override
   State<_DraftListTile> createState() => _DraftListTileState();
@@ -671,19 +669,6 @@ class _DraftListTileState extends State<_DraftListTile> {
               minVerticalPadding: spacing.xs,
               subtitleWidget: _DraftPreview(draft: draft),
             ),
-            if (widget.issueRows.isNotEmpty)
-              Padding(
-                padding: EdgeInsetsDirectional.only(
-                  start: spacing.s,
-                  end: trailingInset,
-                  bottom: spacing.s,
-                ),
-                child: Column(
-                  spacing: spacing.xs,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: widget.issueRows,
-                ),
-              ),
             AxiAnimatedSize(
               duration: context.reduceOrnamentalMotion
                   ? Duration.zero
@@ -787,130 +772,6 @@ class _DraftPreview extends StatelessWidget {
             style: context.textTheme.metadata,
           ),
         if (draft.hasConflict) AxiErrorText(l10n.draftConflictTitle),
-      ],
-    );
-  }
-}
-
-class _DraftSyncIssues extends StatelessWidget {
-  const _DraftSyncIssues({
-    required this.issues,
-    required this.retryingSyncItems,
-    required this.onRetry,
-  });
-
-  final List<DraftReplicaValue> issues;
-  final Set<(String, int)> retryingSyncItems;
-  final Future<void> Function(DraftReplicaValue) onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return ListItemPadding(
-      child: AxiModalSurface(
-        padding: EdgeInsets.all(spacing.m),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AxiErrorText(context.l10n.draftSyncIssueTitle),
-            SizedBox(height: spacing.s),
-            for (final issue in issues) ...[
-              _DraftSyncIssueRow(
-                key: ValueKey((issue.itemId, issue.counter)),
-                value: issue,
-                retrying: retryingSyncItems.contains((
-                  issue.itemId,
-                  issue.counter,
-                )),
-                onRetry: onRetry,
-              ),
-              if (issue != issues.last) SizedBox(height: spacing.s),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DraftSyncIssueRow extends StatelessWidget {
-  const _DraftSyncIssueRow({
-    super.key,
-    required this.value,
-    required this.retrying,
-    required this.onRetry,
-    this.onEdit,
-    this.showTitle = true,
-  });
-
-  final DraftReplicaValue value;
-  final bool retrying;
-  final VoidCallback? onEdit;
-  final bool showTitle;
-  final Future<void> Function(DraftReplicaValue) onRetry;
-
-  String _title(BuildContext context) {
-    return switch (value.kind) {
-      DraftReplicaKind.content =>
-        value.document?.subject?.trim().isNotEmpty == true
-            ? value.document!.subject!.trim()
-            : context.l10n.draftNoSubject,
-      DraftReplicaKind.discarded => context.l10n.draftConflictDiscardedVersion,
-      DraftReplicaKind.sent => context.l10n.draftConflictSentVersion,
-    };
-  }
-
-  String _message(BuildContext context) {
-    return switch (DraftSyncIssue.fromStorage(value.syncIssue)) {
-      DraftSyncIssue.payloadTooLarge => context.l10n.draftSyncPayloadTooLarge,
-      DraftSyncIssue.invalidPayload => context.l10n.draftSyncInvalidPayload,
-      DraftSyncIssue.attachmentUnavailable =>
-        context.l10n.draftSyncAttachmentUnavailable,
-      DraftSyncIssue.serverRejected => context.l10n.draftSyncServerRejected,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final needsEdit =
-        !showTitle &&
-        switch (DraftSyncIssue.fromStorage(value.syncIssue)) {
-          DraftSyncIssue.invalidPayload ||
-          DraftSyncIssue.payloadTooLarge => true,
-          _ => false,
-        };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (showTitle)
-          Text(
-            _title(context),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.chatTitle,
-          ),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: spacing.xs,
-          children: [
-            AxiErrorText(_message(context)),
-            AxiButton.ghost(
-              size: AxiButtonSize.toolbar,
-              onPressed: retrying
-                  ? null
-                  : needsEdit
-                  ? onEdit
-                  : () => onRetry(value),
-              loading: retrying,
-              child: Text(
-                needsEdit
-                    ? context.l10n.chatActionEdit
-                    : context.l10n.commonRetry,
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }

@@ -1693,10 +1693,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Öffne diesen Entwurf erneut und prüfe ihn vor dem Senden.';
 
   @override
-  String get draftSyncIssueTitle => 'Nicht synchronisiert';
-
-  @override
-  String get draftSyncPayloadTooLarge => 'Entwurf zu groß zum Synchronisieren';
+  String get draftSyncPayloadTooLarge => 'Zu groß zum Synchronisieren';
 
   @override
   String get draftSyncAttachmentUnavailable => 'Anhang nicht verfügbar';
@@ -1714,11 +1711,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Du hast das Reaktionslimit für diese Nachricht erreicht. Entferne eine deiner Reaktionen, bevor du eine weitere hinzufügst.';
 
   @override
-  String get draftSyncInvalidPayload =>
-      'Entwurf zum Synchronisieren bearbeiten';
+  String get draftSyncFailed => 'Synchronisierung fehlgeschlagen';
 
   @override
-  String get draftSyncServerRejected => 'Synchronisierung abgelehnt';
+  String get draftSyncRetryFailed =>
+      'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 
   @override
   String get draftSearchOlder => 'Ältere Entwürfe durchsuchen';
@@ -1743,10 +1740,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get draftHistoryUnavailable =>
       'Für dieses Konto ist kein Entwurfsverlauf verfügbar.';
-
-  @override
-  String get draftSyncRetryFailed =>
-      'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 
   @override
   String get emailSubmissionUnknown =>

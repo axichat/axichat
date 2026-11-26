@@ -1656,10 +1656,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Reopen this draft to review it before sending.';
 
   @override
-  String get draftSyncIssueTitle => 'Not synced';
-
-  @override
-  String get draftSyncPayloadTooLarge => 'Draft too large to sync';
+  String get draftSyncPayloadTooLarge => 'Too large to sync';
 
   @override
   String get draftSyncAttachmentUnavailable => 'Attachment unavailable';
@@ -1677,10 +1674,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'You have reached this message’s reaction limit. Remove one of your reactions before adding another.';
 
   @override
-  String get draftSyncInvalidPayload => 'Draft needs edits to sync';
+  String get draftSyncFailed => 'Couldn’t sync';
 
   @override
-  String get draftSyncServerRejected => 'Sync rejected';
+  String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override
   String get draftSearchOlder => 'Search older drafts';
@@ -1703,9 +1700,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get draftHistoryUnavailable =>
       'Draft history is unavailable for this account.';
-
-  @override
-  String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override
   String get emailSubmissionUnknown =>
