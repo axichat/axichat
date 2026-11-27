@@ -4694,7 +4694,6 @@ class XmppService extends XmppBase
     _xmppLogger.info(
       'Manual XMPP session sync bootstrap operations completed.',
     );
-    await refreshSelfAvatarIfNeeded(force: true);
     _xmppLogger.info('Manual XMPP session sync completed.');
     return true;
   }

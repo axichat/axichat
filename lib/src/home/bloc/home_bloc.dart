@@ -235,6 +235,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           _HomeRefreshOutcome.success => null,
           _ => outcome.visibleFailure,
         };
+        SafeLogging.traceRefresh(
+          'pull feedback home=${homeFailure?.name} stage=${report.stage?.name}',
+        );
         emit(
           state.copyWith(
             refreshStatus: RequestStatus.failure,
@@ -443,9 +446,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   Future<_HomeRefreshOutcome> _runRefreshGesture() async {
     final outcomes = await Future.wait([
-      _runEmailSessionSync(),
-      _runXmppSessionSync(),
-      _runLinkedXmppSessionSync(),
+      _measureRefreshTarget('email', _runEmailSessionSync),
+      _measureRefreshTarget('principal-xmpp', _runXmppSessionSync),
+      _measureRefreshTarget('linked-xmpp', _runLinkedXmppSessionSync),
     ]);
     final emailOutcome = outcomes.first;
     final xmppOutcome = outcomes[1];
@@ -460,6 +463,24 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return _HomeRefreshOutcome.emailFailure;
     }
     return _HomeRefreshOutcome.success;
+  }
+
+  Future<_HomeRefreshTargetOutcome> _measureRefreshTarget(
+    String target,
+    Future<_HomeRefreshTargetOutcome> Function() sync,
+  ) async {
+    if (!SafeLogging.refreshDiagnosticsEnabled) return sync();
+    final timer = Stopwatch()..start();
+    var outcome = 'exception';
+    try {
+      final result = await sync();
+      outcome = result.name;
+      return result;
+    } finally {
+      SafeLogging.traceRefresh(
+        'pull target=$target ms=${timer.elapsedMilliseconds} outcome=$outcome',
+      );
+    }
   }
 
   Future<_HomeRefreshTargetOutcome> _runLinkedXmppSessionSync() async {

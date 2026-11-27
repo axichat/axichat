@@ -324,15 +324,26 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       };
     });
     final results = await Future.wait(
-      targets.entries.map((target) async {
+      targets.entries.indexed.map((indexedTarget) async {
+        final (index, target) = indexedTarget;
         final session = target.value;
         if (session == null) return target.key;
+        final timer = SafeLogging.refreshDiagnosticsEnabled
+            ? (Stopwatch()..start())
+            : null;
+        var succeeded = false;
         try {
           await session.refreshForHome();
+          succeeded = true;
           return null;
         } on Exception catch (error, stack) {
           _log.fine('Linked XMPP home refresh failed.', error, stack);
           return target.key;
+        } finally {
+          SafeLogging.traceRefresh(
+            'pull linked account=${index + 1} '
+            'ms=${timer?.elapsedMilliseconds} success=$succeeded',
+          );
         }
       }),
     );

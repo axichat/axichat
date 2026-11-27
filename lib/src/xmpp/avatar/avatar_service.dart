@@ -1046,7 +1046,18 @@ mixin AvatarService on XmppBase, BaseStreamService {
     );
     registerBootstrapOperation(
       XmppBootstrapOperation(
+        key: 'AvatarService.refreshSelfAvatarOnManualRefresh',
+        finishAfterManualRefresh: true,
+        priority: 1,
+        triggers: const {XmppBootstrapTrigger.manualRefresh},
+        operationName: 'AvatarService.refreshSelfAvatarOnManualRefresh',
+        run: () => refreshSelfAvatarIfNeeded(force: true),
+      ),
+    );
+    registerBootstrapOperation(
+      XmppBootstrapOperation(
         key: _avatarRosterRefreshOperationName,
+        finishAfterManualRefresh: true,
         priority: 1,
         lane: 'roster',
         triggers: const <XmppBootstrapTrigger>{
@@ -1061,6 +1072,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _avatarConversationRefreshOperationName,
+        finishAfterManualRefresh: true,
         priority: 1,
         lane: 'conversationIndex',
         triggers: const <XmppBootstrapTrigger>{

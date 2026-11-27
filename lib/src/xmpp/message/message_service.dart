@@ -10463,6 +10463,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _messageCollectionSyncSnapshotBootstrapOperationName,
+        finishAfterManualRefresh: true,
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
