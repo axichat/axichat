@@ -68,9 +68,12 @@ import 'package:flutter/rendering.dart'
         ContainerRenderObjectMixin,
         RenderBox,
         RenderObject,
+        RenderProxySliver,
         RenderSliver,
         RenderSliverHelpers,
+        RenderSliverList,
         RendererBinding,
+        SliverGeometry,
         SliverHitTestResult,
         SliverMultiBoxAdaptorParentData;
 import 'package:flutter/scheduler.dart';
@@ -5505,7 +5508,9 @@ class _SidebarAccordionSection extends StatelessWidget {
                     ),
             ),
           ),
-          duration: calendarSlotHoverAnimationDuration,
+          duration: context.reduceOrnamentalMotion
+              ? Duration.zero
+              : calendarSlotHoverAnimationDuration,
           builder: (context, decoration, child) => DecoratedSliver(
             key: sectionKey,
             decoration: decoration,
@@ -5517,92 +5522,220 @@ class _SidebarAccordionSection extends StatelessWidget {
       child: _SidebarSectionScope(
         hover: dropHover,
         section: section,
-        child: SliverMainAxisGroup(
-          slivers: [
-            SliverToBoxAdapter(
-              child: AxiPlainHeaderButton(
-                onPressed: () => onToggleSection(section),
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.m,
-                  vertical: context.spacing.s,
-                ),
-                backgroundColor: Colors.transparent,
-                hoverBackgroundColor: Colors.transparent,
-                pressedBackgroundColor: Colors.transparent,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: context.spacing.xxs,
-                    overflowSpacing: context.spacing.xxs,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedRotation(
-                            turns: isExpanded ? -0.5 : 0,
-                            duration: baseAnimationDuration,
-                            child: Icon(
-                              Icons.keyboard_arrow_down,
-                              size: context.sizing.menuItemIconSize,
-                              color: context.colorScheme.mutedForeground,
+        child: _SidebarSectionDropTarget(
+          target: _SidebarDragTarget(
+            key: ValueKey(section),
+            section: section,
+            hover: dropHover,
+            onEnter: onSectionDragEnter,
+            onMove: onDragHover,
+            onDrop: onDrop,
+          ),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(
+                child: AxiPlainHeaderButton(
+                  onPressed: () => onToggleSection(section),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.m,
+                    vertical: context.spacing.s,
+                  ),
+                  backgroundColor: Colors.transparent,
+                  hoverBackgroundColor: Colors.transparent,
+                  pressedBackgroundColor: Colors.transparent,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      spacing: context.spacing.xxs,
+                      overflowSpacing: context.spacing.xxs,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedRotation(
+                              turns: isExpanded ? -0.5 : 0,
+                              duration: context.reduceOrnamentalMotion
+                                  ? Duration.zero
+                                  : baseAnimationDuration,
+                              child: Icon(
+                                Icons.keyboard_arrow_down,
+                                size: context.sizing.menuItemIconSize,
+                                color: context.colorScheme.mutedForeground,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: context.spacing.xxs),
-                          _SectionCountBadge(
-                            count: itemCount,
-                            isExpanded: isExpanded,
-                          ),
-                          SizedBox(width: context.spacing.xs),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title.toUpperCase(),
-                                  style: context.textTheme.sectionLabelM,
-                                ),
-                                if (status case final status?) ...[
-                                  SizedBox(height: context.spacing.xxs),
-                                  status,
+                            SizedBox(width: context.spacing.xxs),
+                            _SectionCountBadge(
+                              count: itemCount,
+                              isExpanded: isExpanded,
+                            ),
+                            SizedBox(width: context.spacing.xs),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title.toUpperCase(),
+                                    style: context.textTheme.sectionLabelM,
+                                  ),
+                                  if (status case final status?) ...[
+                                    SizedBox(height: context.spacing.xxs),
+                                    status,
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      ?trailing,
-                    ],
+                          ],
+                        ),
+                        ?trailing,
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            _SidebarSectionDropTarget(
-              target: _SidebarDragTarget(
-                key: ValueKey(section),
-                section: section,
-                hover: dropHover,
-                onEnter: onSectionDragEnter,
-                onMove: onDragHover,
-                onDrop: onDrop,
+              _SidebarSectionTransition(
+                expanded: isExpanded,
+                expandedBody: SliverPadding(
+                  padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                  sliver: expandedChild,
+                ),
+                preview: _CollapsedTaskPreview(
+                  tasks: tasks,
+                  onExpand: () => onToggleSection(section),
+                ),
               ),
-              sliver: isExpanded
-                  ? SliverPadding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.spacing.xs,
-                      ),
-                      sliver: expandedChild,
-                    )
-                  : _CollapsedTaskPreview(
-                      tasks: tasks,
-                      onExpand: () => onToggleSection(section),
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _SidebarSectionTransition extends StatelessWidget {
+  const _SidebarSectionTransition({
+    required this.expanded,
+    required this.expandedBody,
+    required this.preview,
+  });
+
+  final bool expanded;
+  final Widget expandedBody;
+  final Widget preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = expanded ? 1.0 : 0.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: target),
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : calendarSidebarToggleDuration,
+      curve: Curves.easeInOut,
+      builder: (context, progress, _) => SliverMainAxisGroup(
+        slivers: [
+          if (progress > 0)
+            _SidebarSectionBody(
+              key: const ValueKey(true),
+              visibleFraction: progress,
+              interactive: expanded,
+              sliver: expandedBody,
+            ),
+          if (progress < 1)
+            _SidebarSectionBody(
+              key: const ValueKey(false),
+              visibleFraction: 1 - progress,
+              interactive: !expanded,
+              sliver: preview,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarSectionBody extends StatelessWidget {
+  const _SidebarSectionBody({
+    super.key,
+    required this.visibleFraction,
+    required this.interactive,
+    required this.sliver,
+  });
+
+  final double visibleFraction;
+  final bool interactive;
+  final Widget sliver;
+
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    excluding: !interactive,
+    child: SliverSemantics(
+      excludeSemantics: !interactive,
+      sliver: SliverIgnorePointer(
+        ignoring: !interactive,
+        sliver: _SidebarSizeTransition(
+          fraction: visibleFraction,
+          child: SliverOpacity(opacity: visibleFraction, sliver: sliver),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SidebarSizeTransition extends SingleChildRenderObjectWidget {
+  const _SidebarSizeTransition({required this.fraction, required super.child});
+  final double fraction;
+
+  @override
+  _RenderSidebarSizeTransition createRenderObject(BuildContext context) =>
+      _RenderSidebarSizeTransition(fraction);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSidebarSizeTransition renderObject,
+  ) {
+    renderObject.fraction = fraction;
+  }
+}
+
+class _RenderSidebarSizeTransition extends RenderProxySliver {
+  _RenderSidebarSizeTransition(this._fraction);
+  double _fraction;
+  set fraction(double value) {
+    if (_fraction == value) return;
+    _fraction = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final natural = geometry!;
+    if (_fraction == 1 || natural.scrollOffsetCorrection != null) return;
+    final extent = natural.scrollExtent * _fraction;
+    final painted = calculatePaintOffset(constraints, from: 0, to: extent);
+    geometry = SliverGeometry(
+      scrollExtent: extent,
+      paintExtent: painted,
+      maxPaintExtent: extent,
+      cacheExtent: calculateCacheOffset(constraints, from: 0, to: extent),
+      hasVisualOverflow: true,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_fraction == 1) {
+      super.paint(context, offset);
+    } else if (geometry!.visible) {
+      context.pushClipRect(needsCompositing, offset, paintBounds, super.paint);
+    }
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _fraction == 1 ? super.describeApproximatePaintClip(child) : paintBounds;
 }
 
 class _HideCompletedToggle extends StatelessWidget {
@@ -5861,6 +5994,72 @@ class _RenderSidebarSectionDropTarget extends RenderSliver
   }
 }
 
+class _SidebarTaskSliver extends SliverList {
+  const _SidebarTaskSliver({super.key, required super.delegate});
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) =>
+      _RenderSidebarTaskList(
+        childManager: context as SliverMultiBoxAdaptorElement,
+      );
+}
+
+class _RenderSidebarTaskList extends RenderSliverList {
+  _RenderSidebarTaskList({required super.childManager});
+
+  int? _requestedEdge;
+
+  void prepareEdge(int index) {
+    if (firstChild != null &&
+        (index < indexOf(firstChild!) || index > indexOf(lastChild!))) {
+      _requestedEdge = index;
+      markNeedsLayout();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final index = _requestedEdge;
+    _requestedEdge = null;
+    final extent = geometry?.scrollExtent;
+    if (index != null && extent != null && childManager.childCount > 0) {
+      final count = childManager.childCount;
+      if ((index == 0 && constraints.scrollOffset == 0) ||
+          (index == count - 1 &&
+              constraints.scrollOffset + constraints.viewportMainAxisExtent >=
+                  extent)) {
+        collectGarbage(childCount, 0);
+        addInitialChild(index: index, layoutOffset: extent * index / count);
+      }
+    }
+    super.performLayout();
+  }
+}
+
+class _SidebarReorderableTaskSliver extends SliverReorderableList {
+  const _SidebarReorderableTaskSliver({
+    super.key,
+    required super.itemCount,
+    required super.itemBuilder,
+    required super.onReorderItem,
+    required super.proxyDecorator,
+  });
+
+  @override
+  SliverReorderableListState createState() =>
+      _SidebarReorderableTaskSliverState();
+}
+
+class _SidebarReorderableTaskSliverState extends SliverReorderableListState {
+  @override
+  Widget build(BuildContext context) {
+    final list = super.build(context);
+    return list is SliverList
+        ? _SidebarTaskSliver(delegate: list.delegate)
+        : list;
+  }
+}
+
 class _SidebarTaskList extends StatefulWidget {
   const _SidebarTaskList({
     required this.tasks,
@@ -5924,6 +6123,14 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
     collectionController: _focus,
     collectionSliver: () {
       final renderObject = _listKey.currentContext?.findRenderObject();
+      if (renderObject is _RenderSidebarTaskList) {
+        final keys = _focus.itemKeys;
+        if (key == keys.first) {
+          renderObject.prepareEdge(0);
+        } else if (key == keys.last) {
+          renderObject.prepareEdge(keys.length - 1);
+        }
+      }
       return renderObject is RenderSliver ? renderObject : null;
     },
   );
@@ -5972,10 +6179,10 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
                   ),
                 )
               : SliverPadding(
-                  key: _listKey,
                   padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
                   sliver: widget.reorderable && onReorder != null
-                      ? SliverReorderableList(
+                      ? _SidebarReorderableTaskSliver(
+                          key: _listKey,
                           itemCount: tasks.length,
                           onReorderItem: onReorder,
                           proxyDecorator: (_, index, _) => IgnorePointer(
@@ -5999,10 +6206,13 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
                           ),
                           itemBuilder: taskRow,
                         )
-                      : SliverList.builder(
-                          itemCount: tasks.length,
-                          findChildIndexCallback: (key) => taskIndexes[key],
-                          itemBuilder: taskRow,
+                      : _SidebarTaskSliver(
+                          key: _listKey,
+                          delegate: SliverChildBuilderDelegate(
+                            taskRow,
+                            childCount: tasks.length,
+                            findChildIndexCallback: (key) => taskIndexes[key],
+                          ),
                         ),
                 ),
         ),

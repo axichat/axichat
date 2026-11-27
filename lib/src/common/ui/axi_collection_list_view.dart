@@ -15,6 +15,10 @@ Future<bool> revealAxiCollectionItem({
   ScrollController? scrollController,
   RenderSliver? Function()? collectionSliver,
 }) async {
+  if (!context.mounted) return false;
+  final scrollable = scrollController == null
+      ? Scrollable.maybeOf(context)
+      : null;
   while (context.mounted &&
       collectionController.isFocusRequestCurrent(itemKey)) {
     final targetContext = collectionController.itemContext(itemKey);
@@ -24,7 +28,7 @@ Future<bool> revealAxiCollectionItem({
           collectionController.isFocusRequestCurrent(itemKey);
     }
     final position = scrollController == null
-        ? Scrollable.maybeOf(context)?.position
+        ? scrollable?.position
         : scrollController.hasClients
         ? scrollController.position
         : null;
@@ -74,12 +78,6 @@ Future<bool> revealAxiCollectionItem({
           (targetIndex > nearestIndex
               ? position.viewportDimension
               : -position.viewportDimension);
-    }
-    if (geometry != null) {
-      nextOffset = nextOffset.clamp(
-        position.pixels - position.viewportDimension,
-        position.pixels + position.viewportDimension,
-      );
     }
     nextOffset = nextOffset.clamp(
       position.minScrollExtent,

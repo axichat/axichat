@@ -395,8 +395,8 @@ extension SettingsStateSync on SettingsState {
     Iterable<GlobalSettingId> hints = const {},
   }) {
     final hinted = hints.toSet();
-    final currentJson = syncedSettingsJson;
-    final nextJson = nextState.syncedSettingsJson;
+    late final currentJson = syncedSettingsJson;
+    late final nextJson = nextState.syncedSettingsJson;
     if (hinted.isNotEmpty) {
       return hinted.where((settingId) {
         final key = settingId.jsonKey;
