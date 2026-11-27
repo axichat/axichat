@@ -1368,6 +1368,7 @@ class _ChatListTileState extends State<ChatListTile> {
         CutoutSpec(
           edge: CutoutEdge.top,
           alignment: const Alignment(0.8, -1),
+          minimumRightClearance: iconCutoutDepth + spacing.s,
           depth: unreadBadgeMetrics.size.height / textScaler.scale(1),
           thickness:
               unreadBadgeMetrics.size.width / textScaler.scale(1) +

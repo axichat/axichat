@@ -64,6 +64,7 @@ class CutoutSpec {
     this.cornerRadius = 16,
     this.shape = CutoutShape.squircle,
     this.interiorClearance,
+    this.minimumRightClearance,
   });
 
   final CutoutEdge edge;
@@ -75,6 +76,7 @@ class CutoutSpec {
   final CutoutShape shape;
 
   final double? interiorClearance;
+  final double? minimumRightClearance;
 
   CutoutSpec scaled(double factor) {
     if (factor == 1) return this;
@@ -85,6 +87,9 @@ class CutoutSpec {
       thickness: thickness * factor,
       child: child,
       cornerRadius: cornerRadius * factor,
+      minimumRightClearance: minimumRightClearance == null
+          ? null
+          : minimumRightClearance! * factor,
       shape: shape,
       interiorClearance: interiorClearance == null
           ? null
@@ -441,9 +446,15 @@ Offset _edgeAnchor(Size size, CutoutSpec spec) {
     case CutoutEdge.left:
       return Offset(0, fy);
     case CutoutEdge.top:
-      return Offset(fx, 0);
     case CutoutEdge.bottom:
-      return Offset(fx, size.height);
+      final y = spec.edge == CutoutEdge.top ? 0.0 : size.height;
+      final clearance = spec.minimumRightClearance;
+      if (clearance == null) return Offset(fx, y);
+      final halfWidth = spec.thickness / 2;
+      return Offset(
+        math.max(halfWidth, math.min(fx, size.width - clearance - halfWidth)),
+        y,
+      );
   }
 }
 
