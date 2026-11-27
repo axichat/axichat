@@ -22,6 +22,7 @@ final class LinkedXmppAccountsState {
     this.operation = LinkedXmppAccountOperation.idle,
     this.pendingAccountJid,
     this.failure,
+    this.failedOperation,
     this.warning,
   });
 
@@ -34,6 +35,7 @@ final class LinkedXmppAccountsState {
   final LinkedXmppAccountOperation operation;
   final String? pendingAccountJid;
   final LinkedXmppAccountFailure? failure;
+  final LinkedXmppAccountOperation? failedOperation;
   final LinkedXmppAccountWarning? warning;
 
   bool get busy => operation != LinkedXmppAccountOperation.idle;
@@ -84,6 +86,11 @@ final class LinkedXmppAccountsState {
         ? null
         : pendingAccountJid ?? this.pendingAccountJid,
     failure: clearFailure ? null : failure ?? this.failure,
+    failedOperation: clearFailure
+        ? null
+        : failure != null
+        ? this.operation
+        : failedOperation,
     warning: clearWarning ? null : warning ?? this.warning,
   );
 }

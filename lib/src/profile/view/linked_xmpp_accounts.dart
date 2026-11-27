@@ -369,7 +369,8 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     super.didUpdateWidget(oldWidget);
     if (widget.state.busy) {
       _failure = null;
-    } else if (widget.state.failure != oldWidget.state.failure) {
+    } else if (widget.state.failure != oldWidget.state.failure ||
+        widget.state.failedOperation != oldWidget.state.failedOperation) {
       _failure = widget.state.failure;
     }
     final account = widget.account;
@@ -485,12 +486,12 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     }
   }
 
-  Future<void> _setEnabled() async {
+  Future<void> _setEnabled(bool enabled) async {
     final account = widget.account;
     if (account == null) return;
     await context.read<LinkedXmppAccountsCubit>().setEnabled(
       accountJid: account.accountJid,
-      enabled: !account.enabled,
+      enabled: enabled,
     );
   }
 
@@ -714,7 +715,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               ),
             ),
           ],
-          if (_failure case final failure?)
+          if (_failure case final failure?
+              when widget.state.failedOperation !=
+                  LinkedXmppAccountOperation.changingEnabled)
             Semantics(
               liveRegion: true,
               child: Text(
@@ -766,38 +769,101 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                 onPressed: widget.state.busy ? null : _loadOlderConversations,
                 child: Text(context.l10n.historyImportTitle),
               ),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: spacing.s,
-              runSpacing: spacing.s,
-              children: [
-                AxiButton.outline(
-                  loading: widget.state.operationIsFor(
-                    LinkedXmppAccountOperation.changingEnabled,
-                    account.accountJid,
-                  ),
-                  onPressed: widget.state.busy ? null : _setEnabled,
-                  child: Text(
-                    account.enabled
-                        ? context.l10n.linkedXmppDisableAccount
-                        : context.l10n.linkedXmppEnableAccount,
-                  ),
+            _LinkedXmppEnableControl(
+              account: account,
+              status: widget.status,
+              pending: widget.state.operationIsFor(
+                LinkedXmppAccountOperation.changingEnabled,
+                account.accountJid,
+              ),
+              failure:
+                  widget.state.failedOperation ==
+                      LinkedXmppAccountOperation.changingEnabled
+                  ? _failure
+                  : null,
+              onChanged: widget.state.busy ? null : _setEnabled,
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AxiButton.destructive(
+                loading: widget.state.operationIsFor(
+                  LinkedXmppAccountOperation.removing,
+                  account.accountJid,
                 ),
-                AxiButton.destructive(
-                  loading: widget.state.operationIsFor(
-                    LinkedXmppAccountOperation.removing,
-                    account.accountJid,
-                  ),
-                  onPressed: widget.state.busy ? null : _remove,
-                  child: Text(context.l10n.commonRemove),
-                ),
-              ],
+                onPressed: widget.state.busy ? null : _remove,
+                child: Text(context.l10n.commonRemove),
+              ),
             ),
           ],
         ],
       ),
     );
   }
+}
+
+class _LinkedXmppEnableControl extends StatelessWidget {
+  const _LinkedXmppEnableControl({
+    required this.account,
+    required this.status,
+    required this.pending,
+    required this.failure,
+    required this.onChanged,
+  });
+
+  final LinkedXmppAccount account;
+  final LinkedXmppAccountFailure? failure;
+  final LinkedXmppAccountStatus? status;
+  final bool pending;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Row(
+      spacing: context.spacing.s,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: context.spacing.xxs,
+            children: [
+              Text(
+                context.l10n.linkedXmppEnableAccount,
+                style: context.textTheme.body,
+              ),
+              Text(
+                account.accountJid,
+                textDirection: TextDirection.ltr,
+                style: context.textTheme.supporting,
+              ),
+              if (pending)
+                Semantics(
+                  label: context.l10n.accessibilityLoadingLabel,
+                  child: SizedBox.square(
+                    dimension: context.sizing.menuItemIconSize,
+                    child: const AxiProgressIndicator(),
+                  ),
+                )
+              else
+                _LinkedXmppStatusChip(status: status),
+              if (failure case final error?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error.label(context.l10n),
+                    style: context.textTheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        AxiSwitch(
+          value: account.enabled,
+          onChanged: onChanged,
+          enabled: onChanged != null,
+        ),
+      ],
+    ),
+  );
 }
 
 class _LinkedXmppFieldLabel extends StatelessWidget {

@@ -966,7 +966,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
               popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
               compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
-              avatarTransportBadgeSize: 12,
             );
             final baseMotion = env.isDesktopPlatform
                 ? axiDesktopMotion

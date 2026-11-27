@@ -20,7 +20,6 @@ import 'package:axichat/src/verification/bloc/verification_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
-import 'package:axichat/src/avatar/view/avatar_badge_overlay.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';

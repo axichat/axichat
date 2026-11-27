@@ -776,13 +776,9 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                 ? AxichatAppIconAvatar(
                                     size: context.sizing.iconButtonSize,
                                   )
-                                : AvatarTransportBadgeOverlay(
+                                : HydratedAxiAvatar(
+                                    avatar: avatarData,
                                     size: context.sizing.iconButtonSize,
-                                    transport: chatEntity!.defaultTransport,
-                                    child: HydratedAxiAvatar(
-                                      avatar: avatarData,
-                                      size: context.sizing.iconButtonSize,
-                                    ),
                                   );
                             if (avatarTooltip != null) {
                               avatar = AxiTooltip(

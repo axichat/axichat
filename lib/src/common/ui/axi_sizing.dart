@@ -30,7 +30,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.emailSendPreviewMaxHeight = 160,
     this.emojiPickerHeight = 320,
     this.chatActionBadgeMinHeight = 16,
-    this.avatarTransportBadgeSize = 14,
     this.calendarMonthEventMinHeight = 24,
     this.calendarLoadingIndicatorSize = 40,
     this.compactControlSize = 32,
@@ -167,7 +166,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double emailSendPreviewMaxHeight;
   final double emojiPickerHeight;
   final double chatActionBadgeMinHeight;
-  final double avatarTransportBadgeSize;
   final double calendarMonthEventMinHeight;
   final double calendarLoadingIndicatorSize;
   final double compactControlSize;
@@ -272,7 +270,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? emailSendPreviewMaxHeight,
     double? emojiPickerHeight,
     double? chatActionBadgeMinHeight,
-    double? avatarTransportBadgeSize,
     double? calendarMonthEventMinHeight,
     double? calendarLoadingIndicatorSize,
     double? compactControlSize,
@@ -396,8 +393,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       emojiPickerHeight: emojiPickerHeight ?? this.emojiPickerHeight,
       chatActionBadgeMinHeight:
           chatActionBadgeMinHeight ?? this.chatActionBadgeMinHeight,
-      avatarTransportBadgeSize:
-          avatarTransportBadgeSize ?? this.avatarTransportBadgeSize,
       calendarMonthEventMinHeight:
           calendarMonthEventMinHeight ?? this.calendarMonthEventMinHeight,
       calendarLoadingIndicatorSize:

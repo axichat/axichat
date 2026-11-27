@@ -275,14 +275,22 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
             ? AxiButton.outline(
                 semanticLabel: tooltip,
                 tooltip: tooltip,
-                leading: Icon(
-                  LucideIcons.atSign,
-                  size: context.sizing.iconButtonIconSize,
-                ),
+                size: AxiButtonSize.toolbar,
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
                 onPressed: _controller.toggle,
-                child: AccountAxiAvatar(
-                  accountJid: state.accountFilterJid!,
-                  size: context.sizing.iconButtonIconSize,
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: context.spacing.xxs,
+                  children: [
+                    Icon(
+                      LucideIcons.atSign,
+                      size: context.sizing.iconButtonIconSize,
+                    ),
+                    AccountAxiAvatar(
+                      accountJid: state.accountFilterJid!,
+                      size: context.sizing.recipientSummaryAvatarSize,
+                    ),
+                  ],
                 ),
               )
             : AxiIconButton.outline(
@@ -383,21 +391,13 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                       key: 'all-accounts',
                       sectionLabel: l10n.chatsFilterAccounts,
                       label: l10n.chatsAllAccounts,
-                      leading: SizedBox.square(
-                        dimension: context.sizing.iconButtonSize,
-                        child: Icon(
-                          LucideIcons.layers,
-                          size: context.sizing.iconButtonIconSize,
-                        ),
-                      ),
-                      child: Text(
-                        l10n.chatsAllAccounts,
-                        style: context.textTheme.menuLabel,
+                      leading: const _AccountFilterLeadingIcon(
+                        icon: LucideIcons.layers,
                       ),
                       selected: state.accountFilterJid == null,
-                      trailing: state.accountFilterJid == null
-                          ? const Icon(LucideIcons.check)
-                          : null,
+                      trailing: _AccountFilterSelectionMark(
+                        selected: state.accountFilterJid == null,
+                      ),
                       onPressed: () => onSelected(null),
                     ),
                     for (final accountJid in state.accountJids)
@@ -412,27 +412,31 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                         ),
                         leading: AccountAxiAvatar(
                           accountJid: accountJid,
-                          size: context.sizing.iconButtonSize,
+                          size: context.sizing.compactControlSize,
                         ),
                         child: _AccountMenuAddress(address: accountJid),
                         selected: state.accountFilterJid == accountJid,
-                        trailing: state.accountFilterJid == accountJid
-                            ? const Icon(LucideIcons.check)
-                            : null,
+                        trailing: _AccountFilterSelectionMark(
+                          selected: state.accountFilterJid == accountJid,
+                        ),
                         onPressed: () => onSelected(accountJid),
                       ),
                     AxiMenuAction(
                       key: "import-history",
+                      sectionLabel: l10n.commonActions,
                       label: l10n.historyImportTitle,
-                      icon: LucideIcons.history,
+                      leading: const _AccountFilterLeadingIcon(
+                        icon: LucideIcons.history,
+                      ),
                       onPressed: onHistory,
                     ),
                     if (linkedAccounts != null)
                       AxiMenuAction(
                         key: 'manage-xmpp-accounts',
-                        sectionLabel: l10n.settingsButtonLabel,
                         label: l10n.linkedXmppAccountsTitle,
-                        icon: LucideIcons.messagesSquare,
+                        leading: const _AccountFilterLeadingIcon(
+                          icon: LucideIcons.messagesSquare,
+                        ),
                         trailing: const Icon(LucideIcons.chevronRight),
                         onPressed: () =>
                             onManage(ProfileRoute.linkedXmppAccountsLocation),
@@ -440,11 +444,10 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                     if (settings.endpointConfig.smtpEnabled)
                       AxiMenuAction(
                         key: 'manage-email-accounts',
-                        sectionLabel: linkedAccounts == null
-                            ? l10n.settingsButtonLabel
-                            : null,
                         label: l10n.profileLinkedEmailAccounts,
-                        icon: LucideIcons.mail,
+                        leading: const _AccountFilterLeadingIcon(
+                          icon: LucideIcons.mail,
+                        ),
                         trailing: const Icon(LucideIcons.chevronRight),
                         onPressed: () => onManage(
                           ProfileRoute.externalEmailAccountsLocation,
@@ -455,6 +458,30 @@ class _ChatsAccountFilterActions extends StatelessWidget {
               },
             ),
       );
+}
+
+class _AccountFilterLeadingIcon extends StatelessWidget {
+  const _AccountFilterLeadingIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: context.sizing.compactControlSize,
+    child: Center(child: Icon(icon)),
+  );
+}
+
+class _AccountFilterSelectionMark extends StatelessWidget {
+  const _AccountFilterSelectionMark({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: context.sizing.popupMenuItemIconSize,
+    child: selected ? const Icon(LucideIcons.check) : null,
+  );
 }
 
 class _AccountMenuAddress extends StatelessWidget {
@@ -471,8 +498,7 @@ class _AccountMenuAddress extends StatelessWidget {
         address,
         textDirection: TextDirection.ltr,
         style: context.textTheme.menuLabel,
-        maxLines: 1,
-        softWrap: false,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
     );
@@ -497,35 +523,25 @@ class _AccountConnectionStatus extends StatelessWidget {
     final l10n = context.l10n;
     final linkedStatus = linkedAccounts?.statuses[accountJid];
     final principalStatus = connectivity.demoOffline
-        ? (l10n.sessionCapabilityStatusConnected, AxiStatusChipTone.success)
+        ? l10n.sessionCapabilityStatusConnected
         : switch (connectivity) {
-            ConnectivityConnected() => (
-              l10n.sessionCapabilityStatusConnected,
-              AxiStatusChipTone.success,
-            ),
-            ConnectivityConnecting() => (
-              l10n.sessionCapabilityStatusConnecting,
-              AxiStatusChipTone.info,
-            ),
-            ConnectivityNotConnected() => (
-              l10n.sessionCapabilityStatusOffline,
-              AxiStatusChipTone.neutral,
-            ),
-            ConnectivityError() => (
-              l10n.sessionCapabilityStatusError,
-              AxiStatusChipTone.error,
-            ),
+            ConnectivityConnected() => l10n.sessionCapabilityStatusConnected,
+            ConnectivityConnecting() => l10n.sessionCapabilityStatusConnecting,
+            ConnectivityNotConnected() => l10n.sessionCapabilityStatusOffline,
+            ConnectivityError() => l10n.sessionCapabilityStatusError,
           };
     return Wrap(
       spacing: context.spacing.s,
-      runSpacing: context.spacing.xs,
+      runSpacing: context.spacing.xxs,
       children: [
         if (linkedAccounts?.principalJid == accountJid)
           AxiStatusChip(
-            label: principalStatus.$1,
+            label: principalStatus,
             prefix: l10n.sessionCapabilityChat,
             style: context.textTheme.metadata,
-            tone: principalStatus.$2,
+            tone: connectivity is ConnectivityError && !connectivity.demoOffline
+                ? AxiStatusChipTone.error
+                : AxiStatusChipTone.neutral,
             maxLines: null,
           )
         else if (linkedStatus != null)
@@ -533,9 +549,11 @@ class _AccountConnectionStatus extends StatelessWidget {
             label: linkedStatus.label(l10n),
             prefix: l10n.sessionCapabilityChat,
             style: context.textTheme.metadata,
-            tone: linkedStatus == LinkedXmppAccountStatus.error
-                ? AxiStatusChipTone.error
-                : linkedStatus.tone,
+            tone: switch (linkedStatus.tone) {
+              AxiStatusChipTone.warning => AxiStatusChipTone.warning,
+              AxiStatusChipTone.error => AxiStatusChipTone.error,
+              _ => AxiStatusChipTone.neutral,
+            },
             maxLines: null,
           ),
         if (emailAccount case final account?)
@@ -544,13 +562,10 @@ class _AccountConnectionStatus extends StatelessWidget {
             prefix: l10n.sessionCapabilityEmail,
             style: context.textTheme.metadata,
             tone: switch (account.status) {
-              ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
-              ExternalEmailAccountStatus.connecting => AxiStatusChipTone.info,
               ExternalEmailAccountStatus.authenticationRequired =>
                 AxiStatusChipTone.warning,
               ExternalEmailAccountStatus.error => AxiStatusChipTone.error,
-              ExternalEmailAccountStatus.configured ||
-              ExternalEmailAccountStatus.offline => AxiStatusChipTone.neutral,
+              _ => AxiStatusChipTone.neutral,
             },
             maxLines: null,
           ),
