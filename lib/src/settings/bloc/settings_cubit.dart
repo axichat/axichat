@@ -121,6 +121,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   final RegisteredCredentialKey _recoveryWelcomeDismissedKey =
       CredentialStore.registerKey('recovery_welcome_dismissed_by_address_v1');
   SettingsState _bootstrapState;
+  String? _visibleAccountKey;
   final Map<String, Map<String, dynamic>> _accountSettingsJsonByKey =
       <String, Map<String, dynamic>>{};
   Map<String, dynamic>? _legacyAccountSettingsJson;
@@ -342,6 +343,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _failedSettingValues.clear();
     _cancelFeedbackPromptTimer();
     if (requestedAccountJid == null) {
+      _visibleAccountKey = null;
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
@@ -436,6 +438,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     nextState = _feedbackPromptStateForNow(nextState);
     nextState = _withBootstrapDeviceSettings(nextState);
+    _visibleAccountKey = accountKey;
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(nextState);
     if (nextState != state) {
       emit(nextState);
@@ -487,6 +490,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       await _settingsSyncSubscription?.cancel();
       _settingsSyncSubscription = null;
       _cancelFeedbackPromptTimer();
+      _visibleAccountKey = null;
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
@@ -1807,6 +1811,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void _persistVisibleState(SettingsState visibleState) {
     final accountKey = _accountKeyForJid(_xmppService?.myJid);
+    if (accountKey != _visibleAccountKey) return;
     if (accountKey == null) {
       _bootstrapState = _bootstrapStateFrom(visibleState);
       return;
@@ -1892,7 +1897,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       ..remove('settings_sync_has_confirmed_snapshot')
       ..remove('settings_sync_confirmed_json')
       ..remove('settings_sync_pending_patch')
-      ..removeWhere((key, _) => GlobalSettingId.syncedJsonKeys.contains(key));
+      ..removeWhere(
+        (key, _) =>
+            GlobalSettingId.syncedJsonKeys.contains(key) &&
+            key != GlobalSettingId.unscheduledSidebarOrder.jsonKey &&
+            key != GlobalSettingId.reminderSidebarOrder.jsonKey,
+      );
   }
 
   SettingsState _accountStateFromJson(Map<String, dynamic> json) {
@@ -2185,7 +2195,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         return _fromEnvelopeJson(json);
       }
       final legacyState = _settingsStateFromStoredJson(json);
-      _bootstrapState = _bootstrapStateFrom(legacyState);
+      _bootstrapState = _bootstrapStateFrom(legacyState).copyWith(
+        unscheduledSidebarOrder: const [],
+        reminderSidebarOrder: const [],
+      );
       _accountSettingsJsonByKey.clear();
       _legacyAccountSettingsJson = Map<String, dynamic>.from(json);
       _deviceAppearanceMigrationPending = false;
