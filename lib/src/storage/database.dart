@@ -1580,6 +1580,11 @@ abstract interface class XmppDatabase implements Database {
   Future<List<SentHistoryEntry>> nextSentEntries(MailboxHistory s, int n);
   Future<int> countSentEntries(MailboxHistory s);
   Future<void> finishSentEntries(MailboxHistory s, List<int> uids);
+  Future<void> configurePrincipalSelfChatTransport({
+    required String accountJid,
+    required MessageTransport transport,
+  });
+
   Future<Chat> ensureDirectChat({
     required String accountJid,
     required String peerJid,
@@ -2172,6 +2177,7 @@ class XmppDrift extends _$XmppDrift
   final bool _inMemory;
   @override
   final String principalAccountJid;
+  MessageTransport? _principalSelfChatTransport;
   final String _releasedFileOwnerJid;
   final Future<void> Function(List<ChatSettingsSyncState>)?
   _legacyChatSettingsImporter;
@@ -12565,32 +12571,75 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
+  Future<void> configurePrincipalSelfChatTransport({
+    required String accountJid,
+    required MessageTransport transport,
+  }) async {
+    if (_requiredBareAccountJid(accountJid) != principalAccountJid) {
+      throw const ChatIdentityConflict();
+    }
+    await transaction(() async {
+      final existing = await chatsAccessor.selectAccountChat(
+        accountJid: principalAccountJid,
+        peerJid: principalAccountJid,
+        type: ChatType.chat,
+        includeListDetails: false,
+      );
+      if (existing != null &&
+          existing.isSelfChat &&
+          existing.transport != transport) {
+        await (update(chats)
+              ..where((row) => row.chatId.equals(existing.chatId)))
+            .write(ChatsCompanion(transport: Value(transport)));
+      }
+      _principalSelfChatTransport = transport;
+    });
+  }
+
+  MessageTransport _directChatDefault(
+    String? accountJid,
+    String? peerJid,
+    MessageTransport transport,
+  ) {
+    if (accountJid == principalAccountJid && peerJid == principalAccountJid) {
+      return _principalSelfChatTransport ?? transport;
+    }
+    return transport;
+  }
+
+  @override
   Future<void> createChat(Chat chat) async {
     const summaryFilter = MessageTimelineFilter.allWithContact;
     final lastMessage = await getLastMessageForChat(
       chat.chatId,
       filter: summaryFilter,
     );
-    final resolvedTransport = chat.transport;
-    final resolvedEncryptionProtocol =
-        chat.type == ChatType.chat &&
-            resolvedTransport.isXmpp &&
-            !chat.isAxichatWelcomeThread &&
-            chat.encryptionProtocol.isNone
-        ? EncryptionProtocol.defaultDirectXmpp
-        : chat.encryptionProtocol;
-
     final desiredArchived = chat.archived;
-    final resolvedChat = _canonicalChatIdentity(chat).copyWith(
+    final prepared = _canonicalChatIdentity(chat).copyWith(
       archived: false,
       archiveSourceChatId: null,
-      transport: resolvedTransport,
-      encryptionProtocol: resolvedEncryptionProtocol,
       lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
       avatarPath: await _storedFileValue(chat.avatarPath),
       contactAvatarPath: await _storedFileValue(chat.contactAvatarPath),
     );
     await transaction(() async {
+      final transport = prepared.isSelfChat
+          ? _directChatDefault(
+              prepared.accountJid,
+              prepared.peerJid,
+              prepared.transport,
+            )
+          : prepared.transport;
+      final resolvedChat = prepared.copyWith(
+        transport: transport,
+        encryptionProtocol:
+            prepared.type == ChatType.chat &&
+                transport.isXmpp &&
+                !prepared.isAxichatWelcomeThread &&
+                prepared.encryptionProtocol.isNone
+            ? EncryptionProtocol.defaultDirectXmpp
+            : prepared.encryptionProtocol,
+      );
       final inserted = await into(
         chats,
       ).insertReturningOrNull(resolvedChat, mode: InsertMode.insertOrIgnore);
@@ -12723,10 +12772,19 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         !sameNormalizedAddressValue(explicitPeer, peerJid)) {
       return null;
     }
+    final defaultTransport = _directChatDefault(
+      accountJid,
+      peerJid,
+      candidate.transport,
+    );
     await (update(
       chats,
     )..where((row) => row.chatId.equals(candidate.chatId))).write(
-      ChatsCompanion(accountJid: Value(accountJid), peerJid: Value(peerJid)),
+      ChatsCompanion(
+        accountJid: Value(accountJid),
+        peerJid: Value(peerJid),
+        transport: Value(defaultTransport),
+      ),
     );
     if (transport.isXmpp) {
       await _markDirectChatsXmppCapable([peerJid], accountJid: accountJid);
@@ -12936,6 +12994,10 @@ WHERE transport = ?
     final normalizedJids = jids
         .map(normalizedBareAddressValue)
         .whereType<String>()
+        .where(
+          (peer) =>
+              _directChatDefault(account, peer, MessageTransport.xmpp).isXmpp,
+        )
         .toSet()
         .toList(growable: false);
     if (normalizedJids.isEmpty) return;

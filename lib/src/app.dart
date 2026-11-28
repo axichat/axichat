@@ -29,6 +29,7 @@ import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -399,10 +400,22 @@ class _AxichatState extends State<Axichat> {
                               await locate<NotificationService>()
                                   .hasAllNotificationPermissions();
                         },
-                        onLocalSessionReady: (accountJid) async {
+                        onLocalSessionReady: (accountJid, config) async {
                           final locate = context.read;
                           final host = AndroidMessagingRuntime.instance;
                           host.ensureRestoreCurrent();
+                          final xmpp = locate<XmppService>();
+                          if (config.xmppEnabled || config.smtpEnabled) {
+                            final db = await xmpp.database;
+                            host.ensureRestoreCurrent();
+                            await db.configurePrincipalSelfChatTransport(
+                              accountJid: accountJid,
+                              transport: config.xmppEnabled
+                                  ? MessageTransport.xmpp
+                                  : MessageTransport.email,
+                            );
+                            host.ensureRestoreCurrent();
+                          }
                           await locate<SettingsCubit>().activateAccountSettings(
                             accountJid,
                           );
@@ -416,7 +429,6 @@ class _AxichatState extends State<Axichat> {
                                     settings.endpointConfig.smtpEnabled,
                               );
                           final notifications = locate<NotificationService>();
-                          final xmpp = locate<XmppService>();
                           final messageNotificationsEnabled =
                               !widget._capability.canBackgroundMessaging ||
                               settings.backgroundMessagingEnabled;

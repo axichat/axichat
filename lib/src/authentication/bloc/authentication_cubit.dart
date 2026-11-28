@@ -278,7 +278,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Future<bool> Function(String accountJid)? beforeStoredLogin,
     void Function()? checkStoredLoginCurrent,
     bool Function()? isBackgroundRestore,
-    Future<void> Function(String accountJid)? onLocalSessionReady,
+    Future<void> Function(String accountJid, EndpointConfig config)?
+    onLocalSessionReady,
     Future<void> Function(bool restored)? onLoginFinished,
     bool preserveSessionOnDetach = false,
     void Function()? terminateProcess,
@@ -495,7 +496,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final void Function()? _checkStoredLoginCurrent;
   final bool Function()? _isBackgroundRestore;
 
-  final Future<void> Function(String accountJid)? _onLocalSessionReady;
+  final Future<void> Function(String accountJid, EndpointConfig config)?
+  _onLocalSessionReady;
   final Future<void> Function(bool restored)? _onLoginFinished;
   final bool _preserveSessionOnDetach;
   Future<bool>? _hostShutdown;
@@ -3569,7 +3571,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       final allowOfflineEmail = !enforceEmailProvisioning;
       if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
-      await _onLocalSessionReady?.call(accountJid);
+      await _onLocalSessionReady?.call(accountJid, config);
       if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
       if (emailProvisioningMode.isDeferred) {
         deferredEmailProvisioningCompleter = Completer<void>();
@@ -3798,7 +3800,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         databasePassphrase: kDemoDatabasePassphrase,
       );
       await _markXmppConnected();
-      await _onLocalSessionReady?.call(kDemoSelfJid);
+      await _onLocalSessionReady?.call(kDemoSelfJid, demoConfig);
       _emit(
         _completedPrincipalState(
           attempt: attempt,
@@ -3889,7 +3891,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       await _markXmppConnected();
       _checkStoredLoginCurrent?.call();
-      await _onLocalSessionReady?.call(jid);
+      await _onLocalSessionReady?.call(jid, config);
       _checkStoredLoginCurrent?.call();
     } on BackgroundRestoreCancelled {
       rethrow;
