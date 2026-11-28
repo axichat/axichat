@@ -12588,9 +12588,16 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       if (existing != null &&
           existing.isSelfChat &&
           existing.transport != transport) {
-        await (update(chats)
-              ..where((row) => row.chatId.equals(existing.chatId)))
-            .write(ChatsCompanion(transport: Value(transport)));
+        await (update(
+          chats,
+        )..where((row) => row.chatId.equals(existing.chatId))).write(
+          ChatsCompanion(
+            transport: Value(transport),
+            encryptionProtocol: Value(
+              _initialChatEncryption(existing, transport),
+            ),
+          ),
+        );
       }
       _principalSelfChatTransport = transport;
     });
@@ -12606,6 +12613,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     }
     return transport;
   }
+
+  EncryptionProtocol _initialChatEncryption(
+    Chat chat,
+    MessageTransport transport,
+  ) =>
+      chat.type == ChatType.chat &&
+          transport.isXmpp &&
+          !chat.isAxichatWelcomeThread &&
+          chat.encryptionProtocol.isNone
+      ? EncryptionProtocol.defaultDirectXmpp
+      : chat.encryptionProtocol;
 
   @override
   Future<void> createChat(Chat chat) async {
@@ -12632,13 +12650,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           : prepared.transport;
       final resolvedChat = prepared.copyWith(
         transport: transport,
-        encryptionProtocol:
-            prepared.type == ChatType.chat &&
-                transport.isXmpp &&
-                !prepared.isAxichatWelcomeThread &&
-                prepared.encryptionProtocol.isNone
-            ? EncryptionProtocol.defaultDirectXmpp
-            : prepared.encryptionProtocol,
+        encryptionProtocol: _initialChatEncryption(prepared, transport),
       );
       final inserted = await into(
         chats,
@@ -12784,6 +12796,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         accountJid: Value(accountJid),
         peerJid: Value(peerJid),
         transport: Value(defaultTransport),
+        encryptionProtocol: defaultTransport != candidate.transport
+            ? Value(_initialChatEncryption(candidate, defaultTransport))
+            : const Value.absent(),
       ),
     );
     if (transport.isXmpp) {

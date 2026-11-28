@@ -101,20 +101,6 @@ bool canTogglePinForMessage({
   return roomState?.canPinMessages ?? false;
 }
 
-bool isEmailMessageForBubble({
-  required Message? message,
-  required bool isEmailChat,
-  bool hasEmailMessageFlag = false,
-}) {
-  if (isEmailChat || hasEmailMessageFlag) {
-    return true;
-  }
-  if (message == null) {
-    return false;
-  }
-  return message.isEmailBacked;
-}
-
 bool looksForwardedMessage({
   required Message message,
   required String bodyText,
@@ -805,10 +791,8 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     avatarPathForBareJid: avatarPathForBareJid,
   );
   final isSelf = author.isSelf;
-  final isEmailMessage = isEmailMessageForBubble(
-    message: message,
-    isEmailChat: isEmailChat,
-  );
+  final isEmailMessage =
+      message.isEmailBacked || (isEmailChat && chat?.isSelfChat != true);
   final replyId = message.storedReplyId;
   final quotedMessage = replyId == null ? null : messageById[replyId];
   final shareContext = message.retracted
@@ -1086,12 +1070,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     authorDisplayName: author.authorDisplayName,
     authorAvatarKey: author.authorAvatarKey,
     authorAvatarPath: author.authorAvatarPath,
-    delivery: _messageDelivery(
-      message,
-      isEmailChat: isEmailChat,
-      supportsMarkers: supportsMarkers,
-      supportsReceipts: supportsReceipts,
-    ),
+    delivery: _messageDelivery(message, isEmailMessage: isEmailMessage),
     rowText: shouldForceRowText
         ? (hasRenderableSubjectHeader ? subjectText : ' ')
         : resolvedRenderedText,
@@ -1488,14 +1467,12 @@ String _resolveTimelineMessageAvatarKey({
 
 ChatTimelineMessageDelivery _messageDelivery(
   Message message, {
-  required bool isEmailChat,
-  required bool supportsMarkers,
-  required bool supportsReceipts,
+  required bool isEmailMessage,
 }) {
   if (message.hasDeliveryFailure) {
     return ChatTimelineMessageDelivery.failed;
   }
-  if (isEmailChat) {
+  if (isEmailMessage) {
     if (message.received || message.displayed) {
       return ChatTimelineMessageDelivery.received;
     }
