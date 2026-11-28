@@ -1131,6 +1131,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatComposerSendFailed => '消息发送失败，请重试。';
 
   @override
+  String composerSendFailedTo(String names) {
+    return '未能发送给$names。';
+  }
+
+  @override
+  String composerSendUnconfirmedFor(String names) {
+    return '无法确认是否已发送给$names。';
+  }
+
+  @override
+  String composerSendNotAttemptedFor(String names) {
+    return '尚未尝试发送给$names。';
+  }
+
+  @override
   String get chatComposerPartialSendWarning => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容。';
 
   @override
@@ -11319,6 +11334,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatComposerSendFailed => '無法傳送訊息。請再試一次。';
+
+  @override
+  String composerSendFailedTo(String names) {
+    return '未能傳送給$names。';
+  }
+
+  @override
+  String composerSendUnconfirmedFor(String names) {
+    return '無法確認是否已傳送給$names。';
+  }
+
+  @override
+  String composerSendNotAttemptedFor(String names) {
+    return '尚未嘗試傳送給$names。';
+  }
 
   @override
   String get chatComposerPartialSendWarning => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容。';

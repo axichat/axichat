@@ -682,6 +682,53 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
         recipient.target.configuredTransport == MessageTransport.xmpp,
   ).toList(growable: false);
 
+  String? sendFailureDetails(
+    Map<ComposerRecipientKey, SendRecipientOutcome> outcomes,
+    AppLocalizations l10n,
+  ) {
+    final selected = includedRecipients;
+    final labels = <ComposerRecipientKey, String>{};
+    final counts = <String, int>{};
+    final addresses = <(String, String?)>{};
+    final repeatedAddresses = <(String, String?)>{};
+    for (final recipient in selected) {
+      final name = recipient.target.localizedDisplayName(l10n);
+      labels[recipient.recipientKey] = name;
+      counts.update(name, (n) => n + 1, ifAbsent: () => 1);
+      final destination = (name, recipient.target.composeAddress);
+      if (!addresses.add(destination)) repeatedAddresses.add(destination);
+    }
+    String namesFor(SendRecipientOutcome outcome) => selected
+        .where((recipient) => outcomes[recipient.recipientKey] == outcome)
+        .map((recipient) {
+          final name = labels[recipient.recipientKey]!;
+          final address = recipient.target.composeAddress;
+          if (counts[name] == 1 || address == null) return name;
+          final label = l10n.calendarAlarmRecipientDisplay(name, address);
+          final transport = recipient.target.configuredTransport;
+          if (transport != null &&
+              repeatedAddresses.contains((name, address))) {
+            return '$label (${transport.protocolLabel(l10n)})';
+          }
+          return label;
+        })
+        .join(l10n.commonListSeparator);
+    final failed = namesFor(SendRecipientOutcome.failed);
+    final unknown = namesFor(SendRecipientOutcome.unknown);
+    final unattempted = namesFor(SendRecipientOutcome.notAttempted);
+    if (failed.isEmpty &&
+        unknown.isEmpty &&
+        (unattempted.isEmpty ||
+            !outcomes.containsValue(SendRecipientOutcome.completed))) {
+      return null;
+    }
+    return [
+      if (failed.isNotEmpty) l10n.composerSendFailedTo(failed),
+      if (unknown.isNotEmpty) l10n.composerSendUnconfirmedFor(unknown),
+      if (unattempted.isNotEmpty) l10n.composerSendNotAttemptedFor(unattempted),
+    ].join('\n');
+  }
+
   List<String> get visibleRecipientAddresses => List<String>.unmodifiable(
     map((recipient) {
       final address = recipient.target.composeAddress;

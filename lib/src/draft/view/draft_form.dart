@@ -683,7 +683,10 @@ class DraftFormState extends State<DraftForm> {
                           });
                         }
                       } else if (state is DraftFailure) {
-                        if (state.ownerId != _sendOwnerId) return;
+                        if (state.ownerId != _sendOwnerId ||
+                            state.partialSend) {
+                          return;
+                        }
                         if (mounted) {
                           setState(() {
                             _sendErrorMessage = _draftFailureMessage(
@@ -3097,9 +3100,12 @@ class DraftFormState extends State<DraftForm> {
       final partialSend = outcome.incomplete;
       final failureType =
           outcome.failureType ?? DraftSendFailureType.sendFailed;
-      final failureMessage = partialSend
-          ? null
-          : _draftFailureMessage(failureType, context.l10n);
+      final details = includedRecipients.sendFailureDetails(
+        outcome.recipientOutcomes,
+        context.l10n,
+      );
+      final failureMessage =
+          details ?? _draftFailureMessage(failureType, context.l10n);
       final pendingAttachments = _resetUploadingPendingAttachments();
       if (!mounted) {
         await _releaseUnmountedSendAttachments(
@@ -3141,8 +3147,6 @@ class DraftFormState extends State<DraftForm> {
     setState(() {
       id = draft.id;
       _baseCausalToken = draft.causalToken!;
-      _partialSendNoticeVisible =
-          draft.mayHaveBeenSent || _partialSendNoticeVisible;
     });
     await _applySavedDraftAttachmentMetadata(
       draft: draft,

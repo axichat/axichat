@@ -5946,16 +5946,23 @@ class _ChatState extends State<Chat> {
     } finally {
       _releaseInlineAttachmentsSubmittedForSend(pendingAttachments);
     }
+    final details = sendRecipients.sendFailureDetails(
+      outcome.recipientOutcomes,
+      l10n,
+    );
+    final reason = outcome.message ?? ChatMessageKey.chatComposerSendFailed;
+    final failureFeedback = [
+      ?details,
+      if (details == null || reason != ChatMessageKey.chatComposerSendFailed)
+        reason.label(l10n),
+      if (outcome.resendMayDuplicate) l10n.chatComposerPartialSendWarning,
+    ].join('\n');
     if (acceptedDraft != null) {
       if (!outcome.completed || outcome.remainingDraft != null) {
         reportSendFailure?.call(
           acceptedDraft.id,
           acceptedDraft.draftSyncId,
-          outcome.completed
-              ? l10n.draftSentClearFailed
-              : outcome.resendMayDuplicate
-              ? l10n.chatComposerPartialSendWarning
-              : l10n.chatComposerSendFailed,
+          outcome.completed ? l10n.draftSentClearFailed : failureFeedback,
         );
       }
       await _deleteInlineStagedAttachments(outcome.pendingAttachments);
@@ -5969,6 +5976,12 @@ class _ChatState extends State<Chat> {
     }
     setState(() {
       _pendingAttachments = outcome.pendingAttachments;
+      if (!outcome.completed &&
+          (details != null ||
+              outcome.resendMayDuplicate ||
+              context.read<ChatBloc>().state.composerError != reason)) {
+        _inlineComposerError = failureFeedback;
+      }
     });
     if (outcome.completed) {
       if (outcome.remainingDraft != null) {
@@ -5990,7 +6003,7 @@ class _ChatState extends State<Chat> {
       }
       if (outcome.draftCheckpoint case final checkpoint?) {
         _lastSavedInlineDraftSignature = checkpoint.recipientsSaved
-            ? _currentInlineDraftSignature(chatState)
+            ? submittedSignature
             : null;
       }
       if (remainingDraft != null) {
@@ -5999,9 +6012,7 @@ class _ChatState extends State<Chat> {
         reportSendFailure?.call(
           draftId,
           draftSyncId,
-          remainingDraft.mayHaveBeenSent
-              ? l10n.draftPartialSendNotice
-              : l10n.chatComposerSendFailed,
+          failureFeedback,
           revealEditor: () {
             if (!mounted ||
                 context.read<ChatBloc>().chatId != chatId ||

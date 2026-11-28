@@ -2155,6 +2155,24 @@ abstract class AppLocalizations {
   /// **'Unable to send message. Please try again.'**
   String get chatComposerSendFailed;
 
+  /// No description provided for @composerSendFailedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t send to {names}.'**
+  String composerSendFailedTo(String names);
+
+  /// No description provided for @composerSendUnconfirmedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm the send to {names}.'**
+  String composerSendUnconfirmedFor(String names);
+
+  /// No description provided for @composerSendNotAttemptedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Send not attempted for {names}.'**
+  String composerSendNotAttemptedFor(String names);
+
   /// No description provided for @chatComposerPartialSendWarning.
   ///
   /// In en, this message translates to:

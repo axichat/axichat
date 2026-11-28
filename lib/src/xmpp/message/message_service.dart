@@ -12293,6 +12293,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  bool _draftPartWasSubmitted(Message? stored, String accountJid) {
+    if (stored == null) return false;
+    if (stored.senderJid != accountJid) throw XmppMessageException();
+    return (stored.error.isNone && stored.draftPartSubmitted) ||
+        stored.acked ||
+        stored.received ||
+        stored.displayed ||
+        stored.manualSendAgainStanzaID != null ||
+        stored.retracted;
+  }
+
+  Future<void> _markDraftPartSubmitted(
+    XmppDatabase db,
+    String id,
+    String chatId,
+    MessageError? previousError,
+  ) async {
+    try {
+      await db.markDraftPartSubmitted(
+        id,
+        chatId: chatId,
+        previousError: previousError,
+      );
+    } on Exception catch (error, stackTrace) {
+      if (error is! SqliteException && error is! DriftRemoteException) rethrow;
+      _log.warning(
+        'Could not record submitted draft part $id',
+        error,
+        stackTrace,
+      );
+    }
+  }
+
   Future<void> sendMessage({
     required String chatId,
     required String text,
@@ -12310,7 +12343,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     String? storedMessageId;
     try {
-      await _sendOutboundMessage(
+      await submitMessage(
         chatId: chatId,
         text: text,
         subject: subject,
@@ -12360,7 +12393,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return chat;
   }
 
-  Future<void> _sendOutboundMessage({
+  Future<void> submitMessage({
     required String chatId,
     required String text,
     String? subject,
@@ -12753,15 +12786,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (draft == null) return false;
       final stored = await db.getMessageByStanzaID(id, chatId: chatId);
       if (stored == null) return false;
-      if (stored.senderJid != context.accountJid) throw XmppMessageException();
-      if ((stored.error.isNone && stored.draftPartSubmitted) ||
-          stored.acked ||
-          stored.received ||
-          stored.displayed ||
-          stored.manualSendAgainStanzaID != null ||
-          stored.retracted) {
-        return true;
-      }
+      if (_draftPartWasSubmitted(stored, context.accountJid)) return true;
       failed[id] = stored;
       return false;
     }
@@ -12818,28 +12843,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           current.peerJid != context.peerJid) {
         throw XmppMessageException();
       }
-      Future<void> markSubmitted(String id) async {
-        try {
-          await db.markDraftPartSubmitted(
-            id,
-            chatId: chatId,
-            previousError: failed[id]?.error,
-          );
-        } on Exception catch (error, stackTrace) {
-          if (error is! SqliteException && error is! DriftRemoteException) {
-            rethrow;
-          }
-          _log.warning(
-            'Could not record submitted draft part $id',
-            error,
-            stackTrace,
-          );
-        }
-      }
-
       _OrderedOmemoSend orderedPart(String id) => draft == null
           ? const _OrderedOmemoSend()
-          : _OrderedOmemoSend(onSubmitted: () => markSubmitted(id));
+          : _OrderedOmemoSend(
+              onSubmitted: () =>
+                  _markDraftPartSubmitted(db, id, chatId, failed[id]?.error),
+            );
       if (!await alreadySubmitted(captionId)) {
         await _sendOutboundMessageWithContext(
           context: context,

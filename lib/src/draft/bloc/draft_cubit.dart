@@ -199,16 +199,6 @@ final class _DraftEmailSendResult {
       latestRecipientStatuses.values.any((status) => !status.isSubmitted);
 }
 
-final class _DraftXmppSendResult {
-  const _DraftXmppSendResult({
-    required this.completedRecipientKeys,
-    required this.hasFailures,
-  });
-
-  final Set<ComposerRecipientKey> completedRecipientKeys;
-  final bool hasFailures;
-}
-
 sealed class DraftSendValidationException implements Exception {
   const DraftSendValidationException();
 
@@ -1039,7 +1029,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final sendProgress = ComposerSendProgress(submittedRecipientKeys);
     final latestEmailRecipientStatuses =
         <ComposerRecipientKey, FanOutRecipientState>{};
-    var xmppAttempted = false;
     var emailAttempted = false;
     var localPersistenceFailed = false;
     var sendAttemptHandled = false;
@@ -1052,12 +1041,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     }
 
     DraftSendOutcome blockedOrIncomplete(DraftSendFailureType failureType) {
-      if (xmppAttempted) {
-        sendProgress.markMissingAs(
-          xmppTargets.map((target) => target.recipientKey),
-          SendRecipientOutcome.failed,
-        );
-      }
       if (emailAttempted) {
         sendProgress.markMissingAs(
           emailTargets.map((target) => target.recipientKey),
@@ -1066,7 +1049,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       }
       final incompleteRecipients = sendProgress.incompleteKeys;
       final recipientOutcomes = sendProgress.outcomes;
-      if (failureType == DraftSendFailureType.sendFailed ||
+      if ((failureType == DraftSendFailureType.sendFailed &&
+              recipientOutcomes.values.any(
+                (value) => value != SendRecipientOutcome.notAttempted,
+              )) ||
           sendProgress.completedKeys.isNotEmpty) {
         return DraftSendOutcome.incomplete(
           failureType: failureType,
@@ -1159,8 +1145,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         return finishWithFailure(DraftSendFailureType.emailSubjectTooLong);
       }
       if (xmppTargets.isNotEmpty) {
-        xmppAttempted = true;
-        final xmppResult = await _sendXmppDraft(
+        final succeeded = await _sendXmppDraft(
+          progress: sendProgress,
           draft: draft,
           targets: xmppTargets,
           body: body,
@@ -1169,8 +1155,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           attachments: attachments,
           forwardedBlocks: forwardedBlocks,
         );
-        sendProgress.markCompletedAll(xmppResult.completedRecipientKeys);
-        if (xmppResult.hasFailures) {
+        if (!succeeded) {
           throw const DraftSendFailedException();
         }
       }
@@ -1622,7 +1607,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
   }
 
-  Future<_DraftXmppSendResult> _sendXmppDraft({
+  Future<bool> _sendXmppDraft({
+    required ComposerSendProgress progress,
     required Draft? draft,
     required List<XmppRecipientIntent> targets,
     required String body,
@@ -1794,7 +1780,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       );
       final sendText = targetChat.isAxichatWelcomeThread
           ? _messageService.storeLocalMessage
-          : _messageService.sendMessage;
+          : _messageService.submitMessage;
       if (!hasAttachments) {
         await sendText(
           chatId: chatId,
@@ -1843,7 +1829,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       }
     }
 
-    final completedRecipientKeys = <ComposerRecipientKey>{};
     var hasFailures = false;
 
     Future<bool> trySendToTarget(
@@ -1852,11 +1837,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     }) async {
       try {
         await sendToTarget(target, updateUploads: updateUploads);
-        completedRecipientKeys.add(target.recipientKey);
+        progress.markCompleted(target.recipientKey);
         return true;
       } on XmppAbortedException {
-        rethrow;
+        progress.markUnknown(target.recipientKey);
+        if (hasAttachments) rethrow;
+        hasFailures = true;
+        return false;
       } on XmppException {
+        progress.markFailed(target.recipientKey);
         hasFailures = true;
         return false;
       }
@@ -1866,10 +1855,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       await Future.wait(
         targets.map((target) => trySendToTarget(target, updateUploads: false)),
       );
-      return _DraftXmppSendResult(
-        completedRecipientKeys: completedRecipientKeys,
-        hasFailures: hasFailures,
-      );
+      return !hasFailures;
     }
 
     final pendingTargets = targets.toList();
@@ -1887,10 +1873,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         ),
       );
     }
-    return _DraftXmppSendResult(
-      completedRecipientKeys: completedRecipientKeys,
-      hasFailures: hasFailures,
-    );
+    return !hasFailures;
   }
 
   Future<List<Attachment>> _bundleEmailAttachments({

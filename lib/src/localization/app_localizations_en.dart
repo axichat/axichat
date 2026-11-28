@@ -1220,6 +1220,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to send message. Please try again.';
 
   @override
+  String composerSendFailedTo(String names) {
+    return 'Couldn’t send to $names.';
+  }
+
+  @override
+  String composerSendUnconfirmedFor(String names) {
+    return 'Couldn’t confirm the send to $names.';
+  }
+
+  @override
+  String composerSendNotAttemptedFor(String names) {
+    return 'Send not attempted for $names.';
+  }
+
+  @override
   String get chatComposerPartialSendWarning =>
       'Some content may already have been sent. Sending this draft again may create duplicates.';
 

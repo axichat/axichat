@@ -162,13 +162,8 @@ EventTransformer<ChatMessageSent> _dedupeConcurrentChatMessageSends() {
 }
 
 final class _ChatXmppSendResult {
-  const _ChatXmppSendResult({
-    required this.completedRecipientKeys,
-    required this.hasFailures,
-    this.messageError,
-  });
+  const _ChatXmppSendResult({required this.hasFailures, this.messageError});
 
-  final Set<ComposerRecipientKey> completedRecipientKeys;
   final bool hasFailures;
   final MessageError? messageError;
 }
@@ -730,6 +725,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   int _referencedMessagesGeneration = 0;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;
+  DraftCausalToken? _draftRevisionWithoutSubmission;
   String? _relatedChatHistoryPrincipalChatId;
   StreamSubscription<LinkedXmppAccountStatus?>?
   _linkedXmppAccountStatusSubscription;
@@ -7475,9 +7471,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         (attachmentsViaEmail && hasQueuedEmailAttachments
             ? (shouldBundleEmailAttachments ? 1 : queuedAttachments.length)
             : 0);
-    final xmppSendUnitCount =
-        (attachmentsViaXmpp ? queuedAttachments.length : 0) +
-        ((shouldAttemptXmppFanOut || shouldAttemptXmppDirect) ? 1 : 0);
     final service = _emailService;
     if (requiresEmail && service == null) {
       emit(
@@ -7717,11 +7710,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final preparedDraft = preparedCheckpoint?.draft;
     var emailSendSucceeded = false;
     var xmppSendSucceeded = false;
-    var xmppAttempted = false;
+    var emailBundleFailed = false;
+    int? preparedXmppPartCount;
+    var storedXmppAttachmentPart = false;
     final sendProgress = ComposerSendProgress(
       event.recipients.map((recipient) => recipient.recipientKey),
     );
-    final xmppCompletedRecipientKeys = <ComposerRecipientKey>{};
     var retainedAttachments = List<PendingAttachment>.from(attachments);
     try {
       if (preparedDraft != null &&
@@ -7749,6 +7743,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               caption: emailBodyTrimmed?.isNotEmpty == true ? emailBody : null,
             );
           } on EmailAttachmentBundleException catch (error, stackTrace) {
+            emailBundleFailed = true;
             _log.warning(
               'Failed to bundle email attachments',
               error,
@@ -7888,13 +7883,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       var xmppAttachmentsSent = !attachmentsViaXmpp;
       var xmppBodySent = !(shouldAttemptXmppFanOut || shouldAttemptXmppDirect);
-      if (requiresXmpp) {
-        xmppAttempted = true;
-      }
       if (attachmentsViaXmpp) {
         final result = await _sendXmppAttachments(
           attachments: queuedAttachments,
           draft: preparedDraft,
+          progress: sendProgress,
           pendingAttachments: attachments,
           chat: chat,
           recipients: xmppRecipients,
@@ -7903,24 +7896,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           quotedDraft: quotedDraft,
           saveFailureDraft: false,
           caption: xmppBody,
+          onPrepared: (partCount) => preparedXmppPartCount = partCount,
+          onLocalMessageStored: (_) => storedXmppAttachmentPart = true,
         );
-        xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
         if (result.hasFailures) return;
         xmppAttachmentsSent = true;
-        if (result.completedRecipientKeys.isNotEmpty) {
-          _messageService.notifyDemoOutboundAttachmentMessage(
-            chatId: chat.chatId,
-          );
-        }
+        _messageService.notifyDemoOutboundAttachmentMessage(
+          chatId: chat.chatId,
+        );
       }
       if (shouldAttemptXmppFanOut) {
         final result = await _sendXmppFanOut(
+          progress: sendProgress,
           recipients: xmppRecipients,
           body: xmppBody,
           subject: subject,
           quotedDraft: quotedDraft,
         );
-        xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
         xmppBodySent = !result.hasFailures;
         if (result.hasFailures) {
           emit(
@@ -8008,39 +8000,34 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           sendProgress.markCompletedAll(
             emailRecipients.map((recipient) => recipient.recipientKey),
           );
-        } else {
+        } else if (!emailBundleFailed) {
           sendProgress.markMissingAs(
             emailRecipients.map((recipient) => recipient.recipientKey),
             SendRecipientOutcome.failed,
           );
         }
       }
-      if (requiresXmpp) {
-        sendProgress.markCompletedAll(xmppCompletedRecipientKeys);
-        if (xmppSendSucceeded) {
-          sendProgress.markCompletedAll(
-            xmppRecipients.map((recipient) => recipient.recipientKey),
-          );
-        } else {
-          sendProgress.markMissingAs(
-            xmppRecipients.map((recipient) => recipient.recipientKey),
-            xmppAttempted
-                ? SendRecipientOutcome.failed
-                : SendRecipientOutcome.notAttempted,
-          );
-        }
-      }
       final resendMayDuplicate =
           !shouldClearComposer &&
-          (sendProgress.completedKeys.isNotEmpty ||
+          ((draftCausalToken?.mayHaveBeenSent == true &&
+                  draftCausalToken != _draftRevisionWithoutSubmission) ||
+              sendProgress.completedKeys.isNotEmpty ||
               sendProgress.outcomes.containsValue(
                 SendRecipientOutcome.unknown,
               ) ||
               (requiresEmail && emailSendUnitCount > 1) ||
-              (xmppAttempted && xmppSendUnitCount > 1));
-      final outcomeMessage = resendMayDuplicate
-          ? ChatMessageKey.chatComposerPartialSendWarning
-          : state.composerError ?? ChatMessageKey.chatComposerSendFailed;
+              ((preparedXmppPartCount ?? 0) > 1 && storedXmppAttachmentPart));
+      _draftRevisionWithoutSubmission =
+          (emailBundleFailed ||
+                  (attachmentsViaXmpp &&
+                      !requiresEmail &&
+                      preparedXmppPartCount == null)) &&
+              !resendMayDuplicate &&
+              !shouldClearComposer
+          ? preparedDraft?.causalToken
+          : null;
+      final outcomeMessage =
+          state.composerError ?? ChatMessageKey.chatComposerSendFailed;
       final outcomePendingAttachments = shouldClearComposer
           ? attachments
           : retainedAttachments;
@@ -10539,6 +10526,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<_ChatXmppSendResult> _sendXmppAttachments({
     Draft? draft,
+    ComposerSendProgress? progress,
     required Iterable<PendingAttachment> attachments,
     required List<PendingAttachment> pendingAttachments,
     required Chat chat,
@@ -10549,14 +10537,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool saveFailureDraft = true,
     String? caption,
     String? htmlCaption,
+    void Function(int partCount)? onPrepared,
     void Function(String messageId)? onLocalMessageStored,
   }) async {
     final orderedAttachments = attachments.toList(growable: false);
     if (orderedAttachments.isEmpty) {
-      return const _ChatXmppSendResult(
-        completedRecipientKeys: <ComposerRecipientKey>{},
-        hasFailures: false,
-      );
+      return const _ChatXmppSendResult(hasFailures: false);
     }
     _requirePreparedAttachmentRecipients(recipients, MessageTransport.xmpp);
     final shouldGroupAttachments = orderedAttachments.length > 1;
@@ -10567,6 +10553,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       targetsByChatId.putIfAbsent(intent.chatId, () => recipient.target);
       (recipientsByChatId[intent.chatId] ??= []).add(recipient);
     }
+    Iterable<ComposerRecipientKey> keysFor(String chatId) =>
+        recipientsByChatId[chatId]!.map((recipient) => recipient.recipientKey);
+
+    void markInterrupted(String chatId) {
+      for (final key in keysFor(chatId)) {
+        progress?.markUnknown(key);
+      }
+    }
+
     final attachmentGroupIds = <String, String?>{};
     if (shouldGroupAttachments) {
       for (final entry in targetsByChatId.entries) {
@@ -10644,21 +10639,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         reusable = prepared.uploads;
         captionedSends[chatId] = prepared.send;
       } on XmppMessageException catch (error) {
+        progress?.markFailedAll(keysFor(chatId));
         emit(
           state.copyWith(composerError: _xmppAttachmentFailureMessage(error)),
         );
-        return const _ChatXmppSendResult(
-          completedRecipientKeys: {},
-          hasFailures: true,
-        );
+        return const _ChatXmppSendResult(hasFailures: true);
       }
     }
+    onPrepared?.call(
+      orderedAttachments.length + (captionedSends.isEmpty ? 0 : 1),
+    );
     var hasFailures = false;
     for (final entry in captionedSends.entries) {
       try {
         await entry.value();
         successfulAttachmentCounts[entry.key] = orderedAttachments.length;
+        progress?.markCompletedAll(keysFor(entry.key));
+      } on XmppAbortedException {
+        markInterrupted(entry.key);
+        rethrow;
       } on XmppMessageException catch (error) {
+        progress?.markFailedAll(keysFor(entry.key));
         failedChatIds.add(entry.key);
         hasFailures = true;
         emit(
@@ -10760,7 +10761,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           }
           successfulAttachmentCounts[chatId] =
               (successfulAttachmentCounts[chatId] ?? 0) + 1;
+          if (successfulAttachmentCounts[chatId] == orderedAttachments.length) {
+            progress?.markCompletedAll(keysFor(chatId));
+          }
+        } on XmppAbortedException {
+          markInterrupted(chatId);
+          rethrow;
         } on XmppMessageException catch (error, stackTrace) {
+          progress?.markFailedAll(keysFor(chatId));
           failedChatIds.add(chatId);
           hasFailures = true;
           targetFailedThisAttachment = true;
@@ -10803,21 +10811,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         break;
       }
     }
-    final completedRecipientKeys = <ComposerRecipientKey>{};
-    for (final entry in successfulAttachmentCounts.entries) {
-      if (entry.value != orderedAttachments.length) {
-        continue;
-      }
-      completedRecipientKeys.addAll(
-        (recipientsByChatId[entry.key] ?? const <ComposerRecipient>[]).map(
-          (recipient) => recipient.recipientKey,
-        ),
-      );
-    }
-    return _ChatXmppSendResult(
-      completedRecipientKeys: completedRecipientKeys,
-      hasFailures: hasFailures,
-    );
+    return _ChatXmppSendResult(hasFailures: hasFailures);
   }
 
   ChatMessageKey _xmppAttachmentFailureMessage(Exception error) {
@@ -11610,10 +11604,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<_ChatXmppSendResult> _sendXmppFanOut({
     required List<ComposerRecipient> recipients,
+    required ComposerSendProgress progress,
     required String body,
     required String? subject,
     required Message? quotedDraft,
-    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final recipientsByChatId = <String, List<ComposerRecipient>>{};
     for (final recipient in recipients) {
@@ -11629,12 +11623,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     if (recipients.isNotEmpty && recipientsByChatId.isEmpty) {
-      return const _ChatXmppSendResult(
-        completedRecipientKeys: <ComposerRecipientKey>{},
-        hasFailures: true,
-      );
+      return const _ChatXmppSendResult(hasFailures: true);
     }
-    final completedRecipientKeys = <ComposerRecipientKey>{};
     var hasFailures = false;
     MessageError? messageError;
     for (final entry in recipientsByChatId.entries) {
@@ -11655,21 +11645,28 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             text: text,
             subject: subject,
             quotedMessage: quote,
-            onLocalMessageStored: onLocalMessageStored,
           );
         } else {
-          await _messageService.sendMessage(
+          await _messageService.submitMessage(
             chatId: chatId,
             text: text,
             subject: subject,
             quotedMessage: quote,
-            onLocalMessageStored: onLocalMessageStored,
           );
         }
-        completedRecipientKeys.addAll(
+        progress.markCompletedAll(
           entry.value.map((recipient) => recipient.recipientKey),
         );
-      } on XmppMessageException catch (error, stackTrace) {
+      } on XmppAbortedException {
+        for (final recipient in entry.value) {
+          progress.markUnknown(recipient.recipientKey);
+        }
+        hasFailures = true;
+        break;
+      } on XmppException catch (error, stackTrace) {
+        progress.markFailedAll(
+          entry.value.map((recipient) => recipient.recipientKey),
+        );
         hasFailures = true;
         if (error.wrapped case final MessageError currentError) {
           messageError ??= currentError;
@@ -11678,7 +11675,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     return _ChatXmppSendResult(
-      completedRecipientKeys: completedRecipientKeys,
       hasFailures: hasFailures,
       messageError: messageError,
     );

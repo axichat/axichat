@@ -1255,6 +1255,21 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d\'envoyer le message. Veuillez réessayer.';
 
   @override
+  String composerSendFailedTo(String names) {
+    return 'Échec de l’envoi à $names.';
+  }
+
+  @override
+  String composerSendUnconfirmedFor(String names) {
+    return 'Impossible de confirmer l’envoi à $names.';
+  }
+
+  @override
+  String composerSendNotAttemptedFor(String names) {
+    return 'Aucune tentative d’envoi à $names.';
+  }
+
+  @override
   String get chatComposerPartialSendWarning =>
       'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons.';
 
