@@ -71,7 +71,10 @@ import 'package:flutter/rendering.dart'
         RenderProxySliver,
         RenderSliver,
         RenderSliverHelpers,
-        RenderSliverList,
+        RenderProxyBox,
+        SliverConstraints,
+        PipelineOwner,
+        SliverLayoutDimensions,
         RendererBinding,
         SliverGeometry,
         SliverHitTestResult,
@@ -5674,6 +5677,7 @@ class _SidebarSectionBody extends StatelessWidget {
       sliver: SliverIgnorePointer(
         ignoring: !interactive,
         sliver: _SidebarSizeTransition(
+          outgoing: !interactive,
           fraction: visibleFraction,
           child: SliverOpacity(opacity: visibleFraction, sliver: sliver),
         ),
@@ -5683,24 +5687,33 @@ class _SidebarSectionBody extends StatelessWidget {
 }
 
 class _SidebarSizeTransition extends SingleChildRenderObjectWidget {
-  const _SidebarSizeTransition({required this.fraction, required super.child});
+  const _SidebarSizeTransition({
+    required this.fraction,
+    required this.outgoing,
+    required super.child,
+  });
+  final bool outgoing;
   final double fraction;
 
   @override
   _RenderSidebarSizeTransition createRenderObject(BuildContext context) =>
-      _RenderSidebarSizeTransition(fraction);
+      _RenderSidebarSizeTransition(fraction, outgoing);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderSidebarSizeTransition renderObject,
   ) {
-    renderObject.fraction = fraction;
+    renderObject
+      ..outgoing = outgoing
+      ..fraction = fraction;
   }
 }
 
 class _RenderSidebarSizeTransition extends RenderProxySliver {
-  _RenderSidebarSizeTransition(this._fraction);
+  _RenderSidebarSizeTransition(this._fraction, this.outgoing);
+  bool outgoing;
+  double? _outgoingOffset;
   double _fraction;
   set fraction(double value) {
     if (_fraction == value) return;
@@ -5710,7 +5723,21 @@ class _RenderSidebarSizeTransition extends RenderProxySliver {
 
   @override
   void performLayout() {
-    super.performLayout();
+    if (outgoing && child!.geometry != null) {
+      _outgoingOffset ??= child!.constraints.scrollOffset;
+      final offset = _outgoingOffset!;
+      child!.layout(
+        constraints.copyWith(
+          scrollOffset: offset,
+          cacheOrigin: math.max(-offset, constraints.cacheOrigin),
+        ),
+        parentUsesSize: true,
+      );
+      geometry = child!.geometry;
+    } else {
+      _outgoingOffset = null;
+      super.performLayout();
+    }
     final natural = geometry!;
     if (_fraction == 1 || natural.scrollOffsetCorrection != null) return;
     final extent = natural.scrollExtent * _fraction;
@@ -5994,69 +6021,187 @@ class _RenderSidebarSectionDropTarget extends RenderSliver
   }
 }
 
-class _SidebarTaskSliver extends SliverList {
-  const _SidebarTaskSliver({super.key, required super.delegate});
+class _SidebarRowExtents extends ChangeNotifier {
+  List<String> _ids = const [];
+  Map<String, int> _indexes = const {};
+  List<double> _heights = const [];
+  final _measurements = <int, double>{};
+  bool _layingOutRows = false;
+  double _total = 0;
+  Object? _requestedEdge;
 
-  @override
-  RenderSliverList createRenderObject(BuildContext context) =>
-      _RenderSidebarTaskList(
-        childManager: context as SliverMultiBoxAdaptorElement,
-      );
+  void configure(List<String> ids, double estimate) {
+    if (listEquals(_ids, ids)) return;
+    _heights = [
+      for (final id in ids)
+        if (_indexes[id] case final index?) _heights[index] else estimate,
+    ];
+    _total = _heights.fold(0.0, (sum, height) => sum + height);
+    _ids = ids;
+    _indexes = {for (final (index, id) in ids.indexed) id: index};
+    _measurements.clear();
+  }
+
+  int? indexForKey(Key key) =>
+      key is ValueKey<String> ? _indexes[key.value] : null;
+
+  double? extentAt(int index, SliverLayoutDimensions _) =>
+      index < _heights.length ? _heights[index] : null;
+
+  void reveal(Object key) {
+    _requestedEdge = key;
+    notifyListeners();
+  }
+
+  double applyMeasurements(double scrollOffset) {
+    var leading = 0.0;
+    var firstVisible = 0;
+    while (firstVisible < _heights.length &&
+        leading + _heights[firstVisible] <= scrollOffset) {
+      leading += _heights[firstVisible++];
+    }
+    var correction = 0.0;
+    for (final entry in _measurements.entries) {
+      final delta = entry.value - _heights[entry.key];
+      if (entry.key < firstVisible) correction += delta;
+      _total += delta;
+      _heights[entry.key] = entry.value;
+    }
+    _measurements.clear();
+    return correction;
+  }
 }
 
-class _RenderSidebarTaskList extends RenderSliverList {
-  _RenderSidebarTaskList({required super.childManager});
+class _SidebarMeasuredRow extends SingleChildRenderObjectWidget {
+  _SidebarMeasuredRow({
+    required this.extents,
+    required this.taskId,
+    required super.child,
+  }) : super(key: ValueKey(taskId));
+  final _SidebarRowExtents extents;
+  final String taskId;
 
-  int? _requestedEdge;
+  @override
+  _RenderSidebarMeasuredRow createRenderObject(BuildContext context) =>
+      _RenderSidebarMeasuredRow(extents, taskId);
+}
 
-  void prepareEdge(int index) {
-    if (firstChild != null &&
-        (index < indexOf(firstChild!) || index > indexOf(lastChild!))) {
-      _requestedEdge = index;
-      markNeedsLayout();
+class _RenderSidebarMeasuredRow extends RenderProxyBox {
+  _RenderSidebarMeasuredRow(this.extents, this.taskId);
+  final _SidebarRowExtents extents;
+  final String taskId;
+
+  @override
+  void markNeedsLayout() {
+    super.markNeedsLayout();
+    if (extents._layingOutRows || !attached) return;
+    for (var node = parent; node != null; node = node.parent) {
+      node.markNeedsLayout();
+      if (node is _RenderSidebarListLayout) break;
     }
   }
 
   @override
   void performLayout() {
-    final index = _requestedEdge;
-    _requestedEdge = null;
-    final extent = geometry?.scrollExtent;
-    if (index != null && extent != null && childManager.childCount > 0) {
-      final count = childManager.childCount;
-      if ((index == 0 && constraints.scrollOffset == 0) ||
-          (index == count - 1 &&
-              constraints.scrollOffset + constraints.viewportMainAxisExtent >=
-                  extent)) {
-        collectGarbage(childCount, 0);
-        addInitialChild(index: index, layoutOffset: extent * index / count);
-      }
+    child!.layout(
+      BoxConstraints.tightFor(width: constraints.maxWidth),
+      parentUsesSize: true,
+    );
+    final height = child!.size.height;
+    size = constraints.constrain(child!.size);
+    final index = extents._indexes[taskId];
+    if (index != null && extents._heights[index] != height) {
+      extents._measurements[index] = height;
     }
-    super.performLayout();
   }
 }
 
-class _SidebarReorderableTaskSliver extends SliverReorderableList {
-  const _SidebarReorderableTaskSliver({
-    super.key,
-    required super.itemCount,
-    required super.itemBuilder,
-    required super.onReorderItem,
-    required super.proxyDecorator,
-  });
+class _SidebarListLayout extends SingleChildRenderObjectWidget {
+  const _SidebarListLayout({required this.extents, required super.child});
+  final _SidebarRowExtents extents;
 
   @override
-  SliverReorderableListState createState() =>
-      _SidebarReorderableTaskSliverState();
+  _RenderSidebarListLayout createRenderObject(BuildContext context) =>
+      _RenderSidebarListLayout(extents, Scrollable.of(context).position);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSidebarListLayout render,
+  ) {
+    render.position = Scrollable.of(context).position;
+    render.markNeedsLayout();
+  }
 }
 
-class _SidebarReorderableTaskSliverState extends SliverReorderableListState {
+class _RenderSidebarListLayout extends RenderProxySliver {
+  _RenderSidebarListLayout(this.extents, this.position);
+  final _SidebarRowExtents extents;
+  ScrollPosition position;
+
   @override
-  Widget build(BuildContext context) {
-    final list = super.build(context);
-    return list is SliverList
-        ? _SidebarTaskSliver(delegate: list.delegate)
-        : list;
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    extents.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    extents.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  void _invalidateExtents(RenderObject node) {
+    if (node is RenderSliver) {
+      node.markNeedsLayout();
+      node.visitChildren(_invalidateExtents);
+    }
+  }
+
+  @override
+  void performLayout() {
+    final key = extents._requestedEdge;
+    extents._requestedEdge = null;
+    final ids = extents._ids;
+    if (key != null &&
+        ids.isNotEmpty &&
+        position.hasPixels &&
+        (key == ids.first || key == ids.last)) {
+      final inset = key == ids.first
+          ? 0.0
+          : math.max(
+              0.0,
+              extents._total - constraints.viewportMainAxisExtent / 2,
+            );
+      final correction =
+          constraints.precedingScrollExtent + inset - position.pixels;
+      if (correction.abs() > precisionErrorTolerance) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
+    while (true) {
+      extents._layingOutRows = true;
+      try {
+        super.performLayout();
+      } finally {
+        extents._layingOutRows = false;
+      }
+      if (geometry!.scrollOffsetCorrection != null) return;
+      if (extents._measurements.isEmpty) break;
+      final correction = extents.applyMeasurements(constraints.scrollOffset);
+      invokeLayoutCallback<SliverConstraints>(
+        (_) => _invalidateExtents(child!),
+      );
+      if (correction.abs() > precisionErrorTolerance) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
+    geometry = geometry!.copyWith(
+      scrollExtent: extents._total,
+      maxPaintExtent: extents._total,
+    );
   }
 }
 
@@ -6097,57 +6242,70 @@ class _SidebarTaskList extends StatefulWidget {
 
 class _SidebarTaskListState extends State<_SidebarTaskList> {
   final _focus = AxiCollectionFocusController();
-  final _listKey = GlobalKey();
+  final _extents = _SidebarRowExtents();
   final _rowFocusKeys = <String, GlobalKey>{};
+
+  void _configureRows() => _extents.configure([
+    for (final task in widget.tasks) task.id,
+  ], context.sizing.listTileOneLineMinHeight);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _configureRows();
+  }
 
   @override
   void didUpdateWidget(covariant _SidebarTaskList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tasks != widget.tasks) _configureRows();
     if (!widget.reorderable) {
       _rowFocusKeys.clear();
     } else if (_rowFocusKeys.isNotEmpty && oldWidget.tasks != widget.tasks) {
-      final ids = widget.tasks.map((task) => task.id).toSet();
-      _rowFocusKeys.removeWhere((id, _) => !ids.contains(id));
+      _rowFocusKeys.removeWhere((id, _) => !_extents._indexes.containsKey(id));
     }
   }
 
   @override
   void dispose() {
+    _extents.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  Future<bool> _revealTask(Object key) => revealAxiCollectionItem(
-    context: context,
-    itemKey: key,
-    collectionController: _focus,
-    collectionSliver: () {
-      final renderObject = _listKey.currentContext?.findRenderObject();
-      if (renderObject is _RenderSidebarTaskList) {
-        final keys = _focus.itemKeys;
-        if (key == keys.first) {
-          renderObject.prepareEdge(0);
-        } else if (key == keys.last) {
-          renderObject.prepareEdge(keys.length - 1);
-        }
+  Future<bool> _revealTask(Object key) async {
+    final keys = _focus.itemKeys;
+    if (keys.isNotEmpty &&
+        _focus.itemContext(key) == null &&
+        (key == keys.first || key == keys.last)) {
+      _extents.reveal(key);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted ||
+          !_focus.isFocusRequestCurrent(key) ||
+          _focus.itemContext(key) == null) {
+        return false;
       }
-      return renderObject is RenderSliver ? renderObject : null;
-    },
-  );
+    }
+    return revealAxiCollectionItem(
+      context: context,
+      itemKey: key,
+      collectionController: _focus,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final tasks = widget.tasks;
-    final taskIndexes = <Key, int>{
-      for (final (index, task) in tasks.indexed) ValueKey(task.id): index,
-    };
-    Widget taskRow(BuildContext context, int index) => _SidebarCollectionTask(
-      key: ValueKey(tasks[index].id),
-      focusKey: widget.reorderable
-          ? _rowFocusKeys.putIfAbsent(tasks[index].id, GlobalKey.new)
-          : null,
-      owner: widget,
-      index: index,
+    Widget taskRow(BuildContext context, int index) => _SidebarMeasuredRow(
+      extents: _extents,
+      taskId: tasks[index].id,
+      child: _SidebarCollectionTask(
+        focusKey: widget.reorderable
+            ? _rowFocusKeys.putIfAbsent(tasks[index].id, GlobalKey.new)
+            : null,
+        owner: widget,
+        index: index,
+      ),
     );
 
     final onReorder = widget.onReorder;
@@ -6155,7 +6313,7 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
       slivers: [
         AxiCollectionFocus.sliver(
           controller: _focus,
-          itemKeys: [for (final task in tasks) task.id],
+          itemKeys: _extents._ids,
           emptyLabel: widget.emptyLabel,
           revealItem: _revealTask,
           child: tasks.isEmpty
@@ -6180,40 +6338,41 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
                 )
               : SliverPadding(
                   padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
-                  sliver: widget.reorderable && onReorder != null
-                      ? _SidebarReorderableTaskSliver(
-                          key: _listKey,
-                          itemCount: tasks.length,
-                          onReorderItem: onReorder,
-                          proxyDecorator: (_, index, _) => IgnorePointer(
-                            child: Material(
-                              color: Colors.transparent,
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: context.spacing.s,
-                                ),
-                                child: widget.taskTileBuilder(
-                                  tasks[index],
-                                  TaskListReorderHandle(
-                                    index: index,
-                                    requiresLongPress:
-                                        widget.requiresLongPressForReorder,
+                  sliver: _SidebarListLayout(
+                    extents: _extents,
+                    child: widget.reorderable && onReorder != null
+                        ? SliverReorderableList(
+                            itemExtentBuilder: _extents.extentAt,
+                            itemCount: tasks.length,
+                            onReorderItem: onReorder,
+                            proxyDecorator: (_, index, _) => IgnorePointer(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: context.spacing.s,
                                   ),
-                                  enableInteraction: false,
+                                  child: widget.taskTileBuilder(
+                                    tasks[index],
+                                    TaskListReorderHandle(
+                                      index: index,
+                                      requiresLongPress:
+                                          widget.requiresLongPressForReorder,
+                                    ),
+                                    enableInteraction: false,
+                                  ),
                                 ),
                               ),
                             ),
+                            itemBuilder: taskRow,
+                          )
+                        : SliverVariedExtentList.builder(
+                            itemBuilder: taskRow,
+                            itemCount: tasks.length,
+                            itemExtentBuilder: _extents.extentAt,
+                            findChildIndexCallback: _extents.indexForKey,
                           ),
-                          itemBuilder: taskRow,
-                        )
-                      : _SidebarTaskSliver(
-                          key: _listKey,
-                          delegate: SliverChildBuilderDelegate(
-                            taskRow,
-                            childCount: tasks.length,
-                            findChildIndexCallback: (key) => taskIndexes[key],
-                          ),
-                        ),
+                  ),
                 ),
         ),
         SliverToBoxAdapter(child: widget.trailingAddForm),
@@ -6224,7 +6383,6 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
 
 class _SidebarCollectionTask extends StatelessWidget {
   const _SidebarCollectionTask({
-    super.key,
     this.focusKey,
     required this.owner,
     required this.index,

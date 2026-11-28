@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:math' as math;
-
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:flutter/rendering.dart';
@@ -13,7 +11,6 @@ Future<bool> revealAxiCollectionItem({
   required Object itemKey,
   required AxiCollectionFocusController collectionController,
   ScrollController? scrollController,
-  RenderSliver? Function()? collectionSliver,
 }) async {
   if (!context.mounted) return false;
   final scrollable = scrollController == null
@@ -41,21 +38,11 @@ Future<bool> revealAxiCollectionItem({
     final targetIndex = keys.indexOf(itemKey);
     if (targetIndex < 0) return false;
 
-    final sliver = collectionSliver?.call();
-    final geometry = sliver?.geometry;
-    final start = geometry == null
-        ? position.minScrollExtent
-        : sliver!.constraints.precedingScrollExtent;
     double nextOffset;
     if (targetIndex == 0) {
-      nextOffset = start;
+      nextOffset = position.minScrollExtent;
     } else if (targetIndex == keys.length - 1) {
-      nextOffset = geometry == null
-          ? position.maxScrollExtent
-          : math.max(
-              start,
-              start + geometry.scrollExtent - position.viewportDimension / 2,
-            );
+      nextOffset = position.maxScrollExtent;
     } else {
       int? nearestIndex;
       double? nearestDistance;
