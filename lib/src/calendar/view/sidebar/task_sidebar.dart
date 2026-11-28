@@ -2784,9 +2784,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     EditTaskInitialFocus initialFocus = EditTaskInitialFocus.title,
   }) async {
     notifyCalendarTaskDragTipTaskPickedUp(context);
-    final locate = context.read;
-    final CalendarTask? displayTask = locate<B>().state.model
-        .resolveTaskInstance(task.id);
+    final calendarBloc = context.read<B>();
+    final calendarState = calendarBloc.state;
+    final CalendarTask? displayTask = calendarState.model.resolveTaskInstance(
+      task.id,
+    );
     if (displayTask == null || displayTask.id != task.id) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return false;
@@ -2796,10 +2798,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
     final String baseId = displayTask.baseId;
     final bool shouldUpdateOccurrence =
-        !locate<B>().state.model.tasks.containsKey(task.id) &&
+        !calendarState.model.tasks.containsKey(task.id) &&
         displayTask.isOccurrence;
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
-    final calendarState = locate<B>().state;
     final LocationAutocompleteHelper locationHelper =
         LocationAutocompleteHelper.fromState(calendarState);
     final CalendarMethod? collectionMethod =
@@ -2829,7 +2830,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           }
 
           return BlocProvider.value(
-            value: locate<B>(),
+            value: calendarBloc,
             child: BlocBuilder<B, CalendarState>(
               buildWhen: (previous, current) =>
                   previous.isSelectionMode != current.isSelectionMode ||
