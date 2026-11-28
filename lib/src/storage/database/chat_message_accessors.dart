@@ -73,14 +73,21 @@ mixin _RosterChatProjection on _$XmppDrift {
   String get principalAccountJid;
   MessageTransport? get _principalSelfChatTransport;
 
+  MessageTransport _sessionTransport(
+    MessageTransport stored, {
+    required bool principalSelf,
+  }) => principalSelf && _principalSelfChatTransport == MessageTransport.email
+      ? MessageTransport.email
+      : stored;
+
   Chat _sessionChat(Chat chat) {
-    if (_principalSelfChatTransport == MessageTransport.email &&
-        chat.transport.isXmpp &&
-        chat.accountJid == principalAccountJid &&
-        chat.isSelfChat) {
-      return chat.copyWith(transport: MessageTransport.email);
-    }
-    return chat;
+    final transport = _sessionTransport(
+      chat.transport,
+      principalSelf: chat.accountJid == principalAccountJid && chat.isSelfChat,
+    );
+    return chat.transport == transport
+        ? chat
+        : chat.copyWith(transport: transport);
   }
 
   Expression<bool> _principalRosterChat($ChatsTable chat) =>
@@ -425,10 +432,21 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final chats = table.unreadCount.sum(filter: request.not());
     final requests = table.unreadCount.sum(filter: request);
+    final principalSelf =
+        table.type.equals(ChatType.chat.index) &
+        table.accountJid.equals(attachedDatabase.principalAccountJid) &
+        table.peerJid.equalsExp(table.accountJid) &
+        table.archiveSourceChatId.isNull();
     final query = selectOnly(table)
-      ..addColumns([table.accountJid, table.transport, chats, requests])
+      ..addColumns([
+        table.accountJid,
+        table.transport,
+        principalSelf,
+        chats,
+        requests,
+      ])
       ..where(_visibleNonSpam)
-      ..groupBy([table.accountJid, table.transport]);
+      ..groupBy([table.accountJid, table.transport, principalSelf]);
     return query.watch().map((rows) {
       final byAccount =
           <
@@ -449,11 +467,18 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         if (transport == null) {
           throw StateError("Unread aggregate has no transport");
         }
-        byAccount[(
-              accountJid: accountJid,
-              transport: MessageTransport.values[transport],
-            )] =
-            counts;
+        final key = (
+          accountJid: accountJid,
+          transport: attachedDatabase._sessionTransport(
+            MessageTransport.values[transport],
+            principalSelf: row.read(principalSelf) == true,
+          ),
+        );
+        final previous = byAccount[key];
+        byAccount[key] = (
+          chats: counts.chats + (previous?.chats ?? 0),
+          requests: counts.requests + (previous?.requests ?? 0),
+        );
       }
       return ChatUnreadCounts(
         chats: chatCount,

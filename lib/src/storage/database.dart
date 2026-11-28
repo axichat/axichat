@@ -14806,7 +14806,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   @override
   Future<Chat?> closeChat() async =>
-      (await chatsAccessor.closeOpen()).firstOrNull;
+      (await chatsAccessor.closeOpen()).map(_sessionChat).firstOrNull;
 
   @override
   Future<void> markChatFavorited({
