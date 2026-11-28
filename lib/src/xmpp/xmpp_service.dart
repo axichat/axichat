@@ -2480,7 +2480,10 @@ class XmppService extends XmppBase
       }
       final report = XmppManualRefreshReport.current;
       if (background) {
-        existing.activity.showForManualRefresh(emitXmppOperation);
+        existing.activity.showForManualRefresh(
+          emitXmppOperation,
+          retainFailureUntil: report?.retainFailureUntil,
+        );
         return existing.future;
       }
       if (report != null) existing.activity.join(report, emitXmppOperation);

@@ -62,8 +62,13 @@ final class XmppBootstrapActivity {
     }
   }
 
-  void recordReadiness(XmppOperationKind? kind, bool ready) {
-    if (group != null && group!.kind == kind && !ready) _stepFailed = true;
+  bool groups(XmppPubSubOperation operation) =>
+      group?.kind == operation.kind &&
+      (operation.kind != XmppOperationKind.pubSubFetch ||
+          group?.node == operation.node);
+
+  void recordReadiness(XmppPubSubOperation operation, bool ready) {
+    if (!ready && groups(operation)) _stepFailed = true;
   }
 
   void join(
@@ -76,10 +81,20 @@ final class XmppBootstrapActivity {
     }
   }
 
-  void showForManualRefresh(void Function(XmppOperationEvent) emit) {
+  void showForManualRefresh(
+    void Function(XmppOperationEvent) emit, {
+    Future<void>? retainFailureUntil,
+  }) {
+    if (isCurrent?.call() == false) return;
     _visibleOnManualRefresh = true;
     for (final operation in operations) {
       operation._showForManualRefresh(emit);
+      if (operation._succeeded == false &&
+          operation._emittedStage?.isEnd == true) {
+        operation._deferredFailureRetention = retainFailureUntil;
+        operation._emittedStage = XmppOperationStage.failed;
+        operation._restoreFailure(emit);
+      }
     }
   }
 
@@ -183,11 +198,13 @@ final class XmppPubSubOperation {
   }
 
   XmppManualRefreshReport? _manual;
+  Future<void>? _deferredFailureRetention;
   bool _visibleOnManualRefresh = false;
   String? _accountJid;
   int _progressRevision = 0;
   int get progressRevision => _progressRevision;
-  Future<void>? get retainFailureUntil => _manual?.retainFailureUntil;
+  Future<void>? get retainFailureUntil =>
+      _manual?.retainFailureUntil ?? _deferredFailureRetention;
 
   void join(
     XmppManualRefreshReport report,
@@ -301,9 +318,7 @@ final class XmppPubSubOperation {
     if (!visible) return action();
     final activity = XmppBootstrapActivity.current;
     if (activity != null &&
-        activity.group?.kind == kind &&
-        (kind != XmppOperationKind.pubSubFetch ||
-            activity.group?.node == node) &&
+        activity.groups(this) &&
         !identical(activity.group, this)) {
       return activity._step(this, emit, action, succeeded);
     }
