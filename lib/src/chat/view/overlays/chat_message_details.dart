@@ -72,26 +72,21 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
               state.chat?.chatId,
               profileJid,
             );
-            final transport = state.chat?.transport;
+            final transport = message.displayTransportFor(chat);
             final deltaMessageId = message.deltaMsgId;
-            final isEmailMessage = deltaMessageId != null;
-            final isEmailTransport =
-                isEmailMessage || transport?.isEmail == true;
-            final protocolLabel = isEmailMessage
-                ? MessageTransport.email.label
-                : transport?.label ?? MessageTransport.xmpp.label;
+            final protocolLabel = transport.label;
             final colors = context.colorScheme;
             final spacing = context.spacing;
             final sizing = context.sizing;
             final textTheme = context.textTheme;
             final settings = context.watch<SettingsCubit>().state;
             final protocolIcon = Icon(
-              isEmailMessage
+              transport.isEmail
                   ? LucideIcons.mail
                   : message.encryptionProtocol.isNotNone
                   ? LucideIcons.lock
                   : LucideIcons.messageCircle,
-              semanticLabel: isEmailMessage
+              semanticLabel: transport.isEmail
                   ? null
                   : message.encryptionProtocol.isNotNone
                   ? l10n.chatMessageEncrypted
@@ -99,7 +94,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
               size: sizing.menuItemIconSize,
               color: context.designMode.isRefined
                   ? colors.mutedForeground
-                  : isEmailMessage
+                  : transport.isEmail
                   ? colors.destructive
                   : colors.primary,
             );
@@ -108,11 +103,9 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 ? l10n.commonUnknownLabel
                 : _timestampFormat.format(timestamp);
             final showEmailRecipients =
-                isFromSelf && isEmailTransport && shareParticipants.isNotEmpty;
+                isFromSelf && transport.isEmail && shareParticipants.isNotEmpty;
             final showReactions =
-                !isEmailMessage &&
-                (transport == null || transport.isXmpp) &&
-                message.reactionsPreview.isNotEmpty;
+                transport.isXmpp && message.reactionsPreview.isNotEmpty;
             final copyLabel = l10n.chatActionCopy;
             final accountJid = chat.accountJid;
             if (isPlaceholderSender && accountJid == null) {
@@ -211,12 +204,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 xmppCapabilities?.supportsReceipts == true;
             final hasDeliveryFailure = message.hasDeliveryFailure;
             final showsReceivedStatus =
-                isEmailTransport ||
+                transport.isEmail ||
                 message.received ||
                 hasDeliveryFailure ||
                 supportsXmppMarkers ||
                 supportsXmppReceipts;
-            final showsDisplayedStatus = isEmailTransport
+            final showsDisplayedStatus = transport.isEmail
                 ? isFromSelf
                 : message.displayed ||
                       hasDeliveryFailure ||
@@ -460,12 +453,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                           ),
                         ],
                       ),
-                    if (transport?.isXmpp ?? false)
+                    if (transport.isXmpp)
                       _RecipientsRow(
                         sender: state.chat?.localizedDisplayName(context.l10n),
                         recipients: shareParticipants,
                       ),
-                    if (isEmailMessage)
+                    if (deltaMessageId != null)
                       EmailMessageRecipients(
                         chat: chat,
                         message: message,
@@ -573,7 +566,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                             ),
                         ],
                       ),
-                    if (isEmailMessage)
+                    if (deltaMessageId != null)
                       _MessageTextDumpSection(
                         content: rawHeaders,
                         title: l10n.chatMessageDetailsHeadersLabel,

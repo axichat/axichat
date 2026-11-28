@@ -1178,6 +1178,12 @@ extension MessageContent on Message {
     return (messageId: messageId);
   }
 
+  MessageTransport displayTransportFor(Chat? chat) =>
+      isEmailBacked ||
+          (chat != null && !chat.isSelfChat && chat.defaultTransport.isEmail)
+      ? MessageTransport.email
+      : MessageTransport.xmpp;
+
   MessageTransport? get replyTransportOverride =>
       isEmailBacked ? MessageTransport.email : null;
 

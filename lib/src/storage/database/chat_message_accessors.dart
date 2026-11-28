@@ -71,6 +71,17 @@ class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
 
 mixin _RosterChatProjection on _$XmppDrift {
   String get principalAccountJid;
+  MessageTransport? get _principalSelfChatTransport;
+
+  Chat _sessionChat(Chat chat) {
+    if (_principalSelfChatTransport == MessageTransport.email &&
+        chat.transport.isXmpp &&
+        chat.accountJid == principalAccountJid &&
+        chat.isSelfChat) {
+      return chat.copyWith(transport: MessageTransport.email);
+    }
+    return chat;
+  }
 
   Expression<bool> _principalRosterChat($ChatsTable chat) =>
       chat.accountJid.equals(principalAccountJid) &
@@ -93,7 +104,7 @@ mixin _RosterChatProjection on _$XmppDrift {
 
   Chat? _mapChatWithRoster(QueryRow row) {
     if (row.readNullable<String>('chats.jid') == null) return null;
-    final chat = chats.map(row.data, tablePrefix: 'chats');
+    final chat = _sessionChat(chats.map(row.data, tablePrefix: 'chats'));
     final jid = row.readNullable<String>('roster_jid');
     return jid == null
         ? chat
@@ -103,11 +114,13 @@ mixin _RosterChatProjection on _$XmppDrift {
   }
 
   Chat? _chatWithRoster(TypedResult row, $ChatsTable table) {
-    final chat = row.readTableOrNull(table);
+    final stored = row.readTableOrNull(table);
+    if (stored == null) return null;
+    final chat = _sessionChat(stored);
     final item = row.readTableOrNull(roster);
     return item == null
         ? chat
-        : chat?.copyWith(rosterContact: (jid: item.jid, title: item.title));
+        : chat.copyWith(rosterContact: (jid: item.jid, title: item.title));
   }
 }
 
@@ -271,7 +284,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         grouped
             .putIfAbsent(
               key,
-              () => (chat: row.readTable(table), parts: <Message>[]),
+              () => (
+                chat: attachedDatabase._sessionChat(row.readTable(table)),
+                parts: <Message>[],
+              ),
             )
             .parts
             .add(messagePart);

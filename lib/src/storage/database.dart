@@ -2177,6 +2177,7 @@ class XmppDrift extends _$XmppDrift
   final bool _inMemory;
   @override
   final String principalAccountJid;
+  @override
   MessageTransport? _principalSelfChatTransport;
   final String _releasedFileOwnerJid;
   final Future<void> Function(List<ChatSettingsSyncState>)?
@@ -12369,7 +12370,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
               emailChatAccounts.deltaAccountId.equals(accountId),
         );
     final row = await query.getSingleOrNull();
-    return row?.readTable(chats);
+    return row == null ? null : _sessionChat(row.readTable(chats));
   }
 
   @override
@@ -12387,7 +12388,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           emailChatAccounts.deltaChatId.equals(deltaChatId) &
               emailChatAccounts.deltaAccountId.equals(accountId),
         );
-    return query.watchSingleOrNull().map((row) => row?.readTable(chats));
+    return query.watchSingleOrNull().map(
+      (row) => row == null ? null : _sessionChat(row.readTable(chats)),
+    );
   }
 
   @override
@@ -12579,51 +12582,30 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       throw const ChatIdentityConflict();
     }
     await transaction(() async {
-      final existing = await chatsAccessor.selectAccountChat(
-        accountJid: principalAccountJid,
-        peerJid: principalAccountJid,
-        type: ChatType.chat,
-        includeListDetails: false,
-      );
-      if (existing != null &&
-          existing.isSelfChat &&
-          existing.transport != transport) {
-        await (update(
-          chats,
-        )..where((row) => row.chatId.equals(existing.chatId))).write(
-          ChatsCompanion(
-            transport: Value(transport),
-            encryptionProtocol: Value(
-              _initialChatEncryption(existing, transport),
-            ),
-          ),
-        );
+      if (transport.isXmpp) {
+        await _markDirectChatsXmppCapable([
+          principalAccountJid,
+        ], accountJid: principalAccountJid);
       }
-      _principalSelfChatTransport = transport;
+      if (_principalSelfChatTransport != transport) {
+        _principalSelfChatTransport = transport;
+        markTablesUpdated({chats});
+      }
     });
   }
 
-  MessageTransport _directChatDefault(
+  MessageTransport _storedDirectTransport(
     String? accountJid,
     String? peerJid,
     MessageTransport transport,
   ) {
-    if (accountJid == principalAccountJid && peerJid == principalAccountJid) {
-      return _principalSelfChatTransport ?? transport;
+    if (_principalSelfChatTransport == MessageTransport.xmpp &&
+        accountJid == principalAccountJid &&
+        peerJid == principalAccountJid) {
+      return MessageTransport.xmpp;
     }
     return transport;
   }
-
-  EncryptionProtocol _initialChatEncryption(
-    Chat chat,
-    MessageTransport transport,
-  ) =>
-      chat.type == ChatType.chat &&
-          transport.isXmpp &&
-          !chat.isAxichatWelcomeThread &&
-          chat.encryptionProtocol.isNone
-      ? EncryptionProtocol.defaultDirectXmpp
-      : chat.encryptionProtocol;
 
   @override
   Future<void> createChat(Chat chat) async {
@@ -12642,7 +12624,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     );
     await transaction(() async {
       final transport = prepared.isSelfChat
-          ? _directChatDefault(
+          ? _storedDirectTransport(
               prepared.accountJid,
               prepared.peerJid,
               prepared.transport,
@@ -12650,7 +12632,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           : prepared.transport;
       final resolvedChat = prepared.copyWith(
         transport: transport,
-        encryptionProtocol: _initialChatEncryption(prepared, transport),
+        encryptionProtocol:
+            prepared.type == ChatType.chat &&
+                transport.isXmpp &&
+                !prepared.isAxichatWelcomeThread &&
+                prepared.encryptionProtocol.isNone
+            ? EncryptionProtocol.defaultDirectXmpp
+            : prepared.encryptionProtocol,
       );
       final inserted = await into(
         chats,
@@ -12691,7 +12679,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         if (existing.type != ChatType.chat || existing.isDetachedArchive) {
           throw const ChatIdentityConflict();
         }
-        if (transport.isEmail && !existing.supportsEmail) {
+        if (transport.isEmail && !existing.isEmailBacked) {
           final updated = existing.copyWith(
             emailAddress: normalizedPeerJid,
             emailFromAddress: normalizedAccountJid,
@@ -12704,9 +12692,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
               emailFromAddress: Value(normalizedAccountJid),
             ),
           );
-          return updated;
+          return _sessionChat(updated);
         }
-        return existing;
+        return _sessionChat(existing);
       }
       final adopted = await _adoptLegacyPrincipalDirectChat(
         accountJid: normalizedAccountJid,
@@ -12715,7 +12703,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         includeListDetails: includeListDetails,
       );
       if (adopted != null) {
-        return adopted;
+        return _sessionChat(adopted);
       }
 
       final chat = Chat(
@@ -12757,7 +12745,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           'Failed to persist the canonical direct chat identity.',
         );
       }
-      return persisted;
+      return _sessionChat(persisted);
     });
   }
 
@@ -12784,24 +12772,12 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         !sameNormalizedAddressValue(explicitPeer, peerJid)) {
       return null;
     }
-    final defaultTransport = _directChatDefault(
-      accountJid,
-      peerJid,
-      candidate.transport,
-    );
     await (update(
       chats,
     )..where((row) => row.chatId.equals(candidate.chatId))).write(
-      ChatsCompanion(
-        accountJid: Value(accountJid),
-        peerJid: Value(peerJid),
-        transport: Value(defaultTransport),
-        encryptionProtocol: defaultTransport != candidate.transport
-            ? Value(_initialChatEncryption(candidate, defaultTransport))
-            : const Value.absent(),
-      ),
+      ChatsCompanion(accountJid: Value(accountJid), peerJid: Value(peerJid)),
     );
-    if (transport.isXmpp) {
+    if (_storedDirectTransport(accountJid, peerJid, transport).isXmpp) {
       await _markDirectChatsXmppCapable([peerJid], accountJid: accountJid);
     }
     return chatsAccessor.selectAccountChat(
@@ -13009,10 +12985,6 @@ WHERE transport = ?
     final normalizedJids = jids
         .map(normalizedBareAddressValue)
         .whereType<String>()
-        .where(
-          (peer) =>
-              _directChatDefault(account, peer, MessageTransport.xmpp).isXmpp,
-        )
         .toSet()
         .toList(growable: false);
     if (normalizedJids.isEmpty) return;

@@ -791,8 +791,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     avatarPathForBareJid: avatarPathForBareJid,
   );
   final isSelf = author.isSelf;
-  final isEmailMessage =
-      message.isEmailBacked || (isEmailChat && chat?.isSelfChat != true);
+  final isEmailMessage = message.displayTransportFor(chat).isEmail;
   final replyId = message.storedReplyId;
   final quotedMessage = replyId == null ? null : messageById[replyId];
   final shareContext = message.retracted

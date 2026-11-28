@@ -484,9 +484,9 @@ class PinnedMessageTile extends StatelessWidget {
         effectiveMessage?.stanzaID ??
         item.messageStanzaId.trim();
     final isEmailMessage =
-        chat.defaultTransport.isEmail ||
-        previewTimelineItem?.isEmailMessage == true ||
-        effectiveMessage?.isEmailBacked == true;
+        previewTimelineItem?.isEmailMessage ??
+        effectiveMessage?.displayTransportFor(chat).isEmail ??
+        chat.defaultTransport.isEmail;
     final rawRenderedText =
         (previewTimelineItem?.renderedText ?? sourceMessage?.plainText)
             ?.trim() ??
