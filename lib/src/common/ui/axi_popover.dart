@@ -560,24 +560,30 @@ final class _AxiPopoverState extends State<AxiPopover>
                 layout.childPaintTransform,
                 Offset.zero & layout.childSize,
               );
-              return Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: safeBounds,
-                    child: CustomSingleChildLayout(
-                      delegate: _AboveAnchorLayout(
-                        anchor: anchor.shift(-safeBounds.topLeft),
-                        gap: context.spacing.xs,
+              return TapRegion(
+                groupId: _groupId,
+                behavior: HitTestBehavior.deferToChild,
+                child: Overlay.wrap(
+                  child: Stack(
+                    children: [
+                      Positioned.fromRect(
+                        rect: safeBounds,
+                        child: CustomSingleChildLayout(
+                          delegate: _AboveAnchorLayout(
+                            anchor: anchor.shift(-safeBounds.topLeft),
+                            gap: context.spacing.xs,
+                          ),
+                          child: ShadAnimate(
+                            controller: _inputPopoverAnimation,
+                            effects: effects,
+                            autoPlay: false,
+                            child: Builder(builder: resolvedPopoverBuilder),
+                          ),
+                        ),
                       ),
-                      child: ShadAnimate(
-                        controller: _inputPopoverAnimation,
-                        effects: effects,
-                        autoPlay: false,
-                        child: Builder(builder: resolvedPopoverBuilder),
-                      ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               );
             },
           ),
