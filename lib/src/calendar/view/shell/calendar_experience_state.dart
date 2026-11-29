@@ -66,12 +66,8 @@ abstract class CalendarExperienceState<
   final Object _calendarShellHoverToken = Object();
   CalendarTaskOffGridDragController? _offGridDragController;
   bool _calendarShellOffGridHovering = false;
-  bool _focusedCriticalPathNoticeScheduled = false;
-  bool _focusedCriticalPathNoticeForceScheduled = false;
+  String? _dismissedFocusedPathId;
   CalendarState? _lastFocusedCriticalPathNoticeState;
-  int? _lastFocusedCriticalPathNoticeTabIndex;
-  String? _lastFocusedCriticalPathNoticePathId;
-  String? _lastObservedFocusedCriticalPathId;
   int _calendarTaskDragTipMobileTabIndex = 0;
   CalendarTaskFocusRequest? _taskFocusRequest;
   final AxiPopoverController _quickAddController = AxiPopoverController();
@@ -155,9 +151,7 @@ abstract class CalendarExperienceState<
     );
     _calendarTaskDragTipMobileTabIndex = _mobileTabController.index;
     _mobileTabController.addListener(_handleCalendarTaskDragTipTabChanged);
-    _mobileTabController.addListener(_handleFocusedCriticalPathTabChanged);
     initCalendarDragTabMixin();
-    activateFocusedCriticalPathNotice();
   }
 
   @override
@@ -176,7 +170,6 @@ abstract class CalendarExperienceState<
       isActive: false,
     );
     disposeCalendarDragTabMixin();
-    _mobileTabController.removeListener(_handleFocusedCriticalPathTabChanged);
     _mobileTabController.removeListener(_handleCalendarTaskDragTipTabChanged);
     _mobileTabController.dispose();
     _tasksTabPulseController.dispose();
@@ -465,6 +458,41 @@ abstract class CalendarExperienceState<
                         usesDesktopLayout,
                         onboardingLayout,
                       ),
+                      if (state.focusedCriticalPath case final path?
+                          when focusedCriticalPathNoticeActive &&
+                              _dismissedFocusedPathId != path.id)
+                        Positioned(
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          child: SafeArea(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: context.spacing.m,
+                                vertical: context.spacing.s,
+                              ),
+                              child: CalendarFeedbackSurface(
+                                feedback: FeedbackMessage(
+                                  message: context.l10n
+                                      .calendarCriticalPathFocusedNotice(
+                                        path.name,
+                                      ),
+                                  tone: FeedbackTone.info,
+                                  actionLabel:
+                                      context.l10n.calendarCriticalPathUnfocus,
+                                  onAction: () => context.read<B>().add(
+                                    CalendarEvent.criticalPathUnfocused(
+                                      pathId: path.id,
+                                    ),
+                                  ),
+                                ),
+                                onDismiss: () => setState(
+                                  () => _dismissedFocusedPathId = path.id,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (shouldShowLoadingOverlay(state))
                         buildLoadingOverlay(context),
                     ],
@@ -524,45 +552,7 @@ abstract class CalendarExperienceState<
   bool get focusedCriticalPathNoticeActive => true;
 
   @protected
-  void activateFocusedCriticalPathNotice() {
-    if (!focusedCriticalPathNoticeActive) {
-      return;
-    }
-    final String? focusedPathId = calendarBloc.state.focusedCriticalPathId;
-    _lastObservedFocusedCriticalPathId = focusedPathId;
-    if (focusedPathId != null) {
-      scheduleFocusedCriticalPathNotice(force: true);
-    }
-  }
-
-  @protected
-  void scheduleFocusedCriticalPathNotice({required bool force}) {
-    if (!focusedCriticalPathNoticeActive) {
-      return;
-    }
-    _focusedCriticalPathNoticeForceScheduled =
-        _focusedCriticalPathNoticeForceScheduled || force;
-    if (_focusedCriticalPathNoticeScheduled) {
-      return;
-    }
-    _focusedCriticalPathNoticeScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final bool scheduledForce = _focusedCriticalPathNoticeForceScheduled;
-      _focusedCriticalPathNoticeScheduled = false;
-      _focusedCriticalPathNoticeForceScheduled = false;
-      _showFocusedCriticalPathNotice(force: scheduledForce);
-    });
-  }
-
-  void _handleFocusedCriticalPathTabChanged() {
-    if (_mobileTabController.indexIsChanging) {
-      return;
-    }
-    scheduleFocusedCriticalPathNotice(force: false);
-  }
+  void activateFocusedCriticalPathNotice() => _dismissedFocusedPathId = null;
 
   void _handleCalendarTaskDragTipTabChanged() {
     if (_mobileTabController.indexIsChanging) {
@@ -574,62 +564,21 @@ abstract class CalendarExperienceState<
     }
     setState(() {
       _calendarTaskDragTipMobileTabIndex = tabIndex;
+      _dismissedFocusedPathId = null;
     });
   }
 
   void _handleFocusedCriticalPathNoticeStateChanged(CalendarState state) {
     final CalendarState? previousState = _lastFocusedCriticalPathNoticeState;
     _lastFocusedCriticalPathNoticeState = state;
-    final String? focusedPathId = state.focusedCriticalPathId;
-    if (_lastObservedFocusedCriticalPathId != focusedPathId) {
-      _lastObservedFocusedCriticalPathId = focusedPathId;
-      if (focusedPathId != null) {
-        scheduleFocusedCriticalPathNotice(force: true);
-      }
+    if (_dismissedFocusedPathId != state.focusedCriticalPathId ||
+        (previousState?.isCriticalPathMutating == true &&
+            !state.isCriticalPathMutating &&
+            state.criticalPathMutationError == null &&
+            (state.lastCreatedCriticalPathId != null ||
+                state.lastCriticalPathTaskAddedPathId != null))) {
+      _dismissedFocusedPathId = null;
     }
-
-    if (previousState?.isCriticalPathMutating == true &&
-        !state.isCriticalPathMutating &&
-        state.focusedCriticalPath != null &&
-        state.criticalPathMutationError == null &&
-        (state.lastCreatedCriticalPathId != null ||
-            state.lastCriticalPathTaskAddedPathId != null)) {
-      scheduleFocusedCriticalPathNotice(force: true);
-    }
-  }
-
-  void _showFocusedCriticalPathNotice({required bool force}) {
-    if (!focusedCriticalPathNoticeActive) {
-      return;
-    }
-    final CalendarState state = calendarBloc.state;
-    final CalendarCriticalPath? focusedPath = state.focusedCriticalPath;
-    if (focusedPath == null) {
-      _lastObservedFocusedCriticalPathId = state.focusedCriticalPathId;
-      _lastFocusedCriticalPathNoticePathId = null;
-      return;
-    }
-    _lastObservedFocusedCriticalPathId = focusedPath.id;
-    final int tabIndex = _mobileTabController.index;
-    if (!force &&
-        _lastFocusedCriticalPathNoticePathId == focusedPath.id &&
-        _lastFocusedCriticalPathNoticeTabIndex == tabIndex) {
-      return;
-    }
-    _lastFocusedCriticalPathNoticePathId = focusedPath.id;
-    _lastFocusedCriticalPathNoticeTabIndex = tabIndex;
-    final void Function(CalendarEvent) dispatchCalendarEvent = calendarBloc.add;
-    FeedbackSystem.showExplanation(
-      context,
-      context.l10n.calendarCriticalPathFocusedNotice(focusedPath.name),
-      actionLabel: context.l10n.calendarCriticalPathUnfocus,
-      onAction: () {
-        if (!mounted) return;
-        dispatchCalendarEvent(
-          CalendarEvent.criticalPathUnfocused(pathId: focusedPath.id),
-        );
-      },
-    );
   }
 
   Future<void> _onEmptySlotTapped(DateTime time, Offset position) async {

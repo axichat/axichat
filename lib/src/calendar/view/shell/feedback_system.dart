@@ -311,20 +311,10 @@ class FeedbackSystem {
     messenger.showSnackBar(
       AxiSnackBar(
         content: Builder(
-          builder: (context) => AxiModalSurface(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.spacing.m,
-              context.spacing.s,
-              feedback.showsDismissButton
-                  ? context.spacing.xs
-                  : context.spacing.m,
-              context.spacing.s,
-            ),
-            child: _FeedbackSnackBarContent(
-              feedback: feedback,
-              showIcon: showIcon,
-              onDismiss: () => messenger.hideCurrentSnackBar(),
-            ),
+          builder: (context) => CalendarFeedbackSurface(
+            feedback: feedback,
+            showIcon: showIcon,
+            onDismiss: () => messenger.hideCurrentSnackBar(),
           ),
         ),
         persist:
@@ -387,10 +377,11 @@ class FeedbackSystem {
   }
 }
 
-class _FeedbackSnackBarContent extends StatelessWidget {
-  const _FeedbackSnackBarContent({
+class CalendarFeedbackSurface extends StatelessWidget {
+  const CalendarFeedbackSurface({
+    super.key,
     required this.feedback,
-    required this.showIcon,
+    this.showIcon = true,
     required this.onDismiss,
   });
 
@@ -400,62 +391,70 @@ class _FeedbackSnackBarContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiAdaptiveRow(
-      allowLeadingWrap: true,
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showIcon) ...[
-            Icon(
-              feedback.tone.icon,
-              color: feedback.tone.color(context.colorScheme),
-              size: context.sizing.menuItemIconSize,
-            ),
-            SizedBox(width: context.spacing.s),
-          ],
-          Flexible(
-            child: feedback.onTap == null
-                ? Text(
-                    feedback.message,
-                    textAlign: TextAlign.start,
-                    style: context.textTheme.toastBody.copyWith(
-                      color: context.colorScheme.foreground,
-                    ),
-                  )
-                : AxiButton.ghost(
-                    size: AxiButtonSize.toolbar,
-                    onPressed: feedback.onTap,
-                    child: Text(feedback.message, textAlign: TextAlign.start),
-                  ),
-          ),
-        ],
+    return AxiModalSurface(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        context.spacing.m,
+        context.spacing.s,
+        feedback.showsDismissButton ? context.spacing.xs : context.spacing.m,
+        context.spacing.s,
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (feedback.action case final action?)
-            Flexible(child: action)
-          else if (feedback.actionLabel != null && feedback.onAction != null)
-            Flexible(
-              child: AxiButton.outline(
-                size: AxiButtonSize.toolbar,
-                padding: AxiButtonSize.sm.padding(context.spacing),
-                onPressed: () {
-                  onDismiss();
-                  feedback.onAction!();
-                },
-                child: Text(feedback.actionLabel!),
+      child: AxiAdaptiveRow(
+        allowLeadingWrap: true,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showIcon) ...[
+              Icon(
+                feedback.tone.icon,
+                color: feedback.tone.color(context.colorScheme),
+                size: context.sizing.menuItemIconSize,
               ),
+              SizedBox(width: context.spacing.s),
+            ],
+            Flexible(
+              child: feedback.onTap == null
+                  ? Text(
+                      feedback.message,
+                      textAlign: TextAlign.start,
+                      style: context.textTheme.toastBody.copyWith(
+                        color: context.colorScheme.foreground,
+                      ),
+                    )
+                  : AxiButton.ghost(
+                      size: AxiButtonSize.toolbar,
+                      onPressed: feedback.onTap,
+                      child: Text(feedback.message, textAlign: TextAlign.start),
+                    ),
             ),
-          if (feedback.showsDismissButton)
-            AxiIconButton.ghost(
-              semanticLabel: context.l10n.commonDismiss,
-              tooltip: context.l10n.commonDismiss,
-              iconData: LucideIcons.x,
-              color: context.colorScheme.foreground,
-              onPressed: onDismiss,
-            ),
-        ],
+          ],
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (feedback.action case final action?)
+              Flexible(child: action)
+            else if (feedback.actionLabel != null && feedback.onAction != null)
+              Flexible(
+                child: AxiButton.outline(
+                  size: AxiButtonSize.toolbar,
+                  padding: AxiButtonSize.sm.padding(context.spacing),
+                  onPressed: () {
+                    onDismiss();
+                    feedback.onAction!();
+                  },
+                  child: Text(feedback.actionLabel!),
+                ),
+              ),
+            if (feedback.showsDismissButton)
+              AxiIconButton.ghost(
+                semanticLabel: context.l10n.commonDismiss,
+                tooltip: context.l10n.commonDismiss,
+                iconData: LucideIcons.x,
+                color: context.colorScheme.foreground,
+                onPressed: onDismiss,
+              ),
+          ],
+        ),
       ),
     );
   }
