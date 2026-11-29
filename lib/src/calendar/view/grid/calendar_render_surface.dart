@@ -359,7 +359,13 @@ class CalendarSurfaceTaskEntry
   void applyParentData(RenderObject renderObject) {
     final parentData = renderObject.parentData as CalendarSurfaceParentData;
     bool needsLayout = false;
-    if (parentData.task != task) {
+    final previous = parentData.task;
+    if (previous != task ||
+        (!identical(previous, task) &&
+            (previous?.scheduledTime?.copyWith(isUtc: true) !=
+                    task.scheduledTime?.copyWith(isUtc: true) ||
+                previous?.effectiveEndDate?.copyWith(isUtc: true) !=
+                    task.effectiveEndDate?.copyWith(isUtc: true)))) {
       parentData.task = task;
       needsLayout = true;
     }
