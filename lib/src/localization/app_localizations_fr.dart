@@ -4843,6 +4843,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get contactsAddressLabel => 'Adresse';
 
   @override
+  String get contactsShowAll => 'Afficher tous les contacts';
+
+  @override
   String get contactsStoredLabel => 'Enregistré';
 
   @override

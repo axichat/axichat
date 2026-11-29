@@ -3674,6 +3674,7 @@
   "contactsDetailsSectionTitle": "Detalles",
   "contactsFolderRoutingDetailLabel": "Pertenece a",
   "contactsAddressLabel": "Dirección",
+  "contactsShowAll": "Mostrar todos los contactos",
   "contactsMessagesLabel": "Mensajes",
   "contactsMessagesNameLabel": "Nombre en mensajes",
   "contactsEmailNameLabel": "Nombre de correo",

@@ -4821,6 +4821,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get contactsAddressLabel => 'Dirección';
 
   @override
+  String get contactsShowAll => 'Mostrar todos los contactos';
+
+  @override
   String get contactsStoredLabel => 'Guardado';
 
   @override

@@ -8308,6 +8308,12 @@ abstract class AppLocalizations {
   /// **'Address'**
   String get contactsAddressLabel;
 
+  /// No description provided for @contactsShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all contacts'**
+  String get contactsShowAll;
+
   /// No description provided for @contactsStoredLabel.
   ///
   /// In en, this message translates to:

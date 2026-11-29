@@ -3675,6 +3675,7 @@
   "contactsDetailsSectionTitle": "详细信息",
   "contactsFolderRoutingDetailLabel": "属于",
   "contactsAddressLabel": "地址",
+  "contactsShowAll": "显示所有联系人",
   "contactsMessagesLabel": "消息",
   "contactsMessagesNameLabel": "消息名称",
   "contactsEmailNameLabel": "邮件名称",

@@ -32,6 +32,10 @@ final class HomeSearchToggled extends HomeEvent {
   const HomeSearchToggled();
 }
 
+final class HomeShowAllContactsRequested extends HomeEvent {
+  const HomeShowAllContactsRequested();
+}
+
 final class HomeSearchQueryChanged extends HomeEvent {
   const HomeSearchQueryChanged(this.value, {this.tab, this.slot});
 

@@ -487,7 +487,8 @@ class _ContactsListBody extends StatelessWidget {
           emptyLabel: filtered
               ? context.l10n.searchNoMatches
               : context.l10n.rosterEmpty,
-          empty: Center(
+          empty: Align(
+            alignment: filtered ? Alignment.topCenter : Alignment.center,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -501,18 +502,10 @@ class _ContactsListBody extends StatelessWidget {
                 ),
                 if (filtered)
                   AxiButton.ghost(
-                    onPressed: () {
-                      context.read<HomeBloc>().add(
-                        const HomeSearchQueryChanged('', tab: HomeTab.contacts),
-                      );
-                      context.read<HomeBloc>().add(
-                        const HomeSearchFilterChanged(
-                          null,
-                          tab: HomeTab.contacts,
-                        ),
-                      );
-                    },
-                    child: Text(context.l10n.searchClear),
+                    onPressed: () => context.read<HomeBloc>().add(
+                      const HomeShowAllContactsRequested(),
+                    ),
+                    child: Text(context.l10n.contactsShowAll),
                   ),
               ],
             ),

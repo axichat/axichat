@@ -3675,6 +3675,7 @@
   "contactsDetailsSectionTitle": "Einzelheiten",
   "contactsFolderRoutingDetailLabel": "Gehört in",
   "contactsAddressLabel": "Adresse",
+  "contactsShowAll": "Alle Kontakte anzeigen",
   "contactsMessagesLabel": "Nachrichten",
   "contactsMessagesNameLabel": "Name für Nachrichten",
   "contactsEmailNameLabel": "E-Mail-Name",

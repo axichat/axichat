@@ -4738,6 +4738,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactsAddressLabel => 'Address';
 
   @override
+  String get contactsShowAll => 'Show all contacts';
+
+  @override
   String get contactsStoredLabel => 'Stored';
 
   @override

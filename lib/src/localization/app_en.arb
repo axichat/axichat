@@ -1935,6 +1935,7 @@
   "contactsDetailsSectionTitle": "Details",
   "contactsFolderRoutingDetailLabel": "Belongs in",
   "contactsAddressLabel": "Address",
+  "contactsShowAll": "Show all contacts",
   "contactsStoredLabel": "Stored",
   "contactsChatContactLabel": "Chat contact",
   "contactsEmailContactLabel": "Email contact",

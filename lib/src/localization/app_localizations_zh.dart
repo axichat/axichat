@@ -4503,6 +4503,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsAddressLabel => '地址';
 
   @override
+  String get contactsShowAll => '显示所有联系人';
+
+  @override
   String get contactsStoredLabel => '已保存';
 
   @override
@@ -14714,6 +14717,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactsAddressLabel => '地址';
+
+  @override
+  String get contactsShowAll => '顯示所有聯絡人';
 
   @override
   String get contactsStoredLabel => '已儲存';
