@@ -63,7 +63,8 @@ extension ProfileAccountPolicy on ProfileState {
     if (!grant.billingSynced) return null;
     return switch (hostedAccount.externalSendingAllowed) {
       true => l10n.settingsPlanPro,
-      false when !grant.externalSending => l10n.settingsPlanFree,
+      false when !grant.externalSending && grant.purchaseAvailable =>
+        l10n.settingsPlanFree,
       _ => null,
     };
   }
