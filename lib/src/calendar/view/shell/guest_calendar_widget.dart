@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
 import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
@@ -294,9 +293,7 @@ class _GuestCalendarWidgetState
   }
 
   bool _dismissCalendarSurfaceBack() {
-    final navigator = _calendarNavigatorKey.currentState;
-    if (navigator != null && navigator.canPop()) {
-      unawaited(navigator.maybePop());
+    if (_calendarNavigatorKey.currentState?.canPop() == true) {
       return true;
     }
     final modalContext =
@@ -352,7 +349,7 @@ class _GuestCalendarWidgetState
         sidebarKey.currentState;
     await showCalendarTaskSearch(
       clipboardController: taskClipboardController,
-      context: context,
+      context: calendarModalContext,
       bloc: bloc,
       locate: locate,
       requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
