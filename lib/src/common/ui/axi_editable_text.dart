@@ -3289,7 +3289,12 @@ class EditableTextState extends State<EditableText>
       // _openInputConnection must be called after layout information is available.
       // See https://github.com/flutter/flutter/issues/126312
       SchedulerBinding.instance.addPostFrameCallback((Duration _) {
-        _openInputConnection();
+        if (mounted &&
+            _hasFocus &&
+            !widget.readOnly &&
+            !(widget.retainInputConnectionOnReadOnly && _hasInputConnection)) {
+          _openInputConnection();
+        }
       }, debugLabel: 'EditableText.openInputConnection');
     }
 
