@@ -9800,6 +9800,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatEncryptionPlaintextOption => 'Texte en clair';
 
   @override
+  String get chatPlaintextConfirmation =>
+      'Les nouveaux messages de cette discussion seront envoyés sans chiffrement de bout en bout.';
+
+  @override
   String get chatEncryptionDescription =>
       'OMEMO chiffre le contenu des messages et les fichiers, mais les nouveaux appareils peuvent ne pas déchiffrer les anciens messages archivés. Les réactions, les accusés de réception, les références de réponse et les métadonnées de routage restent visibles par les serveurs. Utilisez le texte en clair uniquement avec les clients qui ne prennent pas en charge l’ancien OMEMO.';
 

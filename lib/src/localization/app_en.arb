@@ -4267,6 +4267,7 @@
   "chatEncryptionTitle": "Message encryption",
   "chatEncryptionOmemoOption": "OMEMO",
   "chatEncryptionPlaintextOption": "Plaintext",
+  "chatPlaintextConfirmation": "New messages in this chat will be sent without end-to-end encryption.",
   "chatEncryptionDescription": "OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.",
   "chatEncryptionEnableAction": "Encrypt messages",
   "chatEncryptionDisableAction": "Turn off encryption",

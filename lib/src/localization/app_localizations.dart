@@ -16440,6 +16440,12 @@ abstract class AppLocalizations {
   /// **'Plaintext'**
   String get chatEncryptionPlaintextOption;
 
+  /// No description provided for @chatPlaintextConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'New messages in this chat will be sent without end-to-end encryption.'**
+  String get chatPlaintextConfirmation;
+
   /// No description provided for @chatEncryptionDescription.
   ///
   /// In en, this message translates to:

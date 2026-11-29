@@ -855,12 +855,12 @@ class _ChatScaffoldAppBar extends StatelessWidget
             loading: state.chatEncryptionStatus.isLoading,
             onPressed: state.chatEncryptionStatus.isLoading
                 ? null
-                : () => context.read<ChatBloc>().add(
-                    ChatEncryptionChanged(
-                      protocol: chatEntity!.encryptionProtocol.isOmemo
-                          ? EncryptionProtocol.none
-                          : EncryptionProtocol.omemo,
-                    ),
+                : () => _requestChatEncryption(
+                    context,
+                    chatId: chatEntity!.chatId,
+                    protocol: chatEntity!.encryptionProtocol.isOmemo
+                        ? EncryptionProtocol.none
+                        : EncryptionProtocol.omemo,
                   ),
           ),
         if (jid != null)

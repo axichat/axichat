@@ -4007,6 +4007,7 @@
   "chatEncryptionTitle": "訊息加密",
   "chatEncryptionOmemoOption": "OMEMO",
   "chatEncryptionPlaintextOption": "純文字",
+  "chatPlaintextConfirmation": "此對話中的新訊息將不使用端對端加密傳送。",
   "chatEncryptionDescription": "OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。伺服器仍可看見回應、回條、回覆參照和路由中繼資料。只有在客戶端不支援舊版 OMEMO 時才使用純文字。",
   "chatEncryptionEnableAction": "加密訊息",
   "chatEncryptionDisableAction": "關閉加密",

@@ -9769,6 +9769,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatEncryptionPlaintextOption => 'Klartext';
 
   @override
+  String get chatPlaintextConfirmation =>
+      'Neue Nachrichten in diesem Chat werden ohne Ende-zu-Ende-Verschlüsselung gesendet.';
+
+  @override
   String get chatEncryptionDescription =>
       'OMEMO verschlüsselt Nachrichteninhalte und Dateien, aber neue Geräte können ältere archivierte Nachrichten möglicherweise nicht entschlüsseln. Reaktionen, Empfangsbestätigungen, Antwortreferenzen und Routing-Metadaten bleiben für Server sichtbar. Verwende Klartext nur für Clients ohne Unterstützung für älteres OMEMO.';
 

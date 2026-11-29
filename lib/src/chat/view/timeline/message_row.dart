@@ -688,10 +688,10 @@ class _ChatEncryptionRecovery extends StatelessWidget {
                       loading: state.chatEncryptionStatus.isLoading,
                       onPressed: state.chatEncryptionStatus.isLoading
                           ? null
-                          : () => context.read<ChatBloc>().add(
-                              const ChatEncryptionChanged(
-                                protocol: EncryptionProtocol.none,
-                              ),
+                          : () => _requestChatEncryption(
+                              context,
+                              chatId: message.chatId,
+                              protocol: EncryptionProtocol.none,
                             ),
                       child: Text(l10n.chatEncryptionDisableAction),
                     ),

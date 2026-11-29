@@ -4007,6 +4007,7 @@
   "chatEncryptionTitle": "Nachrichtenverschlüsselung",
   "chatEncryptionOmemoOption": "OMEMO",
   "chatEncryptionPlaintextOption": "Klartext",
+  "chatPlaintextConfirmation": "Neue Nachrichten in diesem Chat werden ohne Ende-zu-Ende-Verschlüsselung gesendet.",
   "chatEncryptionDescription": "OMEMO verschlüsselt Nachrichteninhalte und Dateien, aber neue Geräte können ältere archivierte Nachrichten möglicherweise nicht entschlüsseln. Reaktionen, Empfangsbestätigungen, Antwortreferenzen und Routing-Metadaten bleiben für Server sichtbar. Verwende Klartext nur für Clients ohne Unterstützung für älteres OMEMO.",
   "chatEncryptionEnableAction": "Nachrichten verschlüsseln",
   "chatEncryptionDisableAction": "Verschlüsselung ausschalten",

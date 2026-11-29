@@ -9078,6 +9078,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEncryptionPlaintextOption => '明文';
 
   @override
+  String get chatPlaintextConfirmation => '此聊天中的新消息将不使用端到端加密发送。';
+
+  @override
   String get chatEncryptionDescription =>
       'OMEMO 会加密消息正文和文件，但新设备可能无法解密较早的归档消息。服务器仍可看到回应、回执、回复引用和路由元数据。仅在客户端不支持旧版 OMEMO 时使用明文。';
 
@@ -19292,6 +19295,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEncryptionPlaintextOption => '純文字';
+
+  @override
+  String get chatPlaintextConfirmation => '此對話中的新訊息將不使用端對端加密傳送。';
 
   @override
   String get chatEncryptionDescription =>

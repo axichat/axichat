@@ -149,8 +149,10 @@ class _ChatSettingsButtons extends StatelessWidget {
                 selectableProtocols: state.selectableEncryptionProtocols,
                 enabled: encryptionControlAvailability.canConfigure,
                 loading: state.chatEncryptionStatus.isLoading,
-                onChanged: (protocol) => context.read<ChatBloc>().add(
-                  ChatEncryptionChanged(protocol: protocol),
+                onChanged: (protocol) => _requestChatEncryption(
+                  context,
+                  chatId: chat.chatId,
+                  protocol: protocol,
                 ),
               ),
             ),
@@ -683,6 +685,30 @@ class _ChatSettingStatusText extends StatelessWidget {
     };
     return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
   }
+}
+
+Future<void> _requestChatEncryption(
+  BuildContext context, {
+  required String chatId,
+  required EncryptionProtocol protocol,
+}) async {
+  final state = context.read<ChatBloc>().state;
+  if (state.chat?.chatId != chatId ||
+      state.chat?.encryptionProtocol == protocol ||
+      !state.canSelectEncryptionProtocol(protocol))
+    return;
+  if (protocol == EncryptionProtocol.none) {
+    final confirmed = await confirm(
+      context,
+      title: context.l10n.chatEncryptionDisableAction,
+      message: context.l10n.chatPlaintextConfirmation,
+      confirmLabel: context.l10n.chatEncryptionPlaintextOption,
+    );
+    if (confirmed != true || !context.mounted) return;
+  }
+  context.read<ChatBloc>().add(
+    ChatEncryptionChanged(chatId: chatId, protocol: protocol),
+  );
 }
 
 class _ChatEncryptionControl extends StatelessWidget {

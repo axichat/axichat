@@ -9757,6 +9757,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatEncryptionPlaintextOption => 'Texto sin cifrar';
 
   @override
+  String get chatPlaintextConfirmation =>
+      'Los mensajes nuevos de este chat se enviarán sin cifrado de extremo a extremo.';
+
+  @override
   String get chatEncryptionDescription =>
       'OMEMO cifra el contenido de los mensajes y los archivos, pero es posible que los dispositivos nuevos no puedan descifrar mensajes archivados antiguos. Las reacciones, los recibos, las referencias de respuesta y los metadatos de enrutamiento siguen siendo visibles para los servidores. Usa texto sin cifrar solo con clientes que no admitan OMEMO heredado.';
 

@@ -9592,6 +9592,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEncryptionPlaintextOption => 'Plaintext';
 
   @override
+  String get chatPlaintextConfirmation =>
+      'New messages in this chat will be sent without end-to-end encryption.';
+
+  @override
   String get chatEncryptionDescription =>
       'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.';
 

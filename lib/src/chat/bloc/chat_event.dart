@@ -752,12 +752,14 @@ final class ChatEmailComposerWatermarkChanged extends ChatEvent {
 }
 
 final class ChatEncryptionChanged extends ChatEvent {
-  const ChatEncryptionChanged({required this.protocol});
+  const ChatEncryptionChanged({required this.chatId, required this.protocol});
+
+  final String chatId;
 
   final EncryptionProtocol protocol;
 
   @override
-  List<Object?> get props => [protocol];
+  List<Object?> get props => [chatId, protocol];
 }
 
 final class ChatEncryptionRepaired extends ChatEvent {

@@ -8413,6 +8413,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final chat = state.chat;
     if (chat == null ||
+        event.chatId != chat.chatId ||
         event.protocol == chat.encryptionProtocol ||
         !state.canSelectEncryptionProtocol(event.protocol) ||
         state.chatEncryptionStatus.isLoading) {
