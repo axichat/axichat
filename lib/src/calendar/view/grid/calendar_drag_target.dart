@@ -16,6 +16,7 @@ class CalendarDragTargetRegion extends StatefulWidget {
   const CalendarDragTargetRegion({
     super.key,
     required this.builder,
+    this.accepts,
     this.onDrop,
     this.onEnter,
     this.onMove,
@@ -23,6 +24,7 @@ class CalendarDragTargetRegion extends StatefulWidget {
   });
 
   final CalendarDragTargetBuilder builder;
+  final bool Function(CalendarDragPayload payload)? accepts;
   final ValueChanged<CalendarDropDetails>? onDrop;
   final ValueChanged<CalendarDropDetails>? onEnter;
   final ValueChanged<CalendarDropDetails>? onMove;
@@ -67,6 +69,7 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
   }
 
   bool _handleWillAccept(DragTargetDetails<CalendarDragPayload> details) {
+    if (widget.accepts?.call(details.data) == false) return false;
     final CalendarDropDetails dropDetails = _dropDetails(details);
     setState(() {
       _isHovering = true;
@@ -77,13 +80,15 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
   }
 
   void _handleMove(DragTargetDetails<CalendarDragPayload> details) {
+    if (widget.accepts?.call(details.data) == false) return;
     final CalendarDropDetails dropDetails = _dropDetails(details);
     _lastDetails = dropDetails;
     widget.onMove?.call(dropDetails);
   }
 
   void _handleLeave(CalendarDragPayload? payload) {
-    if (!_isHovering) {
+    if (!_isHovering ||
+        (payload != null && widget.accepts?.call(payload) == false)) {
       return;
     }
     setState(() {

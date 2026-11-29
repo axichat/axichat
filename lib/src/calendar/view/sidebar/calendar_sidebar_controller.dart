@@ -4,7 +4,15 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 
-enum CalendarSidebarSection { unscheduled, reminders }
+enum CalendarSidebarSection {
+  unscheduled,
+  reminders;
+
+  bool acceptsTaskDrop({required bool isScheduled}) => switch (this) {
+    unscheduled => true,
+    reminders => !isScheduled,
+  };
+}
 
 class TaskPopoverAnchorToken {
   TaskPopoverAnchorToken();

@@ -376,7 +376,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
     final hoveredSection = _isTouchOnlyInput
-        ? _sectionForGlobalPosition(globalPosition)
+        ? _gridDropSectionAt(globalPosition)
         : null;
     _externalGridHoverSection = hoveredSection;
     widget.onNonGridDragRegionHoverChanged?.call(
@@ -398,9 +398,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     widget.onNonGridDragRegionHoverChanged?.call(false);
   }
 
-  CalendarSidebarSection? _sectionForGlobalPosition(Offset globalPosition) {
+  CalendarSidebarSection? _gridDropSectionAt(Offset globalPosition) {
     for (final MapEntry<CalendarSidebarSection, GlobalKey> entry
         in _sectionKeys.entries) {
+      if (!entry.key.acceptsTaskDrop(isScheduled: true)) continue;
       final BuildContext? context = entry.value.currentContext;
       if (context == null) {
         continue;
@@ -2203,16 +2204,22 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _sidebarController.toggleSection(section);
   }
 
-  void _handleSidebarDrop(CalendarDropDetails details) {
+  void _handleSidebarDrop(
+    CalendarSidebarSection section,
+    CalendarDropDetails details,
+  ) {
     _externalGridHoverSection = null;
     _dropHover.clear();
     _stopSidebarAutoScroll();
     widget.onNonGridDragRegionHoverChanged?.call(false);
-    _handleTaskDroppedIntoSidebar(details.payload.task);
+    _handleTaskDroppedIntoSidebar(section, details.payload.task);
     widget.onDragPayloadConsumed?.call(details.payload);
   }
 
-  void _handleTaskDroppedIntoSidebar(CalendarTask dropped) {
+  void _handleTaskDroppedIntoSidebar(
+    CalendarSidebarSection section,
+    CalendarTask dropped,
+  ) {
     final CalendarTask? source = context
         .read<B>()
         .state
@@ -2222,6 +2229,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return;
     }
+    if (!section.acceptsTaskDrop(isScheduled: source.isScheduled)) return;
     final CalendarTask unscheduled = source.copyWith(
       scheduledTime: null,
       duration: null,
@@ -5058,7 +5066,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
   final _CalendarDragDetailsCallback onTaskListHover;
-  final _CalendarDragDetailsCallback onTaskListDrop;
+  final void Function(CalendarSidebarSection, CalendarDropDetails)
+  onTaskListDrop;
   final void Function(int oldIndex, int newIndex) onUnscheduledReorder;
   final void Function(int oldIndex, int newIndex) onReminderReorder;
   final bool requiresLongPressForReorder;
@@ -5285,7 +5294,8 @@ class _TaskSectionsPanel extends StatelessWidget {
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
   final _CalendarDragDetailsCallback onTaskListHover;
-  final _CalendarDragDetailsCallback onTaskListDrop;
+  final void Function(CalendarSidebarSection, CalendarDropDetails)
+  onTaskListDrop;
   final void Function(int oldIndex, int newIndex) onUnscheduledReorder;
   final void Function(int oldIndex, int newIndex) onReminderReorder;
   final bool requiresLongPressForReorder;
@@ -5474,7 +5484,7 @@ class _SidebarAccordionSection extends StatelessWidget {
   final CalendarSidebarState uiState;
   final GlobalKey? sectionKey;
   final _SidebarDropHover dropHover;
-  final _CalendarDragDetailsCallback onDrop;
+  final void Function(CalendarSidebarSection, CalendarDropDetails) onDrop;
   final _CalendarDragDetailsCallback onDragHover;
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
@@ -5533,7 +5543,7 @@ class _SidebarAccordionSection extends StatelessWidget {
             hover: dropHover,
             onEnter: onSectionDragEnter,
             onMove: onDragHover,
-            onDrop: onDrop,
+            onDrop: (details) => onDrop(section, details),
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
@@ -5922,6 +5932,8 @@ class _SidebarDragTargetState extends State<_SidebarDragTarget> {
 
   @override
   Widget build(BuildContext context) => CalendarDragTargetRegion(
+    accepts: (payload) =>
+        widget.section.acceptsTaskDrop(isScheduled: payload.task.isScheduled),
     onEnter: (_) {
       widget.hover.enter(widget.section, this);
       widget.onEnter(widget.section);
