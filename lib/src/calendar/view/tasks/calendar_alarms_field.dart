@@ -261,11 +261,13 @@ class _AlarmAdaptiveRow extends StatelessWidget {
     required this.leading,
     required this.trailing,
     required this.isCompact,
+    this.spacing,
   });
 
   final Widget leading;
   final Widget trailing;
   final bool isCompact;
+  final double? spacing;
 
   @override
   Widget build(BuildContext context) {
@@ -279,8 +281,8 @@ class _AlarmAdaptiveRow extends StatelessWidget {
           child: leading,
         ),
         SizedBox(
-          width: isCompact ? null : context.spacing.m,
-          height: isCompact ? context.spacing.m : null,
+          width: isCompact ? null : spacing ?? context.spacing.m,
+          height: isCompact ? spacing ?? context.spacing.m : null,
         ),
         Flexible(
           flex: isCompact ? 0 : 1,
@@ -362,6 +364,8 @@ class _AlarmCardState extends State<_AlarmCard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool isCompact = constraints.maxWidth <= _alarmCompactWidth;
+        final bool stackCompoundFields =
+            constraints.maxWidth <= compactDeviceBreakpoint;
         final Widget actionField = _AlarmActionField(
           action: alarm.action,
           enabled: !isProcedure,
@@ -453,7 +457,7 @@ class _AlarmCardState extends State<_AlarmCard> {
                 repeat: alarm.repeat,
                 duration: alarm.duration,
                 preserveUnchanged: widget.preserveUnchanged,
-                isCompact: isCompact,
+                isCompact: stackCompoundFields,
                 onRepeatChanged: (next) {
                   widget.onChanged(alarm.copyWith(repeat: next));
                 },
@@ -465,7 +469,7 @@ class _AlarmCardState extends State<_AlarmCard> {
                 SizedBox(height: context.spacing.m),
                 _AlarmRecipientsField(
                   recipients: alarm.recipients,
-                  isCompact: isCompact,
+                  isCompact: stackCompoundFields,
                   onChanged: (next) =>
                       widget.onChanged(alarm.copyWith(recipients: next)),
                 ),
@@ -1059,10 +1063,16 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: TaskTextFormField(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fontSize = context.textTheme.small.fontSize!;
+        final textScale =
+            MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+        return _AlarmAdaptiveRow(
+          isCompact:
+              constraints.maxWidth < compactDeviceBreakpoint / 2 * textScale,
+          spacing: context.spacing.s,
+          leading: TaskTextFormField(
             key: ObjectKey(_controller),
             variant: AxiInputVariant.ghost,
             contentPadding: EdgeInsets.symmetric(
@@ -1077,10 +1087,7 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
             autovalidateMode: AutovalidateMode.onUserInteraction,
             validator: _validateValue,
           ),
-        ),
-        SizedBox(width: context.spacing.s),
-        Expanded(
-          child: AxiDropdown<AlarmOffsetUnit>(
+          trailing: AxiDropdown<AlarmOffsetUnit>(
             value: _unit,
             widthBehavior: AxiButtonWidth.expand,
             onChanged: (next) {
@@ -1116,8 +1123,8 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
               color: calendarSubtitleColor,
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
