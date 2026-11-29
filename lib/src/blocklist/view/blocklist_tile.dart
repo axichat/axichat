@@ -30,7 +30,7 @@ class BlocklistTile extends StatelessWidget {
         updating: state.isUpdatingEntry(entry),
       ),
       builder: (context, action) {
-        final item = entry.entries.single;
+        final item = entry.entries.first;
         final scope = item.isGlobalEmailBlock
             ? context.l10n.chatsAllAccounts
             : item.accountJid;
@@ -63,7 +63,11 @@ class BlocklistTile extends StatelessWidget {
           ),
           leading: avatar,
           title: entry.address,
-          subtitle: scope == null ? transport : '$transport · $scope',
+          subtitle: entry.hasEmail && entry.hasXmpp
+              ? scope
+              : scope == null
+              ? transport
+              : '$transport · $scope',
           actions: [
             AxiIconButton.destructive(
               iconData: LucideIcons.shieldOff,

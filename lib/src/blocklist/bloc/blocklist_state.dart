@@ -3,6 +3,17 @@
 
 part of 'blocklist_cubit.dart';
 
+extension ChatBlockAccountLabel on Chat {
+  String? blockAccountLabel(String? principalJid, AppLocalizations l10n) {
+    final account = accountJid;
+    if (account == null || principalJid == null) return null;
+    final label = l10n.chatsAccountLabel(account);
+    return account == principalJid
+        ? label
+        : '$label · ${defaultTransport.menuLabel(l10n)}';
+  }
+}
+
 class BlocklistEntry {
   const BlocklistEntry({
     required this.address,
@@ -31,6 +42,12 @@ class BlocklistEntry {
     if (isXmppDomainBlock) return l10n.xmppDomainBlockManagement(address);
     return null;
   }
+
+  bool isPrincipalAddressRule(String? principal) =>
+      principal != null &&
+      accountJid == principal &&
+      validatedAccountAddress(address) == address &&
+      validatedEmailAddress(address) == address;
 
   bool get isEmail => transport.isEmail;
 
@@ -68,6 +85,33 @@ class BlocklistAddressEntry {
   }
 }
 
+final class BlockAccountChoice {
+  const BlockAccountChoice(
+    this.address,
+    this.transports, {
+    this.linkedTransport,
+  });
+  final String address;
+  final Map<MessageTransport, ConversationAccountChoice> transports;
+  final MessageTransport? linkedTransport;
+
+  (String, MessageTransport?) get key => (address, linkedTransport);
+
+  Iterable<BlocklistTarget> targets(String peer) => [
+    for (final transport in transports.keys)
+      BlocklistTarget(
+        address: peer,
+        transport: transport,
+        xmppAccountJid: transport.isXmpp ? address : null,
+        mailbox: transport.isEmail ? address : null,
+      ),
+  ];
+
+  String label(AppLocalizations l10n) => linkedTransport == null
+      ? address
+      : [address, linkedTransport!.menuLabel(l10n)].join(' · ');
+}
+
 final class BlocklistTarget extends Equatable {
   const BlocklistTarget({
     required this.address,
@@ -78,6 +122,8 @@ final class BlocklistTarget extends Equatable {
 
   final String? mailbox;
   final String? xmppAccountJid;
+
+  String? get accountAddress => transport.isEmail ? mailbox : xmppAccountJid;
 
   bool get isOwnXmppAddress =>
       transport.isXmpp && sameBareAddress(xmppAccountJid, address);
@@ -131,6 +177,20 @@ final class BlocklistTarget extends Equatable {
   List<Object?> get props => [address, transport, mailbox, xmppAccountJid];
 }
 
+extension BlocklistTargetFailures on Map<BlocklistTarget, BlocklistNotice> {
+  String describe(AppLocalizations l10n) => [
+    for (final result in entries)
+      [
+        result.key.address,
+        ?result.key.accountAddress,
+        result.key.transport.menuLabel(l10n),
+        result.value.emailProjectionPending
+            ? l10n.emailBlockProjectionPending
+            : result.value.resolve(l10n),
+      ].join(' · '),
+  ].join('\n');
+}
+
 enum BlocklistOperationType {
   block,
   blockMany,
@@ -147,6 +207,8 @@ final class BlocklistOperation extends Equatable {
     this.transport,
     this.targets = const <BlocklistTarget>[],
     this.chatIds = const [],
+    this.failures = const {},
+    this.reportReason,
     this.xmppAccountJid,
   });
 
@@ -196,6 +258,8 @@ final class BlocklistOperation extends Equatable {
   final MessageTransport? transport;
   final List<BlocklistTarget> targets;
   final List<String> chatIds;
+  final Map<BlocklistTarget, BlocklistNotice> failures;
+  final SpamReportReason? reportReason;
   final String? xmppAccountJid;
 
   bool get isBlock =>
@@ -255,6 +319,8 @@ final class BlocklistOperation extends Equatable {
     transport,
     targets,
     chatIds,
+    failures,
+    reportReason,
     xmppAccountJid,
   ];
 }
@@ -299,18 +365,14 @@ sealed class BlocklistState extends Equatable {
   );
 
   bool isUpdatingConversation(Chat chat) => switch (this) {
-    BlocklistLoading(:final operation)
-        when operation.type == BlocklistOperationType.blockMany =>
+    BlocklistLoading(:final operation) when operation.targets.isNotEmpty =>
       operation.targets.any(
         (target) =>
             target.matches(
               address: chat.peerJid,
               transport: chat.defaultTransport,
             ) &&
-            (target.transport.isEmail
-                    ? target.mailbox
-                    : target.xmppAccountJid) ==
-                chat.accountJid,
+            target.accountAddress == chat.accountJid,
       ),
     BlocklistLoading(:final operation) when operation.chatIds.isNotEmpty =>
       operation.chatIds.contains(chat.chatId),
@@ -327,8 +389,7 @@ sealed class BlocklistState extends Equatable {
 
   bool isUpdatingEntry(BlocklistAddressEntry entry) => switch (this) {
     BlocklistLoading(:final operation) when operation.isUnblockAll => true,
-    BlocklistLoading(:final operation)
-        when operation.type == BlocklistOperationType.blockMany =>
+    BlocklistLoading(:final operation) when operation.targets.isNotEmpty =>
       entry.entries.any(
         (item) => operation.targets.any(
           (target) =>
@@ -336,18 +397,8 @@ sealed class BlocklistState extends Equatable {
                 address: item.address,
                 transport: item.transport,
               ) &&
-              (target.transport.isEmail
-                      ? target.mailbox
-                      : target.xmppAccountJid) ==
-                  item.accountJid,
+              target.accountAddress == item.accountJid,
         ),
-      ),
-    BlocklistLoading(:final operation) when entry.hasEmail =>
-      operation.targets.any(
-        (target) =>
-            target.transport.isEmail &&
-            target.mailbox == entry.accountLabel &&
-            target.matches(address: entry.address),
       ),
     BlocklistLoading(:final operation) when operation.xmppAccountJid != null =>
       entry.entries.any(
@@ -379,7 +430,7 @@ List<BlocklistAddressEntry> groupBlocklistEntries(
   Iterable<BlocklistEntry> entries, {
   required String? principalJid,
 }) {
-  final groups = <(MessageTransport, String?, String), List<BlocklistEntry>>{};
+  final groups = <(MessageTransport?, String?, String), List<BlocklistEntry>>{};
   for (final entry in entries) {
     final key = entry.isXmpp
         ? entry.address
@@ -387,18 +438,23 @@ List<BlocklistAddressEntry> groupBlocklistEntries(
     if (key.isEmpty) {
       continue;
     }
-    final accountLabel = entry.isXmpp && entry.accountJid == principalJid
-        ? null
-        : entry.accountJid;
     groups
-        .putIfAbsent((entry.transport, accountLabel, key), () => [])
+        .putIfAbsent((
+          entry.isPrincipalAddressRule(principalJid) ? null : entry.transport,
+          entry.accountJid,
+          key,
+        ), () => [])
         .add(entry);
   }
   final grouped = <BlocklistAddressEntry>[
     for (final item in groups.entries)
       BlocklistAddressEntry(
         address: item.value.first.address,
-        accountLabel: item.key.$2,
+        accountLabel:
+            item.key.$2 == principalJid &&
+                item.value.any((entry) => entry.isXmpp)
+            ? null
+            : item.key.$2,
         blockedAt: item.value
             .map((entry) => entry.blockedAt)
             .reduce((a, b) => a.isAfter(b) ? a : b),
@@ -478,6 +534,8 @@ BlocklistEntry? blocklistEntryForChat({
 
 enum BlocklistNoticeType {
   accountUnavailable,
+  globalEmailRule,
+  xmppDomainRule,
   localSaveFailed,
   emailRuleChanged,
   changeUnconfirmed,
@@ -503,6 +561,14 @@ final class BlocklistNotice extends Equatable {
     this.remainingEmailScopes = const [],
     this.emailProjectionPending = false,
   });
+
+  bool get canRetry => switch (type) {
+    BlocklistNoticeType.emailRuleChanged ||
+    BlocklistNoticeType.invalidJid ||
+    BlocklistNoticeType.globalEmailRule ||
+    BlocklistNoticeType.xmppDomainRule => false,
+    _ => true,
+  };
 
   final BlocklistNoticeType type;
   final bool emailProjectionPending;

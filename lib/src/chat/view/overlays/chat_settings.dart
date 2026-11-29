@@ -1225,10 +1225,14 @@ class _ChatSenderActions extends StatelessWidget {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<ChatsCubit, ChatsState>(
-        builder: (context, chats) => BlocBuilder<BlocklistCubit, BlocklistState>(
+        builder: (context, _) => BlocBuilder<BlocklistCubit, BlocklistState>(
           builder: (context, blocking) {
             final blockEntry = blocking.entryForConversation(chat);
             final managementReason = blockEntry?.chatManagementReason(
+              context.l10n,
+            );
+            final scope = chat.blockAccountLabel(
+              context.watch<BlocklistCubit>().principalJid,
               context.l10n,
             );
             final actions = <AxiMenuAction>[
@@ -1330,9 +1334,7 @@ class _ChatSenderActions extends StatelessWidget {
                       managementReason ??
                       (!state.canManageBlock
                           ? context.l10n.senderActionUnavailable
-                          : chat.accountJid == null
-                          ? null
-                          : '${chat.defaultTransport.menuLabel(context.l10n)} · ${chat.accountJid}'),
+                          : scope),
                   onPressed: () async {
                     onSelected?.call();
                     await context.read<BlocklistCubit>().setConversationBlocked(
@@ -1418,11 +1420,12 @@ class _ChatBlockControl extends StatelessWidget {
                 ),
                 if (reason != null)
                   Text(reason, style: context.textTheme.muted)
-                else if (chat.accountJid case final account?)
-                  Text(
-                    '${chat.defaultTransport.menuLabel(context.l10n)} · $account',
-                    style: context.textTheme.muted,
-                  ),
+                else if (chat.blockAccountLabel(
+                      context.watch<BlocklistCubit>().principalJid,
+                      context.l10n,
+                    )
+                    case final account?)
+                  Text(account, style: context.textTheme.muted),
               ],
             ),
           );

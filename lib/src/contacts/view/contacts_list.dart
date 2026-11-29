@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
+import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
-import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1903,46 +1903,13 @@ class _ContactDetailsActions extends StatelessWidget {
     );
   }
 
-  Future<void> _blockContact(BuildContext context) async {
-    final epoch = context.read<BlocklistCubit>().sessionEpoch;
-    final transport = switch ((
-      contact.hasXmppRoster,
-      contact.hasEmailContact && emailEnabled,
-    )) {
-      (true, true) => await showTransportChoiceDialog(
-        context,
-        address: contact.address,
-        title: context.l10n.blocklistChooseTarget,
-        message: contact.address,
-      ),
-      (true, false) => MessageTransport.xmpp,
-      (false, true) => MessageTransport.email,
-      (false, false) => null,
-    };
-    if (transport == null || !context.mounted) return;
-    final mailbox = transport.isEmail
-        ? await chooseBlockMailbox(context)
-        : null;
-    if (!context.mounted ||
-        epoch != context.read<BlocklistCubit>().sessionEpoch ||
-        (transport.isEmail && mailbox == null)) {
-      return;
-    }
-    await context.read<BlocklistCubit>().block(
-      mailbox: mailbox,
-      address: contact.address,
-      transport: transport,
-    );
-  }
+  Future<void> _blockContact(BuildContext context) =>
+      showBlocklistAddSheet(context, address: contact.address);
 
   Future<void> _manageContactBlocks(BuildContext context) async {
     final locate = context.read;
     final epoch = locate<BlocklistCubit>().sessionEpoch;
     final principal = locate<BlocklistCubit>().principalJid;
-    late final mailboxes = locate<ChatsCubit>().conversationAccountChoices(
-      transports: {MessageTransport.email},
-      forSending: false,
-    );
     final action = await showFadeScaleDialog<Future<void> Function()>(
       context: context,
       builder: (dialogContext) => BlocBuilder<BlocklistCubit, BlocklistState>(
@@ -1965,113 +1932,56 @@ class _ContactDetailsActions extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (principal != null &&
-                      contact.hasXmppRoster &&
-                      !entries.any(
-                        (entry) =>
-                            entry.isXmpp &&
-                            addressResourcePart(entry.address) == null,
-                      ))
-                    AxiListButton(
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.of(dialogContext).pop(
-                              () => locate<BlocklistCubit>().block(
-                                address: contact.address,
-                                transport: MessageTransport.xmpp,
-                              ),
-                            ),
-                      child: Text(
-                        [
-                          dialogContext.l10n.blocklistBlock,
-                          MessageTransport.xmpp.menuLabel(dialogContext.l10n),
-                          principal,
-                        ].join(' · '),
-                      ),
-                    ),
-                  if (contact.hasEmailContact &&
-                      emailEnabled &&
-                      !entries.any((entry) => entry.isGlobalEmailBlock))
-                    FutureBuilder<List<ConversationAccountChoice>>(
-                      future: mailboxes,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasError) {
-                          return AxiErrorText(
-                            context.l10n.conversationAccountUnavailable,
-                          );
-                        }
-                        final accounts = snapshot.data;
-                        if (accounts == null) {
-                          return const AxiProgressIndicator();
-                        }
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final account in accounts)
-                              if (!entries.any(
-                                (entry) =>
-                                    entry.isEmail &&
-                                    entry.accountJid == account.address,
-                              ))
-                                AxiListButton(
-                                  disabledReason: account.unavailableReason
-                                      ?.resolve(context.l10n),
-                                  onPressed: !busy && account.isAvailable
-                                      ? () => Navigator.of(dialogContext).pop(
-                                          () => locate<BlocklistCubit>().block(
-                                            address: contact.address,
-                                            transport: MessageTransport.email,
-                                            mailbox: account.address,
-                                          ),
-                                        )
-                                      : null,
-                                  child: Text(
-                                    [
-                                      context.l10n.blocklistBlock,
-                                      MessageTransport.email.menuLabel(
-                                        context.l10n,
-                                      ),
-                                      account.address,
-                                    ].join(' · '),
-                                  ),
-                                ),
-                          ],
-                        );
-                      },
-                    ),
-                  for (final entry in entries)
-                    if (!entry.isXmpp ||
+                  AxiListButton(
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(
+                            dialogContext,
+                          ).pop(() => _blockContact(context)),
+                    child: Text(dialogContext.l10n.blocklistBlock),
+                  ),
+                  for (final group in groupBlocklistEntries(
+                    entries,
+                    principalJid: principal,
+                  ))
+                    if (!group.hasXmpp ||
                         domainBlock == null ||
-                        identical(domainBlock, entry))
-                      AxiListButton(
-                        onPressed:
-                            !busy &&
-                                entry.canUnblock &&
-                                !entry.isXmppDomainBlock
-                            ? () => Navigator.of(dialogContext).pop(
-                                () => _unblockContact(context, entry, epoch),
-                              )
-                            : null,
-                        disabledReason: entry.isXmppDomainBlock
-                            ? entry.chatManagementReason(dialogContext.l10n)
-                            : entry.canUnblock
-                            ? null
-                            : dialogContext.l10n.conversationAccountUnavailable,
-                        child: Text(
-                          [
-                            entry.isXmppDomainBlock
-                                ? dialogContext.l10n.blocklistBlockedStatus
-                                : dialogContext.l10n.blocklistUnblock,
-                            entry.transport.menuLabel(dialogContext.l10n),
-                            entry.accountJid ??
-                                dialogContext.l10n.chatsAllAccounts,
-                            if (entry.isXmppDomainBlock ||
-                                (entry.isXmpp &&
-                                    addressResourcePart(entry.address) != null))
-                              entry.address,
-                          ].join(' · '),
+                        group.hasEmail ||
+                        identical(domainBlock, group.entries.first))
+                      for (final entry in group.entries.take(1))
+                        AxiListButton(
+                          onPressed:
+                              !busy &&
+                                  entry.canUnblock &&
+                                  !entry.isXmppDomainBlock
+                              ? () => Navigator.of(dialogContext).pop(
+                                  () => _unblockContact(context, entry, epoch),
+                                )
+                              : null,
+                          disabledReason: entry.isXmppDomainBlock
+                              ? entry.chatManagementReason(dialogContext.l10n)
+                              : entry.canUnblock
+                              ? null
+                              : dialogContext
+                                    .l10n
+                                    .conversationAccountUnavailable,
+                          child: Text(
+                            [
+                              entry.isXmppDomainBlock
+                                  ? dialogContext.l10n.blocklistBlockedStatus
+                                  : dialogContext.l10n.blocklistUnblock,
+                              if (!group.hasEmail || !group.hasXmpp)
+                                entry.transport.menuLabel(dialogContext.l10n),
+                              entry.accountJid ??
+                                  dialogContext.l10n.chatsAllAccounts,
+                              if (entry.isXmppDomainBlock ||
+                                  (entry.isXmpp &&
+                                      addressResourcePart(entry.address) !=
+                                          null))
+                                entry.address,
+                            ].join(' · '),
+                          ),
                         ),
-                      ),
                 ],
               ),
             ),

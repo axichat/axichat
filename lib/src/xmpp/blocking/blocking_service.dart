@@ -1513,6 +1513,49 @@ mixin BlockingService on XmppBase, BaseStreamService {
     await manager.setBlocked(jid, blocked: true);
   }
 
+  Future<void> unblockAccountAddress({
+    required String accountJid,
+    required String jid,
+    required bool refreshFirst,
+  }) async {
+    final epoch = lifecycleEpoch;
+    final peer = normalizedBlockJid(jid);
+    if (peer == null || peer.local.isEmpty || peer.resource.isNotEmpty) {
+      throw XmppBlockUnsupportedException();
+    }
+    final bool domainBlocked;
+    final bool hasAddressRule;
+    try {
+      if (accountJid == _principalXmppAccountJidForAction()) {
+        if (!protocolActionsReady) throw XmppBlockUnavailableException();
+        final rules = await _refreshPrincipalBlocklist(
+          epoch,
+          _bootstrapOperationEpoch,
+          confirmsChange: (snapshot) => !snapshot.contains(jid),
+        );
+        if (rules == null) throw XmppBlockUnconfirmedException();
+        domainBlocked = rules.contains(peer.domain);
+        hasAddressRule = rules.contains(jid);
+      } else {
+        final manager = linkedBlockingManager(accountJid);
+        if (manager == null) throw XmppBlockUnavailableException();
+        if (refreshFirst) await manager.refresh();
+        if (!manager.ready) throw XmppBlockUnavailableException();
+        domainBlocked = manager.blocksIncomingPeer(peer.domain);
+        hasAddressRule = manager._jids.contains(jid);
+      }
+    } on TimeoutException {
+      throw XmppBlockUnconfirmedException();
+    } on SocketException {
+      throw XmppBlockUnconfirmedException();
+    }
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
+    if (hasAddressRule) {
+      await unblockAccountPeer(accountJid: accountJid, jid: jid);
+    }
+    if (domainBlocked) throw XmppBlockDomainCoveredException(peer.domain);
+  }
+
   Future<void> unblockAccountPeer({
     required String accountJid,
     required String jid,

@@ -563,6 +563,11 @@ class _AxichatState extends State<Axichat> {
                     ),
                     BlocProvider(
                       create: (context) => BlocklistCubit(
+                        xmppEnabled: context
+                            .read<SettingsCubit>()
+                            .state
+                            .endpointConfig
+                            .xmppEnabled,
                         xmppService: context.read<XmppService>(),
                         emailService:
                             context
@@ -677,7 +682,10 @@ class _AxichatState extends State<Axichat> {
                             activeEmailService,
                           );
                           if (!context.mounted) return;
-                          blocklistCubit.updateEmailService(activeEmailService);
+                          blocklistCubit.updateEmailService(
+                            activeEmailService,
+                            xmppEnabled: config.xmppEnabled,
+                          );
                           await chatsCubit.updateEmailService(
                             activeEmailService,
                           );
@@ -1308,10 +1316,31 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         .allowsAuthenticatedOperations) {
                       return;
                     }
-                    if (state case BlocklistFailure(:final notice)) {
+                    if (state case BlocklistFailure(
+                      :final notice,
+                      :final operation,
+                    )) {
+                      final epoch = context.read<BlocklistCubit>().sessionEpoch;
+                      final failures = operation?.failures;
+                      final canRetry =
+                          failures?.values.any((failure) => failure.canRetry) ==
+                          true;
                       ShadToaster.maybeOf(context)?.show(
                         FeedbackToast.error(
-                          message: notice.resolve(context.l10n),
+                          message: failures != null && failures.isNotEmpty
+                              ? failures.describe(context.l10n)
+                              : notice.resolve(context.l10n),
+                          actionLabel: canRetry
+                              ? context.l10n.commonRetry
+                              : null,
+                          onAction: canRetry
+                              ? () => context
+                                    .read<BlocklistCubit>()
+                                    .retryFailedTargets(
+                                      state,
+                                      expectedSessionEpoch: epoch,
+                                    )
+                              : null,
                         ),
                       );
                     } else if (state case BlocklistSuccess(

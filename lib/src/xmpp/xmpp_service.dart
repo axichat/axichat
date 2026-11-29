@@ -230,6 +230,11 @@ final class XmppBlockUnconfirmedException extends XmppException {}
 
 final class XmppBlockUnavailableException extends XmppException {}
 
+final class XmppBlockDomainCoveredException extends XmppException {
+  XmppBlockDomainCoveredException(this.domain);
+  final String domain;
+}
+
 final class XmppSpamReportUnsupportedException extends XmppException {}
 
 final class XmppSpamReportException extends XmppException {}
