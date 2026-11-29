@@ -275,6 +275,7 @@ class AxiPopover extends StatefulWidget {
     this.areaGroupId,
     this.useSameGroupIdForChild = true,
     this.preserveTextInputFocus = false,
+    this.avoidKeyboard = false,
   });
 
   final WidgetBuilder popover;
@@ -296,6 +297,8 @@ class AxiPopover extends StatefulWidget {
   final bool useSameGroupIdForChild;
   final bool preserveTextInputFocus;
 
+  final bool avoidKeyboard;
+
   @override
   State<AxiPopover> createState() => _AxiPopoverState();
 }
@@ -306,6 +309,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     vsync: this,
     value: widget.controller.isOpen ? 1 : 0,
   );
+  final _keyboardAwarePortal = OverlayPortalController();
   final Object _surfaceGroupId = Object();
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
@@ -328,6 +332,8 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   void initState() {
     super.initState();
+    _inputPopoverAnimation.addStatusListener(_syncKeyboardAwarePortal);
+    _syncKeyboardAwarePortal(_inputPopoverAnimation.status);
     _outsideTouchTapRecognizer = _AxiOutsideTouchTapGestureRecognizer(
       debugOwner: this,
     )..onTap = _dismissFromOutside;
@@ -366,8 +372,10 @@ final class _AxiPopoverState extends State<AxiPopover>
         ..addListener(_handleControllerChanged);
     }
     if (oldWidget.controller != widget.controller ||
-        oldWidget.preserveTextInputFocus != widget.preserveTextInputFocus) {
+        oldWidget.preserveTextInputFocus != widget.preserveTextInputFocus ||
+        oldWidget.avoidKeyboard != widget.avoidKeyboard) {
       _inputPopoverAnimation.value = widget.controller.isOpen ? 1 : 0;
+      _syncKeyboardAwarePortal(_inputPopoverAnimation.status);
     }
     syncAxiSurfaceRegistration();
   }
@@ -384,11 +392,19 @@ final class _AxiPopoverState extends State<AxiPopover>
     _localSurfaceController.dispose();
   }
 
+  void _syncKeyboardAwarePortal(AnimationStatus status) {
+    if (widget.avoidKeyboard && status != AnimationStatus.dismissed) {
+      if (!_keyboardAwarePortal.isShowing) _keyboardAwarePortal.show();
+    } else if (_keyboardAwarePortal.isShowing) {
+      _keyboardAwarePortal.hide();
+    }
+  }
+
   void _handleControllerChanged() {
     if (!mounted) {
       return;
     }
-    if (widget.preserveTextInputFocus) {
+    if (widget.preserveTextInputFocus || widget.avoidKeyboard) {
       if (widget.controller.isOpen) {
         _inputPopoverAnimation.forward();
       } else {
@@ -523,42 +539,88 @@ final class _AxiPopoverState extends State<AxiPopover>
       onKeyEvent: _handleEscape,
       child: _AxiTapRegionGroups(groupIds: childGroupIds, child: widget.child),
     );
-    Widget popoverWidget = widget.preserveTextInputFocus
-        ? AnimatedBuilder(
-            animation: _inputPopoverAnimation,
-            builder: (context, _) => ShadPortal(
-              visible: !_inputPopoverAnimation.isDismissed,
-              anchor:
-                  widget.anchor ??
-                  ShadAnchorAuto(offset: Offset(0, context.spacing.xs)),
-              portalBuilder: (context) => ShadAnimate(
-                controller: _inputPopoverAnimation,
-                effects: effects,
-                autoPlay: false,
-                child: Builder(builder: resolvedPopoverBuilder),
-              ),
-              child: trigger,
-            ),
-          )
-        : ShadPopover(
-            popover: resolvedPopoverBuilder,
-            controller: widget.controller,
-            closeOnTapOutside: false,
-            focusNode: widget.focusNode,
-            anchor: widget.anchor,
+    final Widget popoverWidget;
+    if (widget.avoidKeyboard) {
+      popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
+        controller: _keyboardAwarePortal,
+        child: trigger,
+        overlayChildBuilder: (context, layout) => MediaQuery.fromView(
+          view: View.of(context),
+          child: Builder(
+            builder: (context) {
+              final media = MediaQuery.of(context);
+              final box =
+                  Overlay.of(context).context.findRenderObject()! as RenderBox;
+              final safeBounds = (media.padding + media.viewInsets)
+                  .deflateRect(Offset.zero & media.size)
+                  .shift(-box.localToGlobal(Offset.zero))
+                  .intersect(Offset.zero & layout.overlaySize);
+              if (safeBounds.isEmpty) return const SizedBox.shrink();
+              final anchor = MatrixUtils.transformRect(
+                layout.childPaintTransform,
+                Offset.zero & layout.childSize,
+              );
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: safeBounds,
+                    child: CustomSingleChildLayout(
+                      delegate: _AboveAnchorLayout(
+                        anchor: anchor.shift(-safeBounds.topLeft),
+                        gap: context.spacing.xs,
+                      ),
+                      child: ShadAnimate(
+                        controller: _inputPopoverAnimation,
+                        effects: effects,
+                        autoPlay: false,
+                        child: Builder(builder: resolvedPopoverBuilder),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    } else if (widget.preserveTextInputFocus) {
+      popoverWidget = AnimatedBuilder(
+        animation: _inputPopoverAnimation,
+        builder: (context, _) => ShadPortal(
+          visible: !_inputPopoverAnimation.isDismissed,
+          anchor:
+              widget.anchor ??
+              ShadAnchorAuto(offset: Offset(0, context.spacing.xs)),
+          portalBuilder: (context) => ShadAnimate(
+            controller: _inputPopoverAnimation,
             effects: effects,
-            shadows: shouldWrapSurface ? const <BoxShadow>[] : widget.shadows,
-            padding: shouldWrapSurface ? EdgeInsets.zero : widget.padding,
-            decoration: shouldWrapSurface
-                ? const ShadDecoration()
-                : widget.decoration,
-            filter: widget.filter,
-            reverseDuration: widget.reverseDuration,
-            groupId: _groupId,
-            areaGroupId: widget.areaGroupId,
-            useSameGroupIdForChild: false,
-            child: trigger,
-          );
+            autoPlay: false,
+            child: Builder(builder: resolvedPopoverBuilder),
+          ),
+          child: trigger,
+        ),
+      );
+    } else {
+      popoverWidget = ShadPopover(
+        popover: resolvedPopoverBuilder,
+        controller: widget.controller,
+        closeOnTapOutside: false,
+        focusNode: widget.focusNode,
+        anchor: widget.anchor,
+        effects: effects,
+        shadows: shouldWrapSurface ? const <BoxShadow>[] : widget.shadows,
+        padding: shouldWrapSurface ? EdgeInsets.zero : widget.padding,
+        decoration: shouldWrapSurface
+            ? const ShadDecoration()
+            : widget.decoration,
+        filter: widget.filter,
+        reverseDuration: widget.reverseDuration,
+        groupId: _groupId,
+        areaGroupId: widget.areaGroupId,
+        useSameGroupIdForChild: false,
+        child: trigger,
+      );
+    }
     if (AxiSurfaceScope.maybeControllerOf(context) != null) {
       return popoverWidget;
     }
@@ -582,6 +644,32 @@ final class _AxiPopoverState extends State<AxiPopover>
       },
     );
   }
+}
+
+class _AboveAnchorLayout extends SingleChildLayoutDelegate {
+  const _AboveAnchorLayout({required this.anchor, required this.gap});
+  final Rect anchor;
+  final double gap;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    (anchor.center.dx - childSize.width / 2).clamp(
+      0.0,
+      size.width - childSize.width,
+    ),
+    (anchor.top - gap - childSize.height).clamp(
+      0.0,
+      size.height - childSize.height,
+    ),
+  );
+
+  @override
+  bool shouldRelayout(_AboveAnchorLayout oldDelegate) =>
+      anchor != oldDelegate.anchor || gap != oldDelegate.gap;
 }
 
 class _AxiPopoverFocus extends StatefulWidget {

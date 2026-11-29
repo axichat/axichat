@@ -1718,6 +1718,7 @@ class _EmojiPickerAccessory extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiPopover(
       controller: controller,
+      avoidKeyboard: resolveCommandSurface(context) == CommandSurface.sheet,
       child: _ChatComposerIconButton(
         icon: LucideIcons.smile,
         ghost: context.designMode.isRefined,
