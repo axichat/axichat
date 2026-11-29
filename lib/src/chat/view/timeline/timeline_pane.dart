@@ -195,9 +195,7 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.outboundClampedBubbleWidth,
     required this.messageRowMaxWidth,
     required this.selectionExtrasPreferredMaxWidth,
-    required this.overlayQuotedMessage,
-    required this.overlayQuotedSenderLabel,
-    required this.overlayQuotedIsSelf,
+    required this.sourceBanner,
     required this.overlayNotices,
     required this.composerOverlayBanner,
     required this.shareRequestStatus,
@@ -278,9 +276,7 @@ class _ChatMainTimelineList extends StatelessWidget {
   final double outboundClampedBubbleWidth;
   final double messageRowMaxWidth;
   final double selectionExtrasPreferredMaxWidth;
-  final Message? overlayQuotedMessage;
-  final String? overlayQuotedSenderLabel;
-  final bool overlayQuotedIsSelf;
+  final Widget? sourceBanner;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
@@ -519,9 +515,7 @@ class _ChatMainTimelineList extends StatelessWidget {
                 messageRowMaxWidth: messageRowMaxWidth,
                 selectionExtrasPreferredMaxWidth:
                     selectionExtrasPreferredMaxWidth,
-                overlayQuotedMessage: overlayQuotedMessage,
-                overlayQuotedSenderLabel: overlayQuotedSenderLabel,
-                overlayQuotedIsSelf: overlayQuotedIsSelf,
+                sourceBanner: sourceBanner,
                 overlayNotices: overlayNotices,
                 composerOverlayBanner: composerOverlayBanner,
                 shareRequestStatus: shareRequestStatus,

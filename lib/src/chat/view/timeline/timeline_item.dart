@@ -6,9 +6,7 @@ part of '../chat.dart';
 final class _ChatTimelineSpecialItemView extends StatelessWidget {
   const _ChatTimelineSpecialItemView({
     required this.item,
-    required this.quotedMessage,
-    required this.quotedSenderLabel,
-    required this.quotedIsSelf,
+    required this.sourceBanner,
     required this.notices,
     required this.banner,
     required this.unreadDividerKey,
@@ -16,9 +14,7 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
   });
 
   final ChatTimelineSpecialItem item;
-  final Message? quotedMessage;
-  final String? quotedSenderLabel;
-  final bool quotedIsSelf;
+  final Widget? sourceBanner;
   final Widget? notices;
   final Widget? banner;
   final GlobalKey unreadDividerKey;
@@ -28,10 +24,7 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
   Widget build(BuildContext context) => switch (item) {
     ChatTimelineComposerOverlaySpacerItem() => _ComposerOverlayHeadroomSpacer(
       child: _ComposerBottomOverlay(
-        quotedMessage: quotedMessage,
-        quotedSenderLabel: quotedSenderLabel,
-        quotedIsSelf: quotedIsSelf,
-        onClearQuote: () {},
+        sourceBanner: sourceBanner,
         notices: notices,
         banner: banner,
       ),
@@ -347,9 +340,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.outboundClampedBubbleWidth,
     required this.messageRowMaxWidth,
     required this.selectionExtrasPreferredMaxWidth,
-    required this.overlayQuotedMessage,
-    required this.overlayQuotedSenderLabel,
-    required this.overlayQuotedIsSelf,
+    required this.sourceBanner,
     required this.overlayNotices,
     required this.composerOverlayBanner,
     required this.shareRequestStatus,
@@ -427,9 +418,7 @@ class _ChatTimelineItemView extends StatelessWidget {
   final double outboundClampedBubbleWidth;
   final double messageRowMaxWidth;
   final double selectionExtrasPreferredMaxWidth;
-  final Message? overlayQuotedMessage;
-  final String? overlayQuotedSenderLabel;
-  final bool overlayQuotedIsSelf;
+  final Widget? sourceBanner;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
@@ -626,9 +615,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     if (currentItem case final ChatTimelineSpecialItem item) {
       return _ChatTimelineSpecialItemView(
         item: item,
-        quotedMessage: overlayQuotedMessage,
-        quotedSenderLabel: overlayQuotedSenderLabel,
-        quotedIsSelf: overlayQuotedIsSelf,
+        sourceBanner: sourceBanner,
         notices: overlayNotices,
         banner: composerOverlayBanner,
         unreadDividerKey: unreadDividerKey,

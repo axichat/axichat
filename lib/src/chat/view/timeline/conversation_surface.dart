@@ -25,10 +25,7 @@ class _ChatTimelineViewport extends StatelessWidget {
     required this.typingVisible,
     required this.typingAvatars,
     required this.typingAvatarPaths,
-    required this.quotedMessage,
-    required this.quotedSenderLabel,
-    required this.quotedIsSelf,
-    required this.onClearQuote,
+    required this.sourceBanner,
     this.notices,
     this.banner,
   });
@@ -44,10 +41,7 @@ class _ChatTimelineViewport extends StatelessWidget {
   final bool typingVisible;
   final List<String> typingAvatars;
   final Map<String, String> typingAvatarPaths;
-  final Message? quotedMessage;
-  final String? quotedSenderLabel;
-  final bool quotedIsSelf;
-  final VoidCallback onClearQuote;
+  final Widget? sourceBanner;
   final Widget? notices;
   final Widget? banner;
 
@@ -135,10 +129,7 @@ class _ChatTimelineViewport extends StatelessWidget {
                           primary: false,
                           reverse: true,
                           child: _ComposerBottomOverlay(
-                            quotedMessage: quotedMessage,
-                            quotedSenderLabel: quotedSenderLabel,
-                            quotedIsSelf: quotedIsSelf,
-                            onClearQuote: onClearQuote,
+                            sourceBanner: sourceBanner,
                             notices: notices,
                             banner: banner,
                           ),
@@ -271,9 +262,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.typingVisible,
     required this.typingAvatars,
     required this.typingAvatarPaths,
-    required this.overlayQuotedMessage,
-    required this.overlayQuotedSenderLabel,
-    required this.overlayQuotedIsSelf,
+    required this.sourceBanner,
     required this.overlayNotices,
     required this.composerOverlayBanner,
     required this.bottomPaneMaxHeight,
@@ -309,7 +298,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onPointerUp,
     required this.onPointerCancel,
     required this.onUserScrollIntent,
-    required this.onClearQuote,
     required this.onTapOutsideRequested,
     required this.resolveViewData,
     required this.resolveInteractionData,
@@ -396,9 +384,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool typingVisible;
   final List<String> typingAvatars;
   final Map<String, String> typingAvatarPaths;
-  final Message? overlayQuotedMessage;
-  final String? overlayQuotedSenderLabel;
-  final bool overlayQuotedIsSelf;
+  final Widget? sourceBanner;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
   final double bottomPaneMaxHeight;
@@ -440,7 +426,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final PointerUpEventListener onPointerUp;
   final PointerCancelEventListener onPointerCancel;
   final VoidCallback onUserScrollIntent;
-  final VoidCallback onClearQuote;
   final TapRegionCallback onTapOutsideRequested;
   final ({
     String detailId,
@@ -710,9 +695,7 @@ class _ChatMainConversationSection extends StatelessWidget {
             outboundClampedBubbleWidth: outboundClampedBubbleWidth,
             messageRowMaxWidth: messageRowMaxWidth,
             selectionExtrasPreferredMaxWidth: selectionExtrasPreferredMaxWidth,
-            overlayQuotedMessage: overlayQuotedMessage,
-            overlayQuotedSenderLabel: overlayQuotedSenderLabel,
-            overlayQuotedIsSelf: overlayQuotedIsSelf,
+            sourceBanner: sourceBanner,
             overlayNotices: overlayNotices,
             composerOverlayBanner: composerOverlayBanner,
             shareRequestStatus: shareRequestStatus,
@@ -761,10 +744,7 @@ class _ChatMainConversationSection extends StatelessWidget {
           typingVisible: typingVisible,
           typingAvatars: typingAvatars,
           typingAvatarPaths: typingAvatarPaths,
-          quotedMessage: overlayQuotedMessage,
-          quotedSenderLabel: overlayQuotedSenderLabel,
-          quotedIsSelf: overlayQuotedIsSelf,
-          onClearQuote: onClearQuote,
+          sourceBanner: sourceBanner,
           notices: overlayNotices,
           banner: composerOverlayBanner,
         ),

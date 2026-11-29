@@ -3,33 +3,6 @@
 
 part of '../chat.dart';
 
-class _ComposerSourceReturn extends StatelessWidget {
-  const _ComposerSourceReturn({required this.child, this.onReturn});
-
-  final Widget child;
-  final Future<bool> Function()? onReturn;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      child,
-      if (onReturn != null)
-        SafeArea(
-          top: false,
-          minimum: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.s,
-          ),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ComposeSourceReturnButton(onReturn: onReturn!),
-          ),
-        ),
-    ],
-  );
-}
-
 class _ComposerModeTransition extends StatelessWidget {
   const _ComposerModeTransition({required this.child});
 
@@ -2497,55 +2470,27 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
 
 class _ComposerBottomOverlay extends StatelessWidget {
   const _ComposerBottomOverlay({
-    required this.quotedMessage,
-    required this.quotedSenderLabel,
-    required this.quotedIsSelf,
-    required this.onClearQuote,
+    required this.sourceBanner,
     this.notices,
     this.banner,
   });
 
-  final Message? quotedMessage;
-  final String? quotedSenderLabel;
-  final bool quotedIsSelf;
-  final VoidCallback onClearQuote;
+  final Widget? sourceBanner;
   final Widget? notices;
   final Widget? banner;
 
   @override
   Widget build(BuildContext context) {
     final motion = context.motion;
-    Widget? quoteSection;
-    final quotedMessage = this.quotedMessage;
-    final quotedSenderLabel = this.quotedSenderLabel;
-    if (quotedMessage == null || quotedSenderLabel == null) {
-      quoteSection = null;
-    } else {
-      quoteSection = ComposerQuoteBanner(
-        key: ValueKey<String>(quotedMessage.stanzaID),
-        senderLabel: quotedSenderLabel,
-        previewText:
-            previewTextForMessage(
-              quotedMessage,
-              attachmentPreviewFallback: _quotedAttachmentPreviewFallbackText(
-                quotedMessage,
-                context.l10n,
-              ),
-            ) ??
-            context.l10n.chatQuotedNoContent,
-        isSelf: quotedIsSelf,
-        onClear: onClearQuote,
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ComposerBannerVisibility(
-          visible: quoteSection != null,
-          minimumVisibleDuration: motion.composerBannerMinVisibilityDuration,
+          visible: sourceBanner != null,
+          minimumVisibleDuration: Duration.zero,
           slideOffset: motion.composerBannerSlideOffset,
-          child: quoteSection,
+          child: sourceBanner,
         ),
         _ComposerBannerVisibility(
           visible: notices != null,
@@ -2563,6 +2508,16 @@ class _ComposerBottomOverlay extends StatelessWidget {
     );
   }
 }
+
+String _composerSourcePreview(Message message, AppLocalizations l10n) =>
+    previewTextForMessage(
+      message,
+      attachmentPreviewFallback: _quotedAttachmentPreviewFallbackText(
+        message,
+        l10n,
+      ),
+    ) ??
+    l10n.chatQuotedNoContent;
 
 String? _quotedAttachmentPreviewFallbackText(
   Message message,

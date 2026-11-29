@@ -860,7 +860,8 @@ class _ChatState extends State<Chat> {
   final _historyFocusController = AxiCollectionFocusController();
   final _historySeeks = <Object>{};
   Object? _historyScrollTargetRequest;
-  ({String chatId, String itemKey})? _composerSource;
+  ({String chatId, String itemKey})? _replySource;
+  ({Message message, String itemKey})? _editSource;
   Object? _composerEditRequest;
   bool _composerHasText = false;
 
@@ -1642,8 +1643,13 @@ class _ChatState extends State<Chat> {
     if (quotedMessage == null || !mounted) {
       return;
     }
+    final source = _timelineItemForMessage(quotedMessage);
     setState(() {
       _quotedDraft = quotedMessage;
+      _replySource = source == null
+          ? null
+          : (chatId: quotedMessage.chatId, itemKey: source.id);
+      _editSource = null;
       _handoffReplyTransport = quotedMessage.replyTransportOverride;
       _syncReplyRecipientTransport();
       _clearInlineRetryTransportOverride();
@@ -4782,7 +4788,8 @@ class _ChatState extends State<Chat> {
       }
       setState(() {
         _quotedDraft = quoted;
-        _composerSource = sourceItemKey == null
+        _editSource = null;
+        _replySource = sourceItemKey == null
             ? null
             : (chatId: chat.chatId, itemKey: sourceItemKey);
         _clearInlineRetryTransportOverride();
@@ -4830,7 +4837,7 @@ class _ChatState extends State<Chat> {
       _handoffReplyTransport = null;
       _syncReplyRecipientTransport();
     }
-    _composerSource = null;
+    _replySource = null;
     _composerEditRequest = null;
     _clearInlineRetryTransportOverride();
   }
@@ -6349,6 +6356,7 @@ class _ChatState extends State<Chat> {
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
     );
     _composerHasText = false;
+    _editSource = null;
     _clearQuotedDraft();
     _pendingAttachments = const [];
     _composerExpanded = composerExpandedAfterClear;
@@ -6747,9 +6755,6 @@ class _ChatState extends State<Chat> {
     final request = Object();
     setState(() {
       _composerEditRequest = request;
-      _composerSource = sourceItemKey == null
-          ? null
-          : (chatId: chatId, itemKey: sourceItemKey);
     });
     final addChatEvent = context.read<ChatBloc>().add;
     final completer =
@@ -6788,6 +6793,9 @@ class _ChatState extends State<Chat> {
         ),
       );
       setState(() {
+        _editSource = sourceItemKey == null
+            ? null
+            : (message: message, itemKey: sourceItemKey);
         _pendingAttachments = draft.attachments;
         _composerHasText =
             !_isEmailComposerWatermarkOnly(
@@ -6817,14 +6825,14 @@ class _ChatState extends State<Chat> {
     return _historyFocusController.focusItem(itemKey);
   }
 
-  Future<bool> _returnToComposerSource() async {
-    final source = _composerSource;
-    if (source == null ||
-        context.read<ChatBloc>().state.chat?.chatId != source.chatId) {
+  Future<bool> _returnToComposerSource(String chatId, String itemKey) async {
+    if (!mounted || context.read<ChatBloc>().state.chat?.chatId != chatId) {
       return false;
     }
-    return _returnToHistoryItem(source.itemKey);
+    return _returnToHistoryItem(itemKey);
   }
+
+  void _dismissEditSource() => setState(() => _editSource = null);
 
   List<ChatComposerAccessory> _composerAccessories({
     required bool canSend,
@@ -8705,7 +8713,12 @@ class _ChatState extends State<Chat> {
       }
       final rowContext = _historyFocusController.itemContext(key);
       if (rowContext == null || !rowContext.mounted) return false;
-      await Scrollable.ensureVisible(rowContext);
+      await Scrollable.ensureVisible(
+        rowContext,
+        alignment: key == _replySource?.itemKey || key == _editSource?.itemKey
+            ? _visualTopAlignmentForScrollPosition()
+            : 0.0,
+      );
       return mounted && _historyFocusController.isFocusRequestCurrent(key);
     });
   }

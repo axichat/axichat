@@ -1494,7 +1494,9 @@ class _ComposerOverlayHeadroomSpacer extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       ignoring: true,
-      child: ExcludeSemantics(child: Opacity(opacity: 0, child: child)),
+      child: ExcludeFocus(
+        child: ExcludeSemantics(child: Opacity(opacity: 0, child: child)),
+      ),
     );
   }
 }

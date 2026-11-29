@@ -15,7 +15,21 @@ class ComposerQuoteBanner extends StatelessWidget {
     this.senderLabel,
     this.isSelf = false,
     this.enabled = true,
-  });
+    this.onReturnToSource,
+  }) : _editSource = false;
+
+  const ComposerQuoteBanner.editSource({
+    super.key,
+    required this.previewText,
+    required this.onClear,
+    required this.onReturnToSource,
+  }) : _editSource = true,
+       enabled = true,
+       senderLabel = null,
+       isSelf = false;
+
+  final bool _editSource;
+  final Future<bool> Function()? onReturnToSource;
 
   final String previewText;
   final String? senderLabel;
@@ -36,80 +50,105 @@ class ComposerQuoteBanner extends StatelessWidget {
     final normalizedSenderLabel = senderLabel?.trim();
     final hasSenderLabel =
         normalizedSenderLabel != null && normalizedSenderLabel.isNotEmpty;
+    final preview = _editSource
+        ? Row(
+            children: [
+              Icon(
+                LucideIcons.pencil,
+                size: context.sizing.menuItemIconSize,
+                color: colors.mutedForeground,
+              ),
+              SizedBox(width: spacing.s),
+              Expanded(
+                child: Text(
+                  previewText,
+                  style: textTheme.supporting,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          )
+        : context.designMode.isRefined
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: context.l10n.chatReplyingToComposer,
+                      style: textTheme.supporting,
+                    ),
+                    if (hasSenderLabel)
+                      TextSpan(
+                        text: ' $normalizedSenderLabel',
+                        style: textTheme.fieldLabel,
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              SizedBox(height: spacing.xs),
+              Text(
+                previewText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.supporting,
+              ),
+            ],
+          )
+        : hasSenderLabel
+        ? ReplyingToPreviewText(
+            senderLabel: normalizedSenderLabel,
+            quoteText: previewText,
+            alignRight: isSelf,
+            textAlign: isSelf ? TextAlign.end : TextAlign.start,
+            replyPrefix: context.l10n.chatReplyingToComposer,
+            baseStyleOverride: baseStyle,
+            prefixStyleOverride: textTheme.sectionLabelLg,
+            senderStyleOverride: senderStyle,
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                context.l10n.chatReplyingToComposer,
+                style: textTheme.sectionLabelLg,
+              ),
+              SizedBox(height: spacing.xxs),
+              Text(
+                previewText,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: baseStyle.copyWith(color: colors.mutedForeground),
+              ),
+            ],
+          );
+    final dismissLabel = _editSource
+        ? context.l10n.commonHide
+        : context.l10n.chatCancelReply;
     return _ComposerQuoteBannerSurface(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: AxiSelectionArea(
-              child: context.designMode.isRefined
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: context.l10n.chatReplyingToComposer,
-                                style: textTheme.supporting,
-                              ),
-                              if (hasSenderLabel)
-                                TextSpan(
-                                  text: ' $normalizedSenderLabel',
-                                  style: textTheme.fieldLabel,
-                                ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        SizedBox(height: spacing.xs),
-                        Text(
-                          previewText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.supporting,
-                        ),
-                      ],
-                    )
-                  : hasSenderLabel
-                  ? ReplyingToPreviewText(
-                      senderLabel: normalizedSenderLabel,
-                      quoteText: previewText,
-                      alignRight: isSelf,
-                      textAlign: isSelf ? TextAlign.end : TextAlign.start,
-                      replyPrefix: context.l10n.chatReplyingToComposer,
-                      baseStyleOverride: baseStyle,
-                      prefixStyleOverride: textTheme.sectionLabelLg,
-                      senderStyleOverride: senderStyle,
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          context.l10n.chatReplyingToComposer,
-                          style: textTheme.sectionLabelLg,
-                        ),
-                        SizedBox(height: spacing.xxs),
-                        Text(
-                          previewText,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: baseStyle.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
+              child: onReturnToSource == null
+                  ? preview
+                  : _ComposerSourceLink(
+                      onReturn: onReturnToSource!,
+                      child: preview,
                     ),
             ),
           ),
           SizedBox(width: spacing.s),
           AxiIconButton.ghost(
             iconData: LucideIcons.x,
-            tooltip: context.l10n.chatCancelReply,
-            semanticLabel: context.l10n.chatCancelReply,
+            tooltip: dismissLabel,
+            semanticLabel: dismissLabel,
             onPressed: enabled ? onClear : null,
             color: colors.mutedForeground,
             backgroundColor: Colors.transparent,
@@ -121,6 +160,45 @@ class ComposerQuoteBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ComposerSourceLink extends StatefulWidget {
+  const _ComposerSourceLink({required this.onReturn, required this.child});
+
+  final Future<bool> Function() onReturn;
+  final Widget child;
+
+  @override
+  State<_ComposerSourceLink> createState() => _ComposerSourceLinkState();
+}
+
+class _ComposerSourceLinkState extends State<_ComposerSourceLink> {
+  bool _returning = false;
+
+  Future<void> _open() async {
+    if (_returning) return;
+    setState(() => _returning = true);
+    try {
+      await widget.onReturn();
+    } finally {
+      if (mounted) setState(() => _returning = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: context.l10n.chatHistoryReturnToMessage,
+    excludeFromSemantics: true,
+    child: Semantics(
+      hint: context.l10n.chatHistoryReturnToMessage,
+      child: AxiListButton(
+        padding: EdgeInsets.zero,
+        onPressed: _returning ? null : _open,
+        busy: _returning,
+        child: widget.child,
+      ),
+    ),
+  );
 }
 
 class ReplyingToPreviewText extends StatelessWidget {

@@ -981,9 +981,51 @@ class _ChatScaffoldBody extends StatelessWidget {
                     ],
                   );
                 }
-                var overlayQuotedMessage = quotedMessage;
-                var overlayQuotedSenderLabel = quotedSenderLabel;
-                var overlayQuotedIsSelf = quotedIsSelf;
+                final replySource = owner._replySource;
+                Widget? sourceBanner;
+                if (quotedMessage != null && quotedSenderLabel != null) {
+                  sourceBanner = ComposerQuoteBanner(
+                    key: ValueKey(quotedMessage.stanzaID),
+                    senderLabel: quotedSenderLabel,
+                    previewText: _composerSourcePreview(
+                      quotedMessage,
+                      context.l10n,
+                    ),
+                    isSelf: quotedIsSelf,
+                    onClear: onClearQuote,
+                    onReturnToSource:
+                        !readOnly &&
+                            replySource != null &&
+                            replySource.chatId == chatEntity?.chatId
+                        ? () => owner._returnToComposerSource(
+                            replySource.chatId,
+                            replySource.itemKey,
+                          )
+                        : null,
+                  );
+                }
+                if (owner._editSource case final source?
+                    when !readOnly &&
+                        source.message.chatId == chatEntity?.chatId) {
+                  sourceBanner = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ?sourceBanner,
+                      ComposerQuoteBanner.editSource(
+                        key: ValueKey(('edit', source.itemKey)),
+                        previewText: _composerSourcePreview(
+                          source.message,
+                          context.l10n,
+                        ),
+                        onReturnToSource: () => owner._returnToComposerSource(
+                          source.message.chatId,
+                          source.itemKey,
+                        ),
+                        onClear: owner._dismissEditSource,
+                      ),
+                    ],
+                  );
+                }
                 final demoTypingAvatars = owner._demoTypingParticipants(state);
                 final typingAvatars = demoTypingAvatars.isNotEmpty
                     ? demoTypingAvatars
@@ -1335,20 +1377,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                   );
                   bottomContent = _ComposerModeTransition(child: composerChild);
                 }
-                final composerContent = _ComposerSourceReturn(
-                  onReturn: owner._composerSource == null || readOnly
-                      ? null
-                      : owner._returnToComposerSource,
-                  child: bottomContent,
-                );
                 composerOverlayBanner ??=
                     _ChatState._debugShowAllComposerBanners
                     ? const _DebugComposerOverlayBanner()
                     : null;
                 if (_ChatState._debugCycleComposerBanners) {
-                  overlayQuotedMessage = null;
-                  overlayQuotedSenderLabel = null;
-                  overlayQuotedIsSelf = false;
+                  sourceBanner = null;
                   overlayNotices = null;
                   composerOverlayBanner = _DebugComposerBannerCycle(
                     interval: context.motion.statusBannerSuccessDuration,
@@ -1426,14 +1460,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                   typingVisible: typingVisible,
                   typingAvatars: typingAvatars,
                   typingAvatarPaths: typingAvatarPaths,
-                  overlayQuotedMessage: overlayQuotedMessage,
-                  overlayQuotedSenderLabel: overlayQuotedSenderLabel,
-                  overlayQuotedIsSelf: overlayQuotedIsSelf,
+                  sourceBanner: sourceBanner,
                   overlayNotices: overlayNotices,
                   composerOverlayBanner: composerOverlayBanner,
                   bottomPaneMaxHeight: constraints.maxHeight,
                   onBottomPaneSizeChange: owner._updateBottomSectionHeight,
-                  bottomContent: composerContent,
+                  bottomContent: bottomContent,
                   shareRequestStatus: owner._shareRequestStatus,
                   copyEnabled: owner._copyOperation == null,
                   bubbleRegionRegistry: owner._bubbleRegionRegistry,
@@ -1468,7 +1500,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onPointerMove: owner._handleOutsideTapMove,
                   onPointerUp: owner._handleOutsideTapUp,
                   onPointerCancel: owner._handleOutsideTapCancel,
-                  onClearQuote: onClearQuote,
                   onTapOutsideRequested: owner._armOutsideTapDismiss,
                   resolveViewData: owner._resolveTimelineMessageViewData,
                   resolveInteractionData:
