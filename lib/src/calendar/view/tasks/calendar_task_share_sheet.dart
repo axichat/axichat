@@ -37,35 +37,31 @@ Future<void> showCalendarTaskShareSheet({
 }) async {
   final l10n = context.l10n;
   final BuildContext modalContext = context.calendarModalContext;
-  final locate = context.read;
-  final List<Chat> chats = await locate<ChatsCubit>().allChats();
+  final List<Chat> chats = await context.read<ChatsCubit>().allChats();
   if (!context.mounted || !modalContext.mounted) {
     return;
   }
   final List<Chat> available = chats
       .where((chat) => chat.type != ChatType.note)
       .toList(growable: false);
+  final sheet = MultiBlocProvider(
+    providers: [
+      BlocProvider.value(value: context.read<CalendarBloc>()),
+      BlocProvider.value(value: context.read<SettingsCubit>()),
+      BlocProvider.value(value: context.read<ProfileCubit>()),
+      BlocProvider.value(value: context.read<RosterCubit>()),
+      BlocProvider.value(value: context.read<ChatsCubit>()),
+      BlocProvider.value(value: context.read<DraftCubit>()),
+    ],
+    child: CalendarTaskShareSheet(task: task, availableChats: available),
+  );
   final result = await showAdaptiveBottomSheet<bool>(
     context: modalContext,
     enableDrag: false,
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     surfacePadding: EdgeInsets.zero,
-    builder: (sheetContext) => MultiBlocProvider(
-      providers: [
-        BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
-        BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-        BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-        BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-        BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-        BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
-      ],
-      child: CalendarTaskShareSheet(
-        task: task,
-        availableChats: available,
-        locate: locate,
-      ),
-    ),
+    builder: (_) => sheet,
   );
   if (result != true || !context.mounted) {
     return;
@@ -78,12 +74,10 @@ class CalendarTaskShareSheet extends StatefulWidget {
     super.key,
     required this.task,
     required this.availableChats,
-    required this.locate,
   });
 
   final CalendarTask task;
   final List<Chat> availableChats;
-  final T Function<T>() locate;
 
   @override
   State<CalendarTaskShareSheet> createState() => _CalendarTaskShareSheetState();
@@ -131,7 +125,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
             as List<RosterItem>?) ??
         const <RosterItem>[];
-    final chatsSelfJid = widget.locate<ChatsCubit>().selfJid;
+    final chatsSelfJid = context.select((ChatsCubit cubit) => cubit.selfJid);
     final profileJid = context.watch<ProfileCubit>().state.jid;
     final resolvedProfileJid = profileJid.trim();
     final String? selfJid = resolvedProfileJid.isNotEmpty
@@ -179,7 +173,6 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
             ),
           AxiSheetSection.edge(
             child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
-              bloc: widget.locate<ChatsCubit>(),
               selector: (state) => state.recipientAddressSuggestions,
               builder: (context, recipientAddressSuggestions) =>
                   RecipientChipsBar(
