@@ -1704,7 +1704,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftHistoryPageChecked => 'Older drafts checked';
 
   @override
-  String get draftHistoryEnd => 'No more drafts';
+  String get draftHistoryCheckAgain => 'Check for older drafts again';
 
   @override
   String get draftHistoryLoadFailed => 'Couldn’t load older drafts';

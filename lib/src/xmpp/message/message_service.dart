@@ -4178,6 +4178,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     late final Future<_DraftSnapshotResult> result;
     final stream = negotiatedStreamEpoch;
+    final restartHistory =
+        older && _draftsManager?.historyExhaustedFor(stream) == true;
     result = operations
         .run(
           () => _syncDraftsSnapshotPass(
@@ -4185,6 +4187,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             stream: stream,
             recent: recent,
             older: older,
+            restartHistory: restartHistory,
           ),
         )
         .whenComplete(() {
@@ -4214,6 +4217,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int? stream,
     bool recent = false,
     bool older = false,
+    bool restartHistory = false,
   }) async {
     _DraftSnapshotResult failed(Exception error, StackTrace stack) {
       if (SafeLogging.refreshDiagnosticsEnabled) {
@@ -4261,8 +4265,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ? await manager.syncOperation.run(
               visible: showSnapshot,
               emit: emitXmppOperation,
-              action: () =>
-                  manager.readRecentPage(older: older, epoch: pageStream),
+              action: () => manager.readRecentPage(
+                older: older,
+                epoch: pageStream,
+                restartIfExhausted: restartHistory,
+              ),
               succeeded: (read) => read.isSuccess,
             )
           : await manager.fetchAllWithStatus(emitOperationEvents: showSnapshot);

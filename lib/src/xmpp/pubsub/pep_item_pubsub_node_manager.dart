@@ -94,7 +94,14 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
-  readRecentPage({required bool older, required int epoch}) async {
+  readRecentPage({
+    required bool older,
+    required int epoch,
+    bool restartIfExhausted = false,
+  }) async {
+    if (older && restartIfExhausted && historyExhaustedFor(epoch)) {
+      _historyPage = _PubSubPagePosition(epoch);
+    }
     final previous = _historyPage;
     if (previous?.epoch != epoch) _unappliedPages.clear();
     final pending = _unappliedPages[older];

@@ -647,7 +647,7 @@
   "draftSearchOlder": "Search older drafts",
   "draftLoadOlder": "Load older drafts",
   "draftHistoryPageChecked": "Older drafts checked",
-  "draftHistoryEnd": "No more drafts",
+  "draftHistoryCheckAgain": "Check for older drafts again",
   "draftHistoryLoadFailed": "Couldn’t load older drafts",
   "draftHistoryReconnect": "Reconnect to load older drafts.",
   "draftHistoryUnavailable": "Draft history is unavailable for this account.",

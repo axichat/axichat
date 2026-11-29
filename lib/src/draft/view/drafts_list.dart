@@ -232,20 +232,26 @@ class _DraftsListState extends State<DraftsList> {
 
           final searching = context.watch<DraftCubit>().searchingDrafts;
           final ready = context.canEditSynced;
-          final historyUnavailable = switch (_olderStatus) {
-            _OlderDraftsStatus.checked || _OlderDraftsStatus.failed
-                when !ready =>
-              context.l10n.draftHistoryReconnect,
-            _OlderDraftsStatus.checked || _OlderDraftsStatus.failed
-                when !context.watch<DraftCubit>().canLoadDraftHistory =>
-              context.l10n.draftHistoryUnavailable,
+          final canLoadHistory = context
+              .watch<DraftCubit>()
+              .canLoadDraftHistory;
+          final status =
+              _olderStatus == _OlderDraftsStatus.idle &&
+                  canLoadHistory &&
+                  !context.watch<DraftCubit>().hasOlderDrafts
+              ? _OlderDraftsStatus.exhausted
+              : _olderStatus;
+          final historyUnavailable = switch (status) {
+            _OlderDraftsStatus.idle || _OlderDraftsStatus.loading => null,
+            _ when !ready => context.l10n.draftHistoryReconnect,
+            _ when !canLoadHistory => context.l10n.draftHistoryUnavailable,
             _ => null,
           };
           return _DraftsListBody(
             searching: searching,
-            olderStatus: _olderStatus,
+            olderStatus: status,
             historyUnavailable: historyUnavailable,
-            onOlder: ready && context.watch<DraftCubit>().hasOlderDrafts
+            onOlder: ready && canLoadHistory
                 ? () => _loadOlder(search: searching)
                 : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
@@ -448,7 +454,6 @@ class _OlderDraftsFooter extends StatelessWidget {
     final l10n = context.l10n;
     final label = switch (status) {
       _OlderDraftsStatus.checked => l10n.draftHistoryPageChecked,
-      _OlderDraftsStatus.exhausted when onLoad == null => l10n.draftHistoryEnd,
       _OlderDraftsStatus.failed => l10n.draftHistoryLoadFailed,
       _ => null,
     };
@@ -477,13 +482,11 @@ class _OlderDraftsFooter extends StatelessWidget {
             AxiButton.ghost(
               loading: status == _OlderDraftsStatus.loading,
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
-              child: Text(
-                status == _OlderDraftsStatus.failed
-                    ? l10n.commonRetry
-                    : searching
-                    ? l10n.draftSearchOlder
-                    : l10n.draftLoadOlder,
-              ),
+              child: Text(switch (status) {
+                _OlderDraftsStatus.failed => l10n.commonRetry,
+                _OlderDraftsStatus.exhausted => l10n.draftHistoryCheckAgain,
+                _ => searching ? l10n.draftSearchOlder : l10n.draftLoadOlder,
+              }),
             ),
           if (unavailable case final message?)
             Text(

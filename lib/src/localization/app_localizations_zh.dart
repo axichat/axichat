@@ -1587,7 +1587,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftHistoryPageChecked => '已检查较早的草稿';
 
   @override
-  String get draftHistoryEnd => '没有更多草稿';
+  String get draftHistoryCheckAgain => '再次查找较早的草稿';
 
   @override
   String get draftHistoryLoadFailed => '无法加载较早的草稿';
@@ -11792,7 +11792,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftHistoryPageChecked => '已檢查較早的草稿';
 
   @override
-  String get draftHistoryEnd => '沒有更多草稿';
+  String get draftHistoryCheckAgain => '再次搜尋較早的草稿';
 
   @override
   String get draftHistoryLoadFailed => '無法載入較早的草稿';

@@ -1747,7 +1747,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftHistoryPageChecked => 'Anciens brouillons vérifiés';
 
   @override
-  String get draftHistoryEnd => 'Aucun autre brouillon';
+  String get draftHistoryCheckAgain =>
+      'Rechercher à nouveau les anciens brouillons';
 
   @override
   String get draftHistoryLoadFailed =>

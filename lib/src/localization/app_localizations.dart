@@ -3007,11 +3007,11 @@ abstract class AppLocalizations {
   /// **'Older drafts checked'**
   String get draftHistoryPageChecked;
 
-  /// No description provided for @draftHistoryEnd.
+  /// No description provided for @draftHistoryCheckAgain.
   ///
   /// In en, this message translates to:
-  /// **'No more drafts'**
-  String get draftHistoryEnd;
+  /// **'Check for older drafts again'**
+  String get draftHistoryCheckAgain;
 
   /// No description provided for @draftHistoryLoadFailed.
   ///
