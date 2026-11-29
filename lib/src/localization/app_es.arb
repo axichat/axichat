@@ -530,7 +530,7 @@
   "draftSearchOlder": "Buscar en borradores anteriores",
   "draftLoadOlder": "Cargar borradores anteriores",
   "draftHistoryPageChecked": "Borradores anteriores revisados",
-  "draftHistoryCheckAgain": "No hay borradores",
+  "draftHistoryCheckAgain": "No se encontraron más borradores",
   "draftHistoryLoadFailed": "No se pudieron cargar los borradores anteriores",
   "draftHistoryReconnect": "Vuelve a conectarte para cargar borradores anteriores.",
   "draftHistoryUnavailable": "El historial de borradores no está disponible para esta cuenta.",

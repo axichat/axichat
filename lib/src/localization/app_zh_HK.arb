@@ -529,7 +529,7 @@
   "draftSearchOlder": "搜尋較早的草稿",
   "draftLoadOlder": "載入較早的草稿",
   "draftHistoryPageChecked": "已檢查較早的草稿",
-  "draftHistoryCheckAgain": "沒有草稿",
+  "draftHistoryCheckAgain": "找不到更多草稿",
   "draftHistoryLoadFailed": "無法載入較早的草稿",
   "draftHistoryReconnect": "重新連線以載入較早的草稿。",
   "draftHistoryUnavailable": "此帳戶無法查看草稿記錄。",

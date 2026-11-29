@@ -3010,7 +3010,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftHistoryCheckAgain.
   ///
   /// In en, this message translates to:
-  /// **'No drafts'**
+  /// **'No more drafts found'**
   String get draftHistoryCheckAgain;
 
   /// No description provided for @draftHistoryLoadFailed.

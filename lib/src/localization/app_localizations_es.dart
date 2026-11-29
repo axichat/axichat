@@ -1735,7 +1735,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftHistoryPageChecked => 'Borradores anteriores revisados';
 
   @override
-  String get draftHistoryCheckAgain => 'No hay borradores';
+  String get draftHistoryCheckAgain => 'No se encontraron más borradores';
 
   @override
   String get draftHistoryLoadFailed =>

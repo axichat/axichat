@@ -530,7 +530,7 @@
   "draftSearchOlder": "Rechercher dans les anciens brouillons",
   "draftLoadOlder": "Charger les anciens brouillons",
   "draftHistoryPageChecked": "Anciens brouillons vérifiés",
-  "draftHistoryCheckAgain": "Aucun brouillon",
+  "draftHistoryCheckAgain": "Aucun autre brouillon trouvé",
   "draftHistoryLoadFailed": "Impossible de charger les anciens brouillons",
   "draftHistoryReconnect": "Reconnectez-vous pour charger les anciens brouillons.",
   "draftHistoryUnavailable": "L’historique des brouillons est indisponible pour ce compte.",

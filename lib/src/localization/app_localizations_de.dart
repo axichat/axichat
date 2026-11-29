@@ -1742,7 +1742,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftHistoryPageChecked => 'Ältere Entwürfe geprüft';
 
   @override
-  String get draftHistoryCheckAgain => 'Keine Entwürfe';
+  String get draftHistoryCheckAgain => 'Keine weiteren Entwürfe gefunden';
 
   @override
   String get draftHistoryLoadFailed =>

@@ -529,7 +529,7 @@
   "draftSearchOlder": "Ältere Entwürfe durchsuchen",
   "draftLoadOlder": "Ältere Entwürfe laden",
   "draftHistoryPageChecked": "Ältere Entwürfe geprüft",
-  "draftHistoryCheckAgain": "Keine Entwürfe",
+  "draftHistoryCheckAgain": "Keine weiteren Entwürfe gefunden",
   "draftHistoryLoadFailed": "Ältere Entwürfe konnten nicht geladen werden",
   "draftHistoryReconnect": "Stell die Verbindung wieder her, um ältere Entwürfe zu laden.",
   "draftHistoryUnavailable": "Für dieses Konto ist kein Entwurfsverlauf verfügbar.",
