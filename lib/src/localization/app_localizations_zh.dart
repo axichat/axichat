@@ -9200,9 +9200,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get composerPendingRecipientRequired => '请先添加或清除待确认的收件人，再继续。';
 
   @override
-  String get composerPendingRecipientUnsaved => '待确认的收件人文字尚未保存。';
-
-  @override
   String get chatsUnreadOnly => '仅未读';
 
   @override
@@ -9341,7 +9338,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keyboardHelpRecipients =>
-      '使用 Enter、建议项或“添加”确认收件人。Tab 不会添加收件人。发送或保存前，请确认或清除尚未提交的收件人文本。';
+      '使用 Enter、建议项或“添加”确认收件人。Tab 不会添加收件人。发送前，请确认或清除尚未提交的收件人文本。';
 
   @override
   String get emailHtmlPreparing => '正在准备消息…';
@@ -19416,9 +19413,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get composerPendingRecipientRequired => '請先新增或清除待確認的收件者，再繼續。';
 
   @override
-  String get composerPendingRecipientUnsaved => '待確認的收件者文字尚未儲存。';
-
-  @override
   String get chatsUnreadOnly => '只顯示未讀';
 
   @override
@@ -19557,7 +19551,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get keyboardHelpRecipients =>
-      '使用 Enter、建議項目或「加入」確認收件人。Tab 不會加入收件人。傳送或儲存前，請確認或清除尚未提交的收件人文字。';
+      '使用 Enter、建議項目或「加入」確認收件人。Tab 不會加入收件人。傳送前，請確認或清除尚未提交的收件人文字。';
 
   @override
   String get emailHtmlPreparing => '正在準備訊息…';

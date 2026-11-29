@@ -9889,10 +9889,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Añade o borra el destinatario pendiente antes de continuar.';
 
   @override
-  String get composerPendingRecipientUnsaved =>
-      'El texto del destinatario pendiente no se ha guardado.';
-
-  @override
   String get chatsUnreadOnly => 'Solo sin leer';
 
   @override
@@ -10033,7 +10029,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get keyboardHelpRecipients =>
-      'Acepta un destinatario con Intro, una sugerencia o Añadir. Tab nunca lo añade. Confirma o borra el texto de destinatario pendiente antes de enviar o guardar.';
+      'Acepta un destinatario con Intro, una sugerencia o Añadir. Tab nunca lo añade. Confirma o borra el texto de destinatario pendiente antes de enviar.';
 
   @override
   String get emailHtmlPreparing => 'Preparando mensaje…';

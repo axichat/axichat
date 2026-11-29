@@ -9724,10 +9724,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Add or clear the pending recipient before continuing.';
 
   @override
-  String get composerPendingRecipientUnsaved =>
-      'Pending recipient text has not been saved.';
-
-  @override
   String get chatsUnreadOnly => 'Unread only';
 
   @override
@@ -9868,7 +9864,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keyboardHelpRecipients =>
-      'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending or saving.';
+      'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending.';
 
   @override
   String get emailHtmlPreparing => 'Preparing message…';

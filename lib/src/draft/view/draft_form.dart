@@ -150,7 +150,6 @@ class DraftFormState extends State<DraftForm> {
   final TextEditingController _recipientInputController =
       TextEditingController();
   final FocusNode _recipientInputFocusNode = FocusNode();
-  bool _showPendingRecipientError = false;
   final UndoHistoryController _bodyUndoController = UndoHistoryController();
   final Object _recipientTextInputTapRegionGroup = Object();
   late List<ComposerRecipient> _recipients;
@@ -211,9 +210,6 @@ class DraftFormState extends State<DraftForm> {
       _showToast(context.l10n.draftGroupUnsupported);
       return null;
     }
-    if (!_requireResolvedRecipientInput()) {
-      return null;
-    }
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
@@ -255,7 +251,6 @@ class DraftFormState extends State<DraftForm> {
   @override
   void initState() {
     super.initState();
-    _recipientInputController.addListener(_handleRecipientInputChanged);
     _seedAttachmentMetadataIds = List<String>.from(
       widget.attachmentMetadataIds,
       growable: false,
@@ -376,9 +371,7 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController.removeListener(_subjectListener);
     _subjectTextController.dispose();
     _bodyFocusNode.dispose();
-    _recipientInputController
-      ..removeListener(_handleRecipientInputChanged)
-      ..dispose();
+    _recipientInputController.dispose();
     _recipientInputFocusNode.dispose();
     _subjectFocusNode.dispose();
     _bodyUndoController.dispose();
@@ -788,7 +781,6 @@ class DraftFormState extends State<DraftForm> {
                           !_loadingAttachments &&
                           !hasPreparingAttachments;
                       final bool showAutosaveHint =
-                          !_hasPendingRecipientInput &&
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
                           _matchesSavedDraft;
@@ -802,11 +794,6 @@ class DraftFormState extends State<DraftForm> {
                         recipients: _recipients,
                         recipientInputController: _recipientInputController,
                         recipientInputFocusNode: _recipientInputFocusNode,
-                        recipientInputError: _hasPendingRecipientInput
-                            ? (_showPendingRecipientError
-                                  ? l10n.composerPendingRecipientRequired
-                                  : l10n.composerPendingRecipientUnsaved)
-                            : null,
                         availableChats: chats,
                         rosterItems: rosterItems,
                         databaseSuggestionAddresses:
@@ -1695,22 +1682,10 @@ class DraftFormState extends State<DraftForm> {
     _scheduleAutosave();
   }
 
-  bool get _hasPendingRecipientInput =>
-      _recipientInputController.text.trim().isNotEmpty;
-
-  void _handleRecipientInputChanged() {
-    setState(() {
-      if (!_hasPendingRecipientInput) {
-        _showPendingRecipientError = false;
-      }
-    });
-  }
-
-  bool _requireResolvedRecipientInput() {
-    if (!_hasPendingRecipientInput) {
+  bool _checkRecipientInputBeforeSend() {
+    if (_recipientInputController.text.trim().isEmpty) {
       return true;
     }
-    setState(() => _showPendingRecipientError = true);
     FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
       _recipientInputFocusNode,
     );
@@ -1718,9 +1693,6 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSaveDraft() async {
-    if (!_requireResolvedRecipientInput()) {
-      return;
-    }
     if (_savingDraft || _discardingDraft || _attachmentReleaseClaimed) {
       return;
     }
@@ -1842,10 +1814,6 @@ class DraftFormState extends State<DraftForm> {
     void Function(List<Object?>)? onSubmitted,
   }) async {
     if (!_recipients.canSaveDraft) return null;
-    if (reason != _DraftSaveReason.autosave &&
-        !_requireResolvedRecipientInput()) {
-      return null;
-    }
     final persistedDraft = Completer<Draft?>();
     final completion = Completer<void>();
     final completionFuture = completion.future;
@@ -2578,9 +2546,6 @@ class DraftFormState extends State<DraftForm> {
 
   Future<void> _handleDuplicateDraft() async {
     if (!_recipients.canSaveDraft) return;
-    if (!_requireResolvedRecipientInput()) {
-      return;
-    }
     if (_savingDraft || _discardingDraft || _duplicatingDraft) {
       return;
     }
@@ -2736,9 +2701,6 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _shouldPromptBeforeClose() {
-    if (_hasPendingRecipientInput) {
-      return true;
-    }
     if (_loadingAttachments && _lastSavedSignature == null) {
       return true;
     }
@@ -2785,9 +2747,6 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> _saveDraftAndClose() async {
-    if (!_requireResolvedRecipientInput()) {
-      return false;
-    }
     if (_savingDraft) {
       return false;
     }
@@ -2909,7 +2868,7 @@ class DraftFormState extends State<DraftForm> {
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    if (!_requireResolvedRecipientInput()) {
+    if (!_checkRecipientInputBeforeSend()) {
       return;
     }
     final hadPendingAutosave =
@@ -3022,7 +2981,7 @@ class DraftFormState extends State<DraftForm> {
         return;
       }
     }
-    if (!_requireResolvedRecipientInput()) return;
+    if (!_checkRecipientInputBeforeSend()) return;
     if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
       setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
       return;

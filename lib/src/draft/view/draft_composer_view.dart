@@ -54,7 +54,6 @@ class DraftComposerView extends StatelessWidget {
     required this.onRecipientRemoved,
     this.recipientInputController,
     this.recipientInputFocusNode,
-    this.recipientInputError,
     required this.subjectController,
     required this.subjectFocusNode,
     required this.bodyController,
@@ -125,7 +124,6 @@ class DraftComposerView extends StatelessWidget {
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
-  final String? recipientInputError;
   final String? visibilityLabel;
   final Object? tapRegionGroup;
   final TextEditingController subjectController;
@@ -214,7 +212,6 @@ class DraftComposerView extends StatelessWidget {
                   presentation: RecipientChipsBarPresentation.form,
                   inputController: recipientInputController,
                   inputFocusNode: recipientInputFocusNode,
-                  inputError: recipientInputError,
                   recipients: recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,

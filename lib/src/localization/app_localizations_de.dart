@@ -9902,10 +9902,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Füge den ausstehenden Empfänger hinzu oder lösche die Eingabe, bevor du fortfährst.';
 
   @override
-  String get composerPendingRecipientUnsaved =>
-      'Die ausstehende Empfängereingabe wurde nicht gespeichert.';
-
-  @override
   String get chatsUnreadOnly => 'Nur ungelesene';
 
   @override
@@ -10047,7 +10043,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get keyboardHelpRecipients =>
-      'Übernimm einen Empfänger mit Eingabe, einem Vorschlag oder Hinzufügen. Tab fügt keinen hinzu. Bestätige oder lösche ausstehenden Empfängertext vor dem Senden oder Speichern.';
+      'Übernimm einen Empfänger mit Eingabe, einem Vorschlag oder Hinzufügen. Tab fügt keinen hinzu. Bestätige oder lösche ausstehenden Empfängertext vor dem Senden.';
 
   @override
   String get emailHtmlPreparing => 'Nachricht wird vorbereitet…';

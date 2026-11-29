@@ -16644,12 +16644,6 @@ abstract class AppLocalizations {
   /// **'Add or clear the pending recipient before continuing.'**
   String get composerPendingRecipientRequired;
 
-  /// No description provided for @composerPendingRecipientUnsaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Pending recipient text has not been saved.'**
-  String get composerPendingRecipientUnsaved;
-
   /// No description provided for @chatsUnreadOnly.
   ///
   /// In en, this message translates to:
@@ -16870,7 +16864,7 @@ abstract class AppLocalizations {
   /// No description provided for @keyboardHelpRecipients.
   ///
   /// In en, this message translates to:
-  /// **'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending or saving.'**
+  /// **'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending.'**
   String get keyboardHelpRecipients;
 
   /// No description provided for @emailHtmlPreparing.

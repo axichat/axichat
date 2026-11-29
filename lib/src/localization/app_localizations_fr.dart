@@ -9932,10 +9932,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ajoutez ou effacez le destinataire en attente avant de continuer.';
 
   @override
-  String get composerPendingRecipientUnsaved =>
-      'Le texte du destinataire en attente n’a pas été enregistré.';
-
-  @override
   String get chatsUnreadOnly => 'Non lues uniquement';
 
   @override
@@ -10077,7 +10073,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get keyboardHelpRecipients =>
-      'Acceptez un destinataire avec Entrée, une suggestion ou Ajouter. Tab n’en ajoute jamais. Confirmez ou effacez le texte de destinataire en attente avant d’envoyer ou d’enregistrer.';
+      'Acceptez un destinataire avec Entrée, une suggestion ou Ajouter. Tab n’en ajoute jamais. Confirmez ou effacez le texte de destinataire en attente avant d’envoyer.';
 
   @override
   String get emailHtmlPreparing => 'Préparation du message…';
