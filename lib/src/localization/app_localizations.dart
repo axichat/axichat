@@ -3947,6 +3947,12 @@ abstract class AppLocalizations {
   /// **'No drafts yet'**
   String get draftsEmpty;
 
+  /// No description provided for @draftsEmptyWithAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'No drafts with attachments'**
+  String get draftsEmptyWithAttachments;
+
   /// No description provided for @draftsDeleteConfirm.
   ///
   /// In en, this message translates to:

@@ -729,6 +729,7 @@
   "draftExitFullscreen": "Vollbild verlassen",
   "draftCloseComposer": "Composer schließen",
   "draftsEmpty": "Noch keine Entwürfe",
+  "draftsEmptyWithAttachments": "Keine Entwürfe mit Anhängen",
   "draftsDeleteConfirm": "Entwurf löschen?",
   "draftNoSubject": "(kein Betreff)",
   "draftRecipientCount": "{count, plural, one {1 Empfänger} other {{count} Empfänger}}",

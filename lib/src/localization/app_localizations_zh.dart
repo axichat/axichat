@@ -2102,6 +2102,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftsEmpty => '尚无草稿';
 
   @override
+  String get draftsEmptyWithAttachments => '没有带附件的草稿';
+
+  @override
   String get draftsDeleteConfirm => '删除草稿？';
 
   @override
@@ -12312,6 +12315,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftsEmpty => '尚無草稿';
+
+  @override
+  String get draftsEmptyWithAttachments => '沒有附有附件的草稿';
 
   @override
   String get draftsDeleteConfirm => '刪除草稿？';

@@ -874,6 +874,7 @@
   "draftExitFullscreen": "Exit fullscreen",
   "draftCloseComposer": "Close composer",
   "draftsEmpty": "No drafts yet",
+  "draftsEmptyWithAttachments": "No drafts with attachments",
   "draftsDeleteConfirm": "Delete draft?",
   "draftNoSubject": "(no subject)",
   "draftRecipientCount": "{count, plural, one {1 recipient} other {{count} recipients}}",

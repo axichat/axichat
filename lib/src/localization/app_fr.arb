@@ -730,6 +730,7 @@
   "draftExitFullscreen": "Quitter le plein écran",
   "draftCloseComposer": "Fermer l'éditeur",
   "draftsEmpty": "Aucun brouillon pour le moment",
+  "draftsEmptyWithAttachments": "Aucun brouillon avec pièce jointe",
   "draftsDeleteConfirm": "Supprimer le brouillon ?",
   "draftNoSubject": "(pas d’objet)",
   "draftRecipientCount": "{count, plural, one {1 destinataire} other {{count} destinataires}}",

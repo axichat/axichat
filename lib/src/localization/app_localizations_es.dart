@@ -2283,6 +2283,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftsEmpty => 'Aún no hay borradores';
 
   @override
+  String get draftsEmptyWithAttachments =>
+      'No hay borradores con archivos adjuntos';
+
+  @override
   String get draftsDeleteConfirm => '¿Eliminar borrador?';
 
   @override

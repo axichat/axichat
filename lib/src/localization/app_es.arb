@@ -730,6 +730,7 @@
   "draftExitFullscreen": "Salir de pantalla completa",
   "draftCloseComposer": "Cerrar el editor",
   "draftsEmpty": "Aún no hay borradores",
+  "draftsEmptyWithAttachments": "No hay borradores con archivos adjuntos",
   "draftsDeleteConfirm": "¿Eliminar borrador?",
   "draftNoSubject": "(sin asunto)",
   "draftRecipientCount": "{count, plural, one {1 destinatario} other {{count} destinatarios}}",

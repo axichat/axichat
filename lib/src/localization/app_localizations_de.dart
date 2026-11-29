@@ -2289,6 +2289,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftsEmpty => 'Noch keine Entwürfe';
 
   @override
+  String get draftsEmptyWithAttachments => 'Keine Entwürfe mit Anhängen';
+
+  @override
   String get draftsDeleteConfirm => 'Entwurf löschen?';
 
   @override

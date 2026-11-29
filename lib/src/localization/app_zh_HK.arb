@@ -729,6 +729,7 @@
   "draftExitFullscreen": "退出全螢幕",
   "draftCloseComposer": "關閉編輯器",
   "draftsEmpty": "尚無草稿",
+  "draftsEmptyWithAttachments": "沒有附有附件的草稿",
   "draftsDeleteConfirm": "刪除草稿？",
   "draftNoSubject": "（無主題）",
   "draftRecipientCount": "{count, plural, one {{count} 位收件人} other {{count} 位收件人}}",

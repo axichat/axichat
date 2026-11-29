@@ -2240,6 +2240,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftsEmpty => 'No drafts yet';
 
   @override
+  String get draftsEmptyWithAttachments => 'No drafts with attachments';
+
+  @override
   String get draftsDeleteConfirm => 'Delete draft?';
 
   @override

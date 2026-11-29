@@ -2296,6 +2296,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftsEmpty => 'Aucun brouillon pour le moment';
 
   @override
+  String get draftsEmptyWithAttachments => 'Aucun brouillon avec pièce jointe';
+
+  @override
   String get draftsDeleteConfirm => 'Supprimer le brouillon ?';
 
   @override

@@ -61,23 +61,9 @@ class _DraftsListState extends State<DraftsList> {
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
-  void _syncSearchSnapshot(HomeState searchState) {
-    final tabState = searchState.stateFor(HomeTab.drafts);
-    final query = searchState.active ? tabState.query.trim().toLowerCase() : '';
-    final filterAttachmentsOnly =
-        tabState.filterId == SearchFilterId.attachments;
-    final sortOrder = switch (tabState.sort) {
-      SearchSortOrder.oldestFirst => DraftSortOrder.oldestFirst,
-      _ => DraftSortOrder.newestFirst,
-    };
-    context.read<DraftCubit>().updateSearchSnapshot(
-      DraftSearchSnapshot(
-        query: query,
-        filterAttachmentsOnly: filterAttachmentsOnly,
-        sortOrder: sortOrder,
-      ),
-    );
-  }
+  void _syncSearchSnapshot(HomeState state) => context
+      .read<DraftCubit>()
+      .updateSearchSnapshot(state.draftSearchSnapshot);
 
   Future<void> _openDraft(int draftId) async {
     if (_openingDraftIds.contains(draftId) ||
@@ -230,7 +216,10 @@ class _DraftsListState extends State<DraftsList> {
             );
           }
 
-          final searching = context.watch<DraftCubit>().searchingDrafts;
+          final snapshot = context.select(
+            (HomeBloc bloc) => bloc.state.draftSearchSnapshot,
+          );
+          final searching = snapshot.query.isNotEmpty;
           final ready = context.canEditSynced;
           final canLoadHistory = context
               .watch<DraftCubit>()
@@ -248,7 +237,7 @@ class _DraftsListState extends State<DraftsList> {
             _ => null,
           };
           return _DraftsListBody(
-            searching: searching,
+            search: snapshot,
             olderStatus: status,
             historyUnavailable: historyUnavailable,
             onOlder: ready && canLoadHistory
@@ -273,9 +262,23 @@ class _DraftsListState extends State<DraftsList> {
   }
 }
 
+extension on HomeState {
+  DraftSearchSnapshot get draftSearchSnapshot {
+    final tabState = stateFor(HomeTab.drafts);
+    return DraftSearchSnapshot(
+      query: active ? tabState.query.trim().toLowerCase() : '',
+      filterAttachmentsOnly: tabState.filterId == SearchFilterId.attachments,
+      sortOrder: switch (tabState.sort) {
+        SearchSortOrder.oldestFirst => DraftSortOrder.oldestFirst,
+        _ => DraftSortOrder.newestFirst,
+      },
+    );
+  }
+}
+
 class _DraftsListBody extends StatelessWidget {
   const _DraftsListBody({
-    required this.searching,
+    required this.search,
     required this.olderStatus,
     required this.historyUnavailable,
     required this.onOlder,
@@ -291,7 +294,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.onDuplicateDraft,
   });
 
-  final bool searching;
+  final DraftSearchSnapshot search;
   final _OlderDraftsStatus olderStatus;
   final String? historyUnavailable;
   final VoidCallback? onOlder;
@@ -310,6 +313,11 @@ class _DraftsListBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
+    final emptyLabel = search.query.isNotEmpty
+        ? l10n.searchNoMatches
+        : search.filterAttachmentsOnly
+        ? l10n.draftsEmptyWithAttachments
+        : l10n.draftsEmpty;
     final horizontalPadding = EnvScope.of(context).isDesktopPlatform
         ? spacing.xs
         : spacing.s;
@@ -327,7 +335,7 @@ class _DraftsListBody extends StatelessWidget {
                 ),
                 child: _OlderDraftsFooter(
                   status: olderStatus,
-                  searching: searching,
+                  searching: search.query.isNotEmpty,
                   onLoad: onOlder,
                   unavailable: historyUnavailable,
                 ),
@@ -343,10 +351,10 @@ class _DraftsListBody extends StatelessWidget {
           for (final item in items) item.id,
         ],
         traverseItemChildren: (_) => true,
-        emptyLabel: l10n.draftsEmpty,
+        emptyLabel: emptyLabel,
         empty: ExcludeSemantics(
           child: Center(
-            child: Text(l10n.draftsEmpty, style: context.textTheme.supporting),
+            child: Text(emptyLabel, style: context.textTheme.supporting),
           ),
         ),
         itemBuilder: (context, index, focusNode) {
