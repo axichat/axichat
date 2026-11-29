@@ -1266,11 +1266,21 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         return surfaced;
       },
     );
-    return PopScope<Object?>(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        unawaited(_handlePassiveClose());
+    final surfaces = isSheet
+        ? AxiSurfaceScope.maybeControllerOf(context)
+        : null;
+    return ListenableBuilder(
+      listenable: Listenable.merge([surfaces?.canPopNotifier]),
+      builder: (context, child) {
+        final menuOpen = surfaces?.hasOpenSurface == true;
+        return PopScope<Object?>(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop || menuOpen) return;
+            unawaited(_handlePassiveClose());
+          },
+          child: child!,
+        );
       },
       child: ExcludeFocus(
         excluding: _pendingSave != null,
