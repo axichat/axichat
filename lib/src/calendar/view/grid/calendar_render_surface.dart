@@ -1350,37 +1350,6 @@ class RenderCalendarSurface extends RenderBox
     return previewMetrics?.start;
   }
 
-  void _handlePointerUp(Offset localPosition, Offset globalPosition) {
-    final bool dragActive = _isDragInProgress;
-    if (dragActive) {
-      final TaskInteractionController? controller = _interactionController;
-      final CalendarTask? draggingTask = controller?.draggingTaskSnapshot;
-      DateTime? dropStart;
-      if (controller != null && draggingTask != null) {
-        dropStart = _dropStartForGlobalPosition(
-          globalPosition: globalPosition,
-          controller: controller,
-          draggingTask: draggingTask,
-        );
-      }
-      if (dropStart != null) {
-        onDragEnd?.call(
-          CalendarSurfaceDragEndDetails(
-            slotStart: dropStart,
-            globalPosition: globalPosition,
-          ),
-        );
-      } else {
-        onDragExit?.call();
-      }
-      onDragAutoScrollStop?.call();
-      _resetPointerState();
-      return;
-    }
-    onDragAutoScrollStop?.call();
-    _resetPointerState();
-  }
-
   void _handlePointerCancel() {
     onDragExit?.call();
     onDragAutoScrollStop?.call();
@@ -2226,7 +2195,8 @@ class RenderCalendarSurface extends RenderBox
     }
 
     if (event is PointerUpEvent) {
-      _handlePointerUp(entry.localPosition, event.position);
+      onDragAutoScrollStop?.call();
+      _resetPointerState();
       return;
     }
 
