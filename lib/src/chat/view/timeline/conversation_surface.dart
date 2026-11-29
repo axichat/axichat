@@ -744,7 +744,12 @@ class _ChatMainConversationSection extends StatelessWidget {
           typingVisible: typingVisible,
           typingAvatars: typingAvatars,
           typingAvatarPaths: typingAvatarPaths,
-          sourceBanner: sourceBanner,
+          sourceBanner: sourceBanner == null
+              ? null
+              : TapRegion(
+                  groupId: selectionTapRegionGroup,
+                  child: sourceBanner!,
+                ),
           notices: overlayNotices,
           banner: composerOverlayBanner,
         ),
