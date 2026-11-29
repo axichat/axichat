@@ -152,11 +152,13 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
               Wrap(
                 spacing: context.spacing.s,
                 runSpacing: context.spacing.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   AxiCollectionItem(
                     itemKey: (invite.jid, _RequestControl.accept),
                     builder: (context, focusNode) => AxiButton.secondary(
                       key: ValueKey((invite.jid, 'accept')),
+                      size: AxiButtonSize.toolbar,
                       focusNode: focusNode,
                       skipTraversal: true,
                       semanticLabel: l10n.rosterAcceptRequestLabel(invite.jid),
@@ -180,6 +182,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                     itemKey: (invite.jid, _RequestControl.reject),
                     builder: (context, focusNode) => AxiButton.outline(
                       key: ValueKey((invite.jid, 'reject')),
+                      size: AxiButtonSize.toolbar,
                       focusNode: focusNode,
                       skipTraversal: true,
                       semanticLabel: l10n.rosterRejectRequestLabel(invite.jid),

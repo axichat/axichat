@@ -31,6 +31,12 @@ class FeedbackMessage {
     this.onAction,
     this.action,
   });
+
+  bool get showsDismissButton =>
+      tone == FeedbackTone.error ||
+      onTap != null ||
+      action != null ||
+      onAction != null;
 }
 
 class FeedbackSystem {
@@ -47,7 +53,12 @@ class FeedbackSystem {
       TargetPlatform.windows =>
         context.l10n.calendarTaskCopiedPasteInstructionPointer,
     };
-    showExplanation(context, message, tone: FeedbackTone.success);
+    showExplanation(
+      context,
+      message,
+      tone: FeedbackTone.success,
+      showIcon: false,
+    );
   }
 
   static void showSuccess(
@@ -102,6 +113,7 @@ class FeedbackSystem {
     BuildContext context,
     String message, {
     FeedbackTone tone = FeedbackTone.info,
+    bool showIcon = true,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
@@ -115,6 +127,7 @@ class FeedbackSystem {
         actionLabel: actionLabel,
         onAction: onAction,
       ),
+      showIcon: showIcon,
     );
   }
 
@@ -283,8 +296,11 @@ class FeedbackSystem {
     overlay.insert(entry);
   }
 
-  static void _showSnackBar(BuildContext context, FeedbackMessage feedback) {
-    final colorsForTone = _getColorsForTone(context, feedback.tone);
+  static void _showSnackBar(
+    BuildContext context,
+    FeedbackMessage feedback, {
+    bool showIcon = true,
+  }) {
     final spacing = context.spacing;
 
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -294,31 +310,39 @@ class FeedbackSystem {
 
     messenger.showSnackBar(
       AxiSnackBar(
-        content: _FeedbackSnackBarContent(
-          feedback: feedback,
-          foreground: colorsForTone.foreground,
-          onDismiss: () => messenger.hideCurrentSnackBar(),
+        content: Builder(
+          builder: (context) => AxiModalSurface(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              context.spacing.m,
+              context.spacing.s,
+              feedback.showsDismissButton
+                  ? context.spacing.xs
+                  : context.spacing.m,
+              context.spacing.s,
+            ),
+            child: _FeedbackSnackBarContent(
+              feedback: feedback,
+              showIcon: showIcon,
+              onDismiss: () => messenger.hideCurrentSnackBar(),
+            ),
+          ),
         ),
         persist:
             feedback.tone == FeedbackTone.error ||
             feedback.onTap != null ||
             feedback.action != null ||
             (feedback.actionLabel != null && feedback.onAction != null),
-        backgroundColor: colorsForTone.background,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         duration: feedback.duration ?? feedback.tone.readingDuration(context),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(context.radii.container),
-        ),
+        shape: const RoundedRectangleBorder(),
         margin: EdgeInsets.only(
           left: spacing.m,
           right: spacing.m,
-          bottom: MediaQuery.viewPaddingOf(context).bottom,
+          bottom: MediaQuery.viewPaddingOf(context).bottom + spacing.s,
         ),
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        ),
+        padding: EdgeInsets.zero,
       ),
     );
   }
@@ -366,12 +390,12 @@ class FeedbackSystem {
 class _FeedbackSnackBarContent extends StatelessWidget {
   const _FeedbackSnackBarContent({
     required this.feedback,
-    required this.foreground,
+    required this.showIcon,
     required this.onDismiss,
   });
 
   final FeedbackMessage feedback;
-  final Color foreground;
+  final bool showIcon;
   final VoidCallback onDismiss;
 
   @override
@@ -381,20 +405,25 @@ class _FeedbackSnackBarContent extends StatelessWidget {
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            FeedbackSystem._getIconForTone(feedback.tone),
-            color: foreground,
-            size: context.sizing.iconButtonIconSize,
-          ),
-          SizedBox(width: context.spacing.s),
+          if (showIcon) ...[
+            Icon(
+              feedback.tone.icon,
+              color: feedback.tone.color(context.colorScheme),
+              size: context.sizing.menuItemIconSize,
+            ),
+            SizedBox(width: context.spacing.s),
+          ],
           Flexible(
             child: feedback.onTap == null
                 ? Text(
                     feedback.message,
                     textAlign: TextAlign.start,
-                    style: context.textTheme.p.copyWith(color: foreground),
+                    style: context.textTheme.toastBody.copyWith(
+                      color: context.colorScheme.foreground,
+                    ),
                   )
                 : AxiButton.ghost(
+                    size: AxiButtonSize.toolbar,
                     onPressed: feedback.onTap,
                     child: Text(feedback.message, textAlign: TextAlign.start),
                   ),
@@ -408,7 +437,9 @@ class _FeedbackSnackBarContent extends StatelessWidget {
             Flexible(child: action)
           else if (feedback.actionLabel != null && feedback.onAction != null)
             Flexible(
-              child: AxiButton.secondary(
+              child: AxiButton.outline(
+                size: AxiButtonSize.toolbar,
+                padding: AxiButtonSize.sm.padding(context.spacing),
                 onPressed: () {
                   onDismiss();
                   feedback.onAction!();
@@ -416,14 +447,12 @@ class _FeedbackSnackBarContent extends StatelessWidget {
                 child: Text(feedback.actionLabel!),
               ),
             ),
-          if (feedback.tone == FeedbackTone.error ||
-              feedback.onTap != null ||
-              feedback.action != null ||
-              feedback.onAction != null)
+          if (feedback.showsDismissButton)
             AxiIconButton.ghost(
               semanticLabel: context.l10n.commonDismiss,
               tooltip: context.l10n.commonDismiss,
-              iconData: Icons.close,
+              iconData: LucideIcons.x,
+              color: context.colorScheme.foreground,
               onPressed: onDismiss,
             ),
         ],

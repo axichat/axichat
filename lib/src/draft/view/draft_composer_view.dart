@@ -494,6 +494,7 @@ class DraftComposerView extends StatelessWidget {
                 trailing: [
                   if (recipients.canSaveDraft)
                     AxiButton.outline(
+                      size: AxiButtonSize.toolbar,
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.commonSave),
                     ),

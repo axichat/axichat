@@ -1720,6 +1720,7 @@ class _HeaderRow extends StatelessWidget {
         Text(l10n.mucMembersTitle, style: headerStyle),
         if (canInvite)
           AxiButton.outline(
+            size: AxiButtonSize.toolbar,
             onPressed: onInviteTap,
             leading: Icon(LucideIcons.userPlus, size: sizing.menuItemIconSize),
             child: Text(l10n.mucInviteUser),

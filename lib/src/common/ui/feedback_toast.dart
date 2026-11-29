@@ -14,6 +14,13 @@ enum FeedbackTone {
   warning,
   error;
 
+  IconData get icon => switch (this) {
+    success => LucideIcons.circleCheck,
+    info => LucideIcons.info,
+    warning => LucideIcons.triangleAlert,
+    error => LucideIcons.circleAlert,
+  };
+
   Color color(ShadColorScheme colors) => switch (this) {
     success => colors.green,
     info => colors.info,
@@ -222,7 +229,8 @@ class FeedbackToast extends ShadToast {
     }
     return Builder(
       builder: (context) => AxiButton.outline(
-        size: AxiButtonSize.sm,
+        size: AxiButtonSize.toolbar,
+        padding: AxiButtonSize.sm.padding(context.spacing),
         child: Text(label),
         onPressed: () {
           final dismiss = onDismiss;
@@ -556,12 +564,7 @@ class _RefinedToastContent extends StatelessWidget {
           height: context.sizing.iconButtonTapTarget,
           child: Center(
             child: Icon(
-              switch (toast.tone) {
-                FeedbackTone.success => LucideIcons.circleCheck,
-                FeedbackTone.info => LucideIcons.info,
-                FeedbackTone.warning => LucideIcons.triangleAlert,
-                FeedbackTone.error => LucideIcons.circleAlert,
-              },
+              toast.tone.icon,
               size: context.sizing.menuItemIconSize,
               color: toast.tone.color(colors),
             ),

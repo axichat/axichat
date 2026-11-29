@@ -246,6 +246,7 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
                                     children: [
                                       Expanded(
                                         child: AxiButton.ghost(
+                                          size: AxiButtonSize.toolbar,
                                           onPressed: showSearchView,
                                           leading: _searchIcon,
                                           child: Text(l10n.commonSearch),

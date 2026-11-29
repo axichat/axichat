@@ -507,6 +507,7 @@ class CriticalPathCard extends StatelessWidget {
                     ),
                   ),
                   AxiButton.secondary(
+                    size: AxiButtonSize.toolbar,
                     onPressed: onFocus,
                     selected: isFocused,
                     child: Text(

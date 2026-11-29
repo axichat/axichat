@@ -2106,6 +2106,7 @@ class AxichatInvitePrompt extends StatelessWidget {
               children: [
                 Flexible(
                   child: AxiButton.outline(
+                    size: AxiButtonSize.toolbar,
                     onPressed: onPrepare,
                     child: Text(l10n.chatAxichatInviteAdd),
                   ),
