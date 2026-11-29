@@ -77,6 +77,9 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     String? defaultTimeZone,
   ) {
     if (value == null) return null;
+    if (raw != null && raw.importedDate == value) {
+      return _parseDateTime(raw, useSourceWallTime: true);
+    }
     final semantics = raw == null ? null : _parseDateTime(raw);
     if (semantics != null) {
       return semantics.copyWith(

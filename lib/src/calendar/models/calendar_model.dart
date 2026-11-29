@@ -604,12 +604,7 @@ abstract class CalendarModel with _$CalendarModel {
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
-  CalendarModel addTask(CalendarTask task) {
-    final updatedTasks = {...tasks, task.id: task};
-    final now = DateTime.now();
-    final updated = copyWith(tasks: updatedTasks, lastModified: now);
-    return updated.copyWith(checksum: updated.calculateChecksum());
-  }
+  CalendarModel addTask(CalendarTask task) => replaceTasks({task.id: task});
 
   CalendarModel updateTask(CalendarTask task) {
     if (!tasks.containsKey(task.id)) return this;
@@ -639,7 +634,11 @@ abstract class CalendarModel with _$CalendarModel {
     if (replacements.isEmpty) {
       return this;
     }
-    final updatedTasks = {...tasks}..addAll(replacements);
+    final updatedTasks = {
+      ...tasks,
+      for (final entry in replacements.entries)
+        entry.key: entry.value.withImportedDateReferences(),
+    };
     final now = DateTime.now();
     final updated = copyWith(tasks: updatedTasks, lastModified: now);
     return updated.copyWith(checksum: updated.calculateChecksum());

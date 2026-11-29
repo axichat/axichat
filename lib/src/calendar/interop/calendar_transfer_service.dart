@@ -279,7 +279,11 @@ class CalendarTransferService {
     onStage?.call(ExportStage.decoding);
 
     if (extension == '.ics') {
-      final CalendarModel model = _icsCodec.decode(data, validateInput: true);
+      final CalendarModel model = _icsCodec.decode(
+        data,
+        validateInput: true,
+        preserveImportedDates: true,
+      );
       return CalendarImportResult(
         tasks: model.tasks.values.toList(),
         dayEvents: model.dayEvents.values.toList(),

@@ -557,6 +557,34 @@ abstract class CalendarTask
 }
 
 extension CalendarTaskExtensions on CalendarTask {
+  CalendarTask withImportedDateReferences({
+    DateTime? Function(CalendarRawProperty)? readImportedDate,
+  }) {
+    final meta = icsMeta;
+    if (meta == null) return this;
+    List<CalendarRawProperty>? updated;
+    for (final entry in meta.rawProperties.indexed) {
+      final (index, property) = entry;
+      final sourceDate = readImportedDate == null
+          ? property.importedDate
+          : readImportedDate(property);
+      if (sourceDate == null) continue;
+      final field = switch (property.name) {
+        'DTSTART' => scheduledTime,
+        'DTEND' => endDate,
+        'DUE' => deadline,
+        _ => null,
+      };
+      final retained = field == sourceDate ? sourceDate : null;
+      if (retained == property.importedDate) continue;
+      updated ??= [...meta.rawProperties];
+      updated[index] = property.copyWith(importedDate: retained);
+    }
+    return updated == null
+        ? this
+        : copyWith(icsMeta: meta.copyWith(rawProperties: updated));
+  }
+
   CalendarTask normalizedForSync() => copyWith(
     createdAt: createdAt.toUtc(),
     modifiedAt: modifiedAt.toUtc(),

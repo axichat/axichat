@@ -19,7 +19,10 @@ class CalendarTaskIcsCodec {
 
   CalendarTask? decode(String data) {
     try {
-      final CalendarModel model = _icsCodec.decode(data);
+      final CalendarModel model = _icsCodec.decode(
+        data,
+        preserveImportedDates: true,
+      );
       if (model.tasks.isEmpty) {
         return null;
       }

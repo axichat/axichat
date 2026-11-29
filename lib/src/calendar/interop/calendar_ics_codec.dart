@@ -334,6 +334,7 @@ class CalendarIcsCodec {
     String data, {
     bool validateInput = false,
     bool preserveCancelled = false,
+    bool preserveImportedDates = false,
   }) {
     final CalendarRawComponent root = _IcsParser().parse(data);
     if (validateInput) {
@@ -354,7 +355,16 @@ class CalendarIcsCodec {
     );
     final DateTime now = DateTime.now();
     final CalendarModel model = CalendarModel(
-      tasks: result.tasks,
+      tasks: preserveImportedDates
+          ? result.tasks.map(
+              (id, task) => MapEntry(
+                id,
+                task.withImportedDateReferences(
+                  readImportedDate: _importedZonedDate,
+                ),
+              ),
+            )
+          : result.tasks,
       dayEvents: result.dayEvents,
       journals: result.journals,
       criticalPaths: result.criticalPaths,
@@ -370,6 +380,11 @@ class CalendarIcsCodec {
     );
     return model.copyWith(checksum: model.calculateChecksum());
   }
+}
+
+DateTime? _importedZonedDate(CalendarRawProperty property) {
+  if (property.parameters.firstValue(_icsParamTzid) == null) return null;
+  return _parseDateTime(property)?.value;
 }
 
 void _initializeTimeZonesIfNeeded() {
@@ -2023,7 +2038,10 @@ DateTime? _parsePropertyDate(
   return _parseDateTime(property)?.value;
 }
 
-CalendarDateTime? _parseDateTime(CalendarRawProperty property) {
+CalendarDateTime? _parseDateTime(
+  CalendarRawProperty property, {
+  bool useSourceWallTime = false,
+}) {
   final String value = property.value;
   if (value.isEmpty) {
     return null;
@@ -2045,11 +2063,14 @@ CalendarDateTime? _parseDateTime(CalendarRawProperty property) {
   }
   final bool isUtc = value.endsWith(_icsValueZ);
   final String cleaned = isUtc ? value.substring(0, value.length - 1) : value;
-  final DateTime? dateTime = _parseDateTimeValue(cleaned, isUtc: isUtc);
+  final String? tzid = property.parameters.firstValue(_icsParamTzid);
+  final DateTime? dateTime = _parseDateTimeValue(
+    cleaned,
+    isUtc: isUtc || (useSourceWallTime && tzid != null),
+  );
   if (dateTime == null) {
     return null;
   }
-  final String? tzid = property.parameters.firstValue(_icsParamTzid);
   final bool isFloating = tzid == null && !isUtc;
   return CalendarDateTime(
     value: dateTime,
@@ -3343,11 +3364,22 @@ void _writeTaskComponent(
 
   if (task.scheduledTime != null) {
     if (isEventComponent) {
-      if (task.endDate != null) {
-        final CalendarRawProperty? rawDtEnd = _rawProperty(
-          meta,
-          _icsPropertyDtEnd,
+      final rawDtEnd = _rawProperty(meta, _icsPropertyDtEnd);
+      final duration = task.duration;
+      final originalDuration = _rawProperty(meta, _icsPropertyDuration);
+      if (rawDtStart?.importedDate == task.scheduledTime &&
+          rawDtEnd == null &&
+          duration != null &&
+          task.endDate == task.scheduledTime!.add(duration) &&
+          originalDuration != null) {
+        final retainedDuration =
+            _parseDuration(originalDuration.value) == duration;
+        writer.writeProperty(
+          _icsPropertyDuration,
+          retainedDuration ? originalDuration.value : _formatDuration(duration),
+          escapeText: false,
         );
+      } else if (task.endDate != null) {
         _writeDateTimeProperty(
           writer,
           _icsPropertyDtEnd,
@@ -4226,6 +4258,10 @@ void _writeDateTimeProperty(
   bool? isFloatingOverride,
   RecurrenceRange? rangeOverride,
 }) {
+  if (rawProperty != null && rawProperty.importedDate == value) {
+    writer.writeRawProperty(rawProperty);
+    return;
+  }
   final List<CalendarPropertyParameter> parameters =
       rawProperty?.parameters ?? const <CalendarPropertyParameter>[];
   final List<CalendarPropertyParameter> merged = _mergeDateTimeParameters(
