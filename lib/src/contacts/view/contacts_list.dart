@@ -338,8 +338,9 @@ class _ContactsFilterButtonState extends State<ContactsFilterButton> {
                 for (final option in filters)
                   AxiMenuAction(
                     key: option.id,
-                    icon: option.id == selectedFilter.id
-                        ? LucideIcons.check
+                    selected: option.id == selectedFilter.id,
+                    trailing: option.id == selectedFilter.id
+                        ? const Icon(LucideIcons.check)
                         : null,
                     label: option.label,
                     onPressed: () {
