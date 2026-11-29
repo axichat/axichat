@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 
 import 'dart:math' as math;
@@ -405,16 +406,24 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _scheduleAutoScroll();
   }
 
+  void _refreshClock() {
+    _surfaceController.repaintClock();
+    setState(() {});
+  }
+
   @override
   void onAxiVisibilityChanged(bool visible) {
     _clockTimer?.cancel();
     _clockTimer = null;
+    final clock = AndroidMessagingRuntime.instance.clockRevision;
     if (visible) {
-      setState(() {});
+      clock.addListener(_refreshClock);
+      _refreshClock();
       _clockTimer = Timer.periodic(calendarClockTickInterval, (_) {
-        setState(() {});
+        _refreshClock();
       });
     } else {
+      clock.removeListener(_refreshClock);
       _stopEdgeAutoScroll();
       _cancelPendingDragWidth();
       _taskInteractionController.endDrag();
@@ -982,6 +991,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   void dispose() {
     TaskEditSessionTracker.instance.endForOwner(this);
     _taskExports.dispose();
+    AndroidMessagingRuntime.instance.clockRevision.removeListener(
+      _refreshClock,
+    );
     _viewTransitionController.dispose();
     _clockTimer?.cancel();
     _verticalController.removeListener(_handleViewportScrollChanged);

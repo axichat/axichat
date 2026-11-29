@@ -70,6 +70,10 @@ internal class MessagingRuntime(private val app: Application) :
         channel?.invokeMethod("activity", true)
     }
 
+    fun clockChanged(owner: Activity) {
+        if (activity === owner) channel?.invokeMethod("clockChanged", null)
+    }
+
     fun detachActivity(owner: Activity) {
         if (activity !== owner) return
         activity = null

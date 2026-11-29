@@ -81,6 +81,8 @@ class CalendarSurfaceController {
   DateTime? slotForOffset(Offset localOffset) =>
       _renderObject?.slotForOffset(localOffset);
 
+  void repaintClock() => _activeSurface?.markNeedsPaint();
+
   void updateDragPreview(DragPreview? preview) {
     final RenderCalendarSurface? surface = _activeSurface;
     if (surface == null) {

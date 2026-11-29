@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -20,6 +21,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -55,6 +57,25 @@ class MainActivity : FlutterActivity() {
     super.onCreate(savedInstanceState)
     (application as AxichatApplication).runtime.activityCreated(this)
     flutterView?.filterTouchesWhenObscured = true
+  }
+
+  private val clockChanges = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      (application as AxichatApplication).runtime.clockChanged(this@MainActivity)
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    ContextCompat.registerReceiver(this, clockChanges, IntentFilter().apply {
+      addAction(Intent.ACTION_TIMEZONE_CHANGED)
+      addAction(Intent.ACTION_TIME_CHANGED)
+    }, ContextCompat.RECEIVER_NOT_EXPORTED)
+  }
+
+  override fun onStop() {
+    unregisterReceiver(clockChanges)
+    super.onStop()
   }
 
   override fun onSaveInstanceState(outState: Bundle) {

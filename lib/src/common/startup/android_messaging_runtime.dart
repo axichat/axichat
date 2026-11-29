@@ -12,6 +12,7 @@ final class AndroidMessagingRuntime {
 
   static final instance = AndroidMessagingRuntime._();
   static const channel = MethodChannel('im.axi.axichat/messaging_runtime');
+  final clockRevision = ValueNotifier<int>(0);
   final activityAttached = ValueNotifier<bool>(true);
   final workerGeneration = ValueNotifier<String?>(null);
   String? _generation;
@@ -35,6 +36,8 @@ final class AndroidMessagingRuntime {
     if (kIsWeb || !Platform.isAndroid) return;
     channel.setMethodCallHandler((call) async {
       switch (call.method) {
+        case 'clockChanged':
+          clockRevision.value++;
         case 'activity':
           activityAttached.value = call.arguments as bool;
           if (activityAttached.value) _cancellationReason = null;
