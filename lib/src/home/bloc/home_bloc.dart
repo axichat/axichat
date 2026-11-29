@@ -65,6 +65,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeActiveTabChanged>(_onActiveTabChanged);
     on<HomeSearchVisibilityChanged>(_onSearchVisibilityChanged);
     on<HomeSearchToggled>(_onSearchToggled);
+    on<HomeSearchCanceled>((event, emit) {
+      final slot = event.slot;
+      emit(
+        state.copyWith(
+          active: false,
+          searchStates: Map.unmodifiable({
+            ...state.searchStates,
+            ?slot: TabSearchState(sort: state.stateForSlot(slot).sort),
+          }),
+        ),
+      );
+    });
     on<HomeShowAllContactsRequested>((event, emit) {
       const slot = HomeSearchSlot.contacts;
       _emitSearchState(

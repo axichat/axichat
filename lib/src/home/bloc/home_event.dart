@@ -32,6 +32,15 @@ final class HomeSearchToggled extends HomeEvent {
   const HomeSearchToggled();
 }
 
+final class HomeSearchCanceled extends HomeEvent {
+  const HomeSearchCanceled(this.slot);
+
+  final HomeSearchSlot? slot;
+
+  @override
+  List<Object?> get props => [slot];
+}
+
 final class HomeShowAllContactsRequested extends HomeEvent {
   const HomeShowAllContactsRequested();
 }

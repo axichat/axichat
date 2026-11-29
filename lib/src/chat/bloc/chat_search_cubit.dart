@@ -34,6 +34,13 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     await setActive(!state.active);
   }
 
+  Future<void> cancelSearch() async {
+    _activationGeneration++;
+    final canceled = _invalidateSearch();
+    emit(ChatSearchState(sort: state.sort, subjects: state.subjects));
+    await canceled;
+  }
+
   Future<void> setActive(bool active) async {
     final activationGeneration = ++_activationGeneration;
     if (!active) {

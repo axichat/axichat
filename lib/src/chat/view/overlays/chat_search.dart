@@ -196,8 +196,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                       variant: AxiButtonVariant.ghost,
                       size: AxiButtonSize.lg,
                       padding: AxiButtonSize.regular.padding(spacing),
-                      onPressed: () =>
-                          locate<ChatSearchCubit>().setActive(false),
+                      onPressed: () => locate<ChatSearchCubit>().cancelSearch(),
                       child: Text(l10n.commonCancel),
                     ),
                   ],

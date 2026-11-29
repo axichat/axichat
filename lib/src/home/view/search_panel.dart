@@ -253,7 +253,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                             size: AxiButtonSize.lg,
                             padding: AxiButtonSize.regular.padding(spacing),
                             onPressed: () => locate<HomeBloc>().add(
-                              const HomeSearchVisibilityChanged(false),
+                              HomeSearchCanceled(searchSlot),
                             ),
                             child: Text(l10n.commonCancel),
                           ),
