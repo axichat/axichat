@@ -38,7 +38,6 @@ import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -807,34 +806,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   .setIndicateTyping(indicateTyping),
             ),
             if (xmppEnabled) ...[
-              Padding(
-                padding: compactTilePadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AxiSelectionArea(
-                      child: Text(
-                        context
-                            .l10n
-                            .settingsAttachmentDownloadDefaultsDescription,
-                        style: context.textTheme.supporting,
-                      ),
-                    ),
-                    _SettingsOverrideSummary(
-                      chats: _chatOverridesFor(
-                        ChatSettingId.attachmentAutoDownload,
-                        chatItems,
-                      ),
-                      resetSettingId: ChatSettingId.attachmentAutoDownload,
-                      hasPendingSync: chatItems.any(
-                        (chat) => chat.isChatSettingNotSynced(
-                          ChatSettingId.attachmentAutoDownload,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadImages,
                 subtitle: context.l10n.attachmentImagesInChatsHint,
@@ -899,6 +870,13 @@ class _SettingsControlsState extends State<SettingsControls> {
                       documentsEnabled: state.autoDownloadDocuments,
                       archivesEnabled: enabled,
                     ),
+              ),
+              _SettingsOverrideSummary(
+                chats: _chatOverridesFor(
+                  ChatSettingId.attachmentAutoDownload,
+                  chatItems,
+                ),
+                padding: compactTilePadding,
               ),
             ],
             _SettingsSectionHeader(
@@ -2016,14 +1994,8 @@ class _SettingsControlRow extends StatelessWidget {
             reason: settingId.isSynced ? context.settingOfflineReason : null,
             child: text,
           ),
-          if (chatSettingId != null)
-            _SettingsOverrideSummary(
-              chats: overrideChats,
-              resetSettingId: chatSettingId,
-              hasPendingSync: chats.any(
-                (chat) => chat.isChatSettingNotSynced(chatSettingId),
-              ),
-            ),
+          if (overrideChats.isNotEmpty)
+            _SettingsOverrideSummary(chats: overrideChats),
         ],
       ),
       minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
@@ -2033,15 +2005,10 @@ class _SettingsControlRow extends StatelessWidget {
 }
 
 class _SettingsOverrideSummary extends StatefulWidget {
-  const _SettingsOverrideSummary({
-    required this.chats,
-    required this.resetSettingId,
-    required this.hasPendingSync,
-  });
+  const _SettingsOverrideSummary({required this.chats, this.padding});
 
   final List<Chat> chats;
-  final ChatSettingId? resetSettingId;
-  final bool hasPendingSync;
+  final EdgeInsetsGeometry? padding;
 
   @override
   State<_SettingsOverrideSummary> createState() =>
@@ -2051,21 +2018,16 @@ class _SettingsOverrideSummary extends StatefulWidget {
 class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
   static const _inlineLimit = 3;
   bool _expanded = false;
-  bool _resetting = false;
-  bool _resetFailed = false;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.chats.isEmpty &&
-        !_resetting &&
-        !_resetFailed &&
-        !widget.hasPendingSync) {
+    if (widget.chats.isEmpty) {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
     final showChats = widget.chats.length <= _inlineLimit || _expanded;
     return Padding(
-      padding: EdgeInsets.only(top: spacing.xs),
+      padding: widget.padding ?? EdgeInsets.only(top: spacing.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: spacing.xs,
@@ -2084,72 +2046,9 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
                   style: context.textTheme.muted,
                 ),
               ),
-          if (!_resetting && (_resetFailed || widget.hasPendingSync))
-            _SettingsStatusChip(
-              kind: _resetFailed
-                  ? _SettingsStatusKind.notSaved
-                  : _SettingsStatusKind.notSynced,
-            ),
-          if (widget.resetSettingId != null &&
-              ((showChats && widget.chats.isNotEmpty) ||
-                  _resetting ||
-                  _resetFailed))
-            AxiButton.outline(
-              size: AxiButtonSize.sm,
-              loading: _resetting,
-              disabledReason:
-                  widget.resetSettingId == ChatSettingId.notificationBehavior
-                  ? null
-                  : context.settingOfflineReason,
-              onPressed:
-                  _resetting ||
-                      (widget.resetSettingId !=
-                              ChatSettingId.notificationBehavior &&
-                          !context.canEditSynced)
-                  ? null
-                  : _resetOverrides,
-              child: Text(context.l10n.settingsOverridesResetAll),
-            ),
         ],
       ),
     );
-  }
-
-  Future<void> _resetOverrides() async {
-    final settingId = widget.resetSettingId;
-    if (settingId == null || widget.chats.isEmpty || _resetting) {
-      return;
-    }
-    setState(() {
-      _resetting = true;
-      _resetFailed = false;
-    });
-    try {
-      final saved = await context.read<ChatsCubit>().resetChatSettingOverrides(
-        settingId,
-        chatIds: widget.chats.map((chat) => chat.chatId),
-      );
-      if (!saved && mounted) setState(() => _resetFailed = true);
-    } on XmppUnknownException catch (error) {
-      if (error.wrapped is! FileSystemException) rethrow;
-      if (mounted) {
-        setState(() {
-          _resetFailed = true;
-        });
-      }
-    } on FileSystemException {
-      if (mounted) {
-        setState(() {
-          _resetFailed = true;
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _resetting = false;
-        });
-      }
-    }
   }
 }
 
