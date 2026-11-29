@@ -12,6 +12,21 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 const _occurrenceSeparator = '::';
+const _instantKeyPrefix = 'instant:';
+
+String _ruleOccurrenceKey(DateTime start, CalendarDateTime? source) =>
+    source == null
+    ? _occurrenceKeyFromDateTime(start)
+    : '$_instantKeyPrefix${start.microsecondsSinceEpoch}';
+
+DateTime? importedOccurrenceInstant(String key) {
+  if (!key.startsWith(_instantKeyPrefix)) return null;
+  final micros = int.tryParse(key.substring(_instantKeyPrefix.length));
+  return micros == null
+      ? null
+      : DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true);
+}
+
 const int _baseOccurrenceCount = 1;
 const int _daysPerWeek = 7;
 const int _monthsPerYear = 12;
@@ -35,6 +50,64 @@ extension RecurrenceEndUnitX on RecurrenceEndUnit {
 }
 
 extension CalendarTaskInstanceX on CalendarTask {
+  CalendarDateTime? _importedRuleStart(CalendarCollection? collection) {
+    if (!hasRecurrenceData || hasDerivedInstance) return null;
+    final raw = icsMeta?.rawProperties
+        .where((property) => property.name == 'DTSTART')
+        .firstOrNull;
+    if (raw?.importedDate == null || raw!.importedDate != scheduledTime) {
+      return null;
+    }
+    final rule = effectiveRecurrence;
+    if (rule.exDates.isNotEmpty ||
+        rule.rDates.isNotEmpty ||
+        occurrenceOverrides.keys.any(
+          (key) => !key.startsWith(_instantKeyPrefix),
+        )) {
+      return null;
+    }
+    const codec = CalendarIcsCodec();
+    final source = codec.schedulingTaskStart(this, collection);
+    if (source == null ||
+        source.tzid == null ||
+        codec.resolveSchedulingDateTime(source, collection) == null) {
+      return null;
+    }
+    return source;
+  }
+
+  Iterable<DateTime> _ruleStarts({
+    required CalendarDateTime? source,
+    required CalendarCollection? collection,
+    required DateTime? rangeStart,
+    required DateTime rangeEnd,
+  }) sync* {
+    const codec = CalendarIcsCodec();
+    const margin = Duration(days: 1);
+    final candidates = _recurrenceCandidates(
+      baseStart: source?.value ?? scheduledTime!,
+      rule: effectiveRecurrence,
+      rangeStart: source != null
+          ? rangeStart?.toUtc().subtract(margin)
+          : rangeStart,
+      rangeEnd: source != null ? rangeEnd.toUtc().add(margin) : rangeEnd,
+      preserveCivilDate: _recurrenceEndUsesCalendarDays,
+      wallTimeExists: codec.recurrenceWallTimeValidator(this, collection),
+    );
+    if (source == null) {
+      yield* candidates;
+      return;
+    }
+    for (final wall in candidates) {
+      final instant = codec.resolveSchedulingDateTime(
+        source.copyWith(value: wall),
+        collection,
+      )!;
+      if (instant.isAfter(rangeEnd)) break;
+      yield instant.toLocal();
+    }
+  }
+
   bool get _recurrenceStartsAllDay {
     CalendarRawProperty? rawStart;
     for (final CalendarRawProperty property
@@ -126,6 +199,14 @@ extension CalendarTaskInstanceX on CalendarTask {
       return existingKey;
     }
 
+    final source = _importedRuleStart(null);
+    if (source != null) {
+      final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
+        source,
+        null,
+      )!;
+      return _ruleOccurrenceKey(instant, source);
+    }
     return scheduled.microsecondsSinceEpoch.toString();
   }
 
@@ -133,14 +214,19 @@ extension CalendarTaskInstanceX on CalendarTask {
       _baseOccurrenceInstance(_occurrenceOverrideProjection);
 
   CalendarTask? _baseOccurrenceInstance(
-    _OccurrenceOverrideProjection projection,
-  ) {
-    final scheduled = scheduledTime;
+    _OccurrenceOverrideProjection projection, {
+    CalendarCollection? collection,
+  }) {
+    final source = _importedRuleStart(collection);
+    final scheduled = source == null
+        ? scheduledTime
+        : const CalendarIcsCodec()
+              .resolveSchedulingDateTime(source, collection)!
+              .toLocal();
     if (scheduled == null) return null;
     if (!hasRecurrenceData) return this;
 
-    final key = baseOccurrenceKey;
-    if (key == null) return null;
+    final key = _ruleOccurrenceKey(scheduled, source);
 
     final Set<String> exDateKeys = _calendarDateTimeKeys(
       effectiveRecurrence.exDates,
@@ -180,7 +266,9 @@ extension CalendarTaskInstanceX on CalendarTask {
     if (originalStart == null) {
       return null;
     }
-    final String currentKey = _occurrenceKeyFromDateTime(originalStart);
+    final String currentKey = key.startsWith(_instantKeyPrefix)
+        ? key
+        : _occurrenceKeyFromDateTime(originalStart);
 
     final Set<String> exDateKeys = _calendarDateTimeKeys(
       effectiveRecurrence.exDates,
@@ -214,7 +302,9 @@ extension CalendarTaskInstanceX on CalendarTask {
       projectedOriginalStarts: projection.originalStartsByOverrideKey,
     );
     if (originalStart == null) return null;
-    final currentKey = _occurrenceKeyFromDateTime(originalStart);
+    final currentKey = key.startsWith(_instantKeyPrefix)
+        ? key
+        : _occurrenceKeyFromDateTime(originalStart);
     final resolution = _resolveOccurrenceOverride(
       originalStart: originalStart,
       occurrenceKey: currentKey,
@@ -325,7 +415,11 @@ extension CalendarTaskInstanceX on CalendarTask {
         ? _minDateTime(adjustedRangeEnd, ruleUntil)
         : null;
 
-    if (hasRule && inclusiveEnd != null && inclusiveEnd.isBefore(scheduled)) {
+    final source = _importedRuleStart(collection);
+    if (source == null &&
+        hasRule &&
+        inclusiveEnd != null &&
+        inclusiveEnd.isBefore(scheduled)) {
       return const [];
     }
 
@@ -335,16 +429,11 @@ extension CalendarTaskInstanceX on CalendarTask {
 
     if (hasRule) {
       final DateTime rangeLimit = inclusiveEnd ?? rangeEnd;
-      final Iterable<DateTime> generated = _recurrenceCandidates(
-        baseStart: scheduled,
-        rule: recurrence,
+      final generated = _ruleStarts(
+        source: source,
+        collection: collection,
         rangeStart: rangeStart,
         rangeEnd: rangeLimit,
-        preserveCivilDate: _recurrenceEndUsesCalendarDays,
-        wallTimeExists: const CalendarIcsCodec().recurrenceWallTimeValidator(
-          this,
-          collection,
-        ),
       );
 
       var generatedCount = _baseOccurrenceCount;
@@ -359,7 +448,7 @@ extension CalendarTaskInstanceX on CalendarTask {
           break;
         }
 
-        final String occurrenceKey = _occurrenceKeyFromDateTime(next);
+        final String occurrenceKey = _ruleOccurrenceKey(next, source);
         if (emittedKeys.contains(occurrenceKey)) {
           continue;
         }
@@ -464,7 +553,7 @@ extension CalendarTaskInstanceX on CalendarTask {
       }
     }
 
-    final base = _baseOccurrenceInstance(projection);
+    final base = _baseOccurrenceInstance(projection, collection: collection);
     if (base != null) {
       addIfVisible(base);
     }
@@ -597,7 +686,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
     final _OccurrenceOverrideProjection projection =
         _occurrenceOverrideProjection;
-    final CalendarTask? base = _baseOccurrenceInstance(projection);
+    final CalendarTask? base = _baseOccurrenceInstance(
+      projection,
+      collection: collection,
+    );
     if (base != null) {
       consider(base);
     }
@@ -645,25 +737,21 @@ extension CalendarTaskInstanceX on CalendarTask {
         : naturalRangeEnd;
     final Duration maximumEarlierShift = _futureRangeBackwardShift(overrides);
     var generatedCount = _baseOccurrenceCount;
-    for (final DateTime originalStart in _recurrenceCandidates(
-      baseStart: scheduledTime!,
-      rule: recurrence,
+    final source = _importedRuleStart(collection);
+    for (final DateTime originalStart in _ruleStarts(
+      source: source,
+      collection: collection,
       rangeStart: _recurrenceGenerationLowerBound(
         instant,
         includeOngoing: includeOngoing,
       ),
       rangeEnd: rangeEnd,
-      preserveCivilDate: _recurrenceEndUsesCalendarDays,
-      wallTimeExists: const CalendarIcsCodec().recurrenceWallTimeValidator(
-        this,
-        collection,
-      ),
     )) {
       generatedCount += 1;
       if (recurrence.count case final int count when generatedCount > count) {
         break;
       }
-      final String key = _occurrenceKeyFromDateTime(originalStart);
+      final String key = _ruleOccurrenceKey(originalStart, source);
       if (explicitKeys.add(key)) {
         final _OverrideResolution resolution = _resolveOccurrenceOverride(
           originalStart: originalStart,
@@ -769,7 +857,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
 
     final projection = _occurrenceOverrideProjection;
-    final base = _baseOccurrenceInstance(projection);
+    final base = _baseOccurrenceInstance(projection, collection: collection);
     final occurrences = <String, CalendarTask>{
       if (base case final CalendarTask occurrence) occurrence.id: occurrence,
       for (final occurrence in _additionalOccurrencesThrough(
@@ -817,7 +905,8 @@ extension CalendarTaskInstanceX on CalendarTask {
     final Map<String, DateTime> membershipCandidates = <String, DateTime>{};
     for (final MapEntry<String, TaskOccurrenceOverride> entry
         in occurrenceOverrides.entries) {
-      if (entry.value.recurrenceId != null) {
+      if (entry.value.recurrenceId != null ||
+          entry.key.startsWith(_instantKeyPrefix)) {
         continue;
       }
       final DateTime? storedStart = _dateTimeFromOccurrenceKey(entry.key);
@@ -1810,6 +1899,8 @@ String _occurrenceKeyFromDateTime(DateTime dateTime) =>
     dateTime.microsecondsSinceEpoch.toString();
 
 DateTime? _dateTimeFromOccurrenceKey(String key) {
+  if (key.startsWith(_instantKeyPrefix))
+    return importedOccurrenceInstant(key)?.toLocal();
   final int? micros = int.tryParse(key);
   if (micros == null) {
     return null;

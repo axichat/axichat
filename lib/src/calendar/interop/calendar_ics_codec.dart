@@ -297,6 +297,7 @@ class CalendarIcsCodec {
       _writeTaskComponent(
         writer,
         task,
+        collection: model.collection,
         criticalPathLinks: criticalPathLinks,
         taskUids: taskUids,
       );
@@ -3306,6 +3307,7 @@ void _writeTaskComponent(
   CalendarTask task, {
   required Map<String, List<CalendarCriticalPathLink>> criticalPathLinks,
   required Map<String, String> taskUids,
+  required CalendarCollection? collection,
 }) {
   final CalendarIcsMeta? meta = task.icsMeta;
   final CalendarIcsComponentType componentType = _resolveTaskComponentType(
@@ -3459,6 +3461,7 @@ void _writeTaskComponent(
     final List<CalendarDateTime> exDates = _mergeExDates(
       recurrence.exDates,
       task,
+      collection,
     );
     _writeDateList(writer, _icsPropertyExdate, exDates);
     for (final CalendarRawProperty raw in recurrence.rawProperties) {
@@ -3510,7 +3513,13 @@ void _writeTaskComponent(
   _writeMetaRawComponents(writer, meta);
   writer.endComponent(componentName);
 
-  _writeOverrides(writer, task, uid, componentType: componentType);
+  _writeOverrides(
+    writer,
+    task,
+    uid,
+    componentType: componentType,
+    collection: collection,
+  );
 }
 
 String? _nextRelatedTaskUid(
@@ -3540,6 +3549,7 @@ void _writeOverrides(
   CalendarTask task,
   String uid, {
   required CalendarIcsComponentType componentType,
+  required CalendarCollection? collection,
 }) {
   final RecurrenceRule recurrence = task.effectiveRecurrence;
   final Map<String, TaskOccurrenceOverride> overrides =
@@ -3555,7 +3565,8 @@ void _writeOverrides(
       in overrides.entries) {
     final TaskOccurrenceOverride override = entry.value;
     final CalendarDateTime? recurrenceId =
-        override.recurrenceId ?? _recurrenceIdFromOverrideKey(entry.key, task);
+        override.recurrenceId ??
+        _recurrenceIdFromOverrideKey(entry.key, task, collection);
     if (recurrenceId == null) {
       continue;
     }
@@ -4531,8 +4542,9 @@ void _writeDateList(
 
 List<CalendarDateTime> _mergeExDates(
   List<CalendarDateTime> base,
-  CalendarTask task,
-) {
+  CalendarTask task, [
+  CalendarCollection? collection,
+]) {
   final List<CalendarDateTime> merged = <CalendarDateTime>[...base];
   final Map<String, TaskOccurrenceOverride> resolvedOverrides =
       task.resolvedOccurrenceOverrides;
@@ -4543,7 +4555,8 @@ List<CalendarDateTime> _mergeExDates(
       continue;
     }
     final CalendarDateTime? recurrenceId =
-        override.recurrenceId ?? _recurrenceIdFromOverrideKey(entry.key, task);
+        override.recurrenceId ??
+        _recurrenceIdFromOverrideKey(entry.key, task, collection);
     if (recurrenceId == null) {
       continue;
     }
@@ -4569,7 +4582,23 @@ CalendarDateTime? _recurrenceIdTemplate(CalendarTask task) {
   return _parseDateTime(rawStart);
 }
 
-CalendarDateTime? _recurrenceIdFromOverrideKey(String key, CalendarTask task) {
+CalendarDateTime? _recurrenceIdFromOverrideKey(
+  String key,
+  CalendarTask task, [
+  CalendarCollection? collection,
+]) {
+  final instant = importedOccurrenceInstant(key);
+  if (instant != null) {
+    const codec = CalendarIcsCodec();
+    final source = codec.schedulingTaskStart(task, collection);
+    if (source == null) return null;
+    final wall = codec.schedulingWallTimeForSource(
+      instant: instant,
+      source: source,
+      collection: collection,
+    );
+    return wall == null ? null : source.copyWith(value: wall.wallTime);
+  }
   final DateTime? originalStart = task.originalStartForOccurrenceKey(key);
   if (originalStart == null) {
     return null;
