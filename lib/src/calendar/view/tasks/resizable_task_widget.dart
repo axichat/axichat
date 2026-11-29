@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
@@ -338,7 +339,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
 
     final startTime = widget.task.scheduledTime!;
     final duration = widget.task.duration ?? const Duration(hours: 1);
-    final endTime = startTime.add(duration);
+    final endTime = startTime.endForGridLabel(duration);
 
     return context.l10n.commonRangeLabel(
       TimeFormatter.formatTime(startTime),

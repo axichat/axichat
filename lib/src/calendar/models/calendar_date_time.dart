@@ -120,6 +120,16 @@ extension CalendarDateTimeResolution on CalendarDateTime {
 }
 
 extension CalendarCivilDateOperations on DateTime {
+  DateTime endForGridLabel(Duration duration) {
+    if (!isUtc) {
+      final displayed = copyWith(isUtc: true);
+      if (displayed != add(Duration.zero).copyWith(isUtc: true)) {
+        return displayed.add(duration);
+      }
+    }
+    return add(duration);
+  }
+
   DateTime addCalendarDays(int days) {
     final DateTime civilResult = DateTime.utc(
       year,
