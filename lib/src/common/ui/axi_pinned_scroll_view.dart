@@ -30,6 +30,7 @@ class AxiPinnedScrollView extends StatefulWidget {
 class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
   final ScrollController _outerController = ScrollController();
   final ScrollController _bodyController = ScrollController();
+  final GlobalKey _bodyViewportKey = GlobalKey();
 
   @override
   void dispose() {
@@ -58,7 +59,8 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
                 thumbVisibility: true,
                 child: LayoutBuilder(
                   builder: (context, bodyConstraints) {
-                    final viewport = SingleChildScrollView(
+                    final body = SingleChildScrollView(
+                      key: _bodyViewportKey,
                       controller: _bodyController,
                       physics: widget.physics,
                       child: widget.fillViewport
@@ -70,6 +72,9 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
                             )
                           : widget.body,
                     );
+                    final viewport = bodyConstraints.hasBoundedHeight
+                        ? ScrollNotificationObserver(child: body)
+                        : body;
                     final overlay = widget.bodyViewportOverlay;
                     if (overlay == null) return viewport;
                     return Stack(
