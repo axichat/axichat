@@ -3,7 +3,6 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
-import 'package:axichat/src/common/ui/axi_dropdown.dart';
 import 'package:axichat/src/common/ui/axi_input.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
@@ -30,11 +29,6 @@ class AxiEmojiPicker extends StatefulWidget {
 }
 
 class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
-  _EmojiSkinTone _tone = _EmojiSkinTone.asShown;
-  final _toneScope = FocusScopeNode(
-    debugLabel: 'Emoji tone',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
-  );
   final _browserScope = FocusScopeNode(
     debugLabel: 'Emoji browser',
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
@@ -50,15 +44,6 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
   FocusNode? _gridFocus;
   late Icon _searchIcon;
   late Icon _backspaceIcon;
-
-  EmojiViewState _adaptSelection(EmojiViewState state) => _EmojiSelectionState(
-    state,
-    (category, emoji) => state.onEmojiSelected(category, _tone.applyTo(emoji)),
-    (category) {
-      _gridFocus = null;
-      state.onCategoryChanged?.call(category);
-    },
-  );
 
   @override
   void didChangeDependencies() {
@@ -77,7 +62,6 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
 
   @override
   void dispose() {
-    _toneScope.dispose();
     _browserScope.dispose();
     _categoryScope.dispose();
     _footerScope.dispose();
@@ -162,147 +146,105 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
       child: SizedBox(
         width: sizing.dialogMaxWidth,
         height: sizing.emojiPickerHeight,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FocusScope(
-              node: _toneScope,
-              child: Padding(
-                padding: EdgeInsets.all(spacing.s),
-                child: AxiDropdown<_EmojiSkinTone>(
-                  value: _tone,
-                  widthBehavior: AxiButtonWidth.expand,
-                  options: [
-                    for (final tone in _EmojiSkinTone.values)
-                      AxiDropdownOption(value: tone, label: tone.label(l10n)),
-                  ],
-                  selectedBuilder: (context, tone) => Text(
-                    '${context.l10n.emojiSkinTone}: ${tone.label(context.l10n)}',
-                    style: context.textTheme.small,
-                  ),
-                  onChanged: (tone) => setState(() => _tone = tone),
-                ),
-              ),
+        child: EmojiPicker(
+          onCategoryChanged: (_) => _gridFocus = null,
+          textEditingController: widget.textEditingController,
+          onEmojiSelected: widget.onEmojiSelected,
+          config: Config(
+            height: null,
+            customSearchIcon: _searchIcon,
+            customBackspaceIcon: _backspaceIcon,
+            locale: Localizations.localeOf(context),
+            emojiViewConfig: EmojiViewConfig(
+              emojiSizeMax: widget.emojiSizeMax,
+              backgroundColor: colors.background,
+              noRecents: const _EmojiNoRecents(),
             ),
-            Expanded(
-              child: EmojiPicker(
-                textEditingController: widget.textEditingController,
-                onEmojiSelected: widget.onEmojiSelected,
-                config: Config(
-                  height: null,
-                  customSearchIcon: _searchIcon,
-                  customBackspaceIcon: _backspaceIcon,
-                  locale: Localizations.localeOf(context),
-                  emojiViewConfig: EmojiViewConfig(
-                    emojiSizeMax: widget.emojiSizeMax,
-                    backgroundColor: colors.background,
-                    noRecents: const _EmojiNoRecents(),
-                  ),
-                  skinToneConfig: SkinToneConfig(
-                    dialogBackgroundColor: colors.popover,
-                    indicatorColor: colors.mutedForeground,
-                  ),
-                  categoryViewConfig: CategoryViewConfig(
-                    initCategory: Category.SMILEYS,
-                    customCategoryView:
-                        (config, state, tabController, pageController) =>
-                            FocusScope(
-                              node: _categoryScope,
-                              child: _AxiEmojiCategoryView(
-                                config,
-                                state,
-                                tabController,
-                                pageController,
-                                onTraverseOutside: (forward) {
-                                  if (forward && _focusGrid()) return;
-                                  _requestTraversalFocus(
-                                    FocusTraversalGroup.of(
-                                      context,
-                                    ).findFirstFocus(
-                                      forward ? _footerScope : _toneScope,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                    tabBarHeight: sizing.iconButtonTapTarget,
-                    tabIndicatorAnimDuration:
-                        context.motion.composerBannerTransitionDuration,
-                    backgroundColor: colors.background,
-                    indicatorColor: colors.primary,
-                    iconColor: colors.mutedForeground,
-                    iconColorSelected: colors.primary,
-                    backspaceColor: colors.foreground,
-                    dividerColor: colors.border,
-                  ),
-                  bottomActionBarConfig: BottomActionBarConfig(
-                    customBottomActionBar: (config, state, showSearchView) =>
-                        FocusScope(
-                          node: _footerScope,
-                          child: context.designMode.isRefined
-                              ? Padding(
-                                  padding: EdgeInsets.all(spacing.s),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: AxiButton.ghost(
-                                          size: AxiButtonSize.toolbar,
-                                          onPressed: showSearchView,
-                                          leading: _searchIcon,
-                                          child: Text(l10n.commonSearch),
-                                        ),
-                                      ),
-                                      if (widget.textEditingController != null)
-                                        AxiIconButton.ghost(
-                                          iconData: Icons.backspace,
-                                          tooltip: l10n.emojiBackspace,
-                                          semanticLabel: l10n.emojiBackspace,
-                                          onPressed: state.onBackspacePressed,
-                                        ),
-                                    ],
-                                  ),
-                                )
-                              : DefaultBottomActionBar(
-                                  config,
-                                  state,
-                                  showSearchView,
-                                ),
-                        ),
-                    backgroundColor: colors.background,
-                    buttonColor: colors.background,
-                    buttonIconColor: colors.foreground,
-                  ),
-                  searchViewConfig: SearchViewConfig(
-                    backgroundColor: colors.background,
-                    buttonIconColor: colors.foreground,
-                    inputTextStyle: textTheme.p,
-                    hintText: l10n.commonSearch,
-                    hintTextStyle: textTheme.muted,
-                    customSearchView: (config, state, showEmojiView) =>
-                        _AxiEmojiSearchView(
-                          config,
-                          _adaptSelection(state),
-                          showEmojiView,
-                          onTraverseBeforeResults: () => _requestTraversalFocus(
+            skinToneConfig: SkinToneConfig(
+              dialogBackgroundColor: colors.popover,
+              indicatorColor: colors.mutedForeground,
+            ),
+            categoryViewConfig: CategoryViewConfig(
+              initCategory: Category.SMILEYS,
+              customCategoryView:
+                  (config, state, tabController, pageController) => FocusScope(
+                    node: _categoryScope,
+                    child: _AxiEmojiCategoryView(
+                      config,
+                      state,
+                      tabController,
+                      pageController,
+                      onTraverseOutside: (forward) {
+                        if (!forward) {
+                          _browserScope.enclosingScope?.previousFocus();
+                        } else if (!_focusGrid()) {
+                          _requestTraversalFocus(
                             FocusTraversalGroup.of(
                               context,
-                            ).findFirstFocus(_toneScope),
-                          ),
-                        ),
+                            ).findFirstFocus(_footerScope),
+                          );
+                        }
+                      },
+                    ),
                   ),
-                ),
-                customWidget: (config, state, showSearchView) => FocusScope(
-                  node: _browserScope,
-                  onKeyEvent: _handleBrowserKey,
-                  child: DefaultEmojiPickerView(
-                    config,
-                    _adaptSelection(state),
-                    showSearchView,
-                  ),
-                ),
-              ),
+              tabBarHeight: sizing.iconButtonTapTarget,
+              tabIndicatorAnimDuration:
+                  context.motion.composerBannerTransitionDuration,
+              backgroundColor: colors.background,
+              indicatorColor: colors.primary,
+              iconColor: colors.mutedForeground,
+              iconColorSelected: colors.primary,
+              backspaceColor: colors.foreground,
+              dividerColor: colors.border,
             ),
-          ],
+            bottomActionBarConfig: BottomActionBarConfig(
+              customBottomActionBar: (config, state, showSearchView) =>
+                  FocusScope(
+                    node: _footerScope,
+                    child: context.designMode.isRefined
+                        ? Padding(
+                            padding: EdgeInsets.all(spacing.s),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: AxiButton.ghost(
+                                    size: AxiButtonSize.toolbar,
+                                    onPressed: showSearchView,
+                                    leading: _searchIcon,
+                                    child: Text(l10n.commonSearch),
+                                  ),
+                                ),
+                                if (widget.textEditingController != null)
+                                  AxiIconButton.ghost(
+                                    iconData: Icons.backspace,
+                                    tooltip: l10n.emojiBackspace,
+                                    semanticLabel: l10n.emojiBackspace,
+                                    onPressed: state.onBackspacePressed,
+                                  ),
+                              ],
+                            ),
+                          )
+                        : DefaultBottomActionBar(config, state, showSearchView),
+                  ),
+              backgroundColor: colors.background,
+              buttonColor: colors.background,
+              buttonIconColor: colors.foreground,
+            ),
+            searchViewConfig: SearchViewConfig(
+              backgroundColor: colors.background,
+              buttonIconColor: colors.foreground,
+              inputTextStyle: textTheme.p,
+              hintText: l10n.commonSearch,
+              hintTextStyle: textTheme.muted,
+              customSearchView: (config, state, showEmojiView) =>
+                  _AxiEmojiSearchView(config, state, showEmojiView),
+            ),
+          ),
+          customWidget: (config, state, showSearchView) => FocusScope(
+            node: _browserScope,
+            onKeyEvent: _handleBrowserKey,
+            child: DefaultEmojiPickerView(config, state, showSearchView),
+          ),
         ),
       ),
     );
@@ -400,14 +342,7 @@ extension _EmojiCategoryLabel on Category {
 }
 
 class _AxiEmojiSearchView extends SearchView {
-  const _AxiEmojiSearchView(
-    super.config,
-    super.state,
-    super.showEmojiView, {
-    required this.onTraverseBeforeResults,
-  });
-
-  final VoidCallback onTraverseBeforeResults;
+  const _AxiEmojiSearchView(super.config, super.state, super.showEmojiView);
 
   @override
   State<_AxiEmojiSearchView> createState() => _AxiEmojiSearchViewState();
@@ -439,7 +374,7 @@ class _AxiEmojiSearchViewState extends SearchViewState<_AxiEmojiSearchView> {
     }
     if (_resultsScope.hasFocus) {
       if (HardwareKeyboard.instance.isShiftPressed) {
-        widget.onTraverseBeforeResults();
+        _resultsScope.enclosingScope?.previousFocus();
       } else {
         _backFocus.requestFocus();
       }
@@ -531,74 +466,4 @@ class _EmojiNoRecents extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(context.l10n.emojiNoRecents, style: context.textTheme.muted);
-}
-
-enum _EmojiSkinTone {
-  asShown(null),
-  light(SkinTone.light),
-  mediumLight(SkinTone.mediumLight),
-  medium(SkinTone.medium),
-  mediumDark(SkinTone.mediumDark),
-  dark(SkinTone.dark);
-
-  const _EmojiSkinTone(this.modifier);
-
-  final String? modifier;
-
-  static final RegExp _modifiers = RegExp(
-    SkinTone.values.join('|'),
-    unicode: true,
-  );
-
-  String label(AppLocalizations l10n) => switch (this) {
-    asShown => l10n.emojiSkinToneAsShown,
-    light => l10n.emojiSkinToneLight,
-    mediumLight => l10n.emojiSkinToneMediumLight,
-    medium => l10n.emojiSkinToneMedium,
-    mediumDark => l10n.emojiSkinToneMediumDark,
-    dark => l10n.emojiSkinToneDark,
-  };
-
-  Emoji applyTo(Emoji emoji) {
-    final tone = modifier;
-    if (tone == null || !emoji.hasSkinTone) return emoji;
-    final base = emoji.copyWith(emoji: emoji.emoji.replaceAll(_modifiers, ''));
-    return EmojiPickerUtils().applySkinTone(base, tone);
-  }
-}
-
-class _EmojiSelectionState implements EmojiViewState {
-  const _EmojiSelectionState(
-    this.source,
-    this.onEmojiSelected,
-    this.onCategoryChanged,
-  );
-
-  final EmojiViewState source;
-
-  @override
-  final OnEmojiSelected onEmojiSelected;
-
-  @override
-  List<CategoryEmoji> get categoryEmoji => source.categoryEmoji;
-
-  @override
-  ValueNotifier<Category?> get categoryNavigationNotifier =>
-      source.categoryNavigationNotifier;
-
-  @override
-  Category? get currentCategory => source.currentCategory;
-
-  @override
-  OnBackspacePressed? get onBackspacePressed => source.onBackspacePressed;
-
-  @override
-  OnBackspaceLongPressed get onBackspaceLongPressed =>
-      source.onBackspaceLongPressed;
-
-  @override
-  VoidCallback get onShowSearchView => source.onShowSearchView;
-
-  @override
-  final OnCategoryChanged onCategoryChanged;
 }
