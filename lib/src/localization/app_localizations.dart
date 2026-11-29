@@ -2698,7 +2698,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRulesIntro.
   ///
   /// In en, this message translates to:
-  /// **'Group incoming email by its To or Cc address.'**
+  /// **'Group incoming email by its From, To, or Cc address.'**
   String get emailRecipientRulesIntro;
 
   /// No description provided for @draftNoRecipients.
@@ -18394,13 +18394,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleScope.
   ///
   /// In en, this message translates to:
-  /// **'Shows downloaded incoming mail with this exact address in To or Cc in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.'**
+  /// **'Shows downloaded incoming mail with this exact address in the selected field in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.'**
   String get emailRecipientRuleScope;
 
   /// No description provided for @emailRecipientRulesEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No recipient rules yet.'**
+  /// **'No folder rules yet.'**
   String get emailRecipientRulesEmpty;
 
   /// No description provided for @emailRecipientRuleDestination.
@@ -18454,7 +18454,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleSummary.
   ///
   /// In en, this message translates to:
-  /// **'Show mail addressed to {address} in {folder}.'**
+  /// **'Show mail matching {address} in {folder}.'**
   String emailRecipientRuleSummary(String address, String folder);
 
   /// No description provided for @emailRecipientRuleSaveFailed.
@@ -18480,6 +18480,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'To'**
   String get emailRecipientTo;
+
+  /// No description provided for @emailFolderRuleHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Match address in'**
+  String get emailFolderRuleHeader;
 
   /// No description provided for @emailRecipientRuleAddress.
   ///

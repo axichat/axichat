@@ -2232,11 +2232,26 @@ class DeltaContextHandle implements ffi.Finalizable {
           cc.any((value) => value is! String)) {
         throw const FormatException('Invalid original recipients.');
       }
-      return DeltaOriginalRecipients(
-        from: json['from'] as String?,
-        to: List<String>.unmodifiable(to.cast<String>()),
-        cc: List<String>.unmodifiable(cc.cast<String>()),
-      );
+      final toAddresses = List<String>.unmodifiable(to.cast<String>());
+      final ccAddresses = List<String>.unmodifiable(cc.cast<String>());
+      if (json['authors'] case final List authors) {
+        if (authors.any((value) => value is! String)) {
+          throw const FormatException('Invalid original authors.');
+        }
+        return DeltaOriginalRecipients.withAuthors(
+          authors: List<String>.unmodifiable(authors.cast<String>()),
+          to: toAddresses,
+          cc: ccAddresses,
+        );
+      }
+      if (!json.containsKey('authors') &&
+          (json['from'] == null || json['from'] is String)) {
+        return DeltaOriginalRecipients(
+          from: json['from'] as String?,
+          to: toAddresses,
+          cc: ccAddresses,
+        );
+      }
     }
     throw const FormatException('Invalid original recipients.');
   }
@@ -3527,13 +3542,25 @@ class DeltaContact {
 }
 
 class DeltaOriginalRecipients {
-  const DeltaOriginalRecipients({
-    this.from,
+  const DeltaOriginalRecipients(
+      {String? from, required this.to, required this.cc})
+      : _singleAuthor = from,
+        _authors = const [];
+
+  const DeltaOriginalRecipients.withAuthors({
+    required List<String> authors,
     required this.to,
     required this.cc,
-  });
+  })  : _authors = authors,
+        _singleAuthor = null;
 
-  final String? from;
+  final List<String> _authors;
+  final String? _singleAuthor;
+  List<String> get authors => switch (_singleAuthor) {
+        final String author => [author],
+        null => _authors,
+      };
+  String? get from => authors.singleOrNull;
   final List<String> to;
   final List<String> cc;
 }

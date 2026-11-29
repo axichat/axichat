@@ -1428,7 +1428,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEncryptionSummary => '使用 OMEMO 加密消息正文和文件。';
 
   @override
-  String get emailRecipientRulesIntro => '按收件人或抄送地址归类收到的邮件。';
+  String get emailRecipientRulesIntro => '按发件人、收件人或抄送地址归类收到的邮件。';
 
   @override
   String get draftNoRecipients => '没有收件人';
@@ -10159,10 +10159,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      '在此 Axichat 文件夹中显示已下载且“收件人”或“抄送”包含此完整地址的来信。更改、停用或删除规则会更新匹配的邮件。邮件仍保留在原对话中；邮件服务器上的邮件保持不变。';
+      '在此 Axichat 文件夹中显示已下载且所选字段包含此完整地址的来信。更改、停用或删除规则会更新匹配的邮件。邮件仍保留在原对话中；邮件服务器上的邮件保持不变。';
 
   @override
-  String get emailRecipientRulesEmpty => '暂无收件人规则。';
+  String get emailRecipientRulesEmpty => '暂无文件夹规则。';
 
   @override
   String emailRecipientRuleDestination(String folder) {
@@ -10192,7 +10192,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return '在 $folder 中显示发往 $address 的邮件。';
+    return '在 $folder 中显示与 $address 匹配的邮件。';
   }
 
   @override
@@ -10206,6 +10206,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailRecipientTo => '收件人';
+
+  @override
+  String get emailFolderRuleHeader => '匹配地址字段';
 
   @override
   String get emailRecipientRuleAddress => '收件人或抄送';
@@ -11645,7 +11648,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatEncryptionSummary => '使用 OMEMO 加密訊息內容及檔案。';
 
   @override
-  String get emailRecipientRulesIntro => '按收件人或副本地址分類收到的電郵。';
+  String get emailRecipientRulesIntro => '按寄件人、收件人或副本地址分類收到的電郵。';
 
   @override
   String get draftNoRecipients => '沒有收件者';
@@ -20378,10 +20381,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailRecipientRuleScope =>
-      '在此 Axichat 資料夾中顯示已下載且「收件人」或「副本」包含此完整地址的來信。更改、停用或刪除規則會更新符合的郵件。郵件仍保留在原對話中；郵件伺服器上的郵件維持不變。';
+      '在此 Axichat 資料夾中顯示已下載且所選欄位包含此完整地址的來信。更改、停用或刪除規則會更新符合的郵件。郵件仍保留在原對話中；郵件伺服器上的郵件維持不變。';
 
   @override
-  String get emailRecipientRulesEmpty => '尚無收件人規則。';
+  String get emailRecipientRulesEmpty => '尚無資料夾規則。';
 
   @override
   String emailRecipientRuleDestination(String folder) {
@@ -20411,7 +20414,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return '在 $folder 中顯示寄往 $address 的郵件。';
+    return '在 $folder 中顯示與 $address 相符的電郵。';
   }
 
   @override
@@ -20425,6 +20428,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailRecipientTo => '收件人';
+
+  @override
+  String get emailFolderRuleHeader => '比對地址欄位';
 
   @override
   String get emailRecipientRuleAddress => '收件人或副本';

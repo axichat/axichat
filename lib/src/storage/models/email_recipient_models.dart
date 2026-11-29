@@ -6,7 +6,7 @@ import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:drift/drift.dart';
 import 'package:equatable/equatable.dart';
 
-enum EmailRecipientKind { to, cc }
+enum EmailRecipientKind { to, cc, from }
 
 @DataClassName('EmailRecipientEntry')
 @TableIndex(
@@ -41,6 +41,7 @@ class RecipientFolderRules extends Table {
   TextColumn get address => text()();
   TextColumn get collectionId => text()();
   IntColumn get updatedAtUs => integer()();
+  BoolColumn get matchFrom => boolean().withDefault(const Constant(false))();
   BoolColumn get enabled => boolean()();
   BoolColumn get deleted => boolean()();
 

@@ -908,6 +908,7 @@ abstract interface class XmppDatabase implements Database {
   );
 
   Future<void> storeEmailRecipients({
+    List<String>? from,
     required String accountJid,
     required String chatId,
     required String messageId,
@@ -4668,6 +4669,7 @@ ORDER BY
     if (hasCollectionFilter) {
       existsQuery(
         _recipientMessages(
+          includeFrom: true,
           chatId: chatId,
           unknownSenderPolicy: unknownSenderPolicy,
           ownedSenderAddresses: ownedSenderAddresses,

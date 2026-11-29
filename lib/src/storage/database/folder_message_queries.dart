@@ -38,6 +38,7 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
     );
     final recipient =
         _recipientMessages(
+          includeFrom: true,
           chatId: chatId,
           unknownSenderPolicy: unknownSenderPolicy,
           ownedSenderAddresses: ownedSenderAddresses,

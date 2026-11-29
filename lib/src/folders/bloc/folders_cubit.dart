@@ -150,6 +150,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
+    bool matchFrom = false,
   }) {
     if (!allowMutations || _ruleSaveTask != null) return Future.value(false);
     late final Future<bool> task;
@@ -160,6 +161,7 @@ class FoldersCubit extends Cubit<FoldersState> {
           address: address,
           collectionId: collectionId,
           enabled: enabled,
+          matchFrom: matchFrom,
           deleted: deleted,
         ).whenComplete(() {
           if (identical(task, _ruleSaveTask)) _ruleSaveTask = null;
@@ -175,11 +177,12 @@ class FoldersCubit extends Cubit<FoldersState> {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
+    bool matchFrom = false,
   }) async {
-    final recipient = normalizedBareAddressValue(address);
+    final matchAddress = validatedEmailAddress(address)?.toLowerCase();
     if ((!deleted && enabled && !state.mailboxes.contains(accountJid)) ||
-        recipient == null ||
-        !recipient.isValidEmailAddress) {
+        matchAddress == null ||
+        !matchAddress.isValidEmailAddress) {
       emit(state.copyWith(ruleFailed: true));
       return false;
     }
@@ -189,9 +192,10 @@ class FoldersCubit extends Cubit<FoldersState> {
       await _xmppService.saveRecipientFolderRule(
         ruleId: ruleId,
         accountJid: accountJid,
-        address: recipient,
+        address: matchAddress,
         collectionId: collectionId,
         enabled: enabled,
+        matchFrom: matchFrom,
         deleted: deleted,
       );
       if (generation != _ruleGeneration) return false;

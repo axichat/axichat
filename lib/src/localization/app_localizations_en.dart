@@ -1535,7 +1535,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientRulesIntro =>
-      'Group incoming email by its To or Cc address.';
+      'Group incoming email by its From, To, or Cc address.';
 
   @override
   String get draftNoRecipients => 'No recipients';
@@ -10752,10 +10752,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Shows downloaded incoming mail with this exact address in To or Cc in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.';
+      'Shows downloaded incoming mail with this exact address in the selected field in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.';
 
   @override
-  String get emailRecipientRulesEmpty => 'No recipient rules yet.';
+  String get emailRecipientRulesEmpty => 'No folder rules yet.';
 
   @override
   String emailRecipientRuleDestination(String folder) {
@@ -10786,7 +10786,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return 'Show mail addressed to $address in $folder.';
+    return 'Show mail matching $address in $folder.';
   }
 
   @override
@@ -10801,6 +10801,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'To';
+
+  @override
+  String get emailFolderRuleHeader => 'Match address in';
 
   @override
   String get emailRecipientRuleAddress => 'To or Cc';

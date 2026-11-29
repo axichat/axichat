@@ -171,7 +171,7 @@ class EmailMessageRecipientsCubit extends Cubit<List<EmailRecipientEntry>> {
   late final StreamSubscription<List<EmailRecipientEntry>> _subscription;
 
   Map<EmailRecipientKind, List<EmailRecipientEntry>> get groups => {
-    for (final kind in EmailRecipientKind.values)
+    for (final kind in [EmailRecipientKind.to, EmailRecipientKind.cc])
       kind: state.where((entry) => entry.kind == kind).toList(growable: false),
   };
 

@@ -1574,7 +1574,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientRulesIntro =>
-      'Regroupez les e-mails reçus selon leur adresse À ou Cc.';
+      'Regroupez les e-mails reçus selon leur adresse De, À ou Cc.';
 
   @override
   String get draftNoRecipients => 'Aucun destinataire';
@@ -10979,10 +10979,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Affiche dans ce dossier Axichat les e-mails reçus et téléchargés avec cette adresse exacte dans À ou Cc. Modifier, désactiver ou supprimer la règle actualise les messages correspondants. Les messages restent dans leurs conversations ; le courrier sur votre serveur est inchangé.';
+      'Affiche dans ce dossier Axichat les e-mails reçus et téléchargés avec cette adresse exacte dans le champ sélectionné. Modifier, désactiver ou supprimer la règle actualise les messages correspondants. Les messages restent dans leurs conversations ; le courrier sur votre serveur est inchangé.';
 
   @override
-  String get emailRecipientRulesEmpty => 'Aucune règle de destinataire.';
+  String get emailRecipientRulesEmpty => 'Aucune règle de dossier.';
 
   @override
   String emailRecipientRuleDestination(String folder) {
@@ -11013,7 +11013,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return 'Afficher les e-mails adressés à $address dans $folder.';
+    return 'Afficher les e-mails correspondant à $address dans $folder.';
   }
 
   @override
@@ -11028,6 +11028,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'À';
+
+  @override
+  String get emailFolderRuleHeader => 'Champ de l’adresse';
 
   @override
   String get emailRecipientRuleAddress => 'À ou Cc';

@@ -370,7 +370,7 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
   if (value is DeltaOriginalRecipients) {
     return {
       _emailDeltaRpcTypeKey: 'DeltaOriginalRecipients',
-      'from': value.from,
+      'authors': value.authors,
       'to': value.to,
       'cc': value.cc,
     };
@@ -560,8 +560,8 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       address: _nullableStringValue(map['address']),
       name: _nullableStringValue(map['name']),
     ),
-    'DeltaOriginalRecipients' => DeltaOriginalRecipients(
-      from: _nullableStringValue(map['from']),
+    'DeltaOriginalRecipients' => DeltaOriginalRecipients.withAuthors(
+      authors: _stringListValue(map['authors']),
       to: _stringListValue(map['to']),
       cc: _stringListValue(map['cc']),
     ),

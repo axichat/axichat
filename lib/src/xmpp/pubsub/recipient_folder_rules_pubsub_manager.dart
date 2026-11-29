@@ -35,9 +35,10 @@ final class RecipientFolderRulesSnapshot {
     mox.XMLNode node, {
     String? itemId,
   }) {
+    final version = node.attributes['version'];
     if (node.tag != 'recipient-rules' ||
         node.attributes['xmlns'] != RecipientFolderRulesPubSubManager.node ||
-        node.attributes['version'] != '1' ||
+        (version != '1' && version != '2') ||
         (itemId != null && itemId != RecipientFolderRulesSnapshot.itemId) ||
         !isWithinUtf8ByteLimit(node.toXml(), maxBytes: maxMessageHtmlBytes)) {
       return null;
@@ -49,7 +50,8 @@ final class RecipientFolderRulesSnapshot {
     final rules = <String, RecipientFolderRule>{};
     final collections = <String, MessageCollectionRecordSyncPayload>{};
     for (final child in node.children) {
-      if (child.tag == 'recipient-rule') {
+      if (child.tag == 'recipient-rule' ||
+          (version == '2' && child.tag == 'from-rule')) {
         final rule = _readRule(child);
         if (rule == null || rules.containsKey(rule.ruleId)) {
           return null;
@@ -87,12 +89,12 @@ final class RecipientFolderRulesSnapshot {
     }
     final ruleId = node.attributes['rule_id']?.toString();
     final updateId = node.attributes['update_id']?.toString();
-    final account = normalizedBareAddressValue(
+    final account = validatedEmailAddress(
       node.attributes['account']?.toString(),
-    );
-    final address = normalizedBareAddressValue(
+    )?.toLowerCase();
+    final address = validatedEmailAddress(
       node.attributes['address']?.toString(),
-    );
+    )?.toLowerCase();
     final collection = node.attributes['collection_id']?.toString();
     final updated = int.tryParse(
       node.attributes['updated_at_us']?.toString() ?? '',
@@ -124,6 +126,7 @@ final class RecipientFolderRulesSnapshot {
       address: address,
       collectionId: collection,
       updatedAtUs: updated,
+      matchFrom: node.tag == 'from-rule',
       enabled: enabled == '1',
       deleted: deleted == '1',
     );
@@ -132,11 +135,14 @@ final class RecipientFolderRulesSnapshot {
   mox.XMLNode toXml() => mox.XMLNode.xmlns(
     tag: 'recipient-rules',
     xmlns: RecipientFolderRulesPubSubManager.node,
-    attributes: {'version': '1', 'principal': principalJid},
+    attributes: {
+      'version': rules.any((rule) => rule.matchFrom) ? '2' : '1',
+      'principal': principalJid,
+    },
     children: [
       for (final rule in rules)
         mox.XMLNode.xmlns(
-          tag: 'recipient-rule',
+          tag: rule.matchFrom ? 'from-rule' : 'recipient-rule',
           xmlns: RecipientFolderRulesPubSubManager.node,
           attributes: {
             'rule_id': rule.ruleId,

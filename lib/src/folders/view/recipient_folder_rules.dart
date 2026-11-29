@@ -100,7 +100,14 @@ class _RecipientRulesList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(rule.address),
+                Text(
+                  l10n.commonLabeledValue(
+                    rule.matchFrom
+                        ? l10n.chatForwardedFromLabel
+                        : l10n.emailRecipientRuleAddress,
+                    rule.address,
+                  ),
+                ),
                 Text(rule.accountJid, style: context.textTheme.muted),
                 Text(
                   l10n.emailRecipientRuleDestination(
@@ -142,6 +149,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
   String? _account;
   String? _collection;
   bool _enabled = true;
+  bool _matchFrom = false;
 
   @override
   void initState() {
@@ -155,6 +163,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       _collection = rule.collectionId;
       _address = TextEditingController(text: rule.address);
       _enabled = rule.enabled;
+      _matchFrom = rule.matchFrom;
     }
   }
 
@@ -179,6 +188,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       address: rule.address,
       collectionId: rule.collectionId,
       enabled: rule.enabled,
+      matchFrom: rule.matchFrom,
       deleted: true,
     );
     if (!mounted || !deleted) return;
@@ -195,6 +205,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       address: _address.text,
       collectionId: collection,
       enabled: _enabled,
+      matchFrom: _matchFrom,
     );
     if (!mounted || !saved) return;
     Navigator.of(context).pop();
@@ -259,8 +270,24 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           onChanged: (value) => setState(() => _account = value),
         ),
         SizedBox(height: context.spacing.m),
+        Text(l10n.emailFolderRuleHeader, style: context.textTheme.small.strong),
+        SizedBox(height: context.spacing.s),
+        AxiDropdown<bool>(
+          value: _matchFrom,
+          enabled: !busy,
+          semanticLabel: l10n.emailFolderRuleHeader,
+          options: [
+            AxiDropdownOption(
+              value: false,
+              label: l10n.emailRecipientRuleAddress,
+            ),
+            AxiDropdownOption(value: true, label: l10n.chatForwardedFromLabel),
+          ],
+          onChanged: (value) => setState(() => _matchFrom = value),
+        ),
+        SizedBox(height: context.spacing.m),
         Text(
-          l10n.emailRecipientRuleAddress,
+          l10n.externalEmailAccountAddressLabel,
           style: context.textTheme.small.strong,
         ),
         SizedBox(height: context.spacing.s),
@@ -271,7 +298,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             setState(() {});
           },
           enabled: !busy,
-          semanticsLabel: l10n.emailRecipientRuleAddress,
+          semanticsLabel: l10n.externalEmailAccountAddressLabel,
           placeholder: Text(l10n.emailRecipientExactAddress),
         ),
         SizedBox(height: context.spacing.m),

@@ -1563,7 +1563,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientRulesIntro =>
-      'Agrupa el correo entrante por la dirección de Para o Cc.';
+      'Agrupa el correo entrante por la dirección de De, Para o Cc.';
 
   @override
   String get draftNoRecipients => 'Sin destinatarios';
@@ -10928,10 +10928,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en Para o Cc. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.';
+      'Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en el campo seleccionado. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.';
 
   @override
-  String get emailRecipientRulesEmpty => 'Aún no hay reglas de destinatarios.';
+  String get emailRecipientRulesEmpty => 'Aún no hay reglas de carpeta.';
 
   @override
   String emailRecipientRuleDestination(String folder) {
@@ -10963,7 +10963,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String emailRecipientRuleSummary(String address, String folder) {
-    return 'Mostrar el correo dirigido a $address en $folder.';
+    return 'Mostrar el correo que coincide con $address en $folder.';
   }
 
   @override
@@ -10978,6 +10978,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientTo => 'Para';
+
+  @override
+  String get emailFolderRuleHeader => 'Campo de dirección';
 
   @override
   String get emailRecipientRuleAddress => 'Para o Cc';

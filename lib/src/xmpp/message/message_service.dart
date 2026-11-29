@@ -8719,11 +8719,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String collectionId,
     required bool enabled,
     bool deleted = false,
+    bool matchFrom = false,
   }) async {
     final epoch = lifecycleEpoch;
-    final account = normalizedBareAddressValue(accountJid);
-    final recipient = normalizedBareAddressValue(address);
-    if (account == null || recipient == null) {
+    final account = validatedEmailAddress(accountJid)?.toLowerCase();
+    final matchAddress = validatedEmailAddress(address)?.toLowerCase();
+    if (account == null || matchAddress == null) {
       throw const FormatException('Invalid recipient rule address.');
     }
     final collection =
@@ -8742,10 +8743,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       id = ruleId;
     }
     final rule = RecipientFolderRule(
+      matchFrom: matchFrom,
       ruleId: id,
       updateId: const Uuid().v4(),
       accountJid: account,
-      address: recipient,
+      address: matchAddress,
       collectionId: collectionId,
       updatedAtUs: updated.microsecondsSinceEpoch,
       enabled: enabled,

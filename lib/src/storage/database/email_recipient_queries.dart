@@ -16,14 +16,26 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   Expression<bool> get _isReceivedEmail =>
       messages.senderJid.lower().equalsExp(chats.accountJid.lower()).not();
 
-  Expression<bool> _recipientRuleMembership(Expression<String> collectionId) =>
+  Expression<bool> _ruleMatchesHeader(
+    $RecipientFolderRulesTable rule,
+    $EmailRecipientsTable header,
+  ) =>
+      rule.address.equalsExp(header.address) &
+      rule.matchFrom.equalsExp(
+        header.kind.equalsValue(EmailRecipientKind.from),
+      );
+
+  Expression<bool> _recipientRuleMembership(
+    Expression<String> collectionId, {
+    $EmailRecipientsTable? header,
+  }) =>
       _isReceivedEmail &
       existsQuery(
         select(recipientFolderRules)..where(
           (rule) =>
               rule.collectionId.equalsExp(collectionId) &
               rule.accountJid.equalsExp(chats.accountJid) &
-              rule.address.equalsExp(emailRecipients.address) &
+              _ruleMatchesHeader(rule, header ?? emailRecipients) &
               rule.enabled.equals(true) &
               rule.deleted.equals(false),
         ),
@@ -50,24 +62,33 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
         );
   }
 
-  Expression<bool> _recipientFolderScope(Expression<String> collectionId) =>
-      existsQuery(
-        select(messageCollections)..where(
-          (entry) =>
-              entry.id.equalsExp(collectionId) & entry.active.equals(true),
-        ),
-      ) &
-      (_hasExplicitFolderMembership(collectionId, activeOnly: true) |
-          _recipientRuleMembership(collectionId) |
-          existsQuery(
-            select(privateContactRecords)..where(
-              (entry) =>
-                  entry.active.equals(true) &
-                  entry.folderCollectionId.equalsExp(collectionId) &
-                  (entry.addressKey.equalsExp(chats.peerJid.lower()) |
-                      entry.addressKey.equalsExp(chats.emailAddress.lower())),
-            ),
-          ));
+  Expression<bool> _recipientFolderScope(Expression<String> collectionId) {
+    final header = alias(emailRecipients, 'folder_header');
+    return existsQuery(
+          select(messageCollections)..where(
+            (entry) =>
+                entry.id.equalsExp(collectionId) & entry.active.equals(true),
+          ),
+        ) &
+        (_hasExplicitFolderMembership(collectionId, activeOnly: true) |
+            existsQuery(
+              select(header)..where(
+                (entry) =>
+                    entry.chatId.equalsExp(messages.chatId) &
+                    entry.messageId.equalsExp(messages.stanzaID) &
+                    _recipientRuleMembership(collectionId, header: entry),
+              ),
+            ) |
+            existsQuery(
+              select(privateContactRecords)..where(
+                (entry) =>
+                    entry.active.equals(true) &
+                    entry.folderCollectionId.equalsExp(collectionId) &
+                    (entry.addressKey.equalsExp(chats.peerJid.lower()) |
+                        entry.addressKey.equalsExp(chats.emailAddress.lower())),
+              ),
+            ));
+  }
 
   static String _recipientAddress(String value) {
     final address = validatedEmailAddress(value)?.toLowerCase();
@@ -165,7 +186,8 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
                 select(emailRecipients)..where(
                   (row) =>
                       row.chatId.equalsExp(messages.chatId) &
-                      row.messageId.equalsExp(messages.stanzaID),
+                      row.messageId.equalsExp(messages.stanzaID) &
+                      row.kind.equalsValue(EmailRecipientKind.from),
                 ),
               ),
         );
@@ -183,6 +205,7 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   }
 
   Future<void> storeEmailRecipients({
+    List<String>? from,
     required String accountJid,
     required String chatId,
     required String messageId,
@@ -200,10 +223,17 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     }
     final recipients = <EmailRecipientEntry>[
       for (final (kind, addresses) in [
-        (EmailRecipientKind.to, to),
-        (EmailRecipientKind.cc, cc),
+        (EmailRecipientKind.to, to.map(_recipientAddress)),
+        (EmailRecipientKind.cc, cc.map(_recipientAddress)),
+        if (from != null)
+          (
+            EmailRecipientKind.from,
+            from
+                .map((author) => validatedEmailAddress(author)?.toLowerCase())
+                .whereType<String>(),
+          ),
       ])
-        for (final address in addresses.map(_recipientAddress).toSet())
+        for (final address in addresses.toSet())
           EmailRecipientEntry(
             chatId: chatId,
             messageId: messageId,
@@ -212,11 +242,16 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
           ),
     ];
     await transaction(() async {
-      await (delete(emailRecipients)..where(
-            (row) =>
-                row.chatId.equals(chatId) & row.messageId.equals(messageId),
-          ))
-          .go();
+      final previous = delete(emailRecipients)
+        ..where(
+          (row) => row.chatId.equals(chatId) & row.messageId.equals(messageId),
+        );
+      if (from == null) {
+        previous.where(
+          (row) => row.kind.equalsValue(EmailRecipientKind.from).not(),
+        );
+      }
+      await previous.go();
       for (final entry in recipients) {
         await into(emailRecipients).insertOnConflictUpdate(entry);
       }
@@ -229,7 +264,9 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   }) =>
       (select(emailRecipients)..where(
             (row) =>
-                row.chatId.equals(chatId) & row.messageId.equals(messageId),
+                row.chatId.equals(chatId) &
+                row.messageId.equals(messageId) &
+                row.kind.equalsValue(EmailRecipientKind.from).not(),
           ))
           .watch();
 
@@ -245,19 +282,13 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     String? address,
     String query = '',
     bool bySender = false,
+    bool includeFrom = false,
     EmailRecipientFilter? sender,
     List<Join> additionalJoins = const [],
     bool includeMessageData = true,
   }) {
     final joins = [
-      if (bySender)
-        leftOuterJoin(
-          emailRecipients,
-          emailRecipients.chatId.equalsExp(messages.chatId) &
-              emailRecipients.messageId.equalsExp(messages.stanzaID),
-          useColumns: false,
-        )
-      else
+      if (!bySender)
         innerJoin(
           messages,
           emailRecipients.chatId.equalsExp(messages.chatId) &
@@ -284,6 +315,11 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
         chats.accountJid.isNotNull() &
             (messages.deltaChatId.isNotNull() |
                 messages.deltaMsgId.isNotNull()),
+      );
+    }
+    if (!bySender && !includeFrom) {
+      result.where(
+        emailRecipients.kind.equalsValue(EmailRecipientKind.from).not(),
       );
     }
     if (sender != null) {
@@ -595,6 +631,7 @@ LIMIT ?
   }) {
     final selection =
         _recipientMessages(
+          includeFrom: true,
           chatId: chatId,
           unknownSenderPolicy: unknownSenderPolicy,
           ownedSenderAddresses: ownedSenderAddresses,
@@ -630,6 +667,7 @@ LIMIT ?
   }) {
     final selection =
         _recipientMessages(
+            includeFrom: true,
             unknownSenderPolicy: unknownSenderPolicy,
             ownedSenderAddresses: ownedSenderAddresses,
             requestPlacements: requestPlacements,
@@ -638,9 +676,7 @@ LIMIT ?
               innerJoin(
                 recipientFolderRules,
                 recipientFolderRules.accountJid.equalsExp(chats.accountJid) &
-                    recipientFolderRules.address.equalsExp(
-                      emailRecipients.address,
-                    ),
+                    _ruleMatchesHeader(recipientFolderRules, emailRecipients),
                 useColumns: false,
               ),
               innerJoin(

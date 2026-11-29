@@ -1944,14 +1944,12 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
     let mut from_headers = parsed
         .iter()
         .filter(|header| header.get_key_ref().eq_ignore_ascii_case("from"));
-    let sender = match (from_headers.next(), from_headers.next()) {
-        (Some(header), None) => mailbox_addresses(header).and_then(|mut addresses| {
-            if addresses.len() == 1 {
-                addresses.pop()
-            } else {
-                None
-            }
-        }),
+    let authors = match (from_headers.next(), from_headers.next()) {
+        (Some(header), None) => mailbox_addresses(header).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let sender = match authors.as_slice() {
+        [author] => Some(author),
         _ => None,
     };
     let mut to = Vec::new();
@@ -1967,7 +1965,7 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
             None => return ptr::null_mut(),
         }
     }
-    _string_to_c(json!({ "to": to, "cc": cc, "from": sender }).to_string())
+    _string_to_c(json!({ "to": to, "cc": cc, "from": sender, "authors": authors }).to_string())
 }
 
 #[no_mangle]
@@ -2913,7 +2911,18 @@ mod tests {
         )).unwrap();
         let ambiguous = fixture_original_recipients(&context, id).unwrap();
         assert!(ambiguous["from"].is_null());
+        assert_eq!(ambiguous["authors"], json!([]));
         assert_eq!(ambiguous["to"], json!(["friend@example.org"]));
+        _block_on(context.sql().execute(
+            "UPDATE msgs SET mime_headers=? WHERE id=?",
+            (b"From: Smith <one@example.org>, Two <+two@example.org>\r\nSender: agent@example.org\r\nReply-To: replies@example.org\r\n\r\nBody.".as_slice(), id),
+        )).unwrap();
+        let coauthored = fixture_original_recipients(&context, id).unwrap();
+        assert!(coauthored["from"].is_null());
+        assert_eq!(
+            coauthored["authors"],
+            json!(["one@example.org", "+two@example.org"])
+        );
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();
     }
