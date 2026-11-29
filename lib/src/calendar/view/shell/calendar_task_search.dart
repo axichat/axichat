@@ -370,14 +370,17 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                         onClose: () => Navigator.of(context).pop(),
                       ),
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: spacing.m,
+                          vertical: spacing.s,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             TaskTextField(
                               controller: _queryController,
                               focusNode: _queryFocusNode,
-                              hintText: l10n.calendarTaskSearchHint,
+                              hintText: l10n.calendarTaskSearchTitle,
                               textInputAction: TextInputAction.search,
                               onSubmitted: _handleSubmitted,
                               onChanged: (_) => setState(() {}),
@@ -390,12 +393,11 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                 color: calendarSubtitleColor,
                               ),
                             ),
-                            SizedBox(height: spacing.xxs),
+                            SizedBox(height: spacing.s),
                             _FilterRow(
                               filters: _filters,
                               onFilterToggled: _toggleFilter,
                             ),
-                            SizedBox(height: spacing.xxs),
                           ],
                         ),
                       ),
@@ -403,7 +405,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                   ),
                   body: CustomScrollView(
                     controller: _resultsScroll,
-                    shrinkWrap: true,
                     slivers: [
                       AxiCollectionFocus.sliver(
                         controller: _resultsFocus,
@@ -651,11 +652,13 @@ class _FilterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: context.spacing.xxs,
-      runSpacing: context.spacing.xxs,
+      spacing: context.spacing.xs,
+      runSpacing: context.spacing.xs,
       children: [
         for (final filter in _QuickFilter.values)
           AxiButton.outline(
+            size: AxiButtonSize.sm,
+            minTapTargetHeight: context.sizing.compactControlTapTarget,
             selected: filters.contains(filter),
             onPressed: () => onFilterToggled(filter, !filters.contains(filter)),
             leading: Icon(filter.icon, size: context.sizing.menuItemIconSize),

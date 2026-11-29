@@ -254,9 +254,9 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                         ? l10n.calendarTaskSortTooltip
                         : null,
                     label: mode.label(l10n),
-                    icon: LucideIcons.arrowDownWideNarrow,
+                    selected: mode == settings.calendarTaskListSortMode,
                     trailing: mode == settings.calendarTaskListSortMode
-                        ? const Icon(Icons.check)
+                        ? const Icon(LucideIcons.check)
                         : null,
                     enabled: !_updatingSortMode,
                     onPressed: () => _setSortMode(mode),
@@ -374,9 +374,10 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
           (mode) => AxiMenuAction(
             key: mode,
             label: mode.label(l10n),
-            icon: mode == widget.mode
-                ? Icons.check
-                : Icons.radio_button_unchecked,
+            selected: mode == widget.mode,
+            trailing: mode == widget.mode
+                ? const Icon(LucideIcons.check)
+                : null,
             enabled: !_updating && widget.enabled,
             onPressed: () => _selectMode(mode),
           ),

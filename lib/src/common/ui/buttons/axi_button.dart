@@ -191,6 +191,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -216,6 +217,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -241,6 +243,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -266,6 +269,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -291,6 +295,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -316,6 +321,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -341,6 +347,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -366,6 +373,7 @@ class AxiButton extends StatefulWidget {
     this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
+    this.minTapTargetHeight,
     this.tooltip,
     this.semanticLabel,
     this.semanticLink,
@@ -390,6 +398,7 @@ class AxiButton extends StatefulWidget {
     bool skipTraversal = false,
     AxiButtonWidth widthBehavior = AxiButtonWidth.fit,
     double? width,
+    double? minTapTargetHeight,
     String? tooltip,
     Color? foregroundColor,
   }) : this(
@@ -409,6 +418,7 @@ class AxiButton extends StatefulWidget {
          skipTraversal: skipTraversal,
          widthBehavior: widthBehavior,
          width: width,
+         minTapTargetHeight: minTapTargetHeight,
          tooltip: tooltip,
          foregroundColor: foregroundColor,
          semanticLabel: label,
@@ -434,6 +444,7 @@ class AxiButton extends StatefulWidget {
   final FocusNode? focusNode;
   final AxiButtonWidth widthBehavior;
   final double? width;
+  final double? minTapTargetHeight;
   final String? tooltip;
   final String? semanticLabel;
   final Uri? semanticLink;
@@ -606,6 +617,12 @@ class _AxiButtonState extends State<AxiButton> {
           content = Padding(
             padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
             child: content,
+          );
+        }
+        if (widget.minTapTargetHeight case final height?) {
+          content = ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: Center(widthFactor: 1, heightFactor: 1, child: content),
           );
         }
         Widget button = ShadGestureDetector(
