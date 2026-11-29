@@ -869,12 +869,18 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
               _contactFailureMessage(context, reason),
             _ => null,
           };
-          final addressErrorMessage = _showAddressValidationError
-              ? l10n.blocklistInvalidJid
-              : errorMessage;
           final normalizedAddress = _normalizedContactAddress();
+          final addressInvalid =
+              normalizedAddress == null &&
+              (_showAddressValidationError ||
+                  _addressController.text.trim().isNotEmpty);
+          final addressErrorMessage = addressInvalid
+              ? l10n.jidInputInvalid
+              : errorMessage;
           return AxiInputDialog(
-            disabledReason: context.contactOfflineReason,
+            disabledReason:
+                context.contactOfflineReason ??
+                (addressInvalid ? l10n.jidInputInvalid : null),
             title: Text(l10n.rosterAddTitle),
             callbackText: l10n.rosterAddTitle,
             loading: loading,
@@ -945,10 +951,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   textInputAction: TextInputAction.done,
                   onChanged: (value) => setState(() => _displayName = value),
                   onSubmitted: (_) => _submit(),
-                ),
-                SizedBox(height: spacing.s),
-                PrincipalAccountActionNotice(
-                  messageForAccount: l10n.chatsAccountLabel,
                 ),
               ],
             ),

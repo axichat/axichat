@@ -42,8 +42,6 @@ class RosterAddButton extends StatelessWidget {
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const PrincipalAccountActionNotice(),
-                    SizedBox(height: context.spacing.s),
                     BlocConsumer<RosterCubit, RosterState>(
                       listenWhen: (previous, current) =>
                           previous.actionState != current.actionState,
