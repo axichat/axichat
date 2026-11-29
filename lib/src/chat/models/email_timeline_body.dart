@@ -1004,7 +1004,7 @@ final class EmailHtmlPreview {
         : null;
     return EmailHtmlPreview._(
       display.original,
-      display.collapsed,
+      display.collapsed == '…' ? display.original : display.collapsed,
       display.hasMedia || alternative?.hasMedia == true,
       display.hasForwardEnvelope || alternative?.hasForwardEnvelope == true,
       visibleHtmlText,
