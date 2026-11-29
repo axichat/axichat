@@ -4954,7 +4954,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskSearchEmptyPrompt => '开始输入以搜索任务';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => '未找到结果';
+  String get calendarTaskSearchEmptyNoResults => '没有匹配的任务';
 
   @override
   String get calendarTaskSearchEmptyHint =>
@@ -15170,7 +15170,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskSearchEmptyPrompt => '開始輸入以搜尋任務';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => '找不到結果';
+  String get calendarTaskSearchEmptyNoResults => '沒有相符的工作';
 
   @override
   String get calendarTaskSearchEmptyHint =>

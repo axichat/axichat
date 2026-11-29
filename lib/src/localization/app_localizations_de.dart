@@ -5311,7 +5311,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarTaskSearchEmptyPrompt => 'Tippe, um Aufgaben zu suchen';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => 'Keine Ergebnisse gefunden';
+  String get calendarTaskSearchEmptyNoResults => 'Keine passenden Aufgaben';
 
   @override
   String get calendarTaskSearchEmptyHint =>

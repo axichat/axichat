@@ -426,7 +426,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                 sliver: SliverToBoxAdapter(
                                   child: _EmptySearchState(
                                     key: const ValueKey('empty-search'),
-                                    showHint: query.isEmpty,
+                                    showHint: query.isEmpty && _filters.isEmpty,
                                     isCompact: isCompact,
                                   ),
                                 ),

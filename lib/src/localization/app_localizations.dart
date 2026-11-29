@@ -9097,7 +9097,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskSearchEmptyNoResults.
   ///
   /// In en, this message translates to:
-  /// **'No results found'**
+  /// **'No matching tasks'**
   String get calendarTaskSearchEmptyNoResults;
 
   /// Search tips. Keep filter tokens (title:, desc:, etc) in English.

@@ -5324,7 +5324,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Commencez à taper pour rechercher des tâches';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => 'Aucun résultat';
+  String get calendarTaskSearchEmptyNoResults => 'Aucune tâche correspondante';
 
   @override
   String get calendarTaskSearchEmptyHint =>

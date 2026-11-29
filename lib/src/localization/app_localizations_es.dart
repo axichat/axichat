@@ -5302,7 +5302,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Empieza a escribir para buscar tareas';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => 'No se encontraron resultados';
+  String get calendarTaskSearchEmptyNoResults => 'No hay tareas coincidentes';
 
   @override
   String get calendarTaskSearchEmptyHint =>

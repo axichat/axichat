@@ -5210,7 +5210,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarTaskSearchEmptyPrompt => 'Start typing to search tasks';
 
   @override
-  String get calendarTaskSearchEmptyNoResults => 'No results found';
+  String get calendarTaskSearchEmptyNoResults => 'No matching tasks';
 
   @override
   String get calendarTaskSearchEmptyHint =>
