@@ -52,10 +52,8 @@ class HostedAccountAccessButton extends StatelessWidget {
           overflowAlignment: OverflowBarAlignment.start,
           children: [
             Text(label ?? context.l10n.settingsCurrentPlan),
-            Text(
-              context.l10n.settingsPlanNameUnavailable,
-              style: context.textTheme.supporting,
-            ),
+            if (state.currentPlanLabel(context.l10n) case final name?)
+              Text(name, style: context.textTheme.supporting),
           ],
         ),
         onPressed: () => showHostedAccountAccessDialog(
@@ -150,6 +148,8 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (state.currentPlanLabel(context.l10n) case final name?)
+              Text(name),
             Text(state.hostedAccount.statusLabel(context.l10n)),
             if (state.hostedAccount.entitlement?.billingSynced == false) ...[
               SizedBox(height: context.spacing.s),

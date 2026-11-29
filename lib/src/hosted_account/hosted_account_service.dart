@@ -31,6 +31,7 @@ final class HostedEntitlement extends Equatable {
     required this.expiresAt,
     required this.billingSynced,
     required this.entitlements,
+    this.planName,
   });
 
   final String customerId;
@@ -38,6 +39,7 @@ final class HostedEntitlement extends Equatable {
   final DateTime? expiresAt;
   final bool billingSynced;
   final List<String> entitlements;
+  final String? planName;
 
   bool allowsExternalSending(DateTime now) =>
       externalSending && (expiresAt == null || now.isBefore(expiresAt!));
@@ -60,6 +62,10 @@ final class HostedEntitlement extends Equatable {
         throw const FormatException('Invalid entitlement list.');
       }
       return HostedEntitlement(
+        planName: switch (value['plan_name']) {
+          final String name when name.trim().isNotEmpty => name.trim(),
+          _ => null,
+        },
         customerId: customerId,
         externalSending: externalSending,
         expiresAt: seconds == 0
@@ -83,6 +89,7 @@ final class HostedEntitlement extends Equatable {
         ? 0
         : expiresAt!.millisecondsSinceEpoch ~/ 1000,
     'billing_synced': billingSynced,
+    if (planName != null) 'plan_name': planName,
     'entitlements': entitlements,
   };
 
@@ -93,6 +100,7 @@ final class HostedEntitlement extends Equatable {
     expiresAt,
     billingSynced,
     entitlements,
+    planName,
   ];
 }
 

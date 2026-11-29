@@ -107,6 +107,8 @@
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}",
   "@chatSelectionRemoveConfirmMessage": {"placeholders": {"count": {"type": "num"}}},
   "settingsCurrentPlan": "Current plan",
+  "settingsPlanFree": "Free",
+  "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "Unavailable",
   "settingsSubscriptionManagement": "Manage your subscription at axi.chat.",
   "chatSettingsChattingWith": "Chatting with",

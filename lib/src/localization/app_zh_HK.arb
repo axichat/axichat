@@ -96,6 +96,8 @@
   "chatsRemoveConfirmMessage": "從聊天清單中移除 {chatTitle}？除非你同時選擇刪除訊息，否則訊息將保留。",
   "chatSelectionRemoveConfirmMessage": "{count, plural, other {從聊天清單中移除 # 個聊天？除非你同時選擇刪除訊息，否則訊息將保留。}}",
   "settingsCurrentPlan": "目前方案",
+  "settingsPlanFree": "Free",
+  "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "暫不可用",
   "settingsSubscriptionManagement": "請前往 axi.chat 管理訂閱。",
   "chatSettingsChattingWith": "聊天對象",

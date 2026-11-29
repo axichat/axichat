@@ -619,6 +619,18 @@ abstract class AppLocalizations {
   /// **'Current plan'**
   String get settingsCurrentPlan;
 
+  /// No description provided for @settingsPlanFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get settingsPlanFree;
+
+  /// No description provided for @settingsPlanPro.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro'**
+  String get settingsPlanPro;
+
   /// No description provided for @settingsPlanUnavailable.
   ///
   /// In en, this message translates to:

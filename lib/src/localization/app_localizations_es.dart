@@ -358,6 +358,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsCurrentPlan => 'Plan actual';
 
   @override
+  String get settingsPlanFree => 'Free';
+
+  @override
+  String get settingsPlanPro => 'Pro';
+
+  @override
   String get settingsPlanUnavailable => 'No disponible';
 
   @override

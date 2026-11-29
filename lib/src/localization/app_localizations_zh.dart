@@ -306,6 +306,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCurrentPlan => '当前套餐';
 
   @override
+  String get settingsPlanFree => 'Free';
+
+  @override
+  String get settingsPlanPro => 'Pro';
+
+  @override
   String get settingsPlanUnavailable => '暂不可用';
 
   @override
@@ -10509,6 +10515,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsCurrentPlan => '目前方案';
+
+  @override
+  String get settingsPlanFree => 'Free';
+
+  @override
+  String get settingsPlanPro => 'Pro';
 
   @override
   String get settingsPlanUnavailable => '暫不可用';

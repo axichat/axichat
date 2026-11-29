@@ -50,6 +50,23 @@ extension HostedAccountSnapshotText on HostedAccountSnapshot {
 
 extension ProfileAccountPolicy on ProfileState {
   bool get usesHostedPolicy => HostedAccountService.isHostedAccount(jid);
+
+  String? currentPlanLabel(AppLocalizations l10n) {
+    if (!usesHostedPolicy ||
+        hostedAccount.accountJid !=
+            HostedAccountService.normalizedAccountJid(jid)) {
+      return null;
+    }
+    final grant = hostedAccount.entitlement;
+    if (grant == null) return null;
+    if (grant.planName case final name?) return name;
+    if (!grant.billingSynced) return null;
+    return switch (hostedAccount.externalSendingAllowed) {
+      true => l10n.settingsPlanPro,
+      false when !grant.externalSending => l10n.settingsPlanFree,
+      _ => null,
+    };
+  }
 }
 
 class ProfileCubit extends Cubit<ProfileState> {

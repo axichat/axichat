@@ -96,6 +96,8 @@
   "chatsRemoveConfirmMessage": "¿Quitar {chatTitle} de la lista de chats? Los mensajes se conservarán salvo que elijas eliminarlos también.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {¿Quitar 1 chat de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.} other {¿Quitar # chats de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.}}",
   "settingsCurrentPlan": "Plan actual",
+  "settingsPlanFree": "Free",
+  "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "No disponible",
   "settingsSubscriptionManagement": "Gestiona tu suscripción en axi.chat.",
   "chatSettingsChattingWith": "Conversando con",

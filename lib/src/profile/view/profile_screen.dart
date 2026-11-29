@@ -251,7 +251,6 @@ class _ProfileBodyState extends State<_ProfileBody>
             final sizing = context.sizing;
             final demoOffline = connectivityState.demoOffline;
             final profileSidebarColor = colors.background;
-            final showingProfileSubpage = _profileRoute != ProfilePage.main;
             final subpage = switch (_profileRoute) {
               ProfilePage.main => null,
               ProfilePage.avatar => AvatarEditorScreen(
@@ -359,8 +358,8 @@ class _ProfileBodyState extends State<_ProfileBody>
                     body: SafeArea(top: false, child: subpage),
                   );
             return NavigatorPopHandler<void>(
-              enabled: showingProfileSubpage,
-              onPopWithResult: (_) => _popSubpage(),
+              onPopWithResult: (_) =>
+                  _profileNavigatorKey.currentState?.maybePop(),
               child: Navigator(
                 key: _profileNavigatorKey,
                 onDidRemovePage: _handlePageRemoved,

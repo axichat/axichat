@@ -359,6 +359,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsCurrentPlan => 'Offre actuelle';
 
   @override
+  String get settingsPlanFree => 'Free';
+
+  @override
+  String get settingsPlanPro => 'Pro';
+
+  @override
   String get settingsPlanUnavailable => 'Indisponible';
 
   @override
