@@ -805,6 +805,8 @@ class DraftFormState extends State<DraftForm> {
                         suggestionDomains: widget.suggestionDomains,
                         recipientAddError: _recipientAddError,
                         onRecipientAdded: _handleRecipientAdded,
+                        onPendingAddressAdded: (address) =>
+                            _applyRecipient(Contact.address(address: address)),
                         onRecipientRemoved: _handleRecipientRemoved,
                         subjectController: _subjectTextController,
                         subjectFocusNode: _subjectFocusNode,
@@ -1216,9 +1218,12 @@ class DraftFormState extends State<DraftForm> {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
       if (existingIndex >= 0) {
-        _recipients[existingIndex] = _recipients[existingIndex].withIncluded(
-          true,
-        );
+        final existing = _recipients[existingIndex];
+        _recipients[existingIndex] =
+            existing.needsTransportSelection &&
+                target.configuredTransport != null
+            ? existing.copyWith(target: target, included: true)
+            : existing.withIncluded(true);
         return;
       }
       _recipients.add(ComposerRecipient(target: target));

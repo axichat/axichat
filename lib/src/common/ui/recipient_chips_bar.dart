@@ -40,6 +40,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.selfJid,
     this.onRecipientAdded,
     this.onAddressWithTransportAdded,
+    this.onPendingAddressAdded,
     required this.onRecipientRemoved,
     required this.latestStatuses,
     required this.selfIdentity,
@@ -75,6 +76,7 @@ class RecipientChipsBar extends StatefulWidget {
   final FutureOr<bool> Function(String address)? onRecipientAdded;
   final FutureOr<bool> Function(String address, MessageTransport transport)?
   onAddressWithTransportAdded;
+  final FutureOr<bool> Function(String address)? onPendingAddressAdded;
   final ValueChanged<String> onRecipientRemoved;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
   final SelfAvatar selfIdentity;
@@ -324,6 +326,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
           isEntering: _enteringChips.containsKey(recipient.key),
           isRemoving: _removingChips.containsKey(recipient.key),
           child: _RecipientChip(
+            chooseTransport:
+                widget.onPendingAddressAdded != null &&
+                recipient.needsTransportSelection,
             showTransport:
                 widget.onAddressWithTransportAdded != null &&
                 methods.length > 1,
@@ -338,6 +343,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                     !widget.editingEnabled ||
                     !recipient.available
                 ? null
+                : widget.onPendingAddressAdded != null &&
+                      recipient.needsTransportSelection
+                ? () => _handleRecipientAdded(
+                    recipient.target,
+                    review: true,
+                    existing: recipient,
+                  )
                 : () => _toggleRecipientLabel(recipient.key),
             onRemove:
                 widget.readOnly || !widget.editingEnabled || recipient.pinned
@@ -1061,6 +1073,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   Future<bool> _handleRecipientAdded(
     Contact target, {
     bool review = false,
+    ComposerRecipient? existing,
   }) async {
     if (!widget.editingEnabled || widget.readOnly) return false;
     final pendingSubmission = _pendingRecipientSubmission;
@@ -1087,18 +1100,31 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       final revision = _inputRevision;
       bool isCurrent() =>
           mounted &&
-          revision == _inputRevision &&
+          (existing == null
+              ? revision == _inputRevision
+              : widget.recipients.any((item) => identical(item, existing))) &&
           !widget.readOnly &&
           widget.editingEnabled;
+      final addPending = widget.onPendingAddressAdded;
+      var deferred = false;
       final method = await resolveAddressTransportChoice(
         context,
         address: address,
         hintBehavior: review
             ? AddressTransportHintBehavior.promptWithHint
+            : addPending == null
+            ? AddressTransportHintBehavior.promptIfUnknown
             : AddressTransportHintBehavior.autoAcceptHint,
         isCurrent: isCurrent,
+        onChoiceDeferred: !review && addPending != null
+            ? () => deferred = true
+            : null,
       );
-      if (!isCurrent() || method == null) return false;
+      if (!isCurrent()) return false;
+      if (deferred && addPending != null) {
+        return _validateRecipient(target) && await addPending(address);
+      }
+      if (method == null) return false;
       return _validateRecipient(target.withTransport(method)) &&
           await add(address, method);
     });
@@ -1380,6 +1406,7 @@ class _RecipientChip extends StatelessWidget {
     required this.selfIdentity,
     required this.showAddress,
     required this.showTransport,
+    required this.chooseTransport,
     required this.onToggle,
     required this.onRemove,
     this.pendingRemoval = false,
@@ -1391,6 +1418,7 @@ class _RecipientChip extends StatelessWidget {
   final SelfAvatar selfIdentity;
   final bool showAddress;
   final bool showTransport;
+  final bool chooseTransport;
   final VoidCallback? onToggle;
   final VoidCallback? onRemove;
   final bool pendingRemoval;
@@ -1511,7 +1539,9 @@ class _RecipientChip extends StatelessWidget {
     final name = label == null || label.isEmpty
         ? context.l10n.recipientsFallbackLabel
         : label;
-    return name;
+    return chooseTransport
+        ? '$name · ${context.l10n.chatTransportChoiceTitle}'
+        : name;
   }
 
   Color _chipColor(ShadColorScheme colors, bool colorfulAvatars) {

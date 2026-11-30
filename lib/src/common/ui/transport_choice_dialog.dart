@@ -16,7 +16,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum AddressTransportHintBehavior { autoAcceptHint, promptWithHint }
+enum AddressTransportHintBehavior {
+  autoAcceptHint,
+  promptWithHint,
+  promptIfUnknown,
+}
 
 class PrincipalAccountActionNotice extends StatelessWidget {
   const PrincipalAccountActionNotice({super.key, this.messageForAccount});
@@ -65,11 +69,16 @@ prepareMessageSend(
     final transport = await resolveAddressTransportChoice(
       context,
       address: address,
+      hintBehavior: AddressTransportHintBehavior.promptIfUnknown,
     );
     if (!context.mounted || transport == null) return null;
-    prepared[index] = recipient.withTarget(
-      recipient.target.withTransport(transport),
+    final target = await composeTargetForProtocol(
+      context,
+      recipient.target,
+      transport,
     );
+    if (!context.mounted || target == null) return null;
+    prepared[index] = recipient.withTarget(target);
   }
   final included = prepared.includedRecipients;
   if (!included.canSend) throw XmppMessageException();
@@ -378,6 +387,7 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
   bool Function()? isCurrent,
+  VoidCallback? onChoiceDeferred,
 }) async {
   final Set<MessageTransport> known;
   try {
@@ -406,19 +416,33 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   }
   if (options.automatic case final method?
       when options.available.length == 1 ||
-          hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
+          hintBehavior != AddressTransportHintBehavior.promptWithHint) {
     return method;
   }
   final domain = addressDomainPart(address);
-  final method = await showTransportChoiceDialog(
+  final domainHint = options.known.isEmpty && domain != null
+      ? context.read<ChatsCubit>().recipientDomainHint(domain)
+      : null;
+  MessageTransport? method;
+  if (hintBehavior == AddressTransportHintBehavior.autoAcceptHint &&
+      domainHint != null) {
+    final hint = await domainHint;
+    if (!context.mounted || isCurrent?.call() == false) return null;
+    if (options.available.contains(hint)) method = hint;
+  }
+  if (method == null && onChoiceDeferred != null) {
+    onChoiceDeferred();
+    return null;
+  }
+  method ??= await showTransportChoiceDialog(
     context,
     address: address,
     available: options.available,
     title: title,
     message: message,
     defaultTransport: options.suggested,
-    domainHint: options.known.isEmpty && domain != null
-        ? context.read<ChatsCubit>().recipientDomainHint(domain)
+    domainHint: hintBehavior != AddressTransportHintBehavior.autoAcceptHint
+        ? domainHint
         : null,
   );
   if (!context.mounted || isCurrent?.call() == false || method == null) {

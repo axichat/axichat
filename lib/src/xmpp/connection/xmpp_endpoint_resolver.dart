@@ -311,9 +311,13 @@ Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async {
       return null;
     }
     final records = await Future.wait([
-      _lookupDnsRecords(name, type: 15),
-      _lookupDnsRecords('_xmpp-server._tcp.$name'),
-      _lookupDnsRecords('_xmpps-server._tcp.$name'),
+      Isolate.run(() => _lookupDnsRecordsSynchronously(name, 15)),
+      Isolate.run(
+        () => _lookupDnsRecordsSynchronously('_xmpp-server._tcp.$name', 33),
+      ),
+      Isolate.run(
+        () => _lookupDnsRecordsSynchronously('_xmpps-server._tcp.$name', 33),
+      ),
     ]).timeout(const Duration(seconds: 5));
     bool advertised(List<Map<String, Object>> answers) => answers.any((answer) {
       final target = answer['target'];
@@ -326,6 +330,12 @@ Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async {
         : mail
         ? MessageTransport.email
         : MessageTransport.xmpp;
+  } on XmppEndpointResolutionException {
+    return null;
+  } on ArgumentError {
+    return null;
+  } on UnsupportedError {
+    return null;
   } on FormatException {
     return null;
   } on TimeoutException {
