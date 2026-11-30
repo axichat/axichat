@@ -31,6 +31,7 @@ abstract class ChatTransport {
     String? localBodyOverride,
     String? htmlBody,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
@@ -43,6 +44,7 @@ abstract class ChatTransport {
     String? captionOverride,
     String? htmlCaption,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });

@@ -1926,6 +1926,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     String? htmlBody,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -1938,6 +1939,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     'htmlBody': htmlBody,
     'quotingStanzaId': quotingStanzaId,
     'replyToRfc724Mid': replyToRfc724Mid,
+    'allowAutomaticThreading': allowAutomaticThreading,
     'accountId': accountId,
     'forcePlaintext': forcePlaintext,
     'skipAutocrypt': skipAutocrypt,
@@ -1953,6 +1955,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     String? htmlCaption,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -1965,6 +1968,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     'htmlCaption': htmlCaption,
     'quotingStanzaId': quotingStanzaId,
     'replyToRfc724Mid': replyToRfc724Mid,
+    'allowAutomaticThreading': allowAutomaticThreading,
     'accountId': accountId,
     'forcePlaintext': forcePlaintext,
     'skipAutocrypt': skipAutocrypt,
@@ -1982,6 +1986,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     String? quotingStanzaId,
     int? quotedMessageId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -1996,6 +2001,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     'quotingStanzaId': quotingStanzaId,
     'quotedMessageId': quotedMessageId,
     'replyToRfc724Mid': replyToRfc724Mid,
+    'allowAutomaticThreading': allowAutomaticThreading,
     'accountId': accountId,
     'forcePlaintext': forcePlaintext,
     'skipAutocrypt': skipAutocrypt,
@@ -2226,8 +2232,8 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
-  Future<int?> getMessageParentId(int messageId, {required int accountId}) =>
-      _invoke<int?>('getMessageParentId', {
+  Future<int?> getReplyParentId(int messageId, {required int accountId}) =>
+      _invoke<int?>('getReplyParentId', {
         'messageId': messageId,
         'accountId': accountId,
       });
@@ -2917,6 +2923,7 @@ final class _EmailDeltaWorkerServer {
           htmlBody: payload['htmlBody'] as String?,
           quotingStanzaId: payload['quotingStanzaId'] as String?,
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
+          allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
@@ -2931,6 +2938,7 @@ final class _EmailDeltaWorkerServer {
           htmlCaption: payload['htmlCaption'] as String?,
           quotingStanzaId: payload['quotingStanzaId'] as String?,
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
+          allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
@@ -2953,6 +2961,7 @@ final class _EmailDeltaWorkerServer {
           quotingStanzaId: payload['quotingStanzaId'] as String?,
           quotedMessageId: payload['quotedMessageId'] as int?,
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
+          allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
@@ -3087,8 +3096,8 @@ final class _EmailDeltaWorkerServer {
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );
-      case 'getMessageParentId':
-        return _transport.getMessageParentId(
+      case 'getReplyParentId':
+        return _transport.getReplyParentId(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int,
         );

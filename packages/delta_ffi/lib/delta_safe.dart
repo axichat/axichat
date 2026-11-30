@@ -1607,6 +1607,7 @@ class DeltaContextHandle implements ffi.Finalizable {
     String? subject,
     String? html,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
@@ -1629,9 +1630,8 @@ class DeltaContextHandle implements ffi.Finalizable {
           _bindings.dc_msg_set_subject(deltaMessage, subjectPtr);
         });
       }
-      if (replyToRfc724Mid != null) {
-        _setReplyToRfc724Mid(deltaMessage, replyToRfc724Mid);
-      }
+      _setOutgoingThread(
+          deltaMessage, replyToRfc724Mid, allowAutomaticThreading);
       _applySendOptions(
         deltaMessage,
         operation: _deltaSendTextOperation,
@@ -1657,6 +1657,7 @@ class DeltaContextHandle implements ffi.Finalizable {
     String? html,
     int? quotedMessageId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
@@ -1697,8 +1698,8 @@ class DeltaContextHandle implements ffi.Finalizable {
           }
         }
       }
-      if (replyToRfc724Mid != null) {
-        _setReplyToRfc724Mid(message, replyToRfc724Mid);
+      if (quotedMessageId == null) {
+        _setOutgoingThread(message, replyToRfc724Mid, allowAutomaticThreading);
       }
       _setFileForMessage(
         message,
@@ -2070,10 +2071,15 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
-  void _setReplyToRfc724Mid(
+  void _setOutgoingThread(
     ffi.Pointer<dc_msg_t> message,
-    String rfc724Mid,
+    String? rfc724Mid,
+    bool allowAutomaticThreading,
   ) {
+    if (rfc724Mid == null) {
+      if (!allowAutomaticThreading) _bindings.dc_msg_start_new_thread(message);
+      return;
+    }
     final accepted = _withCString(
       rfc724Mid,
       (rfc724MidPtr) => _bindings.dc_msg_set_reply_to_rfc724_mid(
@@ -2919,12 +2925,13 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
-  Future<int?> getMessageParentId(int messageId) async {
-    _ensureState(_opened, 'get message parent');
+  Future<int?> getReplyParentId(int messageId) async {
+    _ensureState(_opened, 'get reply parent');
     if (messageId <= _zeroValue) return null;
     final message = _bindings.dc_get_msg(_context, messageId);
     if (message == ffi.nullptr) return null;
     try {
+      if (_bindings.dc_msg_has_reply_parent(message) == 0) return null;
       final parent = _bindings.dc_msg_get_parent(message);
       if (parent == ffi.nullptr) return null;
       try {
@@ -2943,7 +2950,8 @@ class DeltaContextHandle implements ffi.Finalizable {
     final msgPtr = _bindings.dc_get_msg(_context, messageId);
     if (msgPtr == ffi.nullptr) return null;
     try {
-      final quotedMsgPtr = _bindings.dc_msg_get_quoted_msg(msgPtr);
+      if (_bindings.dc_msg_has_reply_parent(msgPtr) == 0) return null;
+      final quotedMsgPtr = _bindings.dc_msg_get_parent(msgPtr);
       _supportsQuote = true;
       if (quotedMsgPtr == ffi.nullptr) {
         final quotedText = _takeString(

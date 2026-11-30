@@ -284,6 +284,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     String? htmlBody,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -298,6 +299,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     String? htmlCaption,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -313,6 +315,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     String? quotingStanzaId,
     int? quotedMessageId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -377,7 +380,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool skipAutocrypt = false,
   });
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId, {int? accountId});
-  Future<int?> getMessageParentId(int messageId, {required int accountId});
+  Future<int?> getReplyParentId(int messageId, {required int accountId});
   Future<bool> setDraft({
     required int chatId,
     DeltaMessage? message,
@@ -2347,6 +2350,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? htmlBody,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2366,6 +2370,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
           subject: subjectForDeltaCore(subject),
           html: htmlBody,
           replyToRfc724Mid: replyToRfc724Mid,
+          allowAutomaticThreading: allowAutomaticThreading,
           forcePlaintext: forcePlaintext,
           skipAutocrypt: skipAutocrypt,
         ),
@@ -2388,6 +2393,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         subject: coreSubject,
         html: htmlBody,
         replyToRfc724Mid: replyToRfc724Mid,
+        allowAutomaticThreading: allowAutomaticThreading,
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
@@ -2406,6 +2412,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? htmlCaption,
     String? quotingStanzaId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2418,6 +2425,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     htmlCaption: htmlCaption,
     quotingStanzaId: quotingStanzaId,
     replyToRfc724Mid: replyToRfc724Mid,
+    allowAutomaticThreading: allowAutomaticThreading,
     accountId: accountId,
     forcePlaintext: forcePlaintext,
     skipAutocrypt: skipAutocrypt,
@@ -2435,6 +2443,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? quotingStanzaId,
     int? quotedMessageId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2452,6 +2461,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       quotingStanzaId: quotingStanzaId,
       quotedMessageId: quotedMessageId,
       replyToRfc724Mid: replyToRfc724Mid,
+      allowAutomaticThreading: allowAutomaticThreading,
       accountId: accountId,
       forcePlaintext: forcePlaintext,
       skipAutocrypt: skipAutocrypt,
@@ -2470,6 +2480,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? quotingStanzaId,
     int? quotedMessageId,
     String? replyToRfc724Mid,
+    bool allowAutomaticThreading = true,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2502,6 +2513,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
           html: htmlCaption,
           quotedMessageId: quotedMessageId,
           replyToRfc724Mid: replyToRfc724Mid,
+          allowAutomaticThreading: allowAutomaticThreading,
           forcePlaintext: forcePlaintext,
           skipAutocrypt: skipAutocrypt,
         ),
@@ -2528,6 +2540,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         html: htmlCaption,
         quotedMessageId: quotedMessageId,
         replyToRfc724Mid: replyToRfc724Mid,
+        allowAutomaticThreading: allowAutomaticThreading,
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
@@ -3329,7 +3342,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int?> getMessageParentId(
+  Future<int?> getReplyParentId(
     int messageId, {
     required int accountId,
   }) async {
@@ -3340,7 +3353,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final session = await _ensureSession(accountId: accountId);
     if (session == null || session.accountId != accountId) return null;
-    return session.context.getMessageParentId(messageId);
+    return session.context.getReplyParentId(messageId);
   }
 
   @override

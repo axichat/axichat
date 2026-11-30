@@ -72,6 +72,8 @@ ffi.DynamicLibrary _openDeltaLibrary() {
         'axichat_dc_parse_mailbox_list',
         'axichat_dc_can_delete_mailbox_msgs',
         'axichat_dc_delete_msgs_checked',
+        'dc_msg_start_new_thread',
+        'dc_msg_has_reply_parent',
       ]) {
         library.lookup<ffi.Void>(symbol);
       }

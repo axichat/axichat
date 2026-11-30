@@ -1458,6 +1458,22 @@ class DeltaChatBindings {
       _dc_msg_set_reply_to_rfc724_midPtr.asFunction<
           int Function(ffi.Pointer<dc_msg_t>, ffi.Pointer<ffi.Char>)>();
 
+  late final dc_msg_has_reply_parent =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<dc_msg_t>)>>(
+    'dc_msg_has_reply_parent',
+  ).asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
+
+  void dc_msg_start_new_thread(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_start_new_thread(msg);
+  }
+
+  late final _dc_msg_start_new_threadPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_msg_t>)>>(
+    'dc_msg_start_new_thread',
+  );
+  late final _dc_msg_start_new_thread = _dc_msg_start_new_threadPtr
+      .asFunction<void Function(ffi.Pointer<dc_msg_t>)>();
+
   void dc_msg_force_plaintext(ffi.Pointer<dc_msg_t> msg) {
     return _dc_msg_force_plaintext(msg);
   }

@@ -1409,7 +1409,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   Future<
-    ({String? subject, String body, String? htmlBody, Message? quotedMessage})
+    ({
+      String? subject,
+      String body,
+      String? htmlBody,
+      Message? quotedMessage,
+      DraftQuoteTarget? savedEmailReply,
+    })
   >
   _prepareEmailDraftContent({
     required List<EmailRecipientIntent> targets,
@@ -1505,6 +1511,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       body: trimmedBody,
       htmlBody: htmlBody,
       quotedMessage: quotedMessage,
+      savedEmailReply:
+          quotedMessage == null && quoteTarget?.emailMessageId != null
+          ? quoteTarget
+          : null,
     );
   }
 
@@ -1516,6 +1526,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       String body,
       String? htmlBody,
       Message? quotedMessage,
+      DraftQuoteTarget? savedEmailReply,
     })
     content,
     required List<Attachment> attachments,
@@ -1546,6 +1557,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         return;
       }
       final report = await emailService.fanOutSend(
+        allowAutomaticThreading: false,
+        savedEmailReply: content.savedEmailReply,
         source: source,
         targets: activeTargets,
         body: body,

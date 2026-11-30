@@ -779,9 +779,9 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getMessageRfc822Body(messageId, accountId: _accountId);
 
   @override
-  Future<int?> getMessageParentId(int messageId) async {
+  Future<int?> getReplyParentId(int messageId) async {
     try {
-      return await _transport.getMessageParentId(
+      return await _transport.getReplyParentId(
         messageId,
         accountId: _accountId,
       );
@@ -6480,13 +6480,15 @@ class EmailService {
     String? htmlCaption,
     String? shareId,
     String? subject,
+    bool allowAutomaticThreading = true,
+    DraftQuoteTarget? savedEmailReply,
     String? quotedStanzaId,
     Message? quotedMessage,
     CalendarMethod? calendarMethod,
     int? quotedDeltaMsgId,
   }) async {
     _validateOutgoingSubject(subject);
-    if (quotedStanzaId != null && quotedMessage != null) {
+    if ([quotedStanzaId, quotedMessage, savedEmailReply].nonNulls.length > 1) {
       throw ArgumentError('A fan-out send cannot carry two quote identities.');
     }
     String? localQuoteReference;
@@ -6556,7 +6558,11 @@ class EmailService {
     final String? replyToRfc724Mid;
     if (quotedMessage == null) {
       quotedChat = null;
-      replyToRfc724Mid = null;
+      replyToRfc724Mid =
+          savedEmailReply != null &&
+              savedEmailReply.emailAccountJid == sendingAccountAddress
+          ? savedEmailReply.emailMessageId
+          : null;
     } else {
       final source = await _storedReplySource(quotedMessage);
       quotedChat = source.chat;
@@ -6703,6 +6709,7 @@ class EmailService {
                     htmlCaption: captionPayload.htmlBody,
                     quotingStanzaId: localQuoteReference,
                     replyToRfc724Mid: replyToRfc724Mid,
+                    allowAutomaticThreading: allowAutomaticThreading,
                     accountId: resolvedBinding.deltaAccountId,
                     forcePlaintext: mode.forcePlaintext,
                     skipAutocrypt: mode.skipAutocrypt,
@@ -6718,6 +6725,7 @@ class EmailService {
                     quotingStanzaId: localQuoteReference,
                     quotedMessageId: quotedDeltaMsgId,
                     replyToRfc724Mid: replyToRfc724Mid,
+                    allowAutomaticThreading: allowAutomaticThreading,
                     accountId: resolvedBinding.deltaAccountId,
                     forcePlaintext: mode.forcePlaintext,
                     skipAutocrypt: mode.skipAutocrypt,
@@ -6739,6 +6747,7 @@ class EmailService {
               htmlBody: bodyPayload.htmlBody,
               quotingStanzaId: localQuoteReference,
               replyToRfc724Mid: replyToRfc724Mid,
+              allowAutomaticThreading: allowAutomaticThreading,
               accountId: resolvedBinding.deltaAccountId,
               forcePlaintext: mode.forcePlaintext,
               skipAutocrypt: mode.skipAutocrypt,

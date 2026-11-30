@@ -337,7 +337,7 @@ abstract interface class DeltaEventCore {
   Future<DeltaOriginalRecipients?> getMessageOriginalRecipients(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId);
-  Future<int?> getMessageParentId(int messageId);
+  Future<int?> getReplyParentId(int messageId);
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
     required String address,
     required String displayName,
@@ -574,8 +574,8 @@ final class DeltaContextEventCore implements DeltaEventCore {
       _context.readEmailBody(messageId);
 
   @override
-  Future<int?> getMessageParentId(int messageId) =>
-      _context.getMessageParentId(messageId);
+  Future<int?> getReplyParentId(int messageId) =>
+      _context.getReplyParentId(messageId);
 
   @override
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
@@ -4461,7 +4461,7 @@ class DeltaEventConsumer {
     }
     final int? parentId;
     try {
-      parentId = await _core.getMessageParentId(msg.id);
+      parentId = await _core.getReplyParentId(msg.id);
     } on DeltaSafeException catch (error, stackTrace) {
       _log.fine('Failed to load email reply parent.', error, stackTrace);
       return message;
