@@ -2372,6 +2372,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   StreamSubscription<Map<String, String>>? _draftWithdrawalSubscription;
+  String? _publishingDraftContentId;
+  final _draftEditors = <String, String?>{};
   Set<String> _scheduledDraftSyncIds = <String>{};
   ({int epoch, int stream, bool recent, bool older, Future<void> future})?
   _messageCollectionSnapshotTask;
@@ -3327,7 +3329,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  void openDraftEditor(String ownerId, DraftCausalToken? token) {
+    _draftEditors[ownerId] = token?.draftId;
+    if (_publishingDraftContentId == token?.draftId) {
+      _publishingDraftContentId = null;
+    }
+  }
+
+  void closeDraftEditor(String ownerId) {
+    final syncId = _draftEditors.remove(ownerId);
+    if (syncId != null && !_draftEditors.containsValue(syncId)) {
+      _scheduleDraftSync(syncId);
+    }
+  }
+
   Future<Draft> saveDraft({
+    String? editorId,
     int? id,
     DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
@@ -3348,6 +3365,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool autosaveEnabled = false,
   }) => _saveDraft(
     kind: _DraftSaveKind.edit,
+    editorId: editorId,
     id: id,
     baseCausalToken: baseCausalToken,
     recipients: recipients,
@@ -3437,6 +3455,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<Draft> _saveDraft({
+    String? editorId,
     required _DraftSaveKind kind,
     required int? id,
     required DraftCausalToken? baseCausalToken,
@@ -3498,6 +3517,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw const FormatException(
           'Draft causal token belongs to another draft.',
         );
+      }
+      if (editorId != null && _draftEditors.containsKey(editorId)) {
+        _draftEditors[editorId] = draftSyncId;
       }
       final quoteTarget = DraftQuoteTarget.fromDraft(
         stanzaId: quotingStanzaId,
@@ -3742,7 +3764,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 .staleComparedTo(attachmentMetadata.values)
           : const <String>[];
       draftSaveSucceeded = true;
-      if (draftSave.createdRevision && kind == _DraftSaveKind.edit) {
+      if (draftSave.createdRevision &&
+          kind == _DraftSaveKind.edit &&
+          !_draftEditors.containsValue(draftSyncId)) {
         _scheduleDraftSync(draftSave.draft.syncMetadata.normalizedId);
       }
       _scheduleDraftCleanup(
@@ -4903,6 +4927,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : draftValues.where((value) => value.publicationState == 'pending');
     var publicationsSucceeded = !draftValues.any((value) => value.isBlocked);
     for (final value in values) {
+      if (value.kind == DraftReplicaKind.content &&
+          _draftEditors.containsValue(value.draftSyncId)) {
+        continue;
+      }
       if (value.document?.lastSendAttempt == value.dot) continue;
       if (manager.hasUnsupportedItem(value.itemId) ||
           !canPublishReplica(value)) {
@@ -4961,10 +4989,36 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         case _DraftReplicaPreparationStatus.ready:
           break;
       }
-      final status = await manager.publishDraftReplica(
-        preparation.payload!,
-        emitOperationEvents: false,
+      final latest = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
+        (db) => db.getDraftReplicaValue(value.itemId),
       );
+      _requireDraftSession(operationEpoch);
+      if (latest == null ||
+          !latest.isPending ||
+          latest.counter != value.counter ||
+          !listEquals(latest.withdrawnQuoteIds, value.withdrawnQuoteIds) ||
+          latest.document?.quoteSnapshot?.retracted !=
+              value.document?.quoteSnapshot?.retracted ||
+          (value.kind == DraftReplicaKind.content &&
+              _draftEditors.containsValue(value.draftSyncId))) {
+        continue;
+      }
+      final content = value.kind == DraftReplicaKind.content;
+      if (content) _publishingDraftContentId = value.draftSyncId;
+      bool stillCurrent() =>
+          operationEpoch == lifecycleEpoch &&
+          (!content || _publishingDraftContentId == value.draftSyncId);
+      late final DraftReplicaPublishStatus status;
+      try {
+        status = await manager.publishDraftReplica(
+          preparation.payload!,
+          emitOperationEvents: false,
+          stillCurrent: stillCurrent,
+        );
+        if (!stillCurrent()) continue;
+      } finally {
+        if (operationEpoch == lifecycleEpoch) _publishingDraftContentId = null;
+      }
       _requireDraftSession(operationEpoch);
       SafeLogging.traceRefresh('draft publication outcome=${status.name}');
       switch (status) {
@@ -17395,6 +17449,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _draftSourceId = null;
     _draftSyncOperations = AsyncQueue();
     _draftSnapshotTask = null;
+    _publishingDraftContentId = null;
     _scheduledDraftSyncIds = <String>{};
     await super._reset();
 

@@ -1235,7 +1235,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
   }
 
+  void openDraftEditor(String ownerId, DraftCausalToken? token) =>
+      _messageService.openDraftEditor(ownerId, token);
+
+  void closeDraftEditor(String ownerId) =>
+      _messageService.closeDraftEditor(ownerId);
+
   Future<Draft> saveDraft({
+    String? editorId,
     required int? id,
     DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
@@ -1253,6 +1260,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     draftId: id,
     operation: () async {
       final draft = await _messageService.saveDraft(
+        editorId: editorId,
         id: id,
         baseCausalToken: baseCausalToken,
         recipients: recipients,

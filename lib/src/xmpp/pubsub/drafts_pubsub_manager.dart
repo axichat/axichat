@@ -1643,6 +1643,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Future<DraftReplicaPublishStatus> publishDraftReplica(
     DraftReplicaSyncPayload payload, {
     bool emitOperationEvents = true,
+    bool Function()? stillCurrent,
   }) async {
     if (!payload.isValid) {
       return DraftReplicaPublishStatus.serverRejected;
@@ -1650,6 +1651,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     final result = await publishItemWithStatus(
       payload,
       emitOperationEvents: emitOperationEvents,
+      stillCurrent: stillCurrent,
     );
     if (result.isSuccess) {
       return DraftReplicaPublishStatus.published;
@@ -1726,6 +1728,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Future<({bool isSuccess, mox.PubSubError? error})> publishItemWithStatus(
     DraftSyncItem payload, {
     bool emitOperationEvents = true,
+    bool Function()? stillCurrent,
   }) async {
     if (hasUnsupportedItem(payload.itemId)) {
       return (isSuccess: false, error: null);
@@ -1748,7 +1751,8 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       }
       bool current() {
         final latest = cache[payload.itemId];
-        return host == getAttributes().getConnectionSettings().jid.toBare() &&
+        return stillCurrent?.call() != false &&
+            host == getAttributes().getConnectionSettings().jid.toBare() &&
             !hasUnsupportedItem(payload.itemId) &&
             (latest is! DraftReplicaSyncPayload ||
                 latest.counter <= payload.counter);

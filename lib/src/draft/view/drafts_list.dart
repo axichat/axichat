@@ -248,9 +248,7 @@ class _DraftsListState extends State<DraftsList> {
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
             sendingDraftIds: state.sendingDraftIds,
-            recoveryIssues: searching
-                ? const []
-                : state.recoverySyncIssues.toList(growable: false),
+            syncIssues: searching ? const [] : state.syncIssues,
             retryingSyncItems: state.retryingSyncItems,
             onOpenDraft: _openDraft,
             onDeleteDraft: _deleteDraft,
@@ -287,7 +285,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.deletingDraftIds,
     required this.duplicatingDraftIds,
     required this.sendingDraftIds,
-    required this.recoveryIssues,
+    required this.syncIssues,
     required this.retryingSyncItems,
     required this.onOpenDraft,
     required this.onDeleteDraft,
@@ -303,7 +301,7 @@ class _DraftsListBody extends StatelessWidget {
   final Set<int> deletingDraftIds;
   final Set<int> duplicatingDraftIds;
   final Set<int> sendingDraftIds;
-  final List<DraftSyncIssueEntry> recoveryIssues;
+  final List<DraftSyncIssueEntry> syncIssues;
   final Set<(String, int)> retryingSyncItems;
   final ValueChanged<int> onOpenDraft;
   final Future<void> Function(int) onDeleteDraft;
@@ -347,7 +345,7 @@ class _DraftsListBody extends StatelessWidget {
               : 0,
         ),
         itemKeys: [
-          for (final issue in recoveryIssues) issue.revision,
+          for (final issue in syncIssues) issue.revision,
           for (final item in items) item.id,
         ],
         traverseItemChildren: (_) => true,
@@ -358,8 +356,8 @@ class _DraftsListBody extends StatelessWidget {
           ),
         ),
         itemBuilder: (context, index, focusNode) {
-          if (index < recoveryIssues.length) {
-            final issue = recoveryIssues[index];
+          if (index < syncIssues.length) {
+            final issue = syncIssues[index];
             return ListItemPadding(
               padding: EdgeInsets.symmetric(
                 horizontal: horizontalPadding,
@@ -400,7 +398,7 @@ class _DraftsListBody extends StatelessWidget {
               ),
             );
           }
-          final item = items[index - recoveryIssues.length];
+          final item = items[index - syncIssues.length];
           final busy =
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||

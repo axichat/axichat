@@ -490,8 +490,20 @@ class DraftComposerView extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(l10n.draftAutosave, style: textTheme.metadata),
-                          if (autosaveSaving || showAutosaveHint)
-                            _DraftAutosaveStatus(saving: autosaveSaving),
+                          IndexedStack(
+                            index: autosaveSaving
+                                ? 1
+                                : showAutosaveHint
+                                ? 0
+                                : null,
+                            children: [
+                              const _DraftAutosaveStatus(saving: false),
+                              TickerMode(
+                                enabled: autosaveSaving,
+                                child: const _DraftAutosaveStatus(saving: true),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                       onChanged: onAutosaveChanged,
@@ -506,12 +518,24 @@ class DraftComposerView extends StatelessWidget {
                     ),
                 ],
               ),
-              if (autosaveError case final message?)
+              if (onAutosaveChanged != null)
                 Padding(
                   padding: EdgeInsets.only(top: spacing.xs),
                   child: Semantics(
                     liveRegion: true,
-                    child: AxiErrorText(message),
+                    child: autosaveError == null
+                        ? Text('', style: textTheme.metadata)
+                        : AxiTooltip(
+                            builder: (_) => Text(autosaveError!),
+                            child: Text(
+                              autosaveError!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.metadata.copyWith(
+                                color: context.colorScheme.destructive,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               SizedBox(height: spacing.s),

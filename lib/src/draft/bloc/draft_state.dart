@@ -17,23 +17,6 @@ sealed class DraftState extends Equatable {
   final List<Draft>? visibleItems;
   final List<DraftSyncIssueEntry> syncIssues;
 
-  Iterable<DraftSyncIssueEntry> syncIssuesForDraft(
-    int? localDraftId,
-    DraftCausalToken? token,
-  ) {
-    if (localDraftId == null || token == null) return const [];
-    return syncIssues.where(
-      (entry) =>
-          entry.editableDraftId == localDraftId &&
-          entry.value.draftSyncId == token.draftId &&
-          token.headItemIds.contains(entry.value.itemId) &&
-          token.context.counters[entry.value.actorId] == entry.value.counter,
-    );
-  }
-
-  Iterable<DraftSyncIssueEntry> get recoverySyncIssues =>
-      syncIssues.where((entry) => entry.editableDraftId == null);
-
   final Set<String> sendingOwnerIds;
   final Set<int> sendingDraftIds;
   final Set<(String, int)> retryingSyncItems;

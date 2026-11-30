@@ -28,7 +28,6 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
-import 'package:axichat/src/draft/view/draft_sync_status.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -176,6 +175,7 @@ class DraftFormState extends State<DraftForm> {
   late DraftCausalToken? _baseCausalToken = widget.causalToken;
   bool _loadingAttachments = false;
   bool _addingAttachment = false;
+  late final void Function(String) _closeDraftEditor;
   late final String _sendOwnerId = 'draft-form-${identityHashCode(this)}';
   bool _savingDraft = false;
   bool _discardingDraft = false;
@@ -251,6 +251,11 @@ class DraftFormState extends State<DraftForm> {
   @override
   void initState() {
     super.initState();
+    context.read<DraftCubit>().openDraftEditor(
+      _sendOwnerId,
+      widget.causalToken,
+    );
+    _closeDraftEditor = context.read<DraftCubit>().closeDraftEditor;
     _seedAttachmentMetadataIds = List<String>.from(
       widget.attachmentMetadataIds,
       growable: false,
@@ -352,6 +357,7 @@ class DraftFormState extends State<DraftForm> {
 
   @override
   void dispose() {
+    _closeDraftEditor(_sendOwnerId);
     final deleteDraftAttachmentMetadata = _deleteDraftAttachmentMetadata;
     final attachmentRelease = deleteDraftAttachmentMetadata == null
         ? null
@@ -655,9 +661,7 @@ class DraftFormState extends State<DraftForm> {
                   child: BlocConsumer<DraftCubit, DraftState>(
                     buildWhen: (previous, current) =>
                         previous.isSendingOwner(_sendOwnerId) !=
-                            current.isSendingOwner(_sendOwnerId) ||
-                        previous.syncIssues != current.syncIssues ||
-                        previous.retryingSyncItems != current.retryingSyncItems,
+                        current.isSendingOwner(_sendOwnerId),
                     listener: (context, state) {
                       if (state is DraftSending) {
                         if (state.ownerId == _sendOwnerId && mounted) {
@@ -699,10 +703,6 @@ class DraftFormState extends State<DraftForm> {
                           !_discardingDraft &&
                           !_duplicatingDraft;
                       final editable = enabled;
-                      final syncIssues = state.syncIssuesForDraft(
-                        id,
-                        _baseCausalToken,
-                      );
                       final existingBanner = _partialSendNoticeVisible
                           ? _DraftPartialSendBanner(banner: widget.banner)
                           : widget.banner;
@@ -836,29 +836,7 @@ class DraftFormState extends State<DraftForm> {
                                   _handleForwardPreviewLinkTap(url),
                                 ),
                               ),
-                        banner: syncIssues.isEmpty
-                            ? existingBanner
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (existingBanner != null) existingBanner,
-                                  for (final issue in syncIssues)
-                                    Padding(
-                                      key: ValueKey(issue.revision),
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: context.spacing.s,
-                                        vertical: context.spacing.xs,
-                                      ),
-                                      child: DraftSyncStatus(
-                                        entry: issue,
-                                        enabled: editable,
-                                        retrying: state.retryingSyncItems
-                                            .contains(issue.revision),
-                                      ),
-                                    ),
-                                ],
-                              ),
+                        banner: existingBanner,
                         subjectTrailing: widget.subjectTrailing,
                         loadingAttachments: _loadingAttachments,
                         loadingAttachmentCount: _normalizedMetadataIds([
@@ -892,11 +870,7 @@ class DraftFormState extends State<DraftForm> {
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,
-                        autosaveError:
-                            _autosaveEnabled &&
-                                widget.minimumContentHeight != null
-                            ? _autosaveError
-                            : null,
+                        autosaveError: _autosaveError,
                         autosaveUpdating: _updatingAutosavePreference,
                         onAutosaveChanged: _recipients.canSaveDraft
                             ? _handleAutosaveEnabledChanged
@@ -926,17 +900,6 @@ class DraftFormState extends State<DraftForm> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_autosaveEnabled && _autosaveError != null)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.spacing.s,
-                          vertical: context.spacing.xs,
-                        ),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: AxiErrorText(_autosaveError!),
-                        ),
-                      ),
                     Flexible(
                       child: SingleChildScrollView(
                         padding: EdgeInsets.only(
@@ -1697,6 +1660,13 @@ class DraftFormState extends State<DraftForm> {
     return false;
   }
 
+  void _showLocalSaveFailure(String message) {
+    setState(() {
+      _lastAutosaveAt = null;
+      _autosaveError = message;
+    });
+  }
+
   Future<void> _handleSaveDraft() async {
     if (_savingDraft || _discardingDraft || _attachmentReleaseClaimed) {
       return;
@@ -1720,23 +1690,23 @@ class DraftFormState extends State<DraftForm> {
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        _showToast(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
       }
     } on XmppException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.chatDraftSaveFailed);
       }
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
       }
     } on FileSystemException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.chatDraftSaveFailed);
       }
     } on DraftMutationException catch (error) {
       if (mounted) {
-        _showToast(
+        _showLocalSaveFailure(
           error == DraftMutationException.sendInProgress
               ? context.l10n.draftSendInProgress
               : context.l10n.draftConflictChanged,
@@ -1834,8 +1804,11 @@ class DraftFormState extends State<DraftForm> {
         onSubmitted: onSubmitted,
       );
     } on FormatException {
+      if (reason == _DraftSaveReason.autosave) rethrow;
       if (mounted) {
-        _showToast(context.l10n.chatComposerDraftRecipientsUnavailable);
+        _showLocalSaveFailure(
+          context.l10n.chatComposerDraftRecipientsUnavailable,
+        );
       }
       return null;
     } finally {
@@ -1902,6 +1875,7 @@ class DraftFormState extends State<DraftForm> {
 
     onSubmitted?.call(signatureWithAttachments(_currentAttachmentSignatures()));
     final draft = await saveDraft(
+      editorId: _sendOwnerId,
       id: id,
       baseCausalToken: _baseCausalToken,
       recipients: recipients,
@@ -2286,13 +2260,17 @@ class DraftFormState extends State<DraftForm> {
       if (mounted) {
         failure = context.l10n.draftAttachmentFailed;
       }
+    } on FormatException {
+      if (mounted) {
+        failure = context.l10n.chatComposerDraftRecipientsUnavailable;
+      }
     } on XmppException {
       if (mounted) {
         failure = context.l10n.chatDraftSaveFailed;
       }
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        failure = context.l10n.chatDraftSaveFailed;
+        failure = context.l10n.draftAttachmentFailed;
       }
     } on FileSystemException {
       if (mounted) {
@@ -2661,18 +2639,25 @@ class DraftFormState extends State<DraftForm> {
     _closeComposer();
   }
 
-  Future<bool> handleCloseRequest() async {
+  Future<bool>? _closeRequest;
+
+  Future<bool> handleCloseRequest() => _closeRequest ??= _handleCloseRequest()
+      .whenComplete(() => _closeRequest = null);
+
+  Future<bool> _handleCloseRequest() async {
+    _autosaveTimer?.cancel();
+    final persistence = _draftPersistenceOperation;
+    if (persistence != null) {
+      await persistence.completion;
+      if (!mounted) return false;
+    }
     if (_preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return false;
     }
-    _autosaveTimer?.cancel();
     if (!_shouldPromptBeforeClose()) {
-      if (!mounted) {
-        return false;
-      }
       final deleteDraftAttachmentMetadata = context
           .read<DraftCubit>()
           .deleteDraftAttachmentMetadata;
@@ -2767,27 +2752,27 @@ class DraftFormState extends State<DraftForm> {
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        _showToast(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
       }
       return false;
     } on XmppException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.chatDraftSaveFailed);
       }
       return false;
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
       }
       return false;
     } on FileSystemException {
       if (mounted) {
-        _showToast(context.l10n.chatDraftSaveFailed);
+        _showLocalSaveFailure(context.l10n.chatDraftSaveFailed);
       }
       return false;
     } on DraftMutationException {
       if (mounted) {
-        _showToast(context.l10n.draftConflictChanged);
+        _showLocalSaveFailure(context.l10n.draftConflictChanged);
       }
       return false;
     } finally {
@@ -3108,6 +3093,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     final draft = checkpoint.draft;
+    context.read<DraftCubit>().openDraftEditor(_sendOwnerId, draft.causalToken);
     setState(() {
       id = draft.id;
       _baseCausalToken = draft.causalToken!;
