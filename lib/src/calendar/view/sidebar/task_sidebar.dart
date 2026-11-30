@@ -1077,22 +1077,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   settingsState.hideCompletedUnscheduled,
                               hideCompletedReminders:
                                   settingsState.hideCompletedReminders,
-                              unscheduledOrderNotSynced: settingsState
-                                  .isGlobalSettingNotSynced(
-                                    GlobalSettingId.unscheduledSidebarOrder,
-                                  ),
-                              reminderOrderNotSynced: settingsState
-                                  .isGlobalSettingNotSynced(
-                                    GlobalSettingId.reminderSidebarOrder,
-                                  ),
-                              unscheduledOrderSyncing: settingsState
-                                  .isGlobalSettingLoading(
-                                    GlobalSettingId.unscheduledSidebarOrder,
-                                  ),
-                              reminderOrderSyncing: settingsState
-                                  .isGlobalSettingLoading(
-                                    GlobalSettingId.reminderSidebarOrder,
-                                  ),
                               taskListSortMode: taskListSortMode,
                               onTaskListSortModeChanged: (mode) => context
                                   .read<SettingsCubit>()
@@ -4980,10 +4964,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.reminderInlineSubmitting,
     required this.hideCompletedUnscheduled,
     required this.hideCompletedReminders,
-    required this.unscheduledOrderNotSynced,
-    required this.reminderOrderNotSynced,
-    required this.unscheduledOrderSyncing,
-    required this.reminderOrderSyncing,
     required this.onToggleHideCompletedUnscheduled,
     required this.onToggleHideCompletedReminders,
     required this.taskListSortMode,
@@ -5052,10 +5032,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final bool reminderInlineSubmitting;
   final bool hideCompletedUnscheduled;
   final bool hideCompletedReminders;
-  final bool unscheduledOrderNotSynced;
-  final bool reminderOrderNotSynced;
-  final bool unscheduledOrderSyncing;
-  final bool reminderOrderSyncing;
   final ValueChanged<bool> onToggleHideCompletedUnscheduled;
   final ValueChanged<bool> onToggleHideCompletedReminders;
   final CalendarTaskListSortMode taskListSortMode;
@@ -5150,10 +5126,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
           reminderInlineSubmitting: reminderInlineSubmitting,
           hideCompletedUnscheduled: hideCompletedUnscheduled,
           hideCompletedReminders: hideCompletedReminders,
-          unscheduledOrderNotSynced: unscheduledOrderNotSynced,
-          reminderOrderNotSynced: reminderOrderNotSynced,
-          unscheduledOrderSyncing: unscheduledOrderSyncing,
-          reminderOrderSyncing: reminderOrderSyncing,
           onToggleHideCompletedUnscheduled: onToggleHideCompletedUnscheduled,
           onToggleHideCompletedReminders: onToggleHideCompletedReminders,
           taskListSortMode: taskListSortMode,
@@ -5242,10 +5214,6 @@ class _TaskSectionsPanel extends StatelessWidget {
     required this.reminderInlineSubmitting,
     required this.hideCompletedUnscheduled,
     required this.hideCompletedReminders,
-    required this.unscheduledOrderNotSynced,
-    required this.reminderOrderNotSynced,
-    required this.unscheduledOrderSyncing,
-    required this.reminderOrderSyncing,
     required this.onToggleHideCompletedUnscheduled,
     required this.onToggleHideCompletedReminders,
     required this.taskListSortMode,
@@ -5279,10 +5247,6 @@ class _TaskSectionsPanel extends StatelessWidget {
   final bool reminderInlineSubmitting;
   final bool hideCompletedUnscheduled;
   final bool hideCompletedReminders;
-  final bool unscheduledOrderNotSynced;
-  final bool reminderOrderNotSynced;
-  final bool unscheduledOrderSyncing;
-  final bool reminderOrderSyncing;
   final ValueChanged<bool> onToggleHideCompletedUnscheduled;
   final ValueChanged<bool> onToggleHideCompletedReminders;
   final CalendarTaskListSortMode taskListSortMode;
@@ -5333,16 +5297,6 @@ class _TaskSectionsPanel extends StatelessWidget {
           onDrop: onTaskListDrop,
           onDragHover: onTaskListHover,
           dropHover: dropHover,
-          status: unscheduledOrderSyncing
-              ? AxiProgressIndicator(
-                  semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-                )
-              : unscheduledOrderNotSynced
-              ? AxiStatusChip(
-                  label: context.l10n.settingsSyncStatusNotSynced,
-                  tone: AxiStatusChipTone.warning,
-                )
-              : null,
           trailing: _HideCompletedToggle(
             key: const ValueKey('calendar-unscheduled-hide-completed'),
             value: hideCompletedUnscheduled,
@@ -5382,16 +5336,6 @@ class _TaskSectionsPanel extends StatelessWidget {
           onDrop: onTaskListDrop,
           onDragHover: onTaskListHover,
           dropHover: dropHover,
-          status: reminderOrderSyncing
-              ? AxiProgressIndicator(
-                  semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-                )
-              : reminderOrderNotSynced
-              ? AxiStatusChip(
-                  label: context.l10n.settingsSyncStatusNotSynced,
-                  tone: AxiStatusChipTone.warning,
-                )
-              : null,
           trailing: _HideCompletedToggle(
             key: const ValueKey('calendar-reminders-hide-completed'),
             value: hideCompletedReminders,
@@ -5473,7 +5417,6 @@ class _SidebarAccordionSection extends StatelessWidget {
     required this.onToggleSection,
     required this.onSectionDragEnter,
     this.trailing,
-    this.status,
   });
 
   final String title;
@@ -5489,7 +5432,6 @@ class _SidebarAccordionSection extends StatelessWidget {
   final ValueChanged<CalendarSidebarSection> onToggleSection;
   final ValueChanged<CalendarSidebarSection> onSectionDragEnter;
   final Widget? trailing;
-  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -5585,18 +5527,9 @@ class _SidebarAccordionSection extends StatelessWidget {
                             ),
                             SizedBox(width: context.spacing.xs),
                             Flexible(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title.toUpperCase(),
-                                    style: context.textTheme.sectionLabelM,
-                                  ),
-                                  if (status case final status?) ...[
-                                    SizedBox(height: context.spacing.xxs),
-                                    status,
-                                  ],
-                                ],
+                              child: Text(
+                                title.toUpperCase(),
+                                style: context.textTheme.sectionLabelM,
                               ),
                             ),
                           ],
