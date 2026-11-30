@@ -5005,16 +5005,33 @@ class XmppService extends XmppBase
       await _releaseForegroundConnection(oldConnection);
       _ensureConnectionEpoch(epoch);
       if (!identical(_connection, oldConnection)) return false;
-      _setConnection(XmppConnection());
+      final directConnection = XmppConnection();
+      _setConnection(directConnection);
       _configureSocketCallbacks();
+      _setConnectionState(ConnectionState.notConnected);
       if (settings != null &&
           !_reconnectBlocked &&
           settings.jid.toBare() == _myJid?.toBare()) {
-        await _preparePrincipalReconnect(settings, epoch: epoch);
-        await _attachMessageNotificationSubscription();
-        _ensureConnectionEpoch(epoch);
+        try {
+          await _attachMessageNotificationSubscription();
+          _ensureConnectionEpoch(epoch);
+          await _preparePrincipalReconnect(settings, epoch: epoch);
+        } on Exception {
+          if (epoch == _lifecycleEpoch &&
+              identical(_connection, directConnection) &&
+              !_reconnectBlocked &&
+              settings.jid.toBare() == _myJid?.toBare()) {
+            _setConnection(oldConnection);
+            _configureSocketCallbacks();
+            await _attachOmemoActivityStream(settings.jid);
+            _ensureConnectionEpoch(epoch);
+            await _attachXmppEventStream();
+            _ensureConnectionEpoch(epoch);
+            await _attachMessageNotificationSubscription();
+          }
+          rethrow;
+        }
       }
-      _setConnectionState(ConnectionState.notConnected);
       return true;
     }
     if (!_sessionReconnectEnabled ||
