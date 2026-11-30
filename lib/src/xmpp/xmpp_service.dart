@@ -2818,13 +2818,10 @@ class XmppService extends XmppBase
     _demoOfflineMode = kEnableDemoChats && jid == kDemoSelfJid;
     if (password != null && password.isNotEmpty) {
       _connectionPasswordPreHashed = preHashed;
-      await _attachOmemoActivityStream(targetJid);
-      await _initConnection(preHashed: preHashed);
-      checkCurrent?.call();
-      await _attachXmppEventStream();
-      _connection.connectionSettings = XmppConnectionSettings(
-        jid: targetJid.toBare(),
-        password: password,
+      await _preparePrincipalReconnect(
+        XmppConnectionSettings(jid: targetJid.toBare(), password: password),
+        epoch: _lifecycleEpoch,
+        checkCurrent: checkCurrent,
       );
       await _attachMessageNotificationSubscription();
       scheduleForegroundNotificationSnapshotPublish();
@@ -2832,6 +2829,26 @@ class XmppService extends XmppBase
     _setConnectionState(ConnectionState.notConnected);
     await _seedDemoChatsIfNeeded();
     checkCurrent?.call();
+  }
+
+  Future<void> _preparePrincipalReconnect(
+    XmppConnectionSettings settings, {
+    required int epoch,
+    void Function()? checkCurrent,
+  }) async {
+    final connection = _connection;
+    await _attachOmemoActivityStream(settings.jid);
+    _ensureConnectionEpoch(epoch);
+    await _initConnection(preHashed: _connectionPasswordPreHashed);
+    _ensureConnectionEpoch(epoch);
+    checkCurrent?.call();
+    await _attachXmppEventStream();
+    _ensureConnectionEpoch(epoch);
+    checkCurrent?.call();
+    if (!identical(connection, _connection) || _reconnectBlocked) {
+      throw XmppAbortedException();
+    }
+    connection.connectionSettings = settings;
   }
 
   Future<String?> _establishConnection({
@@ -4981,9 +4998,22 @@ class XmppService extends XmppBase
 
     final oldConnection = _connection;
     if (connectionState != ConnectionState.connected) {
+      final epoch = _lifecycleEpoch;
+      final settings = hasInMemoryReconnectContext
+          ? oldConnection.connectionSettings
+          : null;
       await _releaseForegroundConnection(oldConnection);
+      _ensureConnectionEpoch(epoch);
+      if (!identical(_connection, oldConnection)) return false;
       _setConnection(XmppConnection());
       _configureSocketCallbacks();
+      if (settings != null &&
+          !_reconnectBlocked &&
+          settings.jid.toBare() == _myJid?.toBare()) {
+        await _preparePrincipalReconnect(settings, epoch: epoch);
+        await _attachMessageNotificationSubscription();
+        _ensureConnectionEpoch(epoch);
+      }
       _setConnectionState(ConnectionState.notConnected);
       return true;
     }
