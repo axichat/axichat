@@ -1685,6 +1685,20 @@
             "dsl_features": []
           },
           {
+            "name": "match_from",
+            "getter_name": "matchFrom",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"match_from\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"match_from\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "enabled",
             "getter_name": "enabled",
             "moor_type": "bool",
@@ -7163,7 +7177,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"recipient_folder_rules\" (\"rule_id\" TEXT NOT NULL, \"update_id\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"address\" TEXT NOT NULL, \"collection_id\" TEXT NOT NULL, \"updated_at_us\" INTEGER NOT NULL, \"enabled\" INTEGER NOT NULL CHECK (\"enabled\" IN (0, 1)), \"deleted\" INTEGER NOT NULL CHECK (\"deleted\" IN (0, 1)), PRIMARY KEY (\"rule_id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"recipient_folder_rules\" (\"rule_id\" TEXT NOT NULL, \"update_id\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"address\" TEXT NOT NULL, \"collection_id\" TEXT NOT NULL, \"updated_at_us\" INTEGER NOT NULL, \"match_from\" INTEGER NOT NULL DEFAULT 0 CHECK (\"match_from\" IN (0, 1)), \"enabled\" INTEGER NOT NULL CHECK (\"enabled\" IN (0, 1)), \"deleted\" INTEGER NOT NULL CHECK (\"deleted\" IN (0, 1)), PRIMARY KEY (\"rule_id\"));"
         }
       ]
     },
