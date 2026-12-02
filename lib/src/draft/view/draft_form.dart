@@ -908,6 +908,13 @@ class DraftFormState extends State<DraftForm> {
                         child: form,
                       ),
                     ),
+                    if (_recipients.canSaveDraft)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: context.spacing.s,
+                        ),
+                        child: DraftSaveErrorStatus(message: _autosaveError),
+                      ),
                   ],
                 );
               },

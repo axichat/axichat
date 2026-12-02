@@ -5189,6 +5189,7 @@ class XmppService extends XmppBase
     final loginConnection = _loginConnection;
     _loginConnection = null;
     _lifecycleEpoch += 1;
+    _draftEditors.clear();
     _publishSendingDraftIds();
     _myJid = null;
     _synchronousConnection = Completer<void>();

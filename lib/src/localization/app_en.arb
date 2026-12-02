@@ -645,6 +645,7 @@
   "messageEmailSubjectTooLong": "The email subject is too long. Shorten it before sending.",
   "messageReactionLimitReached": "You have reached this message’s reaction limit. Remove one of your reactions before adding another.",
   "draftSyncFailed": "Couldn’t sync",
+  "draftSyncCloseBeforeRetry": "Close this draft, then retry sync.",
   "draftSyncRetryFailed": "Draft sync could not be retried.",
   "draftSearchOlder": "Search older drafts",
   "draftLoadOlder": "Load older drafts",

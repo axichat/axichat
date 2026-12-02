@@ -3,6 +3,8 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+final class DraftSyncEditorOpenException extends XmppMessageException {}
+
 final class XmppReactionLimitException extends XmppMessageException {}
 
 final class DraftSendCheckpoint {
@@ -4101,6 +4103,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> retryDraftReplicaSync(DraftReplicaValue value) async {
+    void requireClosedEditor() {
+      if (value.kind == DraftReplicaKind.content &&
+          _draftEditors.containsValue(value.draftSyncId)) {
+        throw DraftSyncEditorOpenException();
+      }
+    }
+
+    requireClosedEditor();
     if (!protocolActionsReady || value.isLocalCheckpoint) return false;
     final previousIssue = value.syncIssue;
     final operationEpoch = lifecycleEpoch;
@@ -4113,6 +4123,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (operationEpoch != lifecycleEpoch || stream != negotiatedStreamEpoch) {
         return false;
       }
+      requireClosedEditor();
       await _dbOp<XmppDatabase>(
         (db) => db.markDraftReplicaSyncIssue(
           itemId: value.itemId,
@@ -4152,6 +4163,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
       });
     }
+    requireClosedEditor();
     return synchronized && stored.publicationState == 'published';
   }
 

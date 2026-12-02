@@ -1740,6 +1740,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSyncFailed => 'Impossible de synchroniser';
 
   @override
+  String get draftSyncCloseBeforeRetry =>
+      'Fermez ce brouillon, puis réessayez de le synchroniser.';
+
+  @override
   String get draftSyncRetryFailed =>
       'La synchronisation du brouillon n’a pas pu être relancée.';
 

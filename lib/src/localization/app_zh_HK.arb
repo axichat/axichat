@@ -527,6 +527,7 @@
   "messageEmailSubjectTooLong": "電郵主旨過長。請縮短後再傳送。",
   "messageReactionLimitReached": "你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增。",
   "draftSyncFailed": "無法同步",
+  "draftSyncCloseBeforeRetry": "請關閉此草稿，然後重試同步。",
   "draftSyncRetryFailed": "無法重試草稿同步。",
   "draftSearchOlder": "搜尋較早的草稿",
   "draftLoadOlder": "載入較早的草稿",

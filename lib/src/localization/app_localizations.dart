@@ -2995,6 +2995,12 @@ abstract class AppLocalizations {
   /// **'Couldn’t sync'**
   String get draftSyncFailed;
 
+  /// No description provided for @draftSyncCloseBeforeRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Close this draft, then retry sync.'**
+  String get draftSyncCloseBeforeRetry;
+
   /// No description provided for @draftSyncRetryFailed.
   ///
   /// In en, this message translates to:

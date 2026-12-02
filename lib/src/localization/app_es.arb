@@ -528,6 +528,7 @@
   "messageEmailSubjectTooLong": "El asunto del correo es demasiado largo. Acórtalo antes de enviarlo.",
   "messageReactionLimitReached": "Has alcanzado el límite de reacciones para este mensaje. Elimina una de tus reacciones antes de añadir otra.",
   "draftSyncFailed": "No se pudo sincronizar",
+  "draftSyncCloseBeforeRetry": "Cierra este borrador y vuelve a intentar la sincronización.",
   "draftSyncRetryFailed": "No se pudo reintentar la sincronización del borrador.",
   "draftSearchOlder": "Buscar en borradores anteriores",
   "draftLoadOlder": "Cargar borradores anteriores",

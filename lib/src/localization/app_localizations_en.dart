@@ -1698,6 +1698,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSyncFailed => 'Couldn’t sync';
 
   @override
+  String get draftSyncCloseBeforeRetry => 'Close this draft, then retry sync.';
+
+  @override
   String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override

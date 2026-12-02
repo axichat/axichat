@@ -518,25 +518,11 @@ class DraftComposerView extends StatelessWidget {
                     ),
                 ],
               ),
-              if (onAutosaveChanged != null)
+              if (onAutosaveChanged != null &&
+                  presentation != DraftComposerPresentation.standalone)
                 Padding(
                   padding: EdgeInsets.only(top: spacing.xs),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: autosaveError == null
-                        ? Text('', style: textTheme.metadata)
-                        : AxiTooltip(
-                            builder: (_) => Text(autosaveError!),
-                            child: Text(
-                              autosaveError!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.metadata.copyWith(
-                                color: context.colorScheme.destructive,
-                              ),
-                            ),
-                          ),
-                  ),
+                  child: DraftSaveErrorStatus(message: autosaveError),
                 ),
               SizedBox(height: spacing.s),
             ],
@@ -586,6 +572,33 @@ class DraftComposerView extends StatelessWidget {
         label: context.l10n.focusRegionComposer,
         child: content,
       ),
+    );
+  }
+}
+
+class DraftSaveErrorStatus extends StatelessWidget {
+  const DraftSaveErrorStatus({super.key, required this.message});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = message;
+    final style = context.textTheme.metadata.copyWith(
+      color: context.colorScheme.destructive,
+    );
+    final line = Text(
+      error ?? '',
+      style: style,
+      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    return Semantics(
+      liveRegion: true,
+      child: error == null
+          ? line
+          : AxiTooltip(builder: (_) => Text(error), child: line),
     );
   }
 }

@@ -1735,6 +1735,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSyncFailed => 'Synchronisierung fehlgeschlagen';
 
   @override
+  String get draftSyncCloseBeforeRetry =>
+      'Schließe diesen Entwurf und versuche dann erneut, ihn zu synchronisieren.';
+
+  @override
   String get draftSyncRetryFailed =>
       'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 

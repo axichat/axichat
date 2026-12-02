@@ -1728,6 +1728,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSyncFailed => 'No se pudo sincronizar';
 
   @override
+  String get draftSyncCloseBeforeRetry =>
+      'Cierra este borrador y vuelve a intentar la sincronización.';
+
+  @override
   String get draftSyncRetryFailed =>
       'No se pudo reintentar la sincronización del borrador.';
 

@@ -28,6 +28,13 @@ class DraftSyncStatus extends StatelessWidget {
   Future<void> _retry(BuildContext context) async {
     try {
       if (await context.read<DraftCubit>().retryDraftReplicaSync(entry)) return;
+    } on DraftSyncEditorOpenException {
+      if (context.mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.info(message: context.l10n.draftSyncCloseBeforeRetry),
+        );
+      }
+      return;
     } on XmppException {
     }
     if (context.mounted) {
