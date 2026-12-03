@@ -6965,6 +6965,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get transferSaved => 'Gespeichert';
 
   @override
+  String get transferOpenFolder => 'Ordner öffnen';
+
+  @override
+  String get transferOpenFailed =>
+      'Die gespeicherte Datei oder der Ordner konnte nicht geöffnet werden.';
+
+  @override
   String get transferFailed => 'Speichern nicht möglich';
 
   @override

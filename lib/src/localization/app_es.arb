@@ -139,6 +139,8 @@
   "transferStageWriting": "Escribiendo",
   "transferCancelled": "Cancelado",
   "transferSaved": "Guardado",
+  "transferOpenFolder": "Abrir carpeta",
+  "transferOpenFailed": "No se pudo abrir el archivo guardado ni la carpeta.",
   "transferFailed": "No se pudo guardar",
   "calendarImportFormatsDescription": "Importa calendarios .ics o restaura una copia de Axichat en .json.",
   "calendarExportIcsDescription": "Para usar en otras aplicaciones de calendario.",

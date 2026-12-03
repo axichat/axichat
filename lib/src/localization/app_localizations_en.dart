@@ -6833,6 +6833,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transferSaved => 'Saved';
 
   @override
+  String get transferOpenFolder => 'Open folder';
+
+  @override
+  String get transferOpenFailed => 'Couldn’t open the saved file or folder.';
+
+  @override
   String get transferFailed => 'Unable to save';
 
   @override

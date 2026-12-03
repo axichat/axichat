@@ -23,17 +23,21 @@ Future<ExportSaveResult> saveExportWithProgress(
   required Future<File?> Function(void Function(ExportStage, int?, int?) report)
   prepare,
   bool deleteSource = true,
+  bool openFolderOnly = false,
 }) async {
   final l10n = context.l10n;
   final toaster = ShadToaster.maybeOf(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final platform = defaultTargetPlatform;
   final label = ValueNotifier('$format · ${l10n.transferStageSelecting}');
   final status = ValueNotifier(RequestStatus.loading);
   final dismiss = showTransferProgressNotice(context, label, status: status);
   final resultDuration = context.motion.statusBannerSuccessDuration;
+  final failureDuration = context.motion.shortSnackBarDuration;
   try {
     final result = await savePreparedExport(
       filename: filename,
-      platform: defaultTargetPlatform,
+      platform: platform,
       prepare: (report) async {
         if (!context.mounted) return null;
         return prepare(report);
@@ -42,6 +46,7 @@ Future<ExportSaveResult> saveExportWithProgress(
       l10n: l10n,
       notifications: context.read<NotificationService>(),
       deleteSource: deleteSource,
+      openFolderOnly: openFolderOnly,
       onProgress: (stage, completed, total) {
         label.value =
             '$format · ${stage.label(l10n)}'
@@ -53,10 +58,37 @@ Future<ExportSaveResult> saveExportWithProgress(
         status.value = RequestStatus.success;
         label.value = '$format · ${l10n.transferSaved}\n${result.filename}';
         if (toaster != null && toaster.mounted) {
+          final canOpen = result.canOpenDestination(
+            platform,
+            folderOnly: openFolderOnly,
+          );
           toaster.show(
             FeedbackToast.success(
               title: l10n.transferSaved,
-              message: '${result.filename}\n${result.destination}',
+              message: result.filename,
+              actionLabel: canOpen
+                  ? (openFolderOnly ? l10n.transferOpenFolder : l10n.commonOpen)
+                  : null,
+              onAction: canOpen
+                  ? () async {
+                      if (await result.openDestination(
+                        platform,
+                        folderOnly: openFolderOnly,
+                      )) {
+                        return;
+                      }
+                      if (messenger != null && messenger.mounted) {
+                        messenger
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            AxiSnackBar(
+                              content: Text(l10n.transferOpenFailed),
+                              duration: failureDuration,
+                            ),
+                          );
+                      }
+                    }
+                  : null,
             ),
           );
         }
@@ -212,10 +244,7 @@ class _TransferNoticeSurface extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (status.isLoading)
-              SizedBox.square(
-                dimension: context.sizing.menuItemIconSize,
-                child: const FittedBox(child: AxiProgressIndicator()),
-              )
+              const AxiProgressIndicator()
             else
               Icon(
                 switch (status) {

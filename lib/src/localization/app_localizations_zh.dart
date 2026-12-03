@@ -6510,6 +6510,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transferSaved => '已保存';
 
   @override
+  String get transferOpenFolder => '打开文件夹';
+
+  @override
+  String get transferOpenFailed => '无法打开已保存的文件或文件夹。';
+
+  @override
   String get transferFailed => '无法保存';
 
   @override
@@ -16801,6 +16807,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get transferSaved => '已儲存';
+
+  @override
+  String get transferOpenFolder => '開啟資料夾';
+
+  @override
+  String get transferOpenFailed => '無法開啟已儲存的檔案或資料夾。';
 
   @override
   String get transferFailed => '無法儲存';

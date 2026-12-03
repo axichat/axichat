@@ -6958,6 +6958,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get transferSaved => 'Guardado';
 
   @override
+  String get transferOpenFolder => 'Abrir carpeta';
+
+  @override
+  String get transferOpenFailed =>
+      'No se pudo abrir el archivo guardado ni la carpeta.';
+
+  @override
   String get transferFailed => 'No se pudo guardar';
 
   @override

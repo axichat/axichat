@@ -5116,6 +5116,7 @@ Future<void> saveAttachmentToDevice(
         return source;
       },
       deleteSource: false,
+      openFolderOnly: true,
     );
     if (result.outcome == ExportSaveOutcome.saved &&
         !exportSaveShouldWriteBytes(defaultTargetPlatform)) {

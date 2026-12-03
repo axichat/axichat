@@ -1811,9 +1811,14 @@ class DraftFormState extends State<DraftForm> {
       }
       final draft = await _saveDraft(reason: _DraftSaveReason.manual);
       if (draft != null && mounted) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.success(title: context.l10n.draftSaved));
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            AxiSnackBar(
+              content: Text(context.l10n.draftSaved),
+              duration: context.motion.shortSnackBarDuration,
+            ),
+          );
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {

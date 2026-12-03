@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 const int defaultExportPickerBytesMaxSize = 256 * 1024 * 1024;
@@ -42,6 +43,57 @@ class ExportSaveResult {
   final ExportSaveOutcome outcome;
   final String? filename;
   final String? destination;
+
+  bool canOpenDestination(TargetPlatform platform, {bool folderOnly = false}) {
+    final location = destination;
+    if (outcome != ExportSaveOutcome.saved || location == null) return false;
+    return switch (platform) {
+      TargetPlatform.android =>
+        !folderOnly && Uri.tryParse(location)?.scheme == 'content',
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => p.isAbsolute(location),
+      TargetPlatform.iOS || TargetPlatform.fuchsia => false,
+    };
+  }
+
+  Future<bool> openDestination(
+    TargetPlatform platform, {
+    bool folderOnly = false,
+  }) async {
+    final location = destination;
+    if (location == null ||
+        !canOpenDestination(platform, folderOnly: folderOnly)) {
+      return false;
+    }
+    if (platform == TargetPlatform.android) {
+      try {
+        return await ExportDestination._channel.invokeMethod<bool>(
+              'viewDocument',
+              {'location': location},
+            ) ==
+            true;
+      } on PlatformException {
+        return false;
+      } on MissingPluginException {
+        return false;
+      }
+    }
+    if (!folderOnly && await _launchDestination(Uri.file(location))) {
+      return true;
+    }
+    return _launchDestination(Uri.directory(p.dirname(location)));
+  }
+
+  Future<bool> _launchDestination(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 }
 
 Future<ExportSaveResult> savePreparedExport({
@@ -55,6 +107,7 @@ Future<ExportSaveResult> savePreparedExport({
   void Function(ExportStage stage, int? completed, int? total)? onProgress,
   FilePicker? filePicker,
   bool deleteSource = true,
+  bool openFolderOnly = false,
 }) async {
   onProgress?.call(ExportStage.selecting, null, null);
   final ExportDestination? destination;
@@ -108,6 +161,12 @@ Future<ExportSaveResult> savePreparedExport({
       title: l10n.transferSaved,
       filename: saved.filename,
       destination: saved.location,
+      openLabel:
+          !openFolderOnly &&
+              platform == TargetPlatform.android &&
+              Uri.tryParse(saved.location)?.scheme == 'content'
+          ? l10n.commonOpen
+          : null,
     );
     return ExportSaveResult(
       ExportSaveOutcome.saved,
@@ -135,7 +194,8 @@ Future<ExportSaveResult> savePreparedExport({
         )) {
       try {
         if (await source.exists()) await source.delete();
-      } on FileSystemException {}
+      } on FileSystemException {
+      }
     }
   }
 }

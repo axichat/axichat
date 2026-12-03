@@ -236,6 +236,9 @@ class NotificationService {
   static const MethodChannel _windowsNotificationChannel = MethodChannel(
     'im.axi.axichat/notifications',
   );
+  static const MethodChannel _androidExportChannel = MethodChannel(
+    'im.axi.axichat/exports',
+  );
   static const int _firstTransferNotificationId = -0x7fffffff;
   static const int _lastTransferNotificationId = -0x40000000;
   static int _nextTransferId =
@@ -278,11 +281,20 @@ class NotificationService {
     required String title,
     required String filename,
     required String destination,
+    String? openLabel,
   }) => _queueTransferNotification(
     id: id,
     title: title,
-    body: '$filename\n$destination',
+    body: Uri.tryParse(destination)?.scheme == 'content'
+        ? filename
+        : '$filename\n$destination',
     terminal: true,
+    openDocument:
+        openLabel != null &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            Uri.tryParse(destination)?.scheme == 'content'
+        ? (location: destination, label: openLabel)
+        : null,
   );
 
   void cancelTransferNotification(int id) => _queueTransferNotification(
@@ -293,6 +305,32 @@ class NotificationService {
     cancel: true,
   );
 
+  Future<bool> _showAndroidCompletedTransfer({
+    required int id,
+    required String channelName,
+    required String title,
+    required String filename,
+    required String location,
+    required String openLabel,
+  }) async {
+    try {
+      return await _androidExportChannel
+              .invokeMethod<bool>('showCompletedTransfer', {
+                'id': id,
+                'channelName': channelName,
+                'title': title,
+                'filename': filename,
+                'location': location,
+                'openLabel': openLabel,
+              }) ==
+          true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   void _queueTransferNotification({
     required int id,
     required String title,
@@ -301,6 +339,7 @@ class NotificationService {
     int? total,
     bool terminal = false,
     bool cancel = false,
+    ({String location, String label})? openDocument,
   }) {
     final transfer = _transfers[id];
     if (transfer == null || transfer.terminal) return;
@@ -319,6 +358,17 @@ class NotificationService {
           if (!identical(transfer.revision, revision)) return;
           if (mute) {
             await _clearTransferNotification(id);
+            return;
+          }
+          if (openDocument != null &&
+              await _showAndroidCompletedTransfer(
+                id: id,
+                channelName: transfer.channelName,
+                title: title,
+                filename: body,
+                location: openDocument.location,
+                openLabel: openDocument.label,
+              )) {
             return;
           }
           final measured = total != null && total > 0 && completed != null;

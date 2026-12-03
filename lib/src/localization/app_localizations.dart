@@ -11854,6 +11854,18 @@ abstract class AppLocalizations {
   /// **'Saved'**
   String get transferSaved;
 
+  /// No description provided for @transferOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get transferOpenFolder;
+
+  /// No description provided for @transferOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open the saved file or folder.'**
+  String get transferOpenFailed;
+
   /// No description provided for @transferFailed.
   ///
   /// In en, this message translates to:

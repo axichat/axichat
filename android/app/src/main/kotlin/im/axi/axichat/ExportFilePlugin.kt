@@ -1,12 +1,19 @@
 package im.axi.axichat
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -19,7 +26,10 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityResultListener {
-    private companion object { const val REQUEST_SAVE = 28505 }
+    private companion object {
+        const val REQUEST_SAVE = 28505
+        const val TRANSFER_CHANNEL = "axichat.transfers"
+    }
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
     private var binding: ActivityPluginBinding? = null
@@ -35,6 +45,43 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "showCompletedTransfer") {
+            io.execute { showCompletedTransfer(call, result) }
+            return
+        }
+        if (call.method == "viewDocument") {
+            val activity = binding?.activity
+            val uri = call.argument<String>("location")?.let(Uri::parse)
+            if (activity == null || uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT ||
+                uri.authority.isNullOrBlank()) {
+                result.success(false)
+                return
+            }
+            io.execute {
+                try {
+                    val intent = documentViewIntent(uri)
+                    activity.runOnUiThread {
+                        if (binding?.activity != activity) {
+                            result.success(false)
+                            return@runOnUiThread
+                        }
+                        try {
+                            activity.startActivity(intent)
+                            result.success(true)
+                        } catch (_: ActivityNotFoundException) {
+                            result.success(false)
+                        } catch (_: SecurityException) {
+                            result.success(false)
+                        }
+                    }
+                } catch (_: SecurityException) {
+                    result.success(false)
+                } catch (_: IllegalArgumentException) {
+                    result.success(false)
+                }
+            }
+            return
+        }
         if (call.method == "select") {
             val activity = binding?.activity
             val filename = call.argument<String>("filename")
@@ -109,6 +156,61 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
             } catch (_: IllegalArgumentException) {
                 result.error("destination_unavailable", "Document provider cannot handle this destination", null)
             }
+        }
+    }
+
+    private fun documentViewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW).apply {
+        val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private fun showCompletedTransfer(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<Int>("id")
+        val channelName = call.argument<String>("channelName")
+        val title = call.argument<String>("title")
+        val filename = call.argument<String>("filename")
+        val openLabel = call.argument<String>("openLabel")
+        val uri = call.argument<String>("location")?.let(Uri::parse)
+        if (id == null || channelName.isNullOrBlank() || title.isNullOrBlank() ||
+            filename.isNullOrBlank() || openLabel.isNullOrBlank() || uri == null ||
+            uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) {
+            result.success(false)
+            return
+        }
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) {
+            result.success(false)
+            return
+        }
+        try {
+            val view = PendingIntent.getActivity(
+                context, id, documentViewIntent(uri),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val service = context.getSystemService(NotificationManager::class.java)
+                if (service?.getNotificationChannel(TRANSFER_CHANNEL) == null) {
+                    service?.createNotificationChannel(NotificationChannel(
+                        TRANSFER_CHANNEL, channelName, NotificationManager.IMPORTANCE_LOW,
+                    ))
+                }
+            }
+            manager.notify(id, NotificationCompat.Builder(context, TRANSFER_CHANNEL)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(filename)
+                .setContentIntent(view)
+                .addAction(0, openLabel, view)
+                .setSilent(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .build())
+            result.success(true)
+        } catch (_: SecurityException) {
+            result.success(false)
+        } catch (_: IllegalArgumentException) {
+            result.success(false)
         }
     }
 

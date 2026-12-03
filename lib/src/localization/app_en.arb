@@ -2878,6 +2878,8 @@
   "transferStageWriting": "Writing",
   "transferCancelled": "Cancelled",
   "transferSaved": "Saved",
+  "transferOpenFolder": "Open folder",
+  "transferOpenFailed": "Couldn’t open the saved file or folder.",
   "transferFailed": "Unable to save",
   "calendarImportFormatsDescription": "Import .ics calendars or restore an Axichat .json backup.",
   "calendarExportIcsDescription": "Use in other calendar apps.",

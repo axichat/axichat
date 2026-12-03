@@ -139,6 +139,8 @@
   "transferStageWriting": "Schreiben",
   "transferCancelled": "Abgebrochen",
   "transferSaved": "Gespeichert",
+  "transferOpenFolder": "Ordner öffnen",
+  "transferOpenFailed": "Die gespeicherte Datei oder der Ordner konnte nicht geöffnet werden.",
   "transferFailed": "Speichern nicht möglich",
   "calendarImportFormatsDescription": "ICS-Kalender importieren oder eine Axichat-JSON-Sicherung wiederherstellen.",
   "calendarExportIcsDescription": "In anderen Kalender-Apps verwenden.",

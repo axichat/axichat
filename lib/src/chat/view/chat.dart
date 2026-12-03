@@ -6019,11 +6019,13 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  void _showSnackbar(String message) {
+  void _showSnackbar(String message, {bool keepVisibleAcrossRoutes = false}) {
     if (!mounted) return;
-    final messenger =
-        _scaffoldMessengerKey.currentState ??
-        ScaffoldMessenger.maybeOf(context);
+    final surroundingMessenger = ScaffoldMessenger.maybeOf(context);
+    final chatMessenger = _scaffoldMessengerKey.currentState;
+    final messenger = keepVisibleAcrossRoutes
+        ? surroundingMessenger ?? chatMessenger
+        : chatMessenger ?? surroundingMessenger;
     if (messenger == null) return;
     messenger
       ..hideCurrentSnackBar()
@@ -6568,12 +6570,7 @@ class _ChatState extends State<_ChatSession> {
       setState(() {
         _lastSavedInlineDraftSignature = attemptedSignature;
       });
-      if (!mounted) {
-        return false;
-      }
-      ShadToaster.maybeOf(
-        context,
-      )?.show(FeedbackToast.success(title: l10n.draftSaved));
+      _showSnackbar(l10n.draftSaved, keepVisibleAcrossRoutes: true);
       return true;
     } on XmppException {
       if (!mounted) {
