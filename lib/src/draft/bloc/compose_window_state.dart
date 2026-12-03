@@ -10,6 +10,7 @@ class ComposeDraftSeed extends Equatable {
   const ComposeDraftSeed({
     this.id,
     this.causalToken,
+    this.modifiedAt,
     this.jids = const [''],
     this.body = '',
     this.subject = '',
@@ -38,6 +39,7 @@ class ComposeDraftSeed extends Equatable {
     return ComposeDraftSeed(
       id: draft.id,
       causalToken: causalToken,
+      modifiedAt: draft.draftUpdatedAt,
       jids: jids,
       body: draft.body ?? '',
       subject: draft.subject ?? '',
@@ -52,6 +54,7 @@ class ComposeDraftSeed extends Equatable {
 
   final int? id;
   final DraftCausalToken? causalToken;
+  final DateTime? modifiedAt;
   final List<String> jids;
   final String body;
   final String subject;
@@ -104,6 +107,7 @@ class ComposeDraftSeed extends Equatable {
   List<Object?> get props => [
     id,
     causalToken,
+    modifiedAt,
     jids,
     body,
     subject,
@@ -136,6 +140,7 @@ class ComposeWindowEntry extends Equatable {
     required this.draftId,
     required this.session,
     this.offset,
+    this.lastSavedAt,
   });
 
   final int id;
@@ -144,6 +149,9 @@ class ComposeWindowEntry extends Equatable {
   final int? draftId;
   final int session;
   final Offset? offset;
+  final DateTime? lastSavedAt;
+
+  DateTime? get modifiedAt => lastSavedAt ?? seed.modifiedAt;
 
   bool get isMinimized => view == ComposeWindowView.minimized;
 
@@ -155,6 +163,7 @@ class ComposeWindowEntry extends Equatable {
     int? draftId,
     int? session,
     Offset? offset,
+    DateTime? lastSavedAt,
   }) {
     return ComposeWindowEntry(
       id: id,
@@ -166,9 +175,18 @@ class ComposeWindowEntry extends Equatable {
       },
       session: session ?? this.session,
       offset: offset ?? this.offset,
+      lastSavedAt: seed == null ? lastSavedAt ?? this.lastSavedAt : null,
     );
   }
 
   @override
-  List<Object?> get props => [id, view, seed, draftId, session, offset];
+  List<Object?> get props => [
+    id,
+    view,
+    seed,
+    draftId,
+    session,
+    offset,
+    lastSavedAt,
+  ];
 }

@@ -530,6 +530,7 @@
   "messageEmailSubjectTooLong": "L’objet de l’e-mail est trop long. Raccourcissez-le avant l’envoi.",
   "messageReactionLimitReached": "Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre.",
   "draftSyncFailed": "Impossible de synchroniser",
+  "draftLastModified": "Dernière modification : {timestamp}",
   "draftSyncCloseBeforeRetry": "Fermez ce brouillon, puis réessayez de le synchroniser.",
   "draftSyncRetryFailed": "La synchronisation du brouillon n’a pas pu être relancée.",
   "draftSearchOlder": "Rechercher dans les anciens brouillons",

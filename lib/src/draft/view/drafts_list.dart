@@ -12,6 +12,7 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/draft/view/draft_sync_status.dart';
+import 'package:axichat/src/draft/view/draft_modified_time.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -673,7 +674,11 @@ class _DraftListTileState extends State<_DraftListTile> {
                 top: spacing.s,
                 bottom: spacing.s,
               ),
-              titleWidget: _DraftHeading(title: title, date: timestampLabel),
+              titleWidget: _DraftHeading(
+                title: title,
+                date: timestampLabel,
+                modifiedAt: timestamp,
+              ),
               minTileHeight: sizing.chatTileMinHeight,
               minVerticalPadding: spacing.xs,
               subtitleWidget: _DraftPreview(draft: draft),
@@ -703,10 +708,15 @@ class _DraftListTileState extends State<_DraftListTile> {
 }
 
 class _DraftHeading extends StatelessWidget {
-  const _DraftHeading({required this.title, required this.date});
+  const _DraftHeading({
+    required this.title,
+    required this.date,
+    required this.modifiedAt,
+  });
 
   final String title;
   final String date;
+  final DateTime modifiedAt;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -717,7 +727,10 @@ class _DraftHeading extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: context.textTheme.chatTitle,
       );
-      final dateText = Text(date, style: context.textTheme.metadata);
+      final dateText = DraftModifiedTime(
+        timestamp: modifiedAt,
+        compactLabel: date,
+      );
       final datePainter = TextPainter(
         text: TextSpan(text: date, style: context.textTheme.metadata),
         textDirection: Directionality.of(context),

@@ -1587,6 +1587,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSyncFailed => '无法同步';
 
   @override
+  String draftLastModified(String timestamp) {
+    return '最后修改：$timestamp';
+  }
+
+  @override
   String get draftSyncCloseBeforeRetry => '请关闭此草稿，然后重试同步。';
 
   @override
@@ -11820,6 +11825,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftSyncFailed => '無法同步';
+
+  @override
+  String draftLastModified(String timestamp) {
+    return '上次修改：$timestamp';
+  }
 
   @override
   String get draftSyncCloseBeforeRetry => '請關閉此草稿，然後重試同步。';

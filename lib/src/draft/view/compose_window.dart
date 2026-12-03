@@ -14,6 +14,7 @@ import 'package:axichat/src/draft/view/compose_draft_content.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
+import 'package:axichat/src/draft/view/draft_modified_time.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -79,6 +80,7 @@ class _ComposeWindowHeader extends StatelessWidget {
     required this.height,
     required this.id,
     required this.title,
+    required this.modifiedAt,
     required this.minimized,
     required this.expanded,
     required this.onMinimize,
@@ -94,6 +96,7 @@ class _ComposeWindowHeader extends StatelessWidget {
   final int id;
   final double height;
   final String title;
+  final DateTime? modifiedAt;
   final bool minimized;
   final bool expanded;
   final VoidCallback? onMinimize;
@@ -156,6 +159,11 @@ class _ComposeWindowHeader extends StatelessWidget {
                       color: colors.mutedForeground,
                     ),
                   ),
+                  if (modifiedAt case final timestamp?)
+                    DraftModifiedTime(
+                      timestamp: timestamp,
+                      compactOnOverflow: true,
+                    ),
                 ],
               ),
             ),
@@ -263,8 +271,9 @@ class _ComposeWindowBody extends StatelessWidget {
                   context.read<ComposeWindowCubit>().closeWindow(id),
               onDiscarded: () =>
                   context.read<ComposeWindowCubit>().closeWindow(id),
-              onDraftSaved: (draft) =>
-                  context.read<ComposeWindowCubit>().recordDraft(id, draft.id),
+              onDraftSaved: (draft) => context
+                  .read<ComposeWindowCubit>()
+                  .recordDraft(id, draft.id, modifiedAt: draft.draftUpdatedAt),
             ),
           ),
           if (onReturnToSource != null)
@@ -455,7 +464,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
 
     final windowPadding = sizing.composeWindowPadding;
     var headerTextHeight = context.spacing.xxs + context.borderSide.width;
-    for (final style in [context.textTheme.small, context.textTheme.muted]) {
+    for (final style in [context.textTheme.metadata, context.textTheme.muted]) {
       final painter = TextPainter(
         text: TextSpan(text: context.l10n.composeTitle, style: style),
         textDirection: Directionality.of(context),
@@ -539,6 +548,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                 title:
                     _editedTitle ??
                     draftWindowTitle(entry.seed.subject, entry.seed.jids),
+                modifiedAt: entry.modifiedAt,
                 minimized: isMinimized,
                 expanded: isExpanded,
                 minimizeFocusNode: _minimizeFocusNode,

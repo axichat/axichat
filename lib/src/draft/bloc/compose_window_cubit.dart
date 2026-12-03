@@ -60,8 +60,11 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
     return entry.id;
   }
 
-  void recordDraft(int windowId, int draftId) =>
-      _updateWindow(windowId, (entry) => entry.copyWith(draftId: draftId));
+  void recordDraft(int windowId, int draftId, {required DateTime modifiedAt}) =>
+      _updateWindow(
+        windowId,
+        (entry) => entry.copyWith(draftId: draftId, lastSavedAt: modifiedAt),
+      );
 
   void minimize(int id) => _updateWindow(
     id,

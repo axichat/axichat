@@ -11,6 +11,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
+import 'package:axichat/src/draft/view/draft_modified_time.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -31,6 +32,7 @@ class ComposeScreen extends StatefulWidget {
 class _ComposeScreenState extends State<ComposeScreen> {
   final GlobalKey<DraftFormState> _draftFormKey = GlobalKey<DraftFormState>();
   final _surfaces = AxiSurfaceController();
+  late DateTime? _modifiedAt = widget.seed.modifiedAt;
   var _allowPop = false;
   var _minimizing = false;
 
@@ -117,6 +119,34 @@ class _ComposeScreenState extends State<ComposeScreen> {
       MediaQuery.viewInsetsOf(context).bottom -
           MediaQuery.viewPaddingOf(context).bottom,
     );
+    final modifiedAt = _modifiedAt;
+    final media = MediaQuery.of(context);
+    final titleMedia = media.copyWith(
+      textScaler: media.textScaler.clamp(maxScaleFactor: 1.34),
+    );
+    var toolbarHeight = sizing.appBarHeight;
+    if (modifiedAt != null) {
+      var titleHeight = context.borderSide.width;
+      for (final style in [
+        context.pageTitleTextStyle,
+        context.textTheme.metadata,
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: l10n.composeTitle,
+            style: titleMedia.boldText
+                ? style.copyWith(fontWeight: FontWeight.bold)
+                : style,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: titleMedia.textScaler,
+          maxLines: 1,
+        )..layout();
+        titleHeight += painter.height;
+        painter.dispose();
+      }
+      toolbarHeight = math.max(toolbarHeight, titleHeight);
+    }
     return PopScope(
       canPop: _allowPop,
       onPopInvokedWithResult: (didPop, _) {
@@ -136,6 +166,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             appBar: AppBar(
               backgroundColor: colors.background,
               elevation: 0,
+              toolbarHeight: toolbarHeight,
               scrolledUnderElevation: 0,
               forceMaterialTransparency: true,
               shape: Border(bottom: context.borderSide),
@@ -165,10 +196,26 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       ),
                     )
                   : null,
-              title: AxiSelectionArea(
-                child: Text(
-                  l10n.composeTitle,
-                  style: context.pageTitleTextStyle,
+              title: MediaQuery(
+                data: titleMedia,
+                child: AxiSelectionArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.composeTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.pageTitleTextStyle,
+                      ),
+                      if (modifiedAt != null)
+                        DraftModifiedTime(
+                          timestamp: modifiedAt,
+                          compactOnOverflow: true,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -190,6 +237,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         draftFormKey: _draftFormKey,
                         onClosed: _popScreen,
                         onDiscarded: _popScreen,
+                        onDraftSaved: (draft) {
+                          if (_modifiedAt == draft.draftUpdatedAt) return;
+                          setState(() => _modifiedAt = draft.draftUpdatedAt);
+                        },
                         minimumContentHeight: minimumContentHeight,
                       ),
                     ),

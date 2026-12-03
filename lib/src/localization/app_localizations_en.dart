@@ -1704,6 +1704,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSyncFailed => 'Couldn’t sync';
 
   @override
+  String draftLastModified(String timestamp) {
+    return 'Last modified: $timestamp';
+  }
+
+  @override
   String get draftSyncCloseBeforeRetry => 'Close this draft, then retry sync.';
 
   @override

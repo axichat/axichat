@@ -3007,6 +3007,12 @@ abstract class AppLocalizations {
   /// **'Couldn’t sync'**
   String get draftSyncFailed;
 
+  /// No description provided for @draftLastModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Last modified: {timestamp}'**
+  String draftLastModified(String timestamp);
+
   /// No description provided for @draftSyncCloseBeforeRetry.
   ///
   /// In en, this message translates to:

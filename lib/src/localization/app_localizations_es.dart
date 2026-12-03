@@ -1734,6 +1734,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSyncFailed => 'No se pudo sincronizar';
 
   @override
+  String draftLastModified(String timestamp) {
+    return 'Última modificación: $timestamp';
+  }
+
+  @override
   String get draftSyncCloseBeforeRetry =>
       'Cierra este borrador y vuelve a intentar la sincronización.';
 

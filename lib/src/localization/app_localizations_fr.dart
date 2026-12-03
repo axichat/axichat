@@ -1746,6 +1746,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSyncFailed => 'Impossible de synchroniser';
 
   @override
+  String draftLastModified(String timestamp) {
+    return 'Dernière modification : $timestamp';
+  }
+
+  @override
   String get draftSyncCloseBeforeRetry =>
       'Fermez ce brouillon, puis réessayez de le synchroniser.';
 
