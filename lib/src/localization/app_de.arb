@@ -487,6 +487,8 @@
   "chatEncryptionSummary": "Nachrichtentext und Dateien mit OMEMO verschlüsseln.",
   "emailRecipientRulesIntro": "Eingehende E-Mails nach Absender-, An- oder Cc-Adresse gruppieren.",
   "draftNoRecipients": "Keine Empfänger",
+  "draftSeparateEmails": "Jeder Empfänger erhält eine eigene E-Mail.",
+  "draftSeparateEmailsMixed": "E-Mail-Empfänger erhalten jeweils eine eigene E-Mail.",
   "draftSubjectSemantics": "E-Mail-Betreff",
   "draftSubjectHintOptional": "Betreff (optional)",
   "draftMessageSemantics": "Nachrichtentext",

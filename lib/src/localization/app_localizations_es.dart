@@ -1575,6 +1575,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftNoRecipients => 'Sin destinatarios';
 
   @override
+  String get draftSeparateEmails =>
+      'Cada destinatario recibe un correo por separado.';
+
+  @override
+  String get draftSeparateEmailsMixed =>
+      'Cada destinatario de correo recibe un mensaje por separado.';
+
+  @override
   String get draftSubjectSemantics => 'Asunto del correo';
 
   @override

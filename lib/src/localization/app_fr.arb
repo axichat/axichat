@@ -488,6 +488,8 @@
   "chatEncryptionSummary": "Chiffrer le texte et les fichiers avec OMEMO.",
   "emailRecipientRulesIntro": "Regroupez les e-mails reçus selon leur adresse De, À ou Cc.",
   "draftNoRecipients": "Aucun destinataire",
+  "draftSeparateEmails": "Chaque destinataire reçoit un e-mail séparé.",
+  "draftSeparateEmailsMixed": "Les destinataires par e-mail reçoivent chacun un message séparé.",
   "draftSubjectSemantics": "Objet de l’e-mail",
   "draftSubjectHintOptional": "Objet (facultatif)",
   "draftMessageSemantics": "Corps du message",

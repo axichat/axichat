@@ -487,6 +487,8 @@
   "chatEncryptionSummary": "使用 OMEMO 加密消息正文和文件。",
   "emailRecipientRulesIntro": "按发件人、收件人或抄送地址归类收到的邮件。",
   "draftNoRecipients": "没有收件人",
+  "draftSeparateEmails": "每位收件人都会单独收到一封邮件。",
+  "draftSeparateEmailsMixed": "通过邮件接收的收件人会各自收到一封邮件。",
   "draftSubjectSemantics": "邮件主题",
   "draftSubjectHintOptional": "主题（可选）",
   "draftMessageSemantics": "消息正文",

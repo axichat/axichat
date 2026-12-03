@@ -2719,6 +2719,18 @@ abstract class AppLocalizations {
   /// **'No recipients'**
   String get draftNoRecipients;
 
+  /// No description provided for @draftSeparateEmails.
+  ///
+  /// In en, this message translates to:
+  /// **'Each recipient gets a separate email.'**
+  String get draftSeparateEmails;
+
+  /// No description provided for @draftSeparateEmailsMixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Email recipients get separate emails.'**
+  String get draftSeparateEmailsMixed;
+
   /// No description provided for @draftSubjectSemantics.
   ///
   /// In en, this message translates to:

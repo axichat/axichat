@@ -1440,6 +1440,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftNoRecipients => '没有收件人';
 
   @override
+  String get draftSeparateEmails => '每位收件人都会单独收到一封邮件。';
+
+  @override
+  String get draftSeparateEmailsMixed => '通过邮件接收的收件人会各自收到一封邮件。';
+
+  @override
   String get draftSubjectSemantics => '邮件主题';
 
   @override
@@ -11678,6 +11684,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftNoRecipients => '沒有收件者';
+
+  @override
+  String get draftSeparateEmails => '每位收件者都會單獨收到一封電郵。';
+
+  @override
+  String get draftSeparateEmailsMixed => '以電郵接收的收件者會各自收到一封電郵。';
 
   @override
   String get draftSubjectSemantics => '電郵主旨';

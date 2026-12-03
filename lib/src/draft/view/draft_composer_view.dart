@@ -205,6 +205,8 @@ class DraftComposerView extends StatelessWidget {
     final subjectHeight = MediaQuery.textScalerOf(
       context,
     ).scale(context.sizing.inputHeight);
+    final includedRecipients = recipients.includedRecipients;
+    final emailRecipientCount = includedRecipients.emailRecipients.length;
 
     final prefix = Column(
       mainAxisSize: MainAxisSize.min,
@@ -259,6 +261,16 @@ class DraftComposerView extends StatelessWidget {
                   tapRegionGroup: tapRegionGroup,
                   editingEnabled: enabled,
                 ),
+                if (emailRecipientCount > 1)
+                  Padding(
+                    padding: horizontalPadding.copyWith(top: spacing.xs),
+                    child: Text(
+                      emailRecipientCount == includedRecipients.length
+                          ? l10n.draftSeparateEmails
+                          : l10n.draftSeparateEmailsMixed,
+                      style: textTheme.muted,
+                    ),
+                  ),
                 if (showValidationMessages && field.hasError)
                   Padding(
                     padding: EdgeInsets.only(top: spacing.s),

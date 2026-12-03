@@ -598,6 +598,8 @@
   "chatEncryptionSummary": "Encrypt message text and files with OMEMO.",
   "emailRecipientRulesIntro": "Group incoming email by its From, To, or Cc address.",
   "draftNoRecipients": "No recipients",
+  "draftSeparateEmails": "Each recipient gets a separate email.",
+  "draftSeparateEmailsMixed": "Email recipients get separate emails.",
   "draftSubjectSemantics": "Email subject",
   "draftSubjectHintOptional": "Subject (optional)",
   "draftMessageSemantics": "Message body",
