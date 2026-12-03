@@ -1754,6 +1754,8 @@ class _ChatListTileState extends State<ChatListTile> {
   ) {
     final l10n = context.l10n;
     final bool actionsEnabled = _pendingOperation == null;
+    final offersOpenWith = !chat.archived && chat.canChooseConversationAccount;
+    final openEnabled = actionsEnabled && (!offersOpenWith || !widget.isOpen);
     final settingOfflineReason =
         chat.isDetachedArchive ||
             chat.isAxichatWelcomeThread ||
@@ -1764,13 +1766,11 @@ class _ChatListTileState extends State<ChatListTile> {
       AxiMenuAction(
         key: (chat.chatId, 'open'),
         icon: LucideIcons.messagesSquare,
-        label: !chat.archived && chat.canChooseConversationAccount
-            ? l10n.conversationOpenWith
-            : l10n.commonOpen,
-        enabled: actionsEnabled,
-        onPressed: actionsEnabled
+        label: offersOpenWith ? l10n.conversationOpenWith : l10n.commonOpen,
+        enabled: openEnabled,
+        onPressed: openEnabled
             ? () async {
-                if (!chat.archived && chat.canChooseConversationAccount) {
+                if (offersOpenWith) {
                   await _runOperation(
                     _ChatTileOperation.openWith,
                     () => openContactConversation(

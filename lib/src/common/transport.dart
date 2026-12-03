@@ -7,6 +7,32 @@ import 'package:axichat/src/localization/app_localizations.dart';
 
 enum MessageTransport { xmpp, email }
 
+bool hasXmppRecipientResource(String? address) =>
+    (parseJid(address)?.resource.isNotEmpty ?? false) &&
+    validatedEmailAddress(address) == null;
+
+enum RecipientDeliveryMode {
+  email,
+  xmpp,
+  mixed;
+
+  MessageTransport? get transport => switch (this) {
+    email => MessageTransport.email,
+    xmpp => MessageTransport.xmpp,
+    mixed => null,
+  };
+
+  String label(AppLocalizations l10n) =>
+      transport?.protocolLabel(l10n) ?? l10n.recipientTransportsMixed;
+
+  static RecipientDeliveryMode? forTransports(Set<MessageTransport> methods) =>
+      switch (methods.length) {
+        0 => null,
+        1 => methods.single.isEmail ? email : xmpp,
+        _ => mixed,
+      };
+}
+
 extension RecipientTransportHeading on Set<MessageTransport> {
   String recipientsHeading(AppLocalizations l10n) => switch (length) {
     0 => l10n.emailRecipientTo,

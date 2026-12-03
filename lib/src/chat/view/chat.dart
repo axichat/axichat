@@ -674,20 +674,96 @@ final class ChatCompactExitController {
   }
 }
 
-class Chat extends StatefulWidget {
+class Chat extends StatelessWidget {
   const Chat({
     super.key,
     this.readOnly = false,
     this.active = true,
+    this.isOpen = true,
     this.syncWithOpenChatRoute = true,
     this.calendarSurfaceActive = true,
     this.compactExitController,
     this.onExternalEmailSettingsRequested,
     this.composerTransport,
+    this.loadingTitle,
   });
 
   final bool readOnly;
   final bool active;
+  final bool isOpen;
+  final bool syncWithOpenChatRoute;
+  final bool calendarSurfaceActive;
+  final ChatCompactExitController? compactExitController;
+  final VoidCallback? onExternalEmailSettingsRequested;
+  final MessageTransport? composerTransport;
+  final String? loadingTitle;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
+    buildWhen: (previous, current) =>
+        previous.chat?.chatId != current.chat?.chatId,
+    builder: (context, state) {
+      final chat = state.chat;
+      if (chat == null) {
+        return _ChatLoadingView(title: loadingTitle);
+      }
+      return _ChatSession(
+        key: ValueKey(chat.chatId),
+        initialChat: chat,
+        readOnly: readOnly,
+        active: active,
+        isOpen: isOpen,
+        syncWithOpenChatRoute: syncWithOpenChatRoute,
+        calendarSurfaceActive: calendarSurfaceActive,
+        compactExitController: compactExitController,
+        onExternalEmailSettingsRequested: onExternalEmailSettingsRequested,
+        composerTransport: composerTransport,
+      );
+    },
+  );
+}
+
+class _ChatLoadingView extends StatelessWidget {
+  const _ChatLoadingView({this.title});
+
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      if (title case final title?)
+        AxiAppBar(
+          showTitle: false,
+          leading: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.chatTitle,
+          ),
+        ),
+      const Expanded(child: Center(child: AxiProgressIndicator())),
+    ],
+  );
+}
+
+class _ChatSession extends StatefulWidget {
+  const _ChatSession({
+    super.key,
+    required this.initialChat,
+    required this.readOnly,
+    required this.active,
+    required this.isOpen,
+    required this.syncWithOpenChatRoute,
+    required this.calendarSurfaceActive,
+    required this.compactExitController,
+    required this.onExternalEmailSettingsRequested,
+    required this.composerTransport,
+  });
+
+  final chat_models.Chat initialChat;
+  final bool readOnly;
+  final bool active;
+  final bool isOpen;
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatCompactExitController? compactExitController;
@@ -695,7 +771,7 @@ class Chat extends StatefulWidget {
   final MessageTransport? composerTransport;
 
   @override
-  State<Chat> createState() => _ChatState();
+  State<_ChatSession> createState() => _ChatState();
 }
 
 enum _InitialEmailViewportWarmupStatus { pending, warming, warmed }
@@ -799,7 +875,7 @@ enum _WebViewAutoScrollTransition {
   bool get isClose => this == _WebViewAutoScrollTransition.close;
 }
 
-class _ChatState extends State<Chat> {
+class _ChatState extends State<_ChatSession> {
   Future<void>? _messageDeletionAction;
 
   Future<void> _handleDeleteMessageForMe(
@@ -856,6 +932,8 @@ class _ChatState extends State<Chat> {
   final TextEditingController _recipientInputController =
       TextEditingController();
   final FocusNode _recipientInputFocusNode = FocusNode();
+  final _xmppRecipientInputController = TextEditingController();
+  final _xmppRecipientInputFocusNode = FocusNode();
   late ScrollController _scrollController;
   final _historyFocusController = AxiCollectionFocusController();
   final _historySeeks = <Object>{};
@@ -869,18 +947,24 @@ class _ChatState extends State<Chat> {
   String _lastSubjectValue = '';
   bool _subjectChangeSuppressed = false;
   bool _collapseLongEmailMessages = false;
-  List<ComposerRecipient> _recipients = const [];
-  MessageTransport? _preferredRecipientTransport;
-  Future<Map<ComposerRecipient, Contact>>? _recipientTransportUpdate;
+  late final _chatAtOpen = widget.initialChat;
+  late List<ComposerRecipient> _recipients;
+  ComposerRecipient get _pinnedRecipient => _recipients.first;
+  RecipientDeliveryMode? _selectedDeliveryMode;
 
-  MessageTransport? get _transportPreference =>
-      _preferredRecipientTransport ??
-      _recipients
-          .where((recipient) => recipient.isPinned)
-          .firstOrNull
-          ?.target
-          .configuredTransport;
-  String? _recipientsChatId;
+  RecipientDeliveryMode? get _deliveryMode {
+    final assigned = RecipientDeliveryMode.forTransports({
+      for (final recipient in _recipients)
+        ?recipient.target.configuredTransport,
+    });
+    return _selectedDeliveryMode == RecipientDeliveryMode.mixed
+        ? RecipientDeliveryMode.mixed
+        : assigned;
+  }
+
+  bool get _hasRecipientInput =>
+      _recipientInputController.text.trim().isNotEmpty ||
+      _xmppRecipientInputController.text.trim().isNotEmpty;
   bool _composerExpanded = false;
   int? _inlineComposerDraftId;
   DraftCausalToken? _inlineComposerDraftCausalToken;
@@ -997,7 +1081,7 @@ class _ChatState extends State<Chat> {
   Future<void>? _copyOperation;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
-  MessageTransport? _handoffReplyTransport;
+  MessageTransport? _transportBeforeReplyHandoff;
   Future<void>? _openingMessageDraft;
   List<PendingAttachment> _pendingAttachments = const [];
   Future<void>? _principalContinuation;
@@ -1056,6 +1140,8 @@ class _ChatState extends State<Chat> {
     _inlineComposerController = _InlineComposerController(
       recipientInputController: _recipientInputController,
       recipientInputFocusNode: _recipientInputFocusNode,
+      xmppRecipientInputController: _xmppRecipientInputController,
+      xmppRecipientInputFocusNode: _xmppRecipientInputFocusNode,
     );
   }
 
@@ -1184,62 +1270,51 @@ class _ChatState extends State<Chat> {
       _clearInlineRetryTransportOverride();
     }
     if (!hasText) return;
-    final chat = context.read<ChatBloc>().state.chat;
+    final chat = chatState.chat;
     if (chat == null) return;
-    if (!(chat.typingIndicatorsEnabled ??
-        context.read<SettingsCubit>().state.indicateTyping)) {
+    if (!(chat.typingIndicatorsEnabled ?? settings.indicateTyping)) {
       return;
     }
     context.read<ChatBloc>().add(const ChatTypingStarted());
   }
 
-  Contact _inlineChatRecipient(
-    chat_models.Chat chat, {
-    MessageTransport? replyTransport,
-  }) => Contact.chat(
-    chat: chat,
-    transport: chat.isXmppRoom
-        ? MessageTransport.xmpp
-        : replyTransport ?? widget.composerTransport,
-  );
+  ComposerRecipient _newPinnedRecipient([MessageTransport? transport]) =>
+      ComposerRecipient(
+        target: Contact.chat(
+          chat: _chatAtOpen,
+          transport: _chatAtOpen.isXmppRoom
+              ? MessageTransport.xmpp
+              : transport ?? widget.composerTransport,
+        ),
+        pinned: true,
+      );
 
-  void _resetRecipientsForChat(chat_models.Chat? chat) {
-    _inlineComposerError = null;
-    final jid = chat?.chatId;
-    final pinnedTarget = chat == null
-        ? null
-        : _inlineChatRecipient(
-            chat,
-            replyTransport: _quotedDraft?.chatId == chat.chatId
-                ? _handoffReplyTransport
-                : null,
-          );
-    if (jid == _recipientsChatId) {
-      if (pinnedTarget == null) {
-        return;
-      }
-      _recipients = [
-        for (final recipient in _recipients)
-          recipient.isPinned ? recipient.withTarget(pinnedTarget) : recipient,
-      ];
-      if (!mounted) return;
-      setState(() {});
-      _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
-      return;
+  void _replacePinnedTarget(Contact target) {
+    _recipients = List.of(_recipients)
+      ..[0] = _pinnedRecipient.withTarget(target);
+  }
+
+  List<ComposerRecipient> _displayRecipients(chat_models.Chat chat) {
+    final pinned = _pinnedRecipient;
+    final targetChat = pinned.target.chat;
+    if (targetChat == null || targetChat.chatId != chat.chatId) {
+      return _recipients;
     }
-    _recipientsChatId = jid;
-    _preferredRecipientTransport = null;
-    _recipientTransportUpdate = null;
-    if (pinnedTarget == null) {
-      _recipients = const [];
-    } else {
-      _recipients = [
-        ComposerRecipient(target: pinnedTarget, included: true, pinned: true),
-      ];
-    }
-    if (!mounted) return;
-    setState(() {});
-    _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
+    final presentation = targetChat.copyWith(
+      title: chat.title,
+      rosterContact: chat.rosterContact,
+      contactDisplayName: chat.contactDisplayName,
+      avatarPath: chat.avatarPath,
+      contactAvatarPath: chat.contactAvatarPath,
+    );
+    if (presentation == targetChat) return _recipients;
+    return List.of(_recipients)
+      ..[0] = pinned.withTarget(
+        Contact.chat(
+          chat: presentation,
+          transport: pinned.target.configuredTransport,
+        ),
+      );
   }
 
   Future<bool> _handleRecipientAdded(
@@ -1251,7 +1326,21 @@ class _ChatState extends State<Chat> {
     final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null || chat.isXmppRoom) return false;
-    final operation = selectRecipientAddress(context, target);
+    if (transport != null &&
+        !RecipientTransportOptions(
+          address,
+          context.read<SettingsCubit>().state.endpointConfig,
+          {transport},
+        ).available.contains(transport)) {
+      _showSnackbar(context.l10n.conversationAccountUnavailable);
+      return false;
+    }
+    final operation = transport == null
+        ? selectRecipientAddress(context, target)
+        : canAddRecipientAddress(
+            context,
+            address,
+          ).then((allowed) => allowed ? target : null);
     setState(() {
       _recipientAdmission = operation;
     });
@@ -1274,37 +1363,146 @@ class _ChatState extends State<Chat> {
     return _applyRecipient(recipient);
   }
 
-  Future<void> _changeTransportPreference(
-    MessageTransport preference,
-    Future<Map<ComposerRecipient, Contact>> update,
-  ) async {
-    final chatId = _recipientsChatId;
+  Set<RecipientDeliveryMode> _deliveryModes(
+    chat_models.Chat chat,
+    ChatState state,
+    SettingsState settings,
+    String? principal,
+  ) {
+    final pinned = _recipients
+        .where((recipient) => recipient.pinned)
+        .singleOrNull;
+    final transport = pinned?.target.configuredTransport;
+    if (transport == null || chat.type != ChatType.chat) return const {};
+    final endpoint = settings.endpointConfig;
+    final ownsChat = sameNormalizedAddressValue(chat.accountJid, principal);
+    final canMix =
+        endpoint.smtpEnabled &&
+        endpoint.xmppEnabled &&
+        state.emailServiceAvailable &&
+        ownsChat;
+    final canChangePinned =
+        canMix &&
+        _quotedDraft == null &&
+        state.canReplyByEmail &&
+        sameNormalizedAddressValue(
+          Contact.chat(
+            chat: chat,
+            transport: MessageTransport.email,
+          ).composeAddress,
+          chat.peerJid,
+        );
+    final canSwitchToXmpp =
+        _quotedDraft == null &&
+        ownsChat &&
+        chat.supportsXmpp &&
+        chat.canChooseConversationAccount &&
+        !chat.archived;
+    return {
+      if (endpoint.smtpEnabled &&
+          (transport.isEmail ||
+              canChangePinned ||
+              (canSwitchToXmpp && chat.defaultTransport.isEmail)))
+        RecipientDeliveryMode.email,
+      if (endpoint.xmppEnabled && (transport.isXmpp || canSwitchToXmpp))
+        RecipientDeliveryMode.xmpp,
+      if (canMix) RecipientDeliveryMode.mixed,
+    };
+  }
+
+  void _changeDeliveryMode(RecipientDeliveryMode mode) {
+    final transport = mode.transport;
+    final pinned = _pinnedRecipient;
+    final replacement =
+        transport != null && pinned.target.configuredTransport != transport
+        ? Contact.chat(chat: _chatAtOpen, transport: transport)
+        : null;
+    if (replacement != null &&
+        exceedsComposeRecipientLimit(
+          recipients: _recipients,
+          target: replacement,
+          replacing: pinned,
+        )) {
+      _showSnackbar(
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+      );
+      return;
+    }
     setState(() {
-      _recipientTransportUpdate = update;
+      _selectedDeliveryMode = mode;
+      if (transport == null) return;
+      if (replacement != null) {
+        _replacePinnedTarget(replacement);
+      }
+      _inlineComposerError = null;
+      _clearInlineRetryTransportOverride();
+    });
+    unawaited(
+      context.read<SettingsCubit>().rememberConversationDeliveryMode(
+        _chatAtOpen.chatId,
+        mode,
+      ),
+    );
+  }
+
+  Future<bool> _moveRecipient(
+    ComposerRecipient recipient,
+    MessageTransport transport,
+  ) async {
+    final target = recipient.targetForTransport(transport);
+    final address = target?.composeAddress;
+    if (_inlineComposerEditingLocked ||
+        recipient.pinned ||
+        !recipient.available ||
+        target == null ||
+        address == null) {
+      return false;
+    }
+    final revision = _inlineComposerRevision;
+    final operation = canAddRecipientAddress(
+      context,
+      address,
+    ).then((allowed) => allowed ? target : null);
+    setState(() {
+      _recipientAdmission = operation;
     });
     try {
-      final targets = await update;
-      if (!mounted ||
-          _recipientsChatId != chatId ||
-          !identical(update, _recipientTransportUpdate)) {
-        return;
+      if (await operation == null ||
+          !mounted ||
+          revision != _inlineComposerRevision ||
+          _inlineSendDispatching) {
+        return false;
+      }
+      final index = _recipients.indexWhere(
+        (current) => identical(current, recipient),
+      );
+      if (index < 0 ||
+          _recipients.any(
+            (other) =>
+                other != recipient && other.matchesComposeAddress(target),
+          )) {
+        return false;
+      }
+      if (exceedsComposeRecipientLimit(
+        recipients: _recipients,
+        target: target,
+        replacing: recipient,
+      )) {
+        _showSnackbar(
+          context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+        );
+        return false;
       }
       setState(() {
-        _preferredRecipientTransport = preference;
-        _recipients = [
-          for (final recipient in _recipients)
-            if (targets[recipient] case final target? when !recipient.isPinned)
-              recipient.withTarget(target)
-            else
-              recipient,
-        ];
+        _recipients = List.of(_recipients)
+          ..[index] = recipient.withTarget(target);
         _inlineComposerError = null;
         _clearInlineRetryTransportOverride();
       });
-      _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
+      return true;
     } finally {
-      if (mounted && identical(update, _recipientTransportUpdate)) {
-        setState(() => _recipientTransportUpdate = null);
+      if (mounted && identical(_recipientAdmission, operation)) {
+        setState(() => _recipientAdmission = null);
       }
     }
   }
@@ -1344,7 +1542,6 @@ class _ChatState extends State<Chat> {
         _inlineComposerError = null;
         _clearInlineRetryTransportOverride();
       });
-      _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
       return true;
     }
     setState(() {
@@ -1355,7 +1552,6 @@ class _ChatState extends State<Chat> {
       _inlineComposerError = null;
       _clearInlineRetryTransportOverride();
     });
-    _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
     return true;
   }
 
@@ -1372,7 +1568,6 @@ class _ChatState extends State<Chat> {
       _inlineComposerError = null;
       _clearInlineRetryTransportOverride();
     });
-    _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
 
   Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) async {
@@ -1697,8 +1892,14 @@ class _ChatState extends State<Chat> {
           ? null
           : (chatId: quotedMessage.chatId, itemKey: source.id);
       _editSource = null;
-      _handoffReplyTransport = quotedMessage.replyTransportOverride;
-      _syncReplyRecipientTransport();
+      if (quotedMessage.replyTransportOverride case final transport?
+          when !_chatAtOpen.isXmppRoom) {
+        _transportBeforeReplyHandoff ??=
+            _pinnedRecipient.target.configuredTransport;
+        _replacePinnedTarget(
+          Contact.chat(chat: _chatAtOpen, transport: transport),
+        );
+      }
       _clearInlineRetryTransportOverride();
     });
     _inlineComposerController.requestTextFocus();
@@ -2263,14 +2464,6 @@ class _ChatState extends State<Chat> {
       }
     }
     return true;
-  }
-
-  void _resetInitialTimelineReadiness() {
-    _initialEmailViewportWarmupStatus =
-        _InitialEmailViewportWarmupStatus.pending;
-    _initialEmailViewportMessageIds = const <String>{};
-    _lastRenderedHydrationSnapshot = null;
-    _initialEmailViewportWarmupRequestId += 1;
   }
 
   bool _timelineMessageItemMounted(ChatTimelineMessageItem item) {
@@ -4817,7 +5010,7 @@ class _ChatState extends State<Chat> {
             !_chatRoute.isMain ||
             !_inlineComposerController.hasEditableField ||
             _multiSelectActive ||
-            _recipientInputController.text.trim().isNotEmpty ||
+            _hasRecipientInput ||
             _composerEditRequest != null ||
             !seed.matchesReplyRecipients(chat, _recipients)) {
           openComposeDraft(
@@ -4860,29 +5053,13 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  void _syncReplyRecipientTransport() {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) return;
-    _recipients = [
-      for (final recipient in _recipients)
-        if (recipient.target.chat case final targetChat?
-            when targetChat.chatId == chat.chatId)
-          recipient.withTarget(
-            _inlineChatRecipient(
-              targetChat,
-              replyTransport: _handoffReplyTransport,
-            ),
-          )
-        else
-          recipient,
-    ];
-  }
-
   void _clearQuotedDraft() {
     _quotedDraft = null;
-    if (_handoffReplyTransport != null) {
-      _handoffReplyTransport = null;
-      _syncReplyRecipientTransport();
+    if (_transportBeforeReplyHandoff case final transport?) {
+      _transportBeforeReplyHandoff = null;
+      _replacePinnedTarget(
+        Contact.chat(chat: _chatAtOpen, transport: transport),
+      );
     }
     _replySource = null;
     _composerEditRequest = null;
@@ -5462,14 +5639,6 @@ class _ChatState extends State<Chat> {
     return !state.fileMetadataById.containsKey(metadataId);
   }
 
-  bool _hasEmailAttachmentTarget({
-    required ChatState chatState,
-    required chat_models.Chat chat,
-    required List<ComposerRecipient> recipients,
-  }) {
-    return recipients.includedRecipients.emailRecipients.isNotEmpty;
-  }
-
   bool _hasEmailRecipient(List<ComposerRecipient> recipients) =>
       recipients.hasEmailComposeHint;
 
@@ -5838,8 +6007,7 @@ class _ChatState extends State<Chat> {
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
     }
-    if (_recipientTransportUpdate != null ||
-        _inlineSendOperation != null ||
+    if (_inlineSendOperation != null ||
         _principalContinuation != null ||
         _inlineComposerEditingLocked) {
       return Future<void>.value();
@@ -6124,12 +6292,14 @@ class _ChatState extends State<Chat> {
   }
 
   bool _requireResolvedRecipientInput() {
-    if (_recipientInputController.text.trim().isEmpty) {
+    if (!_hasRecipientInput) {
       return true;
     }
     _showInlineComposerError(context.l10n.composerPendingRecipientRequired);
     FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-      _recipientInputFocusNode,
+      _recipientInputController.text.trim().isNotEmpty
+          ? _recipientInputFocusNode
+          : _xmppRecipientInputFocusNode,
     );
     return false;
   }
@@ -6192,12 +6362,7 @@ class _ChatState extends State<Chat> {
     );
     if (!mounted || selected == null) return;
     final destination = selected.chat;
-    if (destination == null) return;
-    if (destination.chatId == chat.chatId &&
-        selected.configuredTransport ==
-            (widget.composerTransport ?? chat.defaultTransport)) {
-      return;
-    }
+    if (destination == null || destination.chatId == chat.chatId) return;
     final state = context.read<ChatBloc>().state;
     if (state.chat?.chatId != chat.chatId) return;
     if (!await _handleInlineComposerCloseRequest(state)) return;
@@ -6387,6 +6552,7 @@ class _ChatState extends State<Chat> {
 
   void _clearInlineComposerControllers() {
     _recipientInputController.clear();
+    _xmppRecipientInputController.clear();
     _subjectChangeSuppressed = true;
     _inlineComposerController.clear();
     _lastSubjectValue = _emptyText;
@@ -6406,6 +6572,9 @@ class _ChatState extends State<Chat> {
     _composerHasText = false;
     _editSource = null;
     _clearQuotedDraft();
+    _recipients = [
+      _selectedDeliveryMode == null ? _newPinnedRecipient() : _pinnedRecipient,
+    ];
     _pendingAttachments = const [];
     _composerExpanded = composerExpandedAfterClear;
     _savingInlineDraft = false;
@@ -6492,7 +6661,7 @@ class _ChatState extends State<Chat> {
   }
 
   bool _hasInlineComposerDraftContent(ChatState chatState) {
-    if (_recipientInputController.text.trim().isNotEmpty) {
+    if (_hasRecipientInput) {
       return true;
     }
     final chat = chatState.chat;
@@ -6643,7 +6812,7 @@ class _ChatState extends State<Chat> {
 
   Future<bool> _handleInlineComposerCloseRequest(ChatState chatState) async {
     final savedSignature = _lastSavedInlineDraftSignature;
-    if (_recipientInputController.text.trim().isEmpty &&
+    if (!_hasRecipientInput &&
         savedSignature != null &&
         _sameInlineDraftSignature(
           savedSignature,
@@ -8858,9 +9027,35 @@ class _ChatState extends State<Chat> {
     await _historyFocusController.focusItem(item.id);
   }
 
+  void _initializeComposerDelivery(ChatState state) {
+    _recipients = [_newPinnedRecipient()];
+    _selectedDeliveryMode = null;
+    if (widget.composerTransport != null) return;
+    final settings = context.read<SettingsCubit>();
+    final rememberedMode = settings.conversationDeliveryMode(
+      _chatAtOpen.chatId,
+    );
+    final modes = _deliveryModes(
+      _chatAtOpen,
+      state,
+      settings.state,
+      context.read<ProfileCubit>().state.jid,
+    );
+    _selectedDeliveryMode = modes.contains(rememberedMode)
+        ? rememberedMode
+        : modes.contains(_deliveryMode)
+        ? null
+        : modes.singleOrNull;
+    if (_selectedDeliveryMode?.transport case final transport?) {
+      _replacePinnedTarget(_newPinnedRecipient(transport).target);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    final initialState = context.read<ChatBloc>().state;
+    _initializeComposerDelivery(initialState);
     _emojiPopoverController = AxiPopoverController();
     _recreateInlineComposer();
     _attachCompactExitController();
@@ -8870,7 +9065,6 @@ class _ChatState extends State<Chat> {
     _scrollController.addListener(_handleScrollChanged);
     _syncSelectionCaches(context.read<ChatBloc>().state, notify: false);
     _scheduleReadThresholdSync();
-    final initialState = context.read<ChatBloc>().state;
     _syncChatTimelineLoadingOverlayTimeout(initialState);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -8878,19 +9072,9 @@ class _ChatState extends State<Chat> {
       }
       _handlePendingUnreadDividerScroll(context.read<ChatBloc>().state);
     });
-    final chat = initialState.chat;
-    _recipientsChatId = chat?.chatId;
-    if (chat != null) {
-      _recipients = [
-        ComposerRecipient(
-          target: _inlineChatRecipient(chat),
-          included: true,
-          pinned: true,
-        ),
-      ];
-    }
-    if (chat != null) {
-      unawaited(_loadDemoPendingAttachments(chat));
+    unawaited(_loadDemoPendingAttachments(_chatAtOpen));
+    if (initialState.messagesLoaded) {
+      _hydrateAnimatedMessages(initialState.items);
     }
     _composerHandoffSubscription = context
         .read<ComposerHandoffQueue>()
@@ -8909,12 +9093,15 @@ class _ChatState extends State<Chat> {
   }
 
   @override
-  void didUpdateWidget(covariant Chat oldWidget) {
+  void didUpdateWidget(covariant _ChatSession oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active != oldWidget.active) _refreshReadVisibility();
-    if (oldWidget.composerTransport != widget.composerTransport) {
-      _resetRecipientsForChat(context.read<ChatBloc>().state.chat);
+    if (!oldWidget.isOpen && widget.isOpen) {
+      _recipientInputController.clear();
+      _xmppRecipientInputController.clear();
+      _initializeComposerDelivery(context.read<ChatBloc>().state);
+      _inlineComposerError = null;
     }
+    if (widget.active != oldWidget.active) _refreshReadVisibility();
     if (oldWidget.active && !widget.active) {
       _historyScrollTargetRequest = null;
       _historyFocusController.cancelPendingReveal();
@@ -8974,6 +9161,8 @@ class _ChatState extends State<Chat> {
     _emojiPopoverController.dispose();
     _recipientInputController.dispose();
     _recipientInputFocusNode.dispose();
+    _xmppRecipientInputController.dispose();
+    _xmppRecipientInputFocusNode.dispose();
     _bubbleRegionRegistry.clear();
     _bubbleTopAnchorRegistry.clear();
     _clearChatRouteHistoryEntry();
@@ -9197,15 +9386,6 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.chatId != current.chat?.chatId,
-                listener: (context, _) {
-                  _consumePendingOpenMessageSelection(
-                    context.read<ChatsCubit>().state,
-                  );
-                },
-              ),
-              BlocListener<ChatBloc, ChatState>(
-                listenWhen: (previous, current) =>
                     current.scrollTargetMessageId != null &&
                     (current.scrollTargetMessageId ==
                             ChatBloc.unreadDividerScrollTargetMessageId
@@ -9238,34 +9418,6 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.chatId != current.chat?.chatId,
-                listener: (_, state) {
-                  _resetChatTimelineLoadingTimeout();
-                  _initialUnreadDividerAutoScrollSuppressed = false;
-                  _activeUnreadDividerScrollRequestId = 0;
-                  _completedUnreadDividerScrollRequestId = 0;
-                  _resetUnreadDividerEmailReadiness();
-                  _cancelLastTappedAutoScroll();
-                  _historyScrollTargetRequest = null;
-                  _historyFocusController.cancelPendingReveal();
-                  _reportedReadThresholdMessageIds = const <String>{};
-                  _resetInitialTimelineReadiness();
-                  _mountedTimelineItemIds.clear();
-                  _cachedTimelineItems = const [];
-                  _animatedMessageIds.clear();
-                  _hydratedAnimatedMessages = false;
-                  _clearInlineComposerControllers();
-                  _clearInlineComposerState(clearInlineComposerDraftId: true);
-                  _resetRecipientsForChat(state.chat);
-                  _syncEmailComposerWatermark(chatState: state);
-                  _queueComposerSeedConsumption();
-                  if (state.messagesLoaded) {
-                    _hydrateAnimatedMessages(state.items);
-                  }
-                },
-              ),
-              BlocListener<ChatBloc, ChatState>(
-                listenWhen: (previous, current) =>
                     previous.chat?.chatId != current.chat?.chatId ||
                     previous.messagesLoaded != current.messagesLoaded ||
                     previous.items != current.items ||
@@ -9284,25 +9436,12 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat != current.chat &&
-                    previous.chat?.chatId == current.chat?.chatId,
-                listener: (_, state) => _resetRecipientsForChat(state.chat),
-              ),
-              BlocListener<ChatBloc, ChatState>(
-                listenWhen: (previous, current) =>
-                    previous.chat?.chatId != current.chat?.chatId,
-                listener: (_, state) {
-                  final chat = state.chat;
-                  if (chat == null) {
-                    return;
-                  }
-                  unawaited(_loadDemoPendingAttachments(chat));
-                },
-              ),
-              BlocListener<ChatBloc, ChatState>(
-                listenWhen: (previous, current) =>
                     previous.emailServiceAvailable !=
-                    current.emailServiceAvailable,
+                        current.emailServiceAvailable ||
+                    previous.chat?.defaultTransport !=
+                        current.chat?.defaultTransport ||
+                    previous.chat?.emailComposerWatermarkEnabled !=
+                        current.chat?.emailComposerWatermarkEnabled,
                 listener: (_, state) {
                   _syncEmailComposerWatermark(chatState: state);
                 },
@@ -9365,7 +9504,7 @@ class _ChatState extends State<Chat> {
                 final readOnly = widget.readOnly;
                 final chatEntity = state.chat;
                 if (chatEntity == null) {
-                  return const Center(child: AxiProgressIndicator());
+                  return const _ChatLoadingView();
                 }
                 final currentUserId = normalizedBareAddressValue(
                   chatEntity.accountJid,
@@ -9461,18 +9600,13 @@ class _ChatState extends State<Chat> {
                   recipients: recipients,
                   settings: settingsState,
                 );
-                final canSendEmailAttachments =
-                    state.emailServiceAvailable &&
-                    _hasEmailAttachmentTarget(
-                      chatState: state,
-                      chat: chatEntity,
-                      recipients: recipients,
-                    );
+                final attachmentRecipients = recipients.includedRecipients;
                 final attachmentsEnabled =
                     !_inlineComposerEditingLocked &&
                     (isWelcomeChat ||
-                        chatEntity.defaultTransport.isXmpp ||
-                        canSendEmailAttachments);
+                        attachmentRecipients.hasXmppRecipients ||
+                        (state.emailServiceAvailable &&
+                            attachmentRecipients.hasEmailRecipients));
                 final latestStatuses = _latestRecipientStatuses(state);
                 final fanOutReports = state.fanOutReports;
                 final warningEntry = fanOutReports.entries.isEmpty
@@ -9680,7 +9814,7 @@ class _ChatState extends State<Chat> {
                   shareContexts: shareContexts,
                   showAttachmentWarning: showAttachmentWarning,
                   availableChats: availableChats,
-                  recipients: recipients,
+                  recipients: _displayRecipients(chatEntity),
                   pendingAttachments: pendingAttachments,
                   settingsState: settingsState,
                   composerSendOnEnter: composerSendOnEnter,

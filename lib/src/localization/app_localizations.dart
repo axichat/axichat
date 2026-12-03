@@ -565,6 +565,18 @@ abstract class AppLocalizations {
   /// **'Mixed'**
   String get recipientTransportsMixed;
 
+  /// No description provided for @recipientModeConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Move or remove recipients in the other section first.'**
+  String get recipientModeConflict;
+
+  /// No description provided for @recipientMoveToTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to {transport}'**
+  String recipientMoveToTransport(String transport);
+
   /// No description provided for @noSendingAccountForRecipients.
   ///
   /// In en, this message translates to:

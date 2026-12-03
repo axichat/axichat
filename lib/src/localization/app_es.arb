@@ -87,6 +87,8 @@
   "chatAxichatInviteAddCompact": "Añadir invitación de Axichat",
   "conversationAccountXmppOnly": "Solo XMPP",
   "recipientTransportsMixed": "Mixto",
+  "recipientModeConflict": "Mueve o elimina primero los destinatarios de la otra sección.",
+  "recipientMoveToTransport": "Mover a {transport}",
   "noSendingAccountForRecipients": "Ninguna cuenta puede contactar con todos los destinatarios.",
   "conversationAccountEmailOnly": "Solo correo",
   "conversationAccountMixedTransports": "Destinatarios mixtos no admitidos",

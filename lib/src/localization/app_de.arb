@@ -87,6 +87,8 @@
   "chatAxichatInviteAddCompact": "Axichat-Einladung hinzufügen",
   "conversationAccountXmppOnly": "Nur XMPP",
   "recipientTransportsMixed": "Gemischt",
+  "recipientModeConflict": "Verschiebe oder entferne zuerst die Empfänger im anderen Abschnitt.",
+  "recipientMoveToTransport": "Zu {transport} verschieben",
   "noSendingAccountForRecipients": "Kein Konto kann alle Empfänger erreichen.",
   "conversationAccountEmailOnly": "Nur E-Mail",
   "conversationAccountMixedTransports": "Gemischte Empfänger nicht unterstützt",

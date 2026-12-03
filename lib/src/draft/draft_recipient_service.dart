@@ -9,6 +9,23 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 
 extension DraftRecipientResolution on MessageService {
+  Future<Chat> prepareXmppRecipientChat(Chat chat) async {
+    if (chat.defaultTransport.isXmpp) return chat;
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    if (accountJid == null ||
+        peerJid == null ||
+        !chat.supportsXmpp ||
+        !sameBareAddress(accountJid, myJid)) {
+      throw XmppMessageException();
+    }
+    return ensureXmppChatForPeer(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      existingChatId: chat.chatId,
+    );
+  }
+
   Future<List<ComposerRecipient>> resolveSendRecipients({
     required List<ComposerRecipient> recipients,
     required EmailService? emailService,

@@ -2550,7 +2550,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               chat != null &&
                   normalizedBareAddressValue(chat.accountJid) == accountJid &&
                   normalizedBareAddressValue(chat.peerJid) == peerJid &&
-                  chat.defaultTransport.isXmpp
+                  chat.supportsXmpp
               ? chat
               : null;
           resolved.add(
@@ -2696,7 +2696,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     !chat.supportsEmailOutboundOverrideForDomain(
                       addressDomainPart(chat.accountJid),
                     )
-              : !chat.defaultTransport.isXmpp) {
+              : !chat.supportsXmpp) {
             throw const FormatException(
               'Selected draft transport is unavailable.',
             );
@@ -2953,6 +2953,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String accountJid,
     required String peerJid,
     bool provisional = false,
+    String? existingChatId,
   }) async {
     final principalJid = _validatedNormalizedBareJid(myJid);
     final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
@@ -2973,12 +2974,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           throw XmppMessageException();
         }
       }
-      return db.ensureXmppChat(
-        accountJid: normalizedAccountJid,
-        peerJid: normalizedPeerJid,
-        lastChangeTimestamp: DateTime.timestamp(),
-        provisional: provisional,
-      );
+      return db.transaction(() async {
+        if (existingChatId != null) {
+          final stored = await db.getStoredChat(existingChatId);
+          if (stored == null ||
+              stored.accountJid != normalizedAccountJid ||
+              stored.peerJid != normalizedPeerJid ||
+              stored.archived ||
+              stored.isDetachedArchive ||
+              stored.type != ChatType.chat ||
+              !stored.supportsXmpp) {
+            throw XmppMessageException();
+          }
+        }
+        final chat = await db.ensureXmppChat(
+          accountJid: normalizedAccountJid,
+          peerJid: normalizedPeerJid,
+          lastChangeTimestamp: DateTime.timestamp(),
+          provisional: provisional,
+        );
+        if (existingChatId != null && chat.chatId != existingChatId) {
+          throw XmppMessageException();
+        }
+        return chat;
+      });
     });
   }
 

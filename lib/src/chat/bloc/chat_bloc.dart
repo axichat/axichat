@@ -9624,29 +9624,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(null);
       return;
     }
-    if (event.recipients.isEmpty) {
+    final recipients = event.recipients.includedRecipients;
+    if (recipients.isEmpty) {
       event.completer.complete(null);
       return;
     }
-    final forceEmail = state.forceEmailForSend(
-      chat,
-      recipients: event.recipients,
-    );
-    final shouldUseEmail =
-        forceEmail ||
-        _shouldSendAttachmentsViaEmail(
-          chat: chat,
-          recipients: event.recipients,
-        );
-    final service = _emailService;
-    if (shouldUseEmail && service == null) {
+    final forceEmail = state.forceEmailForSend(chat, recipients: recipients);
+    final shouldUseEmail = forceEmail || recipients.hasEmailRecipients;
+    if (shouldUseEmail &&
+        _emailService == null &&
+        !recipients.hasXmppRecipients) {
       event.completer.complete(null);
       return;
     }
     if (shouldUseEmail &&
         !_hasEmailTarget(
           chat: chat,
-          recipients: event.recipients,
+          recipients: recipients,
           forceEmail: forceEmail,
         )) {
       const message =
@@ -10551,7 +10545,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final recipientsByChatId = <String, List<ComposerRecipient>>{};
     for (final recipient in recipients) {
       final intent = recipient.intent as XmppRecipientIntent;
-      targetsByChatId.putIfAbsent(intent.chatId, () => recipient.target);
+      if (!targetsByChatId.containsKey(intent.chatId)) {
+        final recipientChat = await _messageService.prepareXmppRecipientChat(
+          recipient.target.chat!,
+        );
+        targetsByChatId[intent.chatId] = Contact.chat(
+          chat: recipientChat,
+          transport: MessageTransport.xmpp,
+        );
+      }
       (recipientsByChatId[intent.chatId] ??= []).add(recipient);
     }
     Iterable<ComposerRecipientKey> keysFor(String chatId) =>
@@ -11447,24 +11449,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         )) {
       return true;
     }
-    if (_isEmailCapableChat(chat)) {
-      return true;
-    }
     return recipients.hasEmailRecipients;
-  }
-
-  bool _shouldSendAttachmentsViaEmail({
-    required Chat chat,
-    required List<ComposerRecipient> recipients,
-  }) {
-    if (chat.defaultTransport.isEmail) {
-      return true;
-    }
-    return recipients.hasEmailRecipients;
-  }
-
-  bool _isEmailCapableChat(Chat chat) {
-    return chat.defaultTransport.isEmail;
   }
 
   bool _shouldFanOut(List<ComposerRecipient> recipients, Chat chat) =>
@@ -11648,6 +11633,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             quotedMessage: quote,
           );
         } else {
+          await _messageService.prepareXmppRecipientChat(
+            recipient.target.chat!,
+          );
           await _messageService.submitMessage(
             chatId: chatId,
             text: text,

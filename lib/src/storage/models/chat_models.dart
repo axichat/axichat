@@ -1382,6 +1382,9 @@ extension ChatTransportExtension on Chat {
 
   bool get supportsEmail => defaultTransport.isEmail || isEmailBacked;
 
+  bool get supportsXmpp =>
+      defaultTransport.isXmpp || (type == ChatType.chat && isAxiContact);
+
   bool get isAxiContact {
     return peerJid?.isAxiJid ?? false;
   }

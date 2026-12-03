@@ -233,9 +233,15 @@ bool isAxiImServerAnnouncementRecipientTarget(Contact target) {
 bool exceedsComposeRecipientLimit({
   required Iterable<ComposerRecipient> recipients,
   required Contact target,
+  ComposerRecipient? replacing,
   int maxRecipients = composeRecipientLimit,
   String? forceEmailDomain,
 }) {
+  if (replacing != null) {
+    recipients = recipients.where(
+      (recipient) => !identical(recipient, replacing),
+    );
+  }
   if (recipients.any((recipient) => recipient.matchesComposeAddress(target))) {
     return false;
   }
@@ -418,6 +424,23 @@ class ComposerRecipient extends Equatable {
 
   String get key => recipientKey.value;
 
+  Contact? targetForTransport(MessageTransport transport) {
+    final address = target.composeAddress;
+    if (address == null ||
+        target.chat?.isXmppRoom == true ||
+        hasXmppRecipientResource(target.address) ||
+        !transport.acceptsRecipientAddress(address)) {
+      return null;
+    }
+    return Contact.address(
+      address: address,
+      nativeID: target.nativeID,
+      displayName:
+          target.chat?.recipientSuggestionName ?? target.providedDisplayName,
+      transport: transport,
+    );
+  }
+
   bool get isPinned => pinned;
 
   bool get needsTransportSelection => target.needsTransportSelection;
@@ -552,6 +575,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
       recipientKey: composerRecipientKey,
       available:
           storedChat?.isXmppRoom != true &&
+          !hasXmppRecipientResource(address) &&
           destination != null &&
           !destination.isDeltaPlaceholderJid,
     );
@@ -619,7 +643,9 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   };
 
   bool get canSaveDraft => includedRecipients.every(
-    (recipient) => recipient.target.chatType != ChatType.groupChat,
+    (recipient) =>
+        recipient.target.chatType != ChatType.groupChat &&
+        !hasXmppRecipientResource(recipient.target.address),
   );
 
   bool get canSend =>
@@ -628,6 +654,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
         (recipient) =>
             recipient.available &&
             recipient.target.configuredTransport != null &&
+            !hasXmppRecipientResource(recipient.target.address) &&
             recipient.target.composeAddress != null,
       );
 

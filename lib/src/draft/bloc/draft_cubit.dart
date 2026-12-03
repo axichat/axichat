@@ -1760,6 +1760,17 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       );
     }
 
+    for (final entry in preparedTargets.entries) {
+      final target = entry.value;
+      if (target.chat.defaultTransport.isXmpp) continue;
+      preparedTargets[entry.key] = (
+        chat: await _messageService.prepareXmppRecipientChat(target.chat),
+        body: target.body,
+        html: target.html,
+        quote: target.quote,
+      );
+    }
+
     final captionedSends = <String, Future<void> Function()>{};
     var reusable = const <XmppAttachmentUpload?>[];
     if (hasAttachments) {

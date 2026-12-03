@@ -51,12 +51,15 @@ class DraftComposerView extends StatelessWidget {
     required this.suggestionDomains,
     required this.recipientAddError,
     required this.onRecipientAdded,
-    this.transportPreference,
-    this.resolvingRecipientTransports = false,
-    this.onTransportPreferenceChanged,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
     required this.onRecipientRemoved,
     this.recipientInputController,
     this.recipientInputFocusNode,
+    this.xmppRecipientInputController,
+    this.xmppRecipientInputFocusNode,
     required this.subjectController,
     required this.subjectFocusNode,
     required this.bodyController,
@@ -123,16 +126,16 @@ class DraftComposerView extends StatelessWidget {
   final String? Function(Contact target) recipientAddError;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
-  final MessageTransport? transportPreference;
-  final bool resolvingRecipientTransports;
-  final Future<void> Function(
-    MessageTransport,
-    Future<Map<ComposerRecipient, Contact>>,
-  )?
-  onTransportPreferenceChanged;
+  final Set<RecipientDeliveryMode> deliveryModes;
+  final RecipientDeliveryMode? deliveryMode;
+  final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(ComposerRecipient, MessageTransport)?
+  onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
+  final TextEditingController? xmppRecipientInputController;
+  final FocusNode? xmppRecipientInputFocusNode;
   final Object? tapRegionGroup;
   final TextEditingController subjectController;
   final FocusNode subjectFocusNode;
@@ -229,18 +232,18 @@ class DraftComposerView extends StatelessWidget {
                   selfJid: selfJid,
                   selfIdentity: selfIdentity,
                   recipientAddError: recipientAddError,
-                  transportPreference: transportPreference,
-                  resolvingRecipientTransports: resolvingRecipientTransports,
-                  onTransportPreferenceChanged: onTransportPreferenceChanged,
-                  onAddressWithTransportAdded: (target, transport) async {
-                    final added = await onRecipientAdded(target, transport);
-                    if (!added) {
-                      return false;
-                    }
-                    if (field.mounted) {
+                  deliveryModes: deliveryModes,
+                  deliveryMode: deliveryMode,
+                  onDeliveryModeChanged: onDeliveryModeChanged,
+                  onRecipientMoved: onRecipientMoved,
+                  xmppInputController: xmppRecipientInputController,
+                  xmppInputFocusNode: xmppRecipientInputFocusNode,
+                  onAddressWithTransportAdded: (address, transport) async {
+                    final added = await onRecipientAdded(address, transport);
+                    if (added && field.mounted) {
                       field.didChange(null);
                     }
-                    return true;
+                    return added;
                   },
                   onRecipientRemoved: (key) {
                     onRecipientRemoved(key);

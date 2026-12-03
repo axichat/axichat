@@ -316,6 +316,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get recipientTransportsMixed => 'Gemischt';
 
   @override
+  String get recipientModeConflict =>
+      'Verschiebe oder entferne zuerst die Empfänger im anderen Abschnitt.';
+
+  @override
+  String recipientMoveToTransport(String transport) {
+    return 'Zu $transport verschieben';
+  }
+
+  @override
   String get noSendingAccountForRecipients =>
       'Kein Konto kann alle Empfänger erreichen.';
 

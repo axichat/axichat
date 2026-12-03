@@ -1125,8 +1125,13 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final recipientName = widget.chat.localizedDisplayName(context.l10n);
+    final endpoint = context.watch<SettingsCubit>().state.endpointConfig;
     final actions = <AxiMenuAction>[
-      if (widget.onAddRecipient != null && !widget.chat.isXmppRoom)
+      if (widget.onAddRecipient != null &&
+          !widget.chat.isXmppRoom &&
+          (widget.chat.defaultTransport.isEmail
+              ? endpoint.smtpEnabled
+              : endpoint.xmppEnabled))
         AxiMenuAction(
           key: (widget.chat.chatId, 'add-recipient'),
           label: context.l10n.chatMessageAddRecipients,

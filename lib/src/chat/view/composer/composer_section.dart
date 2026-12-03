@@ -80,8 +80,10 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.onSubjectChanged,
     required this.onMinimize,
     required this.onRecipientAdded,
-    this.transportPreference,
-    this.onTransportPreferenceChanged,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
     required this.onRecipientRemoved,
     required this.onAddAttachment,
     this.onAttachmentsDropped,
@@ -118,12 +120,11 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final VoidCallback onMinimize;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
-  final MessageTransport? transportPreference;
-  final Future<void> Function(
-    MessageTransport,
-    Future<Map<ComposerRecipient, Contact>>,
-  )?
-  onTransportPreferenceChanged;
+  final Set<RecipientDeliveryMode> deliveryModes;
+  final RecipientDeliveryMode? deliveryMode;
+  final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(ComposerRecipient, MessageTransport)?
+  onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
   final Future<void> Function()? onAddAttachment;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
@@ -378,9 +379,14 @@ class _InlineExpandedDraftComposerSectionState
                         )
                       : null,
                   onRecipientAdded: widget.onRecipientAdded,
-                  transportPreference: widget.transportPreference,
-                  onTransportPreferenceChanged:
-                      widget.onTransportPreferenceChanged,
+                  deliveryModes: widget.deliveryModes,
+                  deliveryMode: widget.deliveryMode,
+                  onDeliveryModeChanged: widget.onDeliveryModeChanged,
+                  onRecipientMoved: widget.onRecipientMoved,
+                  xmppRecipientInputController:
+                      widget.controller.xmppRecipientInputController,
+                  xmppRecipientInputFocusNode:
+                      widget.controller.xmppRecipientInputFocusNode,
                   onRecipientRemoved: widget.onRecipientRemoved,
                   subjectController: _subjectController,
                   subjectFocusNode: _subjectFocusNode,
@@ -436,10 +442,14 @@ class _InlineComposerController {
   _InlineComposerController({
     required this.recipientInputController,
     required this.recipientInputFocusNode,
+    required this.xmppRecipientInputController,
+    required this.xmppRecipientInputFocusNode,
   });
 
   final TextEditingController recipientInputController;
   final FocusNode recipientInputFocusNode;
+  final TextEditingController xmppRecipientInputController;
+  final FocusNode xmppRecipientInputFocusNode;
   _InlineComposerBinding? _binding;
   TextEditingValue _textValue = const TextEditingValue(
     text: '',
@@ -590,8 +600,10 @@ class _ChatComposerSection extends StatefulWidget {
     required this.expandDraftEnabled,
     required this.onExpandDraftPressed,
     required this.onRecipientAdded,
-    this.transportPreference,
-    this.onTransportPreferenceChanged,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
     required this.onRecipientRemoved,
     this.onAttachmentsDropped,
     required this.onAttachmentRetry,
@@ -634,12 +646,11 @@ class _ChatComposerSection extends StatefulWidget {
   final VoidCallback onExpandDraftPressed;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
-  final MessageTransport? transportPreference;
-  final Future<void> Function(
-    MessageTransport,
-    Future<Map<ComposerRecipient, Contact>>,
-  )?
-  onTransportPreferenceChanged;
+  final Set<RecipientDeliveryMode> deliveryModes;
+  final RecipientDeliveryMode? deliveryMode;
+  final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(ComposerRecipient, MessageTransport)?
+  onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
   final ValueChanged<PendingAttachment> onAttachmentRetry;
@@ -1089,8 +1100,13 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                     )
                   : null,
               onAddressWithTransportAdded: widget.onRecipientAdded,
-              transportPreference: widget.transportPreference,
-              onTransportPreferenceChanged: widget.onTransportPreferenceChanged,
+              deliveryModes: widget.deliveryModes,
+              deliveryMode: widget.deliveryMode,
+              onDeliveryModeChanged: widget.onDeliveryModeChanged,
+              onRecipientMoved: widget.onRecipientMoved,
+              xmppInputController:
+                  widget.controller.xmppRecipientInputController,
+              xmppInputFocusNode: widget.controller.xmppRecipientInputFocusNode,
               onRecipientRemoved: widget.onRecipientRemoved,
               emailDeliveryInfoTapRegionGroup: widget.tapRegionGroup,
               showEmailDeliveryInfo: true,

@@ -270,6 +270,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recipientTransportsMixed => '混合';
 
   @override
+  String get recipientModeConflict => '请先移动或移除另一栏中的收件人。';
+
+  @override
+  String recipientMoveToTransport(String transport) {
+    return '移至 $transport';
+  }
+
+  @override
   String get noSendingAccountForRecipients => '没有账户可以联系所有收件人。';
 
   @override
@@ -10514,6 +10522,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get recipientTransportsMixed => '混合';
+
+  @override
+  String get recipientModeConflict => '請先移動或移除另一欄中的收件人。';
+
+  @override
+  String recipientMoveToTransport(String transport) {
+    return '移至 $transport';
+  }
 
   @override
   String get noSendingAccountForRecipients => '沒有帳戶可以聯絡所有收件人。';

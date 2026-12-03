@@ -3041,6 +3041,7 @@ class _HomeSecondaryChatPane extends StatelessWidget {
           (bloc) => bloc.state.chat?.isDetachedArchive == true,
         ),
         active: active,
+        isOpen: state.openJid == chatId,
         composerTransport: state.openJid == chatId
             ? state.navigation.composerTransport
             : null,

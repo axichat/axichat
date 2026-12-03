@@ -87,6 +87,8 @@
   "chatAxichatInviteAddCompact": "添加 Axichat 邀请",
   "conversationAccountXmppOnly": "仅 XMPP",
   "recipientTransportsMixed": "混合",
+  "recipientModeConflict": "请先移动或移除另一栏中的收件人。",
+  "recipientMoveToTransport": "移至 {transport}",
   "noSendingAccountForRecipients": "没有账户可以联系所有收件人。",
   "conversationAccountEmailOnly": "仅电子邮件",
   "conversationAccountMixedTransports": "不支持混合收件人",

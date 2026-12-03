@@ -310,6 +310,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recipientTransportsMixed => 'Mixed';
 
   @override
+  String get recipientModeConflict =>
+      'Move or remove recipients in the other section first.';
+
+  @override
+  String recipientMoveToTransport(String transport) {
+    return 'Move to $transport';
+  }
+
+  @override
   String get noSendingAccountForRecipients =>
       'No account can reach all recipients.';
 

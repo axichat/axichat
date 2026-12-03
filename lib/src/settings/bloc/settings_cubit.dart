@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -73,6 +74,38 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       'device_appearance_migration_pending';
   static const String _settingsEnvelopeCalendarViewMigrationKey =
       'device_calendar_view_migration_pending';
+  static const _recipientDeliveryModeKey = 'recipient_delivery_mode';
+  static const _conversationDeliveryModesKey = 'conversation_delivery_modes';
+  RecipientDeliveryMode? _recipientDeliveryMode;
+  final _conversationDeliveryModes =
+      <String, Map<String, RecipientDeliveryMode>>{};
+
+  RecipientDeliveryMode? get recipientDeliveryMode => _recipientDeliveryMode;
+
+  Future<void> rememberRecipientDeliveryMode(RecipientDeliveryMode mode) async {
+    if (_recipientDeliveryMode == mode) return;
+    _recipientDeliveryMode = mode;
+    await _persistHydratedEnvelope();
+  }
+
+  RecipientDeliveryMode? conversationDeliveryMode(String chatId) {
+    final accountKey = _accountKeyForJid(_xmppService?.myJid);
+    if (accountKey == null) return null;
+    return _conversationDeliveryModes[accountKey]?[chatId];
+  }
+
+  Future<void> rememberConversationDeliveryMode(
+    String chatId,
+    RecipientDeliveryMode mode,
+  ) async {
+    final accountKey = _accountKeyForJid(_xmppService?.myJid);
+    if (accountKey == null || chatId.isEmpty) return;
+    final modes = _conversationDeliveryModes.putIfAbsent(accountKey, () => {});
+    if (modes[chatId] == mode) return;
+    modes[chatId] = mode;
+    await _persistHydratedEnvelope();
+  }
+
   static const String _themeModeJsonKey = 'theme_mode';
   static const String _shadColorJsonKey = 'shad_color';
   static const String _desktopPrimaryPaneFractionJsonKey =
@@ -486,6 +519,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _persistVisibleState(state);
     _accountSettingsJsonByKey.remove(accountKey);
+    _conversationDeliveryModes.remove(accountKey);
     if (sameBareAddress(_xmppService?.myJid, normalizedAccountJid)) {
       await _settingsSyncSubscription?.cancel();
       _settingsSyncSubscription = null;
@@ -2217,6 +2251,23 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   SettingsState _fromEnvelopeJson(Map<String, dynamic> json) {
+    _recipientDeliveryMode = RecipientDeliveryMode.values
+        .where((mode) => mode.name == json[_recipientDeliveryModeKey])
+        .singleOrNull;
+    final modesByName = RecipientDeliveryMode.values.asNameMap();
+    _conversationDeliveryModes.clear();
+    for (final account in _mapFromJsonObject(
+      json[_conversationDeliveryModesKey],
+    ).entries) {
+      final modes = <String, RecipientDeliveryMode>{};
+      for (final entry in _mapFromJsonObject(account.value).entries) {
+        if (modesByName[entry.value] case final mode?
+            when entry.key.isNotEmpty) {
+          modes[entry.key] = mode;
+        }
+      }
+      if (modes.isNotEmpty) _conversationDeliveryModes[account.key] = modes;
+    }
     final storedVersion = json[_settingsEnvelopeVersionKey];
     _deviceAppearanceMigrationPending =
         json[_settingsEnvelopeAppearanceMigrationKey] == true ||
@@ -2377,6 +2428,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _persistVisibleState(state);
     return <String, dynamic>{
       _settingsEnvelopeVersionKey: _settingsEnvelopeVersion,
+      if (_recipientDeliveryMode case final mode?)
+        _recipientDeliveryModeKey: mode.name,
+      if (_conversationDeliveryModes.isNotEmpty)
+        _conversationDeliveryModesKey: {
+          for (final account in _conversationDeliveryModes.entries)
+            account.key: {
+              for (final entry in account.value.entries)
+                entry.key: entry.value.name,
+            },
+        },
       _settingsEnvelopeAppearanceMigrationKey:
           _deviceAppearanceMigrationPending,
       _settingsEnvelopeCalendarViewMigrationKey:

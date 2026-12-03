@@ -50,7 +50,6 @@ prepareMessageSend(
   ExistingSendConversation? conversation,
   String? suggestedAccount,
   bool confirmSourceAccount = false,
-  MessageTransport? transportPreference,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
@@ -63,15 +62,9 @@ prepareMessageSend(
     if (!recipient.included || !recipient.needsTransportSelection) continue;
     final address = recipient.target.composeAddress;
     if (address == null) throw XmppMessageException();
-    if (transportPreference != null &&
-        !await canAddRecipientAddress(context, address)) {
-      return null;
-    }
-    if (!context.mounted) return null;
     final transport = await resolveAddressTransportChoice(
       context,
       address: address,
-      preferredTransport: transportPreference,
     );
     if (!context.mounted || transport == null) return null;
     final target = await composeTargetForProtocol(
@@ -266,6 +259,7 @@ Future<Contact?> selectChatAccount(
         : composerTransport,
   ),
   chooseAccount: true,
+  skipCurrentAccount: true,
   accountPicker: accountPicker,
   hintBehavior: AddressTransportHintBehavior.autoAcceptHint,
 );
@@ -275,6 +269,7 @@ Future<Contact?> selectConversationRecipient(
   required Contact target,
   String? accountAddress,
   bool chooseAccount = false,
+  bool skipCurrentAccount = false,
   ConversationAccountPicker? accountPicker,
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.promptWithHint,
@@ -335,6 +330,10 @@ Future<Contact?> selectConversationRecipient(
       }
     }
     if (!context.mounted || account == null) return null;
+    if (skipCurrentAccount &&
+        sameNormalizedAddressValue(account, candidate.chat?.accountJid)) {
+      return null;
+    }
     return await context.read<ChatsCubit>().resolveConversationRecipient(
       target: candidate,
       accountAddress: account,
@@ -374,7 +373,9 @@ Future<void> openContactConversation(
   );
   if (!context.mounted || recipient == null) return;
   final chat = recipient.chat;
-  if (chat == null) return;
+  if (chat == null || context.read<ChatsCubit>().state.openJid == chat.chatId) {
+    return;
+  }
   await context.read<ChatsCubit>().openChat(
     jid: chat.chatId,
     composerTransport: recipient.configuredTransport,
@@ -389,7 +390,6 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
   bool Function()? isCurrent,
-  MessageTransport? preferredTransport,
 }) async {
   final Set<MessageTransport> known;
   try {
@@ -417,45 +417,23 @@ Future<MessageTransport?> resolveAddressTransportChoice(
     return null;
   }
   final domain = addressDomainPart(address);
-  final MessageTransport? method;
-  if (preferredTransport != null) {
-    final advertised =
-        domain != null && options.available.length > 1 && known.length < 2
-        ? await context.read<ChatsCubit>().recipientDomainTransports(domain)
-        : const <MessageTransport>{};
-    final detected = {...known, ...advertised};
-    final eligible = detected.isEmpty
-        ? options.available
-        : detected.intersection(options.available);
-    method = eligible.contains(preferredTransport)
-        ? preferredTransport
-        : eligible.singleOrNull;
-  } else if (options.automatic case final automatic?
+  if (options.automatic case final automatic?
       when options.available.length == 1 ||
           hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
     return automatic;
-  } else {
-    method = await showTransportChoiceDialog(
-      context,
-      address: address,
-      available: options.available,
-      title: title,
-      message: message,
-      defaultTransport: options.suggested,
-      domainHint: options.known.isEmpty && domain != null
-          ? context.read<ChatsCubit>().recipientDomainHint(domain)
-          : null,
-    );
   }
-  if (!context.mounted || isCurrent?.call() == false) return null;
-  if (method == null) {
-    if (preferredTransport != null) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.conversationAccountUnavailable,
-        ),
-      );
-    }
+  final method = await showTransportChoiceDialog(
+    context,
+    address: address,
+    available: options.available,
+    title: title,
+    message: message,
+    defaultTransport: options.suggested,
+    domainHint: options.known.isEmpty && domain != null
+        ? context.read<ChatsCubit>().recipientDomainHint(domain)
+        : null,
+  );
+  if (!context.mounted || isCurrent?.call() == false || method == null) {
     return null;
   }
   final endpoint = context.read<SettingsCubit>().state.endpointConfig;
