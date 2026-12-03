@@ -356,6 +356,7 @@ class _ChatMessageList extends StatefulWidget {
     required this.isLoadingEarlier,
     this.initialItemKey,
     this.readOnly = false,
+    this.showSearchResults = false,
   });
 
   final List<ChatTimelineItem> items;
@@ -376,6 +377,7 @@ class _ChatMessageList extends StatefulWidget {
   final bool isLoadingEarlier;
   final Object? initialItemKey;
   final bool readOnly;
+  final bool showSearchResults;
 
   @override
   State<_ChatMessageList> createState() => _ChatMessageListState();
@@ -534,6 +536,10 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   @override
   void didUpdateWidget(covariant _ChatMessageList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.showSearchResults != widget.showSearchResults) {
+      _scrollToBottomVisible = false;
+      _userScrolled = false;
+    }
     if (oldWidget.renderedMessagesHydrationKey !=
         widget.renderedMessagesHydrationKey) {
       _scheduleRenderedMessagesChanged(force: true);
@@ -564,7 +570,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     final collection = AxiCollectionFocus(
       controller: history?.controller,
       itemKeys: [
-        for (final item in items.reversed)
+        for (final item in widget.showSearchResults ? items : items.reversed)
           if (_isKeyboardHistoryItem(item)) item.id,
       ],
       initialItemKey: widget.initialItemKey,
@@ -576,100 +582,113 @@ class _ChatMessageListState extends State<_ChatMessageList> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _handleScrollNotification,
-                  child:
-                      NotificationListener<
-                        EmailHtmlEmbeddedScrollIntentNotification
-                      >(
-                        onNotification: _handleEmailHtmlEmbeddedScrollIntent,
-                        child: Listener(
-                          onPointerSignal: _handlePointerSignal,
-                          child: ListView.builder(
-                            key: PageStorageKey((
-                              'chat-timeline',
-                              history?.chatId,
-                            )),
-                            addSemanticIndexes: false,
-                            findChildIndexCallback: (key) {
-                              if (key is! ValueKey<String>) return null;
-                              final index = items.indexWhere(
-                                (item) => item.id == key.value,
-                              );
-                              return index < 0 ? null : index;
-                            },
-                            scrollCacheExtent: const ScrollCacheExtent.viewport(
-                              3,
-                            ),
-                            physics: messageListOptions.scrollPhysics,
-                            padding: EdgeInsets.zero,
-                            controller: _scrollController,
-                            reverse: true,
-                            itemCount:
-                                items.length +
-                                (shouldShowLoadEarlierSpinner ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (index == items.length) {
-                                return messageListOptions.loadEarlierBuilder ??
-                                    Padding(
-                                      padding: EdgeInsets.all(
-                                        context.spacing.m,
-                                      ),
-                                      child: const Center(
-                                        child: AxiProgressIndicator(),
-                                      ),
-                                    );
-                              }
-                              final ChatTimelineItem? previousItem =
-                                  index < items.length - 1
-                                  ? items[index + 1]
-                                  : null;
-                              final ChatTimelineItem? nextItem = index > 0
-                                  ? items[index - 1]
-                                  : null;
-                              final visualOrder = items.length - index;
-                              final row = _ChatMessageListRow(
-                                item: items[index],
-                                previousItem: previousItem,
-                                nextItem: nextItem,
-                                visualOrder: visualOrder,
-                                itemBuilder: itemBuilder,
-                                messageListOptions: messageListOptions,
-                                onTimelineItemMounted:
-                                    widget.onTimelineItemMounted,
-                                onTimelineItemUnmounted:
-                                    widget.onTimelineItemUnmounted,
-                                onMessageRowMounted: _handleMessageRowMounted,
-                                onMessageRowUnmounted:
-                                    _handleMessageRowUnmounted,
-                              );
-                              return RepaintBoundary(
-                                key: ValueKey<String>(items[index].id),
-                                child: _isKeyboardHistoryItem(items[index])
-                                    ? _ChatHistoryRow(
-                                        item: items[index],
-                                        visualOrder: visualOrder,
-                                        child: row,
-                                      )
-                                    : Semantics(
-                                        container: true,
-                                        sortKey: OrdinalSortKey(
-                                          visualOrder.toDouble(),
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: _handleScrollMetrics,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _handleScrollNotification,
+                    child:
+                        NotificationListener<
+                          EmailHtmlEmbeddedScrollIntentNotification
+                        >(
+                          onNotification: _handleEmailHtmlEmbeddedScrollIntent,
+                          child: Listener(
+                            onPointerSignal: _handlePointerSignal,
+                            child: ListView.builder(
+                              key: widget.showSearchResults
+                                  ? const PageStorageKey('chat-search-results')
+                                  : PageStorageKey((
+                                      'chat-timeline',
+                                      history?.chatId,
+                                    )),
+                              addSemanticIndexes: false,
+                              findChildIndexCallback: (key) {
+                                if (key is! ValueKey<String>) return null;
+                                final index = items.indexWhere(
+                                  (item) => item.id == key.value,
+                                );
+                                return index < 0 ? null : index;
+                              },
+                              scrollCacheExtent:
+                                  const ScrollCacheExtent.viewport(3),
+                              physics: messageListOptions.scrollPhysics,
+                              padding: EdgeInsets.zero,
+                              controller: _scrollController,
+                              reverse: !widget.showSearchResults,
+                              itemCount:
+                                  items.length +
+                                  (shouldShowLoadEarlierSpinner ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == items.length) {
+                                  return messageListOptions
+                                          .loadEarlierBuilder ??
+                                      Padding(
+                                        padding: EdgeInsets.all(
+                                          context.spacing.m,
                                         ),
-                                        child: row,
-                                      ),
-                              );
-                            },
+                                        child: const Center(
+                                          child: AxiProgressIndicator(),
+                                        ),
+                                      );
+                                }
+                                final ChatTimelineItem? previousItem =
+                                    index < items.length - 1
+                                    ? items[index + 1]
+                                    : null;
+                                final ChatTimelineItem? nextItem = index > 0
+                                    ? items[index - 1]
+                                    : null;
+                                final visualOrder = widget.showSearchResults
+                                    ? index + 1
+                                    : items.length - index;
+                                final row = _ChatMessageListRow(
+                                  item: items[index],
+                                  previousItem: widget.showSearchResults
+                                      ? nextItem
+                                      : previousItem,
+                                  nextItem: widget.showSearchResults
+                                      ? previousItem
+                                      : nextItem,
+                                  visualOrder: visualOrder,
+                                  itemBuilder: itemBuilder,
+                                  messageListOptions: messageListOptions,
+                                  onTimelineItemMounted:
+                                      widget.onTimelineItemMounted,
+                                  onTimelineItemUnmounted:
+                                      widget.onTimelineItemUnmounted,
+                                  onMessageRowMounted: _handleMessageRowMounted,
+                                  onMessageRowUnmounted:
+                                      _handleMessageRowUnmounted,
+                                );
+                                return RepaintBoundary(
+                                  key: ValueKey<String>(items[index].id),
+                                  child: _isKeyboardHistoryItem(items[index])
+                                      ? _ChatHistoryRow(
+                                          item: items[index],
+                                          visualOrder: visualOrder,
+                                          child: row,
+                                        )
+                                      : Semantics(
+                                          container: true,
+                                          sortKey: OrdinalSortKey(
+                                            visualOrder.toDouble(),
+                                          ),
+                                          child: row,
+                                        ),
+                                );
+                              },
+                            ),
                           ),
                         ),
-                      ),
+                  ),
                 ),
               ),
               if (messageListOptions.chatFooterBuilder != null)
                 messageListOptions.chatFooterBuilder!,
             ],
           ),
-          if (!scrollToBottomOptions.disabled && _scrollToBottomVisible)
+          if (!widget.showSearchResults &&
+              !scrollToBottomOptions.disabled &&
+              _scrollToBottomVisible)
             scrollToBottomOptions.scrollToBottomBuilder != null
                 ? scrollToBottomOptions.scrollToBottomBuilder!(
                     _scrollController,
@@ -699,11 +718,21 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   }
 
   void _handleScroll() {
-    if (_loadEarlierIfNeeded(fillViewport: false)) {
-      return;
+    if (widget.showSearchResults || !_scrollController.hasClients) return;
+    _loadEarlierIfNeeded(fillViewport: false);
+    _updateScrollToBottom(_scrollController.position);
+  }
+
+  bool _handleScrollMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0 && !widget.showSearchResults) {
+      _updateScrollToBottom(notification.metrics);
     }
+    return false;
+  }
+
+  void _updateScrollToBottom(ScrollMetrics metrics) {
     const double scrollToBottomThreshold = 200.0;
-    if (_scrollController.offset > scrollToBottomThreshold) {
+    if (metrics.extentBefore > scrollToBottomThreshold) {
       _showScrollToBottom();
     } else {
       _hideScrollToBottom();
@@ -721,7 +750,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
         notification.dragDetails != null) {
       widget.onUserScrollIntent();
     }
-    if (notification.depth == 0) {
+    if (notification.depth == 0 && !widget.showSearchResults) {
       if (notification is UserScrollNotification &&
           notification.direction != ScrollDirection.idle) {
         _userScrolled = true;
@@ -823,9 +852,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       _viewportFillLoadEarlierStartingCount = widget.items.length;
     } else if (!_isAtLoadEarlierEdge(effectiveMetrics)) {
       return false;
-    }
-    if (!fillViewport) {
-      _showScrollToBottom();
     }
     unawaited(widget.messageListOptions.onLoadEarlier!());
     return true;

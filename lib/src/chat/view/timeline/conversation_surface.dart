@@ -208,6 +208,7 @@ class _ChatComposerBottomPane extends StatelessWidget {
 class _ChatMainConversationSection extends StatelessWidget {
   const _ChatMainConversationSection({
     this.searchPanel,
+    required this.searchFiltering,
     required this.chatEntity,
     required this.state,
     required this.pinnedPanelVisible,
@@ -330,6 +331,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   });
 
   final Widget? searchPanel;
+  final bool searchFiltering;
   final chat_models.Chat? chatEntity;
   final ChatState state;
   final bool pinnedPanelVisible;
@@ -662,6 +664,7 @@ class _ChatMainConversationSection extends StatelessWidget {
           onPointerCancel: onPointerCancel,
           messageList: _ChatMainTimelineList(
             items: mainTimelineItems,
+            searchFiltering: searchFiltering,
             messageListOptions: messageListOptions,
             onRenderedMessagesChanged: onRenderedMessagesChanged,
             renderedMessagesHydrationKey: renderedMessagesHydrationKey,

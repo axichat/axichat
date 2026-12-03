@@ -255,10 +255,17 @@ class _GuestCalendarWidgetState
               _GuestBanner(
                 onNavigateBack: _handleBannerBackNavigation,
                 showBackButton: widget.showBackButton,
-                transferMenu: _GuestTransferMenu(
-                  state: state,
-                  showViewActions: _showOverflowViewActions,
-                  includeWeekViewAction: _includeWeekViewAction,
+                transferMenu: ListenableBuilder(
+                  listenable: mobileTabController,
+                  builder: (context, child) =>
+                      usesDesktopLayout || mobileTabController.index == 0
+                      ? child!
+                      : const SizedBox.shrink(),
+                  child: _GuestTransferMenu(
+                    state: state,
+                    showViewActions: _showOverflowViewActions,
+                    includeWeekViewAction: _includeWeekViewAction,
+                  ),
                 ),
               ),
               Expanded(child: layout),

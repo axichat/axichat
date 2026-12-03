@@ -233,11 +233,24 @@ abstract class CalendarExperienceState<
             state.isSelectionMode &&
             _mobileTabController.index != 1;
 
-        final Widget navigation = buildNavigation(
-          context,
-          state,
-          spec,
-          usesDesktopLayout,
+        final date = state.selectedDate;
+        final zone = DateTime(date.year, date.month, date.day, 12).timeZoneName;
+        final Widget navigation = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            buildNavigation(context, state, spec, usesDesktopLayout),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: context.spacing.m,
+                bottom: context.spacing.xs,
+              ),
+              child: Text(
+                '${context.l10n.meetingTimeZoneLabel}${context.l10n.commonLabelSeparator}$zone',
+                style: context.textTheme.supporting,
+              ),
+            ),
+          ],
         );
         final Widget? errorBanner = buildErrorBanner(
           context,
@@ -342,20 +355,21 @@ abstract class CalendarExperienceState<
           desktopBodyHeader: desktopBodyHeader,
           sidebar: usesDesktopLayout || onOpenMeetings == null
               ? sidebar
-              : Scaffold(
-                  backgroundColor: context.colorScheme.background,
-                  floatingActionButtonAnimator:
-                      FloatingActionButtonAnimator.noAnimation,
-                  body: sidebar,
-                  floatingActionButton:
-                      context.designMode.isRefined &&
-                          MediaQuery.viewInsetsOf(context).bottom > 0
-                      ? null
-                      : AxiFab(
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    sidebar,
+                    if (mediaQuery.viewInsets.bottom == 0)
+                      PositionedDirectional(
+                        end: context.spacing.m,
+                        bottom: context.spacing.m,
+                        child: AxiFab(
                           text: context.l10n.meetingsTitle,
                           iconData: Icons.groups_outlined,
                           onPressed: onOpenMeetings,
                         ),
+                      ),
+                  ],
                 ),
           calendarGrid: AxiContextMenu(
             controller: _quickAddController,

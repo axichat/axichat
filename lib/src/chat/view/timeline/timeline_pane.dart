@@ -157,6 +157,7 @@ class _ChatConversationPane extends StatelessWidget {
 class _ChatMainTimelineList extends StatelessWidget {
   const _ChatMainTimelineList({
     required this.items,
+    required this.searchFiltering,
     required this.messageListOptions,
     required this.onRenderedMessagesChanged,
     required this.renderedMessagesHydrationKey,
@@ -238,6 +239,7 @@ class _ChatMainTimelineList extends StatelessWidget {
   });
 
   final List<ChatTimelineItem> items;
+  final bool searchFiltering;
   final MessageListOptions messageListOptions;
   final ValueChanged<List<Message>> onRenderedMessagesChanged;
   final Object? renderedMessagesHydrationKey;
@@ -451,6 +453,7 @@ class _ChatMainTimelineList extends StatelessWidget {
         onLoadEarlier: messageListOptions.onLoadEarlier,
         child: _ChatMessageList(
           items: items,
+          showSearchResults: searchFiltering,
           initialItemKey: _initialHistoryItemKey(
             items: items,
             requestedMessageId: state.scrollTargetMessageId,

@@ -1440,6 +1440,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                   );
                 }
                 return _ChatMainConversationSection(
+                  searchFiltering: searchFiltering,
                   searchPanel: owner._chatRoute.isSearch
                       ? const _ChatTopPanelVisibility(
                           visible: true,
