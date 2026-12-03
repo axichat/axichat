@@ -276,6 +276,15 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         status: MeetingActionStatus.sending,
         meetingKey: event.targetMeetingKey,
         responseStatus: event.attendeeResponse,
+        reviewedResponseRequest: event is MeetingResponseSendRequested
+            ? event.reviewedRequest
+            : null,
+        responseBeforeSendId: event is MeetingResponseSendRequested
+            ? state
+                  .meetingForKey(event.meetingKey)
+                  ?.latestLocalReply
+                  ?.sourceMessageId
+            : null,
         recipientOutcomes: recipientOutcomes,
       ),
     );
@@ -291,9 +300,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           meeting.lifecycle == MeetingLifecycle.cancelled ||
           meeting.lifecycle == MeetingLifecycle.invalid ||
           current == null ||
-          current.uid != reviewed.uid ||
-          current.sequence != reviewed.sequence ||
-          current.dtStamp != reviewed.dtStamp) {
+          !current.hasSameRevision(reviewed)) {
         _emitFailure(
           emit,
           event,
@@ -397,6 +404,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   _performSend(MeetingSendRequested event) async {
@@ -471,6 +479,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
     result, {
     required ReminderPreferences? initialReminders,
@@ -513,7 +522,14 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           : MeetingActionStatus.success,
       meetingKey: result.meetingKey,
       responseStatus: event.attendeeResponse,
+      reviewedResponseRequest: event is MeetingResponseSendRequested
+          ? event.reviewedRequest
+          : null,
+      responseBeforeSendId: state
+          .actionFor(event.actionKey)
+          ?.responseBeforeSendId,
       failure: hasFailures ? MeetingFailure.sendFailed : null,
+      localPersistenceFailed: result.localPersistenceFailed,
       recipientOutcomes: recipientOutcomes,
     );
     _emitAction(emit, event.actionKey, action);
@@ -686,6 +702,12 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         status: MeetingActionStatus.failure,
         meetingKey: event.targetMeetingKey,
         responseStatus: event.attendeeResponse,
+        reviewedResponseRequest: event is MeetingResponseSendRequested
+            ? event.reviewedRequest
+            : null,
+        responseBeforeSendId: state
+            .actionFor(event.actionKey)
+            ?.responseBeforeSendId,
         failure: failure,
         recipientOutcomes: recipientOutcomes,
       ),
@@ -717,6 +739,10 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     if (previous == null ||
         previous.kind != event.actionKind ||
         previous.responseStatus != event.attendeeResponse) {
+      return const <ComposerRecipientKey, SendRecipientOutcome>{};
+    }
+    if (event is MeetingResponseSendRequested &&
+        !previous.isForResponseRequest(event.reviewedRequest)) {
       return const <ComposerRecipientKey, SendRecipientOutcome>{};
     }
     return previous.recipientOutcomes;

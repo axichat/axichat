@@ -328,6 +328,13 @@ final class ChatImportantMessageSelected extends ChatEvent {
   List<Object?> get props => [messageReferenceId, exactStanzaId];
 }
 
+final class ChatHistoryJumpCancelled extends ChatEvent {
+  const ChatHistoryJumpCancelled();
+
+  @override
+  List<Object?> get props => [];
+}
+
 final class ChatRoomMembersOpened extends ChatEvent {
   const ChatRoomMembersOpened();
 

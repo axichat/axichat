@@ -121,6 +121,10 @@ abstract class ChatsState with _$ChatsState {
             !chat.isDetachedArchive,
       )
       .toList(growable: false);
+
+  List<Chat> get emailRecipientChats => recipientChats
+      .where((chat) => chat.defaultTransport.isEmail)
+      .toList(growable: false);
 }
 
 @immutable
@@ -266,6 +270,7 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: route,
       chatCalendarOpen: route.isCalendar,
+      pendingOpenMessage: null,
       composerTransport: null,
     );
   }
@@ -285,6 +290,7 @@ final class ChatNavigationSession {
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
+      pendingOpenMessage: null,
       composerTransport: null,
     );
   }
@@ -301,6 +307,7 @@ final class ChatNavigationSession {
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
+      pendingOpenMessage: null,
       composerTransport: null,
     );
   }
@@ -311,6 +318,7 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: ChatRouteIndex.main,
       chatCalendarOpen: false,
+      pendingOpenMessage: null,
       composerTransport: null,
     );
   }

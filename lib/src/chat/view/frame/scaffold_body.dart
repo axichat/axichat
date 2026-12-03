@@ -594,27 +594,13 @@ class _ChatScaffoldBody extends StatelessWidget {
             .select<
               MeetingBloc?,
               Map<
-                ({
-                  String chatId,
-                  int accountId,
-                  String messageId,
-                  String attachmentId,
-                }),
+                ({int accountId, String messageId, String attachmentId}),
                 String
               >
             >(
-              (bloc) => {
-                if (bloc != null)
-                  for (final meeting in bloc.state.allMeetings)
-                    for (final message in meeting.messages)
-                      if (message.source.chatId == state.chat?.chatId)
-                        (
-                          chatId: message.source.chatId,
-                          accountId: message.key.deltaAccountId,
-                          messageId: message.sourceMessageId,
-                          attachmentId: message.attachment.id,
-                        ): message.localAccountAddress,
-              },
+              (bloc) =>
+                  bloc?.state.attachmentMailboxesForChat(state.chat?.chatId) ??
+                  const {},
             );
         final timelineItems = loadingMessages
             ? const <ChatTimelineItem>[]
@@ -679,12 +665,13 @@ class _ChatScaffoldBody extends StatelessWidget {
                 meetingMailboxForAttachment: meetingAttachments.isEmpty
                     ? null
                     : (message, attachmentId) =>
-                          meetingAttachments[(
-                            chatId: message.chatId,
-                            accountId: message.deltaAccountId,
-                            messageId: message.stanzaID,
-                            attachmentId: attachmentId,
-                          )],
+                          message.chatId != state.chat?.chatId
+                          ? null
+                          : meetingAttachments[(
+                              accountId: message.deltaAccountId,
+                              messageId: message.stanzaID,
+                              attachmentId: attachmentId,
+                            )],
                 reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
                 participantsForBanner: owner._participantsForBanner,
                 avatarPathForBareJid: avatarPathForBareJid,

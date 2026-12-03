@@ -184,6 +184,7 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
   required String body,
   required List<String> attachmentNames,
   bool? requestFocus,
+  String? notice,
 }) {
   return showFadeScaleDialog<EmailSendConfirmationDecision>(
     context: context,
@@ -192,6 +193,7 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
       recipients: recipients,
       body: body,
       attachmentNames: attachmentNames,
+      notice: notice,
     ),
   );
 }
@@ -201,11 +203,13 @@ class _EmailSendConfirmationDialog extends StatefulWidget {
     required this.recipients,
     required this.body,
     required this.attachmentNames,
+    this.notice,
   });
 
   final List<String> recipients;
   final String body;
   final List<String> attachmentNames;
+  final String? notice;
 
   @override
   State<_EmailSendConfirmationDialog> createState() =>
@@ -273,6 +277,8 @@ class _EmailSendConfirmationDialogState
         spacing: spacing.s,
         children: [
           Text(l10n.emailSendConfirmMessage, style: context.textTheme.small),
+          if (widget.notice case final notice?)
+            Text(notice, style: context.textTheme.small),
           _EmailSendPreview(
             label: l10n.emailSendConfirmRecipientsLabel,
             value: recipientsText,
@@ -288,15 +294,16 @@ class _EmailSendConfirmationDialogState
             value: attachmentsText,
             maxHeight: maxPreviewHeight,
           ),
-          AxiCheckboxFormField(
-            initialValue: _dontShowAgain,
-            inputLabel: Text(l10n.emailSendConfirmDontShowAgain),
-            onChanged: (value) {
-              setState(() {
-                _dontShowAgain = value;
-              });
-            },
-          ),
+          if (widget.notice == null)
+            AxiCheckboxFormField(
+              initialValue: _dontShowAgain,
+              inputLabel: Text(l10n.emailSendConfirmDontShowAgain),
+              onChanged: (value) {
+                setState(() {
+                  _dontShowAgain = value;
+                });
+              },
+            ),
         ],
       ),
     );

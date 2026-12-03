@@ -86,8 +86,11 @@ final class MeetingActionState extends Equatable {
     required this.status,
     this.meetingKey,
     this.responseStatus,
+    this.reviewedResponseRequest,
+    this.responseBeforeSendId,
     this.failure,
     this.reminders,
+    this.localPersistenceFailed = false,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const <ComposerRecipientKey, SendRecipientOutcome>{},
   }) : recipientOutcomes =
@@ -99,9 +102,24 @@ final class MeetingActionState extends Equatable {
   final MeetingActionStatus status;
   final String? meetingKey;
   final CalendarParticipantStatus? responseStatus;
+  final CalendarSchedulingMessage? reviewedResponseRequest;
+  final String? responseBeforeSendId;
   final MeetingFailure? failure;
   final ReminderPreferences? reminders;
+  final bool localPersistenceFailed;
   final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+
+  bool isForResponseRequest(CalendarSchedulingMessage? request) =>
+      request != null &&
+      reviewedResponseRequest?.hasSameRevision(request) == true;
+
+  bool get hasUnknownResponseOutcome =>
+      kind == MeetingActionKind.response &&
+      recipientOutcomes.containsValue(SendRecipientOutcome.unknown);
+
+  bool hasNewResponseReply(MeetingMessage reply) =>
+      reply.sourceMessageId != responseBeforeSendId &&
+      reply.replyingAttendee?.status == responseStatus;
 
   Set<ComposerRecipientKey> get incompleteRecipientKeys =>
       Set<ComposerRecipientKey>.unmodifiable(
@@ -137,8 +155,11 @@ final class MeetingActionState extends Equatable {
     status,
     meetingKey,
     responseStatus,
+    reviewedResponseRequest,
+    responseBeforeSendId,
     failure,
     reminders,
+    localPersistenceFailed,
     recipientOutcomes,
   ];
 }
@@ -169,6 +190,49 @@ final class MeetingState extends Equatable {
   final Map<String, MeetingActionState> actionsByKey;
   final Map<String, ReminderPreferences> pendingReminderPreferences;
   final Map<String, int> pendingReminderSaves;
+
+  static final _attachmentMailboxes =
+      Expando<
+        Map<
+          String,
+          Map<({int accountId, String messageId, String attachmentId}), String>
+        >
+      >();
+
+  Map<({int accountId, String messageId, String attachmentId}), String>
+  attachmentMailboxesForChat(String? chatId) {
+    if (chatId == null) return const {};
+    if (_attachmentMailboxes[allMeetings] case final cached?) {
+      return cached[chatId] ?? const {};
+    }
+    final byChat =
+        <
+          String,
+          Map<({int accountId, String messageId, String attachmentId}), String>
+        >{};
+    for (final meeting in allMeetings) {
+      for (final message in meeting.messages) {
+        final entries = byChat.putIfAbsent(message.source.chatId, () => {});
+        entries[(
+              accountId: message.key.deltaAccountId,
+              messageId: message.sourceMessageId,
+              attachmentId: message.attachment.id,
+            )] =
+            message.localAccountAddress;
+      }
+    }
+    final index = byChat.map(
+      (chat, entries) => MapEntry(
+        chat,
+        Map<
+          ({int accountId, String messageId, String attachmentId}),
+          String
+        >.unmodifiable(entries),
+      ),
+    );
+    _attachmentMailboxes[allMeetings] = index;
+    return index[chatId] ?? const {};
+  }
 
   bool get hasConfiguredAccount => accounts.isNotEmpty;
 

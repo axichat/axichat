@@ -463,8 +463,23 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     for (final message in messages)
       if (message.isEmailBackedOpenPgpContent) message.stanzaID,
   };
+  final meetingProjection = meetingMailboxForAttachment == null
+      ? (
+          emails: const <String, ChatTimelineMeetingEmail>{},
+          ambiguousIds: const <String>{},
+        )
+      : _meetingEmailsByMessageId(
+          messages: messages,
+          attachmentsForMessage: attachmentsForMessage,
+          meetingMailboxForAttachment: meetingMailboxForAttachment,
+        );
+  final meetingEmails = meetingProjection.emails;
   final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
     messages: messages,
+    groupKeyForMessage: (message) =>
+        meetingProjection.ambiguousIds.contains(message.stanzaID)
+        ? null
+        : rfcEmailGroupKey(message),
     attachmentsForMessage: attachmentsForMessage,
     bodyTextForMessage: (message) => rfcEmailBodyText(
       message: message,
@@ -478,13 +493,6 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
     requireMeaningfulBody: false,
   );
-  final meetingEmails = meetingMailboxForAttachment == null
-      ? const <String, ChatTimelineMeetingEmail>{}
-      : _meetingEmailsByMessageId(
-          messages: messages,
-          attachmentsForMessage: attachmentsForMessage,
-          meetingMailboxForAttachment: meetingMailboxForAttachment,
-        );
   final visibleUnreadBoundary = _visibleUnreadBoundary(
     unreadBoundaryMessageId: unreadBoundaryMessageId,
     messages: messages,
@@ -637,7 +645,8 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   return List<ChatTimelineItem>.unmodifiable(timelineItems);
 }
 
-Map<String, ChatTimelineMeetingEmail> _meetingEmailsByMessageId({
+({Map<String, ChatTimelineMeetingEmail> emails, Set<String> ambiguousIds})
+_meetingEmailsByMessageId({
   required List<Message> messages,
   required List<String> Function(Message message) attachmentsForMessage,
   required String? Function(Message message, String attachmentId)
@@ -656,6 +665,7 @@ Map<String, ChatTimelineMeetingEmail> _meetingEmailsByMessageId({
   }
 
   final byMessageId = <String, ChatTimelineMeetingEmail>{};
+  final ambiguousIds = <String>{};
   for (final source in messages) {
     if (!source.isEmailBacked ||
         source.retracted ||
@@ -677,22 +687,19 @@ Map<String, ChatTimelineMeetingEmail> _meetingEmailsByMessageId({
               source.hasSameEmailRfcGroup(part),
         )
         .toList(growable: false);
-    final storedRoots = rfcParts
-        .map((part) => part.emailPartRoot)
-        .nonNulls
-        .toSet();
-    final group = source.selectedEmailParts([
-      ...{
-        source.stanzaID: source,
-        for (final part in byRoot[source.emailPartRoot] ?? const <Message>[])
-          if (source.hasSameStoredEmailParts(part)) part.stanzaID: part,
-        for (final part in rfcParts)
-          if (source.emailPartRoot != null ||
-              storedRoots.length <= 1 ||
-              part.emailPartRoot == null)
-            part.stanzaID: part,
-      }.values,
-    ]);
+    if (rfcParts.any(
+      (part) =>
+          part.stanzaID != source.stanzaID &&
+          !source.hasSameStoredEmailParts(part),
+    )) {
+      ambiguousIds.addAll(rfcParts.map((part) => part.stanzaID));
+    }
+    final storedParts = byRoot[source.emailPartRoot];
+    final group = storedParts == null
+        ? [source]
+        : source.selectedEmailParts(
+            storedParts.where(source.hasSameStoredEmailParts).toList(),
+          );
     if (group.any((part) => byMessageId.containsKey(part.stanzaID))) continue;
     final attachmentSources = <String, Message>{};
     final calendarIds = <String>{};
@@ -722,7 +729,7 @@ Map<String, ChatTimelineMeetingEmail> _meetingEmailsByMessageId({
       byMessageId[part.stanzaID] = meetingEmail;
     }
   }
-  return byMessageId;
+  return (emails: byMessageId, ambiguousIds: ambiguousIds);
 }
 
 ({String? messageId, bool shouldInsert}) _visibleUnreadBoundary({

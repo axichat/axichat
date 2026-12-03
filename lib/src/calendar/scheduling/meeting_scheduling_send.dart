@@ -4,7 +4,12 @@
 part of 'meeting_scheduling_service.dart';
 
 extension _MeetingSchedulingSend on MeetingSchedulingService {
-  Future<Map<ComposerRecipientKey, SendRecipientOutcome>>
+  Future<
+    ({
+      Map<ComposerRecipientKey, SendRecipientOutcome> outcomes,
+      bool localPersistenceFailed,
+    })
+  >
   _sendSchedulingMessage({
     required MeetingKey meetingKey,
     required CalendarMethod method,
@@ -49,17 +54,19 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
             quotedStanzaId: quotedStanzaId,
             quotedDeltaMsgId: quotedDeltaMsgId,
           );
-      return Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
-        for (final MapEntry<ComposerRecipientKey, FanOutRecipientState> entry
-            in report.statusesByTargetKey(recipients).entries)
-          entry.key: switch (entry.value) {
-            FanOutRecipientState.submitted => SendRecipientOutcome.completed,
-            FanOutRecipientState.unknown => SendRecipientOutcome.unknown,
-            FanOutRecipientState.notSubmitted => SendRecipientOutcome.failed,
-            FanOutRecipientState.queued ||
-            FanOutRecipientState.sending => SendRecipientOutcome.notAttempted,
-          },
-      });
+      return (
+        localPersistenceFailed: report.hasLocalPersistenceFailures,
+        outcomes: Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
+          for (final entry in report.statusesByTargetKey(recipients).entries)
+            entry.key: switch (entry.value) {
+              FanOutRecipientState.submitted => SendRecipientOutcome.completed,
+              FanOutRecipientState.unknown => SendRecipientOutcome.unknown,
+              FanOutRecipientState.notSubmitted => SendRecipientOutcome.failed,
+              FanOutRecipientState.queued ||
+              FanOutRecipientState.sending => SendRecipientOutcome.notAttempted,
+            },
+        }),
+      );
     } on EmailServiceException {
       return _recipientOutcomes(recipients, SendRecipientOutcome.failed);
     } on EmailProvisioningException {
@@ -89,13 +96,20 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     }
   }
 
-  Map<ComposerRecipientKey, SendRecipientOutcome> _recipientOutcomes(
+  ({
+    Map<ComposerRecipientKey, SendRecipientOutcome> outcomes,
+    bool localPersistenceFailed,
+  })
+  _recipientOutcomes(
     List<EmailRecipientIntent> recipients,
     SendRecipientOutcome outcome,
-  ) => Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
-    for (final EmailRecipientIntent recipient in recipients)
-      recipient.recipientKey: outcome,
-  });
+  ) => (
+    outcomes: Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({
+      for (final EmailRecipientIntent recipient in recipients)
+        recipient.recipientKey: outcome,
+    }),
+    localPersistenceFailed: false,
+  );
 
   void _validateSchedulingPayload(String ics) {
     if (!isWithinUtf8ByteLimit(ics, maxBytes: maxMessageTextBytes)) {

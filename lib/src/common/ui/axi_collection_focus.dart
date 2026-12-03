@@ -88,7 +88,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
     return owner._entryNode.focusedControlInTree;
   }
 
-  Future<bool> focusItem(Object itemKey) async {
+  Future<bool> focusItem(Object itemKey, {bool reveal = true}) async {
     final owner = _owner;
     if (owner == null || !_itemKeys.contains(itemKey)) return false;
     final origin = _focusedControl(owner);
@@ -97,7 +97,9 @@ class AxiCollectionFocusController extends ChangeNotifier {
     _restoreWhenRegistered = null;
     try {
       final revealItem = owner.widget.revealItem;
-      if (revealItem != null && !await revealItem(itemKey)) return false;
+      if (reveal && revealItem != null && !await revealItem(itemKey)) {
+        return false;
+      }
       if (_pendingReveal != request ||
           _owner != owner ||
           !_itemKeys.contains(itemKey) ||
@@ -108,7 +110,9 @@ class AxiCollectionFocusController extends ChangeNotifier {
       if (node == null || node.context == null || !node.canRequestFocus) {
         return false;
       }
-      if (revealItem == null) await Scrollable.ensureVisible(node.context!);
+      if (reveal && revealItem == null) {
+        await Scrollable.ensureVisible(node.context!);
+      }
       if (_pendingReveal != request ||
           _owner != owner ||
           _focusedControl(owner) != origin) {

@@ -507,6 +507,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   sendRequest({
@@ -551,6 +552,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   sendUpdate({
@@ -594,6 +596,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   reschedule({
@@ -721,6 +724,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   _sendUpdateModel({
@@ -759,6 +763,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   _prepareAndSendOrganizerRequest({
@@ -815,6 +820,7 @@ final class MeetingSchedulingService {
     final ComposerSendProgress sendProgress = ComposerSendProgress(
       sendRecipients.map((recipient) => recipient.recipientKey),
     );
+    var localPersistenceFailed = false;
     if (removedRecipients.isNotEmpty) {
       final String cancellationIcs = _codec.encodeScheduling(
         method: CalendarMethod.cancel,
@@ -831,8 +837,7 @@ final class MeetingSchedulingService {
         recurrenceId: revision.previousRequest?.recurrenceId,
         recurrenceRange: revision.previousRequest?.recurrenceRange,
       );
-      final Map<ComposerRecipientKey, SendRecipientOutcome>
-      cancellationOutcomes = await _sendSchedulingMessage(
+      final cancellation = await _sendSchedulingMessage(
         meetingKey: revision.key,
         method: CalendarMethod.cancel,
         ics: cancellationIcs,
@@ -840,24 +845,26 @@ final class MeetingSchedulingService {
         subject: removedGuestSubject,
         body: removedGuestBody,
       );
-      sendProgress.applyOutcomes(cancellationOutcomes);
+      sendProgress.applyOutcomes(cancellation.outcomes);
+      localPersistenceFailed |= cancellation.localPersistenceFailed;
     }
     if (requestRecipients.isNotEmpty) {
-      final Map<ComposerRecipientKey, SendRecipientOutcome> requestOutcomes =
-          await _sendSchedulingMessage(
-            meetingKey: revision.key,
-            method: CalendarMethod.request,
-            ics: revision.request.rawIcs,
-            visibleRecipients: requestRecipients,
-            subject: subject,
-            body: body,
-            htmlBody: htmlBody,
-          );
-      sendProgress.applyOutcomes(requestOutcomes);
+      final request = await _sendSchedulingMessage(
+        meetingKey: revision.key,
+        method: CalendarMethod.request,
+        ics: revision.request.rawIcs,
+        visibleRecipients: requestRecipients,
+        subject: subject,
+        body: body,
+        htmlBody: htmlBody,
+      );
+      sendProgress.applyOutcomes(request.outcomes);
+      localPersistenceFailed |= request.localPersistenceFailed;
     }
     return (
       meetingKey: revision.key.value,
       recipientOutcomes: sendProgress.outcomes,
+      localPersistenceFailed: localPersistenceFailed,
     );
   }
 
@@ -1187,6 +1194,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   respond({
@@ -1249,21 +1257,21 @@ final class MeetingSchedulingService {
       recurrenceId: stored.recurrenceId,
       recurrenceRange: stored.recurrenceRange,
     );
-    final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
-        await _sendSchedulingMessage(
-          meetingKey: meeting.key,
-          method: CalendarMethod.reply,
-          ics: ics,
-          visibleRecipients: visibleRecipients,
-          subject: subject,
-          body: body,
-          htmlBody: htmlBody,
-          quotedStanzaId: meeting.requestSource?.source.stanzaID,
-          quotedDeltaMsgId: meeting.requestSource?.source.deltaMsgId,
-        );
+    final result = await _sendSchedulingMessage(
+      meetingKey: meeting.key,
+      method: CalendarMethod.reply,
+      ics: ics,
+      visibleRecipients: visibleRecipients,
+      subject: subject,
+      body: body,
+      htmlBody: htmlBody,
+      quotedStanzaId: meeting.requestSource?.source.stanzaID,
+      quotedDeltaMsgId: meeting.requestSource?.source.deltaMsgId,
+    );
     return (
       meetingKey: meeting.key.value,
-      recipientOutcomes: recipientOutcomes,
+      recipientOutcomes: result.outcomes,
+      localPersistenceFailed: result.localPersistenceFailed,
     );
   }
 
@@ -1271,6 +1279,7 @@ final class MeetingSchedulingService {
     ({
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+      bool localPersistenceFailed,
     })
   >
   cancel({
@@ -1331,19 +1340,19 @@ final class MeetingSchedulingService {
       recurrenceId: stored.recurrenceId,
       recurrenceRange: stored.recurrenceRange,
     );
-    final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
-        await _sendSchedulingMessage(
-          meetingKey: meeting.key,
-          method: CalendarMethod.cancel,
-          ics: ics,
-          visibleRecipients: sendRecipients,
-          subject: subject,
-          body: body,
-          htmlBody: htmlBody,
-        );
+    final result = await _sendSchedulingMessage(
+      meetingKey: meeting.key,
+      method: CalendarMethod.cancel,
+      ics: ics,
+      visibleRecipients: sendRecipients,
+      subject: subject,
+      body: body,
+      htmlBody: htmlBody,
+    );
     return (
       meetingKey: meeting.key.value,
-      recipientOutcomes: recipientOutcomes,
+      recipientOutcomes: result.outcomes,
+      localPersistenceFailed: result.localPersistenceFailed,
     );
   }
 

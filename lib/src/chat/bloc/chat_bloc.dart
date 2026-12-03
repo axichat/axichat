@@ -445,6 +445,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatPinnedMessageNoticeHidden>(_onChatPinnedMessageNoticeHidden);
     on<ChatPinnedMessageSelected>(_onChatPinnedMessageSelected);
     on<ChatImportantMessageSelected>(_onChatImportantMessageSelected);
+    on<ChatHistoryJumpCancelled>((event, emit) {
+      _historyJumpRequest = null;
+      _pendingScrollTargetMessageId = null;
+    });
     on<_RoomStateUpdated>(_onRoomStateUpdated, transformer: restartable());
     on<_RosterUpdated>(_onRosterUpdated);
     on<_RoomChatsUpdated>(_onRoomChatsUpdated);
@@ -787,6 +791,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   bool _sessionUnreadBoundaryResolved = false;
   bool _unreadBoundaryScrollRequested = false;
   String? _pendingScrollTargetMessageId;
+  ChatEvent? _historyJumpRequest;
   final String _chatArchiveSessionId;
 
   RestartableTimer? _typingTimer;
@@ -1164,13 +1169,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (message.emailRfcGroupKey == null) {
         continue;
       }
-      final siblings = await _messageService.loadEmailMessagesByRfcGroup(
+      final rfcParts = await _messageService.loadEmailMessagesByRfcGroup(
         message,
       );
+      final siblings = message.emailPartsWithoutConflictingRoots(
+        rfcParts.where(message.hasSameEmailRfcGroup).toList(growable: false),
+      );
       for (final sibling in siblings) {
-        if (sibling.emailRfcGroupKey != message.emailRfcGroupKey) {
-          continue;
-        }
         if (includeAlreadyDisplayed
             ? !_countsTowardUnread(sibling)
             : !_isUnreadCandidate(sibling)) {
@@ -5671,6 +5676,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null) {
       return;
     }
+    _beginHistoryJump(event);
     final currentMessage = _messageForProtocolReference(state.items, messageId);
     if (currentMessage != null) {
       _pendingScrollTargetMessageId = null;
@@ -5690,12 +5696,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chat: chat,
       messageId: messageId,
     );
+    if (!_isCurrentHistoryJump(event, chat)) return;
     if (target == null || target.timestamp == null) {
       _pendingScrollTargetMessageId = null;
       return;
     }
     _pendingScrollTargetMessageId = target.stanzaID;
     await _subscribeThroughMessage(chat: chat, target: target);
+    if (!_isCurrentHistoryJump(event, chat)) return;
     if (_containsMessageId(state.items, target.stanzaID)) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, target.stanzaID);
@@ -5714,6 +5722,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null) {
       return;
     }
+    _beginHistoryJump(event);
     final currentMessage = event.exactStanzaId
         ? state.items.where((item) => item.stanzaID == messageId).firstOrNull
         : _messageForProtocolReference(state.items, messageId);
@@ -5740,17 +5749,29 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chat: chat,
             messageId: messageId,
           );
+    if (!_isCurrentHistoryJump(event, chat)) return;
     if (target == null || target.timestamp == null) {
       _pendingScrollTargetMessageId = null;
       return;
     }
     _pendingScrollTargetMessageId = target.stanzaID;
     await _subscribeThroughMessage(chat: chat, target: target);
+    if (!_isCurrentHistoryJump(event, chat)) return;
     if (_containsMessageId(state.items, target.stanzaID)) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, target.stanzaID);
     }
   }
+
+  void _beginHistoryJump(ChatEvent event) {
+    _historyJumpRequest = event;
+    _pendingScrollTargetMessageId = null;
+    _unreadBoundaryScrollRequested = true;
+  }
+
+  bool _isCurrentHistoryJump(ChatEvent event, Chat chat) =>
+      identical(event, _historyJumpRequest) &&
+      state.chat?.chatId == chat.chatId;
 
   Set<String> _missingPinnedMessageIds(List<PinnedMessageItem> items) {
     final missing = <String>{};

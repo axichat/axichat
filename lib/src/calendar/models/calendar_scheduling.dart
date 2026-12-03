@@ -61,6 +61,11 @@ class CalendarSchedulingMessage {
   bool get isRequest => method.isRequest;
   bool get isReply => method.isReply;
   bool get isCancel => method.isCancel;
+
+  bool hasSameRevision(CalendarSchedulingMessage other) =>
+      uid == other.uid &&
+      sequence == other.sequence &&
+      dtStamp == other.dtStamp;
 }
 
 @immutable

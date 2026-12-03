@@ -1313,11 +1313,25 @@ extension MessageContent on Message {
       other.deltaChatId == deltaChatId &&
       other.senderJid == senderJid;
 
+  List<Message> emailPartsWithoutConflictingRoots(List<Message> candidates) {
+    final roots = {
+      ?emailPartRoot,
+      ...candidates.map((part) => part.emailPartRoot).nonNulls,
+    };
+    if (roots.length < 2) return candidates;
+    return candidates
+        .where(
+          (part) => part.stanzaID == stanzaID || hasSameStoredEmailParts(part),
+        )
+        .toList(growable: false);
+  }
+
   List<Message> selectedEmailParts(List<Message> candidates) {
+    final unambiguous = emailPartsWithoutConflictingRoots(candidates);
     final root = emailPartRoot;
     final scoped = root == null
-        ? candidates
-        : candidates
+        ? unambiguous
+        : unambiguous
               .where(
                 (part) =>
                     part.emailPartRoot == null || hasSameStoredEmailParts(part),

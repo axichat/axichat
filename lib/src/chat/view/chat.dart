@@ -1047,6 +1047,7 @@ class _ChatState extends State<_ChatSession> {
   List<Message> _cachedFilteredItems = const [];
   Map<String, int> _cachedFilteredItemIndexByStanzaId = const {};
   List<ChatTimelineItem> _cachedTimelineItems = const [];
+  Map<String, ChatTimelineMeetingEmail> _meetingEmailsBySourceId = const {};
   final _bubbleWidthByMessageId = <String, double>{};
   final _emailWebViewHeightByContentKey =
       <String, ({String messageId, double height})>{};
@@ -2235,8 +2236,17 @@ class _ChatState extends State<_ChatSession> {
     }
     thresholdMessages.sort((left, right) => left.index.compareTo(right.index));
     return Set<String>.unmodifiable(
-      thresholdMessages.map((entry) => entry.messageId),
+      thresholdMessages.expand(
+        (entry) => _readIdsForMessageRow(entry.messageId),
+      ),
     );
+  }
+
+  Iterable<String> _readIdsForMessageRow(String messageId) {
+    final meetingEmail = _meetingEmailsBySourceId[messageId];
+    return meetingEmail == null
+        ? [messageId]
+        : meetingEmail.messages.map((part) => part.stanzaID);
   }
 
   void _syncReadThresholdIds() {
@@ -3308,6 +3318,7 @@ class _ChatState extends State<_ChatSession> {
     required Map<int, double> detailOpticalOffsetFactors,
     required List<Widget> bubbleTextChildren,
     String? quotedTextHtml,
+    VoidCallback? onViewFullEmail,
   }) {
     final footer = messageDetails.isEmpty
         ? null
@@ -3326,6 +3337,13 @@ class _ChatState extends State<_ChatSession> {
             overflow: TextOverflow.ellipsis,
             style: baseTextStyle,
           ),
+          if (onViewFullEmail != null)
+            AxiButton.ghost(
+              size: AxiButtonSize.sm,
+              foregroundColor: linkStyle.color,
+              onPressed: onViewFullEmail,
+              child: Text(context.l10n.chatEmailWebViewTipTitle),
+            ),
           if (quotedTextHtml != null)
             _MessageHtmlBody(
               html: quotedTextHtml,
@@ -4137,8 +4155,31 @@ class _ChatState extends State<_ChatSession> {
         : (visibleSanitizedHtmlText?.trim() ?? _emptyText);
     final collapsedEmailPreviewText =
         ChatSubjectCodec.collapsedEmailPreviewText(fullEmailPreviewText);
+    final calendarAttachmentIds = attachmentIds.where(
+      (id) =>
+          state.fileMetadataById[id]?.hasDeclaredMimeType('text/calendar') ==
+          true,
+    );
+    final deltaAccountId = messageModel.deltaAccountId;
+    final hasMeetingCard =
+        deltaAccountId != null &&
+        calendarAttachmentIds.isNotEmpty &&
+        context.select<MeetingBloc?, bool>(
+          (bloc) => calendarAttachmentIds.any(
+            (attachmentId) =>
+                bloc?.state
+                    .messagesForSource(
+                      chatId: messageModel.chatId,
+                      deltaAccountId: deltaAccountId,
+                      messageId: messageModel.stanzaID,
+                      attachmentId: attachmentId,
+                    )
+                    .isNotEmpty ==
+                true,
+          ),
+        );
     final shouldCollapseEmailPreview =
-        _collapseLongEmailMessages &&
+        (_collapseLongEmailMessages || hasMeetingCard) &&
         isEmailMessage &&
         shouldRenderTextContent &&
         !showsAttachmentOnlySurface &&
@@ -4219,6 +4260,9 @@ class _ChatState extends State<_ChatSession> {
         context: context,
         collapsedEmailPreviewText: collapsedEmailPreviewText,
         quotedTextHtml: collapsibleBody?.quotedTextHtml,
+        onViewFullEmail: hasMeetingCard
+            ? () => _selectMessage(messageModel.stanzaID)
+            : null,
         linkStyle: linkStyle,
         baseTextStyle: baseTextStyle,
         messageDetails: showQuoteToggle ? const [] : messageDetails,
@@ -8070,17 +8114,24 @@ class _ChatState extends State<_ChatSession> {
     if (identical(items, _cachedTimelineItems)) {
       return;
     }
-    final availableIds = <String>{
-      for (final item in items) item.id,
-      for (final item in items)
-        if (item is ChatTimelineMessageItem) item.messageModel.stanzaID,
-    };
+    final availableIds = <String>{};
+    final meetingEmails = <String, ChatTimelineMeetingEmail>{};
+    for (final item in items) {
+      availableIds.add(item.id);
+      if (item is! ChatTimelineMessageItem) continue;
+      availableIds.add(item.messageModel.stanzaID);
+      final meetingEmail = item.meetingEmail;
+      if (meetingEmail != null) {
+        meetingEmails[meetingEmail.source.stanzaID] = meetingEmail;
+      }
+    }
     _mountedTimelineItemIds.removeWhere((id) => !availableIds.contains(id));
     final pendingMessageId = _pendingWebViewAutoScrollMessageId;
     if (pendingMessageId != null && !availableIds.contains(pendingMessageId)) {
       _cancelLastTappedAutoScroll();
     }
     _cachedTimelineItems = items;
+    _meetingEmailsBySourceId = meetingEmails;
   }
 
   void _handleTimelineItemMounted(String itemId) {
@@ -8470,6 +8521,7 @@ class _ChatState extends State<_ChatSession> {
     _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = null;
+    context.read<ChatBloc>().add(const ChatHistoryJumpCancelled());
   }
 
   Future<void> _scrollPendingWebViewTransitionTarget(
@@ -8905,16 +8957,14 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<bool> _prepareMessageContextForScroll(
-    String messageId, {
-    bool jumpBeforeWaiting = false,
+    String Function() resolveMessageId, {
     bool Function()? isCurrent,
   }) {
     return _prepareIndexedContextForScroll(
-      targetIndex: () => _displayedMessageIndex(messageId),
+      targetIndex: () => _displayedMessageIndex(resolveMessageId()),
       itemCount: () => _cachedFilteredItems.length,
-      hasTargetContext: () => _hasMessageContext(messageId),
+      hasTargetContext: () => _hasMessageContext(resolveMessageId()),
       mountedIndexRange: _mountedMessageIndexRange,
-      jumpBeforeWaiting: jumpBeforeWaiting,
       isCurrent: isCurrent,
     );
   }
@@ -8988,7 +9038,7 @@ class _ChatState extends State<_ChatSession> {
         unawaited(_selectMessage(message.stanzaID));
         _reportedReadThresholdMessageIds = {
           ..._reportedReadThresholdMessageIds,
-          message.stanzaID,
+          ..._readIdsForMessageRow(message.stanzaID),
         };
         context.read<ChatBloc>().add(
           ChatReadThresholdChanged(
@@ -9020,13 +9070,6 @@ class _ChatState extends State<_ChatSession> {
     String requestedMessageId, {
     required Object request,
   }) async {
-    final meetingEmail = _timelineMessageItemForId(
-      requestedMessageId,
-    )?.meetingEmail;
-    final messageId = meetingEmail == null
-        ? requestedMessageId
-        : meetingEmail.source.stanzaID;
-    _recordMessageInteraction(messageId, previousMessageId: _selectedMessageId);
     if (_pinnedPanelVisible) {
       _closePinnedMessages();
       await WidgetsBinding.instance.endOfFrame;
@@ -9047,8 +9090,18 @@ class _ChatState extends State<_ChatSession> {
         widget.active &&
         _historyScrollTargetRequest == request &&
         focusedControl() == origin;
+    String resolveMessageId() {
+      final meetingEmail = _timelineMessageItemForId(
+        requestedMessageId,
+      )?.meetingEmail;
+      return meetingEmail == null
+          ? requestedMessageId
+          : meetingEmail.source.stanzaID;
+    }
+
+    await WidgetsBinding.instance.endOfFrame;
     final ready = await _prepareMessageContextForScroll(
-      messageId,
+      resolveMessageId,
       isCurrent: isCurrent,
     );
     if (!mounted || !isCurrent()) return;
@@ -9056,10 +9109,17 @@ class _ChatState extends State<_ChatSession> {
       _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
     }
-    if (_selectedMessageId != messageId) {
-      await _selectMessage(messageId);
+    final messageId = resolveMessageId();
+    if (!_meetingEmailsBySourceId.containsKey(messageId)) {
+      _recordMessageInteraction(
+        messageId,
+        previousMessageId: _selectedMessageId,
+      );
+      if (_selectedMessageId != messageId) {
+        await _selectMessage(messageId);
+      }
     }
-    await _scrollMessageTopIntoView(
+    final positioned = await _scrollMessageTopIntoView(
       messageId,
       duration: _bubbleFocusDuration,
       isCurrent: isCurrent,
@@ -9070,7 +9130,10 @@ class _ChatState extends State<_ChatSession> {
       _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
     }
-    await _historyFocusController.focusItem(item.id);
+    await _historyFocusController.focusItem(
+      item.id,
+      reveal: item.meetingEmail == null || !positioned,
+    );
   }
 
   void _initializeComposerDelivery(ChatState state) {
@@ -9149,6 +9212,9 @@ class _ChatState extends State<_ChatSession> {
     if (oldWidget.active && !widget.active) {
       _historyScrollTargetRequest = null;
       _historyFocusController.cancelPendingReveal();
+    }
+    if (!oldWidget.active && widget.active) {
+      _consumePendingOpenMessageSelection(context.read<ChatsCubit>().state);
     }
     if (oldWidget.backController == widget.backController) {
       return;
@@ -10556,6 +10622,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _consumePendingOpenMessageSelection(ChatsState chatsState) {
+    if (!widget.active) return;
     final requestId = chatsState.pendingOpenMessageRequestId;
     if (requestId == 0 || requestId == _handledPendingOpenMessageRequestId) {
       return;

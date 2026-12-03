@@ -29,7 +29,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
@@ -191,7 +190,6 @@ class _MeetingEditorProviders extends StatelessWidget {
       ),
       BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
       BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-      BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
       BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
     ],
     child: child,
@@ -763,18 +761,13 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   List<MeetingGuestIntent>? _visibleGuests() {
-    final emailDomain = context
-        .read<SettingsCubit>()
-        .state
-        .endpointConfig
-        .domain;
     final visible = <MeetingGuestIntent>[];
     for (final recipient in <ComposerRecipient>[
       ..._guests,
       ..._removedGuests,
     ]) {
-      final intent = recipient.forcedEmailIntent(emailDomain: emailDomain);
-      if (intent == null) {
+      final intent = recipient.intent;
+      if (intent is! EmailRecipientIntent) {
         return null;
       }
       final String address = normalizedAddressKeyOrEmpty(intent.address);
@@ -885,11 +878,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         .map((guest) => guest.recipient)
         .toList(growable: false);
     final draft = _meetingDraft(deltaAccountId);
-    final body = meetingInvitationEmailBody(
-      context,
-      draft: draft,
-      recipients: requestRecipients,
-    );
+    final body = meetingInvitationEmailBody(context, draft: draft);
     final String requestSubject = _existingMeetingKey == null
         ? context.l10n.meetingRequestSubject(title)
         : context.l10n.meetingUpdateSubject(title);
@@ -1397,8 +1386,13 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
             guests: _guests,
             enabled: widget.enabled,
             tapRegionGroup: widget.tapRegionGroup,
-            onRecipientAdded: (target) =>
-                _addGuest(Contact.address(address: target), field),
+            onRecipientAdded: (target) => _addGuest(
+              Contact.address(
+                address: target,
+                transport: MessageTransport.email,
+              ),
+              field,
+            ),
             onRecipientRemoved: (key) => _removeGuest(key, field),
           ),
           if (field.errorText != null)
@@ -1570,15 +1564,10 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
   }
 
   String? _recipientAddress(ComposerRecipient recipient) {
-    final String emailDomain = context
-        .read<SettingsCubit>()
-        .state
-        .endpointConfig
-        .domain;
-    final EmailRecipientIntent? intent = recipient.forcedEmailIntent(
-      emailDomain: emailDomain,
-    );
-    return intent == null ? null : normalizedAddressKey(intent.address);
+    final intent = recipient.intent;
+    return intent is EmailRecipientIntent
+        ? normalizedAddressKey(intent.address)
+        : null;
   }
 
   String? _guestValidationError() {
@@ -1627,64 +1616,49 @@ class _MeetingRecipientSources extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<
-      ChatsCubit,
-      ChatsState,
-      ({List<Chat> chats, List<String> suggestions})
-    >(
-      selector: (state) => (
-        chats: state.recipientChats,
-        suggestions: state.recipientAddressSuggestions,
-      ),
-      builder: (context, chatSources) =>
-          BlocSelector<RosterCubit, RosterState, List<RosterItem>>(
-            selector: (state) => state.items ?? const <RosterItem>[],
-            builder: (context, rosterItems) =>
-                BlocSelector<
-                  ProfileCubit,
-                  ProfileState,
-                  ({String jid, String? avatarPath, bool avatarHydrating})
-                >(
-                  selector: (state) => (
-                    jid: state.jid,
-                    avatarPath: state.avatarPath,
-                    avatarHydrating: state.avatarHydrating,
-                  ),
-                  builder: (context, profile) {
-                    final String? selfJid = profile.jid.trim().isEmpty
-                        ? null
-                        : profile.jid.trim();
-                    return RecipientChipsBar(
-                      presentation: RecipientChipsBarPresentation.form,
-                      suggestionScope: RecipientSuggestionScope.emailGuests,
-                      inputController: inputController,
-                      inputFocusNode: inputFocusNode,
-                      inputError: inputError,
-                      recipients: guests,
-                      availableChats: chatSources.chats,
-                      rosterItems: rosterItems,
-                      databaseSuggestionAddresses: chatSources.suggestions,
-                      selfJid: selfJid,
-                      selfIdentity: SelfAvatar(
-                        jid: selfJid,
-                        avatar: Avatar.tryParse(
-                          path: profile.avatarPath,
-                          hash: null,
-                        ),
-                        hydrating: profile.avatarHydrating,
-                      ),
-                      latestStatuses: const {},
-                      inputHint: context.l10n.externalEmailAccountAddressLabel,
-                      collapsedByDefault: false,
-                      allowAddressTargets: true,
-                      showSuggestionsWhenEmpty: true,
-                      readOnly: !enabled,
-                      tapRegionGroup: tapRegionGroup,
-                      onRecipientAdded: onRecipientAdded,
-                      onRecipientRemoved: onRecipientRemoved,
-                    );
-                  },
+    return BlocSelector<ChatsCubit, ChatsState, List<Chat>>(
+      selector: (state) => state.emailRecipientChats,
+      builder: (context, emailChats) =>
+          BlocSelector<
+            ProfileCubit,
+            ProfileState,
+            ({String jid, String? avatarPath, bool avatarHydrating})
+          >(
+            selector: (state) => (
+              jid: state.jid,
+              avatarPath: state.avatarPath,
+              avatarHydrating: state.avatarHydrating,
+            ),
+            builder: (context, profile) {
+              final String? selfJid = profile.jid.trim().isEmpty
+                  ? null
+                  : profile.jid.trim();
+              return RecipientChipsBar(
+                presentation: RecipientChipsBarPresentation.form,
+                suggestionScope: RecipientSuggestionScope.emailGuests,
+                inputController: inputController,
+                inputFocusNode: inputFocusNode,
+                inputError: inputError,
+                recipients: guests,
+                availableChats: emailChats,
+                rosterItems: const [],
+                selfJid: selfJid,
+                selfIdentity: SelfAvatar(
+                  jid: selfJid,
+                  avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
+                  hydrating: profile.avatarHydrating,
                 ),
+                latestStatuses: const {},
+                inputHint: context.l10n.externalEmailAccountAddressLabel,
+                collapsedByDefault: false,
+                allowAddressTargets: true,
+                showSuggestionsWhenEmpty: true,
+                readOnly: !enabled,
+                tapRegionGroup: tapRegionGroup,
+                onRecipientAdded: onRecipientAdded,
+                onRecipientRemoved: onRecipientRemoved,
+              );
+            },
           ),
     );
   }
