@@ -108,26 +108,48 @@ final class AuthenticationSessionEnding extends AuthenticationInProgress {
       AuthenticationSessionEnding(config: config);
 }
 
+enum LoginCancellation { available, requested, unavailable }
+
 final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   const AuthenticationLogInInProgress({
     this.fromSignup = false,
     this.usingStoredCredentials = false,
+    this.cancellation = LoginCancellation.available,
     super.config,
   });
 
   final bool fromSignup;
   final bool usingStoredCredentials;
+  final LoginCancellation cancellation;
+
+  bool get canCancel =>
+      !fromSignup && cancellation == LoginCancellation.available;
+
+  AuthenticationLogInInProgress withCancellation(
+    LoginCancellation cancellation,
+  ) => AuthenticationLogInInProgress(
+    fromSignup: fromSignup,
+    usingStoredCredentials: usingStoredCredentials,
+    cancellation: cancellation,
+    config: config,
+  );
 
   @override
   AuthenticationLogInInProgress copyWithConfig(EndpointConfig config) =>
       AuthenticationLogInInProgress(
         fromSignup: fromSignup,
         usingStoredCredentials: usingStoredCredentials,
+        cancellation: cancellation,
         config: config,
       );
 
   @override
-  List<Object?> get props => [config, fromSignup, usingStoredCredentials];
+  List<Object?> get props => [
+    config,
+    fromSignup,
+    usingStoredCredentials,
+    cancellation,
+  ];
 }
 
 final class AuthenticationSignUpInProgress extends AuthenticationInProgress {

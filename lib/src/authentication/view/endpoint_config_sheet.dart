@@ -208,6 +208,8 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             ),
           ] else
             _AxiImParagraph(text: context.l10n.authCustomServerDescription),
+          SizedBox(height: spacing.s),
+          _AxiImParagraph(text: context.l10n.authCustomServerLinkAccounts),
           if (_errorText != null) ...[
             SizedBox(height: spacing.s),
             Semantics(

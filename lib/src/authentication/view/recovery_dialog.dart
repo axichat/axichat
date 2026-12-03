@@ -913,6 +913,11 @@ class _RecoveryCodeFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(description, style: context.textTheme.muted),
+        SizedBox(height: context.spacing.xs),
+        Text(
+          context.l10n.recoveryEnterCodeHere,
+          style: context.textTheme.muted,
+        ),
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiOtpFormField(

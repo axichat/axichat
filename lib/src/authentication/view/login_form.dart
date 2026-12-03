@@ -274,83 +274,111 @@ class _LoginFormState extends State<LoginForm> {
                               ),
                             ),
                     ),
-                    Padding(
-                      padding: horizontalPadding,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) => Semantics(
-                          label: context.l10n.authUsername,
-                          textField: true,
-                          child: AxiTextFormField(
-                            key: loginUsernameKey,
-                            variant: context.designMode.isRefined
-                                ? AxiInputVariant.outlined
-                                : AxiInputVariant.ghost,
-                            focusNode: _usernameFocusNode,
-                            autofocus: false,
-                            autocorrect: false,
-                            maxLines: 1,
-                            textInputAction: TextInputAction.next,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.username],
-                            label: context.l10n.authUsername,
-                            placeholder: context.designMode.isRefined
-                                ? null
-                                : Text(context.l10n.authUsername),
-                            enabled: widget.enabled,
-                            readOnly: isBusy,
-                            controller: _jidTextController,
-                            onEditingComplete: isBusy ? () {} : null,
-                            onSubmitted: isBusy
-                                ? null
-                                : (_) => _passwordFocusNode.requestFocus(),
-                            trailing: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth / 2,
-                              ),
-                              child: EndpointSuffix(server: state.server),
-                            ),
-                            validator: (text) {
-                              if (text.isEmpty) {
-                                return context.l10n.authUsernameRequired;
-                              }
-                              if (_usernameForInput(
-                                    text,
-                                    context
-                                        .read<AuthenticationCubit>()
-                                        .state
-                                        .config,
-                                  ) ==
-                                  null) {
-                                return context.l10n.jidInputInvalid;
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
+                    FocusTraversalGroup(
+                      policy: OrderedTraversalPolicy(
+                        secondary: WidgetOrderTraversalPolicy(),
                       ),
-                    ),
-                    SizedBox(
-                      height: context.designMode.isRefined
-                          ? spacing.fieldGap
-                          : spacing.s,
-                    ),
-                    Padding(
-                      padding: horizontalPadding,
-                      child: PasswordInput(
-                        key: loginPasswordKey,
-                        placeholder: context.l10n.authPasswordPlaceholder,
-                        enabled: widget.enabled,
-                        readOnly: isBusy,
-                        controller: _passwordTextController,
-                        maxLength: null,
-                        confirmValidator: (value) =>
-                            _usingRememberedPrincipal || value.isNotEmpty
-                            ? null
-                            : context.l10n.authPasswordRequired,
-                        focusNode: _passwordFocusNode,
-                        autofillHints: const [AutofillHints.password],
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _onPressed(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FocusTraversalOrder(
+                            order: const NumericFocusOrder(0),
+                            child: Padding(
+                              padding: horizontalPadding,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => Semantics(
+                                  label: context.l10n.authUsername,
+                                  textField: true,
+                                  child: AxiTextFormField(
+                                    key: loginUsernameKey,
+                                    variant: context.designMode.isRefined
+                                        ? AxiInputVariant.outlined
+                                        : AxiInputVariant.ghost,
+                                    focusNode: _usernameFocusNode,
+                                    autofocus: false,
+                                    autocorrect: false,
+                                    maxLines: 1,
+                                    textInputAction: TextInputAction.next,
+                                    keyboardType: TextInputType.emailAddress,
+                                    autofillHints: const [
+                                      AutofillHints.username,
+                                    ],
+                                    label: context.l10n.authUsername,
+                                    placeholder: context.designMode.isRefined
+                                        ? null
+                                        : Text(context.l10n.authUsername),
+                                    enabled: widget.enabled,
+                                    readOnly: isBusy,
+                                    controller: _jidTextController,
+                                    onEditingComplete: isBusy ? () {} : null,
+                                    onSubmitted: isBusy
+                                        ? null
+                                        : (_) =>
+                                              _passwordFocusNode.requestFocus(),
+                                    trailing: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: constraints.maxWidth / 2,
+                                      ),
+                                      child: FocusTraversalOrder(
+                                        order: const NumericFocusOrder(2),
+                                        child: EndpointSuffix(
+                                          server: state.server,
+                                        ),
+                                      ),
+                                    ),
+                                    validator: (text) {
+                                      if (text.isEmpty) {
+                                        return context
+                                            .l10n
+                                            .authUsernameRequired;
+                                      }
+                                      if (_usernameForInput(
+                                            text,
+                                            context
+                                                .read<AuthenticationCubit>()
+                                                .state
+                                                .config,
+                                          ) ==
+                                          null) {
+                                        return context.l10n.jidInputInvalid;
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            height: context.designMode.isRefined
+                                ? spacing.fieldGap
+                                : spacing.s,
+                          ),
+                          FocusTraversalOrder(
+                            order: const NumericFocusOrder(1),
+                            child: Padding(
+                              padding: horizontalPadding,
+                              child: PasswordInput(
+                                key: loginPasswordKey,
+                                placeholder:
+                                    context.l10n.authPasswordPlaceholder,
+                                enabled: widget.enabled,
+                                readOnly: isBusy,
+                                controller: _passwordTextController,
+                                maxLength: null,
+                                confirmValidator: (value) =>
+                                    _usingRememberedPrincipal ||
+                                        value.isNotEmpty
+                                    ? null
+                                    : context.l10n.authPasswordRequired,
+                                focusNode: _passwordFocusNode,
+                                autofillHints: const [AutofillHints.password],
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _onPressed(),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (showRecovery) ...[

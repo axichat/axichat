@@ -2300,6 +2300,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authLoggingIn => 'Logging you in…';
 
   @override
+  String get authCancelLogin => 'Cancel login';
+
+  @override
   String get authToggleSignup => 'New? Sign up';
 
   @override
@@ -3712,6 +3715,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get authCustomServerSignupDescription =>
       'Enter the domain for the custom server you want to sign up on. Custom servers must be set up with https://github.com/axichat/selfhost before this app can create accounts on them.';
+
+  @override
+  String get authCustomServerLinkAccounts =>
+      'To use an existing chat or email account, log in to Axichat, then open Settings → Account and choose Connect existing chat accounts or Connect existing email accounts.';
 
   @override
   String get authCustomServerDomainOrIp => 'Domain';
@@ -8662,6 +8669,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recoveryNeutralEmailSent =>
       'If the account and recovery email match, a code was sent. Check your inbox and spam folder.';
+
+  @override
+  String get recoveryEnterCodeHere => 'Enter the six-digit code here.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>

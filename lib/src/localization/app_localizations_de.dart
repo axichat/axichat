@@ -2351,6 +2351,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authLoggingIn => 'Anmeldung läuft…';
 
   @override
+  String get authCancelLogin => 'Anmeldung abbrechen';
+
+  @override
   String get authToggleSignup => 'Neu? Registrieren';
 
   @override
@@ -3795,6 +3798,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get authCustomServerSignupDescription =>
       'Gib die Domäne des eigenen Servers ein, auf dem du dich registrieren möchtest. Eigene Server müssen mit https://github.com/axichat/selfhost eingerichtet sein, bevor diese App dort Konten erstellen kann.';
+
+  @override
+  String get authCustomServerLinkAccounts =>
+      'Um ein bestehendes Chat- oder E-Mail-Konto zu nutzen, melde dich bei Axichat an. Öffne dann Einstellungen → Konto und wähle Bestehende Chatkonten verbinden oder Bestehende E-Mail-Konten verbinden.';
 
   @override
   String get authCustomServerDomainOrIp => 'Domäne oder IP';
@@ -8834,6 +8841,9 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get recoveryNeutralEmailSent =>
       'Wenn Konto und Wiederherstellungs-E-Mail übereinstimmen, wurde ein Code gesendet. Prüfe deinen Posteingang und Spamordner.';
+
+  @override
+  String get recoveryEnterCodeHere => 'Gib den sechsstelligen Code hier ein.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>

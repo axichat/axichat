@@ -96,15 +96,21 @@ class LoginScreenState extends State<LoginScreen>
   void _startAuthProgress({
     required String label,
     required Duration rampDuration,
+    bool offerCancel = false,
   }) {
     if (_authProgressController.snapshot.isVisible) {
       _authProgressController.continueWithLabel(
         label: label,
         rampDuration: rampDuration,
+        offerCancel: offerCancel,
       );
       return;
     }
-    _authProgressController.start(label: label, rampDuration: rampDuration);
+    _authProgressController.start(
+      label: label,
+      rampDuration: rampDuration,
+      offerCancel: offerCancel,
+    );
   }
 
   void _handleSubmissionRequested(_AuthFlow flow) {
@@ -208,6 +214,7 @@ class LoginScreenState extends State<LoginScreen>
         _startAuthProgress(
           label: context.l10n.authLoggingIn,
           rampDuration: _progressRampDuration(state),
+          offerCancel: state.canCancel,
         );
       }
       return;
@@ -517,12 +524,47 @@ class LoginScreenState extends State<LoginScreen>
                                       : EdgeInsets.symmetric(
                                           horizontal: spacing.m,
                                         ),
-                                  child: OperationProgressBar(
-                                    animation:
-                                        _authProgressController.animation,
-                                    visible: showProgressBar,
-                                    label: progress.label,
-                                    animationDuration: baseAnimationDuration,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      OperationProgressBar(
+                                        animation:
+                                            _authProgressController.animation,
+                                        visible: showProgressBar,
+                                        label: progress.label,
+                                        animationDuration:
+                                            baseAnimationDuration,
+                                      ),
+                                      if (authenticationState
+                                          case final AuthenticationLogInInProgress
+                                              login
+                                          when progress.phase ==
+                                                  AuthProgressPhase.stalled &&
+                                              !login.fromSignup &&
+                                              login.cancellation !=
+                                                  LoginCancellation
+                                                      .unavailable) ...[
+                                        SizedBox(height: spacing.s),
+                                        Align(
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: AxiButton.secondary(
+                                            loading:
+                                                login.cancellation ==
+                                                LoginCancellation.requested,
+                                            onPressed: login.canCancel
+                                                ? () => context
+                                                      .read<
+                                                        AuthenticationCubit
+                                                      >()
+                                                      .cancelLogin(login)
+                                                : null,
+                                            child: Text(l10n.authCancelLogin),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               ),

@@ -4037,6 +4037,12 @@ abstract class AppLocalizations {
   /// **'Logging you in…'**
   String get authLoggingIn;
 
+  /// No description provided for @authCancelLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel login'**
+  String get authCancelLogin;
+
   /// No description provided for @authToggleSignup.
   ///
   /// In en, this message translates to:
@@ -6489,6 +6495,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the domain for the custom server you want to sign up on. Custom servers must be set up with https://github.com/axichat/selfhost before this app can create accounts on them.'**
   String get authCustomServerSignupDescription;
+
+  /// No description provided for @authCustomServerLinkAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'To use an existing chat or email account, log in to Axichat, then open Settings → Account and choose Connect existing chat accounts or Connect existing email accounts.'**
+  String get authCustomServerLinkAccounts;
 
   /// No description provided for @authCustomServerDomainOrIp.
   ///
@@ -14831,6 +14843,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'If the account and recovery email match, a code was sent. Check your inbox and spam folder.'**
   String get recoveryNeutralEmailSent;
+
+  /// No description provided for @recoveryEnterCodeHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the six-digit code here.'**
+  String get recoveryEnterCodeHere;
 
   /// No description provided for @recoveryAuthenticatorCodeHint.
   ///

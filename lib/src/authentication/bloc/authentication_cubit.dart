@@ -563,6 +563,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       } else if (attempt.cancelled.isCompleted &&
           state is AuthenticationInProgress &&
           state is! AuthenticationSessionEnding) {
+        _completeActiveLogin(attempt);
         _emit(AuthenticationNone(config: endpointConfig));
       }
     } finally {
@@ -2956,6 +2957,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
+  Future<void> cancelLogin(AuthenticationLogInInProgress login) async {
+    final attempt = _activeAuthenticationAttempt;
+    if (!identical(state, login) ||
+        !login.canCancel ||
+        attempt == null ||
+        attempt.backgroundOnly ||
+        attempt.cancelled.isCompleted) {
+      return;
+    }
+    attempt.cancel();
+    _emit(login.withCancellation(LoginCancellation.requested));
+    await attempt.completion.future;
+  }
+
   AuthMessage? _loginValidationFailure({
     required String? username,
     required String? password,
@@ -3074,6 +3089,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         endpointConfigOverride: endpointConfigOverride,
       );
       if (!identical(_activeAuthenticationAttempt, attempt)) return;
+      if (state case AuthenticationLogInInProgress(
+        cancellation: LoginCancellation.requested,
+      )) {
+        attempt.throwIfCancelled();
+      }
       if (terminalState != null) {
         if (username == null && password == null) {
           _checkStoredLoginCurrent?.call();
@@ -3174,6 +3194,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final loginState = AuthenticationLogInInProgress(
       fromSignup: fromSignup,
       usingStoredCredentials: usingStoredCredentials,
+      cancellation: attempt.backgroundOnly
+          ? LoginCancellation.unavailable
+          : LoginCancellation.available,
       config: currentConfig,
     );
     if ((!wasAuthenticated || !usingStoredCredentials) &&
@@ -3778,7 +3801,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     try {
       if (state is! AuthenticationInProgress &&
           !state.allowsAuthenticatedOperations) {
-        _emit(AuthenticationLogInInProgress(config: endpointConfig));
+        _emit(
+          AuthenticationLogInInProgress(
+            cancellation: LoginCancellation.unavailable,
+            config: endpointConfig,
+          ),
+        );
       }
       attempt.bindPrincipal(kDemoSelfJid);
       await _recoverAuthTransaction();
@@ -4194,6 +4222,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? signupWelcomeBody,
   }) async {
     attempt.throwIfCancelled();
+    if (state case final AuthenticationLogInInProgress login
+        when login.canCancel) {
+      _emit(login.withCancellation(LoginCancellation.unavailable));
+    }
     final loginSecretsPersisted =
         usingStoredCredentials ||
         await _persistLoginSecrets(

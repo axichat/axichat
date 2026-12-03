@@ -2159,6 +2159,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authLoggingIn => '正在登录…';
 
   @override
+  String get authCancelLogin => '取消登录';
+
+  @override
   String get authToggleSignup => '新用户？注册';
 
   @override
@@ -3507,6 +3510,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get authCustomServerSignupDescription =>
       '输入要注册的自定义服务器域名。自定义服务器必须先按照 https://github.com/axichat/selfhost 配置，此应用才能在其上创建账户。';
+
+  @override
+  String get authCustomServerLinkAccounts =>
+      '如需使用已有的聊天或电子邮件账户，请先登录 Axichat，再打开「设置 → 账户」，选择「连接现有聊天账户」或「连接现有电子邮件账户」。';
 
   @override
   String get authCustomServerDomainOrIp => '域名';
@@ -8202,6 +8209,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryNeutralEmailSent => '如果帐户和恢复邮箱匹配，验证码已发送。请检查收件箱和垃圾邮件文件夹。';
 
   @override
+  String get recoveryEnterCodeHere => '在此输入六位验证码。';
+
+  @override
   String get recoveryAuthenticatorCodeHint => '请输入身份验证器应用中的验证码。';
 
   @override
@@ -12441,6 +12451,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authLoggingIn => '正在登入…';
 
   @override
+  String get authCancelLogin => '取消登入';
+
+  @override
   String get authToggleSignup => '新用戶？註冊';
 
   @override
@@ -13789,6 +13802,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get authCustomServerSignupDescription =>
       '輸入要註冊的自訂伺服器網域。自訂伺服器必須先按照 https://github.com/axichat/selfhost 設定，此應用程式才能在其上建立帳戶。';
+
+  @override
+  String get authCustomServerLinkAccounts =>
+      '如需使用已有的聊天或電郵帳戶，請先登入 Axichat，再開啟「設定 → 帳戶」，選擇「連接現有聊天帳戶」或「連接現有電郵帳戶」。';
 
   @override
   String get authCustomServerDomainOrIp => '網域';
@@ -18484,6 +18501,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get recoveryNeutralEmailSent => '如果帳戶與復原電郵相符，驗證碼已傳送。請檢查收件匣及垃圾郵件資料夾。';
+
+  @override
+  String get recoveryEnterCodeHere => '在此輸入六位驗證碼。';
 
   @override
   String get recoveryAuthenticatorCodeHint => '請輸入驗證器應用程式中的驗證碼。';

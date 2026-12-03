@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -8,7 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum AuthProgressPhase { idle, running, completing, failing }
+enum AuthProgressPhase { idle, running, stalled, completing, failing }
 
 @immutable
 class AuthProgressSnapshot {
@@ -18,6 +20,9 @@ class AuthProgressSnapshot {
 
   const AuthProgressSnapshot.running(String label)
     : this._(AuthProgressPhase.running, label);
+
+  const AuthProgressSnapshot.stalled(String label)
+    : this._(AuthProgressPhase.stalled, label);
 
   const AuthProgressSnapshot.completing(String label)
     : this._(AuthProgressPhase.completing, label);
@@ -43,8 +48,10 @@ class AuthProgressController {
       );
 
   static const double _maxDuringOperation = 0.8;
+  static const _stallDuration = Duration(seconds: 7);
   final AnimationController _controller;
   final ValueNotifier<AuthProgressSnapshot> _snapshot;
+  Timer? _stallTimer;
 
   Animation<double> get animation => _controller.view;
 
@@ -52,11 +59,17 @@ class AuthProgressController {
 
   AuthProgressSnapshot get snapshot => _snapshot.value;
 
-  void start({required String label, required Duration rampDuration}) {
+  void start({
+    required String label,
+    required Duration rampDuration,
+    required bool offerCancel,
+  }) {
+    _stopTrackingStall();
     _snapshot.value = AuthProgressSnapshot.running(label);
     _controller
       ..stop()
       ..value = 0;
+    if (offerCancel) _controller.addListener(_trackStall);
     _controller.animateTo(
       _maxDuringOperation,
       duration: rampDuration,
@@ -64,18 +77,37 @@ class AuthProgressController {
     );
   }
 
+  void _trackStall() {
+    if (_controller.value < _maxDuringOperation) return;
+    _controller.removeListener(_trackStall);
+    _stallTimer = Timer(_stallDuration, () {
+      _snapshot.value = AuthProgressSnapshot.stalled(_snapshot.value.label);
+    });
+  }
+
+  void _stopTrackingStall() {
+    _controller.removeListener(_trackStall);
+    _stallTimer?.cancel();
+    _stallTimer = null;
+  }
+
   void continueWithLabel({
     required String label,
     required Duration rampDuration,
+    required bool offerCancel,
   }) {
     if (_snapshot.value.phase == AuthProgressPhase.idle) {
-      start(label: label, rampDuration: rampDuration);
+      start(label: label, rampDuration: rampDuration, offerCancel: offerCancel);
       return;
     }
-    _snapshot.value = AuthProgressSnapshot.running(label);
+    if (!offerCancel) _stopTrackingStall();
+    _snapshot.value = _snapshot.value.phase == AuthProgressPhase.stalled
+        ? AuthProgressSnapshot.stalled(label)
+        : AuthProgressSnapshot.running(label);
   }
 
   Future<void> complete({required Duration duration}) async {
+    _stopTrackingStall();
     if (_snapshot.value.phase == AuthProgressPhase.idle) {
       _snapshot.value = const AuthProgressSnapshot.completing('');
     } else {
@@ -88,16 +120,24 @@ class AuthProgressController {
   }
 
   Future<void> fail({required Duration duration}) async {
+    _stopTrackingStall();
     if (_snapshot.value.phase == AuthProgressPhase.idle) {
       return;
     }
     _snapshot.value = AuthProgressSnapshot.failing(_snapshot.value.label);
     _controller.stop();
-    await _controller.animateTo(0, duration: duration, curve: Curves.easeIn);
+    try {
+      await _controller
+          .animateTo(0, duration: duration, curve: Curves.easeIn)
+          .orCancel;
+    } on TickerCanceled {
+      return;
+    }
     reset();
   }
 
   void reset() {
+    _stopTrackingStall();
     _controller
       ..stop()
       ..value = 0;
@@ -105,6 +145,7 @@ class AuthProgressController {
   }
 
   void dispose() {
+    _stopTrackingStall();
     _controller.dispose();
     _snapshot.dispose();
   }
