@@ -13626,11 +13626,11 @@ abstract class AppLocalizations {
   /// **'CC'**
   String get chatRecipientVisibilityCcLabel;
 
-  /// No description provided for @chatRecipientVisibilityBccLabel.
+  /// No description provided for @chatEmailDeliveryInfoLabel.
   ///
   /// In en, this message translates to:
-  /// **'BCC'**
-  String get chatRecipientVisibilityBccLabel;
+  /// **'Email delivery'**
+  String get chatEmailDeliveryInfoLabel;
 
   /// No description provided for @chatInviteRoomFallbackLabel.
   ///

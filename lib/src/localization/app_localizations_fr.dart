@@ -8136,7 +8136,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatRecipientVisibilityCcLabel => 'CC';
 
   @override
-  String get chatRecipientVisibilityBccLabel => 'BCC';
+  String get chatEmailDeliveryInfoLabel => 'Envoi des e-mails';
 
   @override
   String get chatInviteRoomFallbackLabel => 'chat de groupe';

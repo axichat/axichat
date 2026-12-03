@@ -3400,7 +3400,7 @@
   "chatAvailabilityRequestTaskTitleFallback": "Tiempo solicitado",
   "chatSenderAddressPrefix": "JID: ",
   "chatRecipientVisibilityCcLabel": "CC",
-  "chatRecipientVisibilityBccLabel": "BCC",
+  "chatEmailDeliveryInfoLabel": "Envío por correo",
   "chatInviteRoomFallbackLabel": "chat grupal",
   "chatInviteBodyLabel": "Has sido invitado a un chat grupal",
   "chatInviteRevokedLabel": "Invitacion revocada",

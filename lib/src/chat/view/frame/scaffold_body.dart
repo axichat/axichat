@@ -1129,10 +1129,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   composerOverlayBanner = const _ReadOnlyComposerBanner();
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else {
-                  final visibilityLabel = owner._recipientVisibilityLabel(
-                    chat: state.chat,
-                    recipients: recipients,
-                  );
                   final Widget composerChild;
                   if (owner._composerExpanded && isEmailComposer) {
                     final sendBlocker = owner._inlineComposerSendBlocker(
@@ -1149,7 +1145,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                       recipients: recipients,
                       availableChats: availableChats,
                       latestStatuses: latestStatuses,
-                      visibilityLabel: visibilityLabel,
                       pendingAttachments: pendingAttachments,
                       selfJid: selfXmppJid,
                       sendingFromAddress:
@@ -1238,7 +1233,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                       recipients: recipients,
                       availableChats: availableChats,
                       latestStatuses: latestStatuses,
-                      visibilityLabel: visibilityLabel,
                       pendingAttachments: pendingAttachments,
                       composerHasText: owner._composerHasContent,
                       composerMinLines: 1,

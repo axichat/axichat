@@ -3381,7 +3381,7 @@
   "chatAvailabilityRequestTaskTitleFallback": "请求的时间",
   "chatSenderAddressPrefix": "JID: ",
   "chatRecipientVisibilityCcLabel": "抄送",
-  "chatRecipientVisibilityBccLabel": "密送",
+  "chatEmailDeliveryInfoLabel": "邮件投递方式",
   "chatInviteRoomFallbackLabel": "群聊",
   "chatInviteBodyLabel": "你已被邀请加入群聊",
   "chatInviteRevokedLabel": "邀请已撤销",

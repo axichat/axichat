@@ -21,15 +21,9 @@ const EdgeInsets chipsBarContentPadding = EdgeInsets.symmetric(
   horizontal: chipsBarHorizontalPadding,
   vertical: chipsBarContentVerticalPadding,
 );
-const double chipsBarHeaderBadgeRadius = 8.0;
-const double chipsBarHeaderBadgeFontSize = 11.0;
 const double chipsBarHeaderBorderRadius = 12.0;
 const double chipsBarLightOverlayOpacity = 0.07;
 const double chipsBarDarkOverlayOpacity = 0.06;
-const EdgeInsets chipsBarBadgePadding = EdgeInsets.symmetric(
-  horizontal: 6,
-  vertical: 2,
-);
 const EdgeInsets chipsBarCountBadgePadding = EdgeInsets.symmetric(
   horizontal: 10,
   vertical: 4,

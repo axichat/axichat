@@ -3404,7 +3404,7 @@
   "chatAvailabilityRequestTaskTitleFallback": "Angeforderte Zeit",
   "chatSenderAddressPrefix": "JID: ",
   "chatRecipientVisibilityCcLabel": "CC",
-  "chatRecipientVisibilityBccLabel": "BCC",
+  "chatEmailDeliveryInfoLabel": "E-Mail-Zustellung",
   "chatInviteRoomFallbackLabel": "Gruppenchat",
   "chatInviteBodyLabel": "Du wurdest zu einem Gruppenchat eingeladen",
   "chatInviteRevokedLabel": "Einladung widerrufen",

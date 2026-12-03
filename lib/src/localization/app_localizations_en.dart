@@ -7979,7 +7979,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatRecipientVisibilityCcLabel => 'CC';
 
   @override
-  String get chatRecipientVisibilityBccLabel => 'BCC';
+  String get chatEmailDeliveryInfoLabel => 'Email delivery';
 
   @override
   String get chatInviteRoomFallbackLabel => 'group chat';

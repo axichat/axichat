@@ -7575,7 +7575,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatRecipientVisibilityCcLabel => '抄送';
 
   @override
-  String get chatRecipientVisibilityBccLabel => '密送';
+  String get chatEmailDeliveryInfoLabel => '邮件投递方式';
 
   @override
   String get chatInviteRoomFallbackLabel => '群聊';
@@ -17823,7 +17823,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatRecipientVisibilityCcLabel => '副本';
 
   @override
-  String get chatRecipientVisibilityBccLabel => '密件副本';
+  String get chatEmailDeliveryInfoLabel => '電郵傳送方式';
 
   @override
   String get chatInviteRoomFallbackLabel => '群聊';

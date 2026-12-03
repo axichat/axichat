@@ -10131,25 +10131,6 @@ class _ChatState extends State<Chat> {
     return fallbackText.trim();
   }
 
-  String? _recipientVisibilityLabel({
-    required chat_models.Chat? chat,
-    required List<ComposerRecipient> recipients,
-  }) {
-    if (chat == null) return null;
-    if (recipients.length <= 1) return null;
-    final shouldFanOut = shouldFanOutRecipients(
-      chat: chat,
-      recipients: recipients,
-    );
-    if (!shouldFanOut) return null;
-    return context.l10n.chatRecipientVisibilityBccLabel;
-  }
-
-  bool shouldFanOutRecipients({
-    required chat_models.Chat chat,
-    required List<ComposerRecipient> recipients,
-  }) => recipients.shouldFanOut(chat);
-
   String joinedMessageText(List<Message> messages) {
     final buffer = StringBuffer();
     for (final message in messages) {

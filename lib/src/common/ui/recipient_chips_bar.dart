@@ -50,7 +50,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.suggestionAddresses = const <String>{},
     this.suggestionDomains = const <String>{},
     this.horizontalPadding = chipsBarHorizontalPadding,
-    this.visibilityLabel,
+    this.showEmailDeliveryInfo = false,
     this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
@@ -92,7 +92,7 @@ class RecipientChipsBar extends StatefulWidget {
   final Set<String> suggestionAddresses;
   final Set<String> suggestionDomains;
   final double horizontalPadding;
-  final String? visibilityLabel;
+  final bool showEmailDeliveryInfo;
   final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
@@ -294,11 +294,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final colors = context.colorScheme;
     final l10n = context.l10n;
     final recipients = widget.recipients;
+    final includedRecipients = recipients.includedRecipients;
+    final emailRecipientCount = includedRecipients.emailRecipients.length;
     final methods = recipients.includedTransports;
     final preference = widget.transportPreference;
     final recipientCounts = <MessageTransport, int>{};
     if (preference != null) {
-      for (final recipient in recipients.includedRecipients) {
+      for (final recipient in includedRecipients) {
         final transport = recipient.target.configuredTransport;
         if (transport != null) {
           recipientCounts.update(
@@ -393,22 +395,149 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final knownDomains = _knownDomains;
     final knownAddresses = _knownAddresses;
     final spacing = context.spacing;
-    final headerPadding = EdgeInsets.symmetric(
-      horizontal: widget.horizontalPadding,
-      vertical: spacing.s,
-    );
     final contentPadding = EdgeInsets.symmetric(
       horizontal: widget.horizontalPadding,
       vertical: spacing.s,
     );
     final headerStyle = chipsBarHeaderTextStyle(context);
-    final normalizedVisibilityLabel = widget.visibilityLabel?.trim() ?? '';
-    final showVisibilityBadge = normalizedVisibilityLabel.isNotEmpty;
+    final showEmailDeliveryInfo =
+        widget.showEmailDeliveryInfo && emailRecipientCount > 1;
+    final headerMinHeight = switch (widget.presentation) {
+      RecipientChipsBarPresentation.inlineComposer =>
+        context.sizing.iconButtonTapTarget,
+      RecipientChipsBarPresentation.form => chipsBarHeight,
+    };
+    final headerPadding = EdgeInsetsDirectional.only(
+      start: widget.horizontalPadding,
+      end: showEmailDeliveryInfo ? spacing.xs : widget.horizontalPadding,
+      top: spacing.s,
+      bottom: spacing.s,
+    );
     final arrowIcon = _barCollapsed
         ? Icons.keyboard_arrow_down
         : Icons.keyboard_arrow_up;
     final primaryDomain = context.select<SettingsCubit, String>(
       (cubit) => cubit.state.endpointConfig.domain,
+    );
+    final headerToggle = FocusableActionDetector(
+      enabled: widget.editingEnabled,
+      focusNode: _headerFocusNode,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _toggleBarCollapsed();
+            return null;
+          },
+        ),
+      },
+      onShowFocusHighlight: (focused) {
+        if (_headerFocused == focused) return;
+        setState(() => _headerFocused = focused);
+      },
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: widget.editingEnabled,
+        toggled: !_barCollapsed,
+        label: l10n.recipientsSemantics(
+          recipients.length,
+          _barCollapsed
+              ? l10n.recipientsStateCollapsed
+              : l10n.recipientsStateExpanded,
+        ),
+        hint: _barCollapsed
+            ? l10n.recipientsHintExpand
+            : l10n.recipientsHintCollapse,
+        onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
+            child: AnimatedContainer(
+              duration: _animationDuration,
+              curve: Curves.easeInOutCubic,
+              constraints: BoxConstraints(minHeight: headerMinHeight),
+              padding: headerPadding,
+              decoration: BoxDecoration(
+                border: _headerFocused
+                    ? Border.fromBorderSide(
+                        context.borderSide.copyWith(color: colors.primary),
+                      )
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  AnimatedSwitcher(
+                    duration: _animationDuration,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: Icon(
+                      arrowIcon,
+                      key: ValueKey<bool>(_barCollapsed),
+                      size: context.sizing.menuItemIconSize,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  SizedBox(width: spacing.xxs),
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: Text(
+                            context.designMode.isRefined
+                                ? header
+                                : header.toUpperCase(),
+                            style: context.designMode.isRefined
+                                ? context.textTheme.secondaryControl
+                                : headerStyle,
+                          ),
+                        ),
+                        if (recipients.isNotEmpty) ...[
+                          SizedBox(width: spacing.m),
+                          Flexible(
+                            fit: FlexFit.loose,
+                            child: _RecipientsAvatarStrip(
+                              recipients: recipients,
+                              avatarPathsByJid: avatarPathsByJid,
+                              selfIdentity: widget.selfIdentity,
+                              backgroundColor: barBackground,
+                            ),
+                          ),
+                        ],
+                        if (context.designMode.isRefined &&
+                            transportCounts.isEmpty) ...[
+                          SizedBox(width: spacing.s),
+                          Text(
+                            recipients.length.toString(),
+                            style: context.textTheme.metadata,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (!context.designMode.isRefined &&
+                      transportCounts.isEmpty) ...[
+                    SizedBox(width: spacing.s),
+                    ChipsBarCountBadge(
+                      duration: _animationDuration,
+                      count: recipients.length,
+                      expanded: !_barCollapsed,
+                      colors: colors,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
     return ChipsBarSurface(
       duration: _animationDuration,
@@ -421,160 +550,22 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FocusableActionDetector(
-            enabled: widget.editingEnabled,
-            focusNode: _headerFocusNode,
-            shortcuts: const {
-              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-            },
-            actions: {
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  _toggleBarCollapsed();
-                  return null;
-                },
-              ),
-            },
-            onShowFocusHighlight: (focused) {
-              if (_headerFocused == focused) return;
-              setState(() => _headerFocused = focused);
-            },
-            child: Semantics(
-              container: true,
-              button: true,
-              enabled: widget.editingEnabled,
-              toggled: !_barCollapsed,
-              label: l10n.recipientsSemantics(
-                recipients.length,
-                _barCollapsed
-                    ? l10n.recipientsStateCollapsed
-                    : l10n.recipientsStateExpanded,
-              ),
-              hint: _barCollapsed
-                  ? l10n.recipientsHintExpand
-                  : l10n.recipientsHintCollapse,
-              onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.editingEnabled ? _toggleBarCollapsed : null,
-                  child: AnimatedContainer(
-                    duration: _animationDuration,
-                    curve: Curves.easeInOutCubic,
-                    constraints: BoxConstraints(
-                      minHeight: switch (widget.presentation) {
-                        RecipientChipsBarPresentation.inlineComposer =>
-                          context.sizing.iconButtonTapTarget,
-                        RecipientChipsBarPresentation.form => chipsBarHeight,
-                      },
-                    ),
-                    padding: headerPadding,
-                    decoration: BoxDecoration(
-                      border: _headerFocused
-                          ? Border.fromBorderSide(
-                              context.borderSide.copyWith(
-                                color: colors.primary,
-                              ),
-                            )
-                          : null,
-                    ),
-                    child: Row(
-                      children: [
-                        AnimatedSwitcher(
-                          duration: _animationDuration,
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: Icon(
-                            arrowIcon,
-                            key: ValueKey<bool>(_barCollapsed),
-                            size: context.sizing.menuItemIconSize,
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                        SizedBox(width: spacing.xxs),
-                        Expanded(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: Text(
-                                  context.designMode.isRefined
-                                      ? header
-                                      : header.toUpperCase(),
-                                  style: context.designMode.isRefined
-                                      ? context.textTheme.secondaryControl
-                                      : headerStyle,
-                                ),
-                              ),
-                              if (recipients.isNotEmpty) ...[
-                                SizedBox(width: spacing.m),
-                                Flexible(
-                                  fit: FlexFit.loose,
-                                  child: _RecipientsAvatarStrip(
-                                    recipients: recipients,
-                                    avatarPathsByJid: avatarPathsByJid,
-                                    selfIdentity: widget.selfIdentity,
-                                    backgroundColor: barBackground,
-                                  ),
-                                ),
-                              ],
-                              if (context.designMode.isRefined &&
-                                  transportCounts.isEmpty) ...[
-                                SizedBox(width: spacing.s),
-                                Text(
-                                  recipients.length.toString(),
-                                  style: context.textTheme.metadata,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (showVisibilityBadge) ...[
-                          if (context.designMode.isRefined)
-                            SizedBox(width: spacing.s),
-                          Container(
-                            padding: chipsBarBadgePadding,
-                            decoration: BoxDecoration(
-                              color: colors.card,
-                              borderRadius: BorderRadius.circular(
-                                chipsBarHeaderBadgeRadius,
-                              ),
-                              border: Border.all(
-                                color: context.colorScheme.border,
-                              ),
-                            ),
-                            child: Text(
-                              normalizedVisibilityLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: headerStyle.copyWith(
-                                fontSize: chipsBarHeaderBadgeFontSize,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          if (!context.designMode.isRefined)
-                            SizedBox(width: spacing.s),
-                        ],
-                        if (!context.designMode.isRefined &&
-                            transportCounts.isEmpty) ...[
-                          SizedBox(width: spacing.s),
-                          ChipsBarCountBadge(
-                            duration: _animationDuration,
-                            count: recipients.length,
-                            expanded: !_barCollapsed,
-                            colors: colors,
-                          ),
-                        ],
-                      ],
-                    ),
+          Row(
+            children: [
+              Expanded(child: headerToggle),
+              if (showEmailDeliveryInfo)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    end: widget.horizontalPadding,
+                  ),
+                  child: _RecipientEmailDeliveryInfo(
+                    message: emailRecipientCount == includedRecipients.length
+                        ? l10n.draftSeparateEmails
+                        : l10n.draftSeparateEmailsMixed,
+                    tapTargetSize: headerMinHeight,
                   ),
                 ),
-              ),
-            ),
+            ],
           ),
           ClipRect(
             child: ExcludeFocus(
@@ -1576,6 +1567,63 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     return remote.startsWith(query) ||
         title?.startsWith(query) == true ||
         display?.startsWith(query) == true;
+  }
+}
+
+class _RecipientEmailDeliveryInfo extends StatefulWidget {
+  const _RecipientEmailDeliveryInfo({
+    required this.message,
+    required this.tapTargetSize,
+  });
+
+  final String message;
+  final double tapTargetSize;
+
+  @override
+  State<_RecipientEmailDeliveryInfo> createState() =>
+      _RecipientEmailDeliveryInfoState();
+}
+
+class _RecipientEmailDeliveryInfoState
+    extends State<_RecipientEmailDeliveryInfo> {
+  final _controller = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AxiPopover(
+      controller: _controller,
+      avoidKeyboard: true,
+      preserveTextInputFocus: true,
+      semanticsLabel: l10n.chatEmailDeliveryInfoLabel,
+      child: AxiIconButton.ghost(
+        iconData: LucideIcons.info,
+        semanticLabel: l10n.chatEmailDeliveryInfoLabel,
+        tooltip: l10n.chatEmailDeliveryInfoLabel,
+        color: context.colorScheme.mutedForeground,
+        backgroundColor: Colors.transparent,
+        iconSize: context.sizing.inputSuffixIconSize,
+        buttonSize: context.sizing.inputSuffixButtonSize,
+        tapTargetSize: widget.tapTargetSize,
+        onPressed: _controller.toggle,
+      ),
+      popover: (context) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.message, style: context.textTheme.small),
+          ],
+        ),
+      ),
+    );
   }
 }
 

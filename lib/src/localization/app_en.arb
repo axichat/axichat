@@ -3710,7 +3710,7 @@
   "chatAvailabilityRequestTaskTitleFallback": "Requested time",
   "chatSenderAddressPrefix": "JID: ",
   "chatRecipientVisibilityCcLabel": "CC",
-  "chatRecipientVisibilityBccLabel": "BCC",
+  "chatEmailDeliveryInfoLabel": "Email delivery",
   "chatInviteRoomFallbackLabel": "group chat",
   "chatInviteBodyLabel": "You have been invited to a group chat",
   "chatInviteRevokedLabel": "Invite revoked",

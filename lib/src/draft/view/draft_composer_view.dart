@@ -93,7 +93,6 @@ class DraftComposerView extends StatelessWidget {
     required this.onDiscardPressed,
     required this.onSavePressed,
     this.onDuplicatePressed,
-    this.visibilityLabel,
     this.tapRegionGroup,
     this.banner,
     this.subjectTrailing,
@@ -134,7 +133,6 @@ class DraftComposerView extends StatelessWidget {
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
-  final String? visibilityLabel;
   final Object? tapRegionGroup;
   final TextEditingController subjectController;
   final FocusNode subjectFocusNode;
@@ -257,11 +255,13 @@ class DraftComposerView extends StatelessWidget {
                   horizontalPadding: presentation.compact
                       ? spacing.s
                       : spacing.m,
-                  visibilityLabel: visibilityLabel,
+                  showEmailDeliveryInfo:
+                      presentation == DraftComposerPresentation.embedded,
                   tapRegionGroup: tapRegionGroup,
                   editingEnabled: enabled,
                 ),
-                if (emailRecipientCount > 1)
+                if (presentation != DraftComposerPresentation.embedded &&
+                    emailRecipientCount > 1)
                   Padding(
                     padding: horizontalPadding.copyWith(top: spacing.xs),
                     child: Text(

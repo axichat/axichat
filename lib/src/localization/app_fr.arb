@@ -3377,7 +3377,7 @@
   "chatAvailabilityRequestTaskTitleFallback": "Heure demandee",
   "chatSenderAddressPrefix": "JID: ",
   "chatRecipientVisibilityCcLabel": "CC",
-  "chatRecipientVisibilityBccLabel": "BCC",
+  "chatEmailDeliveryInfoLabel": "Envoi des e-mails",
   "chatInviteRoomFallbackLabel": "chat de groupe",
   "chatInviteBodyLabel": "Vous avez ete invite a un chat de groupe",
   "chatInviteRevokedLabel": "Invitation revoquee",

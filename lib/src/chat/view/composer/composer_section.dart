@@ -63,7 +63,6 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.recipients,
     required this.availableChats,
     required this.latestStatuses,
-    required this.visibilityLabel,
     required this.pendingAttachments,
     required this.selfJid,
     this.sendingFromAddress,
@@ -101,7 +100,6 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final List<ComposerRecipient> recipients;
   final List<chat_models.Chat> availableChats;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
-  final String? visibilityLabel;
   final List<PendingAttachment> pendingAttachments;
   final String? selfJid;
   final String? sendingFromAddress;
@@ -574,7 +572,6 @@ class _ChatComposerSection extends StatefulWidget {
     required this.recipients,
     required this.availableChats,
     required this.latestStatuses,
-    required this.visibilityLabel,
     required this.pendingAttachments,
     required this.composerHasText,
     required this.composerMinLines,
@@ -618,7 +615,6 @@ class _ChatComposerSection extends StatefulWidget {
   final List<ComposerRecipient> recipients;
   final List<chat_models.Chat> availableChats;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
-  final String? visibilityLabel;
   final List<PendingAttachment> pendingAttachments;
   final bool composerHasText;
   final int composerMinLines;
@@ -1096,7 +1092,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
               transportPreference: widget.transportPreference,
               onTransportPreferenceChanged: widget.onTransportPreferenceChanged,
               onRecipientRemoved: widget.onRecipientRemoved,
-              visibilityLabel: widget.visibilityLabel,
+              showEmailDeliveryInfo: true,
             );
           },
         ),
