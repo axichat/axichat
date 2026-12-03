@@ -114,6 +114,7 @@ class AxiCollectionListView extends StatefulWidget {
     this.onLoadMore,
     this.loadMoreOnLayout = true,
     this.traverseItemChildren,
+    this.scrollStorageKey,
   });
 
   final List<Object> itemKeys;
@@ -131,6 +132,7 @@ class AxiCollectionListView extends StatefulWidget {
   final VoidCallback? onLoadMore;
   final bool loadMoreOnLayout;
   final bool Function(int index)? traverseItemChildren;
+  final PageStorageKey<String>? scrollStorageKey;
 
   @override
   State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
@@ -235,6 +237,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
           return false;
         },
         child: CustomScrollView(
+          key: widget.scrollStorageKey,
           controller: _scrollController,
           physics: widget.physics,
           slivers: [

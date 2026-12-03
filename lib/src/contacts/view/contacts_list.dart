@@ -471,6 +471,7 @@ class _ContactsListBody extends StatelessWidget {
       builder: (context, filtered) => ColoredBox(
         color: context.colorScheme.background,
         child: AxiCollectionListView(
+          scrollStorageKey: const PageStorageKey('contacts-scroll'),
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

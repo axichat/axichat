@@ -1074,6 +1074,7 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
               ? context.l10n.chatEmailCollapseQuoted
               : context.l10n.chatEmailExpandQuoted,
           foregroundColor: foregroundColor,
+          size: AxiButtonSize.sm,
           onPressed: onPressed,
         ),
         if (details.isNotEmpty)

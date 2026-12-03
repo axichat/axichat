@@ -1737,23 +1737,28 @@ class _ReactionAddButton extends StatelessWidget {
 
 class _QuotedMessagePreview extends StatelessWidget {
   const _QuotedMessagePreview({
+    super.key,
     required this.message,
     required this.attachmentPreviewText,
     required this.senderLabel,
     required this.alignRight,
+    this.allowExpansion = false,
   });
 
   final Message message;
   final String? attachmentPreviewText;
   final String? senderLabel;
   final bool alignRight;
+  final bool allowExpansion;
 
   @override
   Widget build(BuildContext context) {
     final senderLabelTrimmed = senderLabel?.trim();
     return Builder(
       builder: (context) {
+        final text = previewTextForMessage(message);
         final previewText =
+            text ??
             previewTextForMessage(
               message,
               attachmentPreviewFallback: attachmentPreviewText,
@@ -1763,6 +1768,7 @@ class _QuotedMessagePreview extends StatelessWidget {
           senderLabel: senderLabelTrimmed,
           quoteText: previewText,
           alignRight: alignRight,
+          expandable: allowExpansion && !message.isEmailBacked && text != null,
           textAlign:
               context.watch<SettingsCubit>().state.messageAlignment ==
                   MessageAlignment.left

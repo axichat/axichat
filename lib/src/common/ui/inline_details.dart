@@ -14,11 +14,13 @@ class ChatInlineAction extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.foregroundColor,
+    this.size = AxiButtonSize.regular,
   });
 
   final String label;
   final VoidCallback onPressed;
   final Color? foregroundColor;
+  final AxiButtonSize size;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +30,7 @@ class ChatInlineAction extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.space): onPressed,
       },
       child: AxiButton.link(
+        size: size,
         padding: EdgeInsetsDirectional.only(
           top: context.spacing.s,
           end: context.spacing.m,

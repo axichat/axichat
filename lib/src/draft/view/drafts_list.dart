@@ -325,6 +325,7 @@ class _DraftsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
+        scrollStorageKey: const PageStorageKey('drafts-scroll'),
         footer: !showFooter
             ? null
             : Padding(

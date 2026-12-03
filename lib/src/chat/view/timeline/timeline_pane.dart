@@ -21,15 +21,10 @@ String? _initialHistoryItemKey({
   required List<ChatTimelineItem> items,
   required String? requestedMessageId,
   required String? unreadBoundaryMessageId,
-  String? rememberedItemKey,
 }) {
   if (requestedMessageId != null &&
       requestedMessageId != ChatBloc.unreadDividerScrollTargetMessageId) {
     return _historyItemKeyForMessage(items, requestedMessageId);
-  }
-  if (rememberedItemKey != null &&
-      items.any((item) => item.id == rememberedItemKey)) {
-    return rememberedItemKey;
   }
   final unread = _historyItemKeyForMessage(items, unreadBoundaryMessageId);
   if (unread != null) return unread;
@@ -446,13 +441,6 @@ class _ChatMainTimelineList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final history = _ChatHistoryScope.maybeOf(context);
-    final storageKey = history?.storageKey;
-    final rememberedItemKey = storageKey == null
-        ? null
-        : PageStorage.maybeOf(
-            context,
-          )?.readState(context, identifier: storageKey);
     return MediaQuery.removePadding(
       context: context,
       removeLeft: true,
@@ -467,9 +455,6 @@ class _ChatMainTimelineList extends StatelessWidget {
             items: items,
             requestedMessageId: state.scrollTargetMessageId,
             unreadBoundaryMessageId: state.unreadBoundaryMessageId,
-            rememberedItemKey: rememberedItemKey is String
-                ? rememberedItemKey
-                : null,
           ),
           scrollToBottomOptions: const ScrollToBottomOptions(),
           onRenderedMessagesChanged: onRenderedMessagesChanged,

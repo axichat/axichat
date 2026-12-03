@@ -157,6 +157,7 @@ String _timelineQuotedSenderLabel({
 
 Widget? _timelineQuotedPreview({
   required Message? quotedMessage,
+  required bool allowExpansion,
   required ChatState state,
   required bool isGroupChat,
   required RoomState? roomState,
@@ -175,7 +176,9 @@ Widget? _timelineQuotedPreview({
     accountJid: state.chat?.accountJid,
   );
   return _QuotedMessagePreview(
+    key: ValueKey((quotedMessage.chatId, quotedMessage.stanzaID)),
     message: quotedMessage,
+    allowExpansion: allowExpansion,
     attachmentPreviewText: _timelineAttachmentPreviewTextForMessage(
       state: state,
       message: quotedMessage,
@@ -1824,6 +1827,7 @@ _resolveTimelineMessagePreviews({
 }) {
   final quotedPreview = _timelineQuotedPreview(
     quotedMessage: timelineMessageItem.quotedMessage,
+    allowExpansion: !timelineMessageItem.isEmailMessage,
     state: state,
     isGroupChat: isGroupChat,
     roomState: roomState,

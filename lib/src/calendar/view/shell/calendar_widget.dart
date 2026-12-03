@@ -567,6 +567,7 @@ final class _CalendarSurfaceNavigatorState
   @override
   Widget build(BuildContext context) {
     final operationNoticeSurfaceActive = widget.operationNoticeSurfaceActive;
+    final scrollStorage = PageStorage.of(context);
     return CalendarModalScope(
       navigatorKey: widget.navigatorKey,
       modalAnchorKey: widget.modalAnchorKey,
@@ -599,13 +600,16 @@ final class _CalendarSurfaceNavigatorState
                       surfaceController: _surfaceController,
                       child: KeyedSubtree(
                         key: widget.modalAnchorKey,
-                        child: operationNoticeSurfaceActive == null
-                            ? widget.child
-                            : _CalendarSurfaceNotices(
-                                foreground: operationNoticeSurfaceActive,
-                                showCalendarSync: widget.showCalendarSync,
-                                child: widget.child,
-                              ),
+                        child: PageStorage(
+                          bucket: scrollStorage,
+                          child: operationNoticeSurfaceActive == null
+                              ? widget.child
+                              : _CalendarSurfaceNotices(
+                                  foreground: operationNoticeSurfaceActive,
+                                  showCalendarSync: widget.showCalendarSync,
+                                  child: widget.child,
+                                ),
+                        ),
                       ),
                     ),
                   ),

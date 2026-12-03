@@ -246,6 +246,7 @@ abstract class CalendarExperienceState<
           usesDesktopLayout,
         );
         final Widget sidebar = CalendarSidebarHost<B>(
+          key: PageStorageKey((B, calendarBloc.id, 'calendar-tasks-scroll')),
           sidebarKey: _sidebarKey,
           bottomContentPadding: usesDesktopLayout || onOpenMeetings == null
               ? 0

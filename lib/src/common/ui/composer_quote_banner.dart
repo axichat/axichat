@@ -212,6 +212,7 @@ class ReplyingToPreviewText extends StatelessWidget {
     this.baseStyleOverride,
     this.prefixStyleOverride,
     this.senderStyleOverride,
+    this.expandable = false,
   });
 
   final String? senderLabel;
@@ -222,6 +223,7 @@ class ReplyingToPreviewText extends StatelessWidget {
   final TextStyle? baseStyleOverride;
   final TextStyle? prefixStyleOverride;
   final TextStyle? senderStyleOverride;
+  final bool expandable;
 
   @override
   Widget build(BuildContext context) {
@@ -231,25 +233,119 @@ class ReplyingToPreviewText extends StatelessWidget {
     final prefixStyle = prefixStyleOverride ?? context.textTheme.sectionLabelM;
     final senderStyle =
         senderStyleOverride ?? mutedStyle.copyWith(fontWeight: FontWeight.w600);
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: replyPrefix ?? context.l10n.chatReplyingTo,
-            style: prefixStyle,
-          ),
-          if (senderLabel?.trim() case final sender? when sender.isNotEmpty)
-            TextSpan(text: ' $sender', style: senderStyle),
-          TextSpan(
-            text: ' "${quoteText.replaceAll(RegExp(r'\s+'), ' ').trim()}"',
-            style: baseStyle,
-          ),
-        ],
-      ),
+    final alignment =
+        textAlign ?? (alignRight ? TextAlign.end : TextAlign.start);
+    final heading = TextSpan(
+      children: [
+        TextSpan(
+          text: replyPrefix ?? context.l10n.chatReplyingTo,
+          style: prefixStyle,
+        ),
+        if (senderLabel?.trim() case final sender? when sender.isNotEmpty)
+          TextSpan(text: ' $sender', style: senderStyle),
+      ],
+    );
+    final preview = TextSpan(
+      children: [
+        heading,
+        TextSpan(
+          text: ' "${quoteText.replaceAll(RegExp(r'\s+'), ' ').trim()}"',
+          style: baseStyle,
+        ),
+      ],
+    );
+    final compact = Text.rich(
+      preview,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      textAlign: textAlign ?? (alignRight ? TextAlign.end : TextAlign.start),
+      textAlign: alignment,
+    );
+    if (!expandable) return compact;
+    return _ExpandableReplyPreview(
+      heading: heading,
+      preview: preview,
+      compact: compact,
+      quoteText: quoteText,
+      quoteStyle: baseStyle,
+      textAlign: alignment,
+      alignRight: alignRight,
+    );
+  }
+}
+
+class _ExpandableReplyPreview extends StatefulWidget {
+  const _ExpandableReplyPreview({
+    required this.heading,
+    required this.preview,
+    required this.compact,
+    required this.quoteText,
+    required this.quoteStyle,
+    required this.textAlign,
+    required this.alignRight,
+  });
+
+  final TextSpan heading;
+  final TextSpan preview;
+  final Widget compact;
+  final String quoteText;
+  final TextStyle quoteStyle;
+  final TextAlign textAlign;
+  final bool alignRight;
+
+  @override
+  State<_ExpandableReplyPreview> createState() =>
+      _ExpandableReplyPreviewState();
+}
+
+class _ExpandableReplyPreviewState extends State<_ExpandableReplyPreview> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            style: DefaultTextStyle.of(context).style,
+            children: [widget.preview],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+          ellipsis: '…',
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+        if (!overflows && !widget.quoteText.contains('\n') && !_expanded) {
+          return widget.compact;
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: widget.alignRight
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            _expanded
+                ? Text.rich(widget.heading, textAlign: widget.textAlign)
+                : widget.compact,
+            ChatInlineAction(
+              label: _expanded
+                  ? context.l10n.chatEmailCollapseQuoted
+                  : context.l10n.chatEmailExpandQuoted,
+              size: AxiButtonSize.sm,
+              onPressed: () => setState(() => _expanded = !_expanded),
+            ),
+            if (_expanded)
+              Text(
+                widget.quoteText,
+                style: widget.quoteStyle,
+                textAlign: widget.textAlign,
+              ),
+          ],
+        );
+      },
     );
   }
 }

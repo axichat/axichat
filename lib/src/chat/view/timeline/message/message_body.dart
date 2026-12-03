@@ -110,6 +110,7 @@ class _MessageHtmlBody extends StatefulWidget {
     required this.onLinkTap,
     this.collapseQuotes = false,
     this.showQuoteControlsOnly = false,
+    this.footer,
   });
 
   final String html;
@@ -121,6 +122,7 @@ class _MessageHtmlBody extends StatefulWidget {
   final ValueChanged<String> onLinkTap;
   final bool collapseQuotes;
   final bool showQuoteControlsOnly;
+  final Widget? footer;
 
   @override
   State<_MessageHtmlBody> createState() => _MessageHtmlBodyState();
@@ -431,22 +433,32 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         textTheme.small.fontSize ??
         context.sizing.menuItemIconSize;
     _refreshRenderInputs(fallbackFontSize);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.exceededBudget) const EmailHtmlBudgetNotice(),
-        html_widget.Html.fromDom(
-          anchorKey: _htmlAnchorKey,
-          document: _document,
-          shrinkWrap: true,
-          extensions: _extensions!,
-          style: _styles!,
-          onLinkTap: (url, _, _) {
-            if (url != null) widget.onLinkTap(url);
-          },
-        ),
-      ],
+    final body = html_widget.Html.fromDom(
+      anchorKey: _htmlAnchorKey,
+      document: _document,
+      shrinkWrap: true,
+      extensions: _extensions!,
+      style: _styles!,
+      onLinkTap: (url, _, _) {
+        if (url != null) widget.onLinkTap(url);
+      },
+    );
+    final children = [
+      if (widget.exceededBudget) const EmailHtmlBudgetNotice(),
+      body,
+    ];
+    if (widget.collapseQuotes && widget.footer != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.xs,
+        children: [...children, widget.footer!],
+      );
+    }
+    return ChatMessageFooterColumn(
+      spacing: context.spacing.xs,
+      footer: widget.footer,
+      children: children,
     );
   }
 }

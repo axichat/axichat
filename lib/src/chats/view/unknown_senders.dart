@@ -38,6 +38,7 @@ class UnknownSendersPage extends StatelessWidget {
             const AxiModalEdgeDivider(),
             Expanded(
               child: AxiCollectionListView(
+                scrollStorageKey: const PageStorageKey('new-chats-scroll'),
                 itemKeys: [
                   for (final chat in state.messageRequests) chat.chatId,
                 ],

@@ -83,6 +83,9 @@ class FolderMessagesList extends StatelessWidget {
                         ),
                       )
                     : AxiCollectionListView(
+                        scrollStorageKey: const PageStorageKey(
+                          'folder-messages-scroll',
+                        ),
                         loadMoreOnLayout: false,
                         onLoadMore:
                             state.hasMoreItems &&

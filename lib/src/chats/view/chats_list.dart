@@ -501,14 +501,9 @@ class _ChatAvatar extends StatelessWidget {
 }
 
 class _EmailChatTitle extends StatelessWidget {
-  const _EmailChatTitle({
-    required this.chat,
-    required this.selfIdentity,
-    required this.title,
-  });
+  const _EmailChatTitle({required this.chat, required this.title});
 
   final Chat chat;
-  final SelfAvatar selfIdentity;
   final String title;
 
   @override
@@ -518,10 +513,10 @@ class _EmailChatTitle extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _ChatAvatar(
-          chat: chat,
-          selfIdentity: selfIdentity,
+        Icon(
+          LucideIcons.mail,
           size: context.sizing.iconButtonIconSize,
+          color: colors.mutedForeground,
         ),
         SizedBox(width: spacing.xs),
         Flexible(
@@ -1080,6 +1075,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: CustomScrollView(
+            key: const PageStorageKey('chats-scroll'),
             controller: _scrollController,
             physics: widget.scrollPhysics,
             slivers: slivers,
@@ -1102,11 +1098,14 @@ enum _ChatTileOperation {
   delete,
 }
 
-class _ChatListTileState extends State<ChatListTile> {
+class _ChatListTileState extends State<ChatListTile>
+    with SingleTickerProviderStateMixin {
   _ChatTileOperation? _pendingOperation;
   Future<void>? _exportOperation;
   bool _focused = false;
   bool _showActions = false;
+  late final AnimationController _actionReveal;
+  late final CurvedAnimation _actionRevealCurve;
   bool _peerAddressSelected = false;
   bool _accountAddressSelected = false;
   final FocusNode _tileFocusNode = FocusNode(canRequestFocus: false);
@@ -1120,6 +1119,11 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void initState() {
     super.initState();
+    _actionReveal = AnimationController(vsync: this);
+    _actionRevealCurve = CurvedAnimation(
+      parent: _actionReveal,
+      curve: Curves.easeInOutCubic,
+    );
     FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
     if (widget.focusNode == null) {
       _internalFocusNode = FocusNode(
@@ -1130,6 +1134,8 @@ class _ChatListTileState extends State<ChatListTile> {
 
   @override
   void dispose() {
+    _actionRevealCurve.dispose();
+    _actionReveal.dispose();
     FocusManager.instance.removeHighlightModeListener(
       _handleHighlightModeChange,
     );
@@ -1146,6 +1152,12 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _actionReveal.duration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
+    if (context.reduceOrnamentalMotion) {
+      _actionReveal.value = _showActions ? 1 : 0;
+    }
     _cachedTimestampLabel = null;
     _cachedTimestampSize = null;
   }
@@ -1163,6 +1175,7 @@ class _ChatListTileState extends State<ChatListTile> {
         _focusNode.requestFocus();
       }
       _showActions = false;
+      _actionReveal.value = 0;
       _peerAddressSelected = false;
       _accountAddressSelected = false;
     }
@@ -1174,6 +1187,11 @@ class _ChatListTileState extends State<ChatListTile> {
       _peerAddressSelected = false;
       _accountAddressSelected = false;
     });
+    if (_showActions) {
+      _actionReveal.forward();
+    } else {
+      _actionReveal.reverse();
+    }
     _actionsToggleFocusNode.requestFocus();
   }
 
@@ -1332,11 +1350,7 @@ class _ChatListTileState extends State<ChatListTile> {
           triggerMode: TooltipTriggerMode.manual,
           builder: (context) => Text(displayName),
           child: isEmailChatRow
-              ? _EmailChatTitle(
-                  chat: item,
-                  selfIdentity: widget.selfIdentity,
-                  title: displayName,
-                )
+              ? _EmailChatTitle(chat: item, title: displayName)
               : item.type == ChatType.groupChat
               ? _GroupChatTitle(title: displayName, favorited: item.favorited)
               : item.isAxiImServerAnnouncementThread
@@ -1433,39 +1447,56 @@ class _ChatListTileState extends State<ChatListTile> {
                     child: tile,
                   ),
                 ),
-                AxiAnimatedSize(
-                  duration: baseAnimationDuration,
-                  curve: Curves.easeInOutCubic,
-                  alignment: AlignmentDirectional.topStart,
-                  child: _showActions && !selectionActive
+                AnimatedBuilder(
+                  animation: _actionReveal,
+                  builder: (context, child) => _actionReveal.isDismissed
+                      ? const SizedBox.shrink()
+                      : SizeTransition(
+                          alignment: AlignmentDirectional.topStart,
+                          sizeFactor: _actionRevealCurve,
+                          child: child,
+                        ),
+                  child:
+                      (_showActions || !_actionReveal.isDismissed) &&
+                          !selectionActive
                       ? FocusTraversalOrder(
                           order: const NumericFocusOrder(1),
-                          child: FocusTraversalGroup(
-                            child: _ChatActionPanel(
-                              chat: item,
-                              linkedAccountJid: _linkedAccountJid,
-                              actions: actions,
-                              onPeerSelectionChanged: (selected) {
-                                if (_peerAddressSelected != selected) {
-                                  setState(
-                                    () => _peerAddressSelected = selected,
-                                  );
-                                }
-                              },
-                              onAccountSelectionChanged: (selected) {
-                                if (_accountAddressSelected != selected) {
-                                  setState(
-                                    () => _accountAddressSelected = selected,
-                                  );
-                                }
-                              },
-                              bottomPadding: math.max(
-                                spacing.s,
-                                timestampSize == null
-                                    ? 0.0
-                                    : timestampSize.height / 2 +
-                                          scaled(spacing.xs) +
-                                          scaled(spacing.xxs),
+                          child: ExcludeFocus(
+                            excluding: !_showActions,
+                            child: ExcludeSemantics(
+                              excluding: !_showActions,
+                              child: IgnorePointer(
+                                ignoring: !_showActions,
+                                child: FocusTraversalGroup(
+                                  child: _ChatActionPanel(
+                                    chat: item,
+                                    linkedAccountJid: _linkedAccountJid,
+                                    actions: actions,
+                                    onPeerSelectionChanged: (selected) {
+                                      if (_peerAddressSelected != selected) {
+                                        setState(
+                                          () => _peerAddressSelected = selected,
+                                        );
+                                      }
+                                    },
+                                    onAccountSelectionChanged: (selected) {
+                                      if (_accountAddressSelected != selected) {
+                                        setState(
+                                          () => _accountAddressSelected =
+                                              selected,
+                                        );
+                                      }
+                                    },
+                                    bottomPadding: math.max(
+                                      spacing.s,
+                                      timestampSize == null
+                                          ? 0.0
+                                          : timestampSize.height / 2 +
+                                                scaled(spacing.xs) +
+                                                scaled(spacing.xxs),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

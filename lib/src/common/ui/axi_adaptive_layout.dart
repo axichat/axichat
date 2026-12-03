@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.primaryCollapseTooltip,
     this.primaryExpandTooltip,
     this.onCompactSecondaryDismiss,
+    this.retainCompactSecondaryOnClose = false,
     this.allowSplitView = true,
     EdgeInsets? primaryPadding,
     EdgeInsets? secondaryPadding,
@@ -69,6 +71,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
   final String? primaryCollapseTooltip;
   final String? primaryExpandTooltip;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final bool retainCompactSecondaryOnClose;
   final bool allowSplitView;
 
   @override
@@ -89,6 +92,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             ? Duration.zero
             : baseAnimationDuration,
         onCompactSecondaryDismiss: onCompactSecondaryDismiss,
+        retainSecondaryOnClose: retainCompactSecondaryOnClose,
       );
     }
     return LayoutBuilder(
@@ -486,6 +490,7 @@ class _CompactPaneTransition extends StatefulWidget {
     required this.invertPriority,
     required this.duration,
     required this.onCompactSecondaryDismiss,
+    required this.retainSecondaryOnClose,
   });
 
   final Widget primaryChild;
@@ -495,6 +500,7 @@ class _CompactPaneTransition extends StatefulWidget {
   final bool invertPriority;
   final Duration duration;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final bool retainSecondaryOnClose;
 
   @override
   State<_CompactPaneTransition> createState() => _CompactPaneTransitionState();
@@ -511,6 +517,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   );
   bool _dragging = false;
   bool _dismissInProgress = false;
+  Widget? _outgoingSecondary;
 
   double get _targetValue => _targetValueFor(
     showPrimary: widget.showPrimary,
@@ -528,16 +535,27 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   @override
   void didUpdateWidget(covariant _CompactPaneTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_dismissInProgress) {
-      return;
-    }
     final oldTargetValue = _targetValueFor(
       showPrimary: oldWidget.showPrimary,
       showSecondary: oldWidget.showSecondary,
       invertPriority: oldWidget.invertPriority,
     );
+    if (_targetValue == 1 || widget.duration == Duration.zero) {
+      _outgoingSecondary = null;
+    } else if (widget.retainSecondaryOnClose &&
+        oldTargetValue == 1 &&
+        _controller.value > 0) {
+      _outgoingSecondary = oldWidget.secondaryChild;
+    }
+    if (_dismissInProgress) return;
+    if (widget.duration == Duration.zero) {
+      _dragging = false;
+      _controller.value = _targetValue;
+      return;
+    }
     if (oldTargetValue != _targetValue) {
-      unawaited(_animateTo(_targetValue));
+      _dragging = false;
+      unawaited(_animateToTarget());
     } else if (!_dragging &&
         !_controller.isAnimating &&
         _controller.value != _targetValue) {
@@ -553,88 +571,74 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
 
   @override
   Widget build(BuildContext context) {
+    final secondaryActive = _targetValue == 1 && !_dismissInProgress;
+    final primaryActive = _targetValue == 0 || _dismissInProgress;
+    final primary = Center(child: widget.primaryChild);
+    final secondary = ColoredBox(
+      color: context.colorScheme.background,
+      child: Center(child: _outgoingSecondary ?? widget.secondaryChild),
+    );
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final moving =
-            _dragging ||
-            _dismissInProgress ||
-            _controller.isAnimating ||
-            (_controller.value > 0 && _controller.value < 1);
-        final foreground = DecoratedBox(
-          decoration: BoxDecoration(
-            border:
-                _controller.value > 0 &&
-                    _controller.value < 1 &&
-                    !context.reduceOrnamentalMotion
-                ? Border(left: context.borderSide)
-                : null,
-          ),
-          child: Center(child: widget.secondaryChild),
+        final progress = _controller.value;
+        final background = _CompactPaneSlot(
+          visible: widget.showPrimary && progress < 1,
+          active: primaryActive,
+          child: primary,
         );
-        final Widget content;
-        if (!moving || context.reduceOrnamentalMotion) {
-          content = Center(child: _activeChild);
-        } else if (defaultTargetPlatform == TargetPlatform.android) {
-          content = ClipRect(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ExcludeFocus(
-                  child: ExcludeSemantics(
-                    child: IgnorePointer(child: widget.primaryChild),
-                  ),
-                ),
-                AxiPageTransition.horizontal(
-                  platform: defaultTargetPlatform,
-                  animation: _controller,
-                  secondaryAnimation: const AlwaysStoppedAnimation<double>(0),
-                  child: foreground,
-                ),
-              ],
-            ),
-          );
-        } else {
-          content = AxiSwipeBackTransition(
-            value: _controller.value,
-            background: widget.primaryChild,
-            foreground: foreground,
-            cupertinoStyle: axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
-            centerChildren: true,
-          );
-        }
-        if (!_gestureEnabled) {
-          return content;
-        }
+        final foreground = _CompactPaneSlot(
+          visible: progress > 0 || _dismissInProgress,
+          active: secondaryActive,
+          child: secondary,
+        );
         return Stack(
+          fit: StackFit.expand,
           children: [
-            Positioned.fill(child: content),
-            PositionedDirectional(
-              start: 0,
-              top: 0,
-              bottom: 0,
-              width: context.sizing.compactPaneEdgeSwipeWidth,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragStart: _handleHorizontalDragStart,
-                onHorizontalDragUpdate: _handleHorizontalDragUpdate,
-                onHorizontalDragEnd: _handleHorizontalDragEnd,
-                onHorizontalDragCancel: _handleHorizontalDragCancel,
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    background,
+                    AxiPageTransition.horizontal(
+                      platform: defaultTargetPlatform,
+                      animation: _controller,
+                      secondaryAnimation: const AlwaysStoppedAnimation<double>(
+                        0,
+                      ),
+                      child: foreground,
+                    ),
+                  ],
+                ),
+              )
+            else
+              AxiSwipeBackTransition(
+                value: progress,
+                background: background,
+                foreground: foreground,
+                cupertinoStyle: axiShouldEnableIosEdgeSwipe(
+                  defaultTargetPlatform,
+                ),
               ),
-            ),
+            if (_gestureEnabled)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                width: context.sizing.compactPaneEdgeSwipeWidth,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: _handleHorizontalDragStart,
+                  onHorizontalDragUpdate: _handleHorizontalDragUpdate,
+                  onHorizontalDragEnd: _handleHorizontalDragEnd,
+                  onHorizontalDragCancel: _handleHorizontalDragCancel,
+                ),
+              ),
           ],
         );
       },
     );
-  }
-
-  Widget get _activeChild {
-    if (widget.showPrimary && widget.showSecondary) {
-      return widget.invertPriority
-          ? widget.secondaryChild
-          : widget.primaryChild;
-    }
-    return widget.showPrimary ? widget.primaryChild : widget.secondaryChild;
   }
 
   static double _targetValueFor({
@@ -701,36 +705,48 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   }
 
   Future<void> _completeDismiss() async {
+    final secondaryKey = widget.secondaryChild.key;
     setState(() {
       _dismissInProgress = true;
       _dragging = false;
     });
-    await _animateTo(0, useMinimumBaseDuration: true);
+    final reachedHome = await _animateTo(0, useMinimumBaseDuration: true);
     if (!mounted) {
       return;
     }
-    final dismissed = await widget.onCompactSecondaryDismiss?.call() ?? false;
+    final dismissed =
+        reachedHome &&
+        _targetValue == 1 &&
+        secondaryKey == widget.secondaryChild.key &&
+        (await widget.onCompactSecondaryDismiss?.call() ?? false);
     if (!mounted) {
-      return;
-    }
-    if (!dismissed) {
-      setState(() {
-        _dismissInProgress = false;
-      });
-      await _animateTo(1, useMinimumBaseDuration: true);
       return;
     }
     setState(() {
       _dismissInProgress = false;
+      _outgoingSecondary = null;
     });
+    if (!dismissed || secondaryKey != widget.secondaryChild.key) {
+      await _animateTo(_targetValue, useMinimumBaseDuration: true);
+    }
   }
 
-  Future<void> _animateTo(
+  Future<void> _animateToTarget() async {
+    final reachedTarget = await _animateTo(_targetValue);
+    if (mounted &&
+        reachedTarget &&
+        _targetValue == 0 &&
+        _outgoingSecondary != null) {
+      setState(() => _outgoingSecondary = null);
+    }
+  }
+
+  Future<bool> _animateTo(
     double value, {
     bool useMinimumBaseDuration = false,
   }) async {
     if (_controller.value == value) {
-      return;
+      return true;
     }
     final duration = context.reduceOrnamentalMotion
         ? Duration.zero
@@ -739,12 +755,55 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
         : widget.duration;
     if (duration == Duration.zero) {
       _controller.value = value;
-      return;
+      return true;
     }
-    await _controller.animateTo(
-      value,
-      duration: duration,
-      curve: AxiAdaptiveLayout._compactSlideCurve,
+    try {
+      await _controller
+          .animateTo(
+            value,
+            duration: duration,
+            curve: AxiAdaptiveLayout._compactSlideCurve,
+          )
+          .orCancel;
+      return true;
+    } on TickerCanceled {
+      return false;
+    }
+  }
+}
+
+class _CompactPaneSlot extends StatelessWidget {
+  const _CompactPaneSlot({
+    required this.visible,
+    required this.active,
+    required this.child,
+  });
+
+  final bool visible;
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = active && visible;
+    return Offstage(
+      offstage: !visible,
+      child: IgnorePointer(
+        ignoring: !interactive,
+        child: ExcludeFocus(
+          excluding: !interactive,
+          child: ExcludeSemantics(
+            excluding: !interactive,
+            child: TickerMode(
+              enabled: interactive,
+              child: AxiRouteVisibility(
+                current: interactive && AxiRouteVisibility.isCurrentOf(context),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

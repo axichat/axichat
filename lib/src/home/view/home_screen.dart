@@ -38,6 +38,7 @@ import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/search/search_models.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/connectivity/view/connectivity_indicator.dart';
@@ -671,6 +672,7 @@ class _FoldersTabState extends State<_FoldersTab> {
 
   @override
   Widget build(BuildContext context) {
+    final scrollStorage = PageStorage.maybeOf(context);
     return BlocListener<HomeBloc, HomeState>(
       listenWhen: (previous, current) =>
           previous.activeTab != current.activeTab,
@@ -692,7 +694,12 @@ class _FoldersTabState extends State<_FoldersTab> {
           key: _navigatorKey,
           onGenerateRoute: (settings) => MaterialPageRoute<void>(
             settings: settings,
-            builder: (_) => const _FoldersOverviewPage(),
+            builder: (_) => scrollStorage == null
+                ? const _FoldersOverviewPage()
+                : PageStorage(
+                    bucket: scrollStorage,
+                    child: const _FoldersOverviewPage(),
+                  ),
           ),
         ),
       ),
@@ -741,6 +748,7 @@ class _FoldersOverviewPage extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: ListView(
+        key: const PageStorageKey('folders-scroll'),
         padding: EdgeInsets.only(top: spacing.s, bottom: spacing.xxl),
         children: [
           const _FoldersCreateListItem(),
@@ -787,6 +795,7 @@ class _FoldersListItem extends StatelessWidget {
     final locate = context.read;
     final shadTheme = ShadTheme.of(context);
     final collectionId = folder.collectionId;
+    final scrollStorage = PageStorage.of(context);
     return OpenContainer<void>(
       closedColor: Colors.transparent,
       openColor: context.colorScheme.background,
@@ -830,10 +839,14 @@ class _FoldersListItem extends StatelessWidget {
                 ),
               ),
           ],
-          child: _FoldersDetailPage(
-            folder: folder,
-            initialBadgeCount: badgeCount,
-            onClose: closeContainer,
+          child: PageStorage(
+            bucket: scrollStorage,
+            child: _FoldersDetailPage(
+              key: PageStorageKey((folder.kind, collectionId)),
+              folder: folder,
+              initialBadgeCount: badgeCount,
+              onClose: closeContainer,
+            ),
           ),
         ),
       ),
@@ -843,6 +856,7 @@ class _FoldersListItem extends StatelessWidget {
 
 class _FoldersDetailPage extends StatefulWidget {
   const _FoldersDetailPage({
+    super.key,
     required this.folder,
     required this.initialBadgeCount,
     required this.onClose,
@@ -2453,6 +2467,7 @@ class _HomeContent extends StatefulWidget {
 }
 
 class _HomeContentState extends State<_HomeContent> {
+  final _scrollStorage = PageStorageBucket();
   String? _chatSessionScopeKey;
   GlobalKey? _chatSessionKey;
   final _draftSearchKey = GlobalKey<_HomeSearchPanelState>();
@@ -2557,6 +2572,10 @@ class _HomeContentState extends State<_HomeContent> {
                   final chatPaneActive =
                       chatCalendarActive && !showChatCalendar;
                   final chatId = pane.chatId?.trim();
+                  final chat = chatItems
+                      .followedBy(chatsState.allMessageRequests)
+                      .where((item) => item.chatId == chatId)
+                      .firstOrNull;
                   Widget chatPane = Align(
                     alignment: Alignment.topLeft,
                     child: _HomeSecondaryChatPane(
@@ -2564,18 +2583,15 @@ class _HomeContentState extends State<_HomeContent> {
                       active: chatPaneActive,
                       chatCalendarActive: chatCalendarActive,
                       compactExitController: _chatCompactExitController,
+                      loadingTitle: chat?.localizedDisplayName(l10n),
+                      composerTransport: chatsState.openJid == chatId
+                          ? chatsState.navigation.composerTransport
+                          : null,
                     ),
                   );
                   if (chatId != null && chatId.isNotEmpty) {
                     final locate = context.read;
-                    final sessionMode =
-                        chatItems
-                            .followedBy(chatsState.allMessageRequests)
-                            .any(
-                              (chat) =>
-                                  chat.chatId == chatId &&
-                                  chat.isDetachedArchive,
-                            )
+                    final sessionMode = chat?.isDetachedArchive == true
                         ? ChatSessionMode.archive
                         : ChatSessionMode.live;
                     chatPane = ChatSessionProviders(
@@ -2690,65 +2706,56 @@ class _HomeContentState extends State<_HomeContent> {
                 Widget contentForBottomIndex({
                   required int selectedBottomIndex,
                 }) {
-                  final bool openCalendar =
-                      HomeDestination.values[selectedBottomIndex].isCalendar;
                   final destination =
                       HomeDestination.values[selectedBottomIndex];
+                  final bool openCalendar =
+                      hasCalendarBloc && destination.isCalendar;
                   final int? calendarTabIndex = openCalendar
                       ? HomeDestination.values[selectedBottomIndex].calendarTab
                       : null;
                   final bool showChatCalendar =
                       openJid != null && chatRoute.isCalendar;
-                  final Widget body;
-                  if (!hasCalendarBloc &&
-                      destination != HomeDestination.drafts) {
-                    body = chatLayout(
-                      showChatCalendar: showChatCalendar,
-                      chatCalendarActive: homeBranchActive,
-                    );
-                  } else {
-                    body = AxiDirectionalIndexedStack(
-                      index: destination == HomeDestination.drafts
-                          ? 1
-                          : openCalendar
-                          ? 2
-                          : 0,
-                      duration: navPlacement == NavPlacement.bottom
-                          ? baseAnimationDuration
-                          : Duration.zero,
-                      animationEnabled:
-                          navPlacement == NavPlacement.bottom &&
-                          homeBranchActive,
-                      children: [
-                        chatLayout(
-                          showChatCalendar: showChatCalendar,
-                          chatCalendarActive:
-                              homeBranchActive &&
-                              destination == HomeDestination.home,
+                  final body = AxiDirectionalIndexedStack(
+                    index: destination == HomeDestination.drafts
+                        ? 1
+                        : openCalendar
+                        ? 2
+                        : 0,
+                    duration: navPlacement == NavPlacement.bottom
+                        ? baseAnimationDuration
+                        : Duration.zero,
+                    animationEnabled:
+                        navPlacement == NavPlacement.bottom && homeBranchActive,
+                    children: [
+                      chatLayout(
+                        showChatCalendar: showChatCalendar,
+                        chatCalendarActive:
+                            homeBranchActive &&
+                            !openCalendar &&
+                            destination != HomeDestination.drafts,
+                      ),
+                      DraftsDestination(
+                        searchKey: _draftSearchKey,
+                        tab: tabs.singleWhere(
+                          (tab) => tab.id == HomeTab.drafts,
                         ),
-                        DraftsDestination(
-                          searchKey: _draftSearchKey,
-                          tab: tabs.singleWhere(
-                            (tab) => tab.id == HomeTab.drafts,
-                          ),
-                          active:
-                              homeBranchActive &&
-                              destination == HomeDestination.drafts,
-                          navPlacement: navPlacement,
-                        ),
-                        if (hasCalendarBloc)
-                          calendarLayout(
-                            calendarTabIndex: calendarTabIndex,
-                            animateMobileTabChanges:
-                                navPlacement == NavPlacement.bottom &&
-                                homeBranchActive,
-                            surfacePopEnabled: openCalendar,
-                          )
-                        else
-                          const SizedBox.shrink(),
-                      ],
-                    );
-                  }
+                        active:
+                            homeBranchActive &&
+                            destination == HomeDestination.drafts,
+                        navPlacement: navPlacement,
+                      ),
+                      if (hasCalendarBloc)
+                        calendarLayout(
+                          calendarTabIndex: calendarTabIndex,
+                          animateMobileTabChanges:
+                              navPlacement == NavPlacement.bottom &&
+                              homeBranchActive,
+                          surfacePopEnabled: openCalendar,
+                        )
+                      else
+                        const SizedBox.shrink(),
+                    ],
+                  );
                   return SafeArea(
                     top: false,
                     bottom: navPlacement != NavPlacement.bottom,
@@ -2812,7 +2819,7 @@ class _HomeContentState extends State<_HomeContent> {
                   _nexusKey.currentState?.toggleSearchFromKeyboard();
                 }
               },
-              child: scaffold,
+              child: PageStorage(bucket: _scrollStorage, child: scaffold),
             ),
           ),
         );
@@ -2930,6 +2937,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       primaryCollapseTooltip: l10n.homeSplitCollapseLeftPane,
       primaryExpandTooltip: l10n.homeSplitExpandLeftPane,
       onCompactSecondaryDismiss: widget.onCompactSecondaryDismiss,
+      retainCompactSecondaryOnClose: true,
       primaryChild: widget.primaryChild,
       secondaryChild: widget.secondaryChild,
     );
@@ -3027,12 +3035,16 @@ class _HomeSecondaryChatPane extends StatelessWidget {
     required this.active,
     required this.chatCalendarActive,
     required this.compactExitController,
+    required this.loadingTitle,
+    required this.composerTransport,
   });
 
   final HomeSecondaryPane pane;
   final bool active;
   final bool chatCalendarActive;
   final ChatCompactExitController compactExitController;
+  final String? loadingTitle;
+  final MessageTransport? composerTransport;
 
   @override
   Widget build(BuildContext context) {
@@ -3040,23 +3052,21 @@ class _HomeSecondaryChatPane extends StatelessWidget {
     if (chatId == null || chatId.isEmpty) {
       return const SizedBox.shrink();
     }
-    return BlocBuilder<ChatsCubit, ChatsState>(
-      buildWhen: (previous, current) =>
-          previous.navigation.composerTransport !=
-          current.navigation.composerTransport,
-      builder: (context, state) => Chat(
-        readOnly: context.select<ChatBloc, bool>(
-          (bloc) => bloc.state.chat?.isDetachedArchive == true,
-        ),
-        active: active,
-        isOpen: state.openJid == chatId,
-        composerTransport: state.openJid == chatId
-            ? state.navigation.composerTransport
-            : null,
-        syncWithOpenChatRoute: pane.syncWithOpenChatRoute,
-        calendarSurfaceActive: chatCalendarActive,
-        compactExitController: compactExitController,
+    final selected = context.select<ChatsCubit, bool>(
+      (bloc) => bloc.state.openJid == chatId,
+    );
+    return Chat(
+      readOnly: context.select<ChatBloc, bool>(
+        (bloc) => bloc.state.chat?.isDetachedArchive == true,
       ),
+      active: active && (selected || !pane.syncWithOpenChatRoute),
+      isOpen: selected,
+      loadingTitle: loadingTitle,
+      composerTransport: composerTransport,
+      syncWithOpenChatRoute: pane.syncWithOpenChatRoute && selected,
+      calendarSurfaceActive:
+          chatCalendarActive && (selected || !pane.syncWithOpenChatRoute),
+      compactExitController: compactExitController,
     );
   }
 }

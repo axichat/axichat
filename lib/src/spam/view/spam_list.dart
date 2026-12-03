@@ -96,6 +96,7 @@ class _SpamListBody extends StatelessWidget {
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
     builder: (context, state) {
       return AxiCollectionListView(
+        scrollStorageKey: const PageStorageKey('spam-scroll'),
         itemKeys: [
           for (final entry in items)
             (entry.chat.chatId, entry.providerSpamMessage.stanzaID),

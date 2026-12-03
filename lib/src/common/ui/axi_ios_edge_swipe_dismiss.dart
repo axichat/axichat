@@ -243,6 +243,7 @@ class AxiSwipeBackTransition extends StatelessWidget {
             children: [
               if (background != null)
                 Transform.translate(
+                  key: const ValueKey('swipe-background'),
                   offset: Offset(
                     cupertinoStyle && !context.reduceOrnamentalMotion
                         ? -width * value * _backgroundParallaxFraction
@@ -252,12 +253,15 @@ class AxiSwipeBackTransition extends StatelessWidget {
                   child: _wrapChild(background),
                 ),
               if (scrimAlpha > 0)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: barrierColor.withValues(alpha: scrimAlpha),
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: barrierColor.withValues(alpha: scrimAlpha),
+                    ),
                   ),
                 ),
               Transform.translate(
+                key: const ValueKey('swipe-foreground'),
                 offset: Offset(width * (1 - value), 0),
                 child: _wrapChild(foreground),
               ),

@@ -179,21 +179,21 @@ class _ChatReadingTargetState extends State<_ChatReadingTarget> {
 class _ChatHistoryScope extends InheritedWidget {
   const _ChatHistoryScope({
     required this.controller,
-    required this.storageKey,
     required this.revealItem,
     required this.onEnterItem,
     required this.isSeeking,
     required this.onWriteRequested,
     required super.child,
     this.chatId,
+    this.onTimelineScrollSettled,
   });
 
   final AxiCollectionFocusController controller;
-  final Object? storageKey;
   final Future<bool> Function(Object) revealItem;
   final ValueChanged<String> onEnterItem;
   final bool Function() isSeeking;
   final VoidCallback? onWriteRequested;
+  final VoidCallback? onTimelineScrollSettled;
   final String? chatId;
 
   static _ChatHistoryScope? maybeOf(BuildContext context) =>
@@ -203,11 +203,11 @@ class _ChatHistoryScope extends InheritedWidget {
   bool updateShouldNotify(_ChatHistoryScope oldWidget) =>
       oldWidget.controller != controller ||
       oldWidget.chatId != chatId ||
-      oldWidget.storageKey != storageKey ||
       oldWidget.revealItem != revealItem ||
       oldWidget.onEnterItem != onEnterItem ||
       oldWidget.isSeeking != isSeeking ||
-      oldWidget.onWriteRequested != onWriteRequested;
+      oldWidget.onWriteRequested != onWriteRequested ||
+      oldWidget.onTimelineScrollSettled != onTimelineScrollSettled;
 }
 
 bool _isKeyboardHistoryItem(ChatTimelineItem item) =>
@@ -267,15 +267,6 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
     if (!_contentFocusNode.hasFocus) _readingContent = false;
   });
 
-  void _rememberFocusedItem(bool focused) {
-    if (!focused) return;
-    final storageKey = _ChatHistoryScope.maybeOf(context)?.storageKey;
-    if (storageKey == null) return;
-    PageStorage.maybeOf(
-      context,
-    )?.writeState(context, widget.item.id, identifier: storageKey);
-  }
-
   void _enterContent() {
     _ChatHistoryScope.maybeOf(context)?.onEnterItem(widget.item.id);
     setState(() => _readingContent = true);
@@ -300,7 +291,6 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
         traverseChildren: _contentFocusNode.hasFocus,
         builder: (context, rowNode) => Focus(
           focusNode: rowNode,
-          onFocusChange: _rememberFocusedItem,
           onKeyEvent: (node, event) {
             if (event is! KeyDownEvent) return KeyEventResult.ignored;
             if (node.hasPrimaryFocus &&
@@ -513,6 +503,7 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
 
 class _ChatMessageListState extends State<_ChatMessageList> {
   bool _scrollToBottomVisible = false;
+  bool _userScrolled = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
   int? _viewportFillLoadEarlierStartingCount;
@@ -595,6 +586,10 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                         child: Listener(
                           onPointerSignal: _handlePointerSignal,
                           child: ListView.builder(
+                            key: PageStorageKey((
+                              'chat-timeline',
+                              history?.chatId,
+                            )),
                             addSemanticIndexes: false,
                             findChildIndexCallback: (key) {
                               if (key is! ValueKey<String>) return null;
@@ -681,6 +676,10 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                   )
                 : DefaultScrollToBottom(
                     scrollController: _scrollController,
+                    onScrollToBottomPress: () {
+                      _userScrolled = true;
+                      widget.onUserScrollIntent();
+                    },
                     readOnly: widget.readOnly,
                     backgroundColor: context.colorScheme.background,
                     textColor: context.colorScheme.primary,
@@ -721,6 +720,17 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     } else if (notification is OverscrollNotification &&
         notification.dragDetails != null) {
       widget.onUserScrollIntent();
+    }
+    if (notification.depth == 0) {
+      if (notification is UserScrollNotification &&
+          notification.direction != ScrollDirection.idle) {
+        _userScrolled = true;
+      } else if (notification is ScrollEndNotification) {
+        if (_userScrolled) {
+          _ChatHistoryScope.maybeOf(context)?.onTimelineScrollSettled?.call();
+        }
+        _userScrolled = false;
+      }
     }
     if (notification is ScrollUpdateNotification ||
         notification is OverscrollNotification ||
@@ -941,7 +951,6 @@ Widget debugChatMessageListForTesting({
   return _ChatHistoryScope(
     chatId: chatId,
     controller: historyController,
-    storageKey: null,
     revealItem: (key) async {
       final itemContext = historyController.itemContext(key);
       if (itemContext == null || !itemContext.mounted) return false;
