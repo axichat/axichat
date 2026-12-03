@@ -4798,6 +4798,18 @@ abstract class AppLocalizations {
   /// **'Manual'**
   String get calendarTaskSortManual;
 
+  /// No description provided for @calendarTaskOrderSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save task order.'**
+  String get calendarTaskOrderSaveFailed;
+
+  /// No description provided for @calendarReminderOrderSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save reminder order.'**
+  String get calendarReminderOrderSaveFailed;
+
   /// No description provided for @calendarTaskSortDateAdded.
   ///
   /// In en, this message translates to:

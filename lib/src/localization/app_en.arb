@@ -1025,6 +1025,8 @@
   "calendarTaskDetailsSection": "Details",
   "calendarTaskSortTooltip": "Sort tasks",
   "calendarTaskSortManual": "Manual",
+  "calendarTaskOrderSaveFailed": "Couldn’t save task order.",
+  "calendarReminderOrderSaveFailed": "Couldn’t save reminder order.",
   "calendarTaskSortDateAdded": "Date added",
   "calendarTaskSortImportance": "Importance",
   "calendarUnscheduledTitle": "Unscheduled tasks",

@@ -254,6 +254,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   String? _activeCriticalPathId;
   List<String> _unscheduledOrder = <String>[];
   List<String> _reminderOrder = <String>[];
+  final Map<CalendarSidebarSection, List<String>> _pendingTaskOrders = {};
   final List<String> _queuedCriticalPathIds = <String>[];
 
   String _selectionRecurrenceSignature = '';
@@ -914,29 +915,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               return true;
                             }).toList();
                             if (taskListSortMode.allowsManualReorder) {
-                              final List<String> settingsUnscheduledOrder =
-                                  settingsState.unscheduledSidebarOrder;
-                              if (!listEquals(
-                                settingsUnscheduledOrder,
-                                _unscheduledOrder,
-                              )) {
-                                _unscheduledOrder = List<String>.from(
-                                  settingsUnscheduledOrder,
-                                );
-                              }
-                              final List<String> unscheduledOrder =
-                                  _deriveOrder(
-                                    allUnscheduledTasks,
-                                    _unscheduledOrder,
-                                  );
-                              if (!listEquals(
-                                _unscheduledOrder,
-                                unscheduledOrder,
-                              )) {
-                                _unscheduledOrder = List<String>.from(
-                                  unscheduledOrder,
-                                );
-                              }
+                              final unscheduledOrder = _deriveOrder(
+                                allUnscheduledTasks,
+                                _pendingTaskOrders[CalendarSidebarSection
+                                        .unscheduled] ??
+                                    settingsState.unscheduledSidebarOrder,
+                              );
+                              _unscheduledOrder = unscheduledOrder;
                               orderedUnscheduled = _orderedTasksFromOrder(
                                 unscheduledTasks,
                                 unscheduledOrder,
@@ -961,25 +946,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               return true;
                             }).toList();
                             if (taskListSortMode.allowsManualReorder) {
-                              final List<String> settingsReminderOrder =
-                                  settingsState.reminderSidebarOrder;
-                              if (!listEquals(
-                                settingsReminderOrder,
-                                _reminderOrder,
-                              )) {
-                                _reminderOrder = List<String>.from(
-                                  settingsReminderOrder,
-                                );
-                              }
-                              final List<String> reminderOrder = _deriveOrder(
+                              final reminderOrder = _deriveOrder(
                                 allReminderTasks,
-                                _reminderOrder,
+                                _pendingTaskOrders[CalendarSidebarSection
+                                        .reminders] ??
+                                    settingsState.reminderSidebarOrder,
                               );
-                              if (!listEquals(_reminderOrder, reminderOrder)) {
-                                _reminderOrder = List<String>.from(
-                                  reminderOrder,
-                                );
-                              }
+                              _reminderOrder = reminderOrder;
                               orderedReminders = _orderedTasksFromOrder(
                                 reminderTasks,
                                 reminderOrder,
@@ -1100,12 +1073,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   visibleTasks: orderedUnscheduled,
                                   allTasks: allUnscheduledTasks,
                                   cache: _unscheduledOrder,
-                                  updateCache: (next) {
-                                    _unscheduledOrder = next;
-                                    context
-                                        .read<SettingsCubit>()
-                                        .saveUnscheduledSidebarOrder(next);
-                                  },
+                                  section: CalendarSidebarSection.unscheduled,
                                   oldIndex: oldIndex,
                                   newIndex: newIndex,
                                 );
@@ -1115,12 +1083,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   visibleTasks: orderedReminders,
                                   allTasks: allReminderTasks,
                                   cache: _reminderOrder,
-                                  updateCache: (next) {
-                                    _reminderOrder = next;
-                                    context
-                                        .read<SettingsCubit>()
-                                        .saveReminderSidebarOrder(next);
-                                  },
+                                  section: CalendarSidebarSection.reminders,
                                   oldIndex: oldIndex,
                                   newIndex: newIndex,
                                 );
@@ -2924,10 +2887,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       visibleTasks: visibleTasks,
       allTasks: allTasks,
       cache: _unscheduledOrder,
-      updateCache: (next) {
-        _unscheduledOrder = next;
-        context.read<SettingsCubit>().saveUnscheduledSidebarOrder(next);
-      },
+      section: CalendarSidebarSection.unscheduled,
       oldIndex: oldIndex,
       newIndex: newIndex,
     );
@@ -3030,7 +2990,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required List<CalendarTask> visibleTasks,
     required List<CalendarTask> allTasks,
     required List<String> cache,
-    required void Function(List<String> nextOrder) updateCache,
+    required CalendarSidebarSection section,
     required int oldIndex,
     required int newIndex,
   }) {
@@ -3049,24 +3009,57 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (newIndex < 0 || newIndex >= visibleOrder.length) {
       return;
     }
-    setState(() {
-      final List<String> nextVisibleOrder = List<String>.from(visibleOrder);
-      final String moved = nextVisibleOrder.removeAt(oldIndex);
-      nextVisibleOrder.insert(newIndex, moved);
+    if (oldIndex == newIndex) return;
+    final moved = visibleOrder.removeAt(oldIndex);
+    visibleOrder.insert(newIndex, moved);
+    final visibleIds = visibleOrder.toSet();
+    final replacements = visibleOrder.iterator;
+    final nextOrder = [
+      for (final id in fullOrder)
+        if (visibleIds.contains(id) && replacements.moveNext())
+          replacements.current
+        else
+          id,
+    ];
+    unawaited(_saveTaskListOrder(section, nextOrder));
+  }
 
-      final Set<String> visibleIds = nextVisibleOrder.toSet();
-      final Iterator<String> replacements = nextVisibleOrder.iterator;
-      final List<String> nextOrder = <String>[];
-      for (final String id in fullOrder) {
-        if (!visibleIds.contains(id)) {
-          nextOrder.add(id);
-          continue;
+  Future<void> _saveTaskListOrder(
+    CalendarSidebarSection section,
+    List<String> order,
+  ) async {
+    final saveInProgress = _pendingTaskOrders.containsKey(section);
+    setState(() => _pendingTaskOrders[section] = order);
+    if (saveInProgress) return;
+
+    final settings = context.read<SettingsCubit>();
+    final isReminder = section == CalendarSidebarSection.reminders;
+    final save = isReminder
+        ? settings.saveReminderSidebarOrder
+        : settings.saveUnscheduledSidebarOrder;
+    try {
+      while (mounted) {
+        final pending = _pendingTaskOrders[section]!;
+        await save(pending);
+        if (!mounted) return;
+        final confirmed = isReminder
+            ? settings.state.reminderSidebarOrder
+            : settings.state.unscheduledSidebarOrder;
+        if (!listEquals(confirmed, pending)) {
+          FeedbackSystem.showExplanation(
+            context,
+            isReminder
+                ? context.l10n.calendarReminderOrderSaveFailed
+                : context.l10n.calendarTaskOrderSaveFailed,
+            tone: FeedbackTone.warning,
+          );
+          return;
         }
-        replacements.moveNext();
-        nextOrder.add(replacements.current);
+        if (identical(_pendingTaskOrders[section], pending)) return;
       }
-      updateCache(nextOrder);
-    });
+    } finally {
+      if (mounted) setState(() => _pendingTaskOrders.remove(section));
+    }
   }
 
   TaskPriority _currentPriority() {
@@ -3409,27 +3402,23 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _placeCreatedTask(CalendarTask task, _TaskCreationOrigin origin) {
     final settings = context.read<SettingsCubit>().state;
     if (!settings.calendarTaskListSortMode.allowsManualReorder) return;
+    final section = task.isReminder
+        ? CalendarSidebarSection.reminders
+        : CalendarSidebarSection.unscheduled;
+    final savedOrder = task.isReminder
+        ? settings.reminderSidebarOrder
+        : settings.unscheduledSidebarOrder;
+    final taskOrder = task.isReminder ? _reminderOrder : _unscheduledOrder;
     final order = <String>{
-      if (task.isReminder)
-        ...settings.reminderSidebarOrder
-      else
-        ...settings.unscheduledSidebarOrder,
-      if (task.isReminder) ..._reminderOrder else ..._unscheduledOrder,
+      ...(_pendingTaskOrders[section] ?? savedOrder),
+      ...taskOrder,
     }..remove(task.id);
     final nextOrder = [
       if (origin == _TaskCreationOrigin.main) task.id,
       ...order,
       if (origin != _TaskCreationOrigin.main) task.id,
     ];
-    if (task.isReminder) {
-      unawaited(
-        context.read<SettingsCubit>().saveReminderSidebarOrder(nextOrder),
-      );
-    } else {
-      unawaited(
-        context.read<SettingsCubit>().saveUnscheduledSidebarOrder(nextOrder),
-      );
-    }
+    unawaited(_saveTaskListOrder(section, nextOrder));
   }
 
   void _addInlineTask(

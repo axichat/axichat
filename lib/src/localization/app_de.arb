@@ -875,6 +875,8 @@
   "calendarTaskDetailsSection": "Details",
   "calendarTaskSortTooltip": "Aufgaben sortieren",
   "calendarTaskSortManual": "Manuell",
+  "calendarTaskOrderSaveFailed": "Die Reihenfolge der Aufgaben konnte nicht gespeichert werden.",
+  "calendarReminderOrderSaveFailed": "Die Reihenfolge der Erinnerungen konnte nicht gespeichert werden.",
   "calendarTaskSortDateAdded": "Hinzugefügt",
   "calendarTaskSortImportance": "Wichtigkeit",
   "calendarUnscheduledTitle": "Nicht terminierte Aufgaben",

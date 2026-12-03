@@ -875,6 +875,8 @@
   "calendarTaskDetailsSection": "详情",
   "calendarTaskSortTooltip": "排序任务",
   "calendarTaskSortManual": "手动",
+  "calendarTaskOrderSaveFailed": "无法保存任务顺序。",
+  "calendarReminderOrderSaveFailed": "无法保存提醒顺序。",
   "calendarTaskSortDateAdded": "添加日期",
   "calendarTaskSortImportance": "重要性",
   "calendarUnscheduledTitle": "未安排的任务",

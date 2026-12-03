@@ -2781,6 +2781,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarTaskSortManual => 'Manuell';
 
   @override
+  String get calendarTaskOrderSaveFailed =>
+      'Die Reihenfolge der Aufgaben konnte nicht gespeichert werden.';
+
+  @override
+  String get calendarReminderOrderSaveFailed =>
+      'Die Reihenfolge der Erinnerungen konnte nicht gespeichert werden.';
+
+  @override
   String get calendarTaskSortDateAdded => 'Hinzugefügt';
 
   @override

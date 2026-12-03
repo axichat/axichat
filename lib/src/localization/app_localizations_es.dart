@@ -2769,6 +2769,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarTaskSortManual => 'Manual';
 
   @override
+  String get calendarTaskOrderSaveFailed =>
+      'No se pudo guardar el orden de las tareas.';
+
+  @override
+  String get calendarReminderOrderSaveFailed =>
+      'No se pudo guardar el orden de los recordatorios.';
+
+  @override
   String get calendarTaskSortDateAdded => 'Fecha de creación';
 
   @override

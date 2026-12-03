@@ -871,6 +871,8 @@
   "calendarTaskDetailsSection": "Détails",
   "calendarTaskSortTooltip": "Trier les tâches",
   "calendarTaskSortManual": "Manuel",
+  "calendarTaskOrderSaveFailed": "Impossible d’enregistrer l’ordre des tâches.",
+  "calendarReminderOrderSaveFailed": "Impossible d’enregistrer l’ordre des rappels.",
   "calendarTaskSortDateAdded": "Date d'ajout",
   "calendarTaskSortImportance": "Importance",
   "calendarUnscheduledTitle": "Tâches non planifiées",

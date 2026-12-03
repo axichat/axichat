@@ -2556,6 +2556,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskSortManual => '手动';
 
   @override
+  String get calendarTaskOrderSaveFailed => '无法保存任务顺序。';
+
+  @override
+  String get calendarReminderOrderSaveFailed => '无法保存提醒顺序。';
+
+  @override
   String get calendarTaskSortDateAdded => '添加日期';
 
   @override
@@ -12778,6 +12784,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarTaskSortManual => '手動';
+
+  @override
+  String get calendarTaskOrderSaveFailed => '無法儲存工作順序。';
+
+  @override
+  String get calendarReminderOrderSaveFailed => '無法儲存提醒順序。';
 
   @override
   String get calendarTaskSortDateAdded => '加入日期';

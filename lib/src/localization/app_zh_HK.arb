@@ -870,6 +870,8 @@
   "calendarTaskDetailsSection": "詳細資料",
   "calendarTaskSortTooltip": "排序任務",
   "calendarTaskSortManual": "手動",
+  "calendarTaskOrderSaveFailed": "無法儲存工作順序。",
+  "calendarReminderOrderSaveFailed": "無法儲存提醒順序。",
   "calendarTaskSortDateAdded": "加入日期",
   "calendarTaskSortImportance": "重要性",
   "calendarUnscheduledTitle": "未排程的任務",
