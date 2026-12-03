@@ -268,6 +268,7 @@ final class DraftRecipientData {
     required String jid,
     required this.role,
     this.transport,
+    this.preferredTransport,
   }) : kind = DraftRecipientKind.legacy,
        address = null,
        accountJid = null,
@@ -280,6 +281,7 @@ final class DraftRecipientData {
     required String this.address,
     required this.role,
     this.transport,
+    this.preferredTransport,
   }) : kind = DraftRecipientKind.address,
        accountJid = null,
        peerJid = null,
@@ -292,6 +294,7 @@ final class DraftRecipientData {
     required String this.peerJid,
     required this.role,
     required MessageTransport this.transport,
+    this.preferredTransport,
   }) : kind = DraftRecipientKind.xmpp,
        address = null,
        accountAddress = null,
@@ -303,6 +306,7 @@ final class DraftRecipientData {
     required String this.peerAddress,
     required this.role,
     required MessageTransport this.transport,
+    this.preferredTransport,
   }) : kind = DraftRecipientKind.email,
        address = null,
        accountJid = null,
@@ -318,6 +322,7 @@ final class DraftRecipientData {
   static const String _jidKey = 'jid';
   static const String _roleKey = 'role';
   static const String _transportKey = 'transport';
+  static const String _preferredTransportKey = 'preferredTransport';
   static const String _roleFallback = 'to';
 
   final DraftRecipientKind kind;
@@ -329,6 +334,7 @@ final class DraftRecipientData {
   final String? legacyJid;
   final String role;
   final MessageTransport? transport;
+  final MessageTransport? preferredTransport;
 
   bool get isUnresolvedAddressForTransport => switch (kind) {
     DraftRecipientKind.address || DraftRecipientKind.legacy =>
@@ -352,6 +358,7 @@ final class DraftRecipientData {
         address: legacyJid!,
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       );
     }
     final account = normalizedBareAddressValue(principalAccountJid);
@@ -364,6 +371,7 @@ final class DraftRecipientData {
       peerJid: peer,
       role: role,
       transport: transport!,
+      preferredTransport: preferredTransport,
     );
   }
 
@@ -374,6 +382,7 @@ final class DraftRecipientData {
     required String jid,
     String role = _roleFallback,
     MessageTransport? transport,
+    MessageTransport? preferredTransport,
   }) {
     final normalizedJid = jid.trim();
     final normalizedRole = role.trim().isNotEmpty ? role.trim() : _roleFallback;
@@ -381,10 +390,15 @@ final class DraftRecipientData {
       jid: normalizedJid,
       role: normalizedRole,
       transport: transport,
+      preferredTransport: preferredTransport,
     );
   }
 
-  DraftRecipientData copyWith({String? jid, String? role}) {
+  DraftRecipientData copyWith({
+    String? jid,
+    String? role,
+    MessageTransport? preferredTransport,
+  }) {
     final resolvedRole = switch (role) {
       final value? => value,
       null => this.role,
@@ -397,6 +411,7 @@ final class DraftRecipientData {
         },
         role: resolvedRole,
         transport: transport,
+        preferredTransport: preferredTransport ?? this.preferredTransport,
       ),
       DraftRecipientKind.xmpp => DraftRecipientData.xmpp(
         accountJid: accountJid!,
@@ -406,6 +421,7 @@ final class DraftRecipientData {
         },
         role: resolvedRole,
         transport: transport!,
+        preferredTransport: preferredTransport ?? this.preferredTransport,
       ),
       DraftRecipientKind.email => DraftRecipientData.email(
         accountAddress: accountAddress!,
@@ -415,6 +431,7 @@ final class DraftRecipientData {
         },
         role: resolvedRole,
         transport: transport!,
+        preferredTransport: preferredTransport ?? this.preferredTransport,
       ),
       DraftRecipientKind.legacy => DraftRecipientData(
         jid: switch (jid) {
@@ -423,6 +440,7 @@ final class DraftRecipientData {
         },
         role: resolvedRole,
         transport: transport,
+        preferredTransport: preferredTransport ?? this.preferredTransport,
       ),
     };
   }
@@ -433,23 +451,27 @@ final class DraftRecipientData {
         address: address!,
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       ),
       DraftRecipientKind.xmpp => DraftRecipientData.xmpp(
         accountJid: accountJid!,
         peerJid: peerJid!,
         role: role,
         transport: transport!,
+        preferredTransport: preferredTransport,
       ),
       DraftRecipientKind.email => DraftRecipientData.email(
         accountAddress: accountAddress!,
         peerAddress: peerAddress!,
         role: role,
         transport: transport!,
+        preferredTransport: preferredTransport,
       ),
       DraftRecipientKind.legacy => DraftRecipientData(
         jid: legacyJid!,
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       ),
     };
   }
@@ -459,6 +481,7 @@ final class DraftRecipientData {
       _kindKey: kind.name,
       _addressKey: address,
       _roleKey: role,
+      _preferredTransportKey: ?preferredTransport?.wireValue,
       _transportKey: ?transport?.wireValue,
     },
     DraftRecipientKind.xmpp => <String, dynamic>{
@@ -466,6 +489,7 @@ final class DraftRecipientData {
       _accountJidKey: accountJid,
       _peerJidKey: peerJid,
       _roleKey: role,
+      _preferredTransportKey: ?preferredTransport?.wireValue,
       _transportKey: transport!.wireValue,
     },
     DraftRecipientKind.email => <String, dynamic>{
@@ -473,12 +497,14 @@ final class DraftRecipientData {
       _accountAddressKey: accountAddress,
       _peerAddressKey: peerAddress,
       _roleKey: role,
+      _preferredTransportKey: ?preferredTransport?.wireValue,
       _transportKey: transport!.wireValue,
     },
     DraftRecipientKind.legacy => <String, dynamic>{
       _kindKey: kind.name,
       _jidKey: legacyJid,
       _roleKey: role,
+      _preferredTransportKey: ?preferredTransport?.wireValue,
       _transportKey: ?transport?.wireValue,
     },
   };
@@ -491,6 +517,9 @@ final class DraftRecipientData {
         : _roleFallback;
     final transport = MessageTransportCodec.tryFromWireValue(
       json[_transportKey],
+    );
+    final preferredTransport = MessageTransportCodec.tryFromWireValue(
+      json[_preferredTransportKey],
     );
     final kind = DraftRecipientKind.fromWireValue(json[_kindKey]);
     if (kind == null) {
@@ -505,6 +534,7 @@ final class DraftRecipientData {
         jid: rawJid.trim(),
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       );
     }
     return switch (kind) {
@@ -514,6 +544,7 @@ final class DraftRecipientData {
             address: value.trim(),
             role: role,
             transport: transport,
+            preferredTransport: preferredTransport,
           ),
         _ => null,
       },
@@ -522,18 +553,21 @@ final class DraftRecipientData {
         peerJid: json[_peerJidKey],
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       ),
       DraftRecipientKind.email => _emailFromJson(
         accountAddress: json[_accountAddressKey],
         peerAddress: json[_peerAddressKey],
         role: role,
         transport: transport,
+        preferredTransport: preferredTransport,
       ),
       DraftRecipientKind.legacy => switch (json[_jidKey]) {
         final String value when value.trim().isNotEmpty => DraftRecipientData(
           jid: value.trim(),
           role: role,
           transport: transport,
+          preferredTransport: preferredTransport,
         ),
         _ => null,
       },
@@ -545,6 +579,7 @@ final class DraftRecipientData {
     required Object? peerJid,
     required String role,
     required MessageTransport? transport,
+    required MessageTransport? preferredTransport,
   }) {
     if (accountJid is! String || peerJid is! String || transport == null) {
       return null;
@@ -563,6 +598,7 @@ final class DraftRecipientData {
       peerJid: normalizedPeerJid,
       role: role,
       transport: transport,
+      preferredTransport: preferredTransport,
     );
   }
 
@@ -571,6 +607,7 @@ final class DraftRecipientData {
     required Object? peerAddress,
     required String role,
     required MessageTransport? transport,
+    required MessageTransport? preferredTransport,
   }) {
     if (accountAddress is! String ||
         peerAddress is! String ||
@@ -591,6 +628,7 @@ final class DraftRecipientData {
       peerAddress: normalizedPeerAddress,
       role: role,
       transport: transport,
+      preferredTransport: preferredTransport,
     );
   }
 }
@@ -602,6 +640,7 @@ final class DraftRecipientSelection {
     required String this.chatId,
     required this.role,
     this.transport,
+    this.preferredTransport,
   }) : kind = DraftRecipientSelectionKind.chat,
        portableRecipient = null;
 
@@ -611,12 +650,14 @@ final class DraftRecipientSelection {
        chatId = null,
        role = null,
        transport = null,
+       preferredTransport = null,
        portableRecipient = recipient;
 
   final DraftRecipientSelectionKind kind;
   final String? chatId;
   final String? role;
   final MessageTransport? transport;
+  final MessageTransport? preferredTransport;
   final DraftRecipientData? portableRecipient;
 }
 

@@ -1165,6 +1165,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       hasTrackedDraft: owner._inlineComposerDraftId != null,
                       sendBlocker: sendBlocker,
                       sendEnabled:
+                          owner._recipientTransportUpdate == null &&
                           !owner._inlineSendDispatching &&
                           owner._principalContinuation == null,
                       sending:
@@ -1176,6 +1177,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                       onSubjectChanged: owner._handleSubjectChanged,
                       onMinimize: owner._minimizeEmailComposer,
                       onRecipientAdded: owner._handleRecipientAdded,
+                      transportPreference: owner._transportPreference,
+                      onTransportPreferenceChanged:
+                          owner._changeTransportPreference,
                       onRecipientRemoved: owner._handleRecipientRemoved,
                       onAddAttachment:
                           attachmentsEnabled && !owner._sendingAttachment
@@ -1240,6 +1244,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       composerMinLines: 1,
                       composerMaxLines: 6,
                       sendEnabled:
+                          owner._recipientTransportUpdate == null &&
                           !owner._inlineSendDispatching &&
                           owner._principalContinuation == null,
                       sending:
@@ -1273,6 +1278,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                       ),
                       onExpandDraftPressed: owner._expandEmailComposer,
                       onRecipientAdded: owner._handleRecipientAdded,
+                      transportPreference: owner._transportPreference,
+                      onTransportPreferenceChanged:
+                          owner._changeTransportPreference,
                       onRecipientRemoved: owner._handleRecipientRemoved,
                       onAttachmentsDropped:
                           attachmentsEnabled && !owner._sendingAttachment

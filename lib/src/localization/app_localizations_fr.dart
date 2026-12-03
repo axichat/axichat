@@ -68,6 +68,12 @@ class AppLocalizationsFr extends AppLocalizations {
       'Retirez ce destinataire avant de choisir un autre mode d’envoi.';
 
   @override
+  String get recipientsPreferEmail => 'Privilégier l’e-mail';
+
+  @override
+  String get recipientsPreferXmpp => 'Privilégier XMPP';
+
+  @override
   String get recipientProtocolFixed =>
       'Cette conversation utilise déjà un autre mode d’envoi.';
 

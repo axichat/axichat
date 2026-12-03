@@ -51,7 +51,9 @@ class DraftComposerView extends StatelessWidget {
     required this.suggestionDomains,
     required this.recipientAddError,
     required this.onRecipientAdded,
-    this.onPendingAddressAdded,
+    this.transportPreference,
+    this.resolvingRecipientTransports = false,
+    this.onTransportPreferenceChanged,
     required this.onRecipientRemoved,
     this.recipientInputController,
     this.recipientInputFocusNode,
@@ -122,7 +124,13 @@ class DraftComposerView extends StatelessWidget {
   final String? Function(Contact target) recipientAddError;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
-  final bool Function(String)? onPendingAddressAdded;
+  final MessageTransport? transportPreference;
+  final bool resolvingRecipientTransports;
+  final Future<void> Function(
+    MessageTransport,
+    Future<Map<ComposerRecipient, Contact>>,
+  )?
+  onTransportPreferenceChanged;
   final ValueChanged<String> onRecipientRemoved;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
@@ -221,13 +229,9 @@ class DraftComposerView extends StatelessWidget {
                   selfJid: selfJid,
                   selfIdentity: selfIdentity,
                   recipientAddError: recipientAddError,
-                  onPendingAddressAdded: onPendingAddressAdded == null
-                      ? null
-                      : (address) {
-                          final added = onPendingAddressAdded!(address);
-                          if (added && field.mounted) field.didChange(null);
-                          return added;
-                        },
+                  transportPreference: transportPreference,
+                  resolvingRecipientTransports: resolvingRecipientTransports,
+                  onTransportPreferenceChanged: onTransportPreferenceChanged,
                   onAddressWithTransportAdded: (target, transport) async {
                     final added = await onRecipientAdded(target, transport);
                     if (!added) {

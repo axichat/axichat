@@ -59,6 +59,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式。';
 
   @override
+  String get recipientsPreferEmail => '优先使用电子邮件';
+
+  @override
+  String get recipientsPreferXmpp => '优先使用 XMPP';
+
+  @override
   String get recipientProtocolFixed => '此对话已使用其他发送方式。';
 
   @override
@@ -10285,6 +10291,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式。';
+
+  @override
+  String get recipientsPreferEmail => '優先使用電郵';
+
+  @override
+  String get recipientsPreferXmpp => '優先使用 XMPP';
 
   @override
   String get recipientProtocolFixed => '此對話已使用其他傳送方式。';

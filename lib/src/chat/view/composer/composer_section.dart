@@ -81,6 +81,8 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.onSubjectChanged,
     required this.onMinimize,
     required this.onRecipientAdded,
+    this.transportPreference,
+    this.onTransportPreferenceChanged,
     required this.onRecipientRemoved,
     required this.onAddAttachment,
     this.onAttachmentsDropped,
@@ -118,6 +120,12 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final VoidCallback onMinimize;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
+  final MessageTransport? transportPreference;
+  final Future<void> Function(
+    MessageTransport,
+    Future<Map<ComposerRecipient, Contact>>,
+  )?
+  onTransportPreferenceChanged;
   final ValueChanged<String> onRecipientRemoved;
   final Future<void> Function()? onAddAttachment;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
@@ -372,6 +380,9 @@ class _InlineExpandedDraftComposerSectionState
                         )
                       : null,
                   onRecipientAdded: widget.onRecipientAdded,
+                  transportPreference: widget.transportPreference,
+                  onTransportPreferenceChanged:
+                      widget.onTransportPreferenceChanged,
                   onRecipientRemoved: widget.onRecipientRemoved,
                   subjectController: _subjectController,
                   subjectFocusNode: _subjectFocusNode,
@@ -582,6 +593,8 @@ class _ChatComposerSection extends StatefulWidget {
     required this.expandDraftEnabled,
     required this.onExpandDraftPressed,
     required this.onRecipientAdded,
+    this.transportPreference,
+    this.onTransportPreferenceChanged,
     required this.onRecipientRemoved,
     this.onAttachmentsDropped,
     required this.onAttachmentRetry,
@@ -625,6 +638,12 @@ class _ChatComposerSection extends StatefulWidget {
   final VoidCallback onExpandDraftPressed;
   final FutureOr<bool> Function(String address, MessageTransport transport)
   onRecipientAdded;
+  final MessageTransport? transportPreference;
+  final Future<void> Function(
+    MessageTransport,
+    Future<Map<ComposerRecipient, Contact>>,
+  )?
+  onTransportPreferenceChanged;
   final ValueChanged<String> onRecipientRemoved;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
   final ValueChanged<PendingAttachment> onAttachmentRetry;
@@ -1074,6 +1093,8 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                     )
                   : null,
               onAddressWithTransportAdded: widget.onRecipientAdded,
+              transportPreference: widget.transportPreference,
+              onTransportPreferenceChanged: widget.onTransportPreferenceChanged,
               onRecipientRemoved: widget.onRecipientRemoved,
               visibilityLabel: widget.visibilityLabel,
             );

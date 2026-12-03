@@ -16,11 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum AddressTransportHintBehavior {
-  autoAcceptHint,
-  promptWithHint,
-  promptIfUnknown,
-}
+enum AddressTransportHintBehavior { autoAcceptHint, promptWithHint }
 
 class PrincipalAccountActionNotice extends StatelessWidget {
   const PrincipalAccountActionNotice({super.key, this.messageForAccount});
@@ -54,6 +50,7 @@ prepareMessageSend(
   ExistingSendConversation? conversation,
   String? suggestedAccount,
   bool confirmSourceAccount = false,
+  MessageTransport? transportPreference,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
@@ -66,10 +63,15 @@ prepareMessageSend(
     if (!recipient.included || !recipient.needsTransportSelection) continue;
     final address = recipient.target.composeAddress;
     if (address == null) throw XmppMessageException();
+    if (transportPreference != null &&
+        !await canAddRecipientAddress(context, address)) {
+      return null;
+    }
+    if (!context.mounted) return null;
     final transport = await resolveAddressTransportChoice(
       context,
       address: address,
-      hintBehavior: AddressTransportHintBehavior.promptIfUnknown,
+      preferredTransport: transportPreference,
     );
     if (!context.mounted || transport == null) return null;
     final target = await composeTargetForProtocol(
@@ -387,7 +389,7 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
   bool Function()? isCurrent,
-  VoidCallback? onChoiceDeferred,
+  MessageTransport? preferredTransport,
 }) async {
   final Set<MessageTransport> known;
   try {
@@ -414,38 +416,46 @@ Future<MessageTransport?> resolveAddressTransportChoice(
     )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
     return null;
   }
-  if (options.automatic case final method?
-      when options.available.length == 1 ||
-          hintBehavior != AddressTransportHintBehavior.promptWithHint) {
-    return method;
-  }
   final domain = addressDomainPart(address);
-  final domainHint = options.known.isEmpty && domain != null
-      ? context.read<ChatsCubit>().recipientDomainHint(domain)
-      : null;
-  MessageTransport? method;
-  if (hintBehavior == AddressTransportHintBehavior.autoAcceptHint &&
-      domainHint != null) {
-    final hint = await domainHint;
-    if (!context.mounted || isCurrent?.call() == false) return null;
-    if (options.available.contains(hint)) method = hint;
+  final MessageTransport? method;
+  if (preferredTransport != null) {
+    final advertised =
+        domain != null && options.available.length > 1 && known.length < 2
+        ? await context.read<ChatsCubit>().recipientDomainTransports(domain)
+        : const <MessageTransport>{};
+    final detected = {...known, ...advertised};
+    final eligible = detected.isEmpty
+        ? options.available
+        : detected.intersection(options.available);
+    method = eligible.contains(preferredTransport)
+        ? preferredTransport
+        : eligible.singleOrNull;
+  } else if (options.automatic case final automatic?
+      when options.available.length == 1 ||
+          hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
+    return automatic;
+  } else {
+    method = await showTransportChoiceDialog(
+      context,
+      address: address,
+      available: options.available,
+      title: title,
+      message: message,
+      defaultTransport: options.suggested,
+      domainHint: options.known.isEmpty && domain != null
+          ? context.read<ChatsCubit>().recipientDomainHint(domain)
+          : null,
+    );
   }
-  if (method == null && onChoiceDeferred != null) {
-    onChoiceDeferred();
-    return null;
-  }
-  method ??= await showTransportChoiceDialog(
-    context,
-    address: address,
-    available: options.available,
-    title: title,
-    message: message,
-    defaultTransport: options.suggested,
-    domainHint: hintBehavior != AddressTransportHintBehavior.autoAcceptHint
-        ? domainHint
-        : null,
-  );
-  if (!context.mounted || isCurrent?.call() == false || method == null) {
+  if (!context.mounted || isCurrent?.call() == false) return null;
+  if (method == null) {
+    if (preferredTransport != null) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+    }
     return null;
   }
   final endpoint = context.read<SettingsCubit>().state.endpointConfig;

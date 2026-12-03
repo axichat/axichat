@@ -201,6 +201,18 @@ abstract class AppLocalizations {
   /// **'Remove this recipient before choosing a different delivery method.'**
   String get recipientProtocolConflict;
 
+  /// No description provided for @recipientsPreferEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer Email'**
+  String get recipientsPreferEmail;
+
+  /// No description provided for @recipientsPreferXmpp.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer XMPP'**
+  String get recipientsPreferXmpp;
+
   /// No description provided for @recipientProtocolFixed.
   ///
   /// In en, this message translates to:

@@ -870,6 +870,16 @@ class _ChatState extends State<Chat> {
   bool _subjectChangeSuppressed = false;
   bool _collapseLongEmailMessages = false;
   List<ComposerRecipient> _recipients = const [];
+  MessageTransport? _preferredRecipientTransport;
+  Future<Map<ComposerRecipient, Contact>>? _recipientTransportUpdate;
+
+  MessageTransport? get _transportPreference =>
+      _preferredRecipientTransport ??
+      _recipients
+          .where((recipient) => recipient.isPinned)
+          .firstOrNull
+          ?.target
+          .configuredTransport;
   String? _recipientsChatId;
   bool _composerExpanded = false;
   int? _inlineComposerDraftId;
@@ -1218,6 +1228,8 @@ class _ChatState extends State<Chat> {
       return;
     }
     _recipientsChatId = jid;
+    _preferredRecipientTransport = null;
+    _recipientTransportUpdate = null;
     if (pinnedTarget == null) {
       _recipients = const [];
     } else {
@@ -1260,6 +1272,41 @@ class _ChatState extends State<Chat> {
       return false;
     }
     return _applyRecipient(recipient);
+  }
+
+  Future<void> _changeTransportPreference(
+    MessageTransport preference,
+    Future<Map<ComposerRecipient, Contact>> update,
+  ) async {
+    final chatId = _recipientsChatId;
+    setState(() {
+      _recipientTransportUpdate = update;
+    });
+    try {
+      final targets = await update;
+      if (!mounted ||
+          _recipientsChatId != chatId ||
+          !identical(update, _recipientTransportUpdate)) {
+        return;
+      }
+      setState(() {
+        _preferredRecipientTransport = preference;
+        _recipients = [
+          for (final recipient in _recipients)
+            if (targets[recipient] case final target? when !recipient.isPinned)
+              recipient.withTarget(target)
+            else
+              recipient,
+        ];
+        _inlineComposerError = null;
+        _clearInlineRetryTransportOverride();
+      });
+      _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
+    } finally {
+      if (mounted && identical(update, _recipientTransportUpdate)) {
+        setState(() => _recipientTransportUpdate = null);
+      }
+    }
   }
 
   String? _recipientAddError(Contact target) {
@@ -5791,7 +5838,8 @@ class _ChatState extends State<Chat> {
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
     }
-    if (_inlineSendOperation != null ||
+    if (_recipientTransportUpdate != null ||
+        _inlineSendOperation != null ||
         _principalContinuation != null ||
         _inlineComposerEditingLocked) {
       return Future<void>.value();

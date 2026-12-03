@@ -2523,6 +2523,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               recipient: DraftRecipientData.address(
                 address: address.trim(),
                 role: recipient.role,
+                preferredTransport: recipient.preferredTransport,
                 transport: recipient.transport,
               ),
               chat: room,
@@ -2558,6 +2559,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 accountJid: accountJid,
                 peerJid: peerJid,
                 role: recipient.role,
+                preferredTransport: recipient.preferredTransport,
                 transport: transport,
               ),
               chat: exactChat,
@@ -2588,6 +2590,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 accountAddress: accountAddress,
                 peerAddress: peerAddress,
                 role: recipient.role,
+                preferredTransport: recipient.preferredTransport,
                 transport: transport,
               ),
               chat: chat,
@@ -2712,6 +2715,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 peerJid: peerJid,
                 role: role,
                 transport: transport,
+                preferredTransport: selection.preferredTransport,
               ),
             );
             continue;
@@ -2729,6 +2733,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               peerAddress: peerAddress,
               role: role,
               transport: transport,
+              preferredTransport: selection.preferredTransport,
             ),
           );
         case DraftRecipientSelectionKind.portable:

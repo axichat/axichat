@@ -15,6 +15,8 @@
   "attachmentBlockRestriction": "Desbloquea esta conversación para descargar archivos adjuntos.",
   "attachmentImagesInChatsHint": "Descargar imágenes automáticamente en Chats, incluso de remitentes nuevos que aparezcan allí.",
   "recipientProtocolConflict": "Elimina este destinatario antes de elegir otro método de envío.",
+  "recipientsPreferEmail": "Preferir correo",
+  "recipientsPreferXmpp": "Preferir XMPP",
   "recipientProtocolFixed": "Esta conversación ya usa otro método de envío.",
   "blocklistAddressUnsupported": "No se puede bloquear a {address} mediante {protocol}.",
   "blocklistBlockOn": "Bloquear en",

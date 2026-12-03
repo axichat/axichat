@@ -16,6 +16,8 @@
   "attachmentBlockRestriction": "Unblock this conversation to download attachments.",
   "attachmentImagesInChatsHint": "Auto-download images in Chats, including new senders shown there.",
   "recipientProtocolConflict": "Remove this recipient before choosing a different delivery method.",
+  "recipientsPreferEmail": "Prefer Email",
+  "recipientsPreferXmpp": "Prefer XMPP",
   "recipientProtocolFixed": "This conversation already uses a different delivery method.",
   "blocklistAddressUnsupported": "{address} can’t be blocked using {protocol}.",
   "@blocklistAddressUnsupported": {"placeholders":{"address":{"type":"String"},"protocol":{"type":"String"}}},

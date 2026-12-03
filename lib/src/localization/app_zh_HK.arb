@@ -15,6 +15,8 @@
   "attachmentBlockRestriction": "解除封鎖此對話以下載附件。",
   "attachmentImagesInChatsHint": "自動下載聊天中的圖片，包括在這裏顯示的新寄件者傳送的圖片。",
   "recipientProtocolConflict": "請先移除此收件人，再選擇其他傳送方式。",
+  "recipientsPreferEmail": "優先使用電郵",
+  "recipientsPreferXmpp": "優先使用 XMPP",
   "recipientProtocolFixed": "此對話已使用其他傳送方式。",
   "blocklistAddressUnsupported": "無法透過 {protocol} 封鎖 {address}。",
   "blocklistBlockOn": "封鎖帳戶",

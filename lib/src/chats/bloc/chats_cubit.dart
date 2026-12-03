@@ -992,6 +992,9 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<MessageTransport?> recipientDomainHint(String domain) =>
       lookupRecipientDomainTransport(domain);
 
+  Future<Set<MessageTransport>> recipientDomainTransports(String domain) =>
+      lookupRecipientDomainTransports(domain);
+
   Future<Set<MessageTransport>> knownRecipientTransports(String address) async {
     final key = contactDirectoryAddressKey(address);
     if (key.isEmpty) return {};

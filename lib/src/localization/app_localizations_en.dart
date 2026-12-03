@@ -67,6 +67,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Remove this recipient before choosing a different delivery method.';
 
   @override
+  String get recipientsPreferEmail => 'Prefer Email';
+
+  @override
+  String get recipientsPreferXmpp => 'Prefer XMPP';
+
+  @override
   String get recipientProtocolFixed =>
       'This conversation already uses a different delivery method.';
 

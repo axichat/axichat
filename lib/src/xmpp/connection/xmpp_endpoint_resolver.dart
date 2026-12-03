@@ -304,11 +304,16 @@ List<_XmppSrvRecord> _weightedSrvOrder(
   return ordered;
 }
 
-Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async {
+Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async =>
+    (await lookupRecipientDomainTransports(domain)).singleOrNull;
+
+Future<Set<MessageTransport>> lookupRecipientDomainTransports(
+  String domain,
+) async {
   try {
     final name = xmppDomainToAscii(domain);
     if (!name.contains('.') || InternetAddress.tryParse(name) != null) {
-      return null;
+      return {};
     }
     final records = await Future.wait([
       Isolate.run(() => _lookupDnsRecordsSynchronously(name, 15)),
@@ -323,23 +328,20 @@ Future<MessageTransport?> lookupRecipientDomainTransport(String domain) async {
       final target = answer['target'];
       return target is String && target.isNotEmpty && target != '.';
     });
-    final mail = advertised(records.first);
-    final xmpp = records.skip(1).any(advertised);
-    return mail == xmpp
-        ? null
-        : mail
-        ? MessageTransport.email
-        : MessageTransport.xmpp;
+    return {
+      if (advertised(records.first)) MessageTransport.email,
+      if (records.skip(1).any(advertised)) MessageTransport.xmpp,
+    };
   } on XmppEndpointResolutionException {
-    return null;
+    return {};
   } on ArgumentError {
-    return null;
+    return {};
   } on UnsupportedError {
-    return null;
+    return {};
   } on FormatException {
-    return null;
+    return {};
   } on TimeoutException {
-    return null;
+    return {};
   }
 }
 

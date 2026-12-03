@@ -153,6 +153,9 @@ class DraftFormState extends State<DraftForm> {
   final Object _recipientTextInputTapRegionGroup = Object();
   late List<ComposerRecipient> _recipients;
   late Map<ComposerRecipientKey, DraftRecipientData> _draftRecipientsByKey;
+  late MessageTransport _transportPreference;
+  Future<Map<ComposerRecipient, Contact>>? _recipientTransportUpdate;
+  bool _initialRecipientTransportsChecked = false;
   late List<PendingAttachment> _pendingAttachments;
   final _loadingForwardIds = <String>{};
   late List<DraftForwardedBlock> _forwardedBlocks;
@@ -302,12 +305,8 @@ class DraftFormState extends State<DraftForm> {
     _recipients = widget.initialRecipients
         .where(
           (recipient) =>
-              !isAxiImServerAnnouncementRecipientTarget(recipient.target),
-        )
-        .map(
-          (recipient) => recipient.target.chat?.isXmppRoom == true
-              ? recipient.copyWith(available: false, pinned: false)
-              : recipient,
+              !isAxiImServerAnnouncementRecipientTarget(recipient.target) &&
+              recipient.target.chat?.isXmppRoom != true,
         )
         .toList();
     _draftRecipientsByKey =
@@ -317,6 +316,15 @@ class DraftFormState extends State<DraftForm> {
           (key, _) =>
               !_recipients.any((recipient) => recipient.recipientKey == key),
         );
+    _transportPreference =
+        _draftRecipientsByKey.values
+            .map((recipient) => recipient.preferredTransport)
+            .nonNulls
+            .firstOrNull ??
+        (widget.quoteTarget != null &&
+                widget.quoteTarget!.emailMessageId == null
+            ? MessageTransport.xmpp
+            : MessageTransport.email);
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
     for (final block in _forwardedBlocks.where(
@@ -332,6 +340,18 @@ class DraftFormState extends State<DraftForm> {
     _deleteDraftAttachmentMetadata = context
         .read<DraftCubit>()
         .deleteDraftAttachmentMetadata;
+    if (!_initialRecipientTransportsChecked) {
+      _initialRecipientTransportsChecked = true;
+      final pending = _recipients
+          .where(
+            (recipient) =>
+                recipient.available && recipient.needsTransportSelection,
+          )
+          .toList();
+      if (pending.isNotEmpty) {
+        unawaited(_resolveInitialRecipientTransports(pending));
+      }
+    }
     if (_hydrationScheduled ||
         (_seedAttachmentMetadataIds.isEmpty &&
             widget.forwardedSourceAttachmentMetadataIds.isEmpty)) {
@@ -733,6 +753,7 @@ class DraftFormState extends State<DraftForm> {
                           effectiveRecipientCount > 0;
                       final canSave =
                           editable &&
+                          _recipientTransportUpdate == null &&
                           _recipients.canSaveDraft &&
                           (recipientOnlyDraftAllowed ||
                               _hasMeaningfulBodyText(bodyText) ||
@@ -756,7 +777,9 @@ class DraftFormState extends State<DraftForm> {
                           )
                           ? l10n.recipientOpenGroupChat
                           : activeRecipients.any(
-                              (recipient) => !recipient.available,
+                              (recipient) =>
+                                  !recipient.available ||
+                                  recipient.needsTransportSelection,
                             )
                           ? l10n.chatComposerDraftRecipientsUnavailable
                           : _sendValidationMessage(
@@ -777,6 +800,7 @@ class DraftFormState extends State<DraftForm> {
                       final readyToSend =
                           editable &&
                           sendBlocker == null &&
+                          _recipientTransportUpdate == null &&
                           !_addingAttachment &&
                           !_loadingAttachments &&
                           !hasPreparingAttachments;
@@ -805,8 +829,11 @@ class DraftFormState extends State<DraftForm> {
                         suggestionDomains: widget.suggestionDomains,
                         recipientAddError: _recipientAddError,
                         onRecipientAdded: _handleRecipientAdded,
-                        onPendingAddressAdded: (address) =>
-                            _applyRecipient(Contact.address(address: address)),
+                        transportPreference: _transportPreference,
+                        resolvingRecipientTransports:
+                            _recipientTransportUpdate != null,
+                        onTransportPreferenceChanged:
+                            _changeTransportPreference,
                         onRecipientRemoved: _handleRecipientRemoved,
                         subjectController: _subjectTextController,
                         subjectFocusNode: _subjectFocusNode,
@@ -1123,14 +1150,79 @@ class DraftFormState extends State<DraftForm> {
     return _applyRecipient(resolved);
   }
 
-  List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
-      .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
+  Future<void> _resolveInitialRecipientTransports(
+    List<ComposerRecipient> recipients,
+  ) async {
+    final preference = _transportPreference;
+    final operation = Future.wait([
+      for (final recipient in recipients)
+        () async {
+          final address = recipient.target.composeAddress;
+          if (address == null ||
+              !await canAddRecipientAddress(context, address)) {
+            return (recipient, null);
+          }
+          if (!mounted) return (recipient, null);
+          final transport = await resolveAddressTransportChoice(
+            context,
+            address: address,
+            preferredTransport: preference,
+          );
+          return (recipient, transport);
+        }(),
+    ]);
+    await _changeTransportPreference(
+      preference,
+      operation.then(
+        (resolved) => {
+          for (final (recipient, transport) in resolved)
+            if (transport != null)
+              recipient: recipient.target.withTransport(transport),
+        },
+      ),
+    );
+  }
+
+  Future<void> _changeTransportPreference(
+    MessageTransport preference,
+    Future<Map<ComposerRecipient, Contact>> update,
+  ) async {
+    setState(() {
+      _recipientTransportUpdate = update;
+    });
+    try {
+      final targets = await update;
+      if (!mounted) return;
+      setState(() {
+        _transportPreference = preference;
+        _recipients = [
+          for (final recipient in _recipients)
+            if (targets[recipient] case final target?)
+              recipient.withTarget(target)
+            else
+              recipient,
+        ];
+        _sendErrorMessage = null;
+        _latestEmailRecipientStatuses = const {};
+      });
+      _scheduleAutosave();
+    } finally {
+      if (mounted) setState(() => _recipientTransportUpdate = null);
+    }
+  }
+
+  List<DraftRecipientSelection> _savedRecipientSelections() =>
+      _recipients.draftRecipientSelections(
+        authoritativeRecipients: _draftRecipientsByKey,
+        preferredTransport: _transportPreference,
+      );
 
   Future<ComposerSendSource?> _selectSendingAccount() async {
     try {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
+        transportPreference: _transportPreference,
         confirmSourceAccount:
             widget.quoteTarget != null || _forwardedBlocks.isNotEmpty,
         suggestedAccount: widget.quoteTarget != null
@@ -2394,6 +2486,7 @@ class DraftFormState extends State<DraftForm> {
       body,
       subject,
       quoteTarget,
+      _transportPreference,
       ...recipientSignatures.map(
         (recipientIdentity) => (recipientIdentity: recipientIdentity),
       ),
@@ -2858,7 +2951,8 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSendDraft() async {
-    if (_preparingSend ||
+    if (_recipientTransportUpdate != null ||
+        _preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         _duplicatingDraft ||
@@ -2989,6 +3083,7 @@ class DraftFormState extends State<DraftForm> {
     final recipientSelections = includedRecipients
         .draftRecipientSelectionsByKey(
           authoritativeRecipients: _draftRecipientsByKey,
+          preferredTransport: _transportPreference,
         );
     _invalidatePendingSaves();
     final sendEpoch = _saveEpoch;

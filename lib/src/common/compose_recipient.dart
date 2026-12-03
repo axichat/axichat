@@ -756,14 +756,17 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   List<DraftRecipientSelection> draftRecipientSelections({
     Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
         const <ComposerRecipientKey, DraftRecipientData>{},
+    MessageTransport? preferredTransport,
   }) => draftRecipientSelectionsByKey(
     authoritativeRecipients: authoritativeRecipients,
+    preferredTransport: preferredTransport,
   ).values.toList(growable: false);
 
   Map<ComposerRecipientKey, DraftRecipientSelection>
   draftRecipientSelectionsByKey({
     Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
         const <ComposerRecipientKey, DraftRecipientData>{},
+    MessageTransport? preferredTransport,
   }) {
     final selections = <ComposerRecipientKey, DraftRecipientSelection>{};
     for (final recipient in includedRecipients) {
@@ -775,19 +778,21 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
           chatId: chat.chatId,
           role: role,
           transport: recipient.target.configuredTransport,
+          preferredTransport: preferredTransport,
         );
         continue;
       }
       if (stored != null &&
           (!recipient.available ||
-              (stored.kind == DraftRecipientKind.xmpp &&
+              ((stored.kind == DraftRecipientKind.xmpp ||
+                      stored.kind == DraftRecipientKind.email) &&
                   stored.transport == recipient.target.configuredTransport &&
                   sameNormalizedAddressValue(
-                    stored.peerJid,
+                    stored.displayAddress,
                     recipient.target.composeAddress,
                   )))) {
         selections[recipient.recipientKey] = DraftRecipientSelection.portable(
-          recipient: stored,
+          recipient: stored.copyWith(preferredTransport: preferredTransport),
         );
         continue;
       }
@@ -800,6 +805,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
           address: address,
           role: role,
           transport: recipient.target.configuredTransport,
+          preferredTransport: preferredTransport,
         ),
       );
     }
