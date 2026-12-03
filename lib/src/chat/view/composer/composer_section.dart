@@ -474,9 +474,9 @@ class _InlineComposerController {
 
   bool get hasInputFocus => _binding?.hasInputFocus ?? false;
 
-  void setTextValue(TextEditingValue value) {
+  void setTextValue(TextEditingValue value, {bool notify = true}) {
     _textValue = value;
-    _binding?.setTextValue(value);
+    _binding?.setTextValue(value, notify: notify);
   }
 
   void setSubjectText(String text) {

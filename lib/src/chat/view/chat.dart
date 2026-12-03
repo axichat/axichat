@@ -1080,6 +1080,7 @@ class _ChatState extends State<_ChatSession> {
       _savingInlineDraft ||
       _discardingInlineDraft;
   var _inlineComposerRevision = 0;
+  bool _inlineComposerBodyEdited = false;
   String? _inlineComposerError;
   Set<String> _inlineSubmittedStagedPaths = const <String>{};
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
@@ -1234,6 +1235,7 @@ class _ChatState extends State<_ChatSession> {
   void _clearInlineRetryTransportOverride() {}
 
   void _handleComposerTextChanged(String text) {
+    _inlineComposerBodyEdited = true;
     _composerEditRequest = null;
     _clearInlineComposerError();
     final hasText = text.isNotEmpty;
@@ -5821,8 +5823,8 @@ class _ChatState extends State<_ChatSession> {
   void _syncEmailComposerWatermark({
     required ChatState chatState,
     SettingsState? settings,
-    bool forceInsert = false,
   }) {
+    if (_inlineComposerBodyEdited || _isDemoModeActive()) return;
     final settingsState = settings ?? context.read<SettingsCubit>().state;
     final currentText = _inlineComposerController.text;
     final watermarkLabel = _emailComposerWatermarkLabel();
@@ -5832,9 +5834,6 @@ class _ChatState extends State<_ChatSession> {
     final watermarkEnabled =
         chatState.chat?.emailComposerWatermarkEnabled ??
         settingsState.emailComposerWatermarkEnabled;
-    if (_isDemoModeActive()) {
-      return;
-    }
     if (!isEmailComposer || !watermarkEnabled) {
       if (currentText == watermarkLabel ||
           currentText == watermarkSuffix ||
@@ -5845,6 +5844,7 @@ class _ChatState extends State<_ChatSession> {
             selection: TextSelection.collapsed(offset: 0),
             composing: TextRange.empty,
           ),
+          notify: false,
         );
       }
       return;
@@ -5856,6 +5856,7 @@ class _ChatState extends State<_ChatSession> {
           selection: const TextSelection.collapsed(offset: 0),
           composing: TextRange.empty,
         ),
+        notify: false,
       );
       return;
     }
@@ -5869,53 +5870,18 @@ class _ChatState extends State<_ChatSession> {
           selection: const TextSelection.collapsed(offset: 0),
           composing: TextRange.empty,
         ),
+        notify: false,
       );
       return;
     }
-    if (currentText.trim().isNotEmpty) {
-      if (currentText.endsWith(watermarkSuffix)) {
-        return;
-      }
-      if (currentText.endsWith(legacyWatermarkSuffix)) {
-        final normalizedText = currentText.substring(
-          0,
-          currentText.length - legacyWatermarkSuffix.length,
-        );
-        final normalizedWithWatermark = '$normalizedText$watermarkSuffix';
-        final selection = _inlineComposerController.textSelection;
-        final normalizedOffset = selection.isValid
-            ? math.min(selection.extentOffset, normalizedWithWatermark.length)
-            : normalizedWithWatermark.length;
-        _inlineComposerController.setTextValue(
-          TextEditingValue(
-            text: normalizedWithWatermark,
-            selection: TextSelection.collapsed(offset: normalizedOffset),
-            composing: TextRange.empty,
-          ),
-        );
-        return;
-      }
-      final selection = _inlineComposerController.textSelection;
-      final watermarkOffset = forceInsert
-          ? currentText.length
-          : (selection.isValid
-                ? selection.extentOffset.clamp(0, currentText.length).toInt()
-                : currentText.length);
-      _inlineComposerController.setTextValue(
-        TextEditingValue(
-          text: '$currentText$watermarkSuffix',
-          selection: TextSelection.collapsed(offset: watermarkOffset),
-          composing: TextRange.empty,
-        ),
-      );
-      return;
-    }
+    if (currentText.isNotEmpty) return;
     _inlineComposerController.setTextValue(
       TextEditingValue(
         text: watermarkSuffix,
         selection: TextSelection.collapsed(offset: 0),
         composing: TextRange.empty,
       ),
+      notify: false,
     );
   }
 
@@ -6674,6 +6640,7 @@ class _ChatState extends State<_ChatSession> {
   }) {
     _cancelInlineAttachmentPreparation();
     _inlineComposerRevision += 1;
+    _inlineComposerBodyEdited = false;
     _inlineComposerError = null;
     unawaited(
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
@@ -6708,10 +6675,7 @@ class _ChatState extends State<_ChatSession> {
         composerExpandedAfterClear: composerExpandedAfterReset,
       );
     });
-    _syncEmailComposerWatermark(
-      chatState: context.read<ChatBloc>().state,
-      forceInsert: true,
-    );
+    _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
     if (requestFocus) {
       _inlineComposerController.requestTextFocus();
     }
@@ -6976,10 +6940,7 @@ class _ChatState extends State<_ChatSession> {
         );
         _recreateInlineComposer();
       });
-      _syncEmailComposerWatermark(
-        chatState: context.read<ChatBloc>().state,
-        forceInsert: true,
-      );
+      _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
     }
   }
 
@@ -7068,6 +7029,7 @@ class _ChatState extends State<_ChatSession> {
       _inlineComposerController.setSubjectText(subject);
       _lastSubjectValue = subject;
       _subjectChangeSuppressed = false;
+      _inlineComposerBodyEdited = true;
       _inlineComposerController.setTextValue(
         TextEditingValue(
           text: draft.text,
@@ -7087,7 +7049,6 @@ class _ChatState extends State<_ChatSession> {
             ) &&
             draft.text.trim().isNotEmpty;
       });
-      _syncEmailComposerWatermark(chatState: chatState, forceInsert: true);
       if (origin != null && origin.focusedControlInTree == origin) {
         _inlineComposerController.requestTextFocus();
       }
