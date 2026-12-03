@@ -1428,6 +1428,7 @@ extension MessageContent on Message {
         ..remove('emailTextSource')
         ..remove('emailTextSections')
         ..remove('emailBodyProjectionVersion')
+        ..remove('emailOriginalEnvelope')
         ..remove('emailMixedBody')
         ..remove('emailAttachmentQuote');
 
@@ -1469,10 +1470,12 @@ extension MessageContent on Message {
 
   Map<String, dynamic> emailBodyProjectionData({
     required bool mixedBody,
+    bool? originalEnvelope,
     String? attachmentQuote,
   }) => {
     ...pseudoMessageDataWithoutEmailBodyProjection,
     'emailBodyProjectionVersion': _currentEmailProjectionVersion,
+    'emailOriginalEnvelope': ?originalEnvelope,
     if (mixedBody) 'emailMixedBody': true,
     'emailAttachmentQuote': ?attachmentQuote,
   };
@@ -2979,7 +2982,11 @@ final class EmailMessageView {
   }
 
   bool get needsMimeSectionRefresh =>
-      parts.any((part) => !part.hasMimeSectionProjection) &&
+      parts.any(
+        (part) =>
+            !part.hasMimeSectionProjection ||
+            part.pseudoMessageData?['emailOriginalEnvelope'] is! bool,
+      ) &&
       _readableParts
           .where(
             (part) =>
@@ -2992,40 +2999,23 @@ final class EmailMessageView {
   Iterable<Message> get _readableParts {
     final envelope = mixedEmailBodySource(parts);
     if (envelope != null) return [envelope];
-    final readable = parts
+    final original = parts
         .where(
           (part) =>
-              !part.rfc822BodyStatus.isPendingDownload &&
-              !part.hasGeneratedEmailAttachmentCaption,
+              part.hasCurrentRfc822BodyContent &&
+              part.pseudoMessageData?['emailOriginalEnvelope'] == true &&
+              (part.body?.isNotEmpty == true ||
+                  part.htmlBody?.isNotEmpty == true),
         )
-        .toList(growable: false);
-    if (readable.length < 2) return readable;
-
-    const truncationMarker = '[...]';
-    final whitespace = RegExp(r'\s+');
-    final bodies = {
-      for (final part in readable)
-        if (part.body case final body?)
-          part.stanzaID: body.trim().replaceAll(whitespace, ' '),
-    };
-    return readable.where((part) {
-      final body = bodies[part.stanzaID];
-      if (part.htmlBody?.trim().isNotEmpty == true ||
-          body == null ||
-          !body.endsWith(truncationMarker)) {
-        return true;
-      }
-      final prefix = body
-          .substring(0, body.length - truncationMarker.length)
-          .trimRight();
-      return prefix.isEmpty ||
-          !bodies.entries.any(
-            (other) =>
-                other.key != part.stanzaID &&
-                other.value.length > body.length &&
-                other.value.startsWith(prefix),
-          );
-    });
+        .singleOrNull;
+    return parts.where(
+      (part) =>
+          !part.rfc822BodyStatus.isPendingDownload &&
+          !part.hasGeneratedEmailAttachmentCaption &&
+          !(original != null &&
+              part.pseudoMessageData?['emailOriginalEnvelope'] == false &&
+              original.hasSameStoredEmailParts(part)),
+    );
   }
 
   String get plainText => _readableParts

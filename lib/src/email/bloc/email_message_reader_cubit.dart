@@ -40,6 +40,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   final AsyncQueue _queue = AsyncQueue();
   late final StreamSubscription<EmailMessageView?> _subscription;
   final List<EmailReaderOperation> _pending = [];
+  bool _requestedMimeSectionRefresh = false;
 
   void _received(EmailMessageView? view) {
     if (state.phase == EmailReaderPhase.deleted) return;
@@ -57,6 +58,15 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         failure: state.failure,
       ),
     );
+    if (_requestedMimeSectionRefresh ||
+        view == null ||
+        !view.needsMimeSectionRefresh) {
+      return;
+    }
+    final stored = view.storedContent;
+    if (stored == null || !stored.needsMimeSectionRefresh) return;
+    _requestedMimeSectionRefresh = true;
+    unawaited(_queue.run(() => _emailService.loadEmailContent(stored)));
   }
 
   void _loadFailed(Object error, StackTrace stack) {

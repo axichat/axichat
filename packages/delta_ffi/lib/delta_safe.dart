@@ -3659,6 +3659,7 @@ class DeltaMessageRfc822Body {
     this.plainSections = const [],
     this.htmlSections = const [],
     this.isMixedBody = false,
+    this.isOriginalEnvelope = false,
   });
 
   factory DeltaMessageRfc822Body.fromJson(Map<String, Object?> json) {
@@ -3689,6 +3690,7 @@ class DeltaMessageRfc822Body {
       htmlSections: html,
       isMixedBody:
           json['isMixedBody'] == true || plain.isNotEmpty || html.isNotEmpty,
+      isOriginalEnvelope: json['originalEnvelope'] == true,
     );
   }
 
@@ -3699,6 +3701,7 @@ class DeltaMessageRfc822Body {
   final List<({String text, bool html})> plainSections;
   final List<({String text, bool html})> htmlSections;
   final bool isMixedBody;
+  final bool isOriginalEnvelope;
 
   List<Map<String, String>> get encodedPlainSections => [
         for (final part in plainSections)

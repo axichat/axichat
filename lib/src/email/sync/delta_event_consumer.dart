@@ -402,6 +402,7 @@ extension EmailBodyProjection on DeltaMessageRfc822Body {
       pseudoMessageData:
           message.emailBodyProjectionData(
               mixedBody: isMixedBody,
+              originalEnvelope: isOriginalEnvelope,
               attachmentQuote: attachmentQuote,
             )
             ..addAll(textSourceData(caption))
@@ -432,6 +433,7 @@ extension DeltaEmailBody on DeltaContextHandle {
                 .join('<br /><br />')
           : null,
       isMixedBody: true,
+      isOriginalEnvelope: body.isOriginalEnvelope,
       plainSections: body.plainSections.any((part) => part.html)
           ? body.plainSections
           : const [],
@@ -4774,6 +4776,14 @@ class DeltaEventConsumer {
         _log.fine('Email part list unavailable.', error, stackTrace);
       }
     }
+    if (!deferRfc822BodyContent && !next.hasRfc822BodyContent) {
+      next = next.copyWith(
+        pseudoMessageData: {
+          ...?next.pseudoMessageData,
+          'emailOriginalEnvelope': false,
+        },
+      );
+    }
     return next.withEmailPartManifest(
       mailbox: _selfJid,
       manifest: confirmedParts,
@@ -4890,6 +4900,7 @@ class DeltaEventConsumer {
       rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
       pseudoMessageData: message.emailBodyProjectionData(
         mixedBody: rfc822Body.isMixedBody,
+        originalEnvelope: rfc822Body.isOriginalEnvelope,
       )..addAll(rfc822Body.textSourceData(safePlainBody)),
     );
   }

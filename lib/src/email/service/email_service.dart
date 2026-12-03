@@ -15099,6 +15099,13 @@ class EmailService {
         if (manifest == null || !manifest.ids.contains(native.message.id)) {
           return null;
         }
+        if (complete != null &&
+            (manifest.ids.length != complete.parts.length ||
+                complete.parts.any(
+                  (row) => !manifest.ids.contains(row.deltaMsgId),
+                ))) {
+          return null;
+        }
         var downloaded = false;
         for (final part in parts) {
           final id = part.id;
@@ -18302,6 +18309,7 @@ class EmailService {
     final safePlainBody = rfc822Body.displayPlainBody;
     final projectionData = message.emailBodyProjectionData(
       mixedBody: rfc822Body.isMixedBody,
+      originalEnvelope: rfc822Body.isOriginalEnvelope,
     )..addAll(rfc822Body.textSourceData(safePlainBody));
     final normalizedHtml = HtmlContentCodec.normalizeHtml(rfc822Body.htmlBody);
     final cachedDerivation = normalizedHtml == null

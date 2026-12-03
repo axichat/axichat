@@ -1060,6 +1060,7 @@ fn _is_standalone_html_part(raw: &[u8]) -> bool {
 }
 
 fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
+    use mailparse::MailHeaderMap;
     let mail = match parse_mail(&raw_mime) {
         Ok(mail) => mail,
         Err(error) => {
@@ -1087,6 +1088,8 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
     };
     let plain = body.sections("plainText");
     let html = body.sections("htmlBody");
+    let original_envelope = mail.headers.get_first_value("Message-ID").is_some()
+        && mail.headers.get_first_value("From").is_some();
     if plain.len() > 1 || html.len() > 1 {
         let encode = |parts: Vec<&MimeText>| {
             parts
@@ -1095,10 +1098,12 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
                 .collect::<Vec<_>>()
         };
         return json!({"ok": true, "bodySeparationVersion": axichat_dc_subject_body_version(),
+            "originalEnvelope": original_envelope,
             "plainSections": encode(plain), "htmlSections": encode(html)})
         .to_string();
     }
     json!({"ok": true, "bodySeparationVersion": axichat_dc_subject_body_version(),
+        "originalEnvelope": original_envelope,
         "plainText": plain.first().filter(|leaf| leaf.key == "plainText").map(|leaf| &leaf.text),
         "htmlBody": html.first().filter(|leaf| leaf.key == "htmlBody").map(|leaf| &leaf.text)
     })
