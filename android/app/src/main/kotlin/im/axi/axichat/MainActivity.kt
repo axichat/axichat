@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Insets
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -20,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.WindowInsets
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.app.Person
@@ -76,6 +78,20 @@ class MainActivity : FlutterActivity() {
   override fun onStop() {
     unregisterReceiver(clockChanges)
     super.onStop()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (!hasFocus) return
+    val view = flutterView ?: return
+    view.requestApplyInsets()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val insets = view.rootWindowInsets ?: return
+      val ime = WindowInsets.Type.ime()
+      if (!insets.isVisible(ime)) {
+        view.onApplyWindowInsets(WindowInsets.Builder(insets).setInsets(ime, Insets.NONE).build())
+      }
+    }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
