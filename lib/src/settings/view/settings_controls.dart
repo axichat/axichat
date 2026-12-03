@@ -2030,7 +2030,7 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       padding: widget.padding ?? EdgeInsets.only(top: spacing.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing.xs,
+        spacing: spacing.xxs,
         children: [
           if (widget.chats.length > _inlineLimit)
             AxiDisclosureButton(

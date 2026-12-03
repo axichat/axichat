@@ -199,16 +199,12 @@ class _AxiMenuState extends State<AxiMenu> {
       for (final action in widget.actions) ...[
         if (!widget.isInline && action.sectionLabel != null)
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.designMode.isRefined
-                  ? context.spacing.m
-                  : context.spacing.s,
+            padding: EdgeInsetsDirectional.fromSTEB(
+              context.spacing.s,
               action == widget.actions.first
                   ? context.spacing.s
                   : context.spacing.m,
-              context.designMode.isRefined
-                  ? context.spacing.m
-                  : context.spacing.s,
+              context.spacing.s,
               context.spacing.xs,
             ),
             child: Semantics(
@@ -492,7 +488,8 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
-        final bool selected = hovered || pressed || focused;
+        final bool selected =
+            widget.action.selected == true || hovered || pressed || focused;
         final Color baseForeground = widget.action.destructive
             ? context.colorScheme.destructive
             : context.colorScheme.foreground;
@@ -517,12 +514,12 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         titlePainter.dispose();
         final Widget leadingIcon = widget.action.loading
             ? Padding(
-                padding: EdgeInsets.only(right: context.spacing.s),
-                child: const AxiProgressIndicator(),
+                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
+                child: AxiProgressIndicator(color: foreground),
               )
             : widget.action.leading != null
             ? Padding(
-                padding: EdgeInsets.only(right: context.spacing.s),
+                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
                 child: IconTheme(
                   data: IconThemeData(
                     size: context.sizing.popupMenuItemIconSize,
@@ -537,7 +534,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             : widget.action.icon == null
             ? const SizedBox.shrink()
             : Padding(
-                padding: EdgeInsets.only(right: context.spacing.s),
+                padding: EdgeInsetsDirectional.only(end: context.spacing.s),
                 child: Icon(
                   widget.action.icon,
                   size: context.sizing.popupMenuItemIconSize,
@@ -547,7 +544,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final Widget trailing = widget.action.trailing == null
             ? const SizedBox.shrink()
             : Padding(
-                padding: EdgeInsets.only(left: context.spacing.s),
+                padding: EdgeInsetsDirectional.only(start: context.spacing.s),
                 child: IconTheme(
                   data: IconThemeData(
                     size: context.sizing.popupMenuItemIconSize,
@@ -566,9 +563,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: context.designMode.isRefined
-                  ? context.spacing.m
-                  : context.spacing.s,
+              horizontal: context.spacing.s,
               vertical: context.spacing.s,
             ),
             child: Row(

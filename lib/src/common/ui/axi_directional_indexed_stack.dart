@@ -68,14 +68,12 @@ class _AxiDirectionalIndexedStackState
     return index.clamp(0, widget.children.length - 1).toInt();
   }
 
-  Offset _offsetFor(int childIndex) {
+  Offset _offsetFor(int childIndex, TextDirection direction) {
     if (childIndex == _activeIndex) {
       return Offset.zero;
     }
-    if (childIndex < _activeIndex) {
-      return const Offset(-1, 0);
-    }
-    return const Offset(1, 0);
+    final trailing = direction == TextDirection.ltr ? 1.0 : -1.0;
+    return Offset(childIndex < _activeIndex ? -trailing : trailing, 0);
   }
 
   void _handleTransitionEnd() {
@@ -93,6 +91,7 @@ class _AxiDirectionalIndexedStackState
       return const SizedBox.shrink();
     }
 
+    final direction = Directionality.of(context);
     return Stack(
       fit: StackFit.expand,
       alignment: widget.alignment,
@@ -101,7 +100,7 @@ class _AxiDirectionalIndexedStackState
           _AxiDirectionalIndexedStackChild(
             active: i == _activeIndex,
             visible: i == _activeIndex || i == _outgoingIndex,
-            offset: _offsetFor(i),
+            offset: _offsetFor(i, direction),
             duration: widget.duration,
             curve: widget.curve,
             onEnd: i == _activeIndex ? _handleTransitionEnd : null,
