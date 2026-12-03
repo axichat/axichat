@@ -21653,6 +21653,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<FileMetadataData?> refreshGalleryFileMetadata(String id) =>
+      _dbOpReturning<XmppDatabase, FileMetadataData?>((db) async {
+        final metadata = await db.getFileMetadata(id);
+        if (metadata == null) return null;
+        final verified = await metadata.withVerifiedLocalPath();
+        if (verified.path == null && db is XmppDrift) {
+          db.markTablesUpdated({db.fileMetadata});
+        }
+        return verified;
+      });
+
   Future<List<FileMetadataData>> loadFileMetadataByIds(
     Iterable<String> ids,
   ) async {
@@ -22110,6 +22121,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       requireSession();
       fireAndForget(
         () => _enforceAttachmentCacheLimit(
+          database: downloadDatabase,
           directory: directory,
           operationEpoch: operationEpoch,
           exemptPaths: {finalFile.path},
@@ -22225,6 +22237,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _enforceAttachmentCacheLimit({
+    required XmppDatabase? database,
     required Directory directory,
     required int operationEpoch,
     Set<String> exemptPaths = const <String>{},
@@ -22306,6 +22319,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (operationEpoch == lifecycleEpoch) {
       _attachmentCacheBytes = remainingBytes;
+      if (remainingBytes < totalBytes && database is XmppDrift) {
+        database.markTablesUpdated({database.fileMetadata});
+      }
     }
   }
 

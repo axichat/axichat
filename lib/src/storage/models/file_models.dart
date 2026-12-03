@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
@@ -2295,6 +2296,19 @@ sealed class FileMetadataData
   FileMetadataData withLocalPath(String? path) => copyWith(
     file: path == null ? null : AppOwnedFileLocation.fromStorage(path),
   );
+
+  Future<FileMetadataData> withVerifiedLocalPath() async {
+    final location = file;
+    final localPath = location?.path;
+    if (location == null ||
+        localPath == null ||
+        await File(localPath).exists()) {
+      return this;
+    }
+    return copyWith(
+      file: AppOwnedFileLocation(reference: location.reference, path: null),
+    );
+  }
 
   @override
   Map<String, Expression<Object>> toColumns(bool nullToAbsent) {

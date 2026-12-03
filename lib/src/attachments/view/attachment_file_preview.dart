@@ -911,7 +911,6 @@ class AttachmentImagePreviewContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizing = context.sizing;
     final targetSize = AttachmentImageViewer.resolveViewportSize(
       context,
       imageSize: AttachmentPreviewSize(
@@ -921,34 +920,12 @@ class AttachmentImagePreviewContent extends StatelessWidget {
       ).resolve(context),
       maxWidth: maxWidth,
     );
-    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final decodeScale = sizing.mediaPreviewMaxScale;
     return SizedBox(
       width: targetSize.width,
       height: targetSize.height,
       child: AttachmentImageViewer(
         label: sanitizeUnicodeControls(data.attachment.fileName).value,
-        child: Image(
-          excludeFromSemantics: true,
-          errorBuilder: (context, _, _) => Center(
-            child: Semantics(
-              liveRegion: true,
-              child: AxiErrorText(context.l10n.chatAttachmentUnavailable),
-            ),
-          ),
-          image: resizeImageProviderToFit(
-            provider: FileImage(data.file),
-            width: resolveImageCacheDimension(
-              logicalExtent: targetSize.width * decodeScale,
-              devicePixelRatio: devicePixelRatio,
-            ),
-            height: resolveImageCacheDimension(
-              logicalExtent: targetSize.height * decodeScale,
-              devicePixelRatio: devicePixelRatio,
-            ),
-          ),
-          fit: BoxFit.contain,
-        ),
+        file: data.file,
       ),
     );
   }
@@ -958,11 +935,19 @@ class AttachmentImageViewer extends StatefulWidget {
   const AttachmentImageViewer({
     super.key,
     required this.label,
-    required this.child,
-  });
+    required this.file,
+  }) : _fullscreen = false;
+
+  const AttachmentImageViewer._fullscreen({
+    required this.label,
+    required this.file,
+  }) : _fullscreen = true;
 
   final String label;
-  final Widget child;
+  final File file;
+  final bool _fullscreen;
+
+  static const int _controlCount = 4;
 
   static Size resolveViewportSize(
     BuildContext context, {
@@ -975,7 +960,9 @@ class AttachmentImageViewer extends StatefulWidget {
       maxWidth,
       math.max(
         imageSize.width,
-        sizing.iconButtonTapTarget * 3 + spacing.xs * 2 + spacing.s * 2,
+        sizing.iconButtonTapTarget * _controlCount +
+            spacing.xs * (_controlCount - 1) +
+            spacing.s * 2,
       ),
     );
     return Size(
@@ -994,8 +981,8 @@ class AttachmentImageViewer extends StatefulWidget {
         ((width - spacing.s * 2 + spacing.xs) /
                 (sizing.iconButtonTapTarget + spacing.xs))
             .floor()
-            .clamp(1, 3);
-    final rows = (3 / columns).ceil();
+            .clamp(1, _controlCount);
+    final rows = (_controlCount / columns).ceil();
     return sizing.iconButtonTapTarget * rows +
         spacing.xs * (rows - 1) +
         spacing.s * 2;
@@ -1008,18 +995,23 @@ class AttachmentImageViewer extends StatefulWidget {
 class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
   final TransformationController _transform = TransformationController();
   final FocusNode _imageFocus = FocusNode(debugLabel: 'Attachment image');
+  final FocusNode _fullscreenButtonFocus = FocusNode();
   static const double _zoomStep = 1.25;
 
   @override
   void didUpdateWidget(covariant AttachmentImageViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.label != widget.label) _transform.value = Matrix4.identity();
+    if (oldWidget.label != widget.label ||
+        oldWidget.file.path != widget.file.path) {
+      _fitImage();
+    }
   }
 
   @override
   void dispose() {
     _transform.dispose();
     _imageFocus.dispose();
+    _fullscreenButtonFocus.dispose();
     super.dispose();
   }
 
@@ -1077,7 +1069,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
         _zoom(viewport, 1 / _zoomStep);
       case LogicalKeyboardKey.digit0:
       case LogicalKeyboardKey.numpad0:
-        _transform.value = Matrix4.identity();
+        _fitImage();
       case LogicalKeyboardKey.arrowLeft:
         _pan(viewport, const Offset(1, 0));
       case LogicalKeyboardKey.arrowRight:
@@ -1090,6 +1082,47 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
         return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  void _fitImage() => _transform.value = Matrix4.identity();
+
+  Future<void> _enterFullscreen() async {
+    final label = widget.label;
+    final file = widget.file;
+    TransitionRoute<void>? fullscreenRoute;
+    await showFadeScaleDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: false,
+      barrierDismissible: false,
+      requestFocus: true,
+      semanticsLabel: label,
+      onRouteCreated: (route) {
+        if (route is TransitionRoute<void>) fullscreenRoute = route;
+      },
+      builder: (context) => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(
+            LogicalKeyboardKey.escape,
+            includeRepeats: false,
+          ): () =>
+              Navigator.of(context).maybePop(),
+        },
+        child: ColoredBox(
+          color: context.colorScheme.background,
+          child: SafeArea(
+            child: SizedBox.expand(
+              child: AttachmentImageViewer._fullscreen(
+                label: label,
+                file: file,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await fullscreenRoute?.completed;
+    if (mounted) _fullscreenButtonFocus.requestFocus();
   }
 
   @override
@@ -1107,10 +1140,36 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
         ),
       );
       final l10n = context.l10n;
+      final fullscreenLabel = widget._fullscreen
+          ? l10n.attachmentExitFullscreen
+          : l10n.attachmentEnterFullscreen;
+      final maxScale = context.sizing.mediaPreviewMaxScale;
+      final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
       final spacing = context.spacing;
       final ghostColors = AttachmentPreviewGhostColors.resolve(context);
       return ListenableBuilder(
         listenable: Listenable.merge([_transform, _imageFocus]),
+        child: Image(
+          excludeFromSemantics: true,
+          fit: BoxFit.contain,
+          errorBuilder: (context, _, _) => Center(
+            child: Semantics(
+              liveRegion: true,
+              child: AxiErrorText(context.l10n.chatAttachmentUnavailable),
+            ),
+          ),
+          image: resizeImageProviderToFit(
+            provider: FileImage(widget.file),
+            width: resolveImageCacheDimension(
+              logicalExtent: viewport.width * maxScale,
+              devicePixelRatio: devicePixelRatio,
+            ),
+            height: resolveImageCacheDimension(
+              logicalExtent: viewport.height * maxScale,
+              devicePixelRatio: devicePixelRatio,
+            ),
+          ),
+        ),
         builder: (context, child) {
           final scale = _transform.value.getMaxScaleOnAxis();
           final translation = _transform.value.getTranslation();
@@ -1120,6 +1179,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
               Expanded(
                 child: Focus(
                   focusNode: _imageFocus,
+                  autofocus: widget._fullscreen,
                   onKeyEvent: (_, event) => _handleKey(event, viewport),
                   child: Semantics(
                     container: true,
@@ -1180,7 +1240,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                         transformationController: _transform,
                         minScale: 1,
                         maxScale: context.sizing.mediaPreviewMaxScale,
-                        child: widget.child,
+                        child: child!,
                       ),
                     ),
                   ),
@@ -1197,6 +1257,9 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                       iconData: LucideIcons.zoomOut,
                       semanticLabel: l10n.attachmentZoomOut,
                       tooltip: l10n.attachmentZoomOut,
+                      disabledReason: scale <= 1
+                          ? l10n.attachmentAlreadyZoomedOut
+                          : null,
                       color: ghostColors.foreground,
                       backgroundColor: ghostColors.background,
                       onPressed: scale > 1
@@ -1207,6 +1270,9 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                       iconData: LucideIcons.zoomIn,
                       semanticLabel: l10n.attachmentZoomIn,
                       tooltip: l10n.attachmentZoomIn,
+                      disabledReason: scale >= maxScale
+                          ? l10n.attachmentAlreadyZoomedIn
+                          : null,
                       color: ghostColors.foreground,
                       backgroundColor: ghostColors.background,
                       onPressed: scale < context.sizing.mediaPreviewMaxScale
@@ -1214,12 +1280,25 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                           : null,
                     ),
                     AxiIconButton.ghost(
-                      iconData: LucideIcons.maximize,
-                      semanticLabel: l10n.attachmentResetView,
-                      tooltip: l10n.attachmentResetView,
+                      iconData: LucideIcons.scan,
+                      semanticLabel: l10n.attachmentFitImage,
+                      tooltip: l10n.attachmentFitImage,
                       color: ghostColors.foreground,
                       backgroundColor: ghostColors.background,
-                      onPressed: () => _transform.value = Matrix4.identity(),
+                      onPressed: _fitImage,
+                    ),
+                    AxiIconButton.ghost(
+                      iconData: widget._fullscreen
+                          ? LucideIcons.minimize2
+                          : LucideIcons.maximize2,
+                      semanticLabel: fullscreenLabel,
+                      tooltip: fullscreenLabel,
+                      color: ghostColors.foreground,
+                      backgroundColor: ghostColors.background,
+                      focusNode: _fullscreenButtonFocus,
+                      onPressed: widget._fullscreen
+                          ? () => Navigator.of(context).maybePop()
+                          : _enterFullscreen,
                     ),
                   ],
                 ),

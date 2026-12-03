@@ -265,7 +265,7 @@ extension AttachmentGalleryQueries on XmppDrift {
             message: row.readTable(messagesTable),
             metadata: await _resolveFileMetadata(
               row.readTable(fileMetadataTable),
-            ),
+            ).then((metadata) => metadata.withVerifiedLocalPath()),
             chat: includeChat ? _chatWithRoster(row, chatsTable) : null,
           ),
         ),

@@ -311,6 +311,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                                   (context, index) => AxiCollectionItem(
                                     key: ValueKey(itemKeys[index]),
                                     itemKey: itemKeys[index],
+                                    traverseChildren: true,
                                     builder: (context, focusNode) =>
                                         AttachmentPreviewFocus(
                                           focusNode: focusNode,
@@ -493,11 +494,8 @@ class AttachmentGallerySearchRow extends StatelessWidget {
         Expanded(
           child: SearchInputField(
             controller: searchController,
-            semanticsLabel:
-                context.l10n.attachmentGalleryOnDeviceSearchPlaceholder,
-            placeholder: Text(
-              context.l10n.attachmentGalleryOnDeviceSearchPlaceholder,
-            ),
+            semanticsLabel: context.l10n.commonSearch,
+            placeholder: Text(context.l10n.commonSearch),
             clearTooltip: context.l10n.commonClear,
             onClear: onClearSearch,
           ),
@@ -609,105 +607,85 @@ class AttachmentGalleryEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final message = entry.item.message;
-    final initialMetadata = entry.item.metadata;
-    final metadataId = initialMetadata.id;
-    return BlocSelector<
-      AttachmentGalleryBloc,
-      AttachmentGalleryState,
-      ({FileMetadataData? metadata, bool metadataPending})
-    >(
-      selector: (state) => (
-        metadata: state.fileMetadataById.containsKey(metadataId)
-            ? state.fileMetadataById[metadataId]
-            : initialMetadata,
-        metadataPending: !state.fileMetadataById.containsKey(metadataId),
-      ),
-      builder: (context, metadataState) {
-        final locate = context.read;
-        final metadata = metadataState.metadata;
-        final metadataPending = metadataState.metadataPending;
-        final chat = entry.chat;
-        final isEmailChat =
-            (chat?.defaultTransport.isEmail ?? false) ||
-            message.deltaMsgId != null ||
-            message.deltaChatId != null;
-        final downloadResolution = resolveAttachmentDownloadResolution(
-          message: message,
-          metadataId: initialMetadata.id,
-          chat: chat,
-          isEmailChat: isEmailChat,
-        );
-        final blocked = context.select<BlocklistCubit?, bool?>(
-          (bloc) =>
-              downloadResolution == AttachmentDownloadResolution.attachment
-              ? chat != null && bloc?.state.entryForConversation(chat) != null
-              : bloc?.state.blocksEmailContent(chat, message),
-        );
-        final restriction = attachmentDownloadRestriction(
-          chat,
-          message,
-          blocked: blocked,
-          l10n: context.l10n,
-        );
-        final needsPermission =
-            downloadResolution.needsEmailImagePermission(metadata) &&
-            !entry.allowByTrust &&
-            !entry.allowOnce;
-        final downloadDelegate = AttachmentDownloadDelegate(() async {
-          if (downloadResolution.usesFullEmailDownload) {
-            return locate<AttachmentGalleryBloc>().downloadEmailMessage(
-              message,
-            );
-          }
-          return locate<AttachmentGalleryBloc>().downloadInboundAttachment(
-            metadataId: metadataId,
-            messageId: message.stanzaID,
-            chatId: message.chatId,
-          );
-        });
-        final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
-          () => context.read<AttachmentGalleryBloc>().reloadFileMetadata(
-            initialMetadata.id,
-          ),
-        );
-        final metaText = _resolveMetaText(
-          chat: chat,
-          showChatLabel: showChatLabel,
-          separator: metaSeparator,
-          timestamp: message.timestamp,
-          l10n: context.l10n,
-        );
-        return AttachmentGalleryTile(
-          layout: layout,
-          metadata: metadata,
-          metadataPending: metadataPending,
-          allowed: restriction == null && !needsPermission,
-          downloadDelegate: downloadDelegate,
-          metadataReloadDelegate: metadataReloadDelegate,
-          onAllowPressed: null,
-          restrictionReason: restriction,
-          imagePermission: restriction == null && needsPermission
-              ? AttachmentImagePermission(
-                  onShowOnce: () => locate<AttachmentGalleryBloc>().add(
-                    AttachmentGalleryApprovalGranted(message: message),
-                  ),
-                  onAlwaysShow:
-                      metadata?.canRememberRemoteImagePermission == true &&
-                          chat?.canRememberEmailImagesFor(message) == true
-                      ? () => locate<AttachmentGalleryBloc>().allowSenderImages(
-                          message,
-                        )
-                      : null,
-                )
-              : null,
-          metaText: metaText,
-        );
-      },
+    final metadata = entry.item.metadata;
+    final metadataId = metadata.id;
+    final locate = context.read;
+    final chat = entry.chat;
+    final isEmailChat =
+        (chat?.defaultTransport.isEmail ?? false) ||
+        message.deltaMsgId != null ||
+        message.deltaChatId != null;
+    final downloadResolution = resolveAttachmentDownloadResolution(
+      message: message,
+      metadataId: metadataId,
+      chat: chat,
+      isEmailChat: isEmailChat,
+    );
+    final blocked = context.select<BlocklistCubit?, bool?>(
+      (bloc) => downloadResolution == AttachmentDownloadResolution.attachment
+          ? chat != null && bloc?.state.entryForConversation(chat) != null
+          : bloc?.state.blocksEmailContent(chat, message),
+    );
+    final restriction = attachmentDownloadRestriction(
+      chat,
+      message,
+      blocked: blocked,
+      l10n: context.l10n,
+    );
+    final needsPermission =
+        downloadResolution.needsEmailImagePermission(metadata) &&
+        !entry.allowByTrust &&
+        !entry.allowOnce;
+    final downloadDelegate = AttachmentDownloadDelegate(() async {
+      if (downloadResolution.usesFullEmailDownload) {
+        return locate<AttachmentGalleryBloc>().downloadEmailMessage(message);
+      }
+      return locate<AttachmentGalleryBloc>().downloadInboundAttachment(
+        metadataId: metadataId,
+        messageId: message.stanzaID,
+        chatId: message.chatId,
+      );
+    });
+    final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
+      () => locate<AttachmentGalleryBloc>().reloadFileMetadata(metadataId),
+      usesLiveAvailability: true,
+    );
+    final metaText = _resolveMetaText(
+      chat: chat,
+      showChatLabel: showChatLabel,
+      separator: metaSeparator,
+      timestamp: message.timestamp,
+      l10n: context.l10n,
+    );
+    return AttachmentGalleryTile(
+      layout: layout,
+      metadata: metadata,
+      metadataPending: false,
+      allowed: restriction == null && !needsPermission,
+      downloadDelegate: downloadDelegate,
+      metadataReloadDelegate: metadataReloadDelegate,
+      onAllowPressed: null,
+      restrictionReason: restriction,
+      imagePermission: restriction == null && needsPermission
+          ? AttachmentImagePermission(
+              onShowOnce: () => locate<AttachmentGalleryBloc>().add(
+                AttachmentGalleryApprovalGranted(message: message),
+              ),
+              onAlwaysShow:
+                  metadata.canRememberRemoteImagePermission &&
+                      chat?.canRememberEmailImagesFor(message) == true
+                  ? () => locate<AttachmentGalleryBloc>().allowSenderImages(
+                      message,
+                    )
+                  : null,
+            )
+          : null,
+      metaText: metaText,
     );
   }
 }
 
-class AttachmentGalleryTile extends StatelessWidget {
+class AttachmentGalleryTile extends StatefulWidget {
   const AttachmentGalleryTile({
     super.key,
     required this.metadata,
@@ -734,10 +712,75 @@ class AttachmentGalleryTile extends StatelessWidget {
   final String? restrictionReason;
 
   @override
+  State<AttachmentGalleryTile> createState() => _AttachmentGalleryTileState();
+}
+
+class _AttachmentGalleryTileState extends State<AttachmentGalleryTile> {
+  FileMetadataData? _downloadedMetadata;
+  bool _previewFileMissing = false;
+
+  @override
+  void didUpdateWidget(covariant AttachmentGalleryTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.metadata;
+    final current = widget.metadata;
+    if (previous?.id != current?.id || previous?.path != current?.path) {
+      _downloadedMetadata = null;
+      if (previous?.id != current?.id || current?.path != null) {
+        _previewFileMissing = false;
+      }
+    } else if (!identical(previous, current) &&
+        _downloadedMetadata?.path == current?.path) {
+      _downloadedMetadata = null;
+    }
+  }
+
+  void _markPreviewFileMissing() {
+    setState(() {
+      _previewFileMissing = true;
+      _downloadedMetadata = null;
+    });
+  }
+
+  void _clearPreviewFileMissing() {
+    if (_previewFileMissing) setState(() => _previewFileMissing = false);
+  }
+
+  void _acceptDownloadedMetadata(FileMetadataData metadata) {
+    if (!mounted || widget.metadata?.id != metadata.id) return;
+    setState(() {
+      _downloadedMetadata = metadata.copyWith();
+      _previewFileMissing = false;
+    });
+  }
+
+  Future<bool> _downloadMedia(AttachmentDownloadDelegate delegate) async {
+    final metadataId = widget.metadata?.id;
+    final reload = widget.metadataReloadDelegate;
+    final downloaded = await delegate.download();
+    if (!downloaded || !mounted || widget.metadata?.id != metadataId) {
+      return downloaded;
+    }
+    try {
+      final refreshed = await reload.reload();
+      if (refreshed != null && refreshed.path?.trim().isNotEmpty == true) {
+        _acceptDownloadedMetadata(refreshed);
+      }
+    } on XmppUnknownException {
+      return downloaded;
+    }
+    return downloaded;
+  }
+
+  @override
   Widget build(BuildContext context) {
     const previewMaxWidthFraction = 1.0;
-    final metaLabel = metaText;
-    final metadata = this.metadata;
+    final metaLabel = widget.metaText;
+    final metadata = _downloadedMetadata ?? widget.metadata;
+    final layout = widget.layout;
+    final metadataPending = widget.metadataPending;
+    final reload = widget.metadataReloadDelegate;
+    final download = widget.downloadDelegate;
     if (metadata == null) {
       final label = metadataPending
           ? context.l10n.chatAttachmentLoading
@@ -759,7 +802,7 @@ class AttachmentGalleryTile extends StatelessWidget {
         ),
       );
     }
-    if (allowed &&
+    if (widget.allowed &&
         metadata.mediaKind == FileMetadataMediaKind.file &&
         !(metadata.path != null &&
             ComposerAttachmentDragScope.enabledOf(context))) {
@@ -767,25 +810,34 @@ class AttachmentGalleryTile extends StatelessWidget {
         layout: layout,
         metadata: metadata,
         metadataPending: metadataPending,
-        allowed: allowed,
-        downloadDelegate: downloadDelegate,
-        metadataReloadDelegate: metadataReloadDelegate,
-        onAllowPressed: onAllowPressed,
+        allowed: widget.allowed,
+        downloadDelegate: download,
+        metadataReloadDelegate: reload,
+        onAllowPressed: widget.onAllowPressed,
+        previewFileMissing: _previewFileMissing,
+        onFileDownloaded: reload.usesLiveAvailability
+            ? _acceptDownloadedMetadata
+            : null,
         metaText: metaLabel,
       );
     }
     final preview = ChatAttachmentPreview(
       metadata: metadata,
       metadataPending: metadataPending,
-      allowed: allowed,
-      downloadDelegate: downloadDelegate,
-      metadataReloadDelegate: metadataReloadDelegate,
-      onAllowPressed: onAllowPressed,
-      imagePermission: imagePermission,
-      restrictionReason: restrictionReason,
+      allowed: widget.allowed,
+      downloadDelegate: download != null && reload.usesLiveAvailability
+          ? AttachmentDownloadDelegate(() => _downloadMedia(download))
+          : download,
+      metadataReloadDelegate: reload,
+      onAllowPressed: widget.onAllowPressed,
+      imagePermission: widget.imagePermission,
+      restrictionReason: widget.restrictionReason,
       maxWidthFraction: previewMaxWidthFraction,
       galleryTapMode: true,
       galleryLayout: layout,
+      galleryPreviewMissing: _previewFileMissing,
+      onGalleryPreviewMissing: _markPreviewFileMissing,
+      onGalleryFileAvailable: _clearPreviewFileMissing,
       messageDetails: metaLabel == null
           ? const <InlineSpan>[]
           : [TextSpan(text: metaLabel)],
@@ -807,6 +859,8 @@ class AttachmentGalleryFileTile extends StatefulWidget {
     required this.onAllowPressed,
     required this.metaText,
     this.layout,
+    this.previewFileMissing = false,
+    this.onFileDownloaded,
   });
 
   final FileMetadataData metadata;
@@ -817,6 +871,8 @@ class AttachmentGalleryFileTile extends StatefulWidget {
   final VoidCallback? onAllowPressed;
   final String? metaText;
   final AttachmentGalleryLayout? layout;
+  final bool previewFileMissing;
+  final ValueChanged<FileMetadataData>? onFileDownloaded;
 
   @override
   State<AttachmentGalleryFileTile> createState() =>
@@ -828,6 +884,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
   final AxiPopoverController _actionsController = AxiPopoverController();
   _FileTileAction? _activeAction;
   String? _downloadedLocalPath;
+  String? _missingLocalPath;
   String? _error;
 
   bool get _busy => _activeAction != null;
@@ -836,13 +893,18 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
   bool get wantKeepAlive => _busy || _error != null;
 
   String? get _effectiveLocalPath {
+    if (widget.previewFileMissing) return null;
     final metadataPath = widget.metadata.path?.trim();
-    if (metadataPath?.isNotEmpty == true) {
-      return metadataPath;
+    if (widget.metadataReloadDelegate.usesLiveAvailability) {
+      return metadataPath?.isNotEmpty == true ? metadataPath : null;
     }
     final downloadedPath = _downloadedLocalPath?.trim();
-    if (downloadedPath?.isNotEmpty == true) {
+    if (downloadedPath?.isNotEmpty == true &&
+        downloadedPath != _missingLocalPath) {
       return downloadedPath;
+    }
+    if (metadataPath?.isNotEmpty == true && metadataPath != _missingLocalPath) {
+      return metadataPath;
     }
     return null;
   }
@@ -853,6 +915,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     if (oldWidget.metadata.id != widget.metadata.id ||
         oldWidget.metadata.path != widget.metadata.path) {
       _downloadedLocalPath = null;
+      _missingLocalPath = null;
     }
   }
 
@@ -873,6 +936,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     final hasPath = localPath != null;
     final canResolve = hasPath || widget.downloadDelegate != null;
     final layout = widget.layout;
+    final galleryNeedsDownload = layout != null && !hasPath;
     final showDownload = !hasPath && widget.allowed && canResolve;
     final saveLabel = hasPath
         ? l10n.chatAttachmentExportConfirm
@@ -891,9 +955,12 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       path: metadata.path,
       declaredMimeType: metadata.mimeType,
     );
-    final previewEnabled = canResolve && previewKind?.isDocument == true;
+    final previewEnabled =
+        !galleryNeedsDownload && canResolve && previewKind?.isDocument == true;
     final sendEnabled = metadata.id.trim().isNotEmpty;
-    final menuActions = widget.allowed || hasPath
+    final menuActions = galleryNeedsDownload
+        ? const <AxiMenuAction>[]
+        : widget.allowed || hasPath
         ? <AxiMenuAction>[
             AxiMenuAction(
               key: (metadata.id, 'save'),
@@ -948,7 +1015,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
               onPressed: widget.onAllowPressed,
             ),
           ];
-    final actions = widget.allowed || hasPath
+    final actions = menuActions.isNotEmpty && (widget.allowed || hasPath)
         ? AxiPopover(
             controller: _actionsController,
             closeOnTapOutside: true,
@@ -982,12 +1049,19 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       hasPath: hasPath,
       l10n: l10n,
     );
-    final error = _error;
+    final error =
+        _error ??
+        (widget.previewFileMissing ? l10n.chatAttachmentUnavailable : null);
     final loadButton = widget.onAllowPressed != null && !widget.allowed
         ? AxiIconButton.secondary(
             iconData: LucideIcons.download,
             tooltip: l10n.chatAttachmentLoad,
             semanticLabel: l10n.chatAttachmentLoad,
+            iconSize: layout == null ? null : sizing.inputSuffixIconSize,
+            buttonSize: layout == null ? null : sizing.compactControlSize,
+            tapTargetSize: layout == null
+                ? null
+                : sizing.compactControlTapTarget,
             onPressed: widget.onAllowPressed,
           )
         : null;
@@ -1078,9 +1152,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                     (actions == null && !showDownload && loadButton == null)
                 ? null
                 : (
-                    width: showDownload || loadButton != null
-                        ? sizing.iconButtonTapTarget
-                        : sizing.compactControlTapTarget,
+                    width: sizing.compactControlTapTarget,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -1091,6 +1163,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                             iconData: LucideIcons.download,
                             tooltip: l10n.commonDownload,
                             semanticLabel: l10n.commonDownload,
+                            iconSize: sizing.inputSuffixIconSize,
+                            buttonSize: sizing.compactControlSize,
+                            tapTargetSize: sizing.compactControlTapTarget,
                             loading: _activeAction == _FileTileAction.download,
                             onPressed: _busy ? null : _downloadAttachment,
                           )
@@ -1102,13 +1177,22 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
           );
 
     final tapTarget = AttachmentPreviewTapTarget(
-      onTap: widget.metadataPending || _busy ? null : _handleTileTap,
-      label: previewEnabled
+      onTap: widget.metadataPending || _busy
+          ? null
+          : galleryNeedsDownload
+          ? showDownload
+                ? _downloadAttachment
+                : widget.onAllowPressed
+          : _handleTileTap,
+      label: galleryNeedsDownload
+          ? (showDownload ? l10n.commonDownload : l10n.chatAttachmentLoad)
+          : previewEnabled
           ? l10n.chatAttachmentPreview
           : l10n.commonMoreOptions,
       busy: widget.metadataPending || _busy,
       child: tile,
     );
+    if (galleryNeedsDownload) return tapTarget;
     return AxiActionContextMenuRegion(
       longPressEnabled: false,
       actions: widget.metadataPending ? const <AxiMenuAction>[] : menuActions,
@@ -1176,7 +1260,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
 
   Future<void> _downloadAttachment() async {
     await _withAction(_FileTileAction.download, () async {
-      await _resolveLocalFile();
+      await _resolveLocalFile(allowDownload: true);
     });
   }
 
@@ -1251,7 +1335,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     );
   }
 
-  Future<File?> _resolveLocalFile() async {
+  Future<File?> _resolveLocalFile({bool allowDownload = false}) async {
     final path = _effectiveLocalPath;
     if (path != null && path.isNotEmpty) {
       final file = File(path);
@@ -1259,6 +1343,15 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     }
     if (!mounted) return null;
     final l10n = context.l10n;
+    if (widget.layout != null && !allowDownload) {
+      if (widget.metadataReloadDelegate.usesLiveAvailability) {
+        await widget.metadataReloadDelegate.reload();
+      } else {
+        _missingLocalPath = path;
+      }
+      _reportFailure(l10n.chatAttachmentUnavailable);
+      return null;
+    }
     final declaredReport = buildDeclaredFileTypeReport(
       declaredMimeType: widget.metadata.mimeType,
       fileName: widget.metadata.filename,
@@ -1281,7 +1374,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     }
     final refreshed = await widget.metadataReloadDelegate.reload();
     final refreshedPath = refreshed?.path?.trim();
-    if (refreshedPath == null || refreshedPath.isEmpty) {
+    if (refreshed == null || refreshedPath == null || refreshedPath.isEmpty) {
       if (mounted) {
         _reportFailure(context.l10n.chatAttachmentUnavailable);
       }
@@ -1289,7 +1382,12 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     }
     final file = File(refreshedPath);
     if (await file.exists()) {
-      _downloadedLocalPath = file.path;
+      if (widget.metadataReloadDelegate.usesLiveAvailability) {
+        if (mounted) widget.onFileDownloaded?.call(refreshed);
+      } else {
+        _downloadedLocalPath = file.path;
+        _missingLocalPath = null;
+      }
       return file;
     }
     if (mounted) {
@@ -1321,6 +1419,9 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
       if (!mounted) return;
       _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on XmppMessageException {
+      if (!mounted) return;
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
+    } on XmppUnknownException {
       if (!mounted) return;
       _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on EmailServiceException {

@@ -10299,11 +10299,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get attachmentZoomOut => 'Alejar';
 
   @override
-  String get attachmentResetView => 'Restablecer vista';
+  String get attachmentFitImage => 'Ajustar imagen';
+
+  @override
+  String get attachmentEnterFullscreen => 'Entrar en pantalla completa';
+
+  @override
+  String get attachmentExitFullscreen => 'Salir de pantalla completa';
+
+  @override
+  String get attachmentAlreadyZoomedIn => 'Ya está al máximo de zoom';
+
+  @override
+  String get attachmentAlreadyZoomedOut => 'Ya está al mínimo de zoom';
 
   @override
   String get attachmentImageNavigationHint =>
-      'Usa las flechas para desplazarte, más o menos para ajustar el zoom y 0 para restablecer la vista.';
+      'Usa las flechas para desplazarte, más o menos para ajustar el zoom y 0 para ajustar la imagen.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Esperando la red';

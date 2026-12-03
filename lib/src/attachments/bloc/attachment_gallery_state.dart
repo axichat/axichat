@@ -20,8 +20,6 @@ abstract class AttachmentGalleryState with _$AttachmentGalleryState {
     AttachmentGalleryLayout? layoutOverride,
     @Default(<({String chatId, String stanzaId})>{})
     Set<({String chatId, String stanzaId})> allowedOnceMessageKeys,
-    @Default(<String, FileMetadataData?>{})
-    Map<String, FileMetadataData?> fileMetadataById,
     String? error,
   }) = _AttachmentGalleryState;
 }

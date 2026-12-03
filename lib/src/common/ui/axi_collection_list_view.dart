@@ -19,7 +19,9 @@ Future<bool> revealAxiCollectionItem({
   while (context.mounted &&
       collectionController.isFocusRequestCurrent(itemKey)) {
     final targetContext = collectionController.itemContext(itemKey);
-    if (targetContext != null && targetContext.mounted) {
+    if (targetContext != null &&
+        targetContext.mounted &&
+        _laidOutItem(targetContext) != null) {
       await Scrollable.ensureVisible(targetContext);
       return context.mounted &&
           collectionController.isFocusRequestCurrent(itemKey);
@@ -48,8 +50,9 @@ Future<bool> revealAxiCollectionItem({
       double? nearestDistance;
       for (var index = 0; index < keys.length; index += 1) {
         final rowContext = collectionController.itemContext(keys[index]);
-        final renderObject = rowContext?.findRenderObject();
-        if (renderObject == null || !renderObject.attached) continue;
+        if (rowContext == null || !rowContext.mounted) continue;
+        final renderObject = _laidOutItem(rowContext);
+        if (renderObject == null) continue;
         final viewport = RenderAbstractViewport.maybeOf(renderObject);
         if (viewport == null) continue;
         final offset = viewport.getOffsetToReveal(renderObject, 0).offset;
@@ -75,6 +78,23 @@ Future<bool> revealAxiCollectionItem({
     await WidgetsBinding.instance.endOfFrame;
   }
   return false;
+}
+
+RenderObject? _laidOutItem(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject == null || !renderObject.attached) return null;
+  if (renderObject is RenderBox && !renderObject.hasSize) return null;
+  for (
+    RenderObject? child = renderObject;
+    child != null && child is! RenderAbstractViewport;
+    child = child.parent
+  ) {
+    if (child.parentData case final SliverMultiBoxAdaptorParentData data
+        when data.keptAlive || data.layoutOffset == null) {
+      return null;
+    }
+  }
+  return renderObject;
 }
 
 class AxiCollectionListView extends StatefulWidget {

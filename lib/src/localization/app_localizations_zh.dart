@@ -9584,10 +9584,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentZoomOut => '缩小';
 
   @override
-  String get attachmentResetView => '重置视图';
+  String get attachmentFitImage => '适应窗口';
 
   @override
-  String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 重置。';
+  String get attachmentEnterFullscreen => '进入全屏';
+
+  @override
+  String get attachmentExitFullscreen => '退出全屏';
+
+  @override
+  String get attachmentAlreadyZoomedIn => '已放大到最大';
+
+  @override
+  String get attachmentAlreadyZoomedOut => '已缩小到最小';
+
+  @override
+  String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 使图像适应窗口。';
 
   @override
   String get backgroundMessagingWaitingForNetwork => '等待网络连接';
@@ -19855,10 +19867,22 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentZoomOut => '縮小';
 
   @override
-  String get attachmentResetView => '重設檢視';
+  String get attachmentFitImage => '配合視窗大小';
 
   @override
-  String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 重設。';
+  String get attachmentEnterFullscreen => '進入全螢幕';
+
+  @override
+  String get attachmentExitFullscreen => '離開全螢幕';
+
+  @override
+  String get attachmentAlreadyZoomedIn => '已放大至最大';
+
+  @override
+  String get attachmentAlreadyZoomedOut => '已縮小至最小';
+
+  @override
+  String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 使圖像配合視窗大小。';
 
   @override
   String get backgroundMessagingWaitingForNetwork => '等待網絡連線';

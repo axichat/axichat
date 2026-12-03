@@ -10344,11 +10344,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get attachmentZoomOut => 'Zoom arrière';
 
   @override
-  String get attachmentResetView => 'Réinitialiser la vue';
+  String get attachmentFitImage => 'Ajuster l’image';
+
+  @override
+  String get attachmentEnterFullscreen => 'Passer en plein écran';
+
+  @override
+  String get attachmentExitFullscreen => 'Quitter le plein écran';
+
+  @override
+  String get attachmentAlreadyZoomedIn => 'Zoom maximal atteint';
+
+  @override
+  String get attachmentAlreadyZoomedOut => 'Zoom minimal atteint';
 
   @override
   String get attachmentImageNavigationHint =>
-      'Utilisez les flèches pour déplacer l’image, plus ou moins pour zoomer, et 0 pour réinitialiser la vue.';
+      'Utilisez les flèches pour déplacer l’image, plus ou moins pour zoomer, et 0 pour ajuster l’image.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'En attente du réseau';

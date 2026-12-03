@@ -41,8 +41,4 @@ abstract class AttachmentGalleryEvent with _$AttachmentGalleryEvent {
     required EmailService? emailService,
     required bool autoLoadEmailImages,
   }) = AttachmentGalleryEmailSettingsUpdated;
-
-  const factory AttachmentGalleryEvent.fileMetadataBatchUpdated({
-    required Map<String, FileMetadataData?> metadataById,
-  }) = AttachmentGalleryFileMetadataBatchUpdated;
 }

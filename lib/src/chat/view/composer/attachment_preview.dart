@@ -27,7 +27,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart'
-    show XmppFileTooBigException;
+    show XmppFileTooBigException, XmppUnknownException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -366,9 +366,13 @@ class AttachmentDownloadDelegate {
 }
 
 class AttachmentMetadataReloadDelegate {
-  const AttachmentMetadataReloadDelegate(this._reload);
+  const AttachmentMetadataReloadDelegate(
+    this._reload, {
+    this.usesLiveAvailability = false,
+  });
 
   final Future<FileMetadataData?> Function() _reload;
+  final bool usesLiveAvailability;
 
   Future<FileMetadataData?> reload() => _reload();
 }
@@ -398,6 +402,9 @@ class ChatAttachmentPreview extends StatefulWidget {
     this.maxWidthFraction,
     this.galleryTapMode = false,
     this.galleryLayout,
+    this.galleryPreviewMissing = false,
+    this.onGalleryPreviewMissing,
+    this.onGalleryFileAvailable,
     this.messageDetails = const <InlineSpan>[],
     this.detailOpticalOffsetFactors = const <int, double>{},
   });
@@ -414,6 +421,9 @@ class ChatAttachmentPreview extends StatefulWidget {
   final double? maxWidthFraction;
   final bool galleryTapMode;
   final AttachmentGalleryLayout? galleryLayout;
+  final bool galleryPreviewMissing;
+  final VoidCallback? onGalleryPreviewMissing;
+  final VoidCallback? onGalleryFileAvailable;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
 
@@ -434,6 +444,99 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
   int? _fileExistsKey;
   bool? _resolvedFileExists;
   int? _resolvedFileExistsKey;
+  Future<bool>? _galleryFileExists;
+  bool? _galleryFileAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkGalleryFile();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatAttachmentPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.metadata;
+    final previousPath = previous?.path?.trim();
+    final metadata = widget.metadata;
+    if (previous?.id != metadata?.id ||
+        previousPath != metadata?.path?.trim() ||
+        (_galleryFileAvailable == false && !identical(previous, metadata)) ||
+        oldWidget.metadataReloadDelegate?.usesLiveAvailability !=
+            widget.metadataReloadDelegate?.usesLiveAvailability) {
+      _checkGalleryFile();
+    }
+    if (oldWidget.metadataReloadDelegate?.usesLiveAvailability != true ||
+        previous == null ||
+        previousPath == null ||
+        metadata?.id != previous.id ||
+        metadata?.path != null) {
+      return;
+    }
+    _typeReportCacheByKey.remove(
+      _typeReportCacheKey(metadata: previous, file: File(previousPath)),
+    );
+    _clearTypeReportCache();
+  }
+
+  Future<void> _refreshMissingGalleryPreview(FileMetadataData metadata) async {
+    if (widget.metadata?.id != metadata.id ||
+        widget.metadata?.path != metadata.path) {
+      return;
+    }
+    widget.onGalleryPreviewMissing?.call();
+    setState(() => _checkGalleryFile(knownMissing: true));
+    await _galleryFileExists;
+  }
+
+  void _checkGalleryFile({bool knownMissing = false}) {
+    _galleryFileAvailable = null;
+    var checkedMetadata = widget.metadata;
+    final path = checkedMetadata?.path?.trim();
+    final reload = widget.metadataReloadDelegate;
+    if (path == null || path.isEmpty) {
+      _galleryFileExists = null;
+      return;
+    }
+    if (reload == null || !reload.usesLiveAvailability) {
+      _galleryFileExists = knownMissing ? SynchronousFuture(false) : null;
+      return;
+    }
+    final file = File(path);
+    late final Future<bool> check;
+    check = () async {
+      var available = false;
+      try {
+        available = await file.exists();
+        if (!mounted || !identical(_galleryFileExists, check)) {
+          return available;
+        }
+        if (!available) {
+          try {
+            available = (await reload.reload())?.path?.trim() == path;
+          } on XmppUnknownException {
+            available = false;
+          }
+        }
+        while (!available &&
+            mounted &&
+            identical(_galleryFileExists, check) &&
+            !identical(checkedMetadata, widget.metadata)) {
+          checkedMetadata = widget.metadata;
+          available = await file.exists();
+        }
+        return available;
+      } finally {
+        if (mounted && identical(_galleryFileExists, check)) {
+          _galleryFileAvailable = available;
+          if (available && widget.galleryPreviewMissing) {
+            widget.onGalleryFileAvailable?.call();
+          }
+        }
+      }
+    }();
+    _galleryFileExists = check;
+  }
 
   int _typeReportCacheKey({
     required FileMetadataData metadata,
@@ -535,6 +638,9 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
       child: _AttachmentSurfaceScope(
         galleryTapMode: widget.galleryTapMode,
         galleryLayout: widget.galleryLayout,
+        galleryPreviewError: widget.galleryPreviewMissing
+            ? context.l10n.chatAttachmentUnavailable
+            : null,
         shape: resolvedShape,
         maxWidthFraction: maxWidthFraction,
         child: EmailImagePermissionActions(
@@ -567,35 +673,48 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
               return _AttachmentError(message: l10n.chatAttachmentUnavailable);
             }
             final FileTypeReport declaredReport = metadata.declaredTypeReport;
-
             final path = metadata.path?.trim();
             final localFile = path == null || path.isEmpty ? null : File(path);
             if (localFile != null &&
                 !(showControls && permissionActions != null)) {
+              final galleryFileExists = _galleryFileExists;
               final fileExistsKey = localFile.path.hashCode;
-              final cachedHasLocalFile = _resolvedFileExistsKey == fileExistsKey
+              final cachedHasLocalFile = galleryFileExists != null
+                  ? null
+                  : _resolvedFileExistsKey == fileExistsKey
                   ? _resolvedFileExists
                   : _fileExistsCacheByPath[localFile.path];
-              final existsFuture = _resolveFileExistsFuture(localFile);
               return FutureBuilder<bool>(
-                future: existsFuture,
+                future:
+                    galleryFileExists ?? _resolveFileExistsFuture(localFile),
                 initialData: cachedHasLocalFile ?? true,
                 builder: (context, existsSnapshot) {
-                  if (permissionActions != null && cachedHasLocalFile == null) {
+                  if (galleryFileExists != null ||
+                      (permissionActions != null &&
+                          cachedHasLocalFile == null)) {
                     if (existsSnapshot.connectionState !=
                         ConnectionState.done) {
                       return _AttachmentPendingPreviewFrame(
                         color: colors.primary,
                         galleryTapMode: widget.galleryTapMode,
+                        metadata: galleryFileExists == null ? null : metadata,
+                        details: widget.messageDetails,
+                        detailOpticalOffsetFactors:
+                            widget.detailOpticalOffsetFactors,
                       );
                     }
-                    if (existsSnapshot.hasError) {
+                    if (!widget.galleryPreviewMissing &&
+                        (existsSnapshot.hasError ||
+                            (galleryFileExists != null &&
+                                existsSnapshot.data != true))) {
                       return _AttachmentError(
                         message: l10n.chatAttachmentUnavailable,
                       );
                     }
                   }
-                  final hasLocalFile = existsSnapshot.data ?? true;
+                  final hasLocalFile = galleryFileExists == null
+                      ? existsSnapshot.data ?? true
+                      : existsSnapshot.data == true;
                   final localFileConfirmed =
                       cachedHasLocalFile == true ||
                       (existsSnapshot.connectionState == ConnectionState.done &&
@@ -641,6 +760,10 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                             downloadDelegate: downloadDelegate,
                             metadataReloadDelegate:
                                 widget.metadataReloadDelegate,
+                            onGalleryPreviewMissing:
+                                widget.galleryLayout == null
+                                ? null
+                                : () => _refreshMissingGalleryPreview(metadata),
                             typeReport: resolvedReport,
                             galleryTapMode: widget.galleryTapMode,
                             messageDetails: widget.messageDetails,
@@ -813,6 +936,9 @@ class _BlockedAttachment extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
+    final galleryError = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryPreviewError;
     final caption = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -848,6 +974,8 @@ class _BlockedAttachment extends StatelessWidget {
             details: messageDetails,
             detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           ),
+        if (galleryError != null)
+          Semantics(liveRegion: true, child: AxiErrorText(galleryError)),
       ],
     );
     final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
@@ -879,6 +1007,7 @@ class _ImageAttachment extends StatefulWidget {
     required this.hasLocalFile,
     this.downloadDelegate,
     this.metadataReloadDelegate,
+    this.onGalleryPreviewMissing,
     this.typeReport,
     this.galleryTapMode = false,
     required this.messageDetails,
@@ -889,6 +1018,7 @@ class _ImageAttachment extends StatefulWidget {
   final bool hasLocalFile;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
+  final Future<void> Function()? onGalleryPreviewMissing;
   final FileTypeReport? typeReport;
   final bool galleryTapMode;
   final List<InlineSpan> messageDetails;
@@ -902,6 +1032,8 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     with AutomaticKeepAliveClientMixin<_ImageAttachment> {
   var _downloading = false;
   String? _downloadError;
+  bool _galleryActionInProgress = false;
+  String? _galleryActionError;
   Future<({bool allowed, Size? size})>? _previewValidation;
   Object? _previewValidationRequestKey;
 
@@ -909,7 +1041,11 @@ class _ImageAttachmentState extends State<_ImageAttachment>
       widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
 
   @override
-  bool get wantKeepAlive => _downloading || _downloadError != null;
+  bool get wantKeepAlive =>
+      _downloading ||
+      _downloadError != null ||
+      _galleryActionInProgress ||
+      _galleryActionError != null;
 
   @override
   void didUpdateWidget(covariant _ImageAttachment oldWidget) {
@@ -939,6 +1075,9 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     if (!hasLocalFile && !canDownload) {
       return _AttachmentError(message: context.l10n.chatAttachmentUnavailable);
     }
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
     if (!hasLocalFile) {
       if (_encrypted) {
         return _EncryptedAttachment(
@@ -992,15 +1131,68 @@ class _ImageAttachmentState extends State<_ImageAttachment>
             detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
           );
         }
-        Future<void> openPreview() => _openImagePreview(
-          context,
-          file: previewFile,
-          metadata: metadata,
-          typeReport: widget.typeReport,
-          messageDetails: widget.messageDetails,
-          detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-          wrapDetails: widget.galleryTapMode,
-        );
+        Future<void> openPreview() async {
+          var exists = false;
+          final onMissing = widget.onGalleryPreviewMissing;
+          Future<void> checkFile() async {
+            exists = await previewFile.exists();
+            if (!exists && context.mounted) {
+              await onMissing?.call();
+            }
+          }
+
+          if (galleryLayout == null) {
+            await checkFile();
+          } else {
+            await _runGalleryAction((_, _) => checkFile());
+          }
+          if (!exists || !context.mounted) return;
+          await _openImagePreview(
+            context,
+            file: previewFile,
+            metadata: metadata,
+            typeReport: widget.typeReport,
+            messageDetails: widget.messageDetails,
+            detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+            wrapDetails: widget.galleryTapMode,
+          );
+        }
+
+        final ready =
+            snapshot.connectionState == ConnectionState.done &&
+            snapshot.data?.allowed == true;
+        final l10n = context.l10n;
+        final galleryActions = galleryLayout == null
+            ? null
+            : !ready
+            ? SizedBox.square(dimension: context.sizing.compactControlTapTarget)
+            : _GalleryImageMenu(
+                busy: _galleryActionInProgress,
+                actions: [
+                  AxiMenuAction(
+                    key: (metadata.id, 'preview'),
+                    icon: LucideIcons.eye,
+                    label: l10n.chatAttachmentPreview,
+                    enabled: !_galleryActionInProgress,
+                    onPressed: openPreview,
+                  ),
+                  for (final action in localAttachmentPreviewDialogActions(
+                    ownerContext: context,
+                    file: previewFile,
+                    metadata: metadata,
+                    report: widget.typeReport ?? metadata.declaredTypeReport,
+                    l10n: l10n,
+                    closeBeforeSend: false,
+                  ))
+                    AxiMenuAction(
+                      key: (metadata.id, action.iconData),
+                      icon: action.iconData,
+                      label: action.tooltip,
+                      enabled: !_galleryActionInProgress && action.enabled,
+                      onPressed: () => _runGalleryAction(action.onPressed),
+                    ),
+                ],
+              );
         final frame = _ImageAttachmentFrame(
           metadata: metadata,
           intrinsicSize: snapshot.data?.size,
@@ -1066,7 +1258,18 @@ class _ImageAttachmentState extends State<_ImageAttachment>
               hasLocalFile: hasLocalFile,
               details: widget.messageDetails,
               detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-              media: imageBox,
+              media: galleryLayout == null
+                  ? imageBox
+                  : AttachmentPreviewTapTarget(
+                      onTap: ready && !_galleryActionInProgress
+                          ? openPreview
+                          : null,
+                      busy: !ready || _galleryActionInProgress,
+                      label: l10n.chatAttachmentPreview,
+                      child: imageBox,
+                    ),
+              galleryActions: galleryActions,
+              galleryError: _galleryActionError,
               stackFit: widget.galleryTapMode
                   ? StackFit.expand
                   : StackFit.loose,
@@ -1102,7 +1305,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
             );
           },
         );
-        if (!widget.galleryTapMode) {
+        if (!widget.galleryTapMode || galleryLayout != null) {
           return frame;
         }
         return AttachmentPreviewTapTarget(
@@ -1115,6 +1318,27 @@ class _ImageAttachmentState extends State<_ImageAttachment>
         );
       },
     );
+  }
+
+  Future<void> _runGalleryAction(
+    FutureOr<void> Function(BuildContext, ValueChanged<String>) onPressed,
+  ) async {
+    if (_galleryActionInProgress) return;
+    setState(() {
+      _galleryActionInProgress = true;
+      _galleryActionError = null;
+    });
+    updateKeepAlive();
+    try {
+      await onPressed(context, (error) {
+        if (mounted) setState(() => _galleryActionError = error);
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _galleryActionInProgress = false);
+        updateKeepAlive();
+      }
+    }
   }
 
   Future<({bool allowed, Size? size})> _resolvePreviewValidation(
@@ -1325,15 +1549,42 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
   const _AttachmentPendingPreviewFrame({
     required this.color,
     this.galleryTapMode = false,
+    this.metadata,
+    this.details = const [],
+    this.detailOpticalOffsetFactors = const {},
   });
 
   final Color color;
   final bool galleryTapMode;
+  final FileMetadataData? metadata;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
 
   @override
   Widget build(BuildContext context) {
     final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
     if (layout != null) {
+      final metadata = this.metadata;
+      if (metadata != null) {
+        return _CaptionedAttachmentMedia(
+          metadata: metadata,
+          hasLocalFile: null,
+          details: details,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          media: Center(
+            child: Semantics(
+              label: context.l10n.chatAttachmentLoading,
+              liveRegion: true,
+              child: AxiProgressIndicator(color: color),
+            ),
+          ),
+          galleryActions: metadata.isImage
+              ? SizedBox.square(
+                  dimension: context.sizing.compactControlTapTarget,
+                )
+              : null,
+        );
+      }
       return AttachmentGalleryCardContent(
         layout: layout,
         preview: Center(child: AxiProgressIndicator(color: color)),
@@ -2471,8 +2722,6 @@ Future<void> _openImagePreview(
   List<InlineSpan> messageDetails = const <InlineSpan>[],
   Map<int, double> detailOpticalOffsetFactors = const <int, double>{},
 }) async {
-  if (!await file.exists()) return;
-  if (!context.mounted) return;
   await showFadeScaleDialog<void>(
     context: context,
     semanticsLabel: sanitizeUnicodeControls(metadata.filename).value,
@@ -2632,37 +2881,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                           label: sanitizeUnicodeControls(
                             metadata.filename,
                           ).value,
-                          child: Image(
-                            excludeFromSemantics: true,
-                            errorBuilder: (context, _, _) => Center(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: AxiErrorText(
-                                  context.l10n.chatAttachmentUnavailable,
-                                ),
-                              ),
-                            ),
-                            image: resizeImageProviderToFit(
-                              provider: FileImage(file),
-                              width: resolveImageCacheDimension(
-                                logicalExtent:
-                                    imageSize.width *
-                                    sizing.mediaPreviewMaxScale,
-                                devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                  context,
-                                ),
-                              ),
-                              height: resolveImageCacheDimension(
-                                logicalExtent:
-                                    imageSize.height *
-                                    sizing.mediaPreviewMaxScale,
-                                devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                  context,
-                                ),
-                              ),
-                            ),
-                            fit: BoxFit.contain,
-                          ),
+                          file: file,
                         ),
                       ),
                     ),
@@ -2932,18 +3151,26 @@ class _FileAttachmentState extends State<_FileAttachment>
   _FileAttachmentAction? _activeAction;
   late final AxiPopoverController _actionsController;
   String? _downloadedLocalPath;
+  String? _missingLocalPath;
   String? _error;
 
   bool get _busy => _activeAction != null;
 
   String? get _effectiveLocalPath {
-    final metadataPath = widget.metadata.path?.trim();
-    if (widget.hasLocalFile && metadataPath?.isNotEmpty == true) {
-      return metadataPath;
+    if (widget.metadataReloadDelegate?.usesLiveAvailability == true) {
+      final path = widget.metadata.path?.trim();
+      return widget.hasLocalFile && path?.isNotEmpty == true ? path : null;
     }
     final downloadedPath = _downloadedLocalPath?.trim();
-    if (downloadedPath?.isNotEmpty == true) {
+    if (downloadedPath?.isNotEmpty == true &&
+        downloadedPath != _missingLocalPath) {
       return downloadedPath;
+    }
+    final metadataPath = widget.metadata.path?.trim();
+    if (widget.hasLocalFile &&
+        metadataPath?.isNotEmpty == true &&
+        metadataPath != _missingLocalPath) {
+      return metadataPath;
     }
     return null;
   }
@@ -2963,6 +3190,7 @@ class _FileAttachmentState extends State<_FileAttachment>
     if (oldWidget.metadata.id != widget.metadata.id ||
         oldWidget.metadata.path != widget.metadata.path) {
       _downloadedLocalPath = null;
+      _missingLocalPath = null;
     }
   }
 
@@ -3028,6 +3256,23 @@ class _FileAttachmentState extends State<_FileAttachment>
       hasLocalFile: hasLocalFile,
       l10n: l10n,
     );
+    final galleryLayout = _AttachmentSurfaceScope.maybeOf(
+      context,
+    )?.galleryLayout;
+    if (galleryLayout != null && !hasLocalFile) {
+      return _GalleryDownloadCard(
+        layout: galleryLayout,
+        metadata: metadata,
+        details: widget.messageDetails,
+        icon: LucideIcons.paperclip,
+        label: l10n.chatAttachmentDownload,
+        downloading: _activeAction == _FileAttachmentAction.download,
+        error: _error,
+        onPressed: !_busy && widget.downloadDelegate != null
+            ? _downloadFile
+            : null,
+      );
+    }
     final fileNameStyle = context.designMode.isRefined
         ? context.textTheme.fieldLabel
         : context.textTheme.small.copyWith(fontWeight: FontWeight.w600);
@@ -3121,27 +3366,35 @@ class _FileAttachmentState extends State<_FileAttachment>
           ],
         );
       },
-      child: AxiIconButton.ghost(
+      child: AxiIconButton.raw(
+        variant: galleryLayout == null
+            ? AxiIconButtonVariant.ghost
+            : AxiIconButtonVariant.secondary,
         iconData: Icons.more_horiz,
         semanticLabel: l10n.commonMoreOptions,
         tooltip: l10n.commonMoreOptions,
         loading: _busy,
-        iconSize: sizing.menuItemIconSize,
-        buttonSize: sizing.menuItemHeight,
-        tapTargetSize: sizing.menuItemHeight,
+        iconSize: galleryLayout == null
+            ? sizing.menuItemIconSize
+            : sizing.inputSuffixIconSize,
+        buttonSize: galleryLayout == null
+            ? sizing.menuItemHeight
+            : sizing.compactControlSize,
+        tapTargetSize: galleryLayout == null
+            ? sizing.menuItemHeight
+            : sizing.compactControlTapTarget,
         onPressed: _busy ? null : _actionsController.toggle,
       ),
     );
     if (widget.galleryTapMode) {
-      final layout = _AttachmentSurfaceScope.maybeOf(context)?.galleryLayout;
-      if (layout != null) {
+      if (galleryLayout != null) {
         return AttachmentPreviewTapTarget(
           onTap: _busy ? null : _handleGalleryFileTap,
           label: previewEnabled ? previewTooltip : l10n.commonMoreOptions,
           busy: _busy,
           onLongPress: _busy ? null : _actionsController.show,
           child: AttachmentGalleryCardContent(
-            layout: layout,
+            layout: galleryLayout,
             preview: attachmentIcon,
             filename: metadata.filename,
             caption: Column(
@@ -3160,7 +3413,7 @@ class _FileAttachmentState extends State<_FileAttachment>
                   Semantics(liveRegion: true, child: AxiErrorText(error)),
               ],
             ),
-            actions: (child: menuButton, width: sizing.menuItemHeight),
+            actions: (child: menuButton, width: sizing.compactControlTapTarget),
           ),
         );
       }
@@ -3264,8 +3517,7 @@ class _FileAttachmentState extends State<_FileAttachment>
     });
     updateKeepAlive();
     try {
-      final path = await _resolveLocalPath(
-        existingPath: null,
+      final path = await _resolveLocalPathAfterConfirmation(
         requireConfirmation: true,
         typeReport: widget.typeReport,
       );
@@ -3517,7 +3769,10 @@ class _FileAttachmentState extends State<_FileAttachment>
     if (refreshedPath == null || refreshedPath.isEmpty) return null;
     final refreshedFile = File(refreshedPath);
     if (!await refreshedFile.exists()) return null;
-    _downloadedLocalPath = refreshedFile.path;
+    if (!reloadDelegate.usesLiveAvailability) {
+      _downloadedLocalPath = refreshedFile.path;
+      _missingLocalPath = null;
+    }
     return refreshedFile.path;
   }
 
@@ -3531,6 +3786,19 @@ class _FileAttachmentState extends State<_FileAttachment>
         ? null
         : File(resolvedExisting);
     if (await existingFile?.exists() ?? false) return existingFile!.path;
+    if (!mounted) return null;
+    if (context
+            .getInheritedWidgetOfExactType<_AttachmentSurfaceScope>()
+            ?.galleryLayout !=
+        null) {
+      final reloadDelegate = widget.metadataReloadDelegate;
+      if (reloadDelegate != null && reloadDelegate.usesLiveAvailability) {
+        await reloadDelegate.reload();
+      } else {
+        _missingLocalPath = resolvedExisting;
+      }
+      return null;
+    }
     return _resolveLocalPathAfterConfirmation(
       requireConfirmation: requireConfirmation,
       typeReport: typeReport,
@@ -3577,6 +3845,9 @@ class _GalleryDownloadCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizing = context.sizing;
+    final galleryError =
+        error ?? _AttachmentSurfaceScope.maybeOf(context)?.galleryPreviewError;
     return AttachmentPreviewTapTarget(
       onTap: onPressed,
       label: label,
@@ -3586,7 +3857,7 @@ class _GalleryDownloadCard extends StatelessWidget {
         filename: metadata.filename,
         preview: Icon(
           icon,
-          size: context.sizing.iconButtonIconSize,
+          size: sizing.iconButtonIconSize,
           color: context.colorScheme.mutedForeground,
         ),
         caption: Column(
@@ -3601,20 +3872,70 @@ class _GalleryDownloadCard extends StatelessWidget {
               detailOpticalOffsetFactors: const {},
               wrapDetails: true,
             ),
-            if (error case final message?)
+            if (galleryError case final message?)
               Semantics(liveRegion: true, child: AxiErrorText(message)),
           ],
         ),
         actions: (
-          width: context.sizing.iconButtonTapTarget,
+          width: sizing.compactControlTapTarget,
           child: AxiIconButton.secondary(
             iconData: LucideIcons.download,
             tooltip: label,
             semanticLabel: label,
+            iconSize: sizing.inputSuffixIconSize,
+            buttonSize: sizing.compactControlSize,
+            tapTargetSize: sizing.compactControlTapTarget,
             loading: downloading,
             onPressed: downloading ? null : onPressed,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GalleryImageMenu extends StatefulWidget {
+  const _GalleryImageMenu({required this.actions, required this.busy});
+
+  final List<AxiMenuAction> actions;
+  final bool busy;
+
+  @override
+  State<_GalleryImageMenu> createState() => _GalleryImageMenuState();
+}
+
+class _GalleryImageMenuState extends State<_GalleryImageMenu> {
+  final AxiPopoverController _controller = AxiPopoverController();
+  final FocusNode _buttonFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _buttonFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final sizing = context.sizing;
+    return AxiPopover(
+      controller: _controller,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (_) => AxiMenu(actions: widget.actions),
+      child: AxiIconButton.raw(
+        variant: AxiIconButtonVariant.secondary,
+        iconData: Icons.more_horiz,
+        semanticLabel: l10n.commonMoreOptions,
+        tooltip: l10n.commonMoreOptions,
+        focusNode: _buttonFocus,
+        iconSize: sizing.inputSuffixIconSize,
+        buttonSize: sizing.compactControlSize,
+        tapTargetSize: sizing.compactControlTapTarget,
+        loading: widget.busy,
+        onPressed: widget.busy ? null : _controller.toggle,
       ),
     );
   }
@@ -4112,15 +4433,19 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
     required this.media,
     this.stackFit = StackFit.loose,
     this.trailing,
+    this.galleryActions,
+    this.galleryError,
   });
 
   final FileMetadataData metadata;
-  final bool hasLocalFile;
+  final bool? hasLocalFile;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
   final Widget media;
   final StackFit stackFit;
   final Widget? trailing;
+  final Widget? galleryActions;
+  final String? galleryError;
 
   @override
   Widget build(BuildContext context) {
@@ -4133,13 +4458,29 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
       return AttachmentGalleryCardContent(
         layout: galleryLayout,
         preview: media,
-        caption: _AttachmentMetadataSummary(
-          metadata: metadata,
-          hasLocalFile: hasLocalFile,
-          details: details,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          wrapDetails: true,
+        filename: metadata.filename,
+        caption: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: spacing.xxs,
+          children: [
+            _AttachmentMetadataSummary(
+              metadata: metadata,
+              hasLocalFile: hasLocalFile,
+              details: details,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+              wrapDetails: true,
+            ),
+            if (galleryError case final error?)
+              Semantics(liveRegion: true, child: AxiErrorText(error)),
+          ],
         ),
+        actions: galleryActions == null
+            ? null
+            : (
+                child: galleryActions!,
+                width: context.sizing.compactControlTapTarget,
+              ),
       );
     }
     final curveDepth = spacing.m;
@@ -4272,21 +4613,41 @@ class AttachmentCaptionDetails extends StatelessWidget {
     required this.sizeLabel,
     required this.style,
     this.details = const [],
+    this.pendingLabel,
   });
 
   final String sizeLabel;
   final TextStyle style;
   final List<InlineSpan> details;
+  final String? pendingLabel;
 
   @override
   Widget build(BuildContext context) {
+    final pendingLabel = this.pendingLabel;
     return Semantics(
       container: true,
       child: Wrap(
         spacing: context.spacing.s,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(sizeLabel, style: style),
+          if (pendingLabel == null)
+            Text(sizeLabel, style: style)
+          else
+            Stack(
+              children: [
+                Visibility.maintain(
+                  visible: false,
+                  child: ExcludeSemantics(child: Text(sizeLabel, style: style)),
+                ),
+                Positioned.fill(
+                  child: Text(
+                    pendingLabel,
+                    style: style,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           for (final detail in details) Text.rich(detail, style: style),
         ],
       ),
@@ -4308,7 +4669,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
   });
 
   final FileMetadataData metadata;
-  final bool hasLocalFile;
+  final bool? hasLocalFile;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
   final Color? foregroundColor;
@@ -4321,9 +4682,12 @@ class _AttachmentMetadataSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
+    final pendingLabel = hasLocalFile == null
+        ? context.l10n.accessibilityLoadingLabel
+        : null;
     final sizeLabel = _formatAttachmentSize(
       bytes: metadata.sizeBytes,
-      hasLocalFile: hasLocalFile,
+      hasLocalFile: hasLocalFile ?? true,
       l10n: context.l10n,
     );
     final resolvedForeground = foregroundColor ?? colors.foreground;
@@ -4347,6 +4711,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
             sizeLabel: sizeLabel,
             details: details,
             style: supportingStyle,
+            pendingLabel: pendingLabel,
           ),
         ],
       );
@@ -4365,7 +4730,7 @@ class _AttachmentMetadataSummary extends StatelessWidget {
           ),
         ),
         Text(
-          sizeLabel,
+          pendingLabel ?? sizeLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: context.textTheme.muted.copyWith(color: resolvedSupporting),
@@ -4514,6 +4879,7 @@ class _AttachmentSurfaceScope extends InheritedWidget {
   const _AttachmentSurfaceScope({
     required this.galleryTapMode,
     required this.galleryLayout,
+    required this.galleryPreviewError,
     required this.shape,
     required this.maxWidthFraction,
     required super.child,
@@ -4523,6 +4889,7 @@ class _AttachmentSurfaceScope extends InheritedWidget {
   final double maxWidthFraction;
   final bool galleryTapMode;
   final AttachmentGalleryLayout? galleryLayout;
+  final String? galleryPreviewError;
 
   static _AttachmentSurfaceScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AttachmentSurfaceScope>();
@@ -4531,6 +4898,7 @@ class _AttachmentSurfaceScope extends InheritedWidget {
   bool updateShouldNotify(_AttachmentSurfaceScope oldWidget) =>
       galleryTapMode != oldWidget.galleryTapMode ||
       galleryLayout != oldWidget.galleryLayout ||
+      galleryPreviewError != oldWidget.galleryPreviewError ||
       shape != oldWidget.shape ||
       maxWidthFraction != oldWidget.maxWidthFraction;
 }

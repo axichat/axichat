@@ -184,7 +184,6 @@ class AttachmentGalleryBloc
     on<AttachmentGalleryLayoutChanged>(_onLayoutChanged);
     on<AttachmentGalleryApprovalGranted>(_onApprovalGranted);
     on<AttachmentGalleryEmailSettingsUpdated>(_onEmailSettingsUpdated);
-    on<AttachmentGalleryFileMetadataBatchUpdated>(_onFileMetadataBatchUpdated);
     _itemsSubscription = _xmppService
         .attachmentGalleryStream(chatId: chatId)
         .listen(
@@ -200,10 +199,6 @@ class AttachmentGalleryBloc
   String _searchSelfTitle = ChatLabelExtension.defaultSelfTitle;
   bool _autoLoadEmailImages;
   StreamSubscription<List<AttachmentGalleryItem>>? _itemsSubscription;
-  StreamSubscription<Map<String, FileMetadataData?>>? _fileMetadataSubscription;
-  Set<String> _trackedFileMetadataIds = const <String>{};
-  var _fileMetadataRetryAttempts = 0;
-  var _fileMetadataSubscriptionCancelling = false;
 
   Future<bool> downloadInboundAttachment({
     required String chatId,
@@ -218,7 +213,11 @@ class AttachmentGalleryBloc
   }
 
   Future<FileMetadataData?> reloadFileMetadata(String metadataId) async {
-    return _xmppService.loadFileMetadata(metadataId);
+    try {
+      return await _xmppService.refreshGalleryFileMetadata(metadataId);
+    } on XmppAbortedException {
+      return null;
+    }
   }
 
   bool _isSelfMessage({required Message message, required Chat? chat}) {
@@ -238,15 +237,10 @@ class AttachmentGalleryBloc
     );
   }
 
-  Future<void> _onItemsUpdated(
+  void _onItemsUpdated(
     AttachmentGalleryItemsUpdated event,
     Emitter<AttachmentGalleryState> emit,
-  ) async {
-    await _syncFileMetadataSubscriptions(event.items);
-    final nextMetadataById = _pruneFileMetadataById(
-      items: event.items,
-      existing: state.fileMetadataById,
-    );
+  ) {
     emit(
       state.copyWith(
         status: RequestStatus.success,
@@ -259,7 +253,6 @@ class AttachmentGalleryBloc
           sourceFilter: state.sourceFilter,
           allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
-        fileMetadataById: nextMetadataById,
         error: null,
       ),
     );
@@ -270,24 +263,6 @@ class AttachmentGalleryBloc
     Emitter<AttachmentGalleryState> emit,
   ) {
     emit(state.copyWith(status: RequestStatus.failure, error: event.error));
-  }
-
-  void _onFileMetadataBatchUpdated(
-    AttachmentGalleryFileMetadataBatchUpdated event,
-    Emitter<AttachmentGalleryState> emit,
-  ) {
-    _fileMetadataRetryAttempts = 0;
-    final nextMetadataById = _pruneFileMetadataById(
-      items: state.items,
-      existing: event.metadataById,
-    );
-    if (nextMetadataById.length == state.fileMetadataById.length &&
-        nextMetadataById.entries.every(
-          (entry) => state.fileMetadataById[entry.key] == entry.value,
-        )) {
-      return;
-    }
-    emit(state.copyWith(fileMetadataById: nextMetadataById));
   }
 
   void _onQueryChanged(
@@ -485,10 +460,6 @@ class AttachmentGalleryBloc
     return List.unmodifiable(filtered);
   }
 
-  String _metadataIdForItem(AttachmentGalleryItem item) {
-    return item.metadata.id.trim();
-  }
-
   bool _chatAllowsAutoDownload(
     Chat? chat, {
     required FileMetadataData metadata,
@@ -531,100 +502,9 @@ class AttachmentGalleryBloc
     };
   }
 
-  Map<String, FileMetadataData?> _pruneFileMetadataById({
-    required List<AttachmentGalleryItem> items,
-    required Map<String, FileMetadataData?> existing,
-  }) {
-    if (items.isEmpty) {
-      return const <String, FileMetadataData?>{};
-    }
-    final nextMetadataById = <String, FileMetadataData?>{};
-    for (final item in items) {
-      final metadataId = _metadataIdForItem(item);
-      if (metadataId.isEmpty) {
-        continue;
-      }
-      nextMetadataById[metadataId] = existing.containsKey(metadataId)
-          ? existing[metadataId]
-          : item.metadata;
-    }
-    return nextMetadataById;
-  }
-
-  Future<void> _syncFileMetadataSubscriptions(
-    List<AttachmentGalleryItem> items,
-  ) async {
-    final requiredIds = <String>{
-      for (final item in items)
-        if (_metadataIdForItem(item).isNotEmpty) _metadataIdForItem(item),
-    };
-    final sameIds =
-        requiredIds.length == _trackedFileMetadataIds.length &&
-        requiredIds.containsAll(_trackedFileMetadataIds);
-    if (sameIds && _fileMetadataSubscription != null) {
-      return;
-    }
-    if (!sameIds) {
-      _fileMetadataRetryAttempts = 0;
-    }
-    _trackedFileMetadataIds = requiredIds;
-    final previous = _fileMetadataSubscription;
-    _fileMetadataSubscription = null;
-    if (previous != null) {
-      _fileMetadataSubscriptionCancelling = true;
-      try {
-        await previous.cancel();
-      } finally {
-        _fileMetadataSubscriptionCancelling = false;
-      }
-    }
-    if (requiredIds.isEmpty) {
-      return;
-    }
-    _fileMetadataSubscription = _xmppService
-        .fileMetadataByIdsStream(requiredIds)
-        .listen(
-          (metadataById) => add(
-            AttachmentGalleryFileMetadataBatchUpdated(
-              metadataById: metadataById,
-            ),
-          ),
-          onError: (Object error, StackTrace stackTrace) {
-            _fileMetadataSubscription = null;
-            _retryFileMetadataSubscription();
-          },
-          onDone: () {
-            _fileMetadataSubscription = null;
-            _retryFileMetadataSubscription();
-          },
-        );
-  }
-
-  void _retryFileMetadataSubscription() {
-    if (_fileMetadataSubscriptionCancelling ||
-        _trackedFileMetadataIds.isEmpty) {
-      return;
-    }
-    if (_fileMetadataRetryAttempts >= 3) {
-      return;
-    }
-    _fileMetadataRetryAttempts += 1;
-    unawaited(_syncFileMetadataSubscriptions(state.items));
-  }
-
   @override
   Future<void> close() async {
     await _itemsSubscription?.cancel();
-    final metadataSubscription = _fileMetadataSubscription;
-    _fileMetadataSubscription = null;
-    _trackedFileMetadataIds = const <String>{};
-    _fileMetadataRetryAttempts = 0;
-    _fileMetadataSubscriptionCancelling = true;
-    try {
-      await metadataSubscription?.cancel();
-    } finally {
-      _fileMetadataSubscriptionCancelling = false;
-    }
     return super.close();
   }
 }

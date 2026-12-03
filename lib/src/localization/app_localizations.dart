@@ -17335,16 +17335,40 @@ abstract class AppLocalizations {
   /// **'Zoom out'**
   String get attachmentZoomOut;
 
-  /// No description provided for @attachmentResetView.
+  /// No description provided for @attachmentFitImage.
   ///
   /// In en, this message translates to:
-  /// **'Reset view'**
-  String get attachmentResetView;
+  /// **'Fit image'**
+  String get attachmentFitImage;
+
+  /// No description provided for @attachmentEnterFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter fullscreen'**
+  String get attachmentEnterFullscreen;
+
+  /// No description provided for @attachmentExitFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit fullscreen'**
+  String get attachmentExitFullscreen;
+
+  /// No description provided for @attachmentAlreadyZoomedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Already zoomed in'**
+  String get attachmentAlreadyZoomedIn;
+
+  /// No description provided for @attachmentAlreadyZoomedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Already zoomed out'**
+  String get attachmentAlreadyZoomedOut;
 
   /// No description provided for @attachmentImageNavigationHint.
   ///
   /// In en, this message translates to:
-  /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.'**
+  /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to fit the image.'**
   String get attachmentImageNavigationHint;
 
   /// No description provided for @backgroundMessagingWaitingForNetwork.

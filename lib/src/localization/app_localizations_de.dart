@@ -10313,11 +10313,23 @@ class AppLocalizationsDe extends AppLocalizations {
   String get attachmentZoomOut => 'Verkleinern';
 
   @override
-  String get attachmentResetView => 'Ansicht zurücksetzen';
+  String get attachmentFitImage => 'Bild einpassen';
+
+  @override
+  String get attachmentEnterFullscreen => 'Vollbild öffnen';
+
+  @override
+  String get attachmentExitFullscreen => 'Vollbild verlassen';
+
+  @override
+  String get attachmentAlreadyZoomedIn => 'Maximal vergrößert';
+
+  @override
+  String get attachmentAlreadyZoomedOut => 'Minimal vergrößert';
 
   @override
   String get attachmentImageNavigationHint =>
-      'Mit den Pfeiltasten verschieben, mit Plus oder Minus zoomen und mit 0 zurücksetzen.';
+      'Mit den Pfeiltasten verschieben, mit Plus oder Minus zoomen und mit 0 das Bild einpassen.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Warten auf Netzwerk';

@@ -10125,11 +10125,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentZoomOut => 'Zoom out';
 
   @override
-  String get attachmentResetView => 'Reset view';
+  String get attachmentFitImage => 'Fit image';
+
+  @override
+  String get attachmentEnterFullscreen => 'Enter fullscreen';
+
+  @override
+  String get attachmentExitFullscreen => 'Exit fullscreen';
+
+  @override
+  String get attachmentAlreadyZoomedIn => 'Already zoomed in';
+
+  @override
+  String get attachmentAlreadyZoomedOut => 'Already zoomed out';
 
   @override
   String get attachmentImageNavigationHint =>
-      'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.';
+      'Use arrow keys to pan, plus or minus to zoom, and 0 to fit the image.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Waiting for network';
