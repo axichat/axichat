@@ -534,7 +534,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'The meeting changed while you were reviewing it. Review it again before sending.';
 
   @override
-  String get meetingPreviousSendCompleted => 'Previous send: sent';
+  String get meetingPreviousSendCompleted =>
+      'Previous email submitted for sending';
 
   @override
   String get meetingPreviousSendFailed => 'Previous send: failed';
@@ -9130,6 +9131,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingUnavailable => 'This meeting is no longer available.';
 
   @override
+  String get meetingViewOriginalEmail => 'View original email';
+
+  @override
+  String get meetingViewInChat => 'View in chat';
+
+  @override
+  String get meetingSourceUnavailable =>
+      'The original meeting message is unavailable.';
+
+  @override
+  String get meetingEmailAwaitingSend => 'Waiting for email send confirmation.';
+
+  @override
+  String get meetingInvitationsUseEmail => 'Invitations are sent by email.';
+
+  @override
   String get meetingSendInvitationAction => 'Send invitation';
 
   @override
@@ -9152,7 +9169,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => 'Removed guests';
 
   @override
-  String get meetingRequestSent => 'Meeting email sent.';
+  String get meetingRequestSent => 'Meeting email submitted for sending.';
 
   @override
   String get meetingDetailsTitle => 'Meeting details';

@@ -543,7 +543,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'La reunión cambió durante la revisión. Revísala de nuevo antes de enviar.';
 
   @override
-  String get meetingPreviousSendCompleted => 'Envío anterior: enviado';
+  String get meetingPreviousSendCompleted =>
+      'Correo anterior entregado para su envío';
 
   @override
   String get meetingPreviousSendFailed => 'Envío anterior: fallido';
@@ -9292,6 +9293,24 @@ class AppLocalizationsEs extends AppLocalizations {
   String get meetingUnavailable => 'Esta reunión ya no está disponible.';
 
   @override
+  String get meetingViewOriginalEmail => 'Ver correo original';
+
+  @override
+  String get meetingViewInChat => 'Ver en el chat';
+
+  @override
+  String get meetingSourceUnavailable =>
+      'El mensaje original de la reunión no está disponible.';
+
+  @override
+  String get meetingEmailAwaitingSend =>
+      'Esperando la confirmación del envío del correo.';
+
+  @override
+  String get meetingInvitationsUseEmail =>
+      'Las invitaciones se envían por correo electrónico.';
+
+  @override
   String get meetingSendInvitationAction => 'Enviar invitación';
 
   @override
@@ -9314,7 +9333,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => 'Asistentes eliminados';
 
   @override
-  String get meetingRequestSent => 'Correo de la reunión enviado.';
+  String get meetingRequestSent =>
+      'Correo de la reunión entregado para su envío.';
 
   @override
   String get meetingDetailsTitle => 'Detalles de la reunión';

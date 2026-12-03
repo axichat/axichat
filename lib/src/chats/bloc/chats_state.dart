@@ -128,21 +128,24 @@ final class PendingOpenMessageSelection {
   const PendingOpenMessageSelection({
     required this.chatId,
     required this.referenceId,
+    this.exactStanzaId = false,
   });
 
   final String chatId;
   final String referenceId;
+  final bool exactStanzaId;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         other is PendingOpenMessageSelection &&
             other.chatId == chatId &&
-            other.referenceId == referenceId;
+            other.referenceId == referenceId &&
+            other.exactStanzaId == exactStanzaId;
   }
 
   @override
-  int get hashCode => Object.hash(chatId, referenceId);
+  int get hashCode => Object.hash(chatId, referenceId, exactStanzaId);
 }
 
 @immutable
@@ -233,11 +236,13 @@ final class ChatNavigationSession {
   ChatNavigationSession queuePendingOpenMessage({
     required String jid,
     required String referenceId,
+    bool exactStanzaId = false,
   }) {
     return copyWith(
       pendingOpenMessage: PendingOpenMessageSelection(
         chatId: jid,
         referenceId: referenceId,
+        exactStanzaId: exactStanzaId,
       ),
       pendingOpenMessageRequestId: pendingOpenMessageRequestId + 1,
     );

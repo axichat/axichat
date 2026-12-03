@@ -2978,11 +2978,40 @@ final class EmailMessageView {
   Iterable<Message> get _readableParts {
     final envelope = mixedEmailBodySource(parts);
     if (envelope != null) return [envelope];
-    return parts.where(
-      (part) =>
-          !part.rfc822BodyStatus.isPendingDownload &&
-          !part.hasGeneratedEmailAttachmentCaption,
-    );
+    final readable = parts
+        .where(
+          (part) =>
+              !part.rfc822BodyStatus.isPendingDownload &&
+              !part.hasGeneratedEmailAttachmentCaption,
+        )
+        .toList(growable: false);
+    if (readable.length < 2) return readable;
+
+    const truncationMarker = '[...]';
+    final whitespace = RegExp(r'\s+');
+    final bodies = {
+      for (final part in readable)
+        if (part.body case final body?)
+          part.stanzaID: body.trim().replaceAll(whitespace, ' '),
+    };
+    return readable.where((part) {
+      final body = bodies[part.stanzaID];
+      if (part.htmlBody?.trim().isNotEmpty == true ||
+          body == null ||
+          !body.endsWith(truncationMarker)) {
+        return true;
+      }
+      final prefix = body
+          .substring(0, body.length - truncationMarker.length)
+          .trimRight();
+      return prefix.isEmpty ||
+          !bodies.entries.any(
+            (other) =>
+                other.key != part.stanzaID &&
+                other.value.length > body.length &&
+                other.value.startsWith(prefix),
+          );
+    });
   }
 
   String get plainText => _readableParts

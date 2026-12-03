@@ -66,3 +66,36 @@ class ChatInlineDetails extends StatelessWidget {
     );
   }
 }
+
+class ChatMessageFooterColumn extends StatelessWidget {
+  const ChatMessageFooterColumn({
+    super.key,
+    required this.children,
+    required this.spacing,
+    this.footer,
+  });
+
+  final List<Widget> children;
+  final double spacing;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: spacing,
+      children: footer == null || children.isEmpty
+          ? children
+          : [
+              ...children.take(children.length - 1),
+              Wrap(
+                spacing: context.spacing.s,
+                runSpacing: context.spacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [children.last, footer!],
+              ),
+            ],
+    );
+  }
+}

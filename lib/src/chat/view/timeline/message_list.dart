@@ -579,6 +579,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       initialItemKey: widget.initialItemKey,
       revealItem: history?.revealItem,
       child: Stack(
+        alignment: Alignment.topCenter,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -683,6 +684,8 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                     readOnly: widget.readOnly,
                     backgroundColor: context.colorScheme.background,
                     textColor: context.colorScheme.primary,
+                    left: null,
+                    right: null,
                   ),
         ],
       ),
@@ -855,7 +858,12 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       _lastRenderedMessageIds = messageIds;
       widget.onRenderedMessagesChanged(
         List<Message>.unmodifiable(
-          renderedEntries.map((entry) => entry.value.messageModel),
+          renderedEntries.expand((entry) {
+            final meetingEmail = entry.value.meetingEmail;
+            return meetingEmail == null
+                ? [entry.value.messageModel]
+                : meetingEmail.messages;
+          }),
         ),
       );
     });

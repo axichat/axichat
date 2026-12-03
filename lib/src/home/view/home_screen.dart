@@ -1573,8 +1573,16 @@ class _HomeShellState extends State<HomeShell> {
                   setFoldersSection: _setFoldersSectionValue,
                   setHomeTabIndex: _setHomeTabIndexValue,
                   tabs: tabs,
-                  child: ProviderSpamMoveFeedback(
-                    child: builder(context, badgeCounts),
+                  child: BlocListener<ChatsCubit, ChatsState>(
+                    listenWhen: (previous, current) =>
+                        current.navigation.pendingOpenMessage?.exactStanzaId ==
+                            true &&
+                        previous.pendingOpenMessageRequestId !=
+                            current.pendingOpenMessageRequestId,
+                    listener: (_, _) => _showChatsForIntent(),
+                    child: ProviderSpamMoveFeedback(
+                      child: builder(context, badgeCounts),
+                    ),
                   ),
                 ),
               ),

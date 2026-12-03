@@ -316,12 +316,16 @@ final class ChatPinnedMessageSelected extends ChatEvent {
 }
 
 final class ChatImportantMessageSelected extends ChatEvent {
-  const ChatImportantMessageSelected(this.messageReferenceId);
+  const ChatImportantMessageSelected(
+    this.messageReferenceId, {
+    this.exactStanzaId = false,
+  });
 
   final String messageReferenceId;
+  final bool exactStanzaId;
 
   @override
-  List<Object?> get props => [messageReferenceId];
+  List<Object?> get props => [messageReferenceId, exactStanzaId];
 }
 
 final class ChatRoomMembersOpened extends ChatEvent {

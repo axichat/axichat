@@ -203,6 +203,7 @@ final class MeetingState extends Equatable {
       presentationStarts[meeting.key.value] ?? meeting.start;
 
   List<({MeetingDetails meeting, MeetingMessage message})> messagesForSource({
+    required String chatId,
     required int deltaAccountId,
     required String messageId,
     required String attachmentId,
@@ -211,7 +212,8 @@ final class MeetingState extends Equatable {
         <({MeetingDetails meeting, MeetingMessage message})>[];
     for (final MeetingDetails meeting in allMeetings) {
       for (final MeetingMessage message in meeting.messages) {
-        if (message.source.deltaAccountId == deltaAccountId &&
+        if (message.source.chatId == chatId &&
+            message.source.deltaAccountId == deltaAccountId &&
             message.sourceMessageId == messageId &&
             message.attachment.id == attachmentId) {
           matches.add((meeting: meeting, message: message));

@@ -14,6 +14,7 @@ import 'package:flutter/semantics.dart';
 import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/email/view/external_email_accounts.dart';
+import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/chat/view/message_actions.dart';
 import 'package:axichat/src/verification/view/verification_selector.dart';
 import 'package:axichat/src/verification/bloc/verification_cubit.dart';
@@ -38,6 +39,7 @@ import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinato
 import 'package:axichat/src/calendar/interop/calendar_fragment_formatter.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -3058,6 +3060,7 @@ class _ChatState extends State<_ChatSession> {
     required List<InlineSpan> surfaceDetails,
     required Map<int, double> detailOpticalOffsetFactors,
     required _MessageBubbleExtraAdder addExtra,
+    Map<String, Message>? attachmentSources,
   }) {
     final settings = context.watch<SettingsCubit>().state;
     final locate = context.read;
@@ -3070,8 +3073,11 @@ class _ChatState extends State<_ChatSession> {
               .toList(growable: false);
     for (var index = 0; index < visibleAttachmentIds.length; index += 1) {
       final attachmentId = visibleAttachmentIds[index];
+      final attachmentMessage = attachmentSources == null
+          ? messageModel
+          : attachmentSources[attachmentId]!;
       final downloadResolution = resolveAttachmentDownloadResolution(
-        message: messageModel,
+        message: attachmentMessage,
         metadataId: attachmentId,
         chat: state.chat,
         isEmailChat: isEmailChat,
@@ -3080,11 +3086,12 @@ class _ChatState extends State<_ChatSession> {
       final chat = state.chat;
       final restriction = attachmentDownloadRestriction(
         chat,
-        messageModel,
+        attachmentMessage,
         blocked: downloadResolution == AttachmentDownloadResolution.attachment
             ? attachmentsBlockedForChat
             : context.select<BlocklistCubit?, bool?>(
-                (bloc) => bloc?.state.blocksEmailContent(chat, messageModel),
+                (bloc) =>
+                    bloc?.state.blocksEmailContent(chat, attachmentMessage),
               ),
         l10n: context.l10n,
       );
@@ -3092,19 +3099,19 @@ class _ChatState extends State<_ChatSession> {
           downloadResolution.needsEmailImagePermission(metadata) &&
           !isSelfBubble &&
           !_emailRemoteContentAllowed(state, settings) &&
-          !_loadedEmailImageMessageIds.contains(messageModel.stanzaID);
+          !_loadedEmailImageMessageIds.contains(attachmentMessage.stanzaID);
       final allowAttachment = restriction == null && !needsImagePermission;
       final downloadDelegate = AttachmentDownloadDelegate(() async {
-        if (locate<ChatBloc>().state.chat?.chatId != messageModel.chatId) {
+        if (locate<ChatBloc>().state.chat?.chatId != attachmentMessage.chatId) {
           return false;
         }
         if (downloadResolution.usesFullEmailDownload) {
-          return locate<ChatBloc>().downloadFullEmailMessage(messageModel);
+          return locate<ChatBloc>().downloadFullEmailMessage(attachmentMessage);
         }
         return locate<ChatBloc>().downloadInboundAttachment(
           metadataId: attachmentId,
-          messageId: messageModel.stanzaID,
-          chatId: messageModel.chatId,
+          messageId: attachmentMessage.stanzaID,
+          chatId: attachmentMessage.chatId,
         );
       });
       final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
@@ -3143,11 +3150,14 @@ class _ChatState extends State<_ChatSession> {
         imagePermission: restriction == null && needsImagePermission
             ? AttachmentImagePermission(
                 onShowOnce: () =>
-                    _handleEmailImagesApproved(messageModel.stanzaID),
+                    _handleEmailImagesApproved(attachmentMessage.stanzaID),
                 onAlwaysShow:
                     metadata?.canRememberRemoteImagePermission == true &&
-                        chat?.canRememberEmailImagesFor(messageModel) == true
-                    ? () => locate<ChatBloc>().allowSenderImages(messageModel)
+                        chat?.canRememberEmailImagesFor(attachmentMessage) ==
+                            true
+                    ? () => locate<ChatBloc>().allowSenderImages(
+                        attachmentMessage,
+                      )
                     : null,
               )
             : null,
@@ -3157,16 +3167,21 @@ class _ChatState extends State<_ChatSession> {
       );
       final String meetingSourceMessageId = messageModel.stanzaID;
       addExtra(
-        messageModel.deltaAccountId != null &&
+        attachmentSources == null &&
+                messageModel.deltaAccountId != null &&
                 metadata?.hasDeclaredMimeType('text/calendar') == true
             ? MeetingSourceMessageCard(
+                chatId: messageModel.chatId,
                 deltaAccountId: messageModel.deltaAccountId!,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: attachmentId,
                 actionsEnabled: !widget.readOnly,
                 sourceText: sourceText,
-                onOpen: (meeting) =>
-                    showMeetingDetailsPage(context, meeting: meeting),
+                onOpen: (meeting) => showMeetingDetailsPage(
+                  context,
+                  meeting: meeting,
+                  openedFromChat: true,
+                ),
                 fallback: attachmentPreview,
                 messageFooter: attachmentDetails.isEmpty
                     ? null
@@ -3865,13 +3880,17 @@ class _ChatState extends State<_ChatSession> {
         meetingSourceAttachmentId == null || meetingDeltaAccountId == null
             ? taskCard
             : MeetingSourceMessageCard(
+                chatId: messageModel.chatId,
                 deltaAccountId: meetingDeltaAccountId,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: meetingSourceAttachmentId,
                 actionsEnabled: meetingActionsEnabled,
                 sourceText: trimmedRenderedText,
-                onOpen: (meeting) =>
-                    showMeetingDetailsPage(context, meeting: meeting),
+                onOpen: (meeting) => showMeetingDetailsPage(
+                  context,
+                  meeting: meeting,
+                  openedFromChat: true,
+                ),
                 fallback: taskCard,
                 messageFooter: taskFooterDetails.isEmpty
                     ? null
@@ -3901,13 +3920,17 @@ class _ChatState extends State<_ChatSession> {
         meetingSourceAttachmentId == null || meetingDeltaAccountId == null
             ? fragmentCard
             : MeetingSourceMessageCard(
+                chatId: messageModel.chatId,
                 deltaAccountId: meetingDeltaAccountId,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: meetingSourceAttachmentId,
                 actionsEnabled: meetingActionsEnabled,
                 sourceText: trimmedRenderedText,
-                onOpen: (meeting) =>
-                    showMeetingDetailsPage(context, meeting: meeting),
+                onOpen: (meeting) => showMeetingDetailsPage(
+                  context,
+                  meeting: meeting,
+                  openedFromChat: true,
+                ),
                 fallback: fragmentCard,
                 messageFooter: fragmentFooterDetails.isEmpty
                     ? null
@@ -4691,8 +4714,44 @@ class _ChatState extends State<_ChatSession> {
       bubbleExtraChildren.add(extraChild);
     }
 
+    final meetingEmail = timelineMessageItem.meetingEmail;
     var attachmentOwnsDetails = false;
-    if (messageModel.error.isNotNone) {
+    if (meetingEmail != null) {
+      final shape = _attachmentSurfaceShape(
+        context: context,
+        alignRight: alignRight,
+        chainedPrevious: chainsFromPreviousMessage,
+        chainedNext: attachmentIds.isNotEmpty || chainsIntoNextMessage,
+      );
+      for (final attachmentId in meetingEmail.calendarAttachmentIds) {
+        final source = meetingEmail.attachmentSources[attachmentId]!;
+        addExtra(
+          MeetingSourceMessageCard(
+            chatId: source.chatId,
+            deltaAccountId: source.requiredDeltaAccountId,
+            sourceMessageId: source.stanzaID,
+            attachmentId: attachmentId,
+            fallback: const SizedBox.shrink(),
+            actionsEnabled: !widget.readOnly,
+            sourceText: '',
+            onOpen: (meeting) => showMeetingDetailsPage(
+              context,
+              meeting: meeting,
+              openedFromChat: true,
+            ),
+            messageFooter:
+                attachmentId == meetingEmail.calendarAttachmentIds.last
+                ? _MeetingTimelineFooter(
+                    source: meetingEmail.source,
+                    details: surfaceDetails,
+                    detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                  )
+                : null,
+          ),
+          shape: shape,
+        );
+      }
+    } else if (messageModel.error.isNotNone) {
       _appendErrorBubbleContent(
         context: context,
         showErrorLabel: isError,
@@ -4774,13 +4833,30 @@ class _ChatState extends State<_ChatSession> {
       );
     }
 
+    final fileAttachmentIds =
+        meetingEmail != null &&
+            attachmentIds.any(
+              (id) =>
+                  !meetingEmail.calendarAttachmentIds.contains(id) &&
+                  state.fileMetadataById[id]?.filename.toLowerCase().endsWith(
+                        '.ics',
+                      ) ==
+                      true,
+            )
+        ? attachmentIds
+              .where((id) => !meetingEmail.calendarAttachmentIds.contains(id))
+              .toList(growable: false)
+        : attachmentIds;
     final hasBubbleText = bubbleTextChildren.isNotEmpty;
-    if (attachmentIds.isNotEmpty) {
+    if (fileAttachmentIds.isNotEmpty) {
       final hasBubbleAnchor =
-          hasBubbleText || showCompactReactions || showRecipientCutout;
+          meetingEmail != null ||
+          hasBubbleText ||
+          showCompactReactions ||
+          showRecipientCutout;
       _appendAttachmentBubbleExtras(
         context: context,
-        attachmentIds: attachmentIds,
+        attachmentIds: fileAttachmentIds,
         hasBubbleAnchor: hasBubbleAnchor,
         chainsFromPreviousMessage: chainsFromPreviousMessage,
         chainsIntoNextMessage: chainsIntoNextMessage,
@@ -4789,8 +4865,9 @@ class _ChatState extends State<_ChatSession> {
         isEmailChat: isEmailChat,
         attachmentsBlockedForChat: attachmentsBlockedForChat,
         renderedMeetingAttachmentId:
-            timelineMessageItem.calendarTaskIcs != null ||
-                timelineMessageItem.calendarFragment != null
+            meetingEmail == null &&
+                (timelineMessageItem.calendarTaskIcs != null ||
+                    timelineMessageItem.calendarFragment != null)
             ? messageModel.fileMetadataID
             : null,
         sourceText:
@@ -4804,6 +4881,7 @@ class _ChatState extends State<_ChatSession> {
         surfaceDetails: attachmentOwnsDetails ? surfaceDetails : const [],
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         addExtra: addExtra,
+        attachmentSources: meetingEmail?.attachmentSources,
       );
     }
 
@@ -8117,7 +8195,11 @@ class _ChatState extends State<_ChatSession> {
         continue;
       }
       if (item.id == trimmedMessageId ||
-          item.messageModel.stanzaID == trimmedMessageId) {
+          item.messageModel.stanzaID == trimmedMessageId ||
+          item.meetingEmail?.messages.any(
+                (part) => part.stanzaID == trimmedMessageId,
+              ) ==
+              true) {
         return item;
       }
     }
@@ -8977,9 +9059,15 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<void> _scrollToRequestedMessage(
-    String messageId, {
+    String requestedMessageId, {
     required Object request,
   }) async {
+    final meetingEmail = _timelineMessageItemForId(
+      requestedMessageId,
+    )?.meetingEmail;
+    final messageId = meetingEmail == null
+        ? requestedMessageId
+        : meetingEmail.source.stanzaID;
     _recordMessageInteraction(messageId, previousMessageId: _selectedMessageId);
     if (_pinnedPanelVisible) {
       _closePinnedMessages();
@@ -10553,7 +10641,11 @@ class _ChatState extends State<_ChatSession> {
       requestId: requestId,
     );
     context.read<ChatBloc>().add(
-      ChatImportantMessageSelected(pendingReferenceId),
+      ChatImportantMessageSelected(
+        pendingReferenceId,
+        exactStanzaId:
+            chatsState.navigation.pendingOpenMessage?.exactStanzaId == true,
+      ),
     );
   }
 

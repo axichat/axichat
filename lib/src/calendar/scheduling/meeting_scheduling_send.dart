@@ -29,9 +29,7 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
         visibleRecipients,
       );
       directory = await _tempDirectoryBuilder(temporaryDirectoryId);
-      file = File(
-        p.join(directory.path, 'meeting-${method.icsValue.toLowerCase()}.ics'),
-      );
+      file = File(p.join(directory.path, method.meetingAttachmentName));
       await directory.create(recursive: true);
       await file.writeAsString(ics, flush: true);
       final FanOutSendReport report = await _emailService

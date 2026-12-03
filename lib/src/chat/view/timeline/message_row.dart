@@ -544,6 +544,47 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
   }
 }
 
+class _MeetingTimelineFooter extends StatelessWidget {
+  const _MeetingTimelineFooter({
+    required this.source,
+    required this.details,
+    required this.detailOpticalOffsetFactors,
+  });
+
+  final Message source;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AxiListButton(
+          onPressed: () => showEmailMessageReader(
+            context,
+            chatId: source.chatId,
+            stanzaId: source.stanzaID,
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: context.sizing.menuItemIconSize,
+          ),
+          child: Text(context.l10n.meetingViewOriginalEmail),
+        ),
+        if (details.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: ChatInlineDetails(
+              details: details,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _ChatTimelineMessageExtrasView extends StatelessWidget {
   const _ChatTimelineMessageExtrasView({
     required this.alignRight,

@@ -90,6 +90,8 @@ enum CalendarMethod {
 
   bool get isMeetingSchedulingMethod => isRequest || isReply || isCancel;
 
+  String get meetingAttachmentName => 'meeting-${icsValue.toLowerCase()}.ics';
+
   int get storageValue => switch (this) {
     CalendarMethod.publish => _calendarMethodPublishField,
     CalendarMethod.request => _calendarMethodRequestField,

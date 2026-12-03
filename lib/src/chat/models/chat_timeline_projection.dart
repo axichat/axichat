@@ -284,6 +284,7 @@ bool _sameOccupantId(String left, String right) {
 })
 resolveMainChatTimelineMessageAuthor({
   required Message message,
+  String? meetingMailbox,
   required bool isGroupChat,
   required String? profileJid,
   required String? resolvedEmailSelfJid,
@@ -310,8 +311,9 @@ resolveMainChatTimelineMessageAuthor({
         roomState: roomState,
         selfJid: chat?.accountJid,
       );
-  final isSelf =
-      isSelfXmpp || isSelfEmail || isMucSelf || isDeltaPlaceholderSender;
+  final isSelf = meetingMailbox == null
+      ? isSelfXmpp || isSelfEmail || isMucSelf || isDeltaPlaceholderSender
+      : message.isFromAccount(meetingMailbox);
   final occupant = !isGroupChat || roomState == null
       ? null
       : resolveRoomMessageOccupant(message: message, roomState: roomState);
@@ -439,6 +441,8 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
+  String? Function(Message message, String attachmentId)?
+  meetingMailboxForAttachment,
   FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
@@ -474,20 +478,32 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
     requireMeaningfulBody: false,
   );
+  final meetingEmails = meetingMailboxForAttachment == null
+      ? const <String, ChatTimelineMeetingEmail>{}
+      : _meetingEmailsByMessageId(
+          messages: messages,
+          attachmentsForMessage: attachmentsForMessage,
+          meetingMailboxForAttachment: meetingMailboxForAttachment,
+        );
   final visibleUnreadBoundary = _visibleUnreadBoundary(
     unreadBoundaryMessageId: unreadBoundaryMessageId,
     messages: messages,
     rfcEmailGroupsByMessageId: rfcEmailGroupsByMessageId,
   );
+  final unreadTargetId = visibleUnreadBoundary.messageId;
+  final meetingUnreadTarget = meetingEmails[unreadTargetId]?.source.stanzaID;
   var unreadDividerInserted = false;
   final renderedRfcEmailGroupKeys = <String>{};
+  final renderedMeetingEmailIds = <String>{};
   ChatTimelineMessageItem? projectMessage(
     Message message,
-    RfcEmailGroup? rfcEmailGroup,
-  ) {
+    RfcEmailGroup? rfcEmailGroup, {
+    ChatTimelineMeetingEmail? meetingEmail,
+  }) {
     return buildMainChatTimelineMessageItem(
       emailTimelineBodies: emailTimelineBodies,
       message: message,
+      meetingEmail: meetingEmail,
       rfcEmailGroup: rfcEmailGroup,
       includeRfcEmailBodyBlocks: rfcEmailGroup?.isLeader(message) == true,
       suppressRfcEmailBody:
@@ -539,7 +555,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     timelineItems.add(timelineItem);
     if (!unreadDividerInserted &&
         visibleUnreadBoundary.shouldInsert &&
-        timelineItem.id == visibleUnreadBoundary.messageId) {
+        timelineItem.id == (meetingUnreadTarget ?? unreadTargetId)) {
       unreadDividerInserted = true;
       timelineItems.add(
         ChatTimelineUnreadDividerItem(
@@ -563,6 +579,18 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   }
 
   for (final message in messages) {
+    final meetingEmail = meetingEmails[message.stanzaID];
+    if (meetingEmail != null) {
+      if (renderedMeetingEmailIds.add(meetingEmail.source.stanzaID)) {
+        final item = projectMessage(
+          meetingEmail.source,
+          rfcEmailGroupsByMessageId[meetingEmail.source.stanzaID],
+          meetingEmail: meetingEmail,
+        );
+        if (item != null) appendMessageItem(item);
+      }
+      continue;
+    }
     if (message.pseudoMessageType?.isSystemStatus == true) {
       final systemStatusItem = buildSystemStatusTimelineItem(
         message,
@@ -583,6 +611,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
       for (final groupMessage in orderedVisibleRfcEmailGroupMessages(
         rfcEmailGroup,
       )) {
+        if (meetingEmails.containsKey(groupMessage.stanzaID)) continue;
         final timelineItem = projectMessage(groupMessage, rfcEmailGroup);
         if (timelineItem != null) {
           appendMessageItem(timelineItem);
@@ -606,6 +635,94 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     );
   }
   return List<ChatTimelineItem>.unmodifiable(timelineItems);
+}
+
+Map<String, ChatTimelineMeetingEmail> _meetingEmailsByMessageId({
+  required List<Message> messages,
+  required List<String> Function(Message message) attachmentsForMessage,
+  required String? Function(Message message, String attachmentId)
+  meetingMailboxForAttachment,
+}) {
+  final byRoot = <String, List<Message>>{};
+  final byRfcId = <String, List<Message>>{};
+  for (final message in messages) {
+    if (message.retracted || message.deltaAccountId == null) continue;
+    if (message.emailPartRoot case final root?) {
+      (byRoot[root] ??= []).add(message);
+    }
+    if (message.emailRfcGroupKey case final key?) {
+      (byRfcId[key] ??= []).add(message);
+    }
+  }
+
+  final byMessageId = <String, ChatTimelineMeetingEmail>{};
+  for (final source in messages) {
+    if (!source.isEmailBacked ||
+        source.retracted ||
+        source.timestamp == null ||
+        source.deltaAccountId == null ||
+        byMessageId.containsKey(source.stanzaID)) {
+      continue;
+    }
+    final mailbox = {
+      ...attachmentsForMessage(source),
+      ?source.fileMetadataID,
+    }.map((id) => meetingMailboxForAttachment(source, id)).nonNulls.firstOrNull;
+    if (mailbox == null) continue;
+    final rfcParts = (byRfcId[source.emailRfcGroupKey] ?? const <Message>[])
+        .where(
+          (part) =>
+              source.deltaAccountId == part.deltaAccountId &&
+              source.deltaChatId == part.deltaChatId &&
+              source.hasSameEmailRfcGroup(part),
+        )
+        .toList(growable: false);
+    final storedRoots = rfcParts
+        .map((part) => part.emailPartRoot)
+        .nonNulls
+        .toSet();
+    final group = source.selectedEmailParts([
+      ...{
+        source.stanzaID: source,
+        for (final part in byRoot[source.emailPartRoot] ?? const <Message>[])
+          if (source.hasSameStoredEmailParts(part)) part.stanzaID: part,
+        for (final part in rfcParts)
+          if (source.emailPartRoot != null ||
+              storedRoots.length <= 1 ||
+              part.emailPartRoot == null)
+            part.stanzaID: part,
+      }.values,
+    ]);
+    if (group.any((part) => byMessageId.containsKey(part.stanzaID))) continue;
+    final attachmentSources = <String, Message>{};
+    final calendarIds = <String>{};
+    for (final part in group) {
+      for (final id in attachmentsForMessage(part)) {
+        if (part.fileMetadataID == id) {
+          attachmentSources[id] = part;
+        } else {
+          attachmentSources.putIfAbsent(id, () => part);
+        }
+      }
+      for (final id in {...attachmentsForMessage(part), ?part.fileMetadataID}) {
+        if (meetingMailboxForAttachment(part, id) != mailbox) continue;
+        calendarIds.add(id);
+        attachmentSources[id] = part;
+      }
+    }
+    if (calendarIds.isEmpty) continue;
+    final meetingEmail = ChatTimelineMeetingEmail(
+      source: source,
+      mailbox: mailbox,
+      calendarAttachmentIds: Set.unmodifiable(calendarIds),
+      attachmentSources: Map.unmodifiable(attachmentSources),
+      messages: List.unmodifiable(group),
+    );
+    for (final part in group) {
+      byMessageId[part.stanzaID] = meetingEmail;
+    }
+  }
+  return byMessageId;
 }
 
 ({String? messageId, bool shouldInsert}) _visibleUnreadBoundary({
@@ -714,6 +831,7 @@ resolveActiveInviteLifecycleTokens({
 ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required Message message,
+  ChatTimelineMeetingEmail? meetingEmail,
   RfcEmailGroup? rfcEmailGroup,
   bool includeRfcEmailBodyBlocks = false,
   bool suppressRfcEmailBody = false,
@@ -777,6 +895,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   }
   final author = resolveMainChatTimelineMessageAuthor(
     message: message,
+    meetingMailbox: meetingEmail?.mailbox,
     isGroupChat: isGroupChat,
     profileJid: profileJid,
     resolvedEmailSelfJid: resolvedEmailSelfJid,
@@ -906,7 +1025,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     subjectLabel = null;
     bodyText = '';
   }
-  final attachmentIds = message.retracted
+  final attachmentIds = meetingEmail != null
+      ? meetingEmail.attachmentSources.keys.toList(growable: false)
+      : message.retracted
       ? const <String>[]
       : attachmentsForMessage(message);
   if (!isEmailMessage && bodyText.isNotEmpty && metadataFor != null) {
@@ -1065,6 +1186,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     id: message.stanzaID,
     createdAt: timestamp.toLocal(),
     messageModel: message,
+    meetingEmail: meetingEmail,
     authorId: author.authorId,
     authorDisplayName: author.authorDisplayName,
     authorAvatarKey: author.authorAvatarKey,

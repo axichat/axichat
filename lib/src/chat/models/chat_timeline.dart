@@ -89,6 +89,22 @@ final class ChatTimelineEmailBodyBlock {
   final EmailTimelineBody? emailDisplayBody;
 }
 
+final class ChatTimelineMeetingEmail {
+  const ChatTimelineMeetingEmail({
+    required this.source,
+    required this.mailbox,
+    required this.calendarAttachmentIds,
+    required this.attachmentSources,
+    required this.messages,
+  });
+
+  final Message source;
+  final String mailbox;
+  final Set<String> calendarAttachmentIds;
+  final Map<String, Message> attachmentSources;
+  final List<Message> messages;
+}
+
 final class ChatTimelineMessageItem extends ChatTimelineItem {
   const ChatTimelineMessageItem({
     required super.id,
@@ -136,6 +152,7 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.resolvedHtmlBody,
     required this.emailBodyBlocks,
     this.emailDisplayBody,
+    this.meetingEmail,
   });
 
   final Message messageModel;
@@ -181,6 +198,7 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final String? resolvedHtmlBody;
   final List<ChatTimelineEmailBodyBlock> emailBodyBlocks;
   final EmailTimelineBody? emailDisplayBody;
+  final ChatTimelineMeetingEmail? meetingEmail;
 
   bool get canRetry =>
       isSelf &&

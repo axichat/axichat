@@ -969,16 +969,20 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       context,
       requestRecipients: requestRecipients,
       cancellationRecipients: cancellationRecipients,
+      requestRoles: {
+        for (final guest in visibleGuests)
+          if (guest.included) guest.recipient.recipientKey: guest.role,
+      },
       initiallySelectedRecipientKeys: result.recipientOutcomes.isEmpty
           ? null
           : review.recipientKeys,
       recipientOutcomes: result.recipientOutcomes,
       requestSubject: requestSubject,
       requestBody: body,
-      requestAttachmentName: draft.title,
+      requestAttachmentName: CalendarMethod.request.meetingAttachmentName,
       cancellationSubject: cancellationSubject,
       cancellationBody: cancellationBody,
-      cancellationAttachmentName: draft.title,
+      cancellationAttachmentName: CalendarMethod.cancel.meetingAttachmentName,
     );
     if (!mounted || selection == null) {
       return;
@@ -1052,7 +1056,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       final navigator = route?.navigator;
       if (route == null || navigator == null || !route.isActive) return;
       _submittedRoute = null;
-      FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
+      FeedbackSystem.showInfo(context, context.l10n.meetingRequestSent);
       if (route.isCurrent) {
         navigator.pop();
       } else {
@@ -1379,6 +1383,13 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
             ),
             SizedBox(height: context.spacing.xs),
           ],
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: Text(
+              context.l10n.meetingInvitationsUseEmail,
+              style: context.textTheme.supporting,
+            ),
+          ),
           _MeetingRecipientSources(
             inputController: widget.inputController,
             inputFocusNode: widget.inputFocusNode,

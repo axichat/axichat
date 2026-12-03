@@ -475,7 +475,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingReviewOutdated => '会议在你确认期间发生了变化。发送前请重新确认。';
 
   @override
-  String get meetingPreviousSendCompleted => '上次发送：已发送';
+  String get meetingPreviousSendCompleted => '上次邮件已提交发送';
 
   @override
   String get meetingPreviousSendFailed => '上次发送：失败';
@@ -8639,6 +8639,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingUnavailable => '此会议已不可用。';
 
   @override
+  String get meetingViewOriginalEmail => '查看原始邮件';
+
+  @override
+  String get meetingViewInChat => '在聊天中查看';
+
+  @override
+  String get meetingSourceUnavailable => '原始会议消息不可用。';
+
+  @override
+  String get meetingEmailAwaitingSend => '正在等待电子邮件发送确认。';
+
+  @override
+  String get meetingInvitationsUseEmail => '邀请通过电子邮件发送。';
+
+  @override
   String get meetingSendInvitationAction => '发送邀请';
 
   @override
@@ -8659,7 +8674,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => '已移除的参与者';
 
   @override
-  String get meetingRequestSent => '会议电子邮件已发送。';
+  String get meetingRequestSent => '会议电子邮件已提交发送。';
 
   @override
   String get meetingDetailsTitle => '会议详情';
@@ -10729,7 +10744,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingReviewOutdated => '會議在你確認期間發生了變更。傳送前請重新確認。';
 
   @override
-  String get meetingPreviousSendCompleted => '上次傳送：已傳送';
+  String get meetingPreviousSendCompleted => '上次電郵已提交傳送';
 
   @override
   String get meetingPreviousSendFailed => '上次傳送：失敗';
@@ -18895,6 +18910,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingUnavailable => '此會議已無法使用。';
 
   @override
+  String get meetingViewOriginalEmail => '查看原始電郵';
+
+  @override
+  String get meetingViewInChat => '在聊天中查看';
+
+  @override
+  String get meetingSourceUnavailable => '原始會議訊息無法使用。';
+
+  @override
+  String get meetingEmailAwaitingSend => '正在等待電郵傳送確認。';
+
+  @override
+  String get meetingInvitationsUseEmail => '邀請透過電郵傳送。';
+
+  @override
   String get meetingSendInvitationAction => '傳送邀請';
 
   @override
@@ -18915,7 +18945,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingRemovedRecipientsLabel => '已移除的參加者';
 
   @override
-  String get meetingRequestSent => '會議電郵已傳送。';
+  String get meetingRequestSent => '會議電郵已提交傳送。';
 
   @override
   String get meetingDetailsTitle => '會議詳情';

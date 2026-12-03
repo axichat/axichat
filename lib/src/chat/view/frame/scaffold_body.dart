@@ -590,6 +590,32 @@ class _ChatScaffoldBody extends StatelessWidget {
             isEmailChat || xmppCapabilities?.supportsMarkers == true;
         final supportsReceipts =
             isEmailChat || xmppCapabilities?.supportsReceipts == true;
+        final meetingAttachments = context
+            .select<
+              MeetingBloc?,
+              Map<
+                ({
+                  String chatId,
+                  int accountId,
+                  String messageId,
+                  String attachmentId,
+                }),
+                String
+              >
+            >(
+              (bloc) => {
+                if (bloc != null)
+                  for (final meeting in bloc.state.allMeetings)
+                    for (final message in meeting.messages)
+                      if (message.source.chatId == state.chat?.chatId)
+                        (
+                          chatId: message.source.chatId,
+                          accountId: message.key.deltaAccountId,
+                          messageId: message.sourceMessageId,
+                          attachmentId: message.attachment.id,
+                        ): message.localAccountAddress,
+              },
+            );
         final timelineItems = loadingMessages
             ? const <ChatTimelineItem>[]
             : buildMainChatTimelineItems(
@@ -650,6 +676,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                 supportsReceipts: supportsReceipts,
                 metadataFor: (id) => state.fileMetadataById[id],
                 attachmentsForMessage: attachmentsForMessage,
+                meetingMailboxForAttachment: meetingAttachments.isEmpty
+                    ? null
+                    : (message, attachmentId) =>
+                          meetingAttachments[(
+                            chatId: message.chatId,
+                            accountId: message.deltaAccountId,
+                            messageId: message.stanzaID,
+                            attachmentId: attachmentId,
+                          )],
                 reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
                 participantsForBanner: owner._participantsForBanner,
                 avatarPathForBareJid: avatarPathForBareJid,

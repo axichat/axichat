@@ -934,7 +934,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingPreviousSendCompleted.
   ///
   /// In en, this message translates to:
-  /// **'Previous send: sent'**
+  /// **'Previous email submitted for sending'**
   String get meetingPreviousSendCompleted;
 
   /// No description provided for @meetingPreviousSendFailed.
@@ -15636,6 +15636,36 @@ abstract class AppLocalizations {
   /// **'This meeting is no longer available.'**
   String get meetingUnavailable;
 
+  /// No description provided for @meetingViewOriginalEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'View original email'**
+  String get meetingViewOriginalEmail;
+
+  /// No description provided for @meetingViewInChat.
+  ///
+  /// In en, this message translates to:
+  /// **'View in chat'**
+  String get meetingViewInChat;
+
+  /// No description provided for @meetingSourceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The original meeting message is unavailable.'**
+  String get meetingSourceUnavailable;
+
+  /// No description provided for @meetingEmailAwaitingSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for email send confirmation.'**
+  String get meetingEmailAwaitingSend;
+
+  /// No description provided for @meetingInvitationsUseEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations are sent by email.'**
+  String get meetingInvitationsUseEmail;
+
   /// No description provided for @meetingSendInvitationAction.
   ///
   /// In en, this message translates to:
@@ -15675,7 +15705,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingRequestSent.
   ///
   /// In en, this message translates to:
-  /// **'Meeting email sent.'**
+  /// **'Meeting email submitted for sending.'**
   String get meetingRequestSent;
 
   /// No description provided for @meetingDetailsTitle.

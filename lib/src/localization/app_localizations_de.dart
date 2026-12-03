@@ -543,7 +543,8 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Besprechung wurde während der Prüfung geändert. Prüfe sie vor dem Senden erneut.';
 
   @override
-  String get meetingPreviousSendCompleted => 'Vorheriger Versand: gesendet';
+  String get meetingPreviousSendCompleted =>
+      'Vorherige E-Mail zum Versand übergeben';
 
   @override
   String get meetingPreviousSendFailed => 'Vorheriger Versand: fehlgeschlagen';
@@ -9308,6 +9309,24 @@ class AppLocalizationsDe extends AppLocalizations {
       'Diese Besprechung ist nicht mehr verfügbar.';
 
   @override
+  String get meetingViewOriginalEmail => 'Original-E-Mail anzeigen';
+
+  @override
+  String get meetingViewInChat => 'Im Chat anzeigen';
+
+  @override
+  String get meetingSourceUnavailable =>
+      'Die ursprüngliche Besprechungsnachricht ist nicht verfügbar.';
+
+  @override
+  String get meetingEmailAwaitingSend =>
+      'Warten auf die E-Mail-Versandbestätigung.';
+
+  @override
+  String get meetingInvitationsUseEmail =>
+      'Einladungen werden per E-Mail gesendet.';
+
+  @override
   String get meetingSendInvitationAction => 'Einladung senden';
 
   @override
@@ -9330,7 +9349,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => 'Entfernte Teilnehmer';
 
   @override
-  String get meetingRequestSent => 'Besprechungs-E-Mail gesendet.';
+  String get meetingRequestSent => 'Besprechungs-E-Mail zum Versand übergeben.';
 
   @override
   String get meetingDetailsTitle => 'Besprechungsdetails';

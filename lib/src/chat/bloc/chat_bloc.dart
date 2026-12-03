@@ -5714,7 +5714,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null) {
       return;
     }
-    final currentMessage = _messageForProtocolReference(state.items, messageId);
+    final currentMessage = event.exactStanzaId
+        ? state.items.where((item) => item.stanzaID == messageId).firstOrNull
+        : _messageForProtocolReference(state.items, messageId);
     if (currentMessage != null) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, currentMessage.stanzaID);
@@ -5729,10 +5731,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         chatId: chat.chatId,
       );
     }
-    final target = await _ensureImportantMessageAvailableLocally(
-      chat: chat,
-      messageId: messageId,
-    );
+    final target = event.exactStanzaId
+        ? await _messageService.loadMessageByStanzaId(
+            messageId,
+            chatId: chat.chatId,
+          )
+        : await _ensureImportantMessageAvailableLocally(
+            chat: chat,
+            messageId: messageId,
+          );
     if (target == null || target.timestamp == null) {
       _pendingScrollTargetMessageId = null;
       return;

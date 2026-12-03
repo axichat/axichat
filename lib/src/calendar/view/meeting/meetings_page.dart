@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -22,6 +23,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void showMeetingsPage(BuildContext context) =>
     const MeetingsRoute().go(context);
@@ -529,8 +531,10 @@ class _MeetingListEntry extends StatelessWidget {
 void showMeetingDetailsPage(
   BuildContext context, {
   required MeetingDetails meeting,
+  bool openedFromChat = false,
 }) {
   final locate = context.read;
+  final theme = ShadTheme.of(context);
   Navigator.of(context).push<void>(
     axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
@@ -542,7 +546,13 @@ void showMeetingDetailsPage(
           BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
           BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
         ],
-        child: MeetingDetailsPage(meetingKey: meeting.key.value),
+        child: ShadTheme(
+          data: theme,
+          child: MeetingDetailsPage(
+            meetingKey: meeting.key.value,
+            openedFromChat: openedFromChat,
+          ),
+        ),
       ),
     ),
   );
@@ -553,10 +563,12 @@ class MeetingDetailsPage extends StatelessWidget {
     super.key,
     required this.meetingKey,
     this.embedded = false,
+    this.openedFromChat = false,
   });
 
   final String meetingKey;
   final bool embedded;
+  final bool openedFromChat;
 
   @override
   Widget build(BuildContext context) {
@@ -567,38 +579,166 @@ class MeetingDetailsPage extends StatelessWidget {
           return _MeetingUnavailable(embedded: embedded);
         }
         final Widget content = ListView(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: EdgeInsets.fromLTRB(
+            context.spacing.m,
+            context.spacing.l,
+            context.spacing.m,
+            context.spacing.m,
+          ),
           children: [
             MeetingActionCard(
               meetingDetails: selectedMeeting,
-              managementAction: selectedMeeting.canEdit
-                  ? _MeetingEditButton(meeting: selectedMeeting)
+              detailsActions:
+                  openedFromChat ||
+                      selectedMeeting.requestSource != null ||
+                      selectedMeeting.canEdit ||
+                      selectedMeeting.canCancel ||
+                      !selectedMeeting.canSendResponse
+                  ? _MeetingDetailsActions(
+                      meeting: selectedMeeting,
+                      openedFromChat: openedFromChat,
+                    )
                   : null,
             ),
           ],
         );
-        if (embedded) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _MeetingDetailsHeader(meeting: selectedMeeting),
-              Expanded(child: content),
-            ],
-          );
-        }
+        final body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _MeetingDetailsHeader(
+              meeting: selectedMeeting,
+              showBack: !embedded,
+            ),
+            Expanded(child: content),
+          ],
+        );
+        if (embedded) return body;
         return Scaffold(
           backgroundColor: context.colorScheme.background,
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _MeetingDetailsHeader(meeting: selectedMeeting, showBack: true),
-                Expanded(child: content),
-              ],
-            ),
-          ),
+          body: SafeArea(child: body),
         );
       },
+    );
+  }
+}
+
+class _MeetingDetailsActions extends StatelessWidget {
+  const _MeetingDetailsActions({
+    required this.meeting,
+    required this.openedFromChat,
+  });
+
+  final MeetingDetails meeting;
+  final bool openedFromChat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.xs,
+      children: [
+        if (!meeting.canSendResponse || meeting.canEdit || meeting.canCancel)
+          Row(
+            children: [
+              if (!meeting.canSendResponse)
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MeetingStatusChip(lifecycle: meeting.lifecycle),
+                  ),
+                )
+              else
+                const Spacer(),
+              if (meeting.canEdit) _MeetingEditButton(meeting: meeting),
+              if (meeting.canCancel)
+                _MeetingCancelMenu(
+                  key: ValueKey(meeting.key.value),
+                  meeting: meeting,
+                ),
+            ],
+          ),
+        if (openedFromChat || meeting.requestSource != null) ...[
+          ShadSeparator.horizontal(
+            thickness: context.borderSide.width,
+            color: context.borderSide.color,
+          ),
+          _MeetingSourceAction(
+            source: meeting.requestSource,
+            openedFromChat: openedFromChat,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MeetingSourceAction extends StatefulWidget {
+  const _MeetingSourceAction({
+    required this.source,
+    required this.openedFromChat,
+  });
+
+  final MeetingMessage? source;
+  final bool openedFromChat;
+
+  @override
+  State<_MeetingSourceAction> createState() => _MeetingSourceActionState();
+}
+
+class _MeetingSourceActionState extends State<_MeetingSourceAction> {
+  bool _opening = false;
+
+  Future<void> _open() async {
+    if (widget.openedFromChat) {
+      await Navigator.of(context).maybePop();
+      return;
+    }
+    final source = widget.source;
+    if (source == null) return;
+    final router = GoRouter.maybeOf(context);
+    setState(() => _opening = true);
+    try {
+      final opened = await context.read<ChatsCubit>().openStoredEmailMessage(
+        chatId: source.source.chatId,
+        stanzaId: source.sourceMessageId,
+        deltaAccountId: source.key.deltaAccountId,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.meetingSourceUnavailable,
+        );
+        return;
+      }
+      if (router == null) {
+        await Navigator.of(context).maybePop();
+      } else {
+        router.go(const HomeRoute().location);
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiListButton(
+      padding: EdgeInsetsDirectional.only(
+        start: context.sizing.menuItemIconSize + context.spacing.s,
+      ),
+      trailing: Icon(
+        Icons.arrow_forward,
+        size: context.sizing.menuItemIconSize,
+      ),
+      loading: _opening,
+      onPressed: _opening ? null : _open,
+      semanticLabel: context.l10n.meetingViewInChat,
+      child: Text(
+        context.l10n.meetingViewInChat,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }
@@ -666,9 +806,11 @@ class _MeetingDetailsHeader extends StatelessWidget {
         ? context.l10n.meetingUntitledTitle
         : meetingTitle;
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: context.spacing.s,
+      padding: EdgeInsetsDirectional.fromSTEB(
+        showBack ? context.spacing.s : context.spacing.m,
+        context.spacing.s,
+        context.spacing.m,
+        context.spacing.s,
       ),
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: Row(
@@ -680,35 +822,17 @@ class _MeetingDetailsHeader extends StatelessWidget {
               tooltip: context.l10n.commonBack,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            SizedBox(width: context.spacing.s),
+            SizedBox(width: context.spacing.xxs),
           ],
           Expanded(
             child: AxiSelectionArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.pageTitle
-                        : context.pageTitleTextStyle,
-                  ),
-                  SizedBox(height: context.spacing.xs),
-                  Wrap(
-                    spacing: context.spacing.s,
-                    runSpacing: context.spacing.xs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        context.l10n.meetingInvitationStatusLabel,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.supporting
-                            : context.textTheme.small,
-                      ),
-                      MeetingStatusChip(lifecycle: meeting.lifecycle),
-                    ],
-                  ),
-                ],
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.designMode.isRefined
+                    ? context.textTheme.pageTitle
+                    : context.pageTitleTextStyle,
               ),
             ),
           ),
@@ -728,7 +852,10 @@ class _MeetingEditButton extends StatelessWidget {
     return BlocSelector<MeetingBloc, MeetingState, bool>(
       selector: (state) => state.canSendFromAccount(meeting.key.deltaAccountId),
       builder: (context, canSendFromAccount) {
-        return AxiButton.outline(
+        return AxiIconButton.ghost(
+          iconData: Icons.edit_outlined,
+          semanticLabel: context.l10n.meetingEditAction,
+          tooltip: context.l10n.meetingEditAction,
           onPressed: canSendFromAccount
               ? () => showMeetingEditorPage(
                   context,
@@ -736,13 +863,68 @@ class _MeetingEditButton extends StatelessWidget {
                   locate: context.read,
                 )
               : null,
-          leading: Icon(
-            Icons.edit_outlined,
-            size: context.sizing.menuItemIconSize,
-          ),
-          child: Text(context.l10n.meetingEditAction),
         );
       },
+    );
+  }
+}
+
+class _MeetingCancelMenu extends StatefulWidget {
+  const _MeetingCancelMenu({super.key, required this.meeting});
+
+  final MeetingDetails meeting;
+
+  @override
+  State<_MeetingCancelMenu> createState() => _MeetingCancelMenuState();
+}
+
+class _MeetingCancelMenuState extends State<_MeetingCancelMenu> {
+  final _menu = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final meeting = widget.meeting;
+    return BlocSelector<MeetingBloc, MeetingState, ({bool canSend, bool busy})>(
+      selector: (state) {
+        final action = state.actionFor(meeting.key.value);
+        return (
+          canSend: state.canSendFromAccount(meeting.key.deltaAccountId),
+          busy:
+              action?.kind == MeetingActionKind.cancellation &&
+              action?.status.isSending == true,
+        );
+      },
+      builder: (context, status) => AxiPopover(
+        controller: _menu,
+        padding: EdgeInsets.zero,
+        decoration: ShadDecoration.none,
+        shadows: const [],
+        popover: (_) => AxiMenu(
+          actions: [
+            AxiMenuAction(
+              key: MeetingActionKind.cancellation,
+              label: l10n.meetingCancelAction,
+              destructive: true,
+              enabled: status.canSend && !status.busy,
+              onPressed: () => showMeetingCancellationSheet(context, meeting),
+            ),
+          ],
+        ),
+        child: AxiIconButton.ghost(
+          iconData: Icons.more_horiz,
+          semanticLabel: l10n.commonMoreOptions,
+          tooltip: l10n.commonMoreOptions,
+          loading: status.busy,
+          onPressed: status.canSend && !status.busy ? _menu.toggle : null,
+        ),
+      ),
     );
   }
 }

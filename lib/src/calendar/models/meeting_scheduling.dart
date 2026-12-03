@@ -184,6 +184,9 @@ class MeetingMessage {
   bool get authoredLocally =>
       sameBareAddress(source.senderJid, localAccountAddress);
 
+  bool get confirmedSent =>
+      source.acked && source.received && source.error.isNone;
+
   MeetingRole get localRole {
     if (sameBareAddress(scheduling.organizer.address, localAccountAddress)) {
       return MeetingRole.organizer;
@@ -260,6 +263,7 @@ class MeetingDetails {
     required this.participants,
     required this.warnings,
     this.responseStatus,
+    this.latestLocalReply,
     this.scheduling,
     this.requestSource,
     this.localReminderPreferences,
@@ -412,6 +416,7 @@ class MeetingDetails {
 
     final Map<String, MeetingMessage> repliesByAddress =
         <String, MeetingMessage>{};
+    MeetingMessage? latestLocalReply;
     for (final MeetingMessage message in organizerHistory) {
       final CalendarAttendee? attendee = message.replyingAttendee;
       final CalendarParticipantStatus? status = attendee?.status;
@@ -428,6 +433,15 @@ class MeetingDetails {
         continue;
       }
       final String address = normalizedAddressKeyOrEmpty(attendee.address);
+      if (role.canRespond &&
+          sameBareAddress(address, appliedRequest.localAccountAddress)) {
+        final previousLocalReply = latestLocalReply;
+        if (previousLocalReply == null ||
+            _compareMeetingProtocolOrder(previousLocalReply, message) < 0) {
+          latestLocalReply = message;
+        }
+        if (!message.confirmedSent) continue;
+      }
       final MeetingMessage? previous = repliesByAddress[address];
       if (previous == null ||
           _compareMeetingProtocolOrder(previous, message) < 0) {
@@ -538,6 +552,7 @@ class MeetingDetails {
       role: role,
       lifecycle: lifecycle,
       responseStatus: responseStatus,
+      latestLocalReply: latestLocalReply,
       privateAttendance: privateAttendance,
       method: method,
       sequence: sequence,
@@ -568,6 +583,7 @@ class MeetingDetails {
   final String localAccountAddress;
   final List<MeetingMessage> messages;
   final MeetingMessage? requestSource;
+  final MeetingMessage? latestLocalReply;
   final ReminderPreferences? localReminderPreferences;
   final MeetingAttendanceChoice? privateAttendance;
 

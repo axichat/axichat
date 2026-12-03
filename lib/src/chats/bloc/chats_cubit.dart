@@ -1154,6 +1154,52 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
+  Future<bool> openStoredEmailMessage({
+    required String chatId,
+    required String stanzaId,
+    required int deltaAccountId,
+  }) async {
+    if (chatId.trim().isEmpty ||
+        stanzaId.trim().isEmpty ||
+        deltaAccountId <= 0) {
+      return false;
+    }
+    final previousNavigation = state.navigation;
+    try {
+      final message = await _xmppService.loadMessageByStanzaId(
+        stanzaId,
+        chatId: chatId,
+      );
+      if (message == null ||
+          message.chatId != chatId ||
+          message.stanzaID != stanzaId ||
+          message.deltaAccountId != deltaAccountId ||
+          message.timestamp == null ||
+          message.retracted ||
+          await _xmppService.loadChat(chatId) == null) {
+        return false;
+      }
+      if (state.navigation != previousNavigation) return false;
+      _stageOpenChatUnreadBoundarySeed(chatId);
+      await _chatsService.openChat(chatId);
+    } on XmppException {
+      return false;
+    }
+    if (state.navigation != previousNavigation) return false;
+    emit(
+      state.copyWith(
+        navigation: state.navigation
+            .open(jid: chatId, route: ChatRouteIndex.main)
+            .queuePendingOpenMessage(
+              jid: chatId,
+              referenceId: stanzaId,
+              exactStanzaId: true,
+            ),
+      ),
+    );
+    return true;
+  }
+
   void clearPendingOpenMessageSelection({required int requestId}) {
     if (requestId != state.pendingOpenMessageRequestId) {
       return;
