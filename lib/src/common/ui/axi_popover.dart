@@ -3,6 +3,7 @@
 
 import 'dart:ui';
 
+import 'package:animations/animations.dart' show FadeScaleTransition;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/safe_logging.dart';
@@ -293,6 +294,7 @@ class AxiPopover extends StatefulWidget {
   final ImageFilter? filter;
   final Duration? reverseDuration;
   final Object? groupId;
+
   final Object? areaGroupId;
   final bool useSameGroupIdForChild;
   final bool preserveTextInputFocus;
@@ -481,6 +483,7 @@ final class _AxiPopoverState extends State<AxiPopover>
         const <Object>[];
     final List<Object> surfaceGroupIds = <Object>[
       ...ancestorGroupIds,
+      if (widget.avoidKeyboard) ?widget.areaGroupId,
       _groupId,
     ];
     final bool shouldWrapSurface =
@@ -573,10 +576,8 @@ final class _AxiPopoverState extends State<AxiPopover>
                             anchor: anchor.shift(-safeBounds.topLeft),
                             gap: context.spacing.xs,
                           ),
-                          child: ShadAnimate(
-                            controller: _inputPopoverAnimation,
-                            effects: effects,
-                            autoPlay: false,
+                          child: FadeScaleTransition(
+                            animation: _inputPopoverAnimation,
                             child: Builder(builder: resolvedPopoverBuilder),
                           ),
                         ),

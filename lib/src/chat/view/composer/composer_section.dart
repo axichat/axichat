@@ -1092,6 +1092,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
               transportPreference: widget.transportPreference,
               onTransportPreferenceChanged: widget.onTransportPreferenceChanged,
               onRecipientRemoved: widget.onRecipientRemoved,
+              emailDeliveryInfoTapRegionGroup: widget.tapRegionGroup,
               showEmailDeliveryInfo: true,
             );
           },

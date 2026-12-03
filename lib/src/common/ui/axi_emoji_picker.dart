@@ -42,21 +42,28 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
   FocusNode? _gridFocus;
-  late Icon _searchIcon;
-  late Icon _backspaceIcon;
+  Icon? _searchIcon;
+  Icon? _backspaceIcon;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final color = context.colorScheme.foreground;
+    final l10n = context.l10n;
+    if (_searchIcon?.color == color &&
+        _searchIcon?.semanticLabel == l10n.commonSearch &&
+        _backspaceIcon?.semanticLabel == l10n.emojiBackspace) {
+      return;
+    }
     _searchIcon = Icon(
       Icons.search,
-      semanticLabel: context.l10n.commonSearch,
-      color: context.colorScheme.foreground,
+      semanticLabel: l10n.commonSearch,
+      color: color,
     );
     _backspaceIcon = Icon(
       Icons.backspace,
-      semanticLabel: context.l10n.emojiBackspace,
-      color: context.colorScheme.foreground,
+      semanticLabel: l10n.emojiBackspace,
+      color: color,
     );
   }
 

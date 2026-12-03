@@ -257,7 +257,8 @@ class DraftComposerView extends StatelessWidget {
                       : spacing.m,
                   showEmailDeliveryInfo:
                       presentation == DraftComposerPresentation.embedded,
-                  tapRegionGroup: tapRegionGroup,
+                  emailDeliveryInfoTapRegionGroup: tapRegionGroup,
+                  tapRegionGroup: presentation.compact ? tapRegionGroup : null,
                   editingEnabled: enabled,
                 ),
                 if (presentation != DraftComposerPresentation.embedded &&

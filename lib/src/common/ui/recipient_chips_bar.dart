@@ -51,6 +51,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.suggestionDomains = const <String>{},
     this.horizontalPadding = chipsBarHorizontalPadding,
     this.showEmailDeliveryInfo = false,
+    this.emailDeliveryInfoTapRegionGroup,
     this.headerLabel,
     this.tapRegionGroup,
     this.allowAddressTargets = true,
@@ -93,6 +94,7 @@ class RecipientChipsBar extends StatefulWidget {
   final Set<String> suggestionDomains;
   final double horizontalPadding;
   final bool showEmailDeliveryInfo;
+  final Object? emailDeliveryInfoTapRegionGroup;
   final String? headerLabel;
   final Object? tapRegionGroup;
   final bool allowAddressTargets;
@@ -562,7 +564,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                     message: emailRecipientCount == includedRecipients.length
                         ? l10n.draftSeparateEmails
                         : l10n.draftSeparateEmailsMixed,
-                    tapTargetSize: headerMinHeight,
+                    tapRegionGroup:
+                        widget.emailDeliveryInfoTapRegionGroup ??
+                        _tapRegionGroup,
                   ),
                 ),
             ],
@@ -1573,11 +1577,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 class _RecipientEmailDeliveryInfo extends StatefulWidget {
   const _RecipientEmailDeliveryInfo({
     required this.message,
-    required this.tapTargetSize,
+    required this.tapRegionGroup,
   });
 
   final String message;
-  final double tapTargetSize;
+  final Object tapRegionGroup;
 
   @override
   State<_RecipientEmailDeliveryInfo> createState() =>
@@ -1601,6 +1605,7 @@ class _RecipientEmailDeliveryInfoState
       controller: _controller,
       avoidKeyboard: true,
       preserveTextInputFocus: true,
+      areaGroupId: widget.tapRegionGroup,
       semanticsLabel: l10n.chatEmailDeliveryInfoLabel,
       child: AxiIconButton.ghost(
         iconData: LucideIcons.info,
@@ -1610,17 +1615,13 @@ class _RecipientEmailDeliveryInfoState
         backgroundColor: Colors.transparent,
         iconSize: context.sizing.inputSuffixIconSize,
         buttonSize: context.sizing.inputSuffixButtonSize,
-        tapTargetSize: widget.tapTargetSize,
         onPressed: _controller.toggle,
       ),
       popover: (context) => ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.message, style: context.textTheme.small),
-          ],
+        child: SingleChildScrollView(
+          primary: false,
+          child: Text(widget.message, style: context.textTheme.small),
         ),
       ),
     );
