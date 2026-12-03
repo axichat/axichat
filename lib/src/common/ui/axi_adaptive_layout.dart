@@ -526,6 +526,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   );
 
   bool get _gestureEnabled =>
+      !_dismissInProgress &&
       widget.onCompactSecondaryDismiss != null &&
       widget.showPrimary &&
       widget.showSecondary &&
@@ -572,7 +573,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   @override
   Widget build(BuildContext context) {
     final secondaryActive = _targetValue == 1 && !_dismissInProgress;
-    final primaryActive = _targetValue == 0 || _dismissInProgress;
+    final primaryActive = _targetValue == 0 && !_dismissInProgress;
     final primary = Center(child: widget.primaryChild);
     final secondary = ColoredBox(
       color: context.colorScheme.background,
@@ -660,7 +661,6 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _dragging = true;
-      _dismissInProgress = false;
     });
   }
 
@@ -710,24 +710,25 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
       _dismissInProgress = true;
       _dragging = false;
     });
-    final reachedHome = await _animateTo(0, useMinimumBaseDuration: true);
-    if (!mounted) {
-      return;
-    }
-    final dismissed =
-        reachedHome &&
-        _targetValue == 1 &&
-        secondaryKey == widget.secondaryChild.key &&
-        (await widget.onCompactSecondaryDismiss?.call() ?? false);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _dismissInProgress = false;
-      _outgoingSecondary = null;
-    });
-    if (!dismissed || secondaryKey != widget.secondaryChild.key) {
-      await _animateTo(_targetValue, useMinimumBaseDuration: true);
+    var dismissed = false;
+    try {
+      final reachedHome = await _animateTo(0, useMinimumBaseDuration: true);
+      if (mounted &&
+          reachedHome &&
+          _targetValue == 1 &&
+          secondaryKey == widget.secondaryChild.key) {
+        dismissed = await widget.onCompactSecondaryDismiss?.call() ?? false;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _dismissInProgress = false;
+          _outgoingSecondary = null;
+        });
+        if (!dismissed || secondaryKey != widget.secondaryChild.key) {
+          await _animateTo(_targetValue, useMinimumBaseDuration: true);
+        }
+      }
     }
   }
 

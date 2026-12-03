@@ -576,11 +576,8 @@ final class _CalendarSurfaceNavigatorState
       child: NavigatorPopHandler<void>(
         enabled: widget.enablePop,
         onPopWithResult: (_) {
-          final NavigatorState? navigator = widget.navigatorKey.currentState;
-          if (navigator == null || !navigator.canPop()) {
-            return;
-          }
-          navigator.maybePop();
+          if (!widget.enablePop) return;
+          unawaited(widget.navigatorKey.currentState?.maybePop());
         },
         child: Navigator(
           key: widget.navigatorKey,

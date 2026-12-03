@@ -39,6 +39,7 @@ import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/connectivity/view/connectivity_indicator.dart';
@@ -628,12 +629,13 @@ class _FoldersTab extends StatefulWidget {
 }
 
 class _FoldersTabState extends State<_FoldersTab> {
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   ValueListenable<int>? _selectedBottomIndexNotifier;
 
   void _popToRoot() {
     _setFoldersSection(context, null);
-    final navigator = _navigatorKey.currentState;
+    final navigator = _HomeShellScope.maybeOf(
+      context,
+    )?.folderNavigatorKey.currentState;
     if (navigator == null || !navigator.canPop()) {
       return;
     }
@@ -681,26 +683,16 @@ class _FoldersTabState extends State<_FoldersTab> {
           _popToRoot();
         }
       },
-      child: NavigatorPopHandler<void>(
-        enabled: true,
-        onPopWithResult: (_) {
-          final navigator = _navigatorKey.currentState;
-          if (navigator == null || !navigator.canPop()) {
-            return;
-          }
-          navigator.maybePop();
-        },
-        child: Navigator(
-          key: _navigatorKey,
-          onGenerateRoute: (settings) => MaterialPageRoute<void>(
-            settings: settings,
-            builder: (_) => scrollStorage == null
-                ? const _FoldersOverviewPage()
-                : PageStorage(
-                    bucket: scrollStorage,
-                    child: const _FoldersOverviewPage(),
-                  ),
-          ),
+      child: Navigator(
+        key: _HomeShellScope.maybeOf(context)?.folderNavigatorKey,
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => scrollStorage == null
+              ? const _FoldersOverviewPage()
+              : PageStorage(
+                  bucket: scrollStorage,
+                  child: const _FoldersOverviewPage(),
+                ),
         ),
       ),
     );
@@ -1036,6 +1028,7 @@ class _HomeShellScope extends InheritedWidget {
     required this.badgeCounts,
     required this.calendarBottomDragSession,
     required this.bottomNavIndex,
+    required this.folderNavigatorKey,
     required this.foldersSection,
     required this.homeBranchActive,
     required this.homeTabIndex,
@@ -1051,6 +1044,7 @@ class _HomeShellScope extends InheritedWidget {
   final HomeResolvedBadgeCounts badgeCounts;
   final ValueNotifier<CalendarBottomDragSession?> calendarBottomDragSession;
   final ValueListenable<int> bottomNavIndex;
+  final GlobalKey<NavigatorState> folderNavigatorKey;
   final ValueListenable<FolderHomeSection?> foldersSection;
   final bool homeBranchActive;
   final ValueListenable<int> homeTabIndex;
@@ -1070,6 +1064,7 @@ class _HomeShellScope extends InheritedWidget {
     return badgeCounts != oldWidget.badgeCounts ||
         calendarBottomDragSession != oldWidget.calendarBottomDragSession ||
         bottomNavIndex != oldWidget.bottomNavIndex ||
+        folderNavigatorKey != oldWidget.folderNavigatorKey ||
         foldersSection != oldWidget.foldersSection ||
         homeBranchActive != oldWidget.homeBranchActive ||
         homeTabIndex != oldWidget.homeTabIndex ||
@@ -1335,6 +1330,7 @@ class _HomeShellState extends State<HomeShell> {
   final ValueNotifier<CalendarBottomDragSession?> _calendarBottomDragSession =
       ValueNotifier<CalendarBottomDragSession?>(null);
   final ValueNotifier<int> _bottomNavIndex = ValueNotifier<int>(0);
+  final _folderNavigatorKey = GlobalKey<NavigatorState>();
   final ValueNotifier<FolderHomeSection?> _foldersSection =
       ValueNotifier<FolderHomeSection?>(null);
   final ValueNotifier<int> _homeTabIndex = ValueNotifier<int>(0);
@@ -1577,6 +1573,7 @@ class _HomeShellState extends State<HomeShell> {
                   badgeCounts: badgeCounts,
                   calendarBottomDragSession: _calendarBottomDragSession,
                   bottomNavIndex: _bottomNavIndex,
+                  folderNavigatorKey: _folderNavigatorKey,
                   foldersSection: _foldersSection,
                   homeBranchActive:
                       widget.navigationShell.currentIndex == _homeBranchIndex,
@@ -1828,7 +1825,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final StreamController<void> _shareIntentRequests = StreamController<void>();
   late final StreamSubscription<void> _shareIntentRequestSubscription;
   ShareIntentState? _presentedShareFailure;
-  LocalHistoryEntry? _openChatHistoryEntry;
   LocalHistoryEntry? _openCalendarHistoryEntry;
   ValueListenable<int>? _bottomNavIndexNotifier;
   final ValueNotifier<bool> _calendarCanHandleBack = ValueNotifier<bool>(false);
@@ -1842,7 +1838,7 @@ class _HomeScreenState extends State<HomeScreen> {
     AndroidMessagingRuntime.instance.activityAttached.addListener(
       _handleShareActivityChanged,
     );
-    _calendarCanHandleBack.addListener(_handleCalendarCanHandleBackChanged);
+    _calendarCanHandleBack.addListener(_updateOpenCalendarHistoryEntry);
   }
 
   @override
@@ -1853,56 +1849,12 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_shareIntentRequestSubscription.cancel());
     unawaited(_shareIntentRequests.close());
     _shortcutFocusNode.dispose();
-    _clearOpenChatHistoryEntry();
     _clearOpenCalendarHistoryEntry();
     _bottomNavIndexNotifier?.removeListener(_handleBottomNavIndexChanged);
     _bottomNavIndexNotifier = null;
-    _calendarCanHandleBack.removeListener(_handleCalendarCanHandleBackChanged);
+    _calendarCanHandleBack.removeListener(_updateOpenCalendarHistoryEntry);
     _calendarCanHandleBack.dispose();
     super.dispose();
-  }
-
-  @override
-  void deactivate() {
-    super.deactivate();
-  }
-
-  void _handleOpenChatHistoryRemoved() {
-    if (_openChatHistoryEntry == null) {
-      return;
-    }
-    _openChatHistoryEntry = null;
-    if (!mounted) {
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    final locate = context.read;
-    final chatsState = locate<ChatsCubit>().state;
-    if (chatsState.openStack.skip(1).isNotEmpty) {
-      locate<ChatsCubit>().popChat();
-      return;
-    }
-    locate<ChatsCubit>().closeAllChats();
-  }
-
-  void _clearOpenChatHistoryEntry() {
-    final entry = _openChatHistoryEntry;
-    _openChatHistoryEntry = null;
-    entry?.remove();
-  }
-
-  void _updateOpenChatHistoryEntry(ChatsState state) {
-    final route = ModalRoute.of(context);
-    if (route == null || state.openStack.isEmpty || _isPrimaryCalendarActive) {
-      _clearOpenChatHistoryEntry();
-      return;
-    }
-    if (_openChatHistoryEntry != null) {
-      return;
-    }
-    final entry = LocalHistoryEntry(onRemove: _handleOpenChatHistoryRemoved);
-    _openChatHistoryEntry = entry;
-    route.addLocalHistoryEntry(entry);
   }
 
   void _handleOpenCalendarHistoryRemoved() {
@@ -1968,20 +1920,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_isPrimaryCalendarActive && _calendarCanHandleBack.value) {
       _calendarCanHandleBack.value = false;
     }
-    final locate = context.read;
-    _syncHomeHistoryEntries(locate<ChatsCubit>().state);
-  }
-
-  void _handleCalendarCanHandleBackChanged() {
-    if (!mounted) {
-      return;
-    }
-    final locate = context.read;
-    _syncHomeHistoryEntries(locate<ChatsCubit>().state);
-  }
-
-  void _syncHomeHistoryEntries(ChatsState state) {
-    _updateOpenChatHistoryEntry(state);
     _updateOpenCalendarHistoryEntry();
   }
 
@@ -2150,9 +2088,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _bottomNavIndexNotifier = nextBottomNav;
       _bottomNavIndexNotifier?.addListener(_handleBottomNavIndexChanged);
     }
-    final locate = context.read;
-    final chatsState = locate<ChatsCubit>().state;
-    _syncHomeHistoryEntries(chatsState);
+    _updateOpenCalendarHistoryEntry();
     _queueShareIntentHandling();
   }
 
@@ -2160,7 +2096,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final storageManager = context.watch<CalendarStorageManager>();
     final homeShellScope = _HomeShellScope.maybeOf(context);
-    final homeTabIndex = homeShellScope?.homeTabIndex;
     final bottomNavIndex = homeShellScope?.bottomNavIndex;
     final calendarBottomDragSession = homeShellScope?.calendarBottomDragSession;
     final tabs = homeShellScope?.tabs ?? const <HomeTabEntry>[];
@@ -2176,30 +2111,25 @@ class _HomeScreenState extends State<HomeScreen> {
           listener: (context, _) => _queueShareIntentHandling(),
         ),
       ],
-      child: _HomeExitPopGuard(
-        homeTabIndex: homeTabIndex,
+      child: _HomeContent(
+        storageManager: storageManager,
+        shortcutFocusNode: _shortcutFocusNode,
         bottomNavIndex: bottomNavIndex,
-        child: _HomeContent(
-          storageManager: storageManager,
-          shortcutFocusNode: _shortcutFocusNode,
-          bottomNavIndex: bottomNavIndex,
-          homeBranchActive: homeShellScope?.homeBranchActive ?? false,
-          calendarCanHandleBack: _calendarCanHandleBack,
-          calendarBottomDragSession: calendarBottomDragSession,
-          tabs: tabs,
-          railCollapsed: _railCollapsed,
-          onToggleNavRail: () {
-            setState(() {
-              _railCollapsed = !_railCollapsed;
-            });
-          },
-          onRailCollapsedChanged: (value) {
-            setState(() {
-              _railCollapsed = value;
-            });
-          },
-          onSyncHomeHistoryEntries: _syncHomeHistoryEntries,
-        ),
+        homeBranchActive: homeShellScope?.homeBranchActive ?? false,
+        calendarCanHandleBack: _calendarCanHandleBack,
+        calendarBottomDragSession: calendarBottomDragSession,
+        tabs: tabs,
+        railCollapsed: _railCollapsed,
+        onToggleNavRail: () {
+          setState(() {
+            _railCollapsed = !_railCollapsed;
+          });
+        },
+        onRailCollapsedChanged: (value) {
+          setState(() {
+            _railCollapsed = value;
+          });
+        },
       ),
     );
   }
@@ -2207,13 +2137,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HomeExitPopGuard extends StatefulWidget {
   const _HomeExitPopGuard({
-    required this.homeTabIndex,
-    required this.bottomNavIndex,
+    required this.onChatBack,
+    required this.calendarCanHandleBack,
+    required this.chatCalendarBackChatId,
     required this.child,
   });
 
-  final ValueListenable<int>? homeTabIndex;
-  final ValueListenable<int>? bottomNavIndex;
+  final Future<bool> Function() onChatBack;
+  final ValueListenable<bool> calendarCanHandleBack;
+  final ValueListenable<String?> chatCalendarBackChatId;
   final Widget child;
 
   @override
@@ -2254,67 +2186,72 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
 
   @override
   Widget build(BuildContext context) {
-    final homeNotifier = widget.homeTabIndex;
-    if (homeNotifier == null) {
+    final shell = _HomeShellScope.maybeOf(context);
+    if (shell == null) {
       return widget.child;
     }
-    final bottomNotifier = widget.bottomNavIndex;
+    final homeNotifier = shell.homeTabIndex;
+    final bottomNotifier = shell.bottomNavIndex;
     return ListenableBuilder(
-      listenable: Listenable.merge([homeNotifier, bottomNotifier]),
+      listenable: Listenable.merge([
+        homeNotifier,
+        bottomNotifier,
+        widget.calendarCanHandleBack,
+        widget.chatCalendarBackChatId,
+      ]),
       builder: (context, _) {
         final activeIndex = homeNotifier.value;
         return BlocSelector<
           ChatsCubit,
           ChatsState,
-          ({bool hasOpenChatStack, bool openChatOnPrimaryRoute})
+          ({String? chatId, ChatRouteIndex route})
         >(
-          selector: (state) => (
-            hasOpenChatStack: state.openStack.isNotEmpty,
-            openChatOnPrimaryRoute:
-                state.openStack.isNotEmpty && state.openChatRoute.isMain,
-          ),
-          builder: (context, chatNavigationState) {
-            final hasOpenChatStack = chatNavigationState.hasOpenChatStack;
-            final openChatOnPrimaryRoute =
-                chatNavigationState.openChatOnPrimaryRoute;
-            final selectedBottomIndex = bottomNotifier?.value ?? 0;
+          selector: (state) =>
+              (chatId: state.openJid, route: state.openChatRoute),
+          builder: (context, selection) {
+            final selectedBottomIndex = bottomNotifier.value;
             final bool isPrimaryCalendar =
                 HomeDestination.values[selectedBottomIndex].isCalendar;
+            final nestedCalendarHandlesBack = isPrimaryCalendar
+                ? widget.calendarCanHandleBack.value
+                : selectedBottomIndex == HomeDestination.home.index &&
+                      selection.chatId != null &&
+                      selection.route.isCalendar &&
+                      widget.chatCalendarBackChatId.value == selection.chatId;
             final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
             final canPop =
                 !keyboardVisible &&
                 selectedBottomIndex != HomeDestination.drafts.index &&
                 (isPrimaryCalendar ||
-                    (!openChatOnPrimaryRoute && activeIndex == 0));
+                    nestedCalendarHandlesBack ||
+                    (selection.chatId == null && activeIndex == 0));
             return PopScope(
               canPop: canPop,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
+                if (didPop || nestedCalendarHandlesBack) return;
                 if (_surfaceController.dismissTopSurface()) return;
                 if (canPop) return;
                 if (keyboardVisible) {
                   FocusManager.instance.primaryFocus?.unfocus();
                   return;
                 }
-                final locate = context.read;
                 if (selectedBottomIndex == HomeDestination.drafts.index) {
-                  _HomeShellScope.maybeOf(
-                    context,
-                  )?.setBottomNavIndex(HomeDestination.home.index);
+                  shell.setBottomNavIndex(HomeDestination.home.index);
                   return;
                 }
-                if (openChatOnPrimaryRoute && hasOpenChatStack) {
-                  final chatsState = locate<ChatsCubit>().state;
-                  if (chatsState.openStack.skip(1).isNotEmpty) {
-                    locate<ChatsCubit>().popChat();
+                if (selection.chatId != null) {
+                  unawaited(widget.onChatBack());
+                  return;
+                }
+                if (context.read<HomeBloc>().state.activeTab ==
+                    HomeTab.folders) {
+                  final navigator = shell.folderNavigatorKey.currentState;
+                  if (navigator != null && navigator.canPop()) {
+                    unawaited(navigator.maybePop());
                     return;
                   }
-                  locate<ChatsCubit>().closeAllChats();
-                  return;
                 }
-                if (homeNotifier.value != 0) {
-                  _HomeShellScope.maybeOf(context)?.setHomeTabIndex(0);
-                }
+                if (homeNotifier.value != 0) shell.setHomeTabIndex(0);
               },
               child: AxiSurfaceScope(
                 controller: _surfaceController,
@@ -2447,7 +2384,6 @@ class _HomeContent extends StatefulWidget {
     required this.railCollapsed,
     required this.onToggleNavRail,
     required this.onRailCollapsedChanged,
-    required this.onSyncHomeHistoryEntries,
   });
 
   final CalendarStorageManager storageManager;
@@ -2460,7 +2396,6 @@ class _HomeContent extends StatefulWidget {
   final bool railCollapsed;
   final VoidCallback onToggleNavRail;
   final ValueChanged<bool> onRailCollapsedChanged;
-  final ValueChanged<ChatsState> onSyncHomeHistoryEntries;
 
   @override
   State<_HomeContent> createState() => _HomeContentState();
@@ -2474,8 +2409,13 @@ class _HomeContentState extends State<_HomeContent> {
   final GlobalKey<_NexusState> _nexusKey = GlobalKey<_NexusState>(
     debugLabel: 'home_nexus',
   );
-  final ChatCompactExitController _chatCompactExitController =
-      ChatCompactExitController();
+  final ChatBackController _chatBackController = ChatBackController();
+
+  @override
+  void dispose() {
+    _chatBackController.dispose();
+    super.dispose();
+  }
 
   CalendarStorageManager get storageManager => widget.storageManager;
   FocusNode get shortcutFocusNode => widget.shortcutFocusNode;
@@ -2487,8 +2427,6 @@ class _HomeContentState extends State<_HomeContent> {
   List<HomeTabEntry> get tabs => widget.tabs;
   bool get railCollapsed => widget.railCollapsed;
   VoidCallback get onToggleNavRail => widget.onToggleNavRail;
-  ValueChanged<ChatsState> get onSyncHomeHistoryEntries =>
-      widget.onSyncHomeHistoryEntries;
 
   int _normalizeBottomNavIndex(int index) =>
       index.clamp(0, HomeDestination.values.length - 1).toInt();
@@ -2501,29 +2439,17 @@ class _HomeContentState extends State<_HomeContent> {
     return _chatSessionKey!;
   }
 
-  Future<bool> _handleCompactChatPaneDismiss() async {
+  Future<bool> _requestChatBack() async {
     final locate = context.read;
-    final chatsState = locate<ChatsCubit>().state;
-    if (chatsState.openStack.skip(1).isNotEmpty) {
-      final handled = await _chatCompactExitController.requestPopChat();
-      if (handled != null) {
-        return handled;
-      }
-      if (!mounted) {
-        return false;
-      }
-      locate<ChatsCubit>().popChat();
-      return true;
-    }
-    final handled = await _chatCompactExitController.requestCloseAllChats();
-    if (handled != null) {
-      return handled;
-    }
-    if (!mounted) {
+    final navigation = locate<ChatsCubit>().state.navigation;
+    final chatId = navigation.openJid;
+    if (chatId == null) return false;
+    if (!navigation.route.isMain) {
+      locate<ChatsCubit>().setOpenChatRoute(route: ChatRouteIndex.main);
       return false;
     }
-    locate<ChatsCubit>().closeAllChats();
-    return true;
+    return _chatBackController.requestBack(chatId) ??
+        requestChatNavigation(context, locate<ChatsCubit>().backFromChat);
   }
 
   @override
@@ -2556,10 +2482,7 @@ class _HomeContentState extends State<_HomeContent> {
             _HomeShellScope.maybeOf(context)?.badgeCounts ??
             const HomeResolvedBadgeCounts();
 
-        final Widget mainContent = BlocListener<ChatsCubit, ChatsState>(
-          listenWhen: (previous, current) =>
-              previous.openStack != current.openStack,
-          listener: (context, state) => onSyncHomeHistoryEntries(state),
+        final Widget mainContent = ChatReadingEntryScope(
           child: KeyboardPopScope(
             child: BlocBuilder<ConnectivityCubit, ConnectivityState>(
               builder: (context, state) {
@@ -2582,7 +2505,7 @@ class _HomeContentState extends State<_HomeContent> {
                       pane: pane,
                       active: chatPaneActive,
                       chatCalendarActive: chatCalendarActive,
-                      compactExitController: _chatCompactExitController,
+                      backController: _chatBackController,
                       loadingTitle: chat?.localizedDisplayName(l10n),
                       composerTransport: chatsState.openJid == chatId
                           ? chatsState.navigation.composerTransport
@@ -2631,7 +2554,7 @@ class _HomeContentState extends State<_HomeContent> {
                           onCompactSecondaryDismiss:
                               chatRoute.isDismissibleSubroute
                               ? null
-                              : _handleCompactChatPaneDismiss,
+                              : _requestChatBack,
                           primaryChild: Nexus(
                             key: _nexusKey,
                             badgeCounts: badgeCounts.tabs,
@@ -2807,19 +2730,29 @@ class _HomeContentState extends State<_HomeContent> {
             ),
           ),
         );
-        return ComposeSourceScope(
-          child: ChatReadingEntryScope(
-            child: _HomeActionLayer(
-              hasCalendarBloc: hasCalendarBloc,
-              shortcutFocusNode: shortcutFocusNode,
-              onToggleSearch: () {
-                if (bottomNavIndex?.value == HomeDestination.drafts.index) {
-                  _draftSearchKey.currentState?.toggleFromKeyboard();
-                } else {
-                  _nexusKey.currentState?.toggleSearchFromKeyboard();
-                }
-              },
-              child: PageStorage(bucket: _scrollStorage, child: scaffold),
+        return BlocListener<ChatsCubit, ChatsState>(
+          listenWhen: (previous, current) =>
+              previous.openJid != current.openJid ||
+              (previous.openChatRoute.isCalendar &&
+                  !current.openChatRoute.isCalendar),
+          listener: (_, _) => _chatBackController.clearCalendarBackOwner(),
+          child: _HomeExitPopGuard(
+            onChatBack: _requestChatBack,
+            calendarCanHandleBack: calendarCanHandleBack,
+            chatCalendarBackChatId: _chatBackController.calendarBackChatId,
+            child: ComposeSourceScope(
+              child: _HomeActionLayer(
+                hasCalendarBloc: hasCalendarBloc,
+                shortcutFocusNode: shortcutFocusNode,
+                onToggleSearch: () {
+                  if (bottomNavIndex?.value == HomeDestination.drafts.index) {
+                    _draftSearchKey.currentState?.toggleFromKeyboard();
+                  } else {
+                    _nexusKey.currentState?.toggleSearchFromKeyboard();
+                  }
+                },
+                child: PageStorage(bucket: _scrollStorage, child: scaffold),
+              ),
             ),
           ),
         );
@@ -3034,7 +2967,7 @@ class _HomeSecondaryChatPane extends StatelessWidget {
     required this.pane,
     required this.active,
     required this.chatCalendarActive,
-    required this.compactExitController,
+    required this.backController,
     required this.loadingTitle,
     required this.composerTransport,
   });
@@ -3042,7 +2975,7 @@ class _HomeSecondaryChatPane extends StatelessWidget {
   final HomeSecondaryPane pane;
   final bool active;
   final bool chatCalendarActive;
-  final ChatCompactExitController compactExitController;
+  final ChatBackController backController;
   final String? loadingTitle;
   final MessageTransport? composerTransport;
 
@@ -3066,7 +2999,7 @@ class _HomeSecondaryChatPane extends StatelessWidget {
       syncWithOpenChatRoute: pane.syncWithOpenChatRoute && selected,
       calendarSurfaceActive:
           chatCalendarActive && (selected || !pane.syncWithOpenChatRoute),
-      compactExitController: compactExitController,
+      backController: backController,
     );
   }
 }

@@ -86,8 +86,9 @@ final class AxiSurfaceController extends ChangeNotifier {
       return false;
     }
     final BuildContext? context = FocusManager.instance.primaryFocus?.context;
-    return context != null &&
-        (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0) > 0;
+    if (context == null) return false;
+    return (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0) > 0 ||
+        View.of(context).viewInsets.bottom > 0;
   }
 
   bool dismissActiveKeyboard() {

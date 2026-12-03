@@ -286,29 +286,15 @@ class _GuestCalendarWidgetState
   }
 
   void _handleSystemBackNavigation() {
-    if (_dismissCalendarSurfaceBack()) {
+    final calendarContext = _calendarModalAnchorKey.currentContext;
+    final calendarRoute = calendarContext == null
+        ? null
+        : ModalRoute.of(calendarContext);
+    if (_calendarNavigatorKey.currentState?.canPop() == true ||
+        calendarRoute?.popDisposition == RoutePopDisposition.doNotPop) {
       return;
     }
     _navigateBackToLogin();
-  }
-
-  bool _dismissCalendarSurfaceBack() {
-    if (_calendarNavigatorKey.currentState?.canPop() == true) {
-      return true;
-    }
-    final modalContext =
-        _calendarModalAnchorKey.currentContext ??
-        _calendarNavigatorKey.currentContext;
-    final surfaceController = modalContext == null
-        ? null
-        : AxiSurfaceScope.maybeControllerOf(modalContext);
-    if (surfaceController == null) {
-      return false;
-    }
-    if (surfaceController.dismissActiveKeyboard()) {
-      return true;
-    }
-    return surfaceController.dismissTopSurface();
   }
 
   void _navigateBackToLogin() {

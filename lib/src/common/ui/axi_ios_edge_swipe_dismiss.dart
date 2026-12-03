@@ -115,14 +115,13 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
   }
 
   void _handleHorizontalDragStart(DragStartDetails details) {
-    if (!_gestureEnabled) {
+    if (!_gestureEnabled || _dismissInProgress) {
       return;
     }
     _controller.stop();
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _dragging = true;
-      _dismissInProgress = false;
     });
   }
 
@@ -174,35 +173,34 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
       _dismissInProgress = true;
       _dragging = false;
     });
-    await _animateTo(_dismissedValue);
-    if (!mounted) {
-      return;
+    var dismissed = false;
+    try {
+      final reachedEnd = await _animateTo(_dismissedValue);
+      if (mounted && widget.enabled && reachedEnd) {
+        dismissed = await widget.onDismissRequested();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _dismissInProgress = false;
+        });
+        if (!dismissed) await _animateTo(_shownValue);
+      }
     }
-    final dismissed = await widget.onDismissRequested();
-    if (!mounted) {
-      return;
-    }
-    if (!dismissed) {
-      setState(() {
-        _dismissInProgress = false;
-      });
-      await _animateTo(_shownValue);
-      return;
-    }
-    setState(() {
-      _dismissInProgress = false;
-    });
   }
 
-  Future<void> _animateTo(double value) async {
+  Future<bool> _animateTo(double value) async {
     if (_controller.value == value) {
-      return;
+      return true;
     }
-    await _controller.animateTo(
-      value,
-      duration: _duration,
-      curve: Curves.easeIn,
-    );
+    try {
+      await _controller
+          .animateTo(value, duration: _duration, curve: Curves.easeIn)
+          .orCancel;
+      return true;
+    } on TickerCanceled {
+      return false;
+    }
   }
 }
 

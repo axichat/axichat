@@ -620,7 +620,8 @@ class _ChatRouteOverlayStack extends StatelessWidget {
             ),
             chat: chatEntity,
             calendarAvailable: calendarAvailable,
-            surfacePopEnabled: currentRoute.isCalendar,
+            surfacePopEnabled:
+                chatCalendarSurfaceActive && currentRoute.isCalendar,
             active: chatCalendarSurfaceActive && currentRoute.isCalendar,
             onCanHandleBackChanged: onChatCalendarCanHandleBackChanged,
           ),

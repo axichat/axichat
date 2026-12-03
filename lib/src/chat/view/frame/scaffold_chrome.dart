@@ -203,7 +203,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.showCloseButton,
     required this.canShowSettings,
     required this.isSettingsRoute,
-    required this.showingChatCalendar,
     required this.calendarSurfaceActive,
     required this.pinnedCount,
     required this.navigationActions,
@@ -264,7 +263,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final bool showCloseButton;
   final bool canShowSettings;
   final bool isSettingsRoute;
-  final bool showingChatCalendar;
   final bool calendarSurfaceActive;
   final int pinnedCount;
   final List<AppBarActionItem> navigationActions;
@@ -497,7 +495,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
               isGroupChat: isGroupChat,
               isEmailBacked: isEmailBacked,
               isChatBlocked: isChatBlocked,
-              showingChatCalendar: showingChatCalendar,
               canShowSettings: canShowSettings,
               isSettingsRoute: isSettingsRoute,
               showCloseButton: showCloseButton,
@@ -609,7 +606,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.isGroupChat,
     required this.isEmailBacked,
     required this.isChatBlocked,
-    required this.showingChatCalendar,
     required this.canShowSettings,
     required this.isSettingsRoute,
     required this.showCloseButton,
@@ -648,7 +644,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final bool isGroupChat;
   final bool isEmailBacked;
   final bool isChatBlocked;
-  final bool showingChatCalendar;
   final bool canShowSettings;
   final bool isSettingsRoute;
   final bool showCloseButton;
@@ -734,12 +729,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                         semanticLabel: context.l10n.commonBack,
                         tooltip: context.l10n.commonBack,
                         onPressed: () {
-                          unawaited(
-                            owner._handleCloseAllChatsRequested(
-                              openChatCalendar: showingChatCalendar,
-                              chatState: state,
-                            ),
-                          );
+                          unawaited(owner._requestBack());
                         },
                       ),
                     if (showCloseButton &&

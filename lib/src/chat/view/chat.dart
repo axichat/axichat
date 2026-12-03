@@ -635,44 +635,52 @@ BorderRadius _bubbleBorderRadius({
 
 enum _InlineComposerCloseAction { save, discard, cancel }
 
-final class ChatCompactExitController {
-  Object? _owner;
-  Future<bool> Function()? _closeAllChats;
-  Future<bool> Function()? _popChat;
+final class ChatBackController {
+  String? _chatId;
+  Future<bool> Function()? _onBack;
+  final _calendarBackChatId = ValueNotifier<String?>(null);
 
-  Future<bool?> requestCloseAllChats() async {
-    final closeAllChats = _closeAllChats;
-    if (closeAllChats == null) {
-      return null;
-    }
-    return closeAllChats();
+  ValueListenable<String?> get calendarBackChatId => _calendarBackChatId;
+
+  Future<bool>? requestBack(String chatId) =>
+      _chatId == chatId ? _onBack?.call() : null;
+
+  void _attach(String chatId, Future<bool> Function() onBack) {
+    _chatId = chatId;
+    _onBack = onBack;
   }
 
-  Future<bool?> requestPopChat() async {
-    final popChat = _popChat;
-    if (popChat == null) {
-      return null;
-    }
-    return popChat();
+  void clearCalendarBackOwner() => _calendarBackChatId.value = null;
+
+  void _setCalendarBackChatId(Future<bool> Function() onBack, String? chatId) {
+    if (_onBack == onBack) _calendarBackChatId.value = chatId;
   }
 
-  void _attach(
-    Object owner, {
-    required Future<bool> Function() closeAllChats,
-    required Future<bool> Function() popChat,
-  }) {
-    _owner = owner;
-    _closeAllChats = closeAllChats;
-    _popChat = popChat;
+  void _detach(Future<bool> Function() onBack) {
+    if (_onBack != onBack) return;
+    _chatId = null;
+    _onBack = null;
   }
 
-  void _detach(Object owner) {
-    if (_owner != owner) {
-      return;
+  void dispose() => _calendarBackChatId.dispose();
+}
+
+Future<bool> requestChatNavigation(
+  BuildContext context,
+  Future<bool> Function() navigate,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final unavailable = context.l10n.commonActionUnavailable;
+  final duration = context.motion.shortSnackBarDuration;
+  try {
+    return await navigate();
+  } on XmppException {
+    if (messenger != null && messenger.mounted) {
+      messenger.showSnackBar(
+        AxiSnackBar(content: Text(unavailable), duration: duration),
+      );
     }
-    _owner = null;
-    _closeAllChats = null;
-    _popChat = null;
+    return false;
   }
 }
 
@@ -684,7 +692,7 @@ class Chat extends StatelessWidget {
     this.isOpen = true,
     this.syncWithOpenChatRoute = true,
     this.calendarSurfaceActive = true,
-    this.compactExitController,
+    this.backController,
     this.onExternalEmailSettingsRequested,
     this.composerTransport,
     this.loadingTitle,
@@ -695,7 +703,7 @@ class Chat extends StatelessWidget {
   final bool isOpen;
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
-  final ChatCompactExitController? compactExitController;
+  final ChatBackController? backController;
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
   final String? loadingTitle;
@@ -717,7 +725,7 @@ class Chat extends StatelessWidget {
         isOpen: isOpen,
         syncWithOpenChatRoute: syncWithOpenChatRoute,
         calendarSurfaceActive: calendarSurfaceActive,
-        compactExitController: compactExitController,
+        backController: backController,
         onExternalEmailSettingsRequested: onExternalEmailSettingsRequested,
         composerTransport: composerTransport,
       );
@@ -757,7 +765,7 @@ class _ChatSession extends StatefulWidget {
     required this.isOpen,
     required this.syncWithOpenChatRoute,
     required this.calendarSurfaceActive,
-    required this.compactExitController,
+    required this.backController,
     required this.onExternalEmailSettingsRequested,
     required this.composerTransport,
   });
@@ -768,7 +776,7 @@ class _ChatSession extends StatefulWidget {
   final bool isOpen;
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
-  final ChatCompactExitController? compactExitController;
+  final ChatBackController? backController;
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
 
@@ -1051,7 +1059,6 @@ class _ChatState extends State<_ChatSession> {
   var _readThresholdSyncScheduled = false;
   final Object _composerTapRegionGroup = Object();
   final Object _selectionTapRegionGroup = Object();
-  final Object _compactExitControllerOwner = Object();
   double _bottomSectionHeight = 0.0;
   int? _outsideTapPointer;
   Offset? _outsideTapStart;
@@ -1112,32 +1119,6 @@ class _ChatState extends State<_ChatSession> {
   void _dismissTextInputFocus() {
     _inlineComposerController.unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
-  }
-
-  void _attachCompactExitController() {
-    widget.compactExitController?._attach(
-      _compactExitControllerOwner,
-      closeAllChats: _requestCloseAllChatsFromCompactDismiss,
-      popChat: _requestPopChatFromCompactDismiss,
-    );
-  }
-
-  Future<bool> _requestCloseAllChatsFromCompactDismiss() {
-    return _requestCloseAllChats(
-      openChatCalendar:
-          context.read<ChatsCubit>().state.openChatCalendar ||
-          _chatRoute.isCalendar,
-      chatState: context.read<ChatBloc>().state,
-    );
-  }
-
-  Future<bool> _requestPopChatFromCompactDismiss() {
-    return _requestPopChat(
-      openChatCalendar:
-          context.read<ChatsCubit>().state.openChatCalendar ||
-          _chatRoute.isCalendar,
-      chatState: context.read<ChatBloc>().state,
-    );
   }
 
   void _recreateInlineComposer() {
@@ -7002,90 +6983,43 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  Future<bool> _prepareChatExit({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
+  Future<bool> _prepareChatExit({bool forward = false}) async {
+    final navigation = context.read<ChatsCubit>().state.navigation;
+    if (!widget.active) return false;
+    if (navigation.openJid != widget.initialChat.chatId &&
+        !(forward &&
+            navigation.openJid == null &&
+            navigation.forwardStack.isNotEmpty &&
+            widget.initialChat.isAxichatWelcomeThread)) {
+      return false;
+    }
     _dismissTextInputFocus();
-    if (!_chatRoute.isMain || openChatCalendar) {
+    if (!_chatRoute.isMain || navigation.chatCalendarOpen) {
       _returnToMainRoute();
       return false;
     }
-    return _handleInlineComposerCloseRequest(chatState);
-  }
-
-  Future<bool> _requestCloseAllChats({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
-    final openStack = context.read<ChatsCubit>().state.openStack;
-    if (!await _prepareChatExit(
-      openChatCalendar: openChatCalendar,
-      chatState: chatState,
-    )) {
-      return false;
-    }
-    if (!mounted ||
-        !listEquals(openStack, context.read<ChatsCubit>().state.openStack)) {
-      return false;
-    }
-    context.read<ChatsCubit>().closeAllChats();
-    return true;
-  }
-
-  Future<void> _handleCloseAllChatsRequested({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
-    await _requestCloseAllChats(
-      openChatCalendar: openChatCalendar,
-      chatState: chatState,
+    final confirmed = await _handleInlineComposerCloseRequest(
+      context.read<ChatBloc>().state,
     );
+    return confirmed &&
+        mounted &&
+        widget.active &&
+        context.read<ChatsCubit>().state.navigation == navigation;
   }
 
-  Future<bool> _requestPopChat({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
-    final openStack = context.read<ChatsCubit>().state.openStack;
-    if (!await _prepareChatExit(
-      openChatCalendar: openChatCalendar,
-      chatState: chatState,
-    )) {
-      return false;
-    }
-    if (!mounted ||
-        !listEquals(openStack, context.read<ChatsCubit>().state.openStack)) {
-      return false;
-    }
-    context.read<ChatsCubit>().popChat();
-    return true;
+  Future<bool> _requestBack() async {
+    final back = context.read<ChatsCubit>().backFromChat;
+    if (!await _prepareChatExit() || !mounted) return false;
+    return requestChatNavigation(context, back);
   }
 
-  Future<void> _handlePopChatRequested({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
-    await _requestPopChat(
-      openChatCalendar: openChatCalendar,
-      chatState: chatState,
-    );
-  }
-
-  Future<void> _handleRestoreChatRequested({
-    required bool openChatCalendar,
-    required ChatState chatState,
-  }) async {
-    if (!await _prepareChatExit(
-      openChatCalendar: openChatCalendar,
-      chatState: chatState,
-    )) {
-      return;
-    }
-    if (!mounted) {
-      return;
-    }
-    context.read<ChatsCubit>().restoreChat();
+  Future<void> _requestForward() async {
+    final restore = context.read<ChatsCubit>().restoreChat;
+    if (!await _prepareChatExit(forward: true) || !mounted) return;
+    await requestChatNavigation(context, () async {
+      await restore();
+      return true;
+    });
   }
 
   Future<void> _handleEditMessage(Message message) async {
@@ -9209,7 +9143,7 @@ class _ChatState extends State<_ChatSession> {
     _initializeComposerDelivery(initialState);
     _emojiPopoverController = AxiPopoverController();
     _recreateInlineComposer();
-    _attachCompactExitController();
+    widget.backController?._attach(widget.initialChat.chatId, _requestBack);
     _scrollController = ScrollController()
       ..addListener(_scheduleReadThresholdSync);
     _syncSelectionCaches(context.read<ChatBloc>().state, notify: false);
@@ -9255,11 +9189,11 @@ class _ChatState extends State<_ChatSession> {
       _historyScrollTargetRequest = null;
       _historyFocusController.cancelPendingReveal();
     }
-    if (oldWidget.compactExitController == widget.compactExitController) {
+    if (oldWidget.backController == widget.backController) {
       return;
     }
-    oldWidget.compactExitController?._detach(_compactExitControllerOwner);
-    _attachCompactExitController();
+    oldWidget.backController?._detach(_requestBack);
+    widget.backController?._attach(widget.initialChat.chatId, _requestBack);
   }
 
   @override
@@ -9280,7 +9214,7 @@ class _ChatState extends State<_ChatSession> {
 
   @override
   void dispose() {
-    widget.compactExitController?._detach(_compactExitControllerOwner);
+    widget.backController?._detach(_requestBack);
     _historyFocusController.dispose();
     _cancelInlineAttachmentPreparation();
     unawaited(
@@ -9807,8 +9741,6 @@ class _ChatState extends State<_ChatSession> {
                 final openStack = chatsState()?.openStack ?? const <String>[];
                 final forwardStack =
                     chatsState()?.forwardStack ?? const <String>[];
-                final bool openChatCalendar =
-                    chatsState()?.openChatCalendar ?? false;
 
                 final selfUserId = isGroupChat && myOccupantJid != null
                     ? myOccupantJid
@@ -9836,26 +9768,19 @@ class _ChatState extends State<_ChatSession> {
                                       true));
                 final canTogglePins = !readOnly && canManagePins;
                 final int pinnedCount = state.pinnedMessages.length;
-                final bool showingChatCalendar =
-                    openChatCalendar || _chatRoute.isCalendar;
                 final mediaQuery = MediaQuery.sizeOf(context);
                 final bool isCompactChat = mediaQuery.width < smallScreen;
                 final bool showCloseButton =
                     !readOnly && (!isWelcomeChat || isCompactChat);
                 final List<AppBarActionItem> navigationActions =
                     <AppBarActionItem>[
-                      if (!readOnly && openStack.length > 1)
+                      if (!showCloseButton && !readOnly && openStack.length > 1)
                         AppBarActionItem(
                           key: 'back',
                           label: context.l10n.chatBack,
                           iconData: LucideIcons.arrowLeft,
                           onPressed: () {
-                            unawaited(
-                              _handlePopChatRequested(
-                                openChatCalendar: openChatCalendar,
-                                chatState: state,
-                              ),
-                            );
+                            unawaited(_requestBack());
                           },
                         ),
                       if (!readOnly && forwardStack.isNotEmpty)
@@ -9864,12 +9789,7 @@ class _ChatState extends State<_ChatSession> {
                           label: context.l10n.chatMessageOpenChat,
                           iconData: LucideIcons.arrowRight,
                           onPressed: () {
-                            unawaited(
-                              _handleRestoreChatRequested(
-                                openChatCalendar: openChatCalendar,
-                                chatState: state,
-                              ),
-                            );
+                            unawaited(_requestForward());
                           },
                         ),
                       if (!readOnly &&
@@ -9922,7 +9842,6 @@ class _ChatState extends State<_ChatSession> {
                   showCloseButton: showCloseButton,
                   canShowSettings: canShowSettings,
                   isSettingsRoute: isSettingsRoute,
-                  showingChatCalendar: showingChatCalendar,
                   calendarSurfaceActive: widget.calendarSurfaceActive,
                   pinnedCount: pinnedCount,
                   navigationActions: navigationActions,
@@ -10551,7 +10470,17 @@ class _ChatState extends State<_ChatSession> {
     if (!mounted) {
       return;
     }
+    _reportChatCalendarBackOwner();
     _updateChatRouteHistoryEntry();
+  }
+
+  void _reportChatCalendarBackOwner() {
+    widget.backController?._setCalendarBackChatId(
+      _requestBack,
+      _chatCalendarCanHandleBack && widget.calendarSurfaceActive
+          ? widget.initialChat.chatId
+          : null,
+    );
   }
 
   void _clearChatRouteHistoryEntry() {
@@ -10561,7 +10490,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _updateChatRouteHistoryEntry() {
-    if (!widget.syncWithOpenChatRoute) {
+    if (!widget.syncWithOpenChatRoute || widget.backController != null) {
       _clearChatRouteHistoryEntry();
       return;
     }

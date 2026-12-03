@@ -1253,6 +1253,17 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.openChat(jid);
   }
 
+  Future<bool> backFromChat() async {
+    final departing = state.openJid;
+    if (departing == null) return false;
+    if (state.openStack.length > 1) {
+      await popChat();
+    } else {
+      await closeAllChats();
+    }
+    return state.openJid != departing;
+  }
+
   Future<void> popChat() async {
     final navigation = state.navigation;
     if (navigation.stack.isEmpty) return;

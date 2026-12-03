@@ -105,21 +105,25 @@ class _NexusState extends State<Nexus> {
         builder: (context, searchState) {
           return BlocBuilder<ChatsCubit, ChatsState>(
             builder: (context, chatsState) {
-              return _NexusScaffold(
-                searchPanelKey: _searchPanelKey,
-                active: widget.active,
-                badgeCounts: widget.badgeCounts,
-                tabs: widget.tabs,
-                navPlacement: widget.navPlacement,
-                showNavigationRail: widget.showNavigationRail,
-                navRailCollapsed: widget.navRailCollapsed,
-                onToggleNavRail: widget.onToggleNavRail,
-                selectedIndex: _tabController?.index ?? 0,
-                onDestinationSelected: _handleRailSelection,
-                searchState: searchState,
-                chatsState: chatsState,
-                demoPhase: _demoPhase,
-                onTriggerDemoInteractivePhase: _triggerDemoInteractivePhase,
+              return AxiRouteVisibility(
+                current:
+                    widget.active && AxiRouteVisibility.isCurrentOf(context),
+                child: _NexusScaffold(
+                  searchPanelKey: _searchPanelKey,
+                  active: widget.active,
+                  badgeCounts: widget.badgeCounts,
+                  tabs: widget.tabs,
+                  navPlacement: widget.navPlacement,
+                  showNavigationRail: widget.showNavigationRail,
+                  navRailCollapsed: widget.navRailCollapsed,
+                  onToggleNavRail: widget.onToggleNavRail,
+                  selectedIndex: _tabController?.index ?? 0,
+                  onDestinationSelected: _handleRailSelection,
+                  searchState: searchState,
+                  chatsState: chatsState,
+                  demoPhase: _demoPhase,
+                  onTriggerDemoInteractivePhase: _triggerDemoInteractivePhase,
+                ),
               );
             },
           );

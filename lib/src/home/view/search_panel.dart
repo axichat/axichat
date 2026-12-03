@@ -21,7 +21,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   ValueListenable<FolderHomeSection?>? _foldersSectionNotifier;
 
   void toggleFromKeyboard() {
-    if (!widget.active) return;
+    if (!widget.active || !AxiRouteVisibility.isCurrentOf(context)) return;
     final state = context.read<HomeBloc>().state;
     final presentation = _resolveHomeSearchPresentation(
       context,
