@@ -84,7 +84,9 @@ final class RecipientFolderRulesSnapshot {
   }
 
   static RecipientFolderRule? _readRule(mox.XMLNode node) {
-    if (node.attributes['xmlns'] != RecipientFolderRulesPubSubManager.node) {
+    final namespace = node.attributes['xmlns'];
+    if (namespace != null &&
+        namespace != RecipientFolderRulesPubSubManager.node) {
       return null;
     }
     final ruleId = node.attributes['rule_id']?.toString();
