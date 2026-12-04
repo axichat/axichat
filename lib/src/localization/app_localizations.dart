@@ -16401,7 +16401,7 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppAccountJidLabel.
   ///
   /// In en, this message translates to:
-  /// **'XMPP address'**
+  /// **'JID'**
   String get linkedXmppAccountJidLabel;
 
   /// No description provided for @linkedXmppPasswordOptionalHint.
@@ -16541,6 +16541,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Link an account other than your main Axichat account.'**
   String get linkedXmppPrincipalAccountError;
+
+  /// Validation error when trying to link a hosted @axi.im account.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t link an @axi.im account.'**
+  String get linkedAxiImAccountError;
 
   /// No description provided for @linkedXmppPortError.
   ///

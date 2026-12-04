@@ -9057,7 +9057,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppEditAccount => '关联帐户设置';
 
   @override
-  String get linkedXmppAccountJidLabel => 'XMPP 地址';
+  String get linkedXmppAccountJidLabel => 'JID';
 
   @override
   String get linkedXmppPasswordOptionalHint => '密码（留空以保留当前密码）';
@@ -9134,6 +9134,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get linkedXmppPrincipalAccountError => '请关联主 Axichat 账户以外的账户。';
+
+  @override
+  String get linkedAxiImAccountError => '无法关联 @axi.im 账户。';
 
   @override
   String get linkedXmppPortError => '请输入 1 至 65535 之间的端口。';
@@ -19364,7 +19367,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppEditAccount => '連結帳戶設定';
 
   @override
-  String get linkedXmppAccountJidLabel => 'XMPP 地址';
+  String get linkedXmppAccountJidLabel => 'JID';
 
   @override
   String get linkedXmppPasswordOptionalHint => '密碼（留空以保留現有密碼）';
@@ -19441,6 +19444,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get linkedXmppPrincipalAccountError => '請連結主 Axichat 帳戶以外的帳戶。';
+
+  @override
+  String get linkedAxiImAccountError => '無法連結 @axi.im 帳戶。';
 
   @override
   String get linkedXmppPortError => '請輸入 1 至 65535 之間的連接埠。';

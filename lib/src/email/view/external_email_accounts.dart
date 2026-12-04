@@ -439,12 +439,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     super.dispose();
   }
 
-  String? _presetError(String value) {
+  String? _addressError(String value) {
     final address = normalizedAddressValue(value);
+    if (address == null || !address.isValidEmailAddress) return null;
+    if (_creatingAccount && isAxiImAccountAddress(address)) {
+      return context.l10n.linkedAxiImAccountError;
+    }
     final provider = _provider;
     if (provider == null ||
-        address == null ||
-        !address.isValidEmailAddress ||
         ExternalEmailProvider.isMicrosoftAddress(address) ||
         provider.acceptsAddressDomain(address)) {
       return null;
@@ -455,12 +457,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     );
   }
 
-  String? _validateAddress(String value) {
+  String? _validateAddressSyntax(String value) {
     final address = normalizedAddressValue(value);
     if (address == null || !address.isValidEmailAddress) {
       return context.l10n.externalEmailAccountInvalidAddress;
     }
-    return _presetError(value);
+    return null;
   }
 
   String? _validatePassword(String value) {
@@ -472,7 +474,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
 
   Future<void> _save() async {
     if (_busy ||
-        _presetError(_addressController.text) != null ||
+        _addressError(_addressController.text) != null ||
         _formKey.currentState?.validateAndFocus() != true) {
       return;
     }
@@ -691,8 +693,8 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       onSubmitted: _busy
                           ? null
                           : (_) => _passwordFocusNode.requestFocus(),
-                      error: _presetError(_addressController.text),
-                      validator: _validateAddress,
+                      error: _addressError(_addressController.text),
+                      validator: _validateAddressSyntax,
                       onChanged: (_) => setState(() {}),
                       autofillHints: const <String>[AutofillHints.username],
                     ),
@@ -861,7 +863,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                               normalizedAddressValue(_addressController.text),
                       onPressed:
                           _busy ||
-                              _presetError(_addressController.text) != null ||
+                              _addressError(_addressController.text) != null ||
                               provider == ExternalEmailProvider.microsoft ||
                               ExternalEmailProvider.isMicrosoftAddress(
                                 _addressController.text,

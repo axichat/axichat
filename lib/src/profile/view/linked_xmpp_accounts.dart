@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -412,6 +413,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
         domainPart.isEmpty) {
       return context.l10n.jidInputInvalid;
     }
+    if (_creatingAccount && isAxiImAccountAddress(accountJid)) {
+      return context.l10n.linkedAxiImAccountError;
+    }
     if (sameBareAddress(accountJid, widget.state.principalJid)) {
       return context.l10n.linkedXmppPrincipalAccountError;
     }
@@ -526,6 +530,10 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final linkedAccountDomains = [
+      for (final domain in xmppAddressDomainHints)
+        if (domain != EndpointConfig.axiImDomain) domain,
+    ];
     return Form(
       key: _formKey,
       child: Column(
@@ -552,12 +560,13 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     readOnly: !_canCorrectAddress || widget.state.busy,
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                    onChanged: (_) => setState(() {}),
                     validator: _validateJid,
                     autofillHints: const [AutofillHints.username],
                     requireEmailAddress: false,
                     knownAddresses: const [],
-                    suggestionDomains: xmppAddressDomainHints.toSet(),
-                    preferredDomains: xmppAddressDomainHints,
+                    suggestionDomains: linkedAccountDomains.toSet(),
+                    preferredDomains: linkedAccountDomains,
                   )
                 : AxiTextFormField(
                     variant: context.designMode.isRefined
@@ -571,6 +580,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     autocorrect: false,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
+                    onChanged: (_) => setState(() {}),
                     validator: _validateJid,
                     autofillHints: const <String>[AutofillHints.username],
                   ),
@@ -743,7 +753,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                 ),
                 onPressed: widget.state.busy ? null : _save,
                 child: Text(
-                  widget.account == null
+                  _creatingAccount
                       ? context.l10n.commonConnect
                       : context.l10n.commonSave,
                 ),
@@ -932,6 +942,8 @@ extension on LinkedXmppAccountFailure {
     LinkedXmppAccountFailure.invalidAccountJid => l10n.jidInputInvalid,
     LinkedXmppAccountFailure.principalAccountCannotBeLinked =>
       l10n.linkedXmppPrincipalAccountError,
+    LinkedXmppAccountFailure.axiImAccountCannotBeLinked =>
+      l10n.linkedAxiImAccountError,
     LinkedXmppAccountFailure.passwordRequired => l10n.authPasswordRequired,
     LinkedXmppAccountFailure.invalidEndpoint =>
       l10n.linkedXmppServerFieldsError,

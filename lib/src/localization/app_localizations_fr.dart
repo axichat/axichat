@@ -9783,7 +9783,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get linkedXmppEditAccount => 'Paramètres du compte lié';
 
   @override
-  String get linkedXmppAccountJidLabel => 'Adresse XMPP';
+  String get linkedXmppAccountJidLabel => 'JID';
 
   @override
   String get linkedXmppPasswordOptionalHint =>
@@ -9865,6 +9865,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get linkedXmppPrincipalAccountError =>
       'Associez un compte autre que votre compte Axichat principal.';
+
+  @override
+  String get linkedAxiImAccountError =>
+      'Vous ne pouvez pas associer de compte @axi.im.';
 
   @override
   String get linkedXmppPortError =>

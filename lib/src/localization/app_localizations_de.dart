@@ -9753,7 +9753,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get linkedXmppEditAccount => 'Einstellungen des verknüpften Kontos';
 
   @override
-  String get linkedXmppAccountJidLabel => 'XMPP-Adresse';
+  String get linkedXmppAccountJidLabel => 'JID';
 
   @override
   String get linkedXmppPasswordOptionalHint =>
@@ -9835,6 +9835,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get linkedXmppPrincipalAccountError =>
       'Verknüpfe ein anderes Konto als dein Axichat-Hauptkonto.';
+
+  @override
+  String get linkedAxiImAccountError =>
+      'Du kannst kein @axi.im-Konto verknüpfen.';
 
   @override
   String get linkedXmppPortError => 'Gib einen Port zwischen 1 und 65535 ein.';

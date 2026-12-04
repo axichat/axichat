@@ -9569,7 +9569,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get linkedXmppEditAccount => 'Linked account settings';
 
   @override
-  String get linkedXmppAccountJidLabel => 'XMPP address';
+  String get linkedXmppAccountJidLabel => 'JID';
 
   @override
   String get linkedXmppPasswordOptionalHint =>
@@ -9651,6 +9651,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get linkedXmppPrincipalAccountError =>
       'Link an account other than your main Axichat account.';
+
+  @override
+  String get linkedAxiImAccountError => 'You can’t link an @axi.im account.';
 
   @override
   String get linkedXmppPortError => 'Enter a port from 1 to 65535.';

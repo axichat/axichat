@@ -3091,6 +3091,9 @@ class EmailService {
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
+      if (isAxiImAccountAddress(normalizedAddress)) {
+        throw ExternalEmailAccountFailure.axiImAddress;
+      }
       final password = appPassword;
       if (ExternalEmailProvider.isMicrosoftAddress(normalizedAddress)) {
         throw ExternalEmailAccountFailure.unsupported;

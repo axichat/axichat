@@ -47,6 +47,7 @@ enum LinkedXmppAccountFailure {
   invalidPrincipalJid,
   invalidAccountJid,
   principalAccountCannotBeLinked,
+  axiImAccountCannotBeLinked,
   passwordRequired,
   accountAlreadyLinked,
   accountNotFound,
@@ -762,6 +763,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       }
       final normalizedPrincipalJid = _normalizePrincipalJid(principalJid);
       final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
+      if (isAxiImAccountAddress(normalizedAccountJid)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.axiImAccountCannotBeLinked,
+        );
+      }
       if (normalizedPrincipalJid == normalizedAccountJid) {
         throw const LinkedXmppAccountException(
           LinkedXmppAccountFailure.principalAccountCannotBeLinked,

@@ -110,6 +110,7 @@ enum ExternalEmailAccountFailure implements Exception {
   missingOutgoingPassword,
   duplicate,
   principalAddress,
+  axiImAddress,
   authentication,
   configuration,
   unsupported,
@@ -148,6 +149,7 @@ enum ExternalEmailAccountFailure implements Exception {
     ExternalEmailAccountFailure.duplicate => l10n.externalEmailAccountDuplicate,
     ExternalEmailAccountFailure.principalAddress =>
       l10n.externalEmailAccountPrincipalAddress,
+    ExternalEmailAccountFailure.axiImAddress => l10n.linkedAxiImAccountError,
     ExternalEmailAccountFailure.authentication =>
       l10n.externalEmailAccountAuthenticationFailed,
     ExternalEmailAccountFailure.configuration =>

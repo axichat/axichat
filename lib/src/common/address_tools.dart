@@ -428,6 +428,16 @@ bool isAxiJid(String? raw, {String? axiDomain}) {
   return _isAxiJidInternal(raw, axiDomain: axiDomain);
 }
 
+bool isAxiImAccountAddress(String address) {
+  final domain = addressDomainPart(address);
+  if (domain == null) return false;
+  try {
+    return _emailDomainToAscii(domain) == EndpointConfig.axiImDomain;
+  } on FormatException {
+    return false;
+  }
+}
+
 bool isOwnEmailDeliveryAddress({
   required String accountJid,
   required String address,
