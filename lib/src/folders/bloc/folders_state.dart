@@ -90,6 +90,8 @@ class FoldersState extends Equatable {
     required this.unreadChats,
     required this.items,
     this.hasMoreItems = false,
+    this.hasMoreLocalItems = false,
+    this.serverHistoryChecked = false,
     this.itemsLoading = true,
     this.itemsFailed = false,
     this.query = '',
@@ -112,6 +114,8 @@ class FoldersState extends Equatable {
   final List<Chat>? unreadChats;
   final List<FolderMessageItem>? items;
   final bool hasMoreItems;
+  final bool hasMoreLocalItems;
+  final bool serverHistoryChecked;
   final bool itemsLoading;
   final bool itemsFailed;
   final String query;
@@ -219,6 +223,8 @@ class FoldersState extends Equatable {
     List<FolderMessageItem>? items,
     bool clearItems = false,
     bool? hasMoreItems,
+    bool? hasMoreLocalItems,
+    bool? serverHistoryChecked,
     bool? itemsLoading,
     bool? itemsFailed,
     String? query,
@@ -247,6 +253,8 @@ class FoldersState extends Equatable {
       unreadChats: unreadChats ?? this.unreadChats,
       items: clearItems ? null : items ?? this.items,
       hasMoreItems: hasMoreItems ?? this.hasMoreItems,
+      hasMoreLocalItems: hasMoreLocalItems ?? this.hasMoreLocalItems,
+      serverHistoryChecked: serverHistoryChecked ?? this.serverHistoryChecked,
       itemsLoading: itemsLoading ?? this.itemsLoading,
       itemsFailed: itemsFailed ?? this.itemsFailed,
       query: query ?? this.query,
@@ -277,6 +285,8 @@ class FoldersState extends Equatable {
     unreadChats,
     items,
     hasMoreItems,
+    hasMoreLocalItems,
+    serverHistoryChecked,
     itemsLoading,
     itemsFailed,
     query,

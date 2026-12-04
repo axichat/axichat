@@ -2674,7 +2674,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftAutosaving.
   ///
   /// In en, this message translates to:
-  /// **'Saving…'**
+  /// **'Autosaving…'**
   String get draftAutosaving;
 
   /// No description provided for @draftAutosave.
@@ -10580,7 +10580,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyEmailWindow.
   ///
   /// In en, this message translates to:
-  /// **'Only Inbox and Sent are imported. The batch size applies to Inbox. Sent mail is included back to the oldest email on this device.'**
+  /// **'Inbox is checked in batches. Sent is checked for the same period.'**
   String get historyEmailWindow;
 
   /// No description provided for @historyImportPaused.
@@ -18708,6 +18708,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages could not be loaded. Try again.'**
   String get folderLoadMessagesFailed;
+
+  /// No description provided for @chatPinRetention.
+  ///
+  /// In en, this message translates to:
+  /// **'Pins last 31 days'**
+  String get chatPinRetention;
+
+  /// No description provided for @draftHistoryLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading older drafts…'**
+  String get draftHistoryLoading;
+
+  /// No description provided for @draftHistoryLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more drafts'**
+  String get draftHistoryLoadMore;
+
+  /// No description provided for @draftHistoryRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading older drafts'**
+  String get draftHistoryRetry;
+
+  /// No description provided for @draftSentStatusNotSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent status couldn’t sync'**
+  String get draftSentStatusNotSynced;
+
+  /// No description provided for @folderLoadingMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading more messages…'**
+  String get folderLoadingMore;
+
+  /// No description provided for @folderRetryLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading messages'**
+  String get folderRetryLoad;
+
+  /// No description provided for @chatMessageNoTextPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'No text preview'**
+  String get chatMessageNoTextPreview;
+
+  /// No description provided for @historyEmailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Email history'**
+  String get historyEmailTitle;
+
+  /// No description provided for @historyOlderAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'More history available'**
+  String get historyOlderAvailable;
+
+  /// No description provided for @historyOlderExhausted.
+  ///
+  /// In en, this message translates to:
+  /// **'No older messages remain'**
+  String get historyOlderExhausted;
+
+  /// No description provided for @historyOlderUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining history unknown'**
+  String get historyOlderUnknown;
+
+  /// No description provided for @historyCheckingEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking email history'**
+  String get historyCheckingEmail;
+
+  /// No description provided for @historyImportingEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing email'**
+  String get historyImportingEmail;
+
+  /// No description provided for @emailSentAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent as'**
+  String get emailSentAs;
 }
 
 class _AppLocalizationsDelegate

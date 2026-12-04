@@ -2246,6 +2246,8 @@ class DeltaContextHandle implements ffi.Finalizable {
         }
         return DeltaOriginalRecipients.withAuthors(
           authors: List<String>.unmodifiable(authors.cast<String>()),
+          fromName:
+              json['fromName'] is String ? json['fromName'] as String : null,
           to: toAddresses,
           cc: ccAddresses,
         );
@@ -3551,7 +3553,7 @@ class DeltaContact {
 
 class DeltaOriginalRecipients {
   const DeltaOriginalRecipients(
-      {String? from, required this.to, required this.cc})
+      {String? from, required this.to, required this.cc, this.fromName})
       : _singleAuthor = from,
         _authors = const [];
 
@@ -3559,6 +3561,7 @@ class DeltaOriginalRecipients {
     required List<String> authors,
     required this.to,
     required this.cc,
+    this.fromName,
   })  : _authors = authors,
         _singleAuthor = null;
 
@@ -3569,6 +3572,7 @@ class DeltaOriginalRecipients {
         null => _authors,
       };
   String? get from => authors.singleOrNull;
+  final String? fromName;
   final List<String> to;
   final List<String> cc;
 }

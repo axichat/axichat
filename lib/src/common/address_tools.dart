@@ -457,6 +457,26 @@ bool isOwnEmailDeliveryAddress({
       incoming.substring(0, tagStart) == local;
 }
 
+bool isEmailSubaddressOf(String address, {required String mailbox}) =>
+    emailSubaddressTag(address, mailbox: mailbox) != null;
+
+String? emailSubaddressTag(String address, {required String mailbox}) {
+  final owner = addressAutocompleteParts(validatedEmailAddress(mailbox));
+  final candidate = addressAutocompleteParts(validatedEmailAddress(address));
+  if (owner == null || candidate == null) return null;
+  if (_emailDomainToAscii(owner.domainPart) !=
+      _emailDomainToAscii(candidate.domainPart)) {
+    return null;
+  }
+  final tagPrefix = '${owner.localPart.toLowerCase()}+';
+  final localPart = candidate.localPart.toLowerCase();
+  if (!localPart.startsWith(tagPrefix) ||
+      localPart.length == tagPrefix.length) {
+    return null;
+  }
+  return localPart.substring(tagPrefix.length);
+}
+
 bool _isAxiJidInternal(String? raw, {String? axiDomain}) {
   final targetDomain = _normalizeDomain(axiDomain);
   if (targetDomain == null) return false;

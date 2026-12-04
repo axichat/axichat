@@ -536,6 +536,22 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         copyValue: accountJid,
                         copyLabel: copyLabel,
                       ),
+                    if (transport.isEmail && isFromSelf)
+                      if (message.originalEmailSenderName case final name?)
+                        _MessageDetailsInfo(
+                          label: l10n.emailSentAs,
+                          value: name,
+                          copyValue: name,
+                          copyLabel: copyLabel,
+                        ),
+                    if (transport.isEmail && !isFromSelf)
+                      for (final address in message.addressedEmailSubaddresses)
+                        _MessageDetailsInfo(
+                          label: l10n.emailAddressedTo,
+                          value: address,
+                          copyValue: address,
+                          copyLabel: copyLabel,
+                        ),
                     if (metadataItems.isNotEmpty)
                       Column(
                         spacing: spacing.s,

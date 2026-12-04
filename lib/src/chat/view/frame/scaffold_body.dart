@@ -887,7 +887,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   outboundClampedBubbleWidth + selectionOuterInset,
                 );
                 final messageRowMaxWidth = rawContentWidth;
-                const pinnedPreviewMessagePrefix = 'pinned-preview:';
                 final composerOverlaySpacer =
                     ChatTimelineComposerOverlaySpacerItem(
                       id: _composerOverlaySpacerMessageId,
@@ -1514,7 +1513,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   chatCalendarAvailable: chatCalendarAvailable,
                   personalCalendarAvailable: personalCalendarAvailable,
                   attachmentsBlockedForChat: attachmentsBlockedForChat,
-                  pinnedPreviewMessagePrefix: pinnedPreviewMessagePrefix,
                   isGroupChat: isGroupChat,
                   isEmailChat: isEmailChat,
                   currentUserId: currentUserId,
@@ -1600,7 +1598,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                     metadataId: metadataId,
                   ),
                   loadedEmailImageMessageIds: owner._loadedEmailImageMessageIds,
-                  onEmailImagesApproved: owner._handleEmailImagesApproved,
                   attachmentsForMessage: attachmentsForMessage,
                   reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
                   participantsForBanner: owner._participantsForBanner,

@@ -152,7 +152,11 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
             : _sentFolder;
         return AxiSheetScaffold.sections(
           header: AxiSheetHeader(
-            title: Text(l10n.historyImportTitle),
+            title: Text(
+              selected?.transport.isEmail == true
+                  ? l10n.historyEmailTitle
+                  : l10n.historyImportTitle,
+            ),
             onClose: () => Navigator.of(context).pop(),
           ),
           sections: [
@@ -532,6 +536,10 @@ extension HistoryStageLabel on HistoryProgress {
   ];
 
   String? activeCountLabel(AppLocalizations l10n) {
+    if (source.transport.isEmail && !live) {
+      final counts = mailboxCounts(l10n);
+      return counts.isEmpty ? null : counts.join(' · ');
+    }
     if (sentIndex case final index?) {
       return '${l10n.historySentLabel} ${index.checked}/${index.total}';
     }
@@ -550,8 +558,8 @@ extension HistoryStageLabel on HistoryProgress {
       HistoryStage.paused => l10n.historyImportPaused,
       HistoryStage.sentUnavailable => l10n.historySentUnavailable,
       HistoryStage.chooseFolder => l10n.historyChooseSentFolder,
-      HistoryStage.indexingSent => l10n.historyIndexingSent,
-      HistoryStage.importingSent => l10n.historyImportingSent,
+      HistoryStage.indexingSent => l10n.historyCheckingEmail,
+      HistoryStage.importingSent => l10n.historyImportingEmail,
       HistoryStage.more when source.transport.isEmail =>
         l10n.historyWindowComplete,
       HistoryStage.queued => l10n.historyImportQueued,
@@ -573,6 +581,42 @@ class HistoryImportCounts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (progress.source.transport.isEmail && !progress.live) {
+      final sentProgress = switch (progress.sentIndex) {
+        final index? => l10n.historyCheckedOfTotal(index.checked, index.total),
+        _ when progress.sentTotal != null => l10n.historyCheckedOfTotal(
+          progress.sentChecked,
+          progress.sentTotal!,
+        ),
+        _ => l10n.historyChecked(progress.sentChecked),
+      };
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.xs,
+        children: [
+          Text(
+            l10n.historyImportedTotal(progress.added),
+            style: context.textTheme.metadata,
+          ),
+          Wrap(
+            spacing: context.spacing.l,
+            runSpacing: context.spacing.s,
+            children: [
+              _MailboxCoverage(
+                title: l10n.historyInboxLabel,
+                checked: l10n.historyChecked(progress.checked),
+                coverage: progress.inboxCoverage,
+              ),
+              _MailboxCoverage(
+                title: l10n.historySentLabel,
+                checked: sentProgress,
+                coverage: progress.sentCoverage,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     final parts = <String>[
       l10n.historyImportedTotal(progress.added),
       if (progress.source.transport.isXmpp)
@@ -581,5 +625,36 @@ class HistoryImportCounts extends StatelessWidget {
         ...progress.mailboxCounts(l10n),
     ];
     return Text(parts.join(' · '), style: context.textTheme.metadata);
+  }
+}
+
+class _MailboxCoverage extends StatelessWidget {
+  const _MailboxCoverage({
+    required this.title,
+    required this.checked,
+    required this.coverage,
+  });
+
+  final String title;
+  final String checked;
+  final HistoryCoverage coverage;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xxs,
+      children: [
+        Text(title, style: context.textTheme.small.strong),
+        Text(checked, style: context.textTheme.metadata),
+        Text(switch (coverage) {
+          HistoryCoverage.more => l10n.historyOlderAvailable,
+          HistoryCoverage.exhausted => l10n.historyOlderExhausted,
+          HistoryCoverage.unknown => l10n.historyOlderUnknown,
+        }, style: context.textTheme.metadata),
+      ],
+    );
   }
 }

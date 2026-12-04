@@ -701,6 +701,23 @@ extension _MailboxImport on EmailService {
                 }
             }
             check();
+            var sentCoverage = HistoryCoverage.unknown;
+            if (!next.background &&
+                !next.live &&
+                next.folder != null &&
+                next.validity != null &&
+                next.liveAfter != null &&
+                next.beforeUid == 0) {
+              if (next.sentTotal case final int total
+                  when total > next.sentChecked) {
+                sentCoverage = HistoryCoverage.more;
+              } else {
+                sentCoverage = await db.olderSentBoundary(next, 1) != null
+                    ? HistoryCoverage.more
+                    : HistoryCoverage.exhausted;
+              }
+            }
+            check();
             return _mailboxProgress(
               source,
               next,
@@ -708,6 +725,7 @@ extension _MailboxImport on EmailService {
               folders: choices,
               designatedSentFolders: designatedSentFolders,
               sentIndex: sentIndex,
+              sentCoverage: sentCoverage,
               aliases: next.phase == MailboxHistoryPhase.idle
                   ? await db.pendingHistoryAliases(next)
                   : const [],
@@ -775,11 +793,17 @@ extension _MailboxImport on EmailService {
     List<String> designatedSentFolders = const [],
     ({int checked, int total})? sentIndex,
     List<String> aliases = const [],
+    HistoryCoverage sentCoverage = HistoryCoverage.unknown,
   }) {
+    final inboxCoverage = _mailboxInboxCoverage(next);
     return HistoryProgress(
       source,
       next.allowance,
-      stage,
+      stage == HistoryStage.more &&
+              inboxCoverage == HistoryCoverage.exhausted &&
+              sentCoverage == HistoryCoverage.exhausted
+          ? HistoryStage.exhausted
+          : stage,
       next.inboxChecked,
       next.added,
       total:
@@ -801,6 +825,8 @@ extension _MailboxImport on EmailService {
       designatedSentFolders: designatedSentFolders,
       aliases: aliases,
       live: next.background || next.live,
+      inboxCoverage: inboxCoverage,
+      sentCoverage: sentCoverage,
       cutoff: next.cutoff == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(
@@ -808,6 +834,20 @@ extension _MailboxImport on EmailService {
               isUtc: true,
             ),
     );
+  }
+
+  HistoryCoverage _mailboxInboxCoverage(MailboxHistory history) {
+    final cursor = history.inboxCursor;
+    if (history.background || history.live || cursor == null) {
+      return HistoryCoverage.unknown;
+    }
+    try {
+      return _mailboxCursor(jsonDecode(cursor)).last == 0
+          ? HistoryCoverage.exhausted
+          : HistoryCoverage.more;
+    } on FormatException {
+      return HistoryCoverage.unknown;
+    }
   }
 
   List<Object> _mailboxCursor(Object? value) {

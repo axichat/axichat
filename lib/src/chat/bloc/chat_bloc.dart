@@ -5731,13 +5731,46 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         chatId: chat.chatId,
       );
     }
-    final target = await _ensurePinnedMessageAvailableLocally(
-      chat: chat,
-      messageId: messageId,
-    );
+    final sourceKey = _pinnedMessagesSourceKey;
+    final showsLoading =
+        state.pinnedMessagesStatus == ChatPinnedMessagesStatus.loaded;
+    if (showsLoading) {
+      emit(
+        state.copyWith(
+          pinnedMessagesStatus: ChatPinnedMessagesStatus.hydrating,
+        ),
+      );
+    }
+    final Message? target;
+    try {
+      target = await _ensurePinnedMessageAvailableLocally(
+        chat: chat,
+        messageId: messageId,
+      );
+    } finally {
+      if (showsLoading &&
+          _isCurrentPinnedMessagesSource(sourceKey) &&
+          state.pinnedMessagesStatus.isHydrating) {
+        emit(
+          state.copyWith(pinnedMessagesStatus: ChatPinnedMessagesStatus.loaded),
+        );
+      }
+    }
     if (!_isCurrentHistoryJump(event, chat)) return;
-    if (target == null || target.timestamp == null) {
+    if (target == null ||
+        target.timestamp == null ||
+        target.chatId != chat.chatId ||
+        target.retracted) {
       _pendingScrollTargetMessageId = null;
+      emit(
+        _attachToast(
+          state,
+          const ChatToast(
+            message: ChatMessageKey.chatPinnedMissingMessage,
+            variant: ChatToastVariant.warning,
+          ),
+        ),
+      );
       return;
     }
     _pendingScrollTargetMessageId = target.stanzaID;

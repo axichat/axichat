@@ -322,10 +322,34 @@ class _DraftsListBody extends StatelessWidget {
         : spacing.s;
     final showFooter =
         onOlder != null || olderStatus != _OlderDraftsStatus.idle;
+    final sentIssues = syncIssues.where(
+      (issue) => issue.value.kind == DraftReplicaKind.sent,
+    );
+    final listIssues = syncIssues
+        .where((issue) => issue.value.kind != DraftReplicaKind.sent)
+        .toList(growable: false);
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
         scrollStorageKey: const PageStorageKey('drafts-scroll'),
+        header: sentIssues.isEmpty
+            ? null
+            : Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: spacing.s,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final issue in sentIssues)
+                      DraftSyncStatus(
+                        entry: issue,
+                        retrying: retryingSyncItems.contains(issue.revision),
+                      ),
+                  ],
+                ),
+              ),
         footer: !showFooter
             ? null
             : Padding(
@@ -347,7 +371,7 @@ class _DraftsListBody extends StatelessWidget {
               : 0,
         ),
         itemKeys: [
-          for (final issue in syncIssues) issue.revision,
+          for (final issue in listIssues) issue.revision,
           for (final item in items) item.id,
         ],
         traverseItemChildren: (_) => true,
@@ -358,8 +382,8 @@ class _DraftsListBody extends StatelessWidget {
           ),
         ),
         itemBuilder: (context, index, focusNode) {
-          if (index < syncIssues.length) {
-            final issue = syncIssues[index];
+          if (index < listIssues.length) {
+            final issue = listIssues[index];
             return ListItemPadding(
               padding: EdgeInsets.symmetric(
                 horizontal: horizontalPadding,
@@ -400,7 +424,7 @@ class _DraftsListBody extends StatelessWidget {
               ),
             );
           }
-          final item = items[index - syncIssues.length];
+          final item = items[index - listIssues.length];
           final busy =
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||
@@ -460,38 +484,23 @@ class _OlderDraftsFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final label = switch (status) {
-      _OlderDraftsStatus.checked => l10n.draftHistoryPageChecked,
-      _OlderDraftsStatus.failed => l10n.draftHistoryLoadFailed,
-      _ => null,
-    };
     return Padding(
       padding: EdgeInsets.only(
         bottom: context.sizing.buttonHeightRegular + context.spacing.xl,
       ),
       child: Column(
         children: [
-          if (label != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: context.textTheme.metadata.copyWith(
-                  color: status == _OlderDraftsStatus.failed
-                      ? context.colorScheme.destructive
-                      : context.colorScheme.mutedForeground,
-                ),
-              ),
-            ),
           if (onLoad != null ||
               unavailable != null ||
               status == _OlderDraftsStatus.loading)
-            AxiButton.ghost(
+            AxiButton.outline(
               loading: status == _OlderDraftsStatus.loading,
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
               child: Text(switch (status) {
-                _OlderDraftsStatus.failed => l10n.commonRetry,
+                _OlderDraftsStatus.loading => l10n.draftHistoryLoading,
+                _OlderDraftsStatus.failed => l10n.draftHistoryRetry,
+                _OlderDraftsStatus.checked =>
+                  searching ? l10n.draftSearchOlder : l10n.draftHistoryLoadMore,
                 _OlderDraftsStatus.exhausted => l10n.draftHistoryCheckAgain,
                 _ => searching ? l10n.draftSearchOlder : l10n.draftLoadOlder,
               }),
@@ -529,7 +538,6 @@ class _DraftListTile extends StatefulWidget {
 
 class _DraftListTileState extends State<_DraftListTile> {
   final AxiPopoverController _actionsController = AxiPopoverController();
-  bool _focused = false;
   bool _actionsExpanded = false;
 
   @override
@@ -579,7 +587,6 @@ class _DraftListTileState extends State<_DraftListTile> {
         ? material.formatShortMonthDay(timestamp)
         : material.formatShortDate(timestamp);
     final iconCutoutDepth = sizing.iconButtonSize / 2 + spacing.xxs;
-    final borderColor = _focused ? colors.primary : colors.border;
     final desktop = EnvScope.of(context).isDesktopPlatform;
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
@@ -613,10 +620,10 @@ class _DraftListTileState extends State<_DraftListTile> {
       longPressEnabled: false,
       child: CutoutSurface(
         backgroundColor: colors.card,
-        borderColor: borderColor,
+        borderColor: context.borderSide.color,
         shape: SquircleBorder(
           cornerRadius: context.radii.squircle,
-          side: context.borderSide.copyWith(color: borderColor),
+          side: context.borderSide,
         ),
         cutouts: [
           CutoutSpec(
@@ -662,12 +669,8 @@ class _DraftListTileState extends State<_DraftListTile> {
               focusNode: widget.focusNode,
               skipTraversal: true,
               busy: widget.busy,
-              onFocusChange: (focused) {
-                if (_focused != focused) setState(() => _focused = focused);
-              },
               onTap: widget.onTap,
               paintSurface: false,
-              showFocusIndicator: false,
               tapBounce: false,
               contentPadding: EdgeInsetsDirectional.only(
                 start: spacing.s,

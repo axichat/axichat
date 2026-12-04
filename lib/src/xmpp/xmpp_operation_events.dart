@@ -65,7 +65,8 @@ final class XmppBootstrapActivity {
   bool groups(XmppPubSubOperation operation) =>
       group?.kind == operation.kind &&
       (operation.kind != XmppOperationKind.pubSubFetch ||
-          group?.node == operation.node);
+          group?.node == operation.node ||
+          (group?.isFolderSync == true && operation.isFolderSync));
 
   void recordReadiness(XmppPubSubOperation operation, bool ready) {
     if (!ready && groups(operation)) _stepFailed = true;
@@ -157,6 +158,10 @@ final class XmppPubSubOperation {
 
   XmppPubSubOperation get waitFailure =>
       _succeeded == false ? this : waitTimeout;
+
+  bool get isFolderSync =>
+      node == 'urn:axi:recipient-folder-rules' ||
+      node == 'urn:axi:message-collections';
 
   String? featureLabel(AppLocalizations l10n) => switch (node) {
     mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,

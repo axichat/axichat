@@ -48,6 +48,7 @@ class DraftSyncStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final message = switch ((entry.value.kind, entry.issue)) {
+      (DraftReplicaKind.sent, _) => l10n.draftSentStatusNotSynced,
       (DraftReplicaKind.content, DraftSyncIssue.protectedContent) =>
         l10n.draftSyncProtectedContent,
       (DraftReplicaKind.content, DraftSyncIssue.payloadTooLarge) =>

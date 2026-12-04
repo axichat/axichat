@@ -75,7 +75,6 @@ import 'package:axichat/src/storage/database.dart' as db;
 import 'package:axichat/src/storage/models.dart' as m;
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:animations/animations.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
@@ -482,6 +481,7 @@ class _HomeFolderMessagesTab extends StatefulWidget {
 }
 
 class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
+  final _openingItems = <(String, String, String, String)>{};
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -498,10 +498,20 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
   }
 
   Future<void> _openItem(m.FolderMessageItem item) async {
-    await context.read<ChatsCubit>().openImportantMessage(
-      jid: item.chatId,
-      messageReferenceId: item.messageReferenceId,
-    );
+    if (!_openingItems.add(item.itemKey)) return;
+    setState(() {});
+    try {
+      final opened = await context.read<ChatsCubit>().openFolderMessage(item);
+      if (!opened && mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.info(
+            message: context.l10n.chatHistoryTargetUnavailable,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingItems.remove(item.itemKey));
+    }
   }
 
   Future<bool> _removeItem(m.FolderMessageItem item) async {
@@ -530,6 +540,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
         showChatLabel: true,
         showImportantMarker: widget.folder.isImportant,
         collapseLongEmails: widget.collapseLongEmails,
+        openingItems: _openingItems,
         onPressed: (item) {
           unawaited(_openItem(item));
         },
@@ -787,60 +798,56 @@ class _FoldersListItem extends StatelessWidget {
     final shadTheme = ShadTheme.of(context);
     final collectionId = folder.collectionId;
     final scrollStorage = PageStorage.of(context);
-    return OpenContainer<void>(
-      closedColor: Colors.transparent,
-      openColor: context.colorScheme.background,
-      middleColor: context.colorScheme.background,
-      closedElevation: 0,
-      openElevation: 0,
-      tappable: false,
-      transitionDuration: baseAnimationDuration,
-      useRootNavigator: false,
-      closedShape: RoundedSuperellipseBorder(borderRadius: context.radius),
-      openShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      closedBuilder: (context, openContainer) {
-        return _FolderListRow(
-          folder: folder,
-          badgeCount: badgeCount,
-          expanded: false,
-          onPressed: () {
-            _setFoldersSection(context, folder);
-            openContainer();
-          },
-        );
-      },
-      openBuilder: (context, closeContainer) => ShadTheme(
-        data: shadTheme,
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider.value(value: locate<HomeBloc>()),
-            BlocProvider.value(value: locate<ChatsCubit>()),
-            if (folder.isImportant)
-              BlocProvider.value(value: locate<FoldersCubit>())
-            else
-              BlocProvider(
-                create: (context) => FoldersCubit(
-                  xmppService: locate<XmppService>(),
-                  emailService:
-                      locate<SettingsCubit>().state.endpointConfig.smtpEnabled
-                      ? locate<EmailService>()
-                      : null,
-                  collectionId:
-                      collectionId ?? m.SystemMessageCollection.important.id,
+    return _FolderListRow(
+      folder: folder,
+      badgeCount: badgeCount,
+      expanded: false,
+      onPressed: () async {
+        if (collectionId == null) return;
+        _setFoldersSection(context, folder);
+        try {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (routeContext) => ShadTheme(
+                data: shadTheme,
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider.value(value: locate<HomeBloc>()),
+                    BlocProvider.value(value: locate<ChatsCubit>()),
+                    if (folder.isImportant)
+                      BlocProvider.value(value: locate<FoldersCubit>())
+                    else
+                      BlocProvider(
+                        create: (context) => FoldersCubit(
+                          xmppService: locate<XmppService>(),
+                          emailService:
+                              locate<SettingsCubit>()
+                                  .state
+                                  .endpointConfig
+                                  .smtpEnabled
+                              ? locate<EmailService>()
+                              : null,
+                          collectionId: collectionId,
+                        ),
+                      ),
+                  ],
+                  child: PageStorage(
+                    bucket: scrollStorage,
+                    child: _FoldersDetailPage(
+                      key: PageStorageKey((folder.kind, collectionId)),
+                      folder: folder,
+                      initialBadgeCount: badgeCount,
+                      onClose: () => Navigator.of(routeContext).pop(),
+                    ),
+                  ),
                 ),
               ),
-          ],
-          child: PageStorage(
-            bucket: scrollStorage,
-            child: _FoldersDetailPage(
-              key: PageStorageKey((folder.kind, collectionId)),
-              folder: folder,
-              initialBadgeCount: badgeCount,
-              onClose: closeContainer,
             ),
-          ),
-        ),
-      ),
+          );
+        } finally {
+          if (context.mounted) _setFoldersSection(context, null);
+        }
+      },
     );
   }
 }

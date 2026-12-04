@@ -1154,6 +1154,54 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
+  Future<bool> openFolderMessage(FolderMessageItem item) async {
+    final reference = item.messageReferenceId.trim();
+    if (reference.isEmpty || item.chatId.trim().isEmpty) return false;
+    final navigation = state.navigation;
+    final Message? target;
+    try {
+      final chat = await _xmppService.loadChat(item.chatId);
+      if (chat == null || chat.chatId != item.chatId) return false;
+      final stored = await _xmppService.loadMessageByProtocolReferenceId(
+        reference,
+        chatId: chat.chatId,
+      );
+      if (stored != null) {
+        target = stored;
+      } else if (chat.defaultTransport.isXmpp) {
+        final sessionId = _xmppService.createChatArchiveSession();
+        try {
+          target = await _xmppService
+              .ensureMessageAvailableFromMamForChatSession(
+                sessionId: sessionId,
+                chat: chat,
+                messageId: reference,
+                filter: MessageTimelineFilter.allWithContact,
+                visibleWindowEmpty: true,
+                fallbackBeforeId: null,
+              );
+        } finally {
+          _xmppService.disposeChatArchiveSession(sessionId);
+        }
+      } else {
+        return false;
+      }
+    } on XmppException {
+      return false;
+    } on TimeoutException {
+      return false;
+    }
+    if (target == null ||
+        target.timestamp == null ||
+        target.retracted ||
+        target.chatId != item.chatId ||
+        state.navigation != navigation) {
+      return false;
+    }
+    await openImportantMessage(jid: item.chatId, messageReferenceId: reference);
+    return true;
+  }
+
   Future<bool> openStoredEmailMessage({
     required String chatId,
     required String stanzaId,

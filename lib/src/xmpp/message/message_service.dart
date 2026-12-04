@@ -4347,6 +4347,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             });
       final acceptedRemoteCounters = <String, int>{};
       var importsSucceeded = true;
+      var changedReplicas = 0;
+      var changedLegacyDrafts = 0;
       final legacyItems = snapshot.items.whereType<DraftSyncPayload>().toList();
       for (final legacy in legacyItems) {
         if (!pendingRetractions.contains(legacy.syncId)) continue;
@@ -4363,7 +4365,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       for (final replica in remoteReplicas) {
         try {
-          await _applyRemoteDraftReplica(replica);
+          if (await _applyRemoteDraftReplica(replica)) changedReplicas++;
           acceptedRemoteCounters[replica.itemId] = replica.counter;
         } on FormatException {
           importsSucceeded = false;
@@ -4377,7 +4379,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       for (final legacy in legacyItems) {
         if (pendingRetractions.contains(legacy.syncId)) continue;
         try {
-          await _applyLegacyDraftContent(legacy);
+          if (await _applyLegacyDraftContent(legacy)) changedLegacyDrafts++;
         } on FormatException {
           importsSucceeded = false;
         } on XmppUnknownException catch (error) {
@@ -4389,6 +4391,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       if ((recent || older) && importsSucceeded) {
         manager.acknowledgePage(snapshot.items);
+      }
+      if (SafeLogging.refreshDiagnosticsEnabled) {
+        final scope = older
+            ? 'older'
+            : recent
+            ? 'recent'
+            : 'all';
+        SafeLogging.traceRefresh(
+          'drafts read=$scope fetched=${snapshot.isSuccess} '
+          'replicas=${remoteReplicas.length} accepted=${acceptedRemoteCounters.length} '
+          'changed=$changedReplicas legacy=${legacyItems.length} '
+          'legacyChanged=$changedLegacyDrafts imports=$importsSucceeded '
+          'exhausted=${manager.historyExhaustedFor(pageStream)}',
+        );
       }
       if (older) {
         _requireDraftSession(operationEpoch);
@@ -10497,11 +10513,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final epoch = lifecycleEpoch;
     return _messageCollectionPublicationQueue.run(() async {
       if (epoch != lifecycleEpoch) return;
-      await _flushPendingMessageCollectionSyncNow(
+      Future<void> flush() => _flushPendingMessageCollectionSyncNow(
         epoch,
         managerOverride: managerOverride,
         managerReady: managerReady,
       );
+      if (XmppBootstrapActivity.current?.group?.isFolderSync == true) {
+        return flush();
+      }
+      final accountJid = validatedBareAddress(myJid);
+      if (accountJid == null) return;
+      await XmppBootstrapActivity(
+        accountJid: accountJid,
+        isCurrent: () => epoch == lifecycleEpoch && protocolActionsReady,
+        group: XmppPubSubOperation(
+          messageCollectionsPubSubNode,
+          XmppOperationKind.pubSubFetch,
+        ),
+      ).run(flush);
     });
   }
 

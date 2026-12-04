@@ -1498,7 +1498,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftAutosaved => 'Saved';
 
   @override
-  String get draftAutosaving => 'Saving…';
+  String get draftAutosaving => 'Autosaving…';
 
   @override
   String get draftAutosave => 'Autosave';
@@ -6049,7 +6049,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'Only Inbox and Sent are imported. The batch size applies to Inbox. Sent mail is included back to the oldest email on this device.';
+      'Inbox is checked in batches. Sent is checked for the same period.';
 
   @override
   String get historyImportPaused => 'Import paused.';
@@ -10930,4 +10930,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get folderLoadMessagesFailed =>
       'Messages could not be loaded. Try again.';
+
+  @override
+  String get chatPinRetention => 'Pins last 31 days';
+
+  @override
+  String get draftHistoryLoading => 'Loading older drafts…';
+
+  @override
+  String get draftHistoryLoadMore => 'Load more drafts';
+
+  @override
+  String get draftHistoryRetry => 'Retry loading older drafts';
+
+  @override
+  String get draftSentStatusNotSynced => 'Sent status couldn’t sync';
+
+  @override
+  String get folderLoadingMore => 'Loading more messages…';
+
+  @override
+  String get folderRetryLoad => 'Retry loading messages';
+
+  @override
+  String get chatMessageNoTextPreview => 'No text preview';
+
+  @override
+  String get historyEmailTitle => 'Email history';
+
+  @override
+  String get historyOlderAvailable => 'More history available';
+
+  @override
+  String get historyOlderExhausted => 'No older messages remain';
+
+  @override
+  String get historyOlderUnknown => 'Remaining history unknown';
+
+  @override
+  String get historyCheckingEmail => 'Checking email history';
+
+  @override
+  String get historyImportingEmail => 'Importing email';
+
+  @override
+  String get emailSentAs => 'Sent as';
 }

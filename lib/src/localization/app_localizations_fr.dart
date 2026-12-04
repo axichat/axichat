@@ -1537,7 +1537,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftAutosaved => 'Enregistré';
 
   @override
-  String get draftAutosaving => 'Enregistrement…';
+  String get draftAutosaving => 'Enregistrement automatique…';
 
   @override
   String get draftAutosave => 'Enregistrement automatique';
@@ -6187,7 +6187,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'Seuls les e-mails de la boîte de réception et du dossier des messages envoyés sont importés. La limite par importation s’applique à la boîte de réception. Les e-mails envoyés sont inclus à partir de la date du plus ancien e-mail sur cet appareil.';
+      'La boîte de réception est vérifiée par lots. Les e-mails envoyés sont vérifiés pour la même période.';
 
   @override
   String get historyImportPaused => 'Importation en pause.';
@@ -11166,4 +11166,49 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get folderLoadMessagesFailed =>
       'Impossible de charger les messages. Réessayez.';
+
+  @override
+  String get chatPinRetention => 'Les messages épinglés durent 31 jours';
+
+  @override
+  String get draftHistoryLoading => 'Chargement des anciens brouillons…';
+
+  @override
+  String get draftHistoryLoadMore => 'Charger plus de brouillons';
+
+  @override
+  String get draftHistoryRetry => 'Réessayer de charger les anciens brouillons';
+
+  @override
+  String get draftSentStatusNotSynced => 'État d’envoi non synchronisé';
+
+  @override
+  String get folderLoadingMore => 'Chargement de plus de messages…';
+
+  @override
+  String get folderRetryLoad => 'Réessayer de charger les messages';
+
+  @override
+  String get chatMessageNoTextPreview => 'Aucun aperçu du texte';
+
+  @override
+  String get historyEmailTitle => 'Historique des e-mails';
+
+  @override
+  String get historyOlderAvailable => 'Historique supplémentaire disponible';
+
+  @override
+  String get historyOlderExhausted => 'Aucun message plus ancien';
+
+  @override
+  String get historyOlderUnknown => 'Historique restant inconnu';
+
+  @override
+  String get historyCheckingEmail => 'Vérification de l’historique des e-mails';
+
+  @override
+  String get historyImportingEmail => 'Importation des e-mails';
+
+  @override
+  String get emailSentAs => 'Envoyé sous le nom';
 }

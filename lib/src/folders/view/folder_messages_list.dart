@@ -5,12 +5,9 @@ import 'dart:async';
 import 'package:axichat/src/email/view/email_recipient_search.dart';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/chat/view/timeline/message/bubble_surface.dart';
-import 'package:axichat/src/common/bool_tool.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -31,6 +28,7 @@ class FolderMessagesList extends StatelessWidget {
     this.showRecipientFilterControl = true,
     this.recipientFilter,
     this.senderFilter,
+    this.openingItems = const {},
   });
 
   final String emptyLabel;
@@ -43,6 +41,7 @@ class FolderMessagesList extends StatelessWidget {
   final bool showRecipientFilterControl;
   final EmailRecipientFilter? recipientFilter;
   final EmailRecipientFilter? senderFilter;
+  final Set<(String, String, String, String)> openingItems;
 
   @override
   Widget build(BuildContext context) {
@@ -73,107 +72,82 @@ class FolderMessagesList extends StatelessWidget {
       child: BlocBuilder<FoldersCubit, FoldersState>(
         builder: (context, state) {
           final items = state.items;
-          final list = Column(
-            children: [
-              Expanded(
-                child: items == null && !state.itemsFailed
-                    ? Center(
-                        child: AxiProgressIndicator(
-                          color: context.colorScheme.foreground,
-                        ),
-                      )
-                    : AxiCollectionListView(
-                        scrollStorageKey: const PageStorageKey(
-                          'folder-messages-scroll',
-                        ),
-                        loadMoreOnLayout: false,
-                        onLoadMore:
-                            state.hasMoreItems &&
-                                !state.itemsLoading &&
-                                !state.itemsFailed
-                            ? () => context.read<FoldersCubit>().loadMoreItems()
-                            : null,
-                        emptyLabel: emptyLabel,
-                        empty: ExcludeSemantics(
-                          child: Center(
-                            child: Text(
-                              emptyLabel,
-                              style: context.textTheme.muted,
-                            ),
-                          ),
-                        ),
-                        padding: EdgeInsets.only(
-                          top: context.spacing.m,
-                          bottom: context.spacing.xxl,
-                        ),
-                        itemKeys: [
-                          for (final item
-                              in items ?? const <FolderMessageItem>[])
-                            item.itemKey,
-                        ],
-                        itemBuilder: (context, index, focusNode) {
-                          final item = items![index];
-                          return _FolderMessageTile(
-                            focusNode: focusNode,
-                            item: item,
-                            showChatLabel: showChatLabel,
-                            showImportantMarker: showImportantMarker,
-                            collapseLongEmails: collapseLongEmails,
-                            timestampLabel: _folderTimestampLabel(
-                              context,
-                              item.markedAt.toLocal(),
-                            ),
-                            removing: state.isFolderActionLoading(
-                              FoldersActionLoading(
-                                action: FoldersActionType.removeMembership,
-                                collectionId: item.collectionId.trim(),
-                                chatId: item.chatId.trim(),
-                                messageReferenceId: item.messageReferenceId
-                                    .trim(),
-                              ),
-                            ),
-                            onPressed: onPressed == null
-                                ? null
-                                : () => onPressed!(item),
-                            onRemovePressed: item.isContactRuleDerived
-                                ? null
-                                : onRemovePressed,
-                          );
-                        },
-                      ),
-              ),
-              if (state.hasMoreItems &&
-                  !state.itemsLoading &&
-                  !state.itemsFailed)
-                AxiButton.outline(
-                  onPressed: () => context.read<FoldersCubit>().loadMoreItems(),
-                  child: Text(context.l10n.folderLoadMore),
-                ),
-              if (state.itemsFailed || items != null && state.itemsLoading)
-                Padding(
-                  padding: EdgeInsets.all(context.spacing.m),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (state.itemsFailed) ...[
-                        Text(
-                          context.l10n.folderLoadMessagesFailed,
-                          style: context.textTheme.muted,
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        AxiButton.outline(
-                          onPressed: state.itemsLoading
-                              ? null
-                              : () => context.read<FoldersCubit>().retryItems(),
-                          child: Text(context.l10n.commonRetry),
-                        ),
-                      ] else
-                        const AxiProgressIndicator(),
-                    ],
+          final list = items == null && !state.itemsFailed
+              ? Center(
+                  child: AxiProgressIndicator(
+                    color: context.colorScheme.foreground,
                   ),
-                ),
-            ],
-          );
+                )
+              : AxiCollectionListView(
+                  scrollStorageKey: const PageStorageKey(
+                    'folder-messages-scroll',
+                  ),
+                  loadMoreOnLayout: false,
+                  onLoadMore:
+                      state.hasMoreLocalItems &&
+                          !state.itemsLoading &&
+                          !state.itemsFailed
+                      ? () => context.read<FoldersCubit>().loadMoreItems(
+                          allowServer: false,
+                        )
+                      : null,
+                  emptyLabel: emptyLabel,
+                  empty: ExcludeSemantics(
+                    child: Center(
+                      child: Text(emptyLabel, style: context.textTheme.muted),
+                    ),
+                  ),
+                  padding: EdgeInsets.only(
+                    top: context.spacing.m,
+                    bottom: context.spacing.xxl,
+                  ),
+                  footer:
+                      state.itemsFailed ||
+                          (!state.hasMoreLocalItems &&
+                              (state.hasMoreItems ||
+                                  state.serverHistoryChecked))
+                      ? _FolderHistoryFooter(
+                          loading: state.itemsLoading,
+                          failed: state.itemsFailed,
+                          exhausted:
+                              !state.hasMoreItems && state.serverHistoryChecked,
+                        )
+                      : null,
+                  itemKeys: [
+                    for (final item in items ?? const <FolderMessageItem>[])
+                      item.itemKey,
+                  ],
+                  traverseItemChildren: (_) => true,
+                  itemBuilder: (context, index, focusNode) {
+                    final item = items![index];
+                    return _FolderMessageTile(
+                      focusNode: focusNode,
+                      item: item,
+                      showChatLabel: showChatLabel,
+                      showImportantMarker: showImportantMarker,
+                      collapseLongEmails: collapseLongEmails,
+                      timestampLabel: _folderTimestampLabel(
+                        context,
+                        item.markedAt.toLocal(),
+                      ),
+                      opening: openingItems.contains(item.itemKey),
+                      removing: state.isFolderActionLoading(
+                        FoldersActionLoading(
+                          action: FoldersActionType.removeMembership,
+                          collectionId: item.collectionId,
+                          chatId: item.chatId,
+                          messageReferenceId: item.messageReferenceId,
+                        ),
+                      ),
+                      onPressed: onPressed == null
+                          ? null
+                          : () => onPressed!(item),
+                      onRemovePressed: item.isContactRuleDerived
+                          ? null
+                          : onRemovePressed,
+                    );
+                  },
+                );
           if (!showRecipientFilter) return list;
           return EmailRecipientSearch(
             filter: recipientFilter,
@@ -233,7 +207,9 @@ String _folderMessagePreviewText(
       : ChatSubjectCodec.previewText(body: body, subject: subject);
   final normalized = preview?.trim();
   if (normalized == null || normalized.isEmpty) {
-    return context.l10n.chatPinnedMissingMessage;
+    return message.fileMetadataID?.isNotEmpty == true
+        ? context.l10n.chatAttachmentTooltip
+        : context.l10n.chatMessageNoTextPreview;
   }
   if (collapseLongEmails && isEmailMessage) {
     return ChatSubjectCodec.collapsedEmailPreviewText(normalized);
@@ -250,7 +226,43 @@ String _folderTimestampLabel(BuildContext context, DateTime timestamp) {
   return '${material.formatShortDate(timestamp)} $time';
 }
 
-class _FolderMessageTile extends StatefulWidget {
+class _FolderHistoryFooter extends StatelessWidget {
+  const _FolderHistoryFooter({
+    required this.loading,
+    required this.failed,
+    required this.exhausted,
+  });
+
+  final bool loading;
+  final bool failed;
+  final bool exhausted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.all(context.spacing.s),
+    child: Center(
+      child: AxiButton.outline(
+        loading: loading,
+        onPressed: loading || (exhausted && !failed)
+            ? null
+            : failed
+            ? () => context.read<FoldersCubit>().retryItems()
+            : () => context.read<FoldersCubit>().loadMoreItems(),
+        child: Text(
+          loading
+              ? context.l10n.folderLoadingMore
+              : failed
+              ? context.l10n.folderRetryLoad
+              : exhausted
+              ? context.l10n.historyOlderExhausted
+              : context.l10n.folderLoadMore,
+        ),
+      ),
+    ),
+  );
+}
+
+class _FolderMessageTile extends StatelessWidget {
   const _FolderMessageTile({
     required this.item,
     required this.focusNode,
@@ -259,6 +271,7 @@ class _FolderMessageTile extends StatefulWidget {
     required this.collapseLongEmails,
     required this.timestampLabel,
     required this.removing,
+    required this.opening,
     this.onPressed,
     this.onRemovePressed,
   });
@@ -270,209 +283,96 @@ class _FolderMessageTile extends StatefulWidget {
   final bool collapseLongEmails;
   final String timestampLabel;
   final bool removing;
+  final bool opening;
   final VoidCallback? onPressed;
   final Future<bool> Function(FolderMessageItem item)? onRemovePressed;
 
   @override
-  State<_FolderMessageTile> createState() => _FolderMessageTileState();
-}
-
-class _FolderMessageTileState extends State<_FolderMessageTile> {
-  static const int _collapsedEmailPreviewMaxLines = 2;
-  static const int _expandedPreviewMaxLines = 5;
-
-  var _hovered = false;
-  var _focused = false;
-
-  void _remove() {
-    final onRemovePressed = widget.onRemovePressed;
-    if (onRemovePressed == null || widget.removing) {
-      return;
-    }
-    unawaited(onRemovePressed(widget.item));
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
+    final l10n = context.l10n;
     final spacing = context.spacing;
-    final sizing = context.sizing;
-    final chatTheme = context.chatTheme;
-    final enabled = widget.onPressed != null && !widget.removing;
-    final highlighted = _hovered || _focused;
-    final isEmailMessage = _folderMessageItemIsEmail(widget.item);
+    final isEmail = _folderMessageItemIsEmail(item);
+    final chatLabel = item.chat?.localizedDisplayName(l10n);
+    final subject = item.message?.subject?.trim();
+    final remove = onRemovePressed;
     final preview = _folderMessagePreviewText(
       context,
-      widget.item,
-      isEmailMessage: isEmailMessage,
-      collapseLongEmails: widget.collapseLongEmails,
+      item,
+      isEmailMessage: isEmail,
+      collapseLongEmails: collapseLongEmails,
     );
-    final message = widget.item.message;
-    final trusted = message?.trusted;
-    final chatLabel = switch (widget.item.chat?.localizedDisplayName(
-      context.l10n,
-    )) {
-      final name? when name.isNotEmpty => name,
-      _ => widget.item.chatId,
-    };
-    final previewStyle = context.textTheme.small.copyWith(
-      color: message == null ? colors.mutedForeground : colors.foreground,
-    );
-    final detailStyle = context.textTheme.muted.copyWith(
-      color: colors.mutedForeground,
-    );
-    final transportIconData = isEmailMessage
-        ? LucideIcons.mail
-        : LucideIcons.messageCircle;
-    TextSpan iconDetailSpan(IconData icon, Color color) => TextSpan(
-      text: String.fromCharCode(icon.codePoint),
-      style: detailStyle.copyWith(
-        color: color,
-        fontFamily: icon.fontFamily,
-        package: icon.fontPackage,
-      ),
-    );
-    final detailSpans = <InlineSpan>[
-      TextSpan(text: widget.timestampLabel, style: detailStyle),
-      iconDetailSpan(transportIconData, colors.mutedForeground),
-      if (widget.showImportantMarker)
-        iconDetailSpan(Icons.star_rounded, colors.primary),
-      if (trusted != null)
-        iconDetailSpan(
-          trusted.toShieldIcon,
-          trusted ? axiGreen : colors.destructive,
-        ),
-    ];
-
-    final previewText = Text(
-      preview,
-      style: previewStyle,
-      maxLines: widget.collapseLongEmails && isEmailMessage
-          ? _collapsedEmailPreviewMaxLines
-          : _expandedPreviewMaxLines,
-      overflow: TextOverflow.ellipsis,
-    );
-    final body = widget.onRemovePressed == null
-        ? previewText
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: previewText),
-              SizedBox(width: spacing.s),
-              AxiIconButton.ghost(
-                iconData: LucideIcons.folderMinus,
-                tooltip: context.l10n.folderRemoveMessage,
-                semanticLabel: context.l10n.folderRemoveMessage,
-                iconSize: sizing.menuItemIconSize,
-                buttonSize: sizing.iconButtonSize,
-                tapTargetSize: sizing.iconButtonTapTarget,
-                loading: widget.removing,
-                onPressed: widget.removing ? null : _remove,
-              ),
-            ],
-          );
-    final bubble = ChatBubbleSurface(
-      alignRight: false,
-      backgroundColor: highlighted ? colors.secondary : colors.card,
-      borderColor: highlighted ? colors.primary : chatTheme.recvEdge,
-      borderRadius: context.radius,
-      body: Padding(
-        padding: EdgeInsets.all(spacing.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            body,
-            SizedBox(height: spacing.s),
-            ChatInlineDetails(details: detailSpans),
-          ],
-        ),
-      ),
-    );
-
-    final content = Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
+        horizontal: spacing.s,
         vertical: spacing.xs,
       ),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: sizing.dialogMaxWidth),
-          child: AxiButtonInteraction(
-            focusNode: widget.focusNode,
-            skipTraversal: true,
-            enabled: enabled,
-            busy: widget.removing,
-            onPressed: widget.onPressed,
-            onFocusChange: (value) => setState(() => _focused = value),
-            child: ShadGestureDetector(
-              cursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.forbidden,
-              hoverStrategies: ShadTheme.of(context).hoverStrategies,
-              onHoverChange: (value) => setState(() => _hovered = value),
-              onTap: enabled
-                  ? widget.onPressed
-                  : () => context.showDisabledActionFeedback(
-                      busy: widget.removing,
-                    ),
-              child: AxiTapBounce(
-                enabled: enabled,
-                child: Material(
-                  color: Colors.transparent,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: context.radius,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget.showChatLabel)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: spacing.m,
-                            right: spacing.m,
-                            bottom: spacing.xs,
-                          ),
-                          child: Text(
-                            chatLabel,
-                            style: context.textTheme.small.copyWith(
-                              color: colors.mutedForeground,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      bubble,
-                    ],
-                  ),
-                ),
+      child: AxiListTile(
+        focusNode: focusNode,
+        skipTraversal: true,
+        busy: removing || opening,
+        onTap: opening ? null : onPressed,
+        leading: opening
+            ? AxiProgressIndicator(diameter: IconTheme.of(context).size)
+            : Icon(
+                showImportantMarker
+                    ? LucideIcons.star
+                    : isEmail
+                    ? LucideIcons.mail
+                    : LucideIcons.messageCircle,
+              ),
+        titleWidget: Row(
+          spacing: spacing.s,
+          children: [
+            Expanded(
+              child: Text(
+                switch (subject) {
+                  final String subject when subject.isNotEmpty => subject,
+                  _ when showChatLabel && chatLabel?.isNotEmpty == true =>
+                    chatLabel!,
+                  _ => preview,
+                },
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.chatTitle,
               ),
             ),
-          ),
+            Text(timestampLabel, style: context.textTheme.metadata),
+          ],
         ),
+        subtitleWidget: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: spacing.xxs,
+          children: [
+            if (showChatLabel &&
+                chatLabel != null &&
+                subject?.isNotEmpty == true)
+              Text(
+                chatLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.metadata,
+              ),
+            if (subject?.isNotEmpty == true ||
+                (showChatLabel && chatLabel?.isNotEmpty == true))
+              Text(
+                preview,
+                maxLines: collapseLongEmails && isEmail ? 2 : 3,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.supporting,
+              ),
+          ],
+        ),
+        actions: [
+          if (remove != null)
+            AxiIconButton.ghost(
+              iconData: LucideIcons.folderMinus,
+              semanticLabel: l10n.folderRemoveMessage,
+              tooltip: l10n.folderRemoveMessage,
+              loading: removing,
+              onPressed: removing ? null : () => unawaited(remove(item)),
+            ),
+        ],
       ),
-    );
-    if (widget.onRemovePressed == null) return content;
-    return AxiActionContextMenuRegion(
-      longPressEnabled: false,
-      actions: [
-        AxiMenuAction(
-          key: (
-            widget.item.collectionId,
-            widget.item.chatId,
-            widget.item.messageReferenceId,
-            'remove',
-          ),
-          icon: LucideIcons.folderMinus,
-          label: context.l10n.folderRemoveMessage,
-          enabled: !widget.removing,
-          onPressed: _remove,
-        ),
-      ],
-      child: content,
     );
   }
 }

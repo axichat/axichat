@@ -148,9 +148,13 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final imported = <TPayload>[];
     final failed = (items: imported, isSuccess: false, isComplete: false);
     final success = (items: imported, isSuccess: true, isComplete: false);
-    if (pubsub == null) return failed;
+    if (pubsub == null) {
+      _traceSync('read-page', 'manager-unavailable');
+      return failed;
+    }
     Future<bool> accept(mox.PubSubItem item) async {
       if (item.node != nodeId || !item.hasValidOwnerPublisher(host)) {
+        _traceSync('validate-item', 'unexpected-node-or-publisher');
         return false;
       }
       var payload = item.payload;
@@ -161,23 +165,33 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
               PubSubManager.itemRequestTimeout,
               onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
             );
-        if (read.isType<mox.PubSubError>()) return false;
+        if (read.isType<mox.PubSubError>()) {
+          _traceSync('read-payload', read.get<mox.PubSubError>().runtimeType);
+          return false;
+        }
         final fetched = read.get<mox.PubSubItem>();
         if (fetched.id != item.id ||
             fetched.node != nodeId ||
             !fetched.hasValidOwnerPublisher(host)) {
+          _traceSync('validate-item', 'unexpected-item-identity');
           return false;
         }
         payload = fetched.payload;
       }
-      if (payload == null) return false;
+      if (payload == null) {
+        _traceSync('validate-item', 'missing-payload');
+        return false;
+      }
       final parsed = await parsePayload(payload, itemId: item.id);
       if (parsed != null) {
         recordPageItem(item.id, supported: true);
         imported.add(parsed);
         return true;
       }
-      if (!ignoreUnparsedPayload(payload, itemId: item.id)) return false;
+      if (!ignoreUnparsedPayload(payload, itemId: item.id)) {
+        _traceSync('validate-item', 'rejected-payload');
+        return false;
+      }
       recordPageItem(item.id, supported: false);
       return true;
     }
@@ -221,7 +235,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
           );
       if (recent.isType<mox.PubSubError>()) {
-        if (recent.get<mox.PubSubError>() is! mox.ItemNotFoundError) {
+        final error = recent.get<mox.PubSubError>();
+        if (error is! mox.ItemNotFoundError) {
+          _traceSync('read-latest', error.runtimeType);
           return failed;
         }
         position.hasMore = false;
@@ -232,7 +248,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         position.hasMore = false;
         return success;
       }
-      if (items.length != 1 || !await accept(items.single)) return failed;
+      if (items.length != 1) {
+        _traceSync('read-latest', 'unexpected-item-count');
+        return failed;
+      }
+      if (!await accept(items.single)) return failed;
       position.headId = items.single.id;
       remaining--;
       final paging = await pubsub.supportsItemPaging(host, position.epoch);
@@ -262,7 +282,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           after: position.inventoryCursor,
           limit: remaining,
         );
-        if (inventory.error != null) return failed;
+        if (inventory.error case final error?) {
+          _traceSync('read-inventory', error.runtimeType);
+          return failed;
+        }
         if (inventory.next != null &&
             !position.seenInventoryCursors.add(inventory.next!)) {
           return failed;
@@ -289,6 +312,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         cursor: position.cursor,
       );
       if (page.error != null) {
+        _traceSync('read-page', page.error.runtimeType);
         if (page.error is mox.ItemNotFoundError ||
             page.error is mox.MalformedResponseError) {
           position.cursor = null;
@@ -314,6 +338,14 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   void recordPageItem(String id, {required bool supported}) {}
+
+  void _traceSync(String step, Object outcome) {
+    if (SafeLogging.refreshDiagnosticsEnabled) {
+      SafeLogging.traceRefresh(
+        'pubsub node=$nodeId step=$step outcome=$outcome',
+      );
+    }
+  }
 
   FutureOr<TPayload?> parsePayload(mox.XMLNode payload, {String? itemId});
   bool ignoreUnparsedPayload(mox.XMLNode payload, {String? itemId}) => false;
@@ -456,6 +488,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
               _setAccessModel(candidate);
               return true;
             }
+            _traceSync('configure-node', error.runtimeType);
             errors[candidate] = error;
           }
           final shouldCreateNode = errors.values.any(
@@ -493,7 +526,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
                 _setAccessModel(candidate);
                 return true;
               }
-            } on Exception {
+            } on Exception catch (error) {
+              _traceSync('create-node', error.runtimeType);
               // ignore and retry below
             }
           }
@@ -504,7 +538,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
               nodeId: nodeId,
               emitOperationEvents: false,
             );
-          } on Exception {
+          } on Exception catch (error) {
+            _traceSync('create-node', error.runtimeType);
             return false;
           }
           for (final candidate in candidateAccessModels) {
@@ -561,7 +596,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             final revision = nodeSession.subscriptionRevision;
             final current = await pubsub.readOwnSubscriptionState(host, nodeId);
             if (revision == nodeSession.subscriptionRevision) {
-              if (current == null) return false;
+              if (current == null) {
+                _traceSync('read-subscription', 'missing-subscription-state');
+                return false;
+              }
               nodeSession.subscriptionState = current;
             }
             if (nodeSession.subscriptionState != mox.SubscriptionState.none) {
@@ -574,13 +612,17 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             nodeId,
             emitOperationEvents: false,
           );
-          if (result.isType<mox.PubSubError>()) return false;
+          if (result.isType<mox.PubSubError>()) {
+            _traceSync('subscribe', result.get<mox.PubSubError>().runtimeType);
+            return false;
+          }
           if (revision != nodeSession.subscriptionRevision) {
             return nodeSession.subscriptionReady;
           }
           nodeSession.subscriptionState = result
               .get<mox.SubscriptionInfo>()
               .state;
+          _traceSync('subscribe', nodeSession.subscriptionState.name);
           return nodeSession.subscriptionReady;
         },
       );
@@ -660,6 +702,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
+      _traceSync('read-item', error.runtimeType);
       return (
         success:
             error is mox.ItemNotFoundError || error is mox.NoItemReturnedError,
@@ -671,9 +714,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         item.node != nodeId ||
         !item.hasValidOwnerPublisher(host) ||
         item.payload == null) {
+      _traceSync('validate-item', 'invalid-item-envelope');
       return (success: false, item: null);
     }
     final parsed = await parsePayload(item.payload!, itemId: id);
+    if (parsed == null) _traceSync('validate-item', 'rejected-payload');
     return (success: parsed != null, item: parsed);
   }
 
@@ -966,6 +1011,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         );
         if (result.isType<mox.PubSubError>()) {
           final error = result.get<mox.PubSubError>();
+          _traceSync('publish', error.runtimeType);
           if (sendLastPublishedItemValue == null ||
               error is! mox.PreconditionsNotMetError) {
             return (isSuccess: false, error: error);
@@ -983,6 +1029,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             emitOperationEvents: false,
           );
           if (strippedResult.isType<mox.PubSubError>()) {
+            _traceSync(
+              'publish-without-send-last',
+              strippedResult.get<mox.PubSubError>().runtimeType,
+            );
             return (
               isSuccess: false,
               error: strippedResult.get<mox.PubSubError>(),

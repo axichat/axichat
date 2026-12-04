@@ -372,6 +372,11 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
             final timestamp = view.message.timestamp?.toLocal();
             final entries = <(String, String)>[
               (l10n.chatMessageDetailsSenderLabel, view.message.senderJid),
+              if (view.message.received)
+                for (final address in view.message.addressedEmailSubaddresses)
+                  (l10n.emailAddressedTo, address)
+              else if (view.message.originalEmailSenderName case final name?)
+                (l10n.emailSentAs, name),
               for (final group in groups.entries)
                 if (group.value.isNotEmpty)
                   (

@@ -1397,7 +1397,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftAutosaved => '已保存';
 
   @override
-  String get draftAutosaving => '正在保存…';
+  String get draftAutosaving => '正在自动保存…';
 
   @override
   String get draftAutosave => '自动保存';
@@ -5759,8 +5759,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyCorrectAccountAddress => '更正地址并重新登录。已有会话将保留在原账户中。';
 
   @override
-  String get historyEmailWindow =>
-      '仅导入收件箱和已发送文件夹中的邮件。每批的数量限制适用于收件箱。已发送邮件的导入范围从此设备上最早一封邮件的日期开始。';
+  String get historyEmailWindow => '收件箱按批次检查，已发送邮件按同一时间范围检查。';
 
   @override
   String get historyImportPaused => '导入已暂停。';
@@ -10329,6 +10328,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get folderLoadMessagesFailed => '无法加载消息，请重试。';
+
+  @override
+  String get chatPinRetention => '置顶消息保留 31 天';
+
+  @override
+  String get draftHistoryLoading => '正在加载较早的草稿…';
+
+  @override
+  String get draftHistoryLoadMore => '加载更多草稿';
+
+  @override
+  String get draftHistoryRetry => '重试加载较早的草稿';
+
+  @override
+  String get draftSentStatusNotSynced => '无法同步发送状态';
+
+  @override
+  String get folderLoadingMore => '正在加载更多消息…';
+
+  @override
+  String get folderRetryLoad => '重试加载消息';
+
+  @override
+  String get chatMessageNoTextPreview => '无文本预览';
+
+  @override
+  String get historyEmailTitle => '邮件历史';
+
+  @override
+  String get historyOlderAvailable => '还有更多历史记录';
+
+  @override
+  String get historyOlderExhausted => '没有更早的邮件';
+
+  @override
+  String get historyOlderUnknown => '剩余历史记录未知';
+
+  @override
+  String get historyCheckingEmail => '正在检查邮件历史';
+
+  @override
+  String get historyImportingEmail => '正在导入邮件';
+
+  @override
+  String get emailSentAs => '发件显示名称';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -11725,7 +11769,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftAutosaved => '已儲存';
 
   @override
-  String get draftAutosaving => '正在儲存…';
+  String get draftAutosaving => '正在自動儲存…';
 
   @override
   String get draftAutosave => '自動儲存';
@@ -16089,8 +16133,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyCorrectAccountAddress => '更正地址並重新登入。現有對話會保留在原有帳戶內。';
 
   @override
-  String get historyEmailWindow =>
-      '只會匯入收件箱和「已傳送」資料夾中的電郵。每批的數量上限適用於收件箱。已傳送的電郵會由此裝置上最早一封電郵的日期起匯入。';
+  String get historyEmailWindow => '收件箱分批檢查，已傳送電郵按相同時段檢查。';
 
   @override
   String get historyImportPaused => '匯入已暫停。';
@@ -20659,4 +20702,49 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get folderLoadMessagesFailed => '無法載入訊息，請重試。';
+
+  @override
+  String get chatPinRetention => '釘選訊息保留 31 天';
+
+  @override
+  String get draftHistoryLoading => '正在載入較早的草稿…';
+
+  @override
+  String get draftHistoryLoadMore => '載入更多草稿';
+
+  @override
+  String get draftHistoryRetry => '重試載入較早的草稿';
+
+  @override
+  String get draftSentStatusNotSynced => '未能同步傳送狀態';
+
+  @override
+  String get folderLoadingMore => '正在載入更多訊息…';
+
+  @override
+  String get folderRetryLoad => '重試載入訊息';
+
+  @override
+  String get chatMessageNoTextPreview => '沒有文字預覽';
+
+  @override
+  String get historyEmailTitle => '電郵歷史';
+
+  @override
+  String get historyOlderAvailable => '還有更多歷史記錄';
+
+  @override
+  String get historyOlderExhausted => '沒有更早的電郵';
+
+  @override
+  String get historyOlderUnknown => '剩餘歷史記錄未知';
+
+  @override
+  String get historyCheckingEmail => '正在檢查電郵歷史';
+
+  @override
+  String get historyImportingEmail => '正在匯入電郵';
+
+  @override
+  String get emailSentAs => '寄件顯示名稱';
 }

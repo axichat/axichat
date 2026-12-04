@@ -505,26 +505,16 @@ class DraftComposerView extends StatelessWidget {
                     AxiSwitch(
                       value: autosaveEnabled,
                       enabled: enabled && !autosaveSaving && !autosaveUpdating,
-                      label: Wrap(
-                        spacing: spacing.s,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(l10n.draftAutosave, style: textTheme.metadata),
-                          IndexedStack(
-                            index: autosaveSaving
-                                ? 1
-                                : showAutosaveHint
-                                ? 0
-                                : null,
-                            children: [
-                              const _DraftAutosaveStatus(saving: false),
-                              TickerMode(
-                                enabled: autosaveSaving,
-                                child: const _DraftAutosaveStatus(saving: true),
-                              ),
-                            ],
-                          ),
-                        ],
+                      label: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          autosaveSaving
+                              ? l10n.draftAutosaving
+                              : showAutosaveHint
+                              ? l10n.draftAutosaved
+                              : l10n.draftAutosave,
+                          style: textTheme.metadata,
+                        ),
                       ),
                       onChanged: onAutosaveChanged,
                     ),
@@ -690,48 +680,6 @@ class _DraftBodyUndoButtons extends StatelessWidget {
                 ? context.colorScheme.primary
                 : context.colorScheme.mutedForeground,
             onPressed: enabled && value.canRedo ? controller.redo : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DraftAutosaveStatus extends StatelessWidget {
-  const _DraftAutosaveStatus({required this.saving});
-
-  final bool saving;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (saving)
-            AxiProgressIndicator(
-              color: colors.primary,
-              semanticsLabel: l10n.draftAutosave,
-            )
-          else
-            Semantics(
-              label: l10n.draftAutosaved,
-              child: Icon(
-                LucideIcons.check,
-                color: colors.green,
-                size: context.sizing.progressIndicatorSize,
-              ),
-            ),
-          SizedBox(width: spacing.xs),
-          Flexible(
-            child: Text(
-              saving ? l10n.draftAutosaving : l10n.draftAutosaved,
-              style: context.textTheme.metadata,
-            ),
           ),
         ],
       ),

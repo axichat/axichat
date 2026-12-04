@@ -1949,28 +1949,44 @@ pub unsafe extern "C" fn axichat_dc_get_msg_original_recipients(
     let mut from_headers = parsed
         .iter()
         .filter(|header| header.get_key_ref().eq_ignore_ascii_case("from"));
-    let authors = match (from_headers.next(), from_headers.next()) {
-        (Some(header), None) => mailbox_addresses(header).unwrap_or_default(),
-        _ => Vec::new(),
+    let from_header = match (from_headers.next(), from_headers.next()) {
+        (Some(header), None) => Some(header),
+        _ => None,
     };
+    let authors = from_header.and_then(mailbox_addresses).unwrap_or_default();
     let sender = match authors.as_slice() {
         [author] => Some(author),
         _ => None,
     };
     let mut to = Vec::new();
     let mut cc = Vec::new();
-    for header in parsed {
+    for header in &parsed {
         let recipients = match header.get_key().to_ascii_lowercase().as_str() {
             "to" => &mut to,
             "cc" => &mut cc,
             _ => continue,
         };
-        match mailbox_addresses(&header) {
+        match mailbox_addresses(header) {
             Some(addresses) => recipients.extend(addresses),
             None => return ptr::null_mut(),
         }
     }
-    _string_to_c(json!({ "to": to, "cc": cc, "from": sender, "authors": authors }).to_string())
+    let mut envelope = json!({ "to": to, "cc": cc, "from": sender, "authors": authors });
+    if let (Some(header), Some(sender)) = (from_header, sender) {
+        if let Ok(parsed) = mailparse::addrparse_header(header) {
+            if let [mailparse::MailAddr::Single(mailbox)] = parsed.as_slice() {
+                if mailbox.addr.eq_ignore_ascii_case(sender) {
+                    if let Some(name) = &mailbox.display_name {
+                        let display_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                        if !display_name.is_empty() {
+                            envelope["fromName"] = json!(display_name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    _string_to_c(envelope.to_string())
 }
 
 #[no_mangle]
@@ -2756,7 +2772,7 @@ mod tests {
         let (context, ids, db_dir) = receive_reply_fixture(
             "original-recipients",
             "+alice@axi.im",
-            b"From: sender@example.org\r\nTo: Team: +alice+shop@axi.im, +001234+shop@axi.im;\r\nCc: Other <alice+shop@axi.im>\r\nBcc: hidden@axi.im\r\nMessage-ID: <recipients@example.org>\r\n\r\nBody.",
+            b"From: Original Name <sender@example.org>\r\nTo: Team: +alice+shop@axi.im, +001234+shop@axi.im;\r\nCc: Other <alice+shop@axi.im>\r\nBcc: hidden@axi.im\r\nMessage-ID: <recipients@example.org>\r\n\r\nBody.",
         );
         let id = ids[0];
         let raw = unsafe {
@@ -2775,6 +2791,7 @@ mod tests {
         );
         assert_eq!(result["cc"], json!(["alice+shop@axi.im"]));
         assert_eq!(result["from"], json!("sender@example.org"));
+        assert_eq!(result["fromName"], json!("Original Name"));
         drop(context);
         std::fs::remove_dir_all(db_dir).unwrap();
     }

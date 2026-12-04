@@ -174,6 +174,10 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     int limit = 32,
   }) {
     final account = _recipientAddress(accountJid);
+    final displayMetadata = FunctionCallExpression<String>('json_extract', [
+      messages.pseudoMessageData,
+      const Constant(r'$.emailDisplayMetadata'),
+    ]);
     final query =
         select(messages).join([
           innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
@@ -182,14 +186,15 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
               messages.deltaAccountId.equals(deltaAccountId) &
               messages.deltaMsgId.isBiggerThanValue(0) &
               messages.retracted.equals(false) &
-              notExistsQuery(
-                select(emailRecipients)..where(
-                  (row) =>
-                      row.chatId.equalsExp(messages.chatId) &
-                      row.messageId.equalsExp(messages.stanzaID) &
-                      row.kind.equalsValue(EmailRecipientKind.from),
-                ),
-              ),
+              (displayMetadata.isNull() |
+                  notExistsQuery(
+                    select(emailRecipients)..where(
+                      (row) =>
+                          row.chatId.equalsExp(messages.chatId) &
+                          row.messageId.equalsExp(messages.stanzaID) &
+                          row.kind.equalsValue(EmailRecipientKind.from),
+                    ),
+                  )),
         );
     if (afterMessageId != null) {
       query.where(messages.deltaMsgId.isBiggerThanValue(afterMessageId));
@@ -211,6 +216,7 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     required String messageId,
     required List<String> to,
     required List<String> cc,
+    ({String? fromName, List<String> subaddresses})? displayMetadata,
   }) async {
     final account = _recipientAddress(accountJid);
     final chat = await getChat(chatId);
@@ -242,6 +248,30 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
           ),
     ];
     await transaction(() async {
+      if (message.deltaAccountId case final int nativeAccountId
+          when displayMetadata != null) {
+        await customUpdate(
+          r"""
+UPDATE messages
+SET pseudo_message_data = json_set(
+    COALESCE(pseudo_message_data, '{}'), '$.emailDisplayMetadata', json(?)
+)
+WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
+""",
+          variables: [
+            Variable<String>(
+              jsonEncode({
+                'fromName': ?displayMetadata.fromName,
+                'subaddresses': displayMetadata.subaddresses,
+              }),
+            ),
+            Variable<String>(chatId),
+            Variable<String>(messageId),
+            Variable<int>(nativeAccountId),
+          ],
+          updates: {messages},
+        );
+      }
       final previous = delete(emailRecipients)
         ..where(
           (row) => row.chatId.equals(chatId) & row.messageId.equals(messageId),

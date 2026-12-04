@@ -218,7 +218,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.chatCalendarAvailable,
     required this.personalCalendarAvailable,
     required this.attachmentsBlockedForChat,
-    required this.pinnedPreviewMessagePrefix,
     required this.isGroupChat,
     required this.isEmailChat,
     required this.currentUserId,
@@ -288,7 +287,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.metadataFor,
     required this.metadataPendingFor,
     required this.loadedEmailImageMessageIds,
-    required this.onEmailImagesApproved,
     required this.attachmentsForMessage,
     required this.reactionPreviewsForMessage,
     required this.participantsForBanner,
@@ -341,7 +339,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool chatCalendarAvailable;
   final bool personalCalendarAvailable;
   final bool attachmentsBlockedForChat;
-  final String pinnedPreviewMessagePrefix;
   final bool isGroupChat;
   final bool isEmailChat;
   final String? currentUserId;
@@ -411,7 +408,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final FileMetadataData? Function(String metadataId) metadataFor;
   final bool Function(String metadataId) metadataPendingFor;
   final Set<String> loadedEmailImageMessageIds;
-  final ValueChanged<String> onEmailImagesApproved;
   final List<String> Function(Message message) attachmentsForMessage;
   final List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage;
@@ -594,8 +590,9 @@ class _ChatMainConversationSection extends StatelessWidget {
       alwaysShow: false,
       builder: (context) => _ChatConversationPane(
         searchPanel: searchPanel,
-        pinnedPanel: _ChatPinnedPanelSection(
-          chatEntity: chatEntity,
+        pinnedPanel: _ChatPinnedMessagesPanel(
+          key: ValueKey((chatEntity?.chatId, _chatPinnedPanelKeyPrefix)),
+          chat: chatEntity,
           visible: pinnedPanelVisible,
           maxHeight: pinnedPanelMaxHeight,
           accountJid: accountJidForPins,
@@ -603,49 +600,8 @@ class _ChatMainConversationSection extends StatelessWidget {
           pinnedMessagesStatus: state.pinnedMessagesStatus,
           onClose: onClosePinnedMessages,
           canTogglePins: canTogglePins,
-          canShowCalendarTasks: chatCalendarAvailable,
-          canAddToPersonalCalendar: personalCalendarAvailable,
-          canAddToChatCalendar: chatCalendarAvailable,
-          onOpenCalendarTask: onOpenCalendarTask,
-          onCopyCriticalPathToPersonalCalendar:
-              onCopyCriticalPathToPersonalCalendar,
           roomState: state.roomState,
           metadataFor: metadataFor,
-          metadataPendingFor: metadataPendingFor,
-          attachmentsBlocked: attachmentsBlockedForChat,
-          loadedEmailImageMessageIds: loadedEmailImageMessageIds,
-          onEmailImagesApproved: onEmailImagesApproved,
-          previewMessageIdPrefix: pinnedPreviewMessagePrefix,
-          isGroupChat: isGroupChat,
-          isEmailChat: isEmailChat,
-          resolvedEmailSelfJid: resolvedEmailSelfJid,
-          currentUserId: currentUserId,
-          selfUserId: selfUserId,
-          selfDisplayName: selfDisplayName,
-          selfAvatarPath: selfAvatarPath,
-          myOccupantJid: myOccupantJid,
-          selfNick: selfNick,
-          roomMemberSections: state.roomMemberSections,
-          chat: state.chat,
-          messageById: messageById,
-          shareContexts: shareContexts,
-          emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-          emailFullHtmlUnavailable: state.emailFullHtmlUnavailable,
-          emailFullMessageLoading: state.emailFullMessageLoading,
-          emailQuotedTextByDeltaId: state.emailQuotedTextByDeltaId,
-          revokedInviteTokens: revokedInviteTokens,
-          acceptedInviteTokens: acceptedInviteTokens,
-          supportsMarkers: supportsMarkers,
-          supportsReceipts: supportsReceipts,
-          attachmentsForMessage: attachmentsForMessage,
-          reactionPreviewsForMessage: reactionPreviewsForMessage,
-          participantsForBanner: participantsForBanner,
-          avatarPathForBareJid: avatarPathForBareJid,
-          ownerJidForShare: (shareId) =>
-              availabilityShareOwnersById[shareId] ??
-              availabilityCoordinator?.ownerJidForShare(shareId),
-          profileJid: context.read<ProfileCubit>().state.jid,
-          onMessageLinkTap: onMessageLinkTap,
         ),
         timelineViewport: _ChatTimelineViewport(
           active:
@@ -899,215 +855,6 @@ class _EmailWebViewTipHostState extends State<_EmailWebViewTipHost> {
       context.read<SettingsCubit>().markEmailWebViewTipShownFor(
         widget.accountJid,
       ),
-    );
-  }
-}
-
-class _ChatPinnedPanelSection extends StatelessWidget {
-  const _ChatPinnedPanelSection({
-    required this.chatEntity,
-    required this.visible,
-    required this.maxHeight,
-    required this.accountJid,
-    required this.pinnedMessages,
-    required this.pinnedMessagesStatus,
-    required this.onClose,
-    required this.canTogglePins,
-    required this.canShowCalendarTasks,
-    required this.canAddToPersonalCalendar,
-    required this.canAddToChatCalendar,
-    required this.onOpenCalendarTask,
-    required this.onCopyCriticalPathToPersonalCalendar,
-    required this.roomState,
-    required this.metadataFor,
-    required this.metadataPendingFor,
-    required this.attachmentsBlocked,
-    required this.loadedEmailImageMessageIds,
-    required this.onEmailImagesApproved,
-    required this.previewMessageIdPrefix,
-    required this.isGroupChat,
-    required this.isEmailChat,
-    required this.resolvedEmailSelfJid,
-    required this.currentUserId,
-    required this.selfUserId,
-    required this.selfDisplayName,
-    required this.selfAvatarPath,
-    required this.myOccupantJid,
-    required this.selfNick,
-    required this.roomMemberSections,
-    required this.chat,
-    required this.messageById,
-    required this.shareContexts,
-    required this.emailFullHtmlByDeltaId,
-    required this.emailFullHtmlUnavailable,
-    required this.emailFullMessageLoading,
-    required this.emailQuotedTextByDeltaId,
-    required this.revokedInviteTokens,
-    required this.acceptedInviteTokens,
-    required this.supportsMarkers,
-    required this.supportsReceipts,
-    required this.attachmentsForMessage,
-    required this.reactionPreviewsForMessage,
-    required this.participantsForBanner,
-    required this.avatarPathForBareJid,
-    required this.ownerJidForShare,
-    required this.profileJid,
-    required this.onMessageLinkTap,
-  });
-
-  final chat_models.Chat? chatEntity;
-  final bool visible;
-  final double maxHeight;
-  final String? accountJid;
-  final List<PinnedMessageItem> pinnedMessages;
-  final ChatPinnedMessagesStatus pinnedMessagesStatus;
-  final VoidCallback onClose;
-  final bool canTogglePins;
-  final bool canShowCalendarTasks;
-  final bool canAddToPersonalCalendar;
-  final bool canAddToChatCalendar;
-  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
-  final Future<bool> Function(
-    CalendarModel model,
-    String pathId,
-    Set<String> taskIds,
-  )?
-  onCopyCriticalPathToPersonalCalendar;
-  final RoomState? roomState;
-  final FileMetadataData? Function(String metadataId) metadataFor;
-  final bool Function(String metadataId) metadataPendingFor;
-  final bool attachmentsBlocked;
-  final Set<String> loadedEmailImageMessageIds;
-  final ValueChanged<String> onEmailImagesApproved;
-  final String previewMessageIdPrefix;
-  final bool isGroupChat;
-  final bool isEmailChat;
-  final String? resolvedEmailSelfJid;
-  final String? currentUserId;
-  final String selfUserId;
-  final String selfDisplayName;
-  final String? selfAvatarPath;
-  final String? myOccupantJid;
-  final String? selfNick;
-  final List<RoomMemberSection> roomMemberSections;
-  final chat_models.Chat? chat;
-  final Map<String, Message> messageById;
-  final Map<String, ShareContext> shareContexts;
-  final Map<int, String> emailFullHtmlByDeltaId;
-  final Set<int> emailFullHtmlUnavailable;
-  final Set<int> emailFullMessageLoading;
-  final Map<int, String> emailQuotedTextByDeltaId;
-  final Set<String> revokedInviteTokens;
-  final Set<String> acceptedInviteTokens;
-  final bool supportsMarkers;
-  final bool supportsReceipts;
-  final List<String> Function(Message message) attachmentsForMessage;
-  final List<ReactionPreview> Function(Message message)
-  reactionPreviewsForMessage;
-  final List<chat_models.Chat> Function(
-    ShareContext? context,
-    String? chatId,
-    String? selfJid,
-  )
-  participantsForBanner;
-  final String? Function(String bareJid) avatarPathForBareJid;
-  final String? Function(String shareId) ownerJidForShare;
-  final String? profileJid;
-  final ValueChanged<String> onMessageLinkTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final locate = context.read;
-    final l10n = context.l10n;
-    return _ChatPinnedMessagesPanel(
-      key: ValueKey(
-        '$_chatPinnedPanelKeyPrefix${chatEntity?.chatId ?? _chatPanelKeyFallback}',
-      ),
-      chat: chatEntity,
-      visible: visible,
-      maxHeight: maxHeight,
-      accountJid: accountJid,
-      pinnedMessages: pinnedMessages,
-      pinnedMessagesStatus: pinnedMessagesStatus,
-      onClose: onClose,
-      canTogglePins: canTogglePins,
-      canShowCalendarTasks: canShowCalendarTasks,
-      canAddToPersonalCalendar: canAddToPersonalCalendar,
-      canAddToChatCalendar: canAddToChatCalendar,
-      onOpenCalendarTask: onOpenCalendarTask,
-      onCopyCriticalPathToPersonalCalendar:
-          onCopyCriticalPathToPersonalCalendar,
-      locate: locate,
-      roomState: roomState,
-      metadataFor: metadataFor,
-      metadataPendingFor: metadataPendingFor,
-      attachmentsBlocked: attachmentsBlocked,
-      loadedEmailImageMessageIds: loadedEmailImageMessageIds,
-      onEmailImagesApproved: onEmailImagesApproved,
-      previewTimelineItemForItem: (item) {
-        final message = item.message;
-        if (message == null) {
-          return null;
-        }
-        return buildPreviewChatTimelineMessageItem(
-          message: message,
-          messageIdPrefix: previewMessageIdPrefix,
-          shownSubjectShares: <String>{},
-          isGroupChat: isGroupChat,
-          isEmailChat: isEmailChat,
-          profileJid: profileJid,
-          resolvedEmailSelfJid: resolvedEmailSelfJid,
-          currentUserId: currentUserId,
-          selfUserId: selfUserId,
-          selfDisplayName: selfDisplayName,
-          selfAvatarPath: selfAvatarPath,
-          myOccupantJid: myOccupantJid,
-          selfNick: selfNick,
-          roomState: roomState,
-          roomMemberSections: roomMemberSections,
-          chat: chat,
-          messageById: messageById,
-          shareContexts: shareContexts,
-          emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-          emailFullHtmlUnavailable: emailFullHtmlUnavailable,
-          emailFullMessageLoading: emailFullMessageLoading,
-          revokedInviteTokens: revokedInviteTokens,
-          acceptedInviteTokens: acceptedInviteTokens,
-          inviteRoomFallbackLabel: l10n.chatInviteRoomFallbackLabel,
-          inviteBodyLabel: l10n.chatInviteBodyLabel,
-          inviteRevokedBodyLabel: l10n.chatInviteRevokedLabel,
-          inviteAcceptedBodyLabel: l10n.chatInviteAcceptedLabel,
-          unavailableEmailContentLabel: l10n.messageErrorServiceUnavailable,
-          unknownAuthorLabel: l10n.commonUnknownLabel,
-          inviteActionLabel: l10n.chatInviteActionLabel,
-          supportsMarkers: supportsMarkers,
-          supportsReceipts: supportsReceipts,
-          metadataFor: metadataFor,
-          attachmentsForMessage: attachmentsForMessage,
-          reactionPreviewsForMessage: reactionPreviewsForMessage,
-          participantsForBanner: participantsForBanner,
-          avatarPathForBareJid: avatarPathForBareJid,
-          ownerJidForShare: ownerJidForShare,
-          errorLabel: (error) => error.label(l10n),
-          errorLabelWithBody: (error, body) =>
-              l10n.chatMessageErrorWithBody(error.label(l10n), body),
-        );
-      },
-      resolvedHtmlBodyFor: (message) {
-        return resolvedEmailHtmlBodyForMessage(
-          message: message,
-          emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-          deriveHtmlIfMissing: false,
-        );
-      },
-      resolvedQuotedTextFor: (message) {
-        final deltaMessageId = message.deltaMsgId;
-        if (deltaMessageId == null) {
-          return null;
-        }
-        return emailQuotedTextByDeltaId[deltaMessageId];
-      },
-      onMessageLinkTap: onMessageLinkTap,
     );
   }
 }

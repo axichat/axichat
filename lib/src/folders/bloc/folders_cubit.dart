@@ -222,13 +222,14 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(
       state.copyWith(
         hasMoreItems:
-            _hasMoreLocalItems || _xmppService.hasOlderCollectionItems,
+            state.hasMoreLocalItems ||
+            (_xmppService.protocolActionsReady &&
+                _xmppService.hasOlderCollectionItems),
       ),
     );
   }
 
   int _itemGeneration = 0;
-  bool _hasMoreLocalItems = false;
   Future<void>? _remotePage;
   bool _remotePageFailed = false;
   int _itemLimit = _itemPageSize;
@@ -285,12 +286,13 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   void _handleItems(List<FolderMessageItem> items) {
-    _hasMoreLocalItems = items.length > _itemLimit;
+    final hasMoreLocalItems = items.length > _itemLimit;
     emit(
       state.copyWith(
         items: List<FolderMessageItem>.unmodifiable(items.take(_itemLimit)),
+        hasMoreLocalItems: hasMoreLocalItems,
         hasMoreItems:
-            _hasMoreLocalItems ||
+            hasMoreLocalItems ||
             (_xmppService.protocolActionsReady &&
                 _xmppService.hasOlderCollectionItems),
         itemsLoading: _remotePage != null,
@@ -306,13 +308,16 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(state.copyWith(itemsLoading: false, itemsFailed: true));
   }
 
-  Future<void> loadMoreItems() async {
+  Future<void> loadMoreItems({bool allowServer = true}) async {
     if (!state.hasMoreItems || state.itemsLoading || _remotePage != null) {
       return;
     }
-    if (!_hasMoreLocalItems &&
-        _xmppService.protocolActionsReady &&
-        _xmppService.hasOlderCollectionItems) {
+    if (!state.hasMoreLocalItems) {
+      if (!allowServer ||
+          !_xmppService.protocolActionsReady ||
+          !_xmppService.hasOlderCollectionItems) {
+        return;
+      }
       final generation = ++_itemGeneration;
       _remotePageFailed = false;
       emit(state.copyWith(itemsLoading: true, itemsFailed: false));
@@ -322,6 +327,7 @@ class FoldersCubit extends Cubit<FoldersState> {
       try {
         await page;
         if (generation != _itemGeneration) return;
+        emit(state.copyWith(serverHistoryChecked: true));
       } on XmppException catch (error, stack) {
         if (generation == _itemGeneration) {
           _remotePageFailed = true;
@@ -385,6 +391,8 @@ class FoldersCubit extends Cubit<FoldersState> {
         sortOrder: sortOrder,
         clearItems: true,
         hasMoreItems: false,
+        hasMoreLocalItems: false,
+        serverHistoryChecked: false,
       ),
     );
     _requestItems();

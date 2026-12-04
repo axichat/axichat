@@ -15,6 +15,7 @@ import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart'
     show EmailDeltaWorkerRuntimeException;
 import 'package:axichat/src/email/util/delta_message_ids.dart';
@@ -2441,7 +2442,7 @@ class DeltaEventConsumer {
     if (!isCurrent() || db is! LocalPromptStateStore) return;
     final progressStore = db as LocalPromptStateStore;
     final progressId =
-        'email_recipient_metadata_v3_${jsonEncode([accountJid, deltaAccountId])}';
+        'email_recipient_metadata_v4_${jsonEncode([accountJid, deltaAccountId])}';
     int? afterMessageId;
     if (!retryUnavailable) {
       final stored = await _trackDatabaseOperation(
@@ -2544,6 +2545,20 @@ class DeltaEventConsumer {
         from: recipients.authors,
         to: recipients.to,
         cc: recipients.cc,
+        displayMetadata: (
+          fromName: switch (recipients.fromName) {
+            final name?
+                when originalFrom != null &&
+                    message.isFromAccount(accountJid) =>
+              sanitizeUnicodeControls(name).value.trim(),
+            _ => null,
+          },
+          subaddresses: [
+            if (!message.isFromAccount(accountJid))
+              for (final address in {...recipients.to, ...recipients.cc})
+                if (isEmailSubaddressOf(address, mailbox: accountJid)) address,
+          ],
+        ),
       );
       if (message.isFromAccount(accountJid) &&
           recipients.to.length + recipients.cc.length > 1) {

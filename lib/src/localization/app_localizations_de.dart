@@ -1533,7 +1533,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftAutosaved => 'Gespeichert';
 
   @override
-  String get draftAutosaving => 'Wird gespeichert…';
+  String get draftAutosaving => 'Wird automatisch gespeichert…';
 
   @override
   String get draftAutosave => 'Automatisch speichern';
@@ -6169,7 +6169,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get historyEmailWindow =>
-      'Der Import umfasst nur den Posteingang und den Ordner „Gesendet“. Die Anzahl pro Import gilt für den Posteingang. Gesendete E-Mails werden ab dem Datum der ältesten E-Mail auf diesem Gerät importiert.';
+      'Der Posteingang wird abschnittsweise geprüft. Gesendete E-Mails werden für denselben Zeitraum geprüft.';
 
   @override
   String get historyImportPaused => 'Import pausiert.';
@@ -11134,4 +11134,50 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get folderLoadMessagesFailed =>
       'Nachrichten konnten nicht geladen werden. Versuche es erneut.';
+
+  @override
+  String get chatPinRetention => 'Pins bleiben 31 Tage verfügbar';
+
+  @override
+  String get draftHistoryLoading => 'Ältere Entwürfe werden geladen…';
+
+  @override
+  String get draftHistoryLoadMore => 'Weitere Entwürfe laden';
+
+  @override
+  String get draftHistoryRetry => 'Ältere Entwürfe erneut laden';
+
+  @override
+  String get draftSentStatusNotSynced =>
+      'Sendestatus konnte nicht synchronisiert werden';
+
+  @override
+  String get folderLoadingMore => 'Weitere Nachrichten werden geladen…';
+
+  @override
+  String get folderRetryLoad => 'Nachrichten erneut laden';
+
+  @override
+  String get chatMessageNoTextPreview => 'Keine Textvorschau';
+
+  @override
+  String get historyEmailTitle => 'E-Mail-Verlauf';
+
+  @override
+  String get historyOlderAvailable => 'Weiterer Verlauf verfügbar';
+
+  @override
+  String get historyOlderExhausted => 'Keine älteren Nachrichten vorhanden';
+
+  @override
+  String get historyOlderUnknown => 'Verbleibender Verlauf unbekannt';
+
+  @override
+  String get historyCheckingEmail => 'E-Mail-Verlauf wird geprüft';
+
+  @override
+  String get historyImportingEmail => 'E-Mails werden importiert';
+
+  @override
+  String get emailSentAs => 'Gesendet als';
 }

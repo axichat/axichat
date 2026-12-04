@@ -1455,6 +1455,19 @@ extension MessageContent on Message {
     subject: subject,
   );
 
+  String? get originalEmailSenderName =>
+      switch (pseudoMessageData?['emailDisplayMetadata']) {
+        {'fromName': final String name} when name.isNotEmpty => name,
+        _ => null,
+      };
+
+  List<String> get addressedEmailSubaddresses =>
+      switch (pseudoMessageData?['emailDisplayMetadata']) {
+        {'subaddresses': final List addresses} =>
+          addresses.whereType<String>().toList(growable: false),
+        _ => const [],
+      };
+
   List<dynamic>? get emailTextSections =>
       pseudoMessageData?['emailTextSections'] as List?;
 

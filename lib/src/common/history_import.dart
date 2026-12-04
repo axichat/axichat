@@ -36,6 +36,8 @@ enum HistoryStage {
       this == chooseFolder || this == sentUnavailable;
 }
 
+enum HistoryCoverage { unknown, more, exhausted }
+
 final class HistoryProgress {
   const HistoryProgress(
     this.source,
@@ -54,6 +56,8 @@ final class HistoryProgress {
     this.designatedSentFolders = const [],
     this.aliases = const [],
     this.live = false,
+    this.inboxCoverage = HistoryCoverage.unknown,
+    this.sentCoverage = HistoryCoverage.unknown,
   });
   final HistorySource source;
   final int limit;
@@ -71,6 +75,8 @@ final class HistoryProgress {
   final List<String> designatedSentFolders;
   final List<String> aliases;
   final bool live;
+  final HistoryCoverage inboxCoverage;
+  final HistoryCoverage sentCoverage;
 
   HistoryProgress atStage(HistoryStage next) => HistoryProgress(
     source,
@@ -89,6 +95,8 @@ final class HistoryProgress {
     designatedSentFolders: designatedSentFolders,
     aliases: aliases,
     live: live,
+    inboxCoverage: inboxCoverage,
+    sentCoverage: sentCoverage,
   );
 
   bool get busy => switch (stage) {

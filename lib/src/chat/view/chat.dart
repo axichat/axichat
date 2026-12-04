@@ -6909,6 +6909,10 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<bool> _requestBack() async {
+    if (_pinnedPanelVisible) {
+      _closePinnedMessages();
+      return true;
+    }
     final back = context.read<ChatsCubit>().backFromChat;
     if (!await _prepareChatExit() || !mounted) return false;
     return requestChatNavigation(context, back);
@@ -10385,6 +10389,10 @@ class _ChatState extends State<_ChatSession> {
     if (!mounted) {
       return;
     }
+    if (_pinnedPanelVisible) {
+      _closePinnedMessages();
+      return;
+    }
     if (_chatRoute.isMain) {
       return;
     }
@@ -10429,7 +10437,7 @@ class _ChatState extends State<_ChatSession> {
       _clearChatRouteHistoryEntry();
       return;
     }
-    if (_chatRoute.isMain) {
+    if (_chatRoute.isMain && !_pinnedPanelVisible) {
       _clearChatRouteHistoryEntry();
       return;
     }
@@ -10570,6 +10578,7 @@ class _ChatState extends State<_ChatSession> {
         _inlineComposerController.unfocus();
       }
     });
+    _updateChatRouteHistoryEntry();
   }
 
   void _openPinnedMessages() {
@@ -10587,6 +10596,7 @@ class _ChatState extends State<_ChatSession> {
         _inlineComposerController.unfocus();
       }
     });
+    _updateChatRouteHistoryEntry();
   }
 
   void _closePinnedMessages() {
@@ -10594,6 +10604,7 @@ class _ChatState extends State<_ChatSession> {
     setState(() {
       _pinnedPanelVisible = false;
     });
+    _updateChatRouteHistoryEntry();
   }
 
   void _toggleQuickReaction(Message message, String emoji) {

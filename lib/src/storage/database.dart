@@ -914,6 +914,7 @@ abstract interface class XmppDatabase implements Database {
     required String messageId,
     required List<String> to,
     required List<String> cc,
+    ({String? fromName, List<String> subaddresses})? displayMetadata,
   });
 
   Future<List<({Chat chat, Message message})>>

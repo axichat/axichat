@@ -740,7 +740,17 @@ class _OperationOverlayState extends State<_OperationOverlay>
   List<XmppOperation> _coalesceOperations(List<XmppOperation> operations) {
     XmppOperation? pubSubFetchOperation;
     final List<XmppOperation> resolved = <XmppOperation>[];
+    final folderOperations = <String, XmppOperation>{};
     for (final operation in operations) {
+      if (operation.accountJid case final String accountJid
+          when operation.pubSubOperation?.isFolderSync == true) {
+        final previous = folderOperations[accountJid];
+        if (previous == null ||
+            !operation.startedAt.isBefore(previous.startedAt)) {
+          folderOperations[accountJid] = operation;
+        }
+        continue;
+      }
       if (operation.kind != XmppOperationKind.pubSubFetch ||
           operation.pubSubOperation?.featureLabel(context.l10n) != null ||
           operation.failure is XmppPubSubOperation) {
@@ -767,6 +777,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (pubSubFetchOperation != null) {
       resolved.add(pubSubFetchOperation);
     }
+    resolved.addAll(folderOperations.values);
     return resolved;
   }
 }
