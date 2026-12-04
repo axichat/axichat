@@ -2953,10 +2953,10 @@ class _HomeSecondaryChatPaneState extends State<_HomeSecondaryChatPane> {
   }
 
   void _updateSessionFromPane() {
-    if (!widget.homeActive) {
-      _session = null;
-    } else if (widget.pane.syncWithOpenChatRoute) {
+    if (widget.pane.syncWithOpenChatRoute) {
       _retainChat(widget.pane.chatId!);
+    } else if (!widget.homeActive) {
+      _session = null;
     }
   }
 
@@ -2976,7 +2976,6 @@ class _HomeSecondaryChatPaneState extends State<_HomeSecondaryChatPane> {
     final compact = MediaQuery.sizeOf(context).width < smallScreen;
     return BlocListener<ChatsCubit, ChatsState>(
       listenWhen: (previous, current) =>
-          widget.homeActive &&
           current.openJid != null &&
           previous.openJid != current.openJid &&
           _session?.chatId != current.openJid,

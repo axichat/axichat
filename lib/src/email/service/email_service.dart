@@ -1514,14 +1514,10 @@ class EmailService {
   Timer? _emailContentRetryTimer;
   final AsyncQueue _readStateQueue = AsyncQueue();
   final Map<
-    ({String credentialScope, String chatId}),
+    ({String credentialScope, String chatId, bool Function()? canMarkNoticed}),
     Future<EmailChatNoticeSyncResult>
   >
-  _noticeSyncInFlight =
-      <
-        ({String credentialScope, String chatId}),
-        Future<EmailChatNoticeSyncResult>
-      >{};
+  _noticeSyncInFlight = {};
   final AsyncQueue _mdnConfigQueue = AsyncQueue();
   _EmailNetworkTransition? _pendingNetworkTransition;
   _EmailNetworkTransition? _activeNetworkTransition;
@@ -14297,14 +14293,25 @@ class EmailService {
         storedValues.every((value) => value is CredentialReadAbsent);
   }
 
-  Future<EmailChatNoticeSyncResult> syncChatNoticeState(String chatId) {
+  Future<EmailChatNoticeSyncResult> syncChatNoticeState(
+    String chatId, {
+    bool Function()? canMarkNoticed,
+  }) {
     final credentialScope = _requireActiveScope();
-    final key = (credentialScope: credentialScope, chatId: chatId);
+    final key = (
+      credentialScope: credentialScope,
+      chatId: chatId,
+      canMarkNoticed: canMarkNoticed,
+    );
     final inFlight = _noticeSyncInFlight[key];
     if (inFlight != null) {
       return inFlight;
     }
-    final task = _syncChatNoticeState(chatId, credentialScope: credentialScope);
+    final task = _syncChatNoticeState(
+      chatId,
+      credentialScope: credentialScope,
+      canMarkNoticed: canMarkNoticed,
+    );
     _noticeSyncInFlight[key] = task;
     return task.whenComplete(() {
       if (identical(_noticeSyncInFlight[key], task)) {
@@ -14316,12 +14323,14 @@ class EmailService {
   Future<EmailChatNoticeSyncResult> _syncChatNoticeState(
     String chatId, {
     required String credentialScope,
+    required bool Function()? canMarkNoticed,
   }) async {
     try {
       var syncResult = const EmailChatNoticeSyncResult(
         status: EmailChatNoticeSyncStatus.unresolved,
       );
       await _readStateQueue.run(() async {
+        if (canMarkNoticed?.call() == false) return;
         await _ensureReady();
         if (_blocksRuntimeReentry ||
             _activeCredentialScope != credentialScope) {
@@ -14345,15 +14354,15 @@ class EmailService {
           chat: resolvedChat,
           deltaAccountId: account.deltaAccountId,
         );
-        if (chatIds.isEmpty) {
-          syncResult = EmailChatNoticeSyncResult(
-            status: EmailChatNoticeSyncStatus.unresolved,
-            deltaAccountId: account.deltaAccountId,
-          );
-          return;
-        }
+        var requestedNoticeCount = 0;
         var acceptedNoticeCount = 0;
         for (final chatId in chatIds) {
+          if (_blocksRuntimeReentry ||
+              _activeCredentialScope != credentialScope ||
+              canMarkNoticed?.call() == false) {
+            break;
+          }
+          requestedNoticeCount += 1;
           final result = await _transport.markNoticedChat(
             chatId,
             accountId: account.deltaAccountId,
@@ -14362,7 +14371,9 @@ class EmailService {
             acceptedNoticeCount += 1;
           }
         }
-        final status = acceptedNoticeCount == chatIds.length
+        final status = requestedNoticeCount == 0
+            ? EmailChatNoticeSyncStatus.unresolved
+            : acceptedNoticeCount == chatIds.length
             ? EmailChatNoticeSyncStatus.freshCleared
             : acceptedNoticeCount > 0
             ? EmailChatNoticeSyncStatus.partial
@@ -14371,9 +14382,9 @@ class EmailService {
           status: status,
           deltaAccountId: account.deltaAccountId,
           chatIds: chatIds,
-          noticeRequestCount: chatIds.length,
+          noticeRequestCount: requestedNoticeCount,
           noticeAcceptedCount: acceptedNoticeCount,
-          coreNoticeRequested: true,
+          coreNoticeRequested: requestedNoticeCount > 0,
           coreNoticeAccepted: acceptedNoticeCount > 0,
         );
       });
@@ -14412,13 +14423,18 @@ class EmailService {
     String? chatJidScope,
   }) async {
     try {
+      final credentialScope = _activeCredentialScope;
       var syncResult = const EmailMessageSeenSyncResult(
         status: EmailMessageSeenSyncStatus.unresolved,
       );
       await _readStateQueue.run(() async {
+        if (_activeCredentialScope != credentialScope) return;
+        await _ensureReady();
         await _mdnConfigQueue.run(() async {
-          await _ensureReady();
-          if (_blocksRuntimeReentry) {
+          if (_activeCredentialScope != credentialScope ||
+              _nativeCleanupPending ||
+              _blocksRuntimeReentry ||
+              (!kEnableDemoChats && !_acceptsRuntimeWork)) {
             syncResult = const EmailMessageSeenSyncResult(
               status: EmailMessageSeenSyncStatus.failed,
             );

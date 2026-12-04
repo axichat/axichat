@@ -719,7 +719,7 @@ class Chat extends StatelessWidget {
       return _ChatSession(
         key: ValueKey(chat.chatId),
         initialChat: chat,
-        readOnly: readOnly,
+        readOnly: readOnly || chat.isDetachedArchive,
         active: active,
         isOpen: isOpen,
         syncWithOpenChatRoute: syncWithOpenChatRoute,
@@ -2753,7 +2753,10 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _refreshReadVisibility() {
-    if (widget.active && _routeIsCurrent) {
+    final visible =
+        widget.active && _routeIsCurrent && _chatRoute.allowsChatInteraction;
+    context.read<ChatBloc>().add(ChatReadVisibilityChanged(visible: visible));
+    if (visible) {
       _scheduleReadThresholdSync();
     } else {
       _reportReadThresholdIds(const {});
@@ -8706,13 +8709,16 @@ class _ChatState extends State<_ChatSession> {
     return (min: minIndex, max: maxIndex);
   }
 
-  Future<bool> _waitForIndexedContext(bool Function() hasTargetContext) async {
+  Future<bool> _waitForIndexedContext(
+    bool Function() hasTargetContext, {
+    required bool Function() canSeek,
+  }) async {
     if (hasTargetContext()) {
       return true;
     }
     for (var attempt = 0; attempt < 8; attempt += 1) {
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) {
+      if (!canSeek()) {
         return false;
       }
       if (hasTargetContext()) {
@@ -8730,21 +8736,19 @@ class _ChatState extends State<_ChatSession> {
     bool jumpBeforeWaiting = false,
     bool Function()? isCurrent,
   }) async {
-    if (isCurrent != null && !isCurrent()) return false;
-    if (jumpBeforeWaiting) {
-      if (hasTargetContext()) {
-        return true;
-      }
-    } else if (await _waitForIndexedContext(hasTargetContext)) {
+    bool canSeek() => mounted && (isCurrent?.call() ?? true);
+    if (!canSeek()) return false;
+    if (jumpBeforeWaiting
+        ? hasTargetContext()
+        : await _waitForIndexedContext(hasTargetContext, canSeek: canSeek)) {
       return true;
     }
+    if (!canSeek()) return false;
     if (!_scrollController.hasClients ||
         !_scrollController.position.hasPixels) {
       await WidgetsBinding.instance.endOfFrame;
     }
-    if (!mounted ||
-        !_scrollController.hasClients ||
-        (isCurrent != null && !isCurrent())) {
+    if (!canSeek() || !_scrollController.hasClients) {
       return false;
     }
     final position = _scrollController.position;
@@ -8776,15 +8780,15 @@ class _ChatState extends State<_ChatSession> {
     }
 
     for (var attempt = 0; attempt < 14; attempt += 1) {
-      if (isCurrent != null && !isCurrent()) return false;
-      if (jumpBeforeWaiting) {
-        if (hasTargetContext()) {
-          return true;
-        }
-      } else if (await _waitForIndexedContext(hasTargetContext)) {
+      if (!canSeek()) return false;
+      if (jumpBeforeWaiting
+          ? hasTargetContext()
+          : await _waitForIndexedContext(hasTargetContext, canSeek: canSeek)) {
         return true;
       }
-      if (!mounted || !_scrollController.hasClients) {
+      if (!canSeek() ||
+          !_scrollController.hasClients ||
+          _scrollController.position != position) {
         return false;
       }
       final currentTargetIndex = targetIndex();
@@ -8859,7 +8863,7 @@ class _ChatState extends State<_ChatSession> {
         }
       }
     }
-    return hasTargetContext();
+    return canSeek() && hasTargetContext();
   }
 
   Future<bool> _prepareMessageContextForScroll(
@@ -9119,15 +9123,13 @@ class _ChatState extends State<_ChatSession> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = AxiRouteVisibility.isCurrentOf(context);
-    if (_routeIsCurrent != current) {
-      _routeIsCurrent = current;
-      _refreshReadVisibility();
-    }
+    final wasCurrent = _routeIsCurrent;
+    _routeIsCurrent = AxiRouteVisibility.isCurrentOf(context);
     final chatsState = context.read<ChatsCubit>().state;
     _consumePendingOpenMessageSelection(chatsState);
     _syncChatTimelineLoadingOverlayTimeout(context.read<ChatBloc>().state);
     _syncChatRoute();
+    if (wasCurrent != _routeIsCurrent) _refreshReadVisibility();
     _updateChatRouteHistoryEntry();
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
@@ -9699,7 +9701,8 @@ class _ChatState extends State<_ChatSession> {
                 final mediaQuery = MediaQuery.sizeOf(context);
                 final bool isCompactChat = mediaQuery.width < smallScreen;
                 final bool showCloseButton =
-                    !readOnly && (!isWelcomeChat || isCompactChat);
+                    (!readOnly || widget.backController != null) &&
+                    (!isWelcomeChat || isCompactChat);
                 final List<AppBarActionItem> navigationActions =
                     <AppBarActionItem>[
                       if (!readOnly && openStack.length > 1)
@@ -10477,7 +10480,7 @@ class _ChatState extends State<_ChatSession> {
       context.read<ChatsCubit>().setOpenChatRoute(route: nextRoute);
     }
     _updateChatRouteHistoryEntry();
-    _scheduleReadThresholdSync();
+    _refreshReadVisibility();
   }
 
   void _returnToMainRoute() {

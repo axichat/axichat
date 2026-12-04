@@ -456,6 +456,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<_EmailSyncStateChanged>(_onEmailSyncStateChanged);
     on<_XmppConnectionStateChanged>(_onXmppConnectionStateChanged);
     on<ChatMessageFocused>(_onChatMessageFocused);
+    on<ChatReadVisibilityChanged>(_onChatReadVisibilityChanged);
     on<ChatReadThresholdChanged>(_onChatReadThresholdChanged);
     on<ChatEmailHeadersRequested>(_onChatEmailHeadersRequested);
     on<_ChatEmailOriginalContentRequested>(
@@ -711,6 +712,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final Logger _log = Logger('ChatBloc');
   bool _preChatMessagesSeen = false;
   bool _initialStaleUnackedVerifyLaunched = false;
+  bool _readViewVisible = false;
   Set<String> _readThresholdMessageIds = const <String>{};
   Set<String> _readThresholdExactEmailMessageIds = const <String>{};
   ({
@@ -818,22 +820,40 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _queueReadStateSync(allowSend: true);
   }
 
+  Future<void> _onChatReadVisibilityChanged(
+    ChatReadVisibilityChanged event,
+    Emitter<ChatState> _,
+  ) async {
+    if (_readViewVisible == event.visible) return;
+    _readViewVisible = event.visible;
+    if (_readViewVisible) await _syncEmailChatNoticeForActiveChat();
+  }
+
+  bool _canMarkEmailChatNoticed() =>
+      !_isClosing &&
+      _readViewVisible &&
+      SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      !_mustDeferAutomaticReadStateSync;
+
   Future<void> _syncEmailChatNoticeForActiveChat() async {
     final chat = state.chat;
     final emailService = _emailService;
     if (!sessionMode.allowsRemoteActivity ||
         !_chatStarted ||
+        !_canMarkEmailChatNoticed() ||
         chat == null ||
         chat.isDetachedArchive ||
         emailService == null ||
         !emailService.hasInMemoryReconnectContext ||
-        _mustDeferAutomaticReadStateSync ||
         !_hasPendingEmailReadState(chat, state.items) ||
         kEnableDemoChats && _messageService.demoOfflineMode) {
       return;
     }
     final stopwatch = Stopwatch()..start();
-    final result = await emailService.syncChatNoticeState(chat.chatId);
+    final result = await emailService.syncChatNoticeState(
+      chat.chatId,
+      canMarkNoticed: _canMarkEmailChatNoticed,
+    );
     SafeLogging.profileTrace(
       'chat.emailNoticeReadState',
       'end',
@@ -889,14 +909,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final previousRequest = _pendingReadStateSyncRequest;
     final shouldDeferForUnreadBootstrap =
+        _readViewVisible &&
         deferForUnreadBootstrap &&
         (previousRequest == null ||
             previousRequest.chatId != chat.chatId ||
             previousRequest.deferForUnreadBootstrap);
     _pendingReadStateSyncRequest = (
       chatId: chat.chatId,
-      thresholdIds: Set<String>.unmodifiable(_readThresholdMessageIds),
-      exactEmailMessageIds: _readThresholdExactEmailMessageIds,
+      thresholdIds: _readViewVisible ? _readThresholdMessageIds : const {},
+      exactEmailMessageIds: _readViewVisible
+          ? _readThresholdExactEmailMessageIds
+          : const {},
       allowSend: allowSend,
       syncEmailSeen: syncEmailSeen,
       deferForUnreadBootstrap: shouldDeferForUnreadBootstrap,
@@ -939,14 +962,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         !_chatStarted ||
         chat == null ||
         chat.chatId != chatId ||
-        deferForUnreadBootstrap && _mustDeferAutomaticReadStateSync) {
+        _readViewVisible &&
+            deferForUnreadBootstrap &&
+            _mustDeferAutomaticReadStateSync) {
       return;
     }
     await _syncReadStateForActiveChat(
       chat: chat,
       items: state.items,
-      thresholdIds: thresholdIds,
-      exactEmailMessageIds: exactEmailMessageIds,
+      thresholdIds: _readViewVisible ? thresholdIds : const {},
+      exactEmailMessageIds: _readViewVisible ? exactEmailMessageIds : const {},
       allowSend: allowSend,
       syncEmailSeen: syncEmailSeen,
     );

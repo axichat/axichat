@@ -412,6 +412,15 @@ final class ChatEmailServiceUpdated extends ChatEvent {
   List<Object?> get props => [emailService];
 }
 
+final class ChatReadVisibilityChanged extends ChatEvent {
+  const ChatReadVisibilityChanged({required this.visible});
+
+  final bool visible;
+
+  @override
+  List<Object?> get props => [visible];
+}
+
 final class ChatReadThresholdChanged extends ChatEvent {
   const ChatReadThresholdChanged(
     this.messageIds, {

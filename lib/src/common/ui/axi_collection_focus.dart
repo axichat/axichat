@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -34,9 +35,10 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   void _notifyAttached() => notifyListeners();
 
-  Future<bool> focusCurrent() async {
+  Future<bool> focusCurrent({bool reveal = true}) async {
     final owner = _owner;
     if (owner == null) return false;
+    if (!reveal) return owner._requestEntryFocusWithoutReveal();
     final key = _entryItemKey;
     if (key != null && _items[key]?.node.context != null) return focusItem(key);
     owner._entryNode.requestFocus();
@@ -61,6 +63,38 @@ class AxiCollectionFocusController extends ChangeNotifier {
       if (_items[key]?.node.canRequestFocus != false) return key;
     }
     return null;
+  }
+
+  Object? _visibleEntryItem({required bool forward}) {
+    bool isVisible(Object key) {
+      final node = _items[key]?.node;
+      final context = node?.context;
+      if (node == null ||
+          !node.canRequestFocus ||
+          context == null ||
+          !context.mounted) {
+        return false;
+      }
+      final render = context.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) {
+        return false;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(render);
+      if (viewport == null) return true;
+      final bounds = MatrixUtils.transformRect(
+        render.getTransformTo(viewport),
+        render.paintBounds,
+      );
+      return bounds.isFinite &&
+          !bounds.isEmpty &&
+          viewport.paintBounds.overlaps(bounds);
+    }
+
+    final current = _currentItemKey;
+    if (current != null && isVisible(current)) return current;
+    return (forward ? _itemKeys : _itemKeys.reversed)
+        .where(isVisible)
+        .firstOrNull;
   }
 
   bool get hasFocus => _owner?._entryNode.hasFocus == true;
@@ -179,7 +213,11 @@ class AxiCollectionFocusController extends ChangeNotifier {
     }
     _setCurrent(next);
     final owner = _owner;
-    if (owner == null || !owner._entryNode.hasFocus) return;
+    if (owner == null ||
+        !owner._entryNode.hasFocus ||
+        owner._entryWithoutReveal) {
+      return;
+    }
     final focusedControl = _focusedControl(owner);
     if (focusedControl != owner._entryNode &&
         !_items.values.any(
@@ -290,6 +328,7 @@ class AxiCollectionFocus extends StatefulWidget {
 
 class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
   final FocusNode _entryNode = FocusNode(debugLabel: 'Collection entry');
+  bool _entryWithoutReveal = false;
   late AxiCollectionFocusController _controller;
 
   @override
@@ -331,10 +370,19 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     }
   }
 
+  bool _requestEntryFocusWithoutReveal() {
+    if (!_entryNode.canRequestFocus) return false;
+    _controller.cancelPendingReveal();
+    _entryWithoutReveal = true;
+    _entryNode.requestFocus();
+    return true;
+  }
+
   void _focusChanged() {
+    if (!_entryNode.hasPrimaryFocus) _entryWithoutReveal = false;
     if (!_entryNode.hasFocus) {
       _controller.cancelPendingReveal();
-    } else if (_entryNode.hasPrimaryFocus) {
+    } else if (_entryNode.hasPrimaryFocus && !_entryWithoutReveal) {
       final key = _controller._entryItemKey;
       if (key != null) {
         unawaited(_controller.focusItem(key));
@@ -362,6 +410,34 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
     final keys = _controller._itemKeys;
     if (keys.isEmpty) return KeyEventResult.ignored;
+    final forwardKey = widget.axis == Axis.vertical
+        ? LogicalKeyboardKey.arrowDown
+        : Directionality.of(context) == TextDirection.ltr
+        ? LogicalKeyboardKey.arrowRight
+        : LogicalKeyboardKey.arrowLeft;
+    final backwardKey = widget.axis == Axis.vertical
+        ? LogicalKeyboardKey.arrowUp
+        : Directionality.of(context) == TextDirection.ltr
+        ? LogicalKeyboardKey.arrowLeft
+        : LogicalKeyboardKey.arrowRight;
+    if (_entryWithoutReveal &&
+        (event.logicalKey == forwardKey || event.logicalKey == backwardKey)) {
+      final key = _controller._visibleEntryItem(
+        forward: event.logicalKey == forwardKey,
+      );
+      if (key != null) {
+        unawaited(_controller.focusItem(key, reveal: false));
+      } else {
+        final direction = switch (event.logicalKey) {
+          LogicalKeyboardKey.arrowUp => AxisDirection.up,
+          LogicalKeyboardKey.arrowDown => AxisDirection.down,
+          LogicalKeyboardKey.arrowLeft => AxisDirection.left,
+          _ => AxisDirection.right,
+        };
+        Actions.maybeInvoke(context, ScrollIntent(direction: direction));
+      }
+      return KeyEventResult.handled;
+    }
     final pendingKey = _controller._pendingReveal?.itemKey;
     final currentKey = switch (pendingKey) {
       null => _controller.currentItemKey,
@@ -374,16 +450,6 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
           index,
     ];
     if (candidates.isEmpty) return KeyEventResult.ignored;
-    final forwardKey = widget.axis == Axis.vertical
-        ? LogicalKeyboardKey.arrowDown
-        : Directionality.of(context) == TextDirection.ltr
-        ? LogicalKeyboardKey.arrowRight
-        : LogicalKeyboardKey.arrowLeft;
-    final backwardKey = widget.axis == Axis.vertical
-        ? LogicalKeyboardKey.arrowUp
-        : Directionality.of(context) == TextDirection.ltr
-        ? LogicalKeyboardKey.arrowLeft
-        : LogicalKeyboardKey.arrowRight;
     final int target;
     if (event.logicalKey == LogicalKeyboardKey.home) {
       target = candidates.first;

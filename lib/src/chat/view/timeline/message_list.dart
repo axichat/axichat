@@ -29,15 +29,20 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
         String,
         ({Object owner, AxiCollectionFocusController controller, bool visible})
       >{};
-  ({String chatId, Object token, FocusNode origin})? _pending;
+  ({String chatId, Object token, FocusNode origin, bool preserveViewport})?
+  _pending;
   Object? _applying;
 
   void request(String chatId, FocusNode origin) {
     if (chatId.isEmpty || !origin.canRequestFocus) return;
     _clearPending();
     origin.requestFocus();
-    if (_targets[chatId]?.visible == false) return;
-    _pending = (chatId: chatId, token: Object(), origin: origin);
+    _pending = (
+      chatId: chatId,
+      token: Object(),
+      origin: origin,
+      preserveViewport: _targets[chatId]?.visible == false,
+    );
     origin.addListener(_originFocusChanged);
     unawaited(_fulfill());
   }
@@ -81,7 +86,7 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
     }
     _applying = request.token;
     try {
-      await target.controller.focusCurrent();
+      await target.controller.focusCurrent(reveal: !request.preserveViewport);
     } finally {
       if (_pending?.token == request.token) _clearPending();
       if (_applying == request.token) _applying = null;
@@ -700,6 +705,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                   )
                 : DefaultScrollToBottom(
                     scrollController: _scrollController,
+                    onScrollToBottomPress: widget.onUserScrollIntent,
                     readOnly: widget.readOnly,
                     backgroundColor: context.colorScheme.background,
                     textColor: context.colorScheme.primary,
@@ -714,7 +720,11 @@ class _ChatMessageListState extends State<_ChatMessageList> {
         : _ChatReadingTarget(
             chatId: history.chatId,
             controller: history.controller,
-            child: collection,
+            child: PrimaryScrollController(
+              controller: _scrollController,
+              automaticallyInheritForPlatforms: const {},
+              child: collection,
+            ),
           );
   }
 
