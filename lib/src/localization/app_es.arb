@@ -4493,7 +4493,7 @@
   "emailRecipientRules": "Reglas",
   "emailRecipientRuleCreate": "Crear regla de carpeta…",
   "emailRecipientRuleEdit": "Editar regla de carpeta",
-  "emailRecipientRuleScope": "Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en el campo seleccionado. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.",
+  "emailRecipientRuleScope": "Los correos entrantes que coincidan aparecen en esta carpeta y permanecen en sus conversaciones.",
   "emailRecipientRulesEmpty": "Aún no hay reglas de carpeta.",
   "emailRecipientRuleDestination": "Carpeta: {folder}",
   "emailRecipientRuleDisabled": "Desactivada",
@@ -4527,5 +4527,12 @@
   "historyOlderUnknown": "Se desconoce cuánto historial queda",
   "historyCheckingEmail": "Comprobando el historial de correo",
   "historyImportingEmail": "Importando correo",
-  "emailSentAs": "Enviado como"
+  "emailSentAs": "Enviado como",
+  "emailRecipientRuleSubaddress": "Subdirección",
+  "emailRecipientRuleNoMailbox": "Conecta una cuenta de correo para crear una regla.",
+  "emailRecipientRuleConditions": "Introduce al menos una condición. Si completas ambas, deben cumplirse las dos.",
+  "emailRecipientRuleRequired": "Obligatorio",
+  "emailRecipientRuleTag": "Etiqueta",
+  "emailRecipientRuleRecipientCondition": "Condición de destinatario",
+  "emailRecipientRuleSenderIdentity": "Los envíos usan la dirección configurada de la cuenta."
 }

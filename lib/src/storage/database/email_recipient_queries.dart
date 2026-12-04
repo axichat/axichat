@@ -19,11 +19,23 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   Expression<bool> _ruleMatchesHeader(
     $RecipientFolderRulesTable rule,
     $EmailRecipientsTable header,
-  ) =>
-      rule.address.equalsExp(header.address) &
-      rule.matchFrom.equalsExp(
-        header.kind.equalsValue(EmailRecipientKind.from),
-      );
+  ) {
+    final recipient = alias(emailRecipients, 'rule_recipient');
+    final additionalMatch = existsQuery(
+      select(recipient)..where(
+        (entry) =>
+            entry.chatId.equalsExp(header.chatId) &
+            entry.messageId.equalsExp(header.messageId) &
+            entry.address.equalsExp(rule.recipientAddress) &
+            entry.kind.equalsValue(EmailRecipientKind.from).not(),
+      ),
+    );
+    return rule.address.equalsExp(header.address) &
+        rule.matchFrom.equalsExp(
+          header.kind.equalsValue(EmailRecipientKind.from),
+        ) &
+        (rule.recipientAddress.isNull() | additionalMatch);
+  }
 
   Expression<bool> _recipientRuleMembership(
     Expression<String> collectionId, {
@@ -745,6 +757,10 @@ LIMIT ?
         rule.updateId.isEmpty ||
         rule.accountJid != _recipientAddress(rule.accountJid) ||
         rule.address != _recipientAddress(rule.address) ||
+        (rule.recipientAddress != null &&
+            (!rule.matchFrom ||
+                rule.recipientAddress !=
+                    _recipientAddress(rule.recipientAddress!))) ||
         rule.collectionId.isEmpty ||
         rule.updatedAtUs < 0) {
       throw const FormatException('Invalid recipient folder rule.');

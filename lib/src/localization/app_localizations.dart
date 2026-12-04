@@ -18592,7 +18592,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleScope.
   ///
   /// In en, this message translates to:
-  /// **'Shows downloaded incoming mail with this exact address in the selected field in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.'**
+  /// **'Matching incoming emails appear in this folder and stay in their conversations.'**
   String get emailRecipientRuleScope;
 
   /// No description provided for @emailRecipientRulesEmpty.
@@ -18798,6 +18798,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent as'**
   String get emailSentAs;
+
+  /// No description provided for @emailRecipientRuleSubaddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Subaddress'**
+  String get emailRecipientRuleSubaddress;
+
+  /// No description provided for @emailRecipientRuleNoMailbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an email account to create a rule.'**
+  String get emailRecipientRuleNoMailbox;
+
+  /// No description provided for @emailRecipientRuleConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter at least one condition. Both must match when filled in.'**
+  String get emailRecipientRuleConditions;
+
+  /// No description provided for @emailRecipientRuleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get emailRecipientRuleRequired;
+
+  /// No description provided for @emailRecipientRuleTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag'**
+  String get emailRecipientRuleTag;
+
+  /// No description provided for @emailRecipientRuleRecipientCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient condition'**
+  String get emailRecipientRuleRecipientCondition;
+
+  /// No description provided for @emailRecipientRuleSenderIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending uses the account’s configured address.'**
+  String get emailRecipientRuleSenderIdentity;
 }
 
 class _AppLocalizationsDelegate

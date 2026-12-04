@@ -4493,7 +4493,7 @@
   "emailRecipientRules": "規則",
   "emailRecipientRuleCreate": "建立資料夾規則…",
   "emailRecipientRuleEdit": "編輯資料夾規則",
-  "emailRecipientRuleScope": "在此 Axichat 資料夾中顯示已下載且所選欄位包含此完整地址的來信。更改、停用或刪除規則會更新符合的郵件。郵件仍保留在原對話中；郵件伺服器上的郵件維持不變。",
+  "emailRecipientRuleScope": "符合規則的來信會顯示在此資料夾中，並保留在原對話中。",
   "emailRecipientRulesEmpty": "尚無資料夾規則。",
   "emailRecipientRuleDestination": "資料夾：{folder}",
   "emailRecipientRuleDisabled": "已停用",
@@ -4527,5 +4527,12 @@
   "historyOlderUnknown": "剩餘歷史記錄未知",
   "historyCheckingEmail": "正在檢查電郵歷史",
   "historyImportingEmail": "正在匯入電郵",
-  "emailSentAs": "寄件顯示名稱"
+  "emailSentAs": "寄件顯示名稱",
+  "emailRecipientRuleSubaddress": "子地址",
+  "emailRecipientRuleNoMailbox": "請連接電郵帳戶以建立規則。",
+  "emailRecipientRuleConditions": "最少輸入一個條件。如填寫兩個條件，必須同時符合。",
+  "emailRecipientRuleRequired": "必填",
+  "emailRecipientRuleTag": "標籤",
+  "emailRecipientRuleRecipientCondition": "收件人條件",
+  "emailRecipientRuleSenderIdentity": "傳送電郵時使用帳戶設定的地址。"
 }

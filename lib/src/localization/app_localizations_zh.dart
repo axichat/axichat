@@ -10265,8 +10265,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientRuleEdit => '编辑文件夹规则';
 
   @override
-  String get emailRecipientRuleScope =>
-      '在此 Axichat 文件夹中显示已下载且所选字段包含此完整地址的来信。更改、停用或删除规则会更新匹配的邮件。邮件仍保留在原对话中；邮件服务器上的邮件保持不变。';
+  String get emailRecipientRuleScope => '符合规则的来信会显示在此文件夹中，并保留在原对话里。';
 
   @override
   String get emailRecipientRulesEmpty => '暂无文件夹规则。';
@@ -10373,6 +10372,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailSentAs => '发件显示名称';
+
+  @override
+  String get emailRecipientRuleSubaddress => '子地址';
+
+  @override
+  String get emailRecipientRuleNoMailbox => '请连接邮件账号以创建规则。';
+
+  @override
+  String get emailRecipientRuleConditions => '至少输入一个条件。填写两个条件时，必须同时满足。';
+
+  @override
+  String get emailRecipientRuleRequired => '必填';
+
+  @override
+  String get emailRecipientRuleTag => '标签';
+
+  @override
+  String get emailRecipientRuleRecipientCondition => '收件人条件';
+
+  @override
+  String get emailRecipientRuleSenderIdentity => '发送邮件时使用账号配置的地址。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -20639,8 +20659,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailRecipientRuleEdit => '編輯資料夾規則';
 
   @override
-  String get emailRecipientRuleScope =>
-      '在此 Axichat 資料夾中顯示已下載且所選欄位包含此完整地址的來信。更改、停用或刪除規則會更新符合的郵件。郵件仍保留在原對話中；郵件伺服器上的郵件維持不變。';
+  String get emailRecipientRuleScope => '符合規則的來信會顯示在此資料夾中，並保留在原對話中。';
 
   @override
   String get emailRecipientRulesEmpty => '尚無資料夾規則。';
@@ -20747,4 +20766,25 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailSentAs => '寄件顯示名稱';
+
+  @override
+  String get emailRecipientRuleSubaddress => '子地址';
+
+  @override
+  String get emailRecipientRuleNoMailbox => '請連接電郵帳戶以建立規則。';
+
+  @override
+  String get emailRecipientRuleConditions => '最少輸入一個條件。如填寫兩個條件，必須同時符合。';
+
+  @override
+  String get emailRecipientRuleRequired => '必填';
+
+  @override
+  String get emailRecipientRuleTag => '標籤';
+
+  @override
+  String get emailRecipientRuleRecipientCondition => '收件人條件';
+
+  @override
+  String get emailRecipientRuleSenderIdentity => '傳送電郵時使用帳戶設定的地址。';
 }

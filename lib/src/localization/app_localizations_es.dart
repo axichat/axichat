@@ -11052,7 +11052,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Muestra en esta carpeta de Axichat el correo entrante descargado con esta dirección exacta en el campo seleccionado. Cambiar, desactivar o eliminar la regla actualiza los mensajes coincidentes. Los mensajes permanecen en sus conversaciones; el correo del servidor no cambia.';
+      'Los correos entrantes que coincidan aparecen en esta carpeta y permanecen en sus conversaciones.';
 
   @override
   String get emailRecipientRulesEmpty => 'Aún no hay reglas de carpeta.';
@@ -11164,4 +11164,29 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailSentAs => 'Enviado como';
+
+  @override
+  String get emailRecipientRuleSubaddress => 'Subdirección';
+
+  @override
+  String get emailRecipientRuleNoMailbox =>
+      'Conecta una cuenta de correo para crear una regla.';
+
+  @override
+  String get emailRecipientRuleConditions =>
+      'Introduce al menos una condición. Si completas ambas, deben cumplirse las dos.';
+
+  @override
+  String get emailRecipientRuleRequired => 'Obligatorio';
+
+  @override
+  String get emailRecipientRuleTag => 'Etiqueta';
+
+  @override
+  String get emailRecipientRuleRecipientCondition =>
+      'Condición de destinatario';
+
+  @override
+  String get emailRecipientRuleSenderIdentity =>
+      'Los envíos usan la dirección configurada de la cuenta.';
 }

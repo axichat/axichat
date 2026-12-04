@@ -42,6 +42,7 @@ class RecipientFolderRules extends Table {
   TextColumn get collectionId => text()();
   IntColumn get updatedAtUs => integer()();
   BoolColumn get matchFrom => boolean().withDefault(const Constant(false))();
+  TextColumn get recipientAddress => text().nullable()();
   BoolColumn get enabled => boolean()();
   BoolColumn get deleted => boolean()();
 

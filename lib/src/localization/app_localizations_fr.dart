@@ -11101,7 +11101,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Affiche dans ce dossier Axichat les e-mails reçus et téléchargés avec cette adresse exacte dans le champ sélectionné. Modifier, désactiver ou supprimer la règle actualise les messages correspondants. Les messages restent dans leurs conversations ; le courrier sur votre serveur est inchangé.';
+      'Les e-mails reçus qui correspondent à la règle apparaissent dans ce dossier et restent dans leurs conversations.';
 
   @override
   String get emailRecipientRulesEmpty => 'Aucune règle de dossier.';
@@ -11211,4 +11211,29 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailSentAs => 'Envoyé sous le nom';
+
+  @override
+  String get emailRecipientRuleSubaddress => 'Sous-adresse';
+
+  @override
+  String get emailRecipientRuleNoMailbox =>
+      'Connectez un compte de messagerie pour créer une règle.';
+
+  @override
+  String get emailRecipientRuleConditions =>
+      'Saisissez au moins une condition. Si les deux sont renseignées, elles doivent être remplies.';
+
+  @override
+  String get emailRecipientRuleRequired => 'Obligatoire';
+
+  @override
+  String get emailRecipientRuleTag => 'Étiquette';
+
+  @override
+  String get emailRecipientRuleRecipientCondition =>
+      'Condition de destinataire';
+
+  @override
+  String get emailRecipientRuleSenderIdentity =>
+      'L’envoi utilise l’adresse configurée du compte.';
 }

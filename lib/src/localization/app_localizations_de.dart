@@ -11069,7 +11069,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Zeigt heruntergeladene eingehende E-Mails mit dieser genauen Adresse im ausgewählten Feld in diesem Axichat-Ordner an. Ändern, Deaktivieren oder Löschen der Regel aktualisiert die Treffer. Nachrichten bleiben in ihren Unterhaltungen; E-Mails auf dem Server bleiben unverändert.';
+      'Passende eingehende E-Mails erscheinen in diesem Ordner und bleiben in ihren Unterhaltungen.';
 
   @override
   String get emailRecipientRulesEmpty => 'Noch keine Ordnerregeln.';
@@ -11180,4 +11180,28 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailSentAs => 'Gesendet als';
+
+  @override
+  String get emailRecipientRuleSubaddress => 'Unteradresse';
+
+  @override
+  String get emailRecipientRuleNoMailbox =>
+      'Verbinde ein E-Mail-Konto, um eine Regel zu erstellen.';
+
+  @override
+  String get emailRecipientRuleConditions =>
+      'Gib mindestens eine Bedingung ein. Sind beide ausgefüllt, müssen beide zutreffen.';
+
+  @override
+  String get emailRecipientRuleRequired => 'Erforderlich';
+
+  @override
+  String get emailRecipientRuleTag => 'Zusatz';
+
+  @override
+  String get emailRecipientRuleRecipientCondition => 'Empfängerbedingung';
+
+  @override
+  String get emailRecipientRuleSenderIdentity =>
+      'Zum Senden wird die konfigurierte Kontoadresse verwendet.';
 }

@@ -4,6 +4,7 @@
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/storage/database.dart' show RecipientFolderRule;
 import 'package:axichat/src/storage/models.dart' show SystemMessageCollection;
@@ -27,6 +28,9 @@ final class RecipientFolderRulesSnapshot {
        );
 
   static const String itemId = 'current';
+  static final _ruleIdShape = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+
+  static bool isValidRuleId(String value) => _ruleIdShape.hasMatch(value);
   final String principalJid;
   final List<RecipientFolderRule> rules;
   final List<MessageCollectionRecordSyncPayload> collections;
@@ -35,37 +39,45 @@ final class RecipientFolderRulesSnapshot {
     mox.XMLNode node, {
     String? itemId,
   }) {
+    RecipientFolderRulesSnapshot? reject(String reason) {
+      SafeLogging.traceRefresh(
+        'pubsub node=${RecipientFolderRulesPubSubManager.node} '
+        'step=validate-rule-snapshot outcome=$reason',
+      );
+      return null;
+    }
+
     final version = node.attributes['version'];
     if (node.tag != 'recipient-rules' ||
         node.attributes['xmlns'] != RecipientFolderRulesPubSubManager.node ||
-        (version != '1' && version != '2') ||
+        (version != '1' && version != '2' && version != '3') ||
         (itemId != null && itemId != RecipientFolderRulesSnapshot.itemId) ||
         !isWithinUtf8ByteLimit(node.toXml(), maxBytes: maxMessageHtmlBytes)) {
-      return null;
+      return reject('invalid-envelope');
     }
     final principal = normalizedBareAddressValue(
       node.attributes['principal']?.toString(),
     );
-    if (principal == null) return null;
+    if (principal == null) return reject('invalid-principal');
     final rules = <String, RecipientFolderRule>{};
     final collections = <String, MessageCollectionRecordSyncPayload>{};
     for (final child in node.children) {
       if (child.tag == 'recipient-rule' ||
-          (version == '2' && child.tag == 'from-rule')) {
-        final rule = _readRule(child);
+          (version != '1' && child.tag == 'from-rule')) {
+        final rule = _readRule(child, allowCombined: version == '3');
         if (rule == null || rules.containsKey(rule.ruleId)) {
-          return null;
+          return reject('invalid-or-duplicate-rule');
         }
         rules[rule.ruleId] = rule;
       } else if (child.tag == 'collection') {
         final collection = MessageCollectionRecordSyncPayload.fromXml(child);
         if (collection == null ||
             collections.containsKey(collection.collectionId)) {
-          return null;
+          return reject('invalid-or-duplicate-collection');
         }
         collections[collection.collectionId] = collection;
       } else {
-        return null;
+        return reject('unexpected-child');
       }
     }
     final requiredCollections = rules.values
@@ -74,7 +86,7 @@ final class RecipientFolderRulesSnapshot {
         .toSet();
     if (requiredCollections.length != collections.length ||
         !requiredCollections.every(collections.containsKey)) {
-      return null;
+      return reject('inconsistent-rule-collections');
     }
     return RecipientFolderRulesSnapshot(
       principalJid: principal,
@@ -83,7 +95,10 @@ final class RecipientFolderRulesSnapshot {
     );
   }
 
-  static RecipientFolderRule? _readRule(mox.XMLNode node) {
+  static RecipientFolderRule? _readRule(
+    mox.XMLNode node, {
+    required bool allowCombined,
+  }) {
     final namespace = node.attributes['xmlns'];
     if (namespace != null &&
         namespace != RecipientFolderRulesPubSubManager.node) {
@@ -97,21 +112,24 @@ final class RecipientFolderRulesSnapshot {
     final address = validatedEmailAddress(
       node.attributes['address']?.toString(),
     )?.toLowerCase();
+    final rawRecipient = node.attributes['recipient_address']?.toString();
+    final recipient = validatedEmailAddress(rawRecipient)?.toLowerCase();
     final collection = node.attributes['collection_id']?.toString();
     final updated = int.tryParse(
       node.attributes['updated_at_us']?.toString() ?? '',
     );
     final enabled = node.attributes['enabled'];
     final deleted = node.attributes['deleted'];
-    final idShape = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
     if (ruleId == null ||
-        !idShape.hasMatch(ruleId) ||
+        !isValidRuleId(ruleId) ||
         updateId == null ||
-        !idShape.hasMatch(updateId) ||
+        !isValidRuleId(updateId) ||
         account == null ||
         !account.isValidEmailAddress ||
         address == null ||
         !address.isValidEmailAddress ||
+        (rawRecipient != null &&
+            (!allowCombined || node.tag != 'from-rule' || recipient == null)) ||
         collection == null ||
         collection.trim().isEmpty ||
         updated == null ||
@@ -129,6 +147,7 @@ final class RecipientFolderRulesSnapshot {
       collectionId: collection,
       updatedAtUs: updated,
       matchFrom: node.tag == 'from-rule',
+      recipientAddress: recipient,
       enabled: enabled == '1',
       deleted: deleted == '1',
     );
@@ -138,7 +157,11 @@ final class RecipientFolderRulesSnapshot {
     tag: 'recipient-rules',
     xmlns: RecipientFolderRulesPubSubManager.node,
     attributes: {
-      'version': rules.any((rule) => rule.matchFrom) ? '2' : '1',
+      'version': rules.any((rule) => rule.recipientAddress != null)
+          ? '3'
+          : rules.any((rule) => rule.matchFrom)
+          ? '2'
+          : '1',
       'principal': principalJid,
     },
     children: [
@@ -151,6 +174,7 @@ final class RecipientFolderRulesSnapshot {
             'update_id': rule.updateId,
             'account': rule.accountJid,
             'address': rule.address,
+            'recipient_address': ?rule.recipientAddress,
             'collection_id': rule.collectionId,
             'updated_at_us': rule.updatedAtUs.toString(),
             'enabled': rule.enabled ? '1' : '0',
@@ -220,11 +244,15 @@ final class RecipientFolderRulesPubSubManager
   @override
   void emitRetractionId(String itemId) {}
 
-  Future<bool> publishSnapshot(RecipientFolderRulesSnapshot payload) async {
+  Future<bool> publishSnapshot(
+    RecipientFolderRulesSnapshot payload, {
+    bool emitOperationEvents = true,
+  }) async {
     if (!isWithinUtf8ByteLimit(
       payload.toXml().toXml(),
       maxBytes: maxMessageHtmlBytes,
     )) {
+      if (!emitOperationEvents) return false;
       final attributes = getAttributes();
       final account = validatedBareAddress(
         attributes.getConnectionSettings().jid.toString(),
@@ -254,6 +282,6 @@ final class RecipientFolderRulesPubSubManager
         );
       return false;
     }
-    return publishItem(payload);
+    return publishItem(payload, emitOperationEvents: emitOperationEvents);
   }
 }

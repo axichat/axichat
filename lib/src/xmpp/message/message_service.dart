@@ -8914,49 +8914,74 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required bool enabled,
     bool deleted = false,
     bool matchFrom = false,
-  }) async {
+    String? recipientAddress,
+  }) {
     final epoch = lifecycleEpoch;
-    final account = validatedEmailAddress(accountJid)?.toLowerCase();
-    final matchAddress = validatedEmailAddress(address)?.toLowerCase();
-    if (account == null || matchAddress == null) {
-      throw const FormatException('Invalid recipient rule address.');
-    }
-    final collection =
-        await _dbOpReturning<XmppDatabase, MessageCollectionEntry?>(
-          (db) => db.getMessageCollection(collectionId),
-        );
-    if (epoch != lifecycleEpoch) throw XmppAbortedException();
-    if (!deleted && enabled && collection?.active != true) {
-      throw XmppMessageException();
-    }
-    final updated = DateTime.timestamp().toUtc();
-    final String id;
-    if (ruleId == null) {
-      id = const Uuid().v4();
-    } else {
-      id = ruleId;
-    }
-    final rule = RecipientFolderRule(
-      matchFrom: matchFrom,
-      ruleId: id,
-      updateId: const Uuid().v4(),
-      accountJid: account,
-      address: matchAddress,
-      collectionId: collectionId,
-      updatedAtUs: updated.microsecondsSinceEpoch,
-      enabled: enabled,
-      deleted: deleted,
-    );
-    await _dbOp<XmppDatabase>((db) async {
+    return _messageCollectionPublicationQueue.run(() async {
+      if (epoch != lifecycleEpoch ||
+          !protocolActionsReady ||
+          !pubSubSupport.canUsePepNodes) {
+        throw XmppMessageException();
+      }
+      final account = validatedEmailAddress(accountJid)?.toLowerCase();
+      final matchAddress = validatedEmailAddress(address)?.toLowerCase();
+      final recipient = validatedEmailAddress(recipientAddress)?.toLowerCase();
+      final id = ruleId ?? const Uuid().v4();
+      if (account == null ||
+          matchAddress == null ||
+          (recipientAddress != null && (!matchFrom || recipient == null)) ||
+          !RecipientFolderRulesSnapshot.isValidRuleId(id)) {
+        throw const FormatException('Invalid recipient rule.');
+      }
+      final manager = _connection
+          .getManager<RecipientFolderRulesPubSubManager>();
+      if (manager == null ||
+          !await _readRecipientFolderRulesForPublication(
+            manager,
+            epoch,
+            emitOperationEvents: false,
+          )) {
+        throw XmppMessageException();
+      }
+      final local = await _recipientFolderRulesSnapshot(epoch);
+      final existing = local.rules
+          .where((rule) => rule.ruleId == id)
+          .singleOrNull;
+      if (existing?.deleted == true && !deleted) throw XmppMessageException();
+      final updatedAtUs = DateTime.timestamp().microsecondsSinceEpoch;
+      final staged = RecipientFolderRule(
+        matchFrom: matchFrom,
+        recipientAddress: recipient,
+        ruleId: id,
+        updateId: const Uuid().v4(),
+        accountJid: account,
+        address: matchAddress,
+        collectionId: collectionId,
+        updatedAtUs: existing != null && existing.updatedAtUs >= updatedAtUs
+            ? existing.updatedAtUs + 1
+            : updatedAtUs,
+        enabled: enabled,
+        deleted: deleted,
+      );
+      final payload = await _recipientFolderRulesSnapshot(epoch, edit: staged);
+      if (epoch != lifecycleEpoch || !protocolActionsReady) {
+        throw XmppMessageException();
+      }
+      await manager.publishSnapshot(payload, emitOperationEvents: false);
       if (epoch != lifecycleEpoch) throw XmppAbortedException();
-      await db.saveRecipientFolderRule(rule);
+      final confirmation = await manager.readItem(
+        RecipientFolderRulesSnapshot.itemId,
+        emitOperationEvents: false,
+      );
+      final snapshot = confirmation.item;
+      if (!confirmation.success ||
+          snapshot == null ||
+          !snapshot.rules.contains(staged) ||
+          !await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) {
+        throw XmppMessageException();
+      }
+      return staged;
     });
-    await _queueMessageCollectionPublish(
-      _recipientRulesPendingItemId,
-      expectedEpoch: epoch,
-    );
-    _scheduleMessageCollectionPublication();
-    return rule;
   }
 
   void _scheduleMessageCollectionPublication() {
@@ -8995,8 +9020,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<RecipientFolderRulesSnapshot> _recipientFolderRulesSnapshot(
-    int epoch,
-  ) async {
+    int epoch, {
+    RecipientFolderRule? edit,
+  }) async {
     final principal = validatedBareAddress(myJid);
     if (principal == null || epoch != lifecycleEpoch) {
       throw XmppAbortedException();
@@ -9004,7 +9030,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _dbOpReturning<XmppDatabase, RecipientFolderRulesSnapshot>(
       (db) => db.transaction(() async {
         if (epoch != lifecycleEpoch) throw XmppAbortedException();
-        final rules = await db.getRecipientFolderRules(includeDeleted: true);
+        final stored = await db.getRecipientFolderRules(includeDeleted: true);
+        if (edit != null && !edit.deleted && edit.enabled) {
+          final target = await db.getMessageCollection(edit.collectionId);
+          if (target?.active != true) throw XmppMessageException();
+        }
+        final rules = [
+          for (final rule in stored)
+            if (rule.ruleId != edit?.ruleId) rule,
+          ?edit,
+        ];
         final collections = <MessageCollectionRecordSyncPayload>[];
         for (final id in rules.map((rule) => rule.collectionId).toSet()) {
           if (SystemMessageCollection.isSystemId(id)) continue;
@@ -9096,16 +9131,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Object version,
   ) async {
     final manager = _connection.getManager<RecipientFolderRulesPubSubManager>();
-    if (manager == null || epoch != lifecycleEpoch) return false;
-    await manager.ensureNode();
-    if (epoch != lifecycleEpoch) return false;
-    await manager.subscribe();
-    if (epoch != lifecycleEpoch) return false;
-    final read = await manager.readItem(RecipientFolderRulesSnapshot.itemId);
-    if (epoch != lifecycleEpoch || !read.success) return false;
-    final snapshot = read.item;
-    if (snapshot != null &&
-        !await _mergeRecipientFolderRulesSnapshot(snapshot, epoch)) {
+    if (manager == null ||
+        !await _readRecipientFolderRulesForPublication(manager, epoch)) {
       return false;
     }
     final payload = await _recipientFolderRulesSnapshot(epoch);
@@ -9118,6 +9145,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     return manager.publishSnapshot(payload);
+  }
+
+  Future<bool> _readRecipientFolderRulesForPublication(
+    RecipientFolderRulesPubSubManager manager,
+    int epoch, {
+    bool emitOperationEvents = true,
+  }) async {
+    if (epoch != lifecycleEpoch) return false;
+    await manager.ensureNode(emitOperationEvents: emitOperationEvents);
+    if (epoch != lifecycleEpoch) return false;
+    await manager.subscribe(emitOperationEvents: emitOperationEvents);
+    if (epoch != lifecycleEpoch) return false;
+    final read = await manager.readItem(
+      RecipientFolderRulesSnapshot.itemId,
+      emitOperationEvents: emitOperationEvents,
+    );
+    if (epoch != lifecycleEpoch || !read.success) return false;
+    final snapshot = read.item;
+    return snapshot == null ||
+        await _mergeRecipientFolderRulesSnapshot(snapshot, epoch);
   }
 
   Stream<List<FolderMessageItem>> importantFolderItemsStream({

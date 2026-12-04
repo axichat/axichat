@@ -4816,7 +4816,7 @@
   "emailRecipientRules": "Rules",
   "emailRecipientRuleCreate": "Create folder rule…",
   "emailRecipientRuleEdit": "Edit folder rule",
-  "emailRecipientRuleScope": "Shows downloaded incoming mail with this exact address in the selected field in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.",
+  "emailRecipientRuleScope": "Matching incoming emails appear in this folder and stay in their conversations.",
   "emailRecipientRulesEmpty": "No folder rules yet.",
   "emailRecipientRuleDestination": "Folder: {folder}",
   "emailRecipientRuleDisabled": "Disabled",
@@ -4881,5 +4881,12 @@
   "historyOlderUnknown": "Remaining history unknown",
   "historyCheckingEmail": "Checking email history",
   "historyImportingEmail": "Importing email",
-  "emailSentAs": "Sent as"
+  "emailSentAs": "Sent as",
+  "emailRecipientRuleSubaddress": "Subaddress",
+  "emailRecipientRuleNoMailbox": "Connect an email account to create a rule.",
+  "emailRecipientRuleConditions": "Enter at least one condition. Both must match when filled in.",
+  "emailRecipientRuleRequired": "Required",
+  "emailRecipientRuleTag": "Tag",
+  "emailRecipientRuleRecipientCondition": "Recipient condition",
+  "emailRecipientRuleSenderIdentity": "Sending uses the account’s configured address."
 }

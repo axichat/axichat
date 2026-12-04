@@ -10865,7 +10865,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientRuleScope =>
-      'Shows downloaded incoming mail with this exact address in the selected field in this Axichat folder. Changing, disabling, or deleting the rule updates matching messages. Messages stay in their conversations; mail on your email server is unchanged.';
+      'Matching incoming emails appear in this folder and stay in their conversations.';
 
   @override
   String get emailRecipientRulesEmpty => 'No folder rules yet.';
@@ -10975,4 +10975,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailSentAs => 'Sent as';
+
+  @override
+  String get emailRecipientRuleSubaddress => 'Subaddress';
+
+  @override
+  String get emailRecipientRuleNoMailbox =>
+      'Connect an email account to create a rule.';
+
+  @override
+  String get emailRecipientRuleConditions =>
+      'Enter at least one condition. Both must match when filled in.';
+
+  @override
+  String get emailRecipientRuleRequired => 'Required';
+
+  @override
+  String get emailRecipientRuleTag => 'Tag';
+
+  @override
+  String get emailRecipientRuleRecipientCondition => 'Recipient condition';
+
+  @override
+  String get emailRecipientRuleSenderIdentity =>
+      'Sending uses the account’s configured address.';
 }

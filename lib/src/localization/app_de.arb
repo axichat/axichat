@@ -4493,7 +4493,7 @@
   "emailRecipientRules": "Regeln",
   "emailRecipientRuleCreate": "Ordnerregel erstellen…",
   "emailRecipientRuleEdit": "Ordnerregel bearbeiten",
-  "emailRecipientRuleScope": "Zeigt heruntergeladene eingehende E-Mails mit dieser genauen Adresse im ausgewählten Feld in diesem Axichat-Ordner an. Ändern, Deaktivieren oder Löschen der Regel aktualisiert die Treffer. Nachrichten bleiben in ihren Unterhaltungen; E-Mails auf dem Server bleiben unverändert.",
+  "emailRecipientRuleScope": "Passende eingehende E-Mails erscheinen in diesem Ordner und bleiben in ihren Unterhaltungen.",
   "emailRecipientRulesEmpty": "Noch keine Ordnerregeln.",
   "emailRecipientRuleDestination": "Ordner: {folder}",
   "emailRecipientRuleDisabled": "Deaktiviert",
@@ -4527,5 +4527,12 @@
   "historyOlderUnknown": "Verbleibender Verlauf unbekannt",
   "historyCheckingEmail": "E-Mail-Verlauf wird geprüft",
   "historyImportingEmail": "E-Mails werden importiert",
-  "emailSentAs": "Gesendet als"
+  "emailSentAs": "Gesendet als",
+  "emailRecipientRuleSubaddress": "Unteradresse",
+  "emailRecipientRuleNoMailbox": "Verbinde ein E-Mail-Konto, um eine Regel zu erstellen.",
+  "emailRecipientRuleConditions": "Gib mindestens eine Bedingung ein. Sind beide ausgefüllt, müssen beide zutreffen.",
+  "emailRecipientRuleRequired": "Erforderlich",
+  "emailRecipientRuleTag": "Zusatz",
+  "emailRecipientRuleRecipientCondition": "Empfängerbedingung",
+  "emailRecipientRuleSenderIdentity": "Zum Senden wird die konfigurierte Kontoadresse verwendet."
 }
