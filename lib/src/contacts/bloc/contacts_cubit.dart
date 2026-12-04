@@ -44,14 +44,10 @@ class ContactsCubit extends Cubit<ContactsState> {
     return super.close();
   }
 
-  void updateCriteria({
-    required String query,
-    required SearchSortOrder sort,
-    SearchFilterId? filterId,
-  }) {
+  void updateCriteria({required String query, SearchFilterId? filterId}) {
     final next = ContactsViewCriteria(
       query: query.trim().toLowerCase(),
-      sort: sort,
+      sort: _criteria.sort,
       filterId: filterId,
     );
     if (next == _criteria) {
@@ -59,6 +55,28 @@ class ContactsCubit extends Cubit<ContactsState> {
     }
     _criteria = next;
     _emitViewState();
+  }
+
+  void setSort(ContactsSortOrder sort) {
+    if (_criteria.sort == sort) return;
+    _criteria = ContactsViewCriteria(
+      query: _criteria.query,
+      filterId: _criteria.filterId,
+      sort: sort,
+    );
+    _emitViewState();
+  }
+
+  Future<String> openLinkedRosterConversation(
+    ContactDirectoryEntry contact,
+  ) async {
+    final accountJid = contact.linkedAccountJid;
+    if (accountJid == null) throw XmppContactDirectoryException();
+    final chat = await _xmppService.loadLinkedRosterConversation(
+      accountJid: accountJid,
+      peerJid: contact.address,
+    );
+    return chat.chatId;
   }
 
   Future<void> addContact({
@@ -215,11 +233,25 @@ class ContactsCubit extends Cubit<ContactsState> {
     final loading = ContactActionLoading(
       action: ContactActionType.removeContact,
       address: normalized,
+      accountJid: contact.linkedAccountJid,
     );
-    if (state.isContactAddressLoading(normalized)) return;
+    if (state.isContactAddressLoading(
+      normalized,
+      accountJid: contact.linkedAccountJid,
+    )) {
+      return;
+    }
     emit(state.markContactActionLoading(loading));
     try {
-      await _xmppService.removeSavedContact(address: normalized);
+      if (contact.linkedAccountJid case final accountJid?) {
+        await _xmppService.setLinkedRosterContact(
+          accountJid: accountJid,
+          peerJid: normalized,
+          contact: false,
+        );
+      } else {
+        await _xmppService.removeSavedContact(address: normalized);
+      }
     } on XmppException {
       emit(
         state
@@ -450,6 +482,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     required ContactDirectoryEntry contact,
     required bool favorited,
   }) async {
+    if (contact.linkedAccountJid != null) return;
     final normalized = contactDirectoryAddressKey(contact.address);
     if (normalized.isEmpty) {
       emit(
@@ -471,17 +504,19 @@ class ContactsCubit extends Cubit<ContactsState> {
     final loading = ContactActionLoading(action: action, address: normalized);
     if (state.isContactAddressLoading(normalized)) return;
     emit(state.markContactActionLoading(loading));
-    final previousItems = _items;
-    _replaceContact(
-      _currentContactOrFallback(contact).withFavorited(favorited),
-    );
+    final previous = _currentContact(contact.directoryKey);
+    final optimistic = previous?.withFavorited(favorited);
+    if (optimistic != null) _replaceContact(optimistic);
     try {
       await _xmppService.setContactFavorited(
         address: normalized,
         favorited: favorited,
       );
     } on XmppContactDirectoryException {
-      _items = previousItems;
+      if (previous != null &&
+          _currentContact(previous.directoryKey) == optimistic) {
+        _replaceContact(previous);
+      }
       emit(
         state
             .clearContactActionLoading(loading)
@@ -532,11 +567,26 @@ class ContactsCubit extends Cubit<ContactsState> {
       );
       return false;
     }
-    final loading = ContactActionLoading(action: action, address: normalized);
-    if (state.isContactAddressLoading(normalized)) return false;
+    final loading = ContactActionLoading(
+      action: action,
+      address: normalized,
+      accountJid: contact.linkedAccountJid,
+    );
+    if (state.isContactAddressLoading(
+      normalized,
+      accountJid: contact.linkedAccountJid,
+    )) {
+      return false;
+    }
     emit(state.markContactActionLoading(loading));
     try {
-      if (contact.hasXmppRoster) {
+      if (contact.linkedAccountJid case final accountJid?) {
+        await _xmppService.renameLinkedRosterContact(
+          accountJid: accountJid,
+          peerJid: normalized,
+          title: trimmed,
+        );
+      } else if (contact.hasXmppRoster) {
         await _xmppService.renameRosterContact(jid: normalized, title: trimmed);
       } else {
         await _xmppService.setContactDisplayNameOverride(
@@ -922,31 +972,16 @@ class ContactsCubit extends Cubit<ContactsState> {
     );
   }
 
-  ContactDirectoryEntry _currentContactOrFallback(
-    ContactDirectoryEntry fallback,
-  ) {
-    final key = contactDirectoryAddressKey(fallback.address);
-    for (final item in _items ?? const <ContactDirectoryEntry>[]) {
-      if (contactDirectoryAddressKey(item.address) == key) {
-        return item;
-      }
-    }
-    return fallback;
-  }
+  ContactDirectoryEntry? _currentContact((String?, String) key) =>
+      _items?.where((item) => item.directoryKey == key).firstOrNull;
 
   void _replaceContact(ContactDirectoryEntry contact) {
     final items = _items;
-    if (items == null) {
-      return;
-    }
-    final key = contactDirectoryAddressKey(contact.address);
+    if (items == null) return;
     _items = List<ContactDirectoryEntry>.unmodifiable(
-      items.map((item) {
-        if (contactDirectoryAddressKey(item.address) == key) {
-          return contact;
-        }
-        return item;
-      }),
+      items.map(
+        (item) => item.directoryKey == contact.directoryKey ? contact : item,
+      ),
     );
     _emitViewState();
   }
@@ -969,24 +1004,46 @@ class ContactsCubit extends Cubit<ContactsState> {
     }
     final sorted = filtered.toList();
     sorted.sort((a, b) {
-      if (a.favorited != b.favorited) {
-        return a.favorited ? -1 : 1;
-      }
-      final comparison = a.displayName.toLowerCase().compareTo(
+      final byDate = switch (criteria.sort) {
+        ContactsSortOrder.alphabetical => 0,
+        ContactsSortOrder.recentlyAdded => _compareContactDates(
+          a.addedAt,
+          b.addedAt,
+        ),
+        ContactsSortOrder.recentlyTalkedTo => _compareContactDates(
+          a.lastMessageAt,
+          b.lastMessageAt,
+        ),
+      };
+      if (byDate != 0) return byDate;
+      final byName = a.displayName.toLowerCase().compareTo(
         b.displayName.toLowerCase(),
       );
-      final resolved = comparison != 0
-          ? comparison
-          : a.address.compareTo(b.address);
-      return criteria.sort.isNewestFirst ? resolved : -resolved;
+      if (byName != 0) return byName;
+      final byAddress = a.address.compareTo(b.address);
+      if (byAddress != 0) return byAddress;
+      return switch ((a.linkedAccountJid, b.linkedAccountJid)) {
+        (null, null) => 0,
+        (null, _) => -1,
+        (_, null) => 1,
+        (final String first, final String second) => first.compareTo(second),
+      };
     });
     return sorted;
   }
+
+  int _compareContactDates(DateTime? a, DateTime? b) => switch ((a, b)) {
+    (null, null) => 0,
+    (null, _) => 1,
+    (_, null) => -1,
+    (final DateTime first, final DateTime second) => second.compareTo(first),
+  };
 
   bool _matchesQuery(ContactDirectoryEntry item, String query) {
     final values = <String>[
       item.displayName,
       item.address,
+      ?item.linkedAccountJid,
       if (item.displayNameOverride?.trim().isNotEmpty == true)
         item.displayNameOverride!,
       if (item.xmppTitle?.trim().isNotEmpty == true) item.xmppTitle!,

@@ -45,6 +45,9 @@ class ContactDirectoryEntry extends Equatable {
     this.detailFields = const <ContactDetailFieldEntry>[],
     this.avatarPath,
     this.subscription,
+    this.linkedAccountJid,
+    this.addedAt,
+    this.lastMessageAt,
   });
 
   final String address;
@@ -61,6 +64,12 @@ class ContactDirectoryEntry extends Equatable {
   final List<ContactDetailFieldEntry> detailFields;
   final String? avatarPath;
   final Subscription? subscription;
+  final String? linkedAccountJid;
+  final DateTime? addedAt;
+  final DateTime? lastMessageAt;
+
+  (String?, String) get directoryKey =>
+      (linkedAccountJid, contactDirectoryAddressKey(address));
 
   bool get isEmailOnly => hasEmailContact && !hasXmppRoster;
 
@@ -134,6 +143,9 @@ class ContactDirectoryEntry extends Equatable {
     detailFields: detailFields,
     avatarPath: avatarPath,
     subscription: subscription,
+    linkedAccountJid: linkedAccountJid,
+    addedAt: addedAt,
+    lastMessageAt: lastMessageAt,
   );
 
   @override
@@ -152,6 +164,9 @@ class ContactDirectoryEntry extends Equatable {
     detailFields,
     avatarPath,
     subscription,
+    linkedAccountJid,
+    addedAt,
+    lastMessageAt,
   ];
 }
 

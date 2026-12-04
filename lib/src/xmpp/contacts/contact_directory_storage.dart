@@ -48,8 +48,120 @@ mixin ContactDirectoryStorage
         chat.accountJid == chat.peerJid) {
       return false;
     }
-    return chat.defaultTransport.isEmail ||
-        isPrincipalXmppChatActionTarget(chat);
+    return chat.defaultTransport.isEmail || chat.defaultTransport.isXmpp;
+  }
+
+  bool canEditRosterForAccount(String accountJid) =>
+      protocolActionsReady && _connectionForAccount(accountJid) != null;
+
+  Future<Chat> loadLinkedRosterConversation({
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    final principalJid = validatedBareAddress(myJid);
+    final account = validatedBareAddress(accountJid);
+    final peer = validatedBareAddress(peerJid);
+    if (principalJid == null ||
+        account == null ||
+        peer == null ||
+        account == principalJid) {
+      throw XmppContactDirectoryException();
+    }
+    return _dbOpReturning<XmppDatabase, Chat>((db) async {
+      final roster = await db.getLinkedXmppRoster(account);
+      if (!roster.any((item) => item.peerJid == peer)) {
+        throw XmppContactDirectoryException();
+      }
+      return db.ensureXmppChat(accountJid: account, peerJid: peer);
+    });
+  }
+
+  Future<void> setLinkedRosterContact({
+    required String accountJid,
+    required String peerJid,
+    required bool contact,
+    String? title,
+  }) => _contactMembershipOperations.run(
+    () => _editLinkedRosterContact(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      contact: contact,
+      title: title,
+    ),
+  );
+
+  Future<void> renameLinkedRosterContact({
+    required String accountJid,
+    required String peerJid,
+    required String title,
+  }) => _contactMembershipOperations.run(
+    () => _editLinkedRosterContact(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      title: title,
+    ),
+  );
+
+  Future<void> _editLinkedRosterContact({
+    required String accountJid,
+    required String peerJid,
+    bool? contact,
+    String? title,
+  }) async {
+    final epoch = lifecycleEpoch;
+    _requireContactConnection(epoch);
+    final peer = validatedBareAddress(peerJid);
+    final connection = _connectionForAccount(accountJid);
+    if (sameBareAddress(accountJid, myJid) ||
+        peer == null ||
+        sameBareAddress(peer, accountJid) ||
+        connection == null) {
+      throw XmppContactDirectoryException();
+    }
+    void requireCurrent() {
+      _requireContactConnection(epoch);
+      if (!identical(connection, _connectionForAccount(accountJid))) {
+        throw XmppContactDirectoryException();
+      }
+    }
+
+    mox.XmppRosterItem? entry(List<mox.XmppRosterItem> roster) =>
+        roster.where((item) => sameBareAddress(peer, item.jid)).firstOrNull;
+    try {
+      final current = entry(await connection.refreshLinkedRoster());
+      requireCurrent();
+      if (contact case final expected?) {
+        if ((current != null) == expected) return;
+        await connection.writeLinkedRosterMembership(
+          peerJid: peer,
+          title: expected ? (title?.trim() ?? '') : null,
+        );
+        requireCurrent();
+        final confirmed = entry(await connection.refreshLinkedRoster());
+        requireCurrent();
+        if ((confirmed != null) != expected) {
+          throw XmppContactDirectoryException();
+        }
+        if (expected) await connection.requestSubscription(peer);
+      } else {
+        if (title == null || current == null) {
+          throw XmppContactDirectoryException();
+        }
+        if (!await connection.renameRosterItem(peer, title)) {
+          throw XmppContactDirectoryException();
+        }
+        requireCurrent();
+        final confirmed = entry(await connection.refreshLinkedRoster());
+        requireCurrent();
+        if (confirmed == null || (confirmed.name ?? '') != title) {
+          throw XmppContactDirectoryException();
+        }
+      }
+    } on TimeoutException {
+      throw XmppContactDirectoryException();
+    } on SocketException {
+      throw XmppContactDirectoryException();
+    }
   }
 
   Future<void> setChatContact({required String chatId, required bool contact}) {
@@ -63,9 +175,21 @@ mixin ContactDirectoryStorage
       if (chat == null || !canManageChatContact(chat)) {
         throw XmppContactDirectoryException();
       }
-      if (contact == chat.savedContact) return;
       final peerJid = validatedBareAddress(chat.peerJid);
       if (peerJid == null) throw XmppContactDirectoryException();
+      if (chat.defaultTransport.isXmpp &&
+          !sameBareAddress(chat.accountJid, myJid)) {
+        final accountJid = validatedBareAddress(chat.accountJid);
+        if (accountJid == null) throw XmppContactDirectoryException();
+        await _editLinkedRosterContact(
+          accountJid: accountJid,
+          peerJid: peerJid,
+          contact: contact,
+          title: chat.title,
+        );
+        return;
+      }
+      if (contact == chat.savedContact) return;
       if (contact) {
         if (chat.defaultTransport.isXmpp) {
           if (!await addXmppChatPeerToRoster(chatId: chatId)) {
@@ -107,6 +231,8 @@ mixin ContactDirectoryStorage
           chat.isDetachedArchive ||
           chat.isAxichatWelcomeThread ||
           chat.isAxiImServerAnnouncementThread ||
+          (chat.defaultTransport.isXmpp &&
+              !sameBareAddress(chat.accountJid, myJid)) ||
           chat.accountJid == chat.peerJid ||
           !sameBareAddress(chat.peerJid, peerJid) ||
           !chat.savedContact) {
@@ -172,6 +298,20 @@ mixin ContactDirectoryStorage
         throw XmppContactDirectoryException();
       }
       if (chat.rosterContact != null) {
+        if (chat.defaultTransport.isXmpp &&
+            !sameBareAddress(chat.accountJid, myJid)) {
+          final accountJid = validatedBareAddress(chat.accountJid);
+          final peerJid = validatedBareAddress(chat.peerJid);
+          if (accountJid == null || peerJid == null) {
+            throw XmppContactDirectoryException();
+          }
+          await renameLinkedRosterContact(
+            accountJid: accountJid,
+            peerJid: peerJid,
+            title: displayName,
+          );
+          return;
+        }
         if (!isPrincipalXmppChatActionTarget(chat) ||
             chat.type != ChatType.chat ||
             chat.isSelfChat) {

@@ -9,6 +9,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:equatable/equatable.dart';
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' as signal;

@@ -13,13 +13,17 @@ class SyncedEditScope extends InheritedNotifier<ValueListenable<bool>> {
     super.key,
     required ValueListenable<bool> ready,
     this.chatReady,
+    this.rosterReady,
     required super.child,
   }) : super(notifier: ready);
   final bool Function(Chat)? chatReady;
+  final bool Function(String)? rosterReady;
 
   @override
   bool updateShouldNotify(SyncedEditScope oldWidget) =>
-      chatReady != oldWidget.chatReady || super.updateShouldNotify(oldWidget);
+      chatReady != oldWidget.chatReady ||
+      rosterReady != oldWidget.rosterReady ||
+      super.updateShouldNotify(oldWidget);
 }
 
 extension SyncedEditFeedback on BuildContext {
@@ -44,6 +48,15 @@ extension SyncedEditFeedback on BuildContext {
       canEditSynced ? null : l10n.syncedSettingOffline;
   String? get contactOfflineReason =>
       canEditSynced ? null : l10n.syncedContactOffline;
+
+  String? rosterContactOfflineReason(String? accountJid) {
+    if (accountJid == null) return contactOfflineReason;
+    final scope = dependOnInheritedWidgetOfExactType<SyncedEditScope>();
+    return scope?.notifier?.value == true &&
+            scope?.rosterReady?.call(accountJid) == true
+        ? null
+        : l10n.syncedContactOffline;
+  }
 }
 
 class SyncedEditControl extends StatelessWidget {

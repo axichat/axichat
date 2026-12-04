@@ -104,8 +104,9 @@ class XmppConnection extends mox.XmppConnection {
   @override
   Future<mox.XMLNode?> sendStanza(mox.StanzaDetails details) async {
     final extensions = details.extensions;
+    final encryption = extensions?.get<LegacyOmemoEncryptionData>();
     final ordered = extensions?.get<_OrderedOmemoSend>() != null;
-    if (extensions?.get<LegacyOmemoEncryptionData>() == null) {
+    if (encryption == null) {
       if (ordered) throw XmppMessageException();
       final body = extensions?.get<mox.MessageBodyData>();
       final stanza = details.stanza;
@@ -120,13 +121,18 @@ class XmppConnection extends mox.XmppConnection {
       return super.sendStanza(details);
     }
 
+    if (getManager<LegacyOmemoManager>()?.isInitialized != true) {
+      throw XmppMessageException();
+    }
+    final waitForTransmission = ordered || encryption.protectAction;
     final transmission = LegacyOmemoTransmissionData();
     extensions!.set(transmission);
     final postSendExtensions =
         details.postSendExtensions ??
         mox.TypedMap<mox.StanzaHandlerExtension>();
     postSendExtensions.set(transmission);
-    if (ordered && await getConnectionState() != ConnectionState.connected) {
+    if (waitForTransmission &&
+        await getConnectionState() != ConnectionState.connected) {
       throw XmppDisconnectedException();
     }
     final result = await super.sendStanza(
@@ -138,18 +144,22 @@ class XmppConnection extends mox.XmppConnection {
         shouldEncrypt: details.shouldEncrypt,
         encrypted: details.encrypted,
         forceEncryption: details.forceEncryption,
-        bypassQueue: ordered || details.bypassQueue,
+        bypassQueue: waitForTransmission || details.bypassQueue,
         postSendExtensions: postSendExtensions,
       ),
     );
-    if (ordered &&
-        (transmission.transmittedStanza?.firstTag(
-                  'encrypted',
-                  xmlns: LegacyOmemoCodec.namespace,
-                ) ==
-                null ||
-            await getConnectionState() != ConnectionState.connected)) {
-      throw XmppMessageException();
+    if (waitForTransmission) {
+      final transmitted = transmission.transmittedStanza;
+      final protected =
+          transmitted?.firstTag(
+            'encrypted',
+            xmlns: LegacyOmemoCodec.namespace,
+          ) !=
+          null;
+      if (!protected ||
+          await getConnectionState() != ConnectionState.connected) {
+        throw XmppMessageException();
+      }
     }
     return result;
   }
@@ -368,6 +378,58 @@ class XmppConnection extends mox.XmppConnection {
           ? await manager._stateManager.getRosterVersion()
           : null,
     );
+  }
+
+  Future<List<mox.XmppRosterItem>> refreshLinkedRoster() async {
+    final manager = getRosterManager();
+    if (manager is! XmppRosterManager ||
+        manager._stateManager is! LinkedXmppRosterStateManager) {
+      throw XmppRosterException();
+    }
+    final deadline = _RosterRenameDeadline(manager.renameTimeout);
+    final result = await _fetchRoster(
+      null,
+      request: (iq) => manager._requestRenameIq(iq, deadline),
+    );
+    if (result == null || !result.isType<mox.RosterRequestResult>()) {
+      throw XmppRosterException();
+    }
+    final response = result.get<mox.RosterRequestResult>();
+    await manager._stateManager.handleRosterFetch(response);
+    return response.items;
+  }
+
+  Future<void> writeLinkedRosterMembership({
+    required String peerJid,
+    required String? title,
+  }) async {
+    final manager = getRosterManager();
+    if (manager is! XmppRosterManager ||
+        manager._stateManager is! LinkedXmppRosterStateManager) {
+      throw XmppRosterException();
+    }
+    final iq = title == null
+        ? mox.Stanza.iq(
+            type: 'set',
+            children: [
+              mox.XMLNode.xmlns(
+                tag: 'query',
+                xmlns: mox.rosterXmlns,
+                children: [
+                  mox.XMLNode(
+                    tag: 'item',
+                    attributes: {'jid': peerJid, 'subscription': 'remove'},
+                  ),
+                ],
+              ),
+            ],
+          )
+        : XmppRosterManager._rosterSet(peerJid, title, const []);
+    final response = await manager._requestRenameIq(
+      iq,
+      _RosterRenameDeadline(manager.renameTimeout),
+    );
+    if (response?.attributes['type'] != 'result') throw XmppRosterException();
   }
 
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?> _fetchRoster(

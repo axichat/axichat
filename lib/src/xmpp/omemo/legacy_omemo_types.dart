@@ -279,6 +279,7 @@ final class LegacyOmemoEnvelope {
     required Iterable<LegacyOmemoEncryptedKey> keys,
     required Uint8List iv,
     Uint8List? payload,
+    this.protectedContent = false,
   }) : keys = List<LegacyOmemoEncryptedKey>.unmodifiable(keys),
        _iv = _copyLegacyOmemoBytes(iv),
        _payload = payload == null ? null : _copyLegacyOmemoBytes(payload) {
@@ -299,6 +300,7 @@ final class LegacyOmemoEnvelope {
     }
   }
 
+  final bool protectedContent;
   final int senderDeviceId;
   final List<LegacyOmemoEncryptedKey> keys;
   final Uint8List _iv;
@@ -347,6 +349,7 @@ final class LegacyOmemoBundle {
     required Uint8List signedPreKeySignature,
     required Uint8List identityKey,
     required Map<int, Uint8List> preKeys,
+    this.supportsProtectedContent = false,
   }) : _signedPreKeyPublic = _copyLegacyOmemoBytes(signedPreKeyPublic),
        _signedPreKeySignature = _copyLegacyOmemoBytes(signedPreKeySignature),
        _identityKey = _copyLegacyOmemoBytes(identityKey),
@@ -375,10 +378,16 @@ final class LegacyOmemoBundle {
   String get identityFingerprint =>
       signal.IdentityKey.fromBytes(_identityKey, 0).getFingerprint();
 
+  bool matchesTrustedIdentity(LegacyOmemoTrust? trust) =>
+      trust != null &&
+      trust.permitsEncryption &&
+      trust.fingerprint == identityFingerprint;
+
   static bool isValidKeyId(int keyId) =>
       keyId > 0 && keyId <= LegacyOmemoDeviceAddress.maxDeviceId;
 
   final int signedPreKeyId;
+  final bool supportsProtectedContent;
   final Uint8List _signedPreKeyPublic;
   final Uint8List _signedPreKeySignature;
   final Uint8List _identityKey;

@@ -2022,6 +2022,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final jid = mox.JID.fromString(roomJid).toBare();
       joins.add((jid, nickname));
       _setRoomNicknameForKey(_roomKey(roomJid), nickname);
+      _rememberRoomPassword(
+        roomJid: roomJid,
+        password: await _readLocalRoomPassword(roomJid),
+      );
     }
     if (joins.isEmpty) return;
     await manager.prepareRoomList(joins);
@@ -3429,6 +3433,18 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     return manager.passwordForRoom(roomJid);
   }
 
+  RegisteredStateKey _localRoomPasswordKey(String roomJid) =>
+      XmppStateStore.registerKey(
+        'muc.password.v1.${sha256.convert(utf8.encode(roomJid))}',
+      );
+
+  Future<String?> _readLocalRoomPassword(String roomJid) =>
+      _dbOpReturning<XmppStateStore, String?>(
+        (store) async => _normalizePassword(
+          store.read(key: _localRoomPasswordKey(roomJid)) as String?,
+        ),
+      );
+
   void _applySelfPresenceStatus({
     required String roomJid,
     required Set<String> statusCodes,
@@ -3624,18 +3640,54 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     return null;
   }
 
+  final AsyncQueue _roomCreations = AsyncQueue();
+  final Set<String> _roomsBeingCreated = {};
+
+  RegisteredStateKey _roomCreationKey(
+    String accountJid,
+    String roomJid,
+  ) => XmppStateStore.registerKey(
+    'muc.creation.v1.${sha256.convert(utf8.encode(jsonEncode([accountJid, roomJid])))}',
+  );
+
   Future<String> createRoom({
     required String name,
     String? nickname,
     AvatarUploadPayload? avatar,
     int maxHistoryStanzas = 0,
+  }) {
+    final epoch = lifecycleEpoch;
+    final accountJid = _requiredMucAccountJid();
+    return _roomCreations.run(() {
+      if (epoch != lifecycleEpoch || accountJid != _requiredMucAccountJid()) {
+        throw XmppAbortedException();
+      }
+      return _createRoom(
+        name: name,
+        nickname: nickname,
+        avatar: avatar,
+        maxHistoryStanzas: maxHistoryStanzas,
+        accountJid: accountJid,
+      );
+    });
+  }
+
+  Future<String> _createRoom({
+    required String name,
+    String? nickname,
+    AvatarUploadPayload? avatar,
+    required int maxHistoryStanzas,
+    required String accountJid,
   }) async {
-    if (!await _ensureMucSupported(jid: mucServiceHost)) {
+    final epoch = lifecycleEpoch;
+    final serviceHost = mucServiceHost;
+    if (!await _ensureMucSupported(jid: serviceHost) ||
+        epoch != lifecycleEpoch) {
       throw XmppMessageException();
     }
     emitXmppOperation(_mucCreateStartEvent);
     final slug = _slugify(name);
-    final roomJid = '$slug@$mucServiceHost';
+    final roomJid = '$slug@$serviceHost';
     final key = _roomKey(roomJid);
     final nick = _nickForRoom(nickname);
     final title = name.trim().isEmpty ? slug : name.trim();
@@ -3650,8 +3702,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     final neededJoinBeforeCreate = _roomNeedsJoin(key);
     final hadInstantRoomConfiguredBeforeCreate = _instantRoomConfigured(key);
     final hadInstantRoomPendingBeforeCreate = _instantRoomPending(key);
+    final recoveryKey = _roomCreationKey(accountJid, roomJid);
     var success = false;
+    _roomsBeingCreated.add(key);
     try {
+      final recovering = await _dbOpReturning<XmppStateStore, bool>(
+        (store) => store.read(key: recoveryKey) == roomJid,
+      );
       _mucLog.fine('MUC create start. room=$roomJid');
       await joinRoom(
         roomJid: roomJid,
@@ -3660,12 +3717,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         clearExplicitLeave: true,
         emitOperation: false,
       );
-      if (!_roomWasCreatedDuringCreateAttempt(
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      final createdNow = _roomWasCreatedDuringCreateAttempt(
         roomJid: key,
         hadInstantRoomConfiguredBeforeCreate:
             hadInstantRoomConfiguredBeforeCreate,
         hadInstantRoomPendingBeforeCreate: hadInstantRoomPendingBeforeCreate,
-      )) {
+      );
+      final ownsJoinedRoom =
+          _roomReadyFromSelfPresence(key) &&
+          roomStateFor(key)?.myAffiliation.isOwner == true;
+      if (!createdNow && (!recovering || !ownsJoinedRoom)) {
         _mucLog.warning(_mucCreateConflictLog);
         await _restoreRejectedCreateAttempt(
           roomJid: key,
@@ -3683,22 +3745,64 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
         throw XmppMucCreateConflictException();
       }
+      if (!ownsJoinedRoom) throw XmppMessageException();
+      if (createdNow) {
+        final retained = await _dbOpReturning<XmppStateStore, bool>(
+          (store) => store.write(key: recoveryKey, value: roomJid),
+        );
+        if (!retained || epoch != lifecycleEpoch) throw XmppAbortedException();
+      } else {
+        if (await _fetchRoomConfiguration(key, requireRoomSender: true) ==
+            null) {
+          throw XmppMessageException();
+        }
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        if (!_roomReadyFromSelfPresence(key) ||
+            roomStateFor(key)?.myAffiliation.isOwner != true) {
+          throw XmppMessageException();
+        }
+      }
+      await _ensureInstantRoomConfiguration(roomJid: key);
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
       _mucLog.fine('MUC create joined. room=$roomJid');
-      await _dbOp<XmppDatabase>(
-        (db) => db.createChat(
-          Chat(
-            chatId: roomJid,
-            accountJid: _requiredMucAccountJid(),
+      final chatId = await _dbOpReturning<XmppDatabase, String>(
+        (db) => db.transaction(() async {
+          final existing = await db.getAccountChat(
+            accountJid: accountJid,
             peerJid: roomJid,
-            title: title,
-            type: ChatType.groupChat,
-            myNickname: nick,
-            lastChangeTimestamp: DateTime.timestamp(),
-            contactJid: roomJid,
-          ),
-        ),
-        awaitDatabase: true,
+          );
+          if (existing != null) {
+            if (existing.type != ChatType.groupChat) {
+              throw XmppMucCreateConflictException();
+            }
+            await db.updateChat(
+              chatId: existing.chatId,
+              changes: ChatsCompanion(
+                title: Value(title),
+                myNickname: Value(nick),
+                archived: const Value(false),
+                pendingRoomBookmark: const Value(true),
+              ),
+            );
+            return existing.chatId;
+          }
+          await db.createChat(
+            Chat(
+              chatId: roomJid,
+              accountJid: accountJid,
+              peerJid: roomJid,
+              title: title,
+              type: ChatType.groupChat,
+              myNickname: nick,
+              lastChangeTimestamp: DateTime.timestamp(),
+              contactJid: roomJid,
+              pendingRoomBookmark: true,
+            ),
+          );
+          return roomJid;
+        }),
       );
+      await _dbOp<XmppStateStore>((store) => store.delete(key: recoveryKey));
       _mucLog.fine('MUC create persisted. room=$roomJid');
       if (avatar != null) {
         final resolvedHash = _resolveRoomAvatarHash(avatar);
@@ -3714,12 +3818,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           () => _mucLog.fine(_mucCreateRoomBookmarkTimeoutLog),
         );
         try {
-          await _upsertBookmarkForRoom(
-            roomJid: roomJid,
-            title: title,
-            nickname: nick,
-            autojoin: true,
-          );
+          await retryRoomBookmark(chatId);
+        } on XmppException {
+          _mucLog.fine('Room bookmark publication is pending.');
         } finally {
           slowTimer.cancel();
         }
@@ -3731,12 +3832,81 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
       }
       success = true;
-      return roomJid;
+      return chatId;
     } finally {
+      _roomsBeingCreated.remove(key);
       emitXmppOperation(
         success ? _mucCreateSuccessEvent : _mucCreateFailureEvent,
       );
     }
+  }
+
+  final AsyncQueue _roomBookmarkWrites = AsyncQueue();
+
+  Future<void> retryRoomBookmark(String chatId) {
+    final epoch = lifecycleEpoch;
+    return _roomBookmarkWrites.run(() async {
+      if (epoch != lifecycleEpoch || !protocolActionsReady) {
+        throw XmppAbortedException();
+      }
+      final chat = await loadChat(chatId);
+      final accountJid = _requiredMucAccountJid();
+      final roomJid = validatedBareAddress(chat?.peerJid);
+      if (chat == null ||
+          roomJid == null ||
+          chat.type != ChatType.groupChat ||
+          chat.accountJid != accountJid ||
+          chat.archived ||
+          _roomExplicitlyLeft(roomJid)) {
+        throw XmppMessageException();
+      }
+      if (!chat.pendingRoomBookmark) return;
+      final manager = _connection.getManager<BookmarksManager>();
+      final connection = _connection;
+      if (manager == null) throw XmppMessageException();
+      final room = mox.JID.fromString(roomJid);
+      final read = await manager.readItem(roomJid, emitOperationEvents: false);
+      if (epoch != lifecycleEpoch || !identical(connection, _connection)) {
+        throw XmppAbortedException();
+      }
+      final current = await loadChat(chatId);
+      if (current == null ||
+          current.accountJid != accountJid ||
+          current.peerJid != roomJid ||
+          current.archived ||
+          _roomExplicitlyLeft(roomJid) ||
+          !current.pendingRoomBookmark) {
+        return;
+      }
+      if (epoch != lifecycleEpoch || !identical(connection, _connection)) {
+        throw XmppAbortedException();
+      }
+      if (!read.success) throw XmppMessageException();
+      if (read.item?.autojoin != true &&
+          !await manager.upsertBookmark(
+            MucBookmark(
+              roomBare: room,
+              name: read.item?.name ?? current.title,
+              nick: read.item?.nick ?? current.myNickname,
+              password: read.item?.password,
+              extensions: read.item?.extensions ?? const [],
+              autojoin: true,
+              preserveCachedExtensions: false,
+            ),
+            emitOperationEvents: false,
+          )) {
+        throw XmppMessageException();
+      }
+      if (epoch != lifecycleEpoch || !identical(connection, _connection)) {
+        throw XmppAbortedException();
+      }
+      await _dbOp<XmppDatabase>(
+        (db) => db.updateChat(
+          chatId: chatId,
+          changes: const ChatsCompanion(pendingRoomBookmark: Value(false)),
+        ),
+      );
+    });
   }
 
   bool _roomWasCreatedDuringCreateAttempt({
@@ -3884,7 +4054,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       _rememberRoomNickname(roomJid: normalizedRoom, nickname: nickname);
       _seedRoomSelfOccupantJid(roomJid: normalizedRoom, nickname: nickname);
       _prepareRoomStateForFreshJoin(normalizedRoom);
-      _rememberRoomPassword(roomJid: normalizedRoom, password: password);
+      final suppliedPassword = _normalizePassword(password);
+      _rememberRoomPassword(
+        roomJid: normalizedRoom,
+        password:
+            suppliedPassword ??
+            _passwordForRoom(normalizedRoom) ??
+            await _readLocalRoomPassword(normalizedRoom),
+      );
       final manager = _connection.getManager<MUCManager>();
       if (manager == null) throw XmppMessageException();
 
@@ -3900,6 +4077,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       await joinCompleter.future.timeout(_mucJoinTimeout);
       if (_roomReadyFromSelfPresence(normalizedRoom)) {
         unawaited(joinRequestFuture);
+        if (suppliedPassword != null) {
+          await _dbOp<XmppStateStore>(
+            (store) => store.write(
+              key: _localRoomPasswordKey(normalizedRoom),
+              value: suppliedPassword,
+            ),
+          );
+        }
       } else {
         await joinRequestFuture;
       }
@@ -4017,6 +4202,24 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (!await _ensureMucSupported(jid: normalizedRoom)) {
       throw XmppMessageException();
     }
+    final operationEpoch = lifecycleEpoch;
+    final context = await _resolvePrincipalInviteSendContext(
+      normalizedInvitee,
+      operationEpoch: operationEpoch,
+    );
+    final encryption = await _chatActionEncryption(context);
+    if (encryption != null) {
+      final manager = context.connection.getManager<LegacyOmemoManager>();
+      try {
+        if (manager == null ||
+            !await manager.supportsProtectedChatContent(context.peerJid)) {
+          throw XmppMessageException();
+        }
+      } on LegacyOmemoException {
+        throw XmppMessageException();
+      }
+    }
+    _requireInviteSendContext(context, operationEpoch);
     final roomState = roomStateFor(normalizedRoom);
     final canManageMembership =
         roomState?.myAffiliation.isOwner == true ||
@@ -4040,8 +4243,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
       }
       await _sendInviteNotice(
+        context: context,
+        operationEpoch: operationEpoch,
         roomJid: normalizedRoom,
-        inviteeJid: normalizedInvitee,
         reason: reason,
         password: password,
       );
@@ -4336,7 +4540,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
   }
 
-  Future<void> leaveRoom(String roomJid) async {
+  Future<void> leaveRoom(String roomJid) =>
+      _serializeRoomBookmarkChange(() => _leaveRoom(roomJid));
+
+  Future<void> _leaveRoom(String roomJid) async {
     if (_connection.getManager<MUCManager>() case final manager?) {
       final normalizedRoom = _roomKey(roomJid);
       final wasExplicitlyLeft = _roomExplicitlyLeft(normalizedRoom);
@@ -4352,14 +4559,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       _forgetRoomNickname(roomJid: normalizedRoom);
       _forgetRoomPassword(roomJid: normalizedRoom);
       await _markRoomLeft(normalizedRoom, statusCodes: const <String>{});
-      await _removeBookmarkForRoom(roomJid: normalizedRoom);
       await _archiveRoomChat(roomJid: normalizedRoom);
+      await _removeBookmarkForRoom(roomJid: normalizedRoom);
       return;
     }
     throw XmppMessageException();
   }
 
-  Future<void> destroyRoom({required String roomJid, String? reason}) async {
+  Future<void> destroyRoom({required String roomJid, String? reason}) =>
+      _serializeRoomBookmarkChange(() => _destroyRoom(roomJid, reason));
+
+  Future<void> _destroyRoom(String roomJid, String? reason) async {
     final normalizedRoom = _roomKey(roomJid);
     final normalizedReason = _normalizeSubject(reason);
     if (_connection.getManager<MUCManager>() case final manager?) {
@@ -4386,8 +4596,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         reason: normalizedReason,
         isDestroyed: true,
       );
-      await _removeBookmarkForRoom(roomJid: normalizedRoom);
       await _archiveRoomChat(roomJid: normalizedRoom);
+      await _removeBookmarkForRoom(roomJid: normalizedRoom);
       return;
     }
     throw XmppMessageException();
@@ -4421,7 +4631,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       title: title,
       nickname: trimmed,
       autojoin: true,
-      password: _passwordForRoom(roomJid),
     );
   }
 
@@ -4517,7 +4726,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       title: title,
       nickname: resolvedNickname,
       autojoin: true,
-      password: resolvedPassword,
     );
     await _sendInviteAcceptanceIfAvailable(
       roomJid: roomAddress,
@@ -4569,11 +4777,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final resolvedDisplayBody = resolvedRoomName?.isNotEmpty == true
           ? 'Invite accepted for $resolvedRoomName'
           : 'Invite accepted';
-      final stanzaId = _connection.generateId();
+      final operationEpoch = lifecycleEpoch;
+      final context = await _resolvePrincipalInviteSendContext(
+        inviterBare,
+        operationEpoch: operationEpoch,
+      );
+      final encryption = await _chatActionEncryption(context);
+      final stanzaId = context.connection.generateId();
       final storedMessage = Message(
         stanzaID: stanzaId,
         senderJid: myBare,
-        chatId: inviterBare,
+        chatId: context.chatId,
         body: resolvedDisplayBody,
         timestamp: DateTime.timestamp(),
         pseudoMessageType: PseudoMessageType.mucInviteAccepted,
@@ -4584,6 +4798,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         parseJidOrThrow(inviterBare),
         false,
         mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+          ?encryption,
           mox.MessageBodyData(resolvedDisplayBody),
           mox.MessageIdData(stanzaId),
           const mox.MarkableData(true),
@@ -4601,7 +4816,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         type: _messageTypeNormal,
       );
       try {
-        final sent = await _connection.sendMessage(stanza);
+        _requireInviteSendContext(context, operationEpoch);
+        final sent = await context.connection.sendMessage(stanza);
+        _requireInviteSendContext(context, operationEpoch);
         if (!sent) {
           throw XmppMessageException();
         }
@@ -4775,7 +4992,15 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     return result.firstTag(_queryTag, xmlns: _discoInfoXmlns);
   }
 
-  Future<mox.XMLNode?> fetchRoomConfigurationForm(String roomJid) async {
+  Future<mox.XMLNode?> fetchRoomConfigurationForm(String roomJid) async =>
+      (await _fetchRoomConfiguration(
+        roomJid,
+      ))?.firstTag('x', xmlns: mox.dataFormsXmlns);
+
+  Future<mox.XMLNode?> _fetchRoomConfiguration(
+    String roomJid, {
+    bool requireRoomSender = false,
+  }) async {
     final stanza = mox.Stanza.iq(
       type: _iqTypeGet,
       to: roomJid,
@@ -4793,9 +5018,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (result.attributes[_iqTypeAttr]?.toString() != _iqTypeResult) {
       return null;
     }
-    final query = result.firstTag(_queryTag, xmlns: _mucOwnerXmlns);
-    final form = query?.firstTag('x', xmlns: mox.dataFormsXmlns);
-    return form;
+    if (requireRoomSender && result.attributes['from'] != roomJid) return null;
+    return result.firstTag(_queryTag, xmlns: _mucOwnerXmlns);
   }
 
   Future<bool> submitRoomConfiguration({
@@ -4815,8 +5039,23 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
     mox.XMLNode? result;
     try {
-      result = await _connection
-          .sendStanza(mox.StanzaDetails(stanza, shouldEncrypt: false))
+      final connection = _connection;
+      if (await connection.getConnectionState() != ConnectionState.connected ||
+          !identical(connection, _connection)) {
+        return false;
+      }
+      result = await connection
+          .sendStanza(
+            mox.StanzaDetails(
+              stanza,
+              shouldEncrypt: false,
+              bypassQueue: true,
+              postSendExtensions:
+                  mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+                    const StreamManagementData(true, null),
+                  ]),
+            ),
+          )
           .timeout(_roomConfigSubmitTimeout);
     } on TimeoutException {
       _mucLog.fine(_roomConfigSubmitTimeoutLog);
@@ -5152,7 +5391,16 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   Future<void> _awaitInstantRoomConfigurationIfNeeded(String roomJid) async {
     final key = _roomKey(roomJid);
-    if (!_shouldAttemptInstantRoomConfiguration(key)) return;
+    if (!_shouldAttemptInstantRoomConfiguration(key) ||
+        _roomsBeingCreated.contains(key)) {
+      return;
+    }
+    final accountJid = _requiredMucAccountJid();
+    final recoveryKey = _roomCreationKey(accountJid, key);
+    final recovering = await _dbOpReturning<XmppStateStore, bool>(
+      (store) => store.read(key: recoveryKey) == key,
+    );
+    if (recovering) return;
     try {
       await _ensureInstantRoomConfiguration(roomJid: key);
     } on Exception catch (error, stackTrace) {
@@ -5188,7 +5436,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   void _scheduleRoomPostJoinRefresh(String roomJid) {
     final key = _roomKey(roomJid);
-    if (_roomHasLeft(key)) return;
+    if (_roomHasLeft(key) || _roomsBeingCreated.contains(key)) return;
     final existingCompleter = _postJoinRefreshCompleterForKey(key);
     if (existingCompleter != null) return;
     final completer = Completer<void>();
@@ -5349,6 +5597,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       );
       for (final chat in chats) {
         if (!_isSnapshotRoomChat(chat)) continue;
+        if (chat.pendingRoomBookmark) continue;
         final roomBare = _normalizeBareJid(chat.peerJid);
         if (roomBare == null || roomBare.isEmpty) continue;
         if (knownRooms.contains(roomBare)) continue;
@@ -5671,10 +5920,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
               trimmedNick.isNotEmpty &&
               existing.myNickname?.trim() != trimmedNick;
           final shouldUpdateContactJid = existing.contactJid != roomJid;
+          final bookmarkConfirmed =
+              existing.pendingRoomBookmark && bookmark.autojoin;
 
           if (!shouldUpdateTitle &&
               !shouldUpdateNickname &&
-              !shouldUpdateContactJid) {
+              !shouldUpdateContactJid &&
+              !bookmarkConfirmed) {
             return;
           }
 
@@ -5686,6 +5938,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
                   ? Value(trimmedNick)
                   : const Value.absent(),
               contactJid: Value(roomJid),
+              pendingRoomBookmark: bookmarkConfirmed
+                  ? const Value(false)
+                  : const Value.absent(),
             ),
           );
         }, awaitDatabase: true);
@@ -5697,13 +5952,20 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
   }
 
+  Future<void> _serializeRoomBookmarkChange(Future<void> Function() action) {
+    final epoch = lifecycleEpoch;
+    return _roomBookmarkWrites.run(() async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      await action();
+    });
+  }
+
   Future<void> _upsertBookmarkForRoom({
     required String roomJid,
     bool? autojoin,
     String? title,
     String? nickname,
-    String? password,
-  }) async {
+  }) => _serializeRoomBookmarkChange(() async {
     final manager = _connection.getManager<BookmarksManager>();
     if (manager == null) {
       _mucLog.fine('Bookmark manager unavailable; skipping bookmark upsert.');
@@ -5711,12 +5973,15 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
     try {
       final roomBare = mox.JID.fromString(roomJid).toBare();
+      final epoch = lifecycleEpoch;
       final existingBookmark = await manager.bookmarkForRoom(roomBare);
+      if (epoch != lifecycleEpoch || _roomExplicitlyLeft(_roomKey(roomJid))) {
+        return;
+      }
       if (autojoin == null && existingBookmark == null) {
         _mucLog.fine(_mucBookmarkBaselineUnavailableLog);
         return;
       }
-      final normalizedPassword = _normalizePassword(password);
       final resolvedAutojoin = autojoin ?? existingBookmark?.autojoin ?? false;
       final resolvedTitle = title?.trim().isNotEmpty == true
           ? title?.trim()
@@ -5724,7 +5989,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final resolvedNickname = nickname?.trim().isNotEmpty == true
           ? nickname?.trim()
           : existingBookmark?.nick;
-      final resolvedPassword = normalizedPassword ?? existingBookmark?.password;
       final extensions = existingBookmark?.extensions ?? const <mox.XMLNode>[];
       _mucLog.fine('Bookmark upsert start. room=$roomBare');
       await manager.upsertBookmark(
@@ -5733,7 +5997,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           name: resolvedTitle,
           autojoin: resolvedAutojoin,
           nick: resolvedNickname,
-          password: resolvedPassword,
+          password: existingBookmark?.password,
           extensions: extensions,
           preserveCachedExtensions: false,
         ),
@@ -5744,14 +6008,26 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     } on Exception {
       _mucLog.fine('Failed to update bookmarks.');
     }
-  }
+  });
 
   Future<void> _removeBookmarkForRoom({required String roomJid}) async {
     final manager = _connection.getManager<BookmarksManager>();
     if (manager == null) return;
     try {
       final roomBare = mox.JID.fromString(roomJid).toBare();
+      final epoch = lifecycleEpoch;
       await manager.removeBookmark(roomBare);
+      if (epoch != lifecycleEpoch ||
+          !identical(manager, _connection.getManager<BookmarksManager>())) {
+        return;
+      }
+      final confirmed = await manager.readItem(
+        roomBare.toString(),
+        emitOperationEvents: false,
+      );
+      if (!confirmed.success || confirmed.item != null) {
+        _mucLog.fine('The server has not confirmed room bookmark removal.');
+      }
     } on XmppAbortedException {
       return;
     } on Exception {
@@ -5762,6 +6038,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   Future<void> _applyBookmarkRetraction(mox.JID roomBare) async {
     final roomJid = roomBare.toBare().toString();
     if (roomJid.isEmpty) return;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => _principalRoomChat(db, roomJid),
+    );
+    if (chat?.pendingRoomBookmark == true) return;
     _forgetRoomNickname(roomJid: roomJid);
     _forgetRoomPassword(roomJid: roomJid);
     final key = _roomKey(roomJid);
@@ -6318,16 +6598,17 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   Future<void> _archiveRoomChat({required String roomJid}) async {
     await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(roomJid);
+      final chat = await _principalRoomChat(db, roomJid);
       if (chat == null) {
         return;
       }
-      if (!chat.archived || chat.open) {
+      if (!chat.archived || chat.open || chat.pendingRoomBookmark) {
         await db.updateChat(
           chatId: chat.chatId,
           changes: const ChatsCompanion(
             archived: Value(true),
             open: Value(false),
+            pendingRoomBookmark: Value(false),
           ),
         );
       }
@@ -6335,16 +6616,12 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   Future<void> _sendInviteNotice({
+    required _XmppChatSendContext context,
+    required int operationEpoch,
     required String roomJid,
-    required String inviteeJid,
     String? reason,
     String? password,
   }) async {
-    final operationEpoch = lifecycleEpoch;
-    final context = await _resolvePrincipalInviteSendContext(
-      inviteeJid,
-      operationEpoch: operationEpoch,
-    );
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getChat(roomJid),
     );
@@ -6468,6 +6745,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     void Function(String messageId)? onLocalMessageStored,
   }) async {
     _requireInviteSendContext(context, operationEpoch);
+    final encryption = await _chatActionEncryption(context);
     final myBare = context.accountJid;
     final inviteeJid = context.peerJid;
     final resolvedRoomName = switch (roomName?.trim()) {
@@ -6546,6 +6824,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       mox.JID.fromString(inviteeJid),
       false,
       mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+        ?encryption,
         mox.MessageBodyData(resolvedDisplayBody),
         mox.MessageIdData(storedMessage.stanzaID),
         const mox.MarkableData(true),
@@ -6555,35 +6834,22 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       id: storedMessage.stanzaID,
       type: _messageTypeNormal,
     );
-    var failureRecorded = false;
     try {
       _requireInviteSendContext(context, operationEpoch);
       final sent = await context.connection.sendMessage(stanza);
       _requireInviteSendContext(context, operationEpoch);
       if (!sent) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: storedMessage.stanzaID,
-            error: MessageError.unknown,
-            chatId: storedMessage.chatId,
-          ),
-        );
-        failureRecorded = true;
         throw XmppMessageException();
       }
-    } on XmppMessageException {
-      rethrow;
     } on Exception {
       _requireInviteSendContext(context, operationEpoch);
-      if (!failureRecorded) {
-        await _dbOp<XmppDatabase>(
-          (db) => db.saveMessageError(
-            messageId: storedMessage.stanzaID,
-            error: MessageError.unknown,
-            chatId: storedMessage.chatId,
-          ),
-        );
-      }
+      await _dbOp<XmppDatabase>(
+        (db) => db.saveMessageError(
+          messageId: storedMessage.stanzaID,
+          error: MessageError.unknown,
+          chatId: storedMessage.chatId,
+        ),
+      );
       throw XmppMessageException();
     }
     if (revoked) {

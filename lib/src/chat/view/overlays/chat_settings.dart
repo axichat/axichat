@@ -695,8 +695,9 @@ Future<void> _requestChatEncryption(
   final state = context.read<ChatBloc>().state;
   if (state.chat?.chatId != chatId ||
       state.chat?.encryptionProtocol == protocol ||
-      !state.canSelectEncryptionProtocol(protocol))
+      !state.canSelectEncryptionProtocol(protocol)) {
     return;
+  }
   if (protocol == EncryptionProtocol.none) {
     final confirmed = await confirm(
       context,
@@ -1235,6 +1236,9 @@ class _ChatSenderActions extends StatelessWidget {
               context.watch<BlocklistCubit>().principalJid,
               context.l10n,
             );
+            final contactOfflineReason = context.rosterContactOfflineReason(
+              chat.defaultTransport.isXmpp ? chat.accountJid : null,
+            );
             final actions = <AxiMenuAction>[
               AxiMenuAction(
                 key: (chat.chatId, 'placement'),
@@ -1272,45 +1276,33 @@ class _ChatSenderActions extends StatelessWidget {
                   );
                 },
               ),
-              AxiMenuAction(
-                key: (chat.chatId, 'contact'),
-                label: chat.savedContact
-                    ? context.l10n.contactsRemoveContactLabel
-                    : context.l10n.rosterAddTitle,
-                icon: chat.savedContact
-                    ? LucideIcons.userMinus
-                    : LucideIcons.userPlus,
-                loading: state.contactAddStatus.isLoading,
-                enabled:
-                    context.canEditSynced &&
-                    !state.senderActionPending &&
-                    (chat.savedContact
-                        ? state.canRemoveContact
-                        : state.canAddContact),
-                disabledReason: !context.canEditSynced
-                    ? context.contactOfflineReason
-                    : (chat.savedContact
-                          ? state.canRemoveContact
-                          : state.canAddContact)
-                    ? null
-                    : context.l10n.senderActionUnavailable,
-                description:
-                    (chat.savedContact
-                        ? state.canRemoveContact
-                        : state.canAddContact)
-                    ? null
-                    : context.l10n.senderActionUnavailable,
-                onPressed: () {
-                  onSelected?.call();
-                  context.read<ChatBloc>().add(
-                    ChatContactChanged(
-                      chatId: chat.chatId,
-                      contact: !chat.savedContact,
-                      failureMessage: context.l10n.senderContactUpdateFailed,
-                    ),
-                  );
-                },
-              ),
+              if (chat.savedContact
+                  ? state.canRemoveContact
+                  : state.canAddContact)
+                AxiMenuAction(
+                  key: (chat.chatId, 'contact'),
+                  label: chat.savedContact
+                      ? context.l10n.contactsRemoveContactLabel
+                      : context.l10n.rosterAddTitle,
+                  icon: chat.savedContact
+                      ? LucideIcons.userMinus
+                      : LucideIcons.userPlus,
+                  loading: state.contactAddStatus.isLoading,
+                  enabled:
+                      contactOfflineReason == null &&
+                      !state.senderActionPending,
+                  disabledReason: contactOfflineReason,
+                  onPressed: () {
+                    onSelected?.call();
+                    context.read<ChatBloc>().add(
+                      ChatContactChanged(
+                        chatId: chat.chatId,
+                        contact: !chat.savedContact,
+                        failureMessage: context.l10n.senderContactUpdateFailed,
+                      ),
+                    );
+                  },
+                ),
               if (!inSettings)
                 AxiMenuAction(
                   key: (chat.chatId, 'block'),

@@ -86,11 +86,14 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
                   .firstOrNull;
         if (_mode == _LinkedXmppAccountsPageMode.list ||
             (selectedAccountJid != null && selectedAccount == null)) {
-          final list = _LinkedXmppAccountList(
-            showTitle: widget.pageBuilder == null,
-            state: state,
-            onAdd: _showAdd,
-            onEdit: _showEdit,
+          final list = Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: _LinkedXmppAccountList(
+              showTitle: widget.pageBuilder == null,
+              state: state,
+              onAdd: _showAdd,
+              onEdit: _showEdit,
+            ),
           );
           return widget.pageBuilder?.call(
                 context.l10n.linkedXmppAccountsTitle,
@@ -538,274 +541,331 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.m,
         children: [
-          if (widget.showTitle)
-            Text(
-              widget.account == null
-                  ? context.l10n.linkedXmppAddAccount
-                  : context.l10n.linkedXmppEditAccount,
-              style: context.designMode.isRefined
-                  ? context.textTheme.pageTitle
-                  : context.textTheme.large,
-            ),
-          _LinkedXmppFieldLabel(
-            label: context.l10n.linkedXmppAccountJidLabel,
-            child: context.designMode.isRefined
-                ? AddressAutocompleteField(
-                    variant: AxiInputVariant.outlined,
-                    controller: _jidController,
-                    focusNode: _jidFocusNode,
-                    semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
-                    readOnly: !_canCorrectAddress || widget.state.busy,
-                    textInputAction: TextInputAction.next,
-                    onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                    onChanged: (_) => setState(() {}),
-                    validator: _validateJid,
-                    autofillHints: const [AutofillHints.username],
-                    requireEmailAddress: false,
-                    knownAddresses: const [],
-                    suggestionDomains: linkedAccountDomains.toSet(),
-                    preferredDomains: linkedAccountDomains,
-                  )
-                : AxiTextFormField(
-                    variant: context.designMode.isRefined
-                        ? AxiInputVariant.outlined
-                        : AxiInputVariant.ghost,
-                    controller: _jidController,
-                    focusNode: _jidFocusNode,
-                    semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
-                    autofocus: false,
-                    readOnly: !_canCorrectAddress || widget.state.busy,
-                    autocorrect: false,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) => setState(() {}),
-                    validator: _validateJid,
-                    autofillHints: const <String>[AutofillHints.username],
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: spacing.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.m,
+              children: [
+                if (widget.showTitle)
+                  Text(
+                    widget.account == null
+                        ? context.l10n.linkedXmppAddAccount
+                        : context.l10n.linkedXmppEditAccount,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.pageTitle
+                        : context.textTheme.large,
                   ),
-          ),
-          if (_canCorrectAddress && widget.account != null)
-            Text(
-              context.l10n.historyCorrectAccountAddress,
-              style: context.textTheme.muted,
-            ),
-          _LinkedXmppFieldLabel(
-            label: context.l10n.authPassword,
-            child: PasswordInput(
-              showLabel: !context.designMode.isRefined,
-              controller: _passwordController,
-              autofocus: false,
-              enabled: true,
-              readOnly: widget.state.busy,
-              textInputAction: TextInputAction.done,
-              semanticsLabel: context.l10n.authPassword,
-              placeholder: _requiresPassword
-                  ? context.l10n.authPassword
-                  : context.l10n.linkedXmppPasswordOptionalHint,
-              confirmValidator: _validatePassword,
-              autofillHints: const <String>[AutofillHints.password],
-              onSubmitted: widget.state.busy ? null : (_) => _save(),
-            ),
-          ),
-          AxiCheckboxFormField(
-            key: ValueKey<bool>(_rememberPassword),
-            initialValue: _rememberPassword,
-            enabled: widget.state.passwordPersistenceAvailable,
-            busy: widget.state.busy,
-            inputLabel: Text(context.l10n.linkedXmppRememberPasswordLabel),
-            inputSublabel: Text(
-              widget.state.passwordPersistenceAvailable
-                  ? context.l10n.linkedXmppRememberPasswordDescription
-                  : context.l10n.linkedXmppSessionOnlyPasswordDescription,
-            ),
-            onChanged: (value) {
-              setState(() {
-                _rememberPassword = value;
-              });
-            },
-          ),
-          if (context.designMode.isRefined)
-            AxiDisclosureButton(
-              label: context.l10n.linkedXmppAdvancedOptions,
-              expanded: _showAdvanced,
-              onPressed: widget.state.busy
-                  ? null
-                  : () => setState(() => _showAdvanced = !_showAdvanced),
-            )
-          else
-            Align(
-              alignment: AlignmentDirectional.center,
-              widthFactor: 1,
-              child: AxiButton.ghost(
-                widthBehavior: AxiButtonWidth.expand,
-                leading: Icon(
-                  _showAdvanced
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
-                  size: sizing.menuItemIconSize,
+                _LinkedXmppFieldLabel(
+                  label: context.l10n.linkedXmppAccountJidLabel,
+                  child: context.designMode.isRefined
+                      ? AddressAutocompleteField(
+                          variant: AxiInputVariant.outlined,
+                          controller: _jidController,
+                          focusNode: _jidFocusNode,
+                          semanticsLabel:
+                              context.l10n.linkedXmppAccountJidLabel,
+                          readOnly: !_canCorrectAddress || widget.state.busy,
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: (_) =>
+                              FocusScope.of(context).nextFocus(),
+                          onChanged: (_) => setState(() {}),
+                          validator: _validateJid,
+                          autofillHints: const [AutofillHints.username],
+                          requireEmailAddress: false,
+                          knownAddresses: const [],
+                          suggestionDomains: linkedAccountDomains.toSet(),
+                          preferredDomains: linkedAccountDomains,
+                        )
+                      : AxiTextFormField(
+                          variant: context.designMode.isRefined
+                              ? AxiInputVariant.outlined
+                              : AxiInputVariant.ghost,
+                          controller: _jidController,
+                          focusNode: _jidFocusNode,
+                          semanticsLabel:
+                              context.l10n.linkedXmppAccountJidLabel,
+                          autofocus: false,
+                          readOnly: !_canCorrectAddress || widget.state.busy,
+                          autocorrect: false,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          onChanged: (_) => setState(() {}),
+                          validator: _validateJid,
+                          autofillHints: const <String>[AutofillHints.username],
+                        ),
                 ),
-                onPressed: widget.state.busy
-                    ? null
-                    : () {
+                if (_canCorrectAddress && widget.account != null)
+                  Text(
+                    context.l10n.historyCorrectAccountAddress,
+                    style: context.textTheme.muted,
+                  ),
+                _LinkedXmppFieldLabel(
+                  label: context.l10n.authPassword,
+                  child: PasswordInput(
+                    showLabel: !context.designMode.isRefined,
+                    controller: _passwordController,
+                    autofocus: false,
+                    enabled: true,
+                    readOnly: widget.state.busy,
+                    textInputAction: TextInputAction.done,
+                    semanticsLabel: context.l10n.authPassword,
+                    placeholder: _requiresPassword
+                        ? context.l10n.authPassword
+                        : context.l10n.linkedXmppPasswordOptionalHint,
+                    confirmValidator: _validatePassword,
+                    autofillHints: const <String>[AutofillHints.password],
+                    onSubmitted: widget.state.busy ? null : (_) => _save(),
+                  ),
+                ),
+                AxiCheckboxFormField(
+                  key: ValueKey<bool>(_rememberPassword),
+                  initialValue: _rememberPassword,
+                  enabled: widget.state.passwordPersistenceAvailable,
+                  busy: widget.state.busy,
+                  inputLabel: Text(
+                    context.l10n.linkedXmppRememberPasswordLabel,
+                  ),
+                  inputSublabel: Text(
+                    widget.state.passwordPersistenceAvailable
+                        ? context.l10n.linkedXmppRememberPasswordDescription
+                        : context.l10n.linkedXmppSessionOnlyPasswordDescription,
+                  ),
+                  onChanged: (value) {
+                    setState(() {
+                      _rememberPassword = value;
+                    });
+                  },
+                ),
+                if (context.designMode.isRefined)
+                  AxiDisclosureButton(
+                    label: context.l10n.linkedXmppAdvancedOptions,
+                    expanded: _showAdvanced,
+                    onPressed: widget.state.busy
+                        ? null
+                        : () => setState(() => _showAdvanced = !_showAdvanced),
+                  )
+                else
+                  Align(
+                    alignment: AlignmentDirectional.center,
+                    widthFactor: 1,
+                    child: AxiButton.ghost(
+                      widthBehavior: AxiButtonWidth.expand,
+                      leading: Icon(
+                        _showAdvanced
+                            ? LucideIcons.chevronUp
+                            : LucideIcons.chevronDown,
+                        size: sizing.menuItemIconSize,
+                      ),
+                      onPressed: widget.state.busy
+                          ? null
+                          : () {
+                              setState(() {
+                                _showAdvanced = !_showAdvanced;
+                              });
+                            },
+                      child: Text(context.l10n.linkedXmppAdvancedOptions),
+                    ),
+                  ),
+                if (_showAdvanced) ...[
+                  Text(
+                    context.l10n.linkedXmppDiscoveryDescription,
+                    style: context.textTheme.muted,
+                  ),
+                  _LinkedXmppFieldLabel(
+                    label: context.l10n.linkedXmppHostPlaceholder,
+                    child: AxiTextFormField(
+                      variant: context.designMode.isRefined
+                          ? AxiInputVariant.outlined
+                          : AxiInputVariant.ghost,
+                      controller: _hostController,
+                      semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
+                      readOnly: widget.state.busy,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.next,
+                    ),
+                  ),
+                  _LinkedXmppFieldLabel(
+                    label: context.l10n.authEndpointPortPlaceholder,
+                    child: AxiTextFormField(
+                      variant: context.designMode.isRefined
+                          ? AxiInputVariant.outlined
+                          : AxiInputVariant.ghost,
+                      controller: _portController,
+                      semanticsLabel: context.l10n.authEndpointPortPlaceholder,
+                      readOnly: widget.state.busy,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      validator: _validatePort,
+                      onSubmitted: widget.state.busy ? null : (_) => _save(),
+                    ),
+                  ),
+                  _LinkedXmppFieldLabel(
+                    label: context.l10n.linkedXmppEndpointSecurityLabel,
+                    child: AxiDropdown<LinkedXmppEndpointSecurity>(
+                      buttonSize: context.designMode.isRefined
+                          ? AxiButtonSize.regular
+                          : AxiButtonSize.sm,
+                      semanticLabel:
+                          context.l10n.linkedXmppEndpointSecurityLabel,
+                      enabled: !widget.state.busy,
+                      value: _endpointSecurity,
+                      widthBehavior: AxiButtonWidth.expand,
+                      selectedBuilder: (context, value) => Text(
+                        value.label(context.l10n),
+                        style: context.designMode.isRefined
+                            ? context.textTheme.fieldInput
+                            : context.textTheme.small,
+                      ),
+                      options: LinkedXmppEndpointSecurity.values
+                          .map(
+                            (security) =>
+                                AxiDropdownOption<LinkedXmppEndpointSecurity>(
+                                  value: security,
+                                  label: security.label(context.l10n),
+                                  child: Text(security.label(context.l10n)),
+                                ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (value) {
                         setState(() {
-                          _showAdvanced = !_showAdvanced;
+                          _endpointSecurity = value;
                         });
                       },
-                child: Text(context.l10n.linkedXmppAdvancedOptions),
-              ),
-            ),
-          if (_showAdvanced) ...[
-            Text(
-              context.l10n.linkedXmppDiscoveryDescription,
-              style: context.textTheme.muted,
-            ),
-            _LinkedXmppFieldLabel(
-              label: context.l10n.linkedXmppHostPlaceholder,
-              child: AxiTextFormField(
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
-                controller: _hostController,
-                semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
-                readOnly: widget.state.busy,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-              ),
-            ),
-            _LinkedXmppFieldLabel(
-              label: context.l10n.authEndpointPortPlaceholder,
-              child: AxiTextFormField(
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
-                controller: _portController,
-                semanticsLabel: context.l10n.authEndpointPortPlaceholder,
-                readOnly: widget.state.busy,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.digitsOnly,
+                    ),
+                  ),
                 ],
-                validator: _validatePort,
-                onSubmitted: widget.state.busy ? null : (_) => _save(),
-              ),
-            ),
-            _LinkedXmppFieldLabel(
-              label: context.l10n.linkedXmppEndpointSecurityLabel,
-              child: AxiDropdown<LinkedXmppEndpointSecurity>(
-                buttonSize: context.designMode.isRefined
-                    ? AxiButtonSize.regular
-                    : AxiButtonSize.sm,
-                semanticLabel: context.l10n.linkedXmppEndpointSecurityLabel,
-                enabled: !widget.state.busy,
-                value: _endpointSecurity,
-                widthBehavior: AxiButtonWidth.expand,
-                selectedBuilder: (context, value) => Text(
-                  value.label(context.l10n),
-                  style: context.designMode.isRefined
-                      ? context.textTheme.fieldInput
-                      : context.textTheme.small,
+                if (_failure case final failure?
+                    when widget.state.failedOperation !=
+                        LinkedXmppAccountOperation.changingEnabled)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      failure.label(context.l10n),
+                      style: context.designMode.isRefined
+                          ? context.textTheme.error
+                          : context.textTheme.small,
+                    ),
+                  ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: spacing.s,
+                  runSpacing: spacing.s,
+                  children: [
+                    AxiButton.outline(
+                      onPressed: widget.state.busy ? null : widget.onCancel,
+                      child: Text(context.l10n.commonCancel),
+                    ),
+                    AxiButton.primary(
+                      loading: widget.state.operationIsFor(
+                        LinkedXmppAccountOperation.saving,
+                        _operationAccountJid,
+                      ),
+                      onPressed: widget.state.busy ? null : _save,
+                      child: Text(
+                        _creatingAccount
+                            ? context.l10n.commonConnect
+                            : context.l10n.commonSave,
+                      ),
+                    ),
+                  ],
                 ),
-                options: LinkedXmppEndpointSecurity.values
-                    .map(
-                      (security) =>
-                          AxiDropdownOption<LinkedXmppEndpointSecurity>(
-                            value: security,
-                            label: security.label(context.l10n),
-                            child: Text(security.label(context.l10n)),
-                          ),
-                    )
-                    .toList(growable: false),
-                onChanged: (value) {
-                  setState(() {
-                    _endpointSecurity = value;
-                  });
-                },
-              ),
+              ],
             ),
-          ],
-          if (_failure case final failure?
-              when widget.state.failedOperation !=
-                  LinkedXmppAccountOperation.changingEnabled)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                failure.label(context.l10n),
-                style: context.designMode.isRefined
-                    ? context.textTheme.error
-                    : context.textTheme.small,
-              ),
-            ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: spacing.s,
-            runSpacing: spacing.s,
-            children: [
-              AxiButton.outline(
-                onPressed: widget.state.busy ? null : widget.onCancel,
-                child: Text(context.l10n.commonCancel),
-              ),
-              AxiButton.primary(
-                loading: widget.state.operationIsFor(
-                  LinkedXmppAccountOperation.saving,
-                  _operationAccountJid,
-                ),
-                onPressed: widget.state.busy ? null : _save,
-                child: Text(
-                  _creatingAccount
-                      ? context.l10n.commonConnect
-                      : context.l10n.commonSave,
-                ),
-              ),
-            ],
           ),
           if (widget.account case final account?) ...[
+            SizedBox(height: spacing.m),
             ShadSeparator.horizontal(
               thickness: context.borderSide.width,
               color: context.borderSide.color,
             ),
-            if (widget.state.olderConversationsExhausted(account.accountJid))
-              Text(
-                context.l10n.linkedXmppOlderConversationsExhausted,
-                style: context.textTheme.supporting,
-              )
-            else
-              AxiListButton(
-                leading: Icon(
-                  LucideIcons.history,
-                  size: sizing.menuItemIconSize,
-                ),
-                trailing: Icon(
-                  LucideIcons.chevronRight,
-                  size: sizing.menuItemIconSize,
-                ),
-                onPressed: widget.state.busy ? null : _loadOlderConversations,
-                child: Text(context.l10n.historyImportTitle),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.s,
               ),
-            _LinkedXmppEnableControl(
-              account: account,
-              status: widget.status,
-              pending: widget.state.operationIsFor(
-                LinkedXmppAccountOperation.changingEnabled,
-                account.accountJid,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: spacing.s,
+                children: [
+                  if (widget.state.olderConversationsExhausted(
+                    account.accountJid,
+                  ))
+                    Text(
+                      context.l10n.linkedXmppOlderConversationsExhausted,
+                      style: context.textTheme.supporting,
+                    )
+                  else
+                    AxiListButton(
+                      leading: Icon(
+                        LucideIcons.history,
+                        size: sizing.menuItemIconSize,
+                      ),
+                      trailing: Icon(
+                        LucideIcons.chevronRight,
+                        size: sizing.menuItemIconSize,
+                      ),
+                      onPressed: widget.state.busy
+                          ? null
+                          : _loadOlderConversations,
+                      child: Text(context.l10n.historyImportTitle),
+                    ),
+                ],
               ),
-              failure:
-                  widget.state.failedOperation ==
-                      LinkedXmppAccountOperation.changingEnabled
-                  ? _failure
-                  : null,
-              onChanged: widget.state.busy ? null : _setEnabled,
             ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: AxiButton.destructive(
-                loading: widget.state.operationIsFor(
-                  LinkedXmppAccountOperation.removing,
-                  account.accountJid,
-                ),
-                onPressed: widget.state.busy ? null : _remove,
-                child: Text(context.l10n.commonRemove),
+            ShadSeparator.horizontal(
+              thickness: context.borderSide.width,
+              color: context.borderSide.color,
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.s,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: spacing.xs,
+                children: [
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowAlignment: OverflowBarAlignment.start,
+                    spacing: spacing.s,
+                    overflowSpacing: spacing.s,
+                    children: [
+                      _LinkedXmppEnableControl(
+                        enabled: account.enabled,
+                        pending: widget.state.operationIsFor(
+                          LinkedXmppAccountOperation.changingEnabled,
+                          account.accountJid,
+                        ),
+                        onChanged: widget.state.busy ? null : _setEnabled,
+                      ),
+                      AxiButton.destructive(
+                        loading: widget.state.operationIsFor(
+                          LinkedXmppAccountOperation.removing,
+                          account.accountJid,
+                        ),
+                        onPressed: widget.state.busy ? null : _remove,
+                        child: Text(context.l10n.commonRemove),
+                      ),
+                    ],
+                  ),
+                  _LinkedXmppStatusChip(status: widget.status),
+                  if (_failure case final error?
+                      when widget.state.failedOperation ==
+                          LinkedXmppAccountOperation.changingEnabled)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error.label(context.l10n),
+                        style: context.textTheme.error,
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -817,64 +877,38 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
 
 class _LinkedXmppEnableControl extends StatelessWidget {
   const _LinkedXmppEnableControl({
-    required this.account,
-    required this.status,
+    required this.enabled,
     required this.pending,
-    required this.failure,
     required this.onChanged,
   });
 
-  final LinkedXmppAccount account;
-  final LinkedXmppAccountFailure? failure;
-  final LinkedXmppAccountStatus? status;
+  final bool enabled;
   final bool pending;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: context.spacing.s,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: context.spacing.xxs,
-            children: [
-              Text(
-                context.l10n.linkedXmppEnableAccount,
-                style: context.textTheme.body,
-              ),
-              Text(
-                account.accountJid,
-                textDirection: TextDirection.ltr,
-                style: context.textTheme.supporting,
-              ),
-              if (pending)
-                Semantics(
-                  label: context.l10n.accessibilityLoadingLabel,
-                  child: SizedBox.square(
-                    dimension: context.sizing.menuItemIconSize,
-                    child: const AxiProgressIndicator(),
-                  ),
-                )
-              else
-                _LinkedXmppStatusChip(status: status),
-              if (failure case final error?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error.label(context.l10n),
-                    style: context.textTheme.error,
-                  ),
-                ),
-            ],
-          ),
+        Text(
+          context.l10n.linkedXmppEnableAccount,
+          style: context.textTheme.body,
         ),
         AxiSwitch(
-          value: account.enabled,
+          value: enabled,
           onChanged: onChanged,
           enabled: onChanged != null,
         ),
+        if (pending)
+          Semantics(
+            label: context.l10n.accessibilityLoadingLabel,
+            child: SizedBox.square(
+              dimension: context.sizing.menuItemIconSize,
+              child: const AxiProgressIndicator(),
+            ),
+          ),
       ],
     ),
   );

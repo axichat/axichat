@@ -298,11 +298,14 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
 
   Future<List<MucBookmark>> getBookmarks() async => fetchAll();
 
-  Future<void> upsertBookmark(MucBookmark bookmark) async {
+  Future<bool> upsertBookmark(
+    MucBookmark bookmark, {
+    bool emitOperationEvents = true,
+  }) async {
     final normalized = bookmark.copyWith(roomBare: bookmark.roomBare.toBare());
     final cached = cache[normalized.roomBare.toBare().toString()];
     final merged = _mergeBookmarks(incoming: normalized, cached: cached);
-    await publishItem(merged);
+    return publishItem(merged, emitOperationEvents: emitOperationEvents);
   }
 
   Future<void> removeBookmark(mox.JID roomBareJid) async {

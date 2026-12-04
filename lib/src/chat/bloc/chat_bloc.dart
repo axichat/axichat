@@ -496,6 +496,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatEmailReadReceiptsChanged>(_onChatEmailReadReceiptsChanged);
     on<ChatEmailComposerWatermarkChanged>(_onChatEmailComposerWatermarkChanged);
     on<ChatEncryptionChanged>(_onChatEncryptionChanged);
+    on<ChatRoomBookmarkRetried>(_onChatRoomBookmarkRetried);
     on<ChatEncryptionRepaired>(
       _onChatEncryptionRepaired,
       transformer: droppable(),
@@ -1289,13 +1290,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       canAddContact:
           !chat.savedContact && xmppService.canManageChatContact(chat),
       canRemoveContact:
-          chat.savedContact &&
-          xmppService.canManageChatContact(chat) &&
-          (_rosterItems?.any(
-                    (entry) => sameBareAddress(entry.jid, chat.peerJid),
-                  ) !=
-                  true ||
-              sameBareAddress(chat.accountJid, xmppService.myJid)),
+          chat.savedContact && xmppService.canManageChatContact(chat),
     );
   }
 
@@ -8474,6 +8469,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     } finally {
       emit(state.copyWith(chatEncryptionStatus: RequestStatus.none));
+    }
+  }
+
+  Future<void> _onChatRoomBookmarkRetried(
+    ChatRoomBookmarkRetried event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (state.chat?.chatId != event.chatId ||
+        state.roomBookmarkRetryStatus.isLoading) {
+      return;
+    }
+    emit(state.copyWith(roomBookmarkRetryStatus: RequestStatus.loading));
+    try {
+      await _mucService.retryRoomBookmark(event.chatId);
+      emit(state.copyWith(roomBookmarkRetryStatus: RequestStatus.none));
+    } on XmppException {
+      emit(state.copyWith(roomBookmarkRetryStatus: RequestStatus.failure));
     }
   }
 

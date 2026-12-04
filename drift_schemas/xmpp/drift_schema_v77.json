@@ -244,6 +244,89 @@
       ],
       "type": "table",
       "data": {
+        "name": "linked_xmpp_roster_entries",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "principal_jid",
+            "getter_name": "principalJid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "account_jid",
+            "getter_name": "accountJid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "peer_jid",
+            "getter_name": "peerJid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "title",
+            "getter_name": "title",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "subscription",
+            "getter_name": "subscription",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "added_at",
+            "getter_name": "addedAt",
+            "moor_type": "dateTime",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY (principal_jid, account_jid) REFERENCES linked_xmpp_accounts (principal_jid, account_jid) ON DELETE CASCADE"
+        ],
+        "explicit_pk": [
+          "principal_jid",
+          "account_jid",
+          "peer_jid"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "references": [
+        1
+      ],
+      "type": "table",
+      "data": {
         "name": "linked_xmpp_mam_sync_states",
         "was_declared_in_moor": false,
         "columns": [
@@ -334,7 +417,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 5,
       "references": [
         1
       ],
@@ -502,7 +585,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "references": [],
       "type": "table",
       "data": {
@@ -1116,7 +1199,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 7,
       "references": [],
       "type": "table",
       "data": {
@@ -1260,9 +1343,9 @@
       }
     },
     {
-      "id": 7,
+      "id": 8,
       "references": [
-        5
+        6
       ],
       "type": "table",
       "data": {
@@ -1331,7 +1414,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "references": [],
       "type": "table",
       "data": {
@@ -1426,7 +1509,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "references": [],
       "type": "table",
       "data": {
@@ -1549,9 +1632,9 @@
       }
     },
     {
-      "id": 10,
+      "id": 11,
       "references": [
-        5
+        6
       ],
       "type": "table",
       "data": {
@@ -1617,7 +1700,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 12,
       "references": [],
       "type": "table",
       "data": {
@@ -1736,7 +1819,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "references": [],
       "type": "table",
       "data": {
@@ -1798,7 +1881,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 14,
       "references": [],
       "type": "table",
       "data": {
@@ -1915,7 +1998,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 15,
       "references": [],
       "type": "table",
       "data": {
@@ -2007,7 +2090,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "references": [],
       "type": "table",
       "data": {
@@ -2096,9 +2179,9 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "references": [
-        15
+        16
       ],
       "type": "table",
       "data": {
@@ -2166,9 +2249,9 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "references": [
-        15
+        16
       ],
       "type": "table",
       "data": {
@@ -2256,7 +2339,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 19,
       "references": [],
       "type": "table",
       "data": {
@@ -2550,7 +2633,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 20,
       "references": [],
       "type": "table",
       "data": {
@@ -2707,7 +2790,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 21,
       "references": [],
       "type": "table",
       "data": {
@@ -2900,10 +2983,10 @@
       }
     },
     {
-      "id": 21,
+      "id": 22,
       "references": [
-        18,
-        20
+        19,
+        21
       ],
       "type": "table",
       "data": {
@@ -2973,10 +3056,10 @@
       }
     },
     {
-      "id": 22,
+      "id": 23,
       "references": [
-        19,
-        20
+        20,
+        21
       ],
       "type": "table",
       "data": {
@@ -3046,7 +3129,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 24,
       "references": [],
       "type": "table",
       "data": {
@@ -3134,7 +3217,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 25,
       "references": [],
       "type": "table",
       "data": {
@@ -3224,7 +3307,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 26,
       "references": [],
       "type": "table",
       "data": {
@@ -3265,7 +3348,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 27,
       "references": [],
       "type": "table",
       "data": {
@@ -3313,7 +3396,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 28,
       "references": [],
       "type": "table",
       "data": {
@@ -3371,9 +3454,9 @@
       }
     },
     {
-      "id": 28,
+      "id": 29,
       "references": [
-        5
+        6
       ],
       "type": "table",
       "data": {
@@ -3435,9 +3518,9 @@
       }
     },
     {
-      "id": 29,
+      "id": 30,
       "references": [
-        5
+        6
       ],
       "type": "table",
       "data": {
@@ -3512,7 +3595,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 31,
       "references": [],
       "type": "table",
       "data": {
@@ -3622,7 +3705,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 32,
       "references": [],
       "type": "table",
       "data": {
@@ -3760,6 +3843,16 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "added_at",
+            "getter_name": "addedAt",
+            "moor_type": "dateTime",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -3771,7 +3864,7 @@
       }
     },
     {
-      "id": 32,
+      "id": 33,
       "references": [],
       "type": "table",
       "data": {
@@ -3808,7 +3901,7 @@
       }
     },
     {
-      "id": 33,
+      "id": 34,
       "references": [],
       "type": "table",
       "data": {
@@ -4046,6 +4139,20 @@
             "dsl_features": []
           },
           {
+            "name": "pending_room_bookmark",
+            "getter_name": "pendingRoomBookmark",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"pending_room_bookmark\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"pending_room_bookmark\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "spam",
             "getter_name": "spam",
             "moor_type": "bool",
@@ -4210,7 +4317,7 @@
       }
     },
     {
-      "id": 34,
+      "id": 35,
       "references": [],
       "type": "table",
       "data": {
@@ -4247,9 +4354,9 @@
       }
     },
     {
-      "id": 35,
+      "id": 36,
       "references": [
-        33
+        34
       ],
       "type": "table",
       "data": {
@@ -4316,7 +4423,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 37,
       "references": [],
       "type": "table",
       "data": {
@@ -4414,7 +4521,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 38,
       "references": [],
       "type": "table",
       "data": {
@@ -4461,7 +4568,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 39,
       "references": [],
       "type": "table",
       "data": {
@@ -4542,7 +4649,7 @@
       }
     },
     {
-      "id": 39,
+      "id": 40,
       "references": [],
       "type": "table",
       "data": {
@@ -4711,7 +4818,7 @@
       }
     },
     {
-      "id": 40,
+      "id": 41,
       "references": [],
       "type": "table",
       "data": {
@@ -4827,7 +4934,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 42,
       "references": [],
       "type": "table",
       "data": {
@@ -4864,7 +4971,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 43,
       "references": [],
       "type": "table",
       "data": {
@@ -4935,7 +5042,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 44,
       "references": [],
       "type": "table",
       "data": {
@@ -5026,7 +5133,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 45,
       "references": [],
       "type": "table",
       "data": {
@@ -5093,7 +5200,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 46,
       "references": [],
       "type": "table",
       "data": {
@@ -5130,7 +5237,7 @@
       }
     },
     {
-      "id": 46,
+      "id": 47,
       "references": [],
       "type": "table",
       "data": {
@@ -5177,7 +5284,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 48,
       "references": [],
       "type": "table",
       "data": {
@@ -5235,7 +5342,7 @@
       }
     },
     {
-      "id": 48,
+      "id": 49,
       "references": [],
       "type": "table",
       "data": {
@@ -5333,7 +5440,7 @@
       }
     },
     {
-      "id": 49,
+      "id": 50,
       "references": [],
       "type": "table",
       "data": {
@@ -5568,7 +5675,7 @@
       }
     },
     {
-      "id": 50,
+      "id": 51,
       "references": [],
       "type": "table",
       "data": {
@@ -5617,7 +5724,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 52,
       "references": [],
       "type": "table",
       "data": {
@@ -5722,7 +5829,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 53,
       "references": [],
       "type": "table",
       "data": {
@@ -5949,9 +6056,9 @@
       }
     },
     {
-      "id": 53,
+      "id": 54,
       "references": [
-        52
+        53
       ],
       "type": "table",
       "data": {
@@ -6059,9 +6166,9 @@
       }
     },
     {
-      "id": 54,
+      "id": 55,
       "references": [
-        52
+        53
       ],
       "type": "table",
       "data": {
@@ -6244,7 +6351,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 56,
       "references": [],
       "type": "table",
       "data": {
@@ -6281,9 +6388,9 @@
       }
     },
     {
-      "id": 56,
+      "id": 57,
       "references": [
-        33
+        34
       ],
       "type": "table",
       "data": {
@@ -6406,13 +6513,13 @@
       }
     },
     {
-      "id": 57,
+      "id": 58,
       "references": [
-        4
+        5
       ],
       "type": "index",
       "data": {
-        "on": 4,
+        "on": 5,
         "name": "linked_xmpp_pending_mutation_target",
         "sql": null,
         "unique": false,
@@ -6437,13 +6544,13 @@
       }
     },
     {
-      "id": 58,
+      "id": 59,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_omemo_envelope",
         "sql": "CREATE INDEX idx_messages_omemo_envelope ON messages(chat_jid, sender_jid, omemo_envelope_digest) WHERE omemo_envelope_digest IS NOT NULL",
         "unique": false,
@@ -6451,13 +6558,13 @@
       }
     },
     {
-      "id": 59,
+      "id": 60,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_pending_provider_moves",
         "sql": "CREATE INDEX idx_messages_pending_provider_moves ON messages(delta_account_id, delta_msg_id) WHERE provider_spam_move_target IS NOT NULL AND delta_account_id IS NOT NULL AND delta_msg_id IS NOT NULL",
         "unique": false,
@@ -6465,13 +6572,13 @@
       }
     },
     {
-      "id": 60,
+      "id": 61,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_chat_timestamp",
         "sql": null,
         "unique": false,
@@ -6488,13 +6595,13 @@
       }
     },
     {
-      "id": 61,
+      "id": 62,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_chat_instant",
         "sql": "CREATE INDEX idx_messages_chat_instant ON messages(chat_jid, CAST(strftime('%s', substr(timestamp, 1, 19) || ltrim(substr(timestamp, 20), '.0123456789')) AS INTEGER) * 1000000 + CAST(round(CAST('0' || substr(timestamp, 20) AS REAL) * 1000000) AS INTEGER))",
         "unique": false,
@@ -6502,13 +6609,13 @@
       }
     },
     {
-      "id": 62,
+      "id": 63,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_stanza_id",
         "sql": null,
         "unique": false,
@@ -6521,13 +6628,13 @@
       }
     },
     {
-      "id": 63,
+      "id": 64,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_chat_sender_pseudo",
         "sql": null,
         "unique": false,
@@ -6548,13 +6655,13 @@
       }
     },
     {
-      "id": 64,
+      "id": 65,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_chat_origin",
         "sql": null,
         "unique": false,
@@ -6571,13 +6678,13 @@
       }
     },
     {
-      "id": 65,
+      "id": 66,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "idx_messages_chat_muc_stanza",
         "sql": null,
         "unique": false,
@@ -6594,13 +6701,13 @@
       }
     },
     {
-      "id": 66,
+      "id": 67,
       "references": [
-        5
+        6
       ],
       "type": "index",
       "data": {
-        "on": 5,
+        "on": 6,
         "name": "messages_delta_locator",
         "sql": null,
         "unique": true,
@@ -6617,13 +6724,13 @@
       }
     },
     {
-      "id": 67,
+      "id": 68,
       "references": [
-        6
+        7
       ],
       "type": "index",
       "data": {
-        "on": 6,
+        "on": 7,
         "name": "message_deletions_conversation",
         "sql": null,
         "unique": false,
@@ -6640,13 +6747,13 @@
       }
     },
     {
-      "id": 68,
+      "id": 69,
       "references": [
-        9
+        10
       ],
       "type": "index",
       "data": {
-        "on": 9,
+        "on": 10,
         "name": "idx_message_collection_memberships_collection_added",
         "sql": null,
         "unique": false,
@@ -6671,13 +6778,13 @@
       }
     },
     {
-      "id": 69,
+      "id": 70,
       "references": [
-        9
+        10
       ],
       "type": "index",
       "data": {
-        "on": 9,
+        "on": 10,
         "name": "idx_message_collection_memberships_chat_added",
         "sql": null,
         "unique": false,
@@ -6702,13 +6809,13 @@
       }
     },
     {
-      "id": 70,
+      "id": 71,
       "references": [
-        9
+        10
       ],
       "type": "index",
       "data": {
-        "on": 9,
+        "on": 10,
         "name": "idx_message_collection_memberships_delta",
         "sql": null,
         "unique": false,
@@ -6725,13 +6832,13 @@
       }
     },
     {
-      "id": 71,
+      "id": 72,
       "references": [
-        10
+        11
       ],
       "type": "index",
       "data": {
-        "on": 10,
+        "on": 11,
         "name": "idx_email_recipients_address_message",
         "sql": null,
         "unique": false,
@@ -6752,13 +6859,13 @@
       }
     },
     {
-      "id": 72,
+      "id": 73,
       "references": [
-        11
+        12
       ],
       "type": "index",
       "data": {
-        "on": 11,
+        "on": 12,
         "name": "idx_recipient_folder_rules_match",
         "sql": null,
         "unique": false,
@@ -6779,13 +6886,13 @@
       }
     },
     {
-      "id": 73,
+      "id": 74,
       "references": [
-        12
+        13
       ],
       "type": "index",
       "data": {
-        "on": 12,
+        "on": 13,
         "name": "idx_pinned_messages_chat_pinned",
         "sql": null,
         "unique": false,
@@ -6810,13 +6917,13 @@
       }
     },
     {
-      "id": 74,
+      "id": 75,
       "references": [
-        13
+        14
       ],
       "type": "index",
       "data": {
-        "on": 13,
+        "on": 14,
         "name": "idx_message_pins_chat_reference",
         "sql": null,
         "unique": false,
@@ -6833,13 +6940,13 @@
       }
     },
     {
-      "id": 75,
+      "id": 76,
       "references": [
-        13
+        14
       ],
       "type": "index",
       "data": {
-        "on": 13,
+        "on": 14,
         "name": "idx_message_pins_chat_active_pinned",
         "sql": null,
         "unique": false,
@@ -6864,13 +6971,13 @@
       }
     },
     {
-      "id": 76,
+      "id": 77,
       "references": [
-        16
+        17
       ],
       "type": "index",
       "data": {
-        "on": 16,
+        "on": 17,
         "name": "idx_message_participants_contact_role_share",
         "sql": null,
         "unique": false,
@@ -6891,13 +6998,13 @@
       }
     },
     {
-      "id": 77,
+      "id": 78,
       "references": [
-        19
+        20
       ],
       "type": "index",
       "data": {
-        "on": 19,
+        "on": 20,
         "name": "idx_draft_replica_values_draft_actor",
         "sql": null,
         "unique": true,
@@ -6914,13 +7021,13 @@
       }
     },
     {
-      "id": 78,
+      "id": 79,
       "references": [
-        33
+        34
       ],
       "type": "index",
       "data": {
-        "on": 33,
+        "on": 34,
         "name": "idx_chats_last_change",
         "sql": null,
         "unique": false,
@@ -6933,13 +7040,13 @@
       }
     },
     {
-      "id": 79,
+      "id": 80,
       "references": [
-        33
+        34
       ],
       "type": "index",
       "data": {
-        "on": 33,
+        "on": 34,
         "name": "idx_chats_xmpp_identity",
         "sql": null,
         "unique": true,
@@ -6956,13 +7063,13 @@
       }
     },
     {
-      "id": 80,
+      "id": 81,
       "references": [
-        34
+        35
       ],
       "type": "index",
       "data": {
-        "on": 34,
+        "on": 35,
         "name": "idx_recipient_addresses_last_seen",
         "sql": null,
         "unique": false,
@@ -6975,13 +7082,13 @@
       }
     },
     {
-      "id": 81,
+      "id": 82,
       "references": [
-        51
+        52
       ],
       "type": "index",
       "data": {
-        "on": 51,
+        "on": 52,
         "name": "idx_sent_history_window",
         "sql": null,
         "unique": false,
@@ -7018,13 +7125,13 @@
       }
     },
     {
-      "id": 82,
+      "id": 83,
       "references": [
-        52
+        53
       ],
       "type": "index",
       "data": {
-        "on": 52,
+        "on": 53,
         "name": "meeting_identity",
         "sql": null,
         "unique": true,
@@ -7041,13 +7148,13 @@
       }
     },
     {
-      "id": 83,
+      "id": 84,
       "references": [
-        54
+        55
       ],
       "type": "index",
       "data": {
-        "on": 54,
+        "on": 55,
         "name": "meeting_message_content",
         "sql": null,
         "unique": true,
@@ -7097,6 +7204,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"linked_xmpp_blocks\" (\"principal_jid\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"jid\" TEXT NOT NULL, \"blocked_at\" TEXT NOT NULL, PRIMARY KEY (\"principal_jid\", \"account_jid\", \"jid\"), FOREIGN KEY (principal_jid, account_jid) REFERENCES linked_xmpp_accounts (principal_jid, account_jid) ON DELETE CASCADE);"
+        }
+      ]
+    },
+    {
+      "name": "linked_xmpp_roster_entries",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"linked_xmpp_roster_entries\" (\"principal_jid\" TEXT NOT NULL, \"account_jid\" TEXT NOT NULL, \"peer_jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"subscription\" TEXT NOT NULL, \"added_at\" TEXT NOT NULL, PRIMARY KEY (\"principal_jid\", \"account_jid\", \"peer_jid\"), FOREIGN KEY (principal_jid, account_jid) REFERENCES linked_xmpp_accounts (principal_jid, account_jid) ON DELETE CASCADE);"
         }
       ]
     },
@@ -7357,7 +7473,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"roster\" (\"address_key\" TEXT NOT NULL, \"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"presence\" TEXT NOT NULL, \"status\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"subscription\" TEXT NOT NULL, \"ask\" TEXT NULL, \"contact_i_d\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_display_name\" TEXT NULL, PRIMARY KEY (\"address_key\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"roster\" (\"address_key\" TEXT NOT NULL, \"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"presence\" TEXT NOT NULL, \"status\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"subscription\" TEXT NOT NULL, \"ask\" TEXT NULL, \"contact_i_d\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"added_at\" TEXT NULL, PRIMARY KEY (\"address_key\"));"
         }
       ]
     },
@@ -7375,7 +7491,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"provider_inbox_history\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provider_inbox_history\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"invite_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"invite_prompt_dismissed\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"provisional\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provisional\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"provider_inbox_history\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provider_inbox_history\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"invite_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"invite_prompt_dismissed\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"provisional\" INTEGER NOT NULL DEFAULT 0 CHECK (\"provisional\" IN (0, 1)), \"pending_room_bookmark\" INTEGER NOT NULL DEFAULT 0 CHECK (\"pending_room_bookmark\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
         }
       ]
     },

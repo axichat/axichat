@@ -777,6 +777,15 @@ final class ChatEncryptionChanged extends ChatEvent {
   List<Object?> get props => [chatId, protocol];
 }
 
+final class ChatRoomBookmarkRetried extends ChatEvent {
+  const ChatRoomBookmarkRetried(this.chatId);
+
+  final String chatId;
+
+  @override
+  List<Object?> get props => [chatId];
+}
+
 final class ChatEncryptionRepaired extends ChatEvent {
   const ChatEncryptionRepaired({required this.messageId});
   final String messageId;

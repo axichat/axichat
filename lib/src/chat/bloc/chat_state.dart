@@ -226,6 +226,7 @@ abstract class ChatState with _$ChatState {
     EmailSendingAvailability emailSendingAvailability,
     String? emailSelfJid,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
+    @Default(RequestStatus.none) RequestStatus roomBookmarkRetryStatus,
     LegacyOmemoDevices? encryptionDevices,
     LegacyOmemoFailure? encryptionFailure,
     String? encryptionRepairMessageId,

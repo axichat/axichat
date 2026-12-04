@@ -17,6 +17,7 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:uuid/uuid.dart';
 
 const String draftsPubSubNode = 'urn:axi:drafts';
 
@@ -294,6 +295,8 @@ sealed class DraftSyncItem {
         node,
         itemId: itemId,
       ),
+      DraftQuoteWithdrawalSyncPayload.tag =>
+        DraftQuoteWithdrawalSyncPayload.fromXml(node, itemId: itemId),
       _draftTag => DraftSyncPayload.fromXml(node, itemId: itemId),
       _ => null,
     };
@@ -343,6 +346,63 @@ sealed class DraftSyncItem {
       syncId: resolvedSyncId,
       updatedAt: parsedUpdatedAt,
     );
+  }
+}
+
+final class DraftQuoteWithdrawalSyncPayload extends DraftSyncItem {
+  DraftQuoteWithdrawalSyncPayload({
+    required String draftSyncId,
+    required this.quoteId,
+  }) : super(
+         syncId: draftSyncId,
+         updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+         sourceId: const Uuid().v5(
+           Namespace.url.value,
+           jsonEncode([
+             'urn:axi:drafts/withdrawal-notice',
+             draftSyncId,
+             quoteId,
+           ]),
+         ),
+       );
+
+  static const tag = 'quote-withdrawal';
+
+  final String quoteId;
+
+  @override
+  String get itemId => sourceId;
+
+  bool get isValid =>
+      DraftReplicaSyncPayload._validId(syncId) &&
+      DraftReplicaValue.validWithdrawnQuoteIds([quoteId]);
+
+  @override
+  mox.XMLNode toXml() => mox.XMLNode.xmlns(
+    tag: tag,
+    xmlns: draftsPubSubNode,
+    attributes: {_draftSyncIdAttr: syncId, 'quote-id': quoteId},
+  );
+
+  static DraftQuoteWithdrawalSyncPayload? fromXml(
+    mox.XMLNode node, {
+    required String? itemId,
+  }) {
+    final syncId = node.attributes[_draftSyncIdAttr];
+    final quoteId = node.attributes['quote-id'];
+    if (node.tag != tag ||
+        node.xmlns != draftsPubSubNode ||
+        node.children.isNotEmpty ||
+        node.text?.trim().isNotEmpty == true ||
+        syncId is! String ||
+        quoteId is! String) {
+      return null;
+    }
+    final notice = DraftQuoteWithdrawalSyncPayload(
+      draftSyncId: syncId,
+      quoteId: quoteId,
+    );
+    return notice.isValid && itemId == notice.itemId ? notice : null;
   }
 }
 
@@ -1603,7 +1663,8 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       payload.xmlns != null &&
       payload.xmlns!.isNotEmpty &&
       payload.tag != _draftTag &&
-      payload.tag != DraftReplicaSyncPayload.tag;
+      payload.tag != DraftReplicaSyncPayload.tag &&
+      payload.tag != DraftQuoteWithdrawalSyncPayload.tag;
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(draftSyncRateLimit);
@@ -1684,6 +1745,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         payload.attributes[_draftSyncIdAttr] == itemId) {
       return DraftSyncPayload.fromXml(payload, itemId: itemId);
     }
+    if (payload.tag == DraftQuoteWithdrawalSyncPayload.tag) {
+      return DraftQuoteWithdrawalSyncPayload.fromXml(payload, itemId: itemId);
+    }
     final replica = DraftReplicaSyncPayload.fromXml(payload, itemId: itemId);
     return replica == null || replica.containsAttachmentSecrets
         ? null
@@ -1695,10 +1759,15 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   mox.XMLNode payloadToXml(DraftSyncItem payload) {
-    if (payload is! DraftReplicaSyncPayload ||
-        !payload.isValid ||
-        payload.isSendCheckpoint ||
-        payload.containsAttachmentSecrets) {
+    final valid = switch (payload) {
+      DraftQuoteWithdrawalSyncPayload() => false,
+      DraftReplicaSyncPayload() =>
+        payload.isValid &&
+            !payload.isSendCheckpoint &&
+            !payload.containsAttachmentSecrets,
+      DraftSyncPayload() => false,
+    };
+    if (!valid) {
       throw mox.InvalidPayloadError();
     }
     final node = payload.toXml();

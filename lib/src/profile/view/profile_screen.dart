@@ -302,7 +302,14 @@ class _ProfileBodyState extends State<_ProfileBody>
                   backgroundColor: profileSidebarColor,
                   body: SafeArea(
                     top: false,
-                    child: _ProfileFormPage(child: body),
+                    child: _ProfileFormPage(
+                      padding: EdgeInsets.symmetric(
+                        vertical: context.designMode.isRefined
+                            ? spacing.l
+                            : spacing.m,
+                      ),
+                      child: body,
+                    ),
                   ),
                 ),
               ),

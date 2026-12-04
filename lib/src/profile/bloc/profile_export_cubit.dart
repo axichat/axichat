@@ -308,8 +308,9 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     final contacts = _sortedContacts(
       directory
           .where(
-            (entry) =>
-                transport.isXmpp ? entry.hasXmppRoster : entry.hasEmailContact,
+            (entry) => transport.isXmpp
+                ? entry.hasXmppRoster && entry.linkedAccountJid == null
+                : entry.hasEmailContact,
           )
           .map(
             (entry) => ContactExportEntry(

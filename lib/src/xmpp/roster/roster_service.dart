@@ -390,6 +390,13 @@ class XmppRosterManager extends mox.RosterManager {
           stanza.copyWith(id: id),
           awaitable: false,
           shouldEncrypt: false,
+          postSendExtensions:
+              _stateManager is LinkedXmppRosterStateManager &&
+                  stanza.type == 'set'
+              ? mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+                  const StreamManagementData(true, null),
+                ])
+              : null,
           extensions: mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
             deadline,
           ]),
@@ -559,6 +566,61 @@ class XmppRosterManager extends mox.RosterManager {
 
     return state..done = true;
   }
+}
+
+class LinkedXmppRosterStateManager extends mox.BaseRosterStateManager {
+  LinkedXmppRosterStateManager({
+    required this.accountJid,
+    required this.database,
+    required this.isCurrent,
+  });
+
+  final String accountJid;
+  final XmppDatabase database;
+  final bool Function() isCurrent;
+  final _writes = AsyncQueue();
+
+  @override
+  Future<String?> getRosterVersion() async => null;
+
+  @override
+  Future<mox.RosterCacheLoadResult> loadRosterCache() async =>
+      mox.RosterCacheLoadResult(null, [
+        for (final item in await database.getLinkedXmppRoster(accountJid))
+          mox.XmppRosterItem(
+            jid: item.peerJid,
+            name: item.title,
+            subscription: item.subscription,
+          ),
+      ]);
+
+  @override
+  Future<void> handleRosterFetch(mox.RosterRequestResult result) =>
+      _apply(result.items, full: true);
+
+  @override
+  Future<void> handleRosterPush(mox.RosterPushResult event) =>
+      _apply([event.item], full: false);
+
+  @override
+  Future<void> commitRoster(
+    String? version,
+    List<String> removed,
+    List<mox.XmppRosterItem> modified,
+    List<mox.XmppRosterItem> added,
+  ) => _apply([
+    for (final jid in removed)
+      mox.XmppRosterItem(jid: jid, subscription: 'remove'),
+    ...modified,
+    ...added,
+  ], full: false);
+
+  Future<void> _apply(List<mox.XmppRosterItem> items, {required bool full}) =>
+      _writes.run(() async {
+        if (isCurrent()) {
+          await database.applyLinkedXmppRoster(accountJid, items, full: full);
+        }
+      });
 }
 
 class XmppRosterStateManager extends mox.BaseRosterStateManager {

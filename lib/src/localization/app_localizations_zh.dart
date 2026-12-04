@@ -9096,7 +9096,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppDiscoveryDescription => '将服务器字段留空以使用帐户域的 DNS 设置。';
 
   @override
-  String get linkedXmppEnableAccount => '启用帐户';
+  String get mucRoomBookmarkPending => '聊天室书签等待同步';
+
+  @override
+  String get draftSyncProtectedContent => '为保护会话，保留在此设备上';
+
+  @override
+  String get contactsSortAlphabetical => '按字母排序';
+
+  @override
+  String get contactsSortRecentlyAdded => '最近添加';
+
+  @override
+  String get contactsSortRecentlyTalkedTo => '最近联系';
+
+  @override
+  String contactsRosterAccount(String account) {
+    return '$account 的联系人名单';
+  }
+
+  @override
+  String get linkedXmppEnableAccount => '启用';
 
   @override
   String get linkedXmppDisableAccount => '停用帐户';
@@ -9158,7 +9178,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatEncryptionDescription =>
-      'OMEMO 会加密消息正文和文件，但新设备可能无法解密较早的归档消息。服务器仍可看到回应、回执、回复引用和路由元数据。仅在客户端不支持旧版 OMEMO 时使用明文。';
+      'OMEMO 会加密消息正文和文件，但新设备可能无法解密较早的归档消息。发送回应或邀请需要兼容的设备。服务器仍可看到输入状态、送达和已读回执，以及路由元数据。';
 
   @override
   String get chatEncryptionEnableAction => '加密消息';
@@ -19406,7 +19426,27 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppDiscoveryDescription => '將伺服器欄位留空以使用帳戶網域的 DNS 設定。';
 
   @override
-  String get linkedXmppEnableAccount => '啟用帳戶';
+  String get mucRoomBookmarkPending => '聊天室書籤等待同步';
+
+  @override
+  String get draftSyncProtectedContent => '為保護對話，保留在此裝置上';
+
+  @override
+  String get contactsSortAlphabetical => '按字母排序';
+
+  @override
+  String get contactsSortRecentlyAdded => '最近新增';
+
+  @override
+  String get contactsSortRecentlyTalkedTo => '最近聯絡';
+
+  @override
+  String contactsRosterAccount(String account) {
+    return '$account 的聯絡人名單';
+  }
+
+  @override
+  String get linkedXmppEnableAccount => '啟用';
 
   @override
   String get linkedXmppDisableAccount => '停用帳戶';
@@ -19468,7 +19508,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEncryptionDescription =>
-      'OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。伺服器仍可看見回應、回條、回覆參照和路由中繼資料。只有在客戶端不支援舊版 OMEMO 時才使用純文字。';
+      'OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。傳送回應或邀請需要相容的裝置。伺服器仍可看見輸入狀態、送達和已讀回條，以及路由中繼資料。';
 
   @override
   String get chatEncryptionEnableAction => '加密訊息';

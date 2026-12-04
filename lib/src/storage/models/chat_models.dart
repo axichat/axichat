@@ -152,6 +152,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
     String? contactAvatarPath,
     String? contactDisplayName,
     @Default(<String>[]) List<String> groups,
+    DateTime? addedAt,
   }) = _RosterItem;
 
   const factory RosterItem.fromDb({
@@ -167,6 +168,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
     required String? contactAvatarPath,
     required String? contactDisplayName,
     @Default(<String>[]) List<String> groups,
+    DateTime? addedAt,
   }) = _RosterItemFromDb;
 
   factory RosterItem.fromJid(String jid) => RosterItem(
@@ -252,6 +254,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
     if (contactDisplayName != null) {
       map['contact_display_name'] = Variable<String>(contactDisplayName);
     }
+    if (addedAt != null) map['added_at'] = Variable<DateTime>(addedAt);
     return map;
   }
 }
@@ -281,6 +284,8 @@ class Roster extends Table {
   TextColumn get contactAvatarPath => text().nullable()();
 
   TextColumn get contactDisplayName => text().nullable()();
+
+  DateTimeColumn get addedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {addressKey};
@@ -514,6 +519,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? archiveSourceChatId,
     @Default(false) bool hidden,
     @Default(false) bool provisional,
+    @Default(false) bool pendingRoomBookmark,
     @Default(false) bool spam,
     DateTime? spamUpdatedAt,
     bool? markerResponsive,
@@ -569,6 +575,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? archiveSourceChatId,
     required bool hidden,
     @Default(false) bool provisional,
+    @Default(false) bool pendingRoomBookmark,
     required bool spam,
     required DateTime? spamUpdatedAt,
     @Default(null) bool? markerResponsive,
@@ -680,6 +687,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'archived': Variable<bool>(archived),
       'hidden': Variable<bool>(hidden),
       'provisional': Variable<bool>(provisional),
+      'pending_room_bookmark': Variable<bool>(pendingRoomBookmark),
       'spam': Variable<bool>(spam),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
@@ -787,6 +795,9 @@ class Chats extends Table {
   BoolColumn get hidden => boolean().withDefault(const Constant(false))();
 
   BoolColumn get provisional => boolean().withDefault(const Constant(false))();
+
+  BoolColumn get pendingRoomBookmark =>
+      boolean().withDefault(const Constant(false))();
 
   BoolColumn get spam => boolean().withDefault(const Constant(false))();
 
@@ -1343,8 +1354,8 @@ extension ChatSystemThreadExtension on Chat {
 }
 
 int compareChatsByMessageActivity(Chat a, Chat b, {bool newestFirst = true}) {
-  final left = a.latestMessage?.timestamp;
-  final right = b.latestMessage?.timestamp;
+  final left = a._messageOrRoomActivity;
+  final right = b._messageOrRoomActivity;
   if (left == null && right == null) {
     return compareChatsByLastChangeTimestamp(a, b, newestFirst: newestFirst);
   }
@@ -1371,6 +1382,12 @@ int compareChatsByLastChangeTimestamp(
 
 extension ChatTransportExtension on Chat {
   bool get isXmppRoom => type == ChatType.groupChat && defaultTransport.isXmpp;
+
+  DateTime? get _messageOrRoomActivity =>
+      latestMessage?.timestamp ??
+      (isXmppRoom && lastChangeTimestamp.isAfter(Chat.emptyActivityTimestamp)
+          ? lastChangeTimestamp
+          : null);
 
   bool get canChooseConversationAccount =>
       type == ChatType.chat &&

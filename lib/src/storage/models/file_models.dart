@@ -220,6 +220,7 @@ final class DraftCausalToken {
 }
 
 enum DraftSyncIssue {
+  protectedContent,
   payloadTooLarge,
   invalidPayload,
   attachmentUnavailable,
@@ -1060,25 +1061,6 @@ final class DraftQuoteTarget {
     return (subject: saved.subject, body: body);
   }
 
-  String? get quoteIdentity {
-    final quote = snapshot;
-    if (quote == null) return null;
-    return const Uuid().v5(
-      Namespace.url.value,
-      jsonEncode([
-        'urn:axi:drafts/withdrawn-quote',
-        quote.sourceAccountJid,
-        quote.sourcePeerJid,
-        quote.senderJid,
-        stanzaId,
-        originId,
-        mucStanzaId,
-        emailMessageId,
-        emailAccountJid,
-      ]),
-    );
-  }
-
   bool matchesSource(Message message) {
     if (snapshot != null && snapshot!.senderJid != message.senderJid) {
       return false;
@@ -1092,15 +1074,6 @@ final class DraftQuoteTarget {
     if (originId != null) return message.trimmedOriginId == originId;
     return mucStanzaId != null && message.trimmedMucStanzaId == mucStanzaId;
   }
-
-  DraftQuoteTarget get withdrawn => DraftQuoteTarget._(
-    stanzaId: stanzaId,
-    originId: originId,
-    mucStanzaId: mucStanzaId,
-    emailMessageId: emailMessageId,
-    emailAccountJid: emailAccountJid,
-    snapshot: snapshot?.withdrawn,
-  );
 
   String? get xmppReferenceId =>
       emailMessageId == null && emailAccountJid == null
@@ -2757,11 +2730,6 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
       ids.every(
         (id) => id == id.toLowerCase() && Uuid.isValidUUID(fromString: id),
       );
-
-  String? get withdrawnQuoteId {
-    final quote = document?.quoteTarget;
-    return quote?.snapshot?.retracted == true ? quote?.quoteIdentity : null;
-  }
 
   static String quoteWithdrawalActor(String itemId, int counter) =>
       const Uuid().v5(

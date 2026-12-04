@@ -9795,7 +9795,29 @@ class AppLocalizationsDe extends AppLocalizations {
       'Lass die Serverfelder leer, um die DNS-Einstellungen der Kontodomäne zu verwenden.';
 
   @override
-  String get linkedXmppEnableAccount => 'Konto aktivieren';
+  String get mucRoomBookmarkPending =>
+      'Raumlesezeichen wartet auf Synchronisierung';
+
+  @override
+  String get draftSyncProtectedContent =>
+      'Zum Schutz der Unterhaltung auf diesem Gerät gespeichert';
+
+  @override
+  String get contactsSortAlphabetical => 'Alphabetisch';
+
+  @override
+  String get contactsSortRecentlyAdded => 'Kürzlich hinzugefügt';
+
+  @override
+  String get contactsSortRecentlyTalkedTo => 'Letzte Unterhaltung';
+
+  @override
+  String contactsRosterAccount(String account) {
+    return 'Kontaktliste für $account';
+  }
+
+  @override
+  String get linkedXmppEnableAccount => 'Aktivieren';
 
   @override
   String get linkedXmppDisableAccount => 'Konto deaktivieren';
@@ -9862,7 +9884,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatEncryptionDescription =>
-      'OMEMO verschlüsselt Nachrichteninhalte und Dateien, aber neue Geräte können ältere archivierte Nachrichten möglicherweise nicht entschlüsseln. Reaktionen, Empfangsbestätigungen, Antwortreferenzen und Routing-Metadaten bleiben für Server sichtbar. Verwende Klartext nur für Clients ohne Unterstützung für älteres OMEMO.';
+      'OMEMO verschlüsselt Nachrichteninhalte und Dateien, aber neue Geräte können ältere archivierte Nachrichten möglicherweise nicht entschlüsseln. Reaktionen und Einladungen setzen kompatible Geräte voraus. Server können weiterhin Tippanzeigen, Zustell- und Lesebestätigungen sowie Routing-Metadaten sehen.';
 
   @override
   String get chatEncryptionEnableAction => 'Nachrichten verschlüsseln';

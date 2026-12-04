@@ -197,9 +197,7 @@ class _ChatsListBody extends StatelessWidget {
       child: BlocBuilder<ContactsCubit, ContactsState>(
         buildWhen: (previous, current) => previous.items != current.items,
         builder: (context, contactsState) {
-          final contactsByAddressKey = _contactsByAddressKey(
-            contactsState.items,
-          );
+          final contactsByRosterKey = _contactsByRosterKey(contactsState.items);
           return BlocBuilder<ChatsCubit, ChatsState>(
             builder: (context, state) {
               final items = state.items;
@@ -229,7 +227,7 @@ class _ChatsListBody extends StatelessWidget {
                       emptyLabel: state.unreadOnly
                           ? l10n.chatsUnreadFilteredEmpty
                           : l10n.chatsEmptyList,
-                      contactsByAddressKey: contactsByAddressKey,
+                      contactsByRosterKey: contactsByRosterKey,
                       scrollPhysics: scrollPhysics,
                       selectedJids: state.selectedJids,
                       openJid: state.openJid,
@@ -254,7 +252,7 @@ class _AnimatedChatTile extends StatelessWidget {
   const _AnimatedChatTile({
     super.key,
     required this.chat,
-    required this.contactsByAddressKey,
+    required this.contactsByRosterKey,
     required this.animation,
     required this.showContent,
     required this.archivedContext,
@@ -267,7 +265,7 @@ class _AnimatedChatTile extends StatelessWidget {
   });
 
   final Chat chat;
-  final Map<String, ContactDirectoryEntry> contactsByAddressKey;
+  final Map<(String?, String), ContactDirectoryEntry> contactsByRosterKey;
   final Animation<double> animation;
   final bool showContent;
   final bool archivedContext;
@@ -282,7 +280,7 @@ class _AnimatedChatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget child = _ChatTileSlot(
       chat: chat,
-      contactsByAddressKey: contactsByAddressKey,
+      contactsByRosterKey: contactsByRosterKey,
       archivedContext: archivedContext,
       onArchivedTap: onArchivedTap,
       selectionActive: selectionActive,
@@ -323,7 +321,7 @@ class _AnimatedChatTile extends StatelessWidget {
 class _ChatTileSlot extends StatelessWidget {
   const _ChatTileSlot({
     required this.chat,
-    required this.contactsByAddressKey,
+    required this.contactsByRosterKey,
     required this.archivedContext,
     required this.onArchivedTap,
     required this.selectionActive,
@@ -334,7 +332,7 @@ class _ChatTileSlot extends StatelessWidget {
   });
 
   final Chat chat;
-  final Map<String, ContactDirectoryEntry> contactsByAddressKey;
+  final Map<(String?, String), ContactDirectoryEntry> contactsByRosterKey;
   final bool archivedContext;
   final Future<void> Function(Chat chat)? onArchivedTap;
   final bool selectionActive;
@@ -379,7 +377,7 @@ class _ChatTileSlot extends StatelessWidget {
       ),
       child: ChatListTile(
         item: chat,
-        contactsByAddressKey: contactsByAddressKey,
+        contactsByRosterKey: contactsByRosterKey,
         archivedContext: archivedContext,
         onArchivedTap: onArchivedTap,
         selectionActive: selectionActive,
@@ -699,7 +697,8 @@ class ChatListTile extends StatefulWidget {
     required this.isSelected,
     required this.isOpen,
     required this.selfIdentity,
-    this.contactsByAddressKey = const <String, ContactDirectoryEntry>{},
+    this.contactsByRosterKey =
+        const <(String?, String), ContactDirectoryEntry>{},
     this.archivedContext = false,
     this.spamContext = false,
     this.spamUpdating = false,
@@ -710,7 +709,7 @@ class ChatListTile extends StatefulWidget {
   });
 
   final Chat item;
-  final Map<String, ContactDirectoryEntry> contactsByAddressKey;
+  final Map<(String?, String), ContactDirectoryEntry> contactsByRosterKey;
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
@@ -731,7 +730,7 @@ class AnimatedChatsListView extends StatefulWidget {
   const AnimatedChatsListView({
     super.key,
     required this.items,
-    required this.contactsByAddressKey,
+    required this.contactsByRosterKey,
     required this.scrollPhysics,
     required this.selectedJids,
     required this.openJid,
@@ -741,7 +740,7 @@ class AnimatedChatsListView extends StatefulWidget {
   });
 
   final List<Chat> items;
-  final Map<String, ContactDirectoryEntry> contactsByAddressKey;
+  final Map<(String?, String), ContactDirectoryEntry> contactsByRosterKey;
   final ScrollPhysics scrollPhysics;
   final Set<String> selectedJids;
   final String? openJid;
@@ -808,7 +807,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
                     : 'chat-list-removed-${removedChat.chatId}',
               ),
               chat: removedChat,
-              contactsByAddressKey: widget.contactsByAddressKey,
+              contactsByRosterKey: widget.contactsByRosterKey,
               animation: animation,
               showContent: true,
               archivedContext: false,
@@ -1044,7 +1043,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
                   builder: (context, focusNode) => _AnimatedChatTile(
                     chat: chat,
                     focusNode: focusNode,
-                    contactsByAddressKey: widget.contactsByAddressKey,
+                    contactsByRosterKey: widget.contactsByRosterKey,
                     animation: animation,
                     showContent: true,
                     archivedContext: false,
@@ -1221,8 +1220,9 @@ class _ChatListTileState extends State<ChatListTile>
     final editContact = widget.archivedContext || widget.spamContext
         ? null
         : _editableContactForChat(
-            contactsByAddressKey: widget.contactsByAddressKey,
+            contactsByRosterKey: widget.contactsByRosterKey,
             chat: item,
+            principalJid: widget.selfIdentity.jid,
           );
     final int unreadCount = math.max(0, item.unreadCount);
     final bool showUnreadBadge = unreadCount > 0;
@@ -2055,38 +2055,37 @@ Future<bool> _confirmChatExport(BuildContext context) async {
 }
 
 ContactDirectoryEntry? _editableContactForChat({
-  required Map<String, ContactDirectoryEntry> contactsByAddressKey,
+  required Map<(String?, String), ContactDirectoryEntry> contactsByRosterKey,
   required Chat chat,
+  required String? principalJid,
 }) {
   if (chat.type != ChatType.chat ||
+      chat.isDetachedArchive ||
       chat.isAxichatWelcomeThread ||
       chat.isAxiImServerAnnouncementThread) {
     return null;
   }
-  for (final candidate in chat.identityAddresses) {
-    final contact = contactsByAddressKey[contactDirectoryAddressKey(candidate)];
-    if (contact != null) {
-      return contact;
+  if (chat.defaultTransport.isEmail) {
+    for (final candidate in chat.identityAddresses) {
+      final contact =
+          contactsByRosterKey[(null, contactDirectoryAddressKey(candidate))];
+      if (contact != null) return contact;
     }
+    return null;
   }
-  return null;
+  final principal = normalizedBareAddressValue(principalJid);
+  final owner = normalizedBareAddressValue(chat.accountJid);
+  final peer = normalizedBareAddressValue(chat.peerJid);
+  if (principal == null || owner == null || peer == null) return null;
+  return contactsByRosterKey[(owner == principal ? null : owner, peer)];
 }
 
-Map<String, ContactDirectoryEntry> _contactsByAddressKey(
+Map<(String?, String), ContactDirectoryEntry> _contactsByRosterKey(
   List<ContactDirectoryEntry>? contacts,
-) {
-  if (contacts == null || contacts.isEmpty) {
-    return const <String, ContactDirectoryEntry>{};
-  }
-  final contactsByAddressKey = <String, ContactDirectoryEntry>{};
-  for (final contact in contacts) {
-    final key = contactDirectoryAddressKey(contact.address);
-    if (key.isNotEmpty) {
-      contactsByAddressKey[key] = contact;
-    }
-  }
-  return Map.unmodifiable(contactsByAddressKey);
-}
+) => Map.unmodifiable({
+  for (final contact in contacts ?? const <ContactDirectoryEntry>[])
+    if (contact.directoryKey.$2.isNotEmpty) contact.directoryKey: contact,
+});
 
 class _UnreadBadge extends StatelessWidget {
   const _UnreadBadge({

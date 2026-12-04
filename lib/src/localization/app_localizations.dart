@@ -16470,10 +16470,46 @@ abstract class AppLocalizations {
   /// **'Leave the server fields empty to use the account domain\'s DNS settings.'**
   String get linkedXmppDiscoveryDescription;
 
+  /// No description provided for @mucRoomBookmarkPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Room bookmark awaiting sync'**
+  String get mucRoomBookmarkPending;
+
+  /// No description provided for @draftSyncProtectedContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept on this device to protect the conversation'**
+  String get draftSyncProtectedContent;
+
+  /// No description provided for @contactsSortAlphabetical.
+  ///
+  /// In en, this message translates to:
+  /// **'Alphabetical'**
+  String get contactsSortAlphabetical;
+
+  /// No description provided for @contactsSortRecentlyAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently added'**
+  String get contactsSortRecentlyAdded;
+
+  /// No description provided for @contactsSortRecentlyTalkedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently talked to'**
+  String get contactsSortRecentlyTalkedTo;
+
+  /// No description provided for @contactsRosterAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Roster for {account}'**
+  String contactsRosterAccount(String account);
+
   /// No description provided for @linkedXmppEnableAccount.
   ///
   /// In en, this message translates to:
-  /// **'Enable account'**
+  /// **'Enable'**
   String get linkedXmppEnableAccount;
 
   /// No description provided for @linkedXmppDisableAccount.
@@ -16587,7 +16623,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEncryptionDescription.
   ///
   /// In en, this message translates to:
-  /// **'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.'**
+  /// **'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions and invitations require compatible devices. Servers can still see typing indicators, delivery and read receipts, and routing metadata.'**
   String get chatEncryptionDescription;
 
   /// No description provided for @chatEncryptionEnableAction.

@@ -213,6 +213,7 @@ final class _LinkedXmppSession {
       },
     );
 
+    await connection.registerManagers([SessionStreamManagementManager()]);
     await connection.registerFeatureNegotiators(<mox.XmppFeatureNegotiatorBase>[
       XmppTlsRequirementNegotiator(),
       XmppStartTlsNegotiator(),
@@ -222,6 +223,7 @@ final class _LinkedXmppSession {
       mox.SaslPlainNegotiator(),
       mox.Sasl2Negotiator(),
       mox.Bind2Negotiator()..tag = 'axichat-linked',
+      mox.StreamManagementNegotiator(),
       mox.ResourceBindingNegotiator(
         requestedResource: XmppService.generateResource(),
       ),
@@ -250,6 +252,15 @@ final class _LinkedXmppSession {
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
+        XmppRosterManager(
+          LinkedXmppRosterStateManager(
+            accountJid: account.accountJid,
+            database: database,
+            isCurrent: () =>
+                identical(outboundConnection, connection) &&
+                messageService.myJid == principalJid,
+          ),
+        ),
         LinkedXmppBlockingManager(
           streamEpoch: () =>
               outboundConnection != null && messageService.myJid == principalJid
@@ -424,6 +435,7 @@ final class _LinkedXmppSession {
       if (event is mox.DeliveryReceiptReceivedEvent ||
           event is mox.ChatMarkerEvent ||
           event is XmppTransportChatMarkerEvent ||
+          event is mox.StanzaAckedEvent ||
           event is mox.StanzaSendingCancelledEvent) {
         await messageService.ingestLinkedXmppProtocolEvent(
           event: event,
@@ -576,6 +588,15 @@ final class _LinkedXmppSession {
       return;
     }
     _pingController?.setConnected(true);
+    fireAndForget(() async {
+      try {
+        await connection.refreshLinkedRoster();
+      } on XmppException {
+        return;
+      } on TimeoutException {
+        return;
+      }
+    }, operationName: 'LinkedXmppSession.refreshRoster');
     final legacyOmemo = connection.getManagerById<LegacyOmemoManager>(
       LegacyOmemoManager.managerId,
     );

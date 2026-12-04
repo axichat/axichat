@@ -4,7 +4,9 @@
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
 final class LegacyOmemoEncryptionData implements mox.StanzaHandlerExtension {
-  const LegacyOmemoEncryptionData();
+  const LegacyOmemoEncryptionData({this.protectAction = false});
+
+  final bool protectAction;
 }
 
 final class LegacyOmemoTransmissionData implements mox.StanzaHandlerExtension {
@@ -925,10 +927,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       pubSubManager: pubSubManager,
       ownJid: ownJid,
       node: node,
-      payload: _pepCodec.encodeBundle(bundle),
+      payload: _pepCodec.encodeBundle(bundle, advertiseProtectedContent: true),
       pepStreamRevision: pepStreamRevision,
       readBackMatches: (payload) =>
-          _bundlesMatch(_pepCodec.decodeBundle(payload), bundle),
+          _publishedBundleMatches(_pepCodec.decodeBundle(payload), bundle),
     );
   }
 
@@ -1094,8 +1096,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
   }
 
-  bool _bundlesMatch(LegacyOmemoBundle first, LegacyOmemoBundle second) {
-    if (first.signedPreKeyId != second.signedPreKeyId ||
+  bool _publishedBundleMatches(
+    LegacyOmemoBundle first,
+    LegacyOmemoBundle second,
+  ) {
+    if (!first.supportsProtectedContent ||
+        first.signedPreKeyId != second.signedPreKeyId ||
         !listEquals(first.signedPreKeyPublic, second.signedPreKeyPublic) ||
         !listEquals(
           first.signedPreKeySignature,
@@ -1235,10 +1241,35 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
           trust: decryption.trust,
         ),
       );
-      final children = _withoutEncryptedContent(
-        stanza.children,
-      ).toList(growable: true);
-      children.add(mox.XMLNode(tag: 'body', text: decryption.plaintext));
+      final plaintext = decryption.plaintext;
+      if (plaintext == null) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+      }
+      final children = stanza.children.where(_isOuterMessageSignal).toList();
+      if (envelope.protectedContent) {
+        final to = stanza.to;
+        if (!sameBareAddress(to, _engine.accountJid) &&
+            !sameBareAddress(from, _engine.accountJid)) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+        }
+        children.addAll(
+          LegacyOmemoContent.decode(
+            plaintext,
+            from: from,
+            to: to,
+            id: stanza.id,
+          ),
+        );
+      } else {
+        if (stanza.firstTag('replace', xmlns: mox.lmcXmlns) != null) {
+          return state
+            ..done = true
+            ..skip = true
+            ..encrypted = true
+            ..encryptionError = null;
+        }
+        children.add(mox.XMLNode(tag: 'body', text: plaintext));
+      }
       return state
         ..stanza = stanza.copyWith(children: children)
         ..done = false
@@ -1286,7 +1317,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     mox.Stanza stanza,
     mox.StanzaHandlerData state,
   ) async {
-    if (state.extensions.get<LegacyOmemoEncryptionData>() == null) {
+    final encryption = state.extensions.get<LegacyOmemoEncryptionData>();
+    if (encryption == null) {
       return state;
     }
     final provisionalError = const LegacyOmemoException(
@@ -1305,18 +1337,59 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (isMucJid(to.toString())) {
         throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
       }
-      final plaintext = stanza.firstTag('body')?.innerText();
-      if (plaintext == null) {
-        throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
-      }
+      final peerJid = to.toString();
+      normalizeReactionNamespace(stanza);
+      final content = stanza.children
+          .where((node) => !_isOuterMessageSignal(node))
+          .toList();
       final envelope = await _withPreparationDeadline(() async {
-        final recipients = await _recipientsFor(to.toString());
+        final recipients = await _recipientsFor(peerJid);
+        final supportsContent =
+            (encryption.protectAction ||
+                content.any((node) => node.tag != 'body')) &&
+            await _supportsProtectedContent(
+              recipients,
+              requireCapabilityLookup: encryption.protectAction,
+            );
+        if (encryption.protectAction && !supportsContent) {
+          throw const LegacyOmemoException(
+            LegacyOmemoFailure.noUsableRecipients,
+          );
+        }
+        final String? plaintext;
+        if (supportsContent) {
+          final id = stanza.id;
+          if (id == null || id.isEmpty) {
+            throw const LegacyOmemoException(
+              LegacyOmemoFailure.malformedEnvelope,
+            );
+          }
+          plaintext = LegacyOmemoContent.encode(
+            from: _engine.accountJid,
+            to: peerJid,
+            id: id,
+            children: content,
+          );
+        } else {
+          plaintext = stanza.firstTag('body')?.innerText();
+        }
+        if (plaintext == null ||
+            !isWithinUtf8ByteLimit(
+              plaintext,
+              maxBytes: maxXmppStanzaBytes ~/ 2,
+            )) {
+          throw const LegacyOmemoException(
+            LegacyOmemoFailure.malformedEnvelope,
+          );
+        }
         return _encryptTextWithSessionRepair(
-          peerJid: to.toString(),
+          peerJid: peerJid,
           plaintext: plaintext,
           recipients: recipients,
+          requiresProtectedContent: supportsContent,
         );
       });
+      final transmission = state.extensions.get<LegacyOmemoTransmissionData>();
       final hasStorageHint = stanza.children.any(
         (child) =>
             child.xmlns == mox.messageProcessingHintsXmlns &&
@@ -1324,7 +1397,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
                 child.tag == 'no-store' ||
                 child.tag == 'no-permanent-store'),
       );
-      final children = _withoutEncryptedContent(stanza.children)
+      final children = stanza.children.where(_isOuterMessageSignal).toList()
         ..add(mox.XMLNode(tag: 'body', text: fallbackBody))
         ..add(_codec.encode(envelope))
         ..add(
@@ -1337,7 +1410,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
             },
           ),
         );
-      if (!hasStorageHint) {
+      if (!hasStorageHint &&
+          !content.any(
+            (node) =>
+                node.tag == 'reactions' &&
+                node.xmlns == mox.messageReactionsXmlns,
+          )) {
         children.add(
           mox.XMLNode.xmlns(
             tag: 'store',
@@ -1346,8 +1424,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         );
       }
       final transmittedStanza = stanza.copyWith(children: children);
-      state.extensions.get<LegacyOmemoTransmissionData>()?.transmittedStanza =
-          transmittedStanza;
+      transmission?.transmittedStanza = transmittedStanza;
       return state
         ..stanza = transmittedStanza
         ..encrypted = true
@@ -1360,6 +1437,41 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..cancelReason = error
         ..encryptionError = error;
     }
+  }
+
+  Future<bool> supportsProtectedChatContent(String peerJid) =>
+      _withPreparationDeadline(
+        () async => _supportsProtectedContent(await _recipientsFor(peerJid)),
+      );
+
+  Future<bool> _supportsProtectedContent(
+    Set<LegacyOmemoDeviceAddress> recipients, {
+    bool requireCapabilityLookup = true,
+  }) async {
+    var supportsProtectedContent = true;
+    for (final address in recipients) {
+      _checkPreparationActive();
+      final LegacyOmemoBundle? bundle;
+      try {
+        bundle = await _fetchBundle(address);
+      } on LegacyOmemoException catch (error) {
+        if (requireCapabilityLookup ||
+            error.failure != LegacyOmemoFailure.recipientKeyUnavailable) {
+          rethrow;
+        }
+        return false;
+      }
+      final trust = await _engine.trustFor(address);
+      if (bundle == null || !bundle.matchesTrustedIdentity(trust)) {
+        if (!requireCapabilityLookup) return false;
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.recipientKeyUnavailable,
+          address: address,
+        );
+      }
+      if (!bundle.supportsProtectedContent) supportsProtectedContent = false;
+    }
+    return supportsProtectedContent;
   }
 
   Future<Set<LegacyOmemoDeviceAddress>> _recipientsFor(
@@ -1422,10 +1534,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     required String peerJid,
     required String plaintext,
     required Set<LegacyOmemoDeviceAddress> recipients,
+    required bool requiresProtectedContent,
   }) async {
     try {
       return await _engine.encryptText(
         plaintext: plaintext,
+        protectedContent: requiresProtectedContent,
         recipients: recipients,
         checkActive: _checkPreparationActive,
       );
@@ -1439,9 +1553,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (!await _prepareRecipientSession(address)) {
         rethrow;
       }
+      final repairedRecipients = await _recipientsFor(peerJid);
+      if (requiresProtectedContent &&
+          !await _supportsProtectedContent(repairedRecipients)) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+      }
       return _engine.encryptText(
         plaintext: plaintext,
-        recipients: await _recipientsFor(peerJid),
+        protectedContent: requiresProtectedContent,
+        recipients: repairedRecipients,
         checkActive: _checkPreparationActive,
       );
     }
@@ -1760,19 +1880,28 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     return manager;
   }
 
-  List<mox.XMLNode> _withoutEncryptedContent(List<mox.XMLNode> children) =>
-      children
-          .where(
-            (child) =>
-                child.tag != 'body' &&
-                child.xmlns != LegacyOmemoCodec.namespace &&
-                child.xmlns != _xhtmlImXmlns &&
-                child.xmlns != mox.oobDataXmlns &&
-                child.xmlns != mox.sfsXmlns &&
-                (child.xmlns != mox.fallbackIndicationXmlns ||
-                    child.attributes['for'] == _replyXmlns),
-          )
-          .toList(growable: true);
+  bool _isOuterMessageSignal(mox.XMLNode node) =>
+      switch ((node.xmlns, node.tag)) {
+        (
+          mox.chatMarkersXmlns,
+          'markable' || 'received' || 'displayed' || 'acknowledged',
+        ) =>
+          true,
+        (mox.deliveryXmlns, 'request' || 'received') => true,
+        (
+          mox.chatStateXmlns,
+          'active' || 'composing' || 'paused' || 'inactive' || 'gone',
+        ) =>
+          true,
+        (
+          mox.messageProcessingHintsXmlns,
+          'store' || 'no-store' || 'no-permanent-store' || 'no-copy',
+        ) =>
+          true,
+        (mox.stableIdXmlns, 'stanza-id' || 'origin-id') => true,
+        (mox.delayedDeliveryXmlns, 'delay') => true,
+        _ => false,
+      };
 }
 
 String _normalizedLegacyOmemoManagerJid(String jid) {

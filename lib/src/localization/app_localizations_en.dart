@@ -9611,7 +9611,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Leave the server fields empty to use the account domain\'s DNS settings.';
 
   @override
-  String get linkedXmppEnableAccount => 'Enable account';
+  String get mucRoomBookmarkPending => 'Room bookmark awaiting sync';
+
+  @override
+  String get draftSyncProtectedContent =>
+      'Kept on this device to protect the conversation';
+
+  @override
+  String get contactsSortAlphabetical => 'Alphabetical';
+
+  @override
+  String get contactsSortRecentlyAdded => 'Recently added';
+
+  @override
+  String get contactsSortRecentlyTalkedTo => 'Recently talked to';
+
+  @override
+  String contactsRosterAccount(String account) {
+    return 'Roster for $account';
+  }
+
+  @override
+  String get linkedXmppEnableAccount => 'Enable';
 
   @override
   String get linkedXmppDisableAccount => 'Disable account';
@@ -9677,7 +9698,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEncryptionDescription =>
-      'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.';
+      'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions and invitations require compatible devices. Servers can still see typing indicators, delivery and read receipts, and routing metadata.';
 
   @override
   String get chatEncryptionEnableAction => 'Encrypt messages';

@@ -33,6 +33,8 @@ final class LegacyOmemoCodec {
           mox.XMLNode(tag: 'iv', text: base64.encode(envelope._iv)),
         ],
       ),
+      if (envelope.protectedContent)
+        mox.XMLNode.xmlns(tag: 'content', xmlns: LegacyOmemoContent.namespace),
       if (envelope._payload case final payload?)
         mox.XMLNode(tag: 'payload', text: base64.encode(payload)),
     ],
@@ -62,7 +64,13 @@ final class LegacyOmemoCodec {
 
     final headers = encrypted.findTags('header');
     final payloads = encrypted.findTags('payload');
-    if (headers.length != 1 || payloads.length > 1) {
+    final formats = encrypted.findTags('content');
+    if (headers.length != 1 ||
+        payloads.length > 1 ||
+        formats.length > 1 ||
+        (formats.isNotEmpty &&
+            (formats.single.xmlns != LegacyOmemoContent.namespace ||
+                payloads.isEmpty))) {
       throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
     }
 
@@ -102,6 +110,7 @@ final class LegacyOmemoCodec {
 
     return LegacyOmemoEnvelope(
       senderDeviceId: senderDeviceId,
+      protectedContent: formats.isNotEmpty,
       keys: keys,
       iv: iv,
       payload: payloads.isEmpty
@@ -111,6 +120,87 @@ final class LegacyOmemoCodec {
               failure: LegacyOmemoFailure.malformedEnvelope,
             ),
     );
+  }
+}
+
+final class LegacyOmemoContent {
+  static const namespace = 'urn:axichat:omemo-content:2';
+  static const _prefix = '$namespace\n';
+
+  static final _authenticatedFormat = utf8.encode(namespace);
+
+  static String encode({
+    required String from,
+    required String to,
+    required String id,
+    required List<mox.XMLNode> children,
+  }) =>
+      '$_prefix${jsonEncode({'from': from, 'to': to, 'id': id, 'content': children.map(_encodeNode).toList(growable: false)})}';
+
+  static List<mox.XMLNode> decode(
+    String text, {
+    required String from,
+    required String? to,
+    required String? id,
+  }) {
+    if (to == null ||
+        id == null ||
+        !isWithinUtf8ByteLimit(text, maxBytes: maxXmppStanzaBytes)) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+    }
+    try {
+      if (!text.startsWith(_prefix)) {
+        throw const FormatException('Missing OMEMO content prefix');
+      }
+      final value = jsonDecode(text.substring(_prefix.length));
+      if (value
+          case {
+            'from': final String sender,
+            'to': final String recipient,
+            'id': final String stanzaId,
+            'content': final List<Object?> nodes,
+          }
+          when sameBareAddress(sender, from) &&
+              sameBareAddress(recipient, to) &&
+              stanzaId == id) {
+        return nodes
+            .map((node) => _decodeNode(node, 1))
+            .toList(growable: false);
+      }
+    } on FormatException {
+      throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+    }
+    throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+  }
+
+  static Map<String, Object?> _encodeNode(mox.XMLNode node) => {
+    'tag': node.tag,
+    'attributes': node.attributes.map((key, value) => MapEntry(key, '$value')),
+    'text': ?node.text,
+    'children': node.children.map(_encodeNode).toList(growable: false),
+  };
+
+  static mox.XMLNode _decodeNode(Object? value, int depth) {
+    if (value case {
+      'tag': final String tag,
+      'attributes': final Map<String, dynamic> attributes,
+      'children': final List<Object?> children,
+    } when depth <= maxXmppStanzaDepth) {
+      final text = (value as Map<String, dynamic>)['text'];
+      if (tag.isNotEmpty &&
+          (text == null || text is String) &&
+          attributes.values.every((attribute) => attribute is String)) {
+        return mox.XMLNode(
+          tag: tag,
+          attributes: attributes,
+          text: text as String?,
+          children: children
+              .map((child) => _decodeNode(child, depth + 1))
+              .toList(growable: false),
+        );
+      }
+    }
+    throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
   }
 }
 
@@ -171,10 +261,15 @@ final class LegacyOmemoPepCodec {
     return LegacyOmemoDeviceList(deviceIds);
   }
 
-  mox.XMLNode encodeBundle(LegacyOmemoBundle bundle) => mox.XMLNode.xmlns(
+  mox.XMLNode encodeBundle(
+    LegacyOmemoBundle bundle, {
+    bool advertiseProtectedContent = false,
+  }) => mox.XMLNode.xmlns(
     tag: 'bundle',
     xmlns: LegacyOmemoCodec.namespace,
     children: <mox.XMLNode>[
+      if (advertiseProtectedContent)
+        mox.XMLNode.xmlns(tag: 'content', xmlns: LegacyOmemoContent.namespace),
       mox.XMLNode(
         tag: 'signedPreKeyPublic',
         attributes: <String, String>{
@@ -253,6 +348,9 @@ final class LegacyOmemoPepCodec {
         failure: LegacyOmemoFailure.invalidBundle,
       ),
       preKeys: decodedPreKeys,
+      supportsProtectedContent:
+          bundle.firstTag('content', xmlns: LegacyOmemoContent.namespace) !=
+          null,
     );
     _validateLegacyOmemoBundleKeys(decodedBundle);
     return decodedBundle;

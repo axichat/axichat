@@ -28,6 +28,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/roster/view/roster_invites_list.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -66,10 +67,12 @@ Future<void> showContactDetailsSheet({
             ..load(address: contact.address, displayName: contact.displayName),
         ),
     ],
-    child: _ContactDetailsSheet(
-      contact: contact,
-      emailContactKeysAvailable: emailService != null,
-    ),
+    child: contact.linkedAccountJid != null
+        ? _LinkedRosterContactDetails(contact: contact)
+        : _ContactDetailsSheet(
+            contact: contact,
+            emailContactKeysAvailable: emailService != null,
+          ),
   );
   final action = await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
     context: context,
@@ -84,10 +87,7 @@ Future<void> showContactDetailsSheet({
   }
   switch (action) {
     case _ContactDetailsSheetAction.openChat:
-      await openContactConversation(
-        context,
-        target: contact.conversationTarget,
-      );
+      await _openDirectoryContact(context, contact);
     case _ContactDetailsSheetAction.compose:
       await _composeForContact(context, contact);
     case null:
@@ -96,6 +96,127 @@ Future<void> showContactDetailsSheet({
 }
 
 enum _ContactDetailsSheetAction { openChat, compose }
+
+Future<void> _openDirectoryContact(
+  BuildContext context,
+  ContactDirectoryEntry contact,
+) async {
+  if (contact.linkedAccountJid == null) {
+    await openContactConversation(context, target: contact.conversationTarget);
+    return;
+  }
+  try {
+    final chatId = await context
+        .read<ContactsCubit>()
+        .openLinkedRosterConversation(contact);
+    if (context.mounted) await context.read<ChatsCubit>().openChat(jid: chatId);
+  } on XmppException {
+    if (context.mounted) {
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.error(
+          message: context.l10n.conversationAccountUnavailable,
+        ),
+      );
+    }
+  }
+}
+
+class _LinkedRosterContactDetails extends StatelessWidget {
+  const _LinkedRosterContactDetails({required this.contact});
+
+  final ContactDirectoryEntry contact;
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => BlocBuilder<ContactsCubit, ContactsState>(
+    builder: (context, state) {
+      final accountJid = contact.linkedAccountJid;
+      final entry = state.items
+          ?.where(
+            (item) =>
+                item.linkedAccountJid == accountJid &&
+                item.address == contact.address,
+          )
+          .firstOrNull;
+      if (entry == null || accountJid == null) return const SizedBox.shrink();
+      final l10n = context.l10n;
+      final offlineReason = context.rosterContactOfflineReason(accountJid);
+      final busy = state.isContactAddressLoading(
+        entry.address,
+        accountJid: accountJid,
+      );
+      return Padding(
+        padding: EdgeInsets.all(context.spacing.m),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.s,
+          children: [
+            Text(entry.displayName, style: context.textTheme.sectionTitle),
+            if (entry.displayName != entry.address)
+              Text(entry.address, style: context.textTheme.supporting),
+            Text(
+              l10n.contactsRosterAccount(accountJid),
+              style: context.textTheme.supporting,
+            ),
+            AxiListButton(
+              leading: const Icon(LucideIcons.messagesSquare),
+              onPressed: () => Navigator.of(
+                context,
+              ).pop(_ContactDetailsSheetAction.openChat),
+              child: Text(l10n.contactsOpenChat),
+            ),
+            AxiListButton(
+              leading: const Icon(LucideIcons.pencil),
+              disabledReason: offlineReason,
+              loading: state.isContactActionLoading(
+                action: ContactActionType.rename,
+                address: entry.address,
+                accountJid: accountJid,
+              ),
+              onPressed: busy || offlineReason != null
+                  ? null
+                  : () => showContactRenameDialog(
+                      context: context,
+                      initialValue: entry.displayName,
+                      onSave: (title) => context
+                          .read<ContactsCubit>()
+                          .renameContact(contact: entry, displayName: title),
+                    ),
+              child: Text(l10n.commonRename),
+            ),
+            AxiButton.destructive(
+              disabledReason: offlineReason,
+              loading: state.isContactActionLoading(
+                action: ContactActionType.removeContact,
+                address: entry.address,
+                accountJid: accountJid,
+              ),
+              onPressed: busy || offlineReason != null
+                  ? null
+                  : () async {
+                      final confirmed = await confirm(
+                        context,
+                        text: l10n.contactsRemoveContactConfirm(entry.address),
+                        confirmLabel: l10n.contactsRemoveContactLabel,
+                      );
+                      if (confirmed != true || !context.mounted) return;
+                      await context.read<ContactsCubit>().removeContact(entry);
+                      if (context.mounted &&
+                          context.read<ContactsCubit>().state.actionState
+                              is ContactActionSuccess) {
+                        Navigator.of(context).pop();
+                      }
+                    },
+              child: Text(l10n.contactsRemoveContactLabel),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
 
 Future<void> _composeForContact(
   BuildContext context,
@@ -126,7 +247,6 @@ class _ContactsListState extends State<ContactsList> {
     final query = searchState.active ? tabState.query : '';
     context.read<ContactsCubit>().updateCriteria(
       query: query,
-      sort: tabState.sort,
       filterId: tabState.filterId,
     );
   }
@@ -180,18 +300,83 @@ class ContactsActionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final locate = context.read;
     return Wrap(
       spacing: spacing.s,
       runSpacing: spacing.s,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        ContactsFilterButton(locate: locate),
+        const ContactsSortControl(),
         if (!context.designMode.isRefined) const ContactsRequestsButton(),
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
     );
   }
+}
+
+class ContactsSortControl extends StatefulWidget {
+  const ContactsSortControl({super.key});
+
+  @override
+  State<ContactsSortControl> createState() => _ContactsSortControlState();
+}
+
+class _ContactsSortControlState extends State<ContactsSortControl> {
+  final _controller = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => BlocSelector<ContactsCubit, ContactsState, ContactsSortOrder>(
+    selector: (state) => state.criteria.sort,
+    builder: (context, sort) {
+      final l10n = context.l10n;
+      String label(ContactsSortOrder value) => switch (value) {
+        ContactsSortOrder.alphabetical => l10n.contactsSortAlphabetical,
+        ContactsSortOrder.recentlyAdded => l10n.contactsSortRecentlyAdded,
+        ContactsSortOrder.recentlyTalkedTo => l10n.contactsSortRecentlyTalkedTo,
+      };
+      final tooltip = l10n.commonLabeledValue(l10n.commonSort, label(sort));
+      return AxiPopover(
+        controller: _controller,
+        closeOnTapOutside: true,
+        padding: EdgeInsets.zero,
+        decoration: ShadDecoration.none,
+        shadows: const [],
+        popover: (_) => AxiMenu(
+          actions: [
+            for (final value in ContactsSortOrder.values)
+              AxiMenuAction(
+                key: value,
+                label: label(value),
+                selected: value == sort,
+                trailing: value == sort ? const Icon(LucideIcons.check) : null,
+                onPressed: () {
+                  context.read<ContactsCubit>().setSort(value);
+                  _controller.hide();
+                },
+              ),
+          ],
+        ),
+        child: AxiButton.secondary(
+          tooltip: tooltip,
+          semanticLabel: tooltip,
+          onPressed: _controller.toggle,
+          leading: Icon(
+            LucideIcons.arrowDownWideNarrow,
+            size: context.sizing.menuItemIconSize,
+          ),
+          child: Text(l10n.commonSort),
+        ),
+      );
+    },
+  );
 }
 
 class ContactsRequestsButton extends StatelessWidget {
@@ -258,105 +443,6 @@ class ContactsRequestsButton extends StatelessWidget {
               : l10n.contactsRequestsAction(count),
           iconData: LucideIcons.userRoundCheck,
           onPressed: onPressed,
-        );
-      },
-    );
-  }
-}
-
-class ContactsFilterButton extends StatefulWidget {
-  const ContactsFilterButton({
-    super.key,
-    required this.locate,
-    this.compact = false,
-  });
-
-  final T Function<T>() locate;
-  final bool compact;
-
-  @override
-  State<ContactsFilterButton> createState() => _ContactsFilterButtonState();
-}
-
-class _ContactsFilterButtonState extends State<ContactsFilterButton> {
-  late final AxiPopoverController popoverController;
-
-  @override
-  void initState() {
-    super.initState();
-    popoverController = AxiPopoverController();
-  }
-
-  @override
-  void dispose() {
-    popoverController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<HomeBloc, HomeState>(
-      bloc: widget.locate<HomeBloc>(),
-      builder: (context, searchState) {
-        final l10n = context.l10n;
-        final sizing = context.sizing;
-        final filters = contactsSearchFilters(l10n);
-        final selectedFilterId =
-            searchState.stateFor(HomeTab.contacts).filterId ?? filters.first.id;
-        final selectedFilter = filters.firstWhere(
-          (filter) => filter.id == selectedFilterId,
-          orElse: () => filters.first,
-        );
-        final tooltip = l10n.filterTooltip(selectedFilter.label);
-        final iconSize = sizing.menuItemIconSize;
-        Widget trigger;
-        if (widget.compact) {
-          trigger = AxiIconButton.outline(
-            iconData: LucideIcons.funnel,
-            iconSize: iconSize,
-            semanticLabel: tooltip,
-            tooltip: tooltip,
-            onPressed: popoverController.toggle,
-          );
-        } else {
-          trigger = AxiButton.secondary(
-            onPressed: popoverController.toggle,
-            tooltip: tooltip,
-            leading: Icon(LucideIcons.funnel, size: iconSize),
-            child: Text(selectedFilter.label),
-          );
-        }
-        return AxiPopover(
-          controller: popoverController,
-          closeOnTapOutside: true,
-          padding: EdgeInsets.zero,
-          decoration: ShadDecoration.none,
-          shadows: const <BoxShadow>[],
-          popover: (context) {
-            return AxiMenu(
-              actions: [
-                for (final option in filters)
-                  AxiMenuAction(
-                    key: option.id,
-                    selected: option.id == selectedFilter.id,
-                    trailing: option.id == selectedFilter.id
-                        ? const Icon(LucideIcons.check)
-                        : null,
-                    label: option.label,
-                    onPressed: () {
-                      widget.locate<HomeBloc>().add(
-                        HomeSearchFilterChanged(
-                          option.id,
-                          tab: HomeTab.contacts,
-                        ),
-                      );
-                      popoverController.hide();
-                    },
-                  ),
-              ],
-            );
-          },
-          child: trigger,
         );
       },
     );
@@ -516,7 +602,10 @@ class _ContactsListBody extends StatelessWidget {
             top: spacing.m,
             bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
           ),
-          itemKeys: [for (final contact in items) contact.address],
+          itemKeys: [
+            for (final contact in items)
+              (contact.linkedAccountJid, contact.address),
+          ],
           itemBuilder: (context, index, focusNode) =>
               _ContactListTile(contact: items[index], focusNode: focusNode),
         ),
@@ -567,6 +656,10 @@ class _ContactListTileState extends State<_ContactListTile> {
     final isRemoving = contactsState.isContactActionLoading(
       action: ContactActionType.removeContact,
       address: addressKey,
+      accountJid: contact.linkedAccountJid,
+    );
+    final offlineReason = context.rosterContactOfflineReason(
+      contact.linkedAccountJid,
     );
     final cachedBlocklistItems = context
         .select<BlocklistCubit, List<BlocklistEntry>?>(
@@ -592,7 +685,7 @@ class _ContactListTileState extends State<_ContactListTile> {
         spacing.xs,
       ),
       child: AxiListTile(
-        key: ValueKey(address),
+        key: ValueKey((contact.linkedAccountJid, address)),
         focusNode: focusNode,
         skipTraversal: true,
         onTap: _conversationAction != null
@@ -612,14 +705,12 @@ class _ContactListTileState extends State<_ContactListTile> {
                 onPressed: _conversationAction != null
                     ? null
                     : () => _runConversationAction(
-                        () => openContactConversation(
-                          context,
-                          target: contact.conversationTarget,
-                        ),
+                        () => _openDirectoryContact(context, contact),
                       ),
               ),
             ),
-          if (normalizedAddressValue(contact.address) != null)
+          if (contact.linkedAccountJid == null &&
+              normalizedAddressValue(contact.address) != null)
             AxiMenuItem(
               action: AxiMenuAction(
                 key: (address, 'compose'),
@@ -637,8 +728,8 @@ class _ContactListTileState extends State<_ContactListTile> {
               contact.hasXmppRoster ||
               contact.hasEmailContact)
             AxiDeleteMenuItem(
-              disabledReason: context.contactOfflineReason,
-              onPressed: isRemoving
+              disabledReason: offlineReason,
+              onPressed: isRemoving || offlineReason != null
                   ? null
                   : () async {
                       final confirmed = await confirm(
@@ -2470,7 +2561,9 @@ List<String> _contactSecondaryValues(
 ) {
   return <String>[
     if (contact.displayName != contact.address) contact.address,
-    if (contact.isEmailOnly) l10n.contactsLocalOnlyLabel,
+    if (contact.isEmailOnly) l10n.contactsEmailContactLabel,
+    if (contact.linkedAccountJid case final accountJid?)
+      l10n.contactsRosterAccount(accountJid),
   ];
 }
 
@@ -2534,7 +2627,8 @@ ContactDirectoryEntry _currentContactForSheet(
 ) {
   final addressKey = contactDirectoryAddressKey(fallback.address);
   for (final item in items ?? const <ContactDirectoryEntry>[]) {
-    if (contactDirectoryAddressKey(item.address) == addressKey) {
+    if (item.linkedAccountJid == fallback.linkedAccountJid &&
+        contactDirectoryAddressKey(item.address) == addressKey) {
       return item;
     }
   }
@@ -2550,8 +2644,6 @@ List<({IconData icon, String label})> _contactSourceItems(
       (icon: LucideIcons.messagesSquare, label: l10n.contactsChatContactLabel),
     if (contact.hasEmailContact)
       (icon: LucideIcons.mail, label: l10n.contactsEmailContactLabel),
-    if (contact.isEmailOnly)
-      (icon: LucideIcons.smartphone, label: l10n.contactsLocalOnlyLabel),
   ];
 }
 

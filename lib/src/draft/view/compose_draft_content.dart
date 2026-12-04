@@ -46,36 +46,35 @@ class ComposeDraftContent extends StatefulWidget {
 
 class _ComposeDraftContentState extends State<ComposeDraftContent> {
   DraftQuoteTarget? _quoteTarget;
-  StreamSubscription<DraftQuoteTarget>? _quoteSubscription;
+  StreamSubscription<DraftQuoteTarget?>? _quoteSubscription;
 
   @override
   void initState() {
     super.initState();
     _quoteTarget = widget.seed.quoteTarget;
-    _watchQuote();
+    _loadLegacyQuote();
   }
 
-  void _watchQuote() {
+  void _loadLegacyQuote() {
     final target = _quoteTarget;
-    if (target == null || target.snapshot?.retracted == true) return;
+    if (target == null || target.snapshot != null) return;
     final sourceChatId = widget.seed.resolvedRecipients.length == 1
         ? widget.seed.resolvedRecipients.single.chat?.chatId
         : null;
-    if (target.snapshot == null &&
-        target.emailMessageId == null &&
-        sourceChatId == null) {
+    if (target.emailMessageId == null && sourceChatId == null) {
       return;
     }
     _quoteSubscription = context
         .read<DraftCubit>()
-        .watchDraftQuoteTarget(
+        .loadDraftQuoteTarget(
           target,
-          chatId: target.snapshot == null && target.emailMessageId == null
-              ? sourceChatId
-              : null,
+          chatId: target.emailMessageId == null ? sourceChatId : null,
         )
+        .asStream()
         .listen((loaded) {
-          if (_quoteTarget != null && loaded != _quoteTarget) {
+          if (loaded != null &&
+              _quoteTarget != null &&
+              loaded != _quoteTarget) {
             setState(() => _quoteTarget = loaded);
           }
         });

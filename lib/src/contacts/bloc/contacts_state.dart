@@ -3,15 +3,17 @@
 
 part of 'contacts_cubit.dart';
 
+enum ContactsSortOrder { alphabetical, recentlyAdded, recentlyTalkedTo }
+
 final class ContactsViewCriteria extends Equatable {
   const ContactsViewCriteria({
     this.query = '',
-    this.sort = SearchSortOrder.newestFirst,
+    this.sort = ContactsSortOrder.alphabetical,
     this.filterId,
   });
 
   final String query;
-  final SearchSortOrder sort;
+  final ContactsSortOrder sort;
   final SearchFilterId? filterId;
 
   @override
@@ -59,14 +61,16 @@ final class ContactActionLoading extends ContactActionState {
     required this.action,
     required this.address,
     this.collectionId,
+    this.accountJid,
   });
 
   final ContactActionType action;
   final String address;
   final String? collectionId;
+  final String? accountJid;
 
   @override
-  List<Object?> get props => [action, address, collectionId];
+  List<Object?> get props => [action, address, collectionId, accountJid];
 }
 
 final class ContactActionSuccess extends ContactActionState {
@@ -126,7 +130,7 @@ final class ContactsState extends Equatable {
     final addressKey = contactDirectoryAddressKey(address);
     if (addressKey.isEmpty) return null;
     for (final contact in items ?? const <ContactDirectoryEntry>[]) {
-      if (contactDirectoryAddressKey(contact.address) == addressKey) {
+      if (contact.linkedAccountJid == null && contactDirectoryAddressKey(contact.address) == addressKey) {
         return contact.folderCollectionId;
       }
     }
@@ -173,22 +177,26 @@ extension ContactsStateActionLoading on ContactsState {
     required ContactActionType action,
     required String address,
     String? collectionId,
+    String? accountJid,
   }) {
     final addressKey = contactDirectoryAddressKey(address);
     return addressKey.isNotEmpty &&
         loadingActions.any(
           (loading) =>
               loading.action == action &&
+              loading.accountJid == accountJid &&
               contactDirectoryAddressKey(loading.address) == addressKey &&
               (collectionId == null || loading.collectionId == collectionId),
         );
   }
 
-  bool isContactAddressLoading(String address) {
+  bool isContactAddressLoading(String address, {String? accountJid}) {
     final addressKey = contactDirectoryAddressKey(address);
     return addressKey.isNotEmpty &&
         loadingActions.any(
-          (action) => contactDirectoryAddressKey(action.address) == addressKey,
+          (action) =>
+              action.accountJid == accountJid &&
+              contactDirectoryAddressKey(action.address) == addressKey,
         );
   }
 

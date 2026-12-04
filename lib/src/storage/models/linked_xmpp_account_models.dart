@@ -87,6 +87,26 @@ final class XmppPeerBlock {
   final DateTime blockedAt;
 }
 
+@DataClassName('LinkedXmppRosterEntry')
+class LinkedXmppRosterEntries extends Table {
+  TextColumn get principalJid => text()();
+  TextColumn get accountJid => text()();
+  TextColumn get peerJid => text()();
+  TextColumn get title => text()();
+  TextColumn get subscription => text()();
+  DateTimeColumn get addedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid, peerJid};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (principal_jid, account_jid) '
+        'REFERENCES linked_xmpp_accounts (principal_jid, account_jid) '
+        'ON DELETE CASCADE',
+  ];
+}
+
 @DataClassName('LinkedXmppMamSyncState')
 class LinkedXmppMamSyncStates extends Table {
   TextColumn get principalJid => text()();

@@ -93,6 +93,41 @@ class _ChatBottomSafeAreaSpacer extends StatelessWidget {
   }
 }
 
+class _PendingRoomBookmarkBanner extends StatelessWidget {
+  const _PendingRoomBookmarkBanner();
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
+    builder: (context, state) {
+      final chat = state.chat;
+      if (chat == null || !chat.pendingRoomBookmark) {
+        return const SizedBox.shrink();
+      }
+      final l10n = context.l10n;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+        child: AxiSettingsRow(
+          title: state.roomBookmarkRetryStatus == RequestStatus.failure
+              ? l10n.xmppOperationPubSubBookmarksFailure
+              : l10n.mucRoomBookmarkPending,
+          control: AxiButton.outline(
+            loading: state.roomBookmarkRetryStatus.isLoading,
+            disabledReason: context.chatSettingOfflineReason(chat),
+            onPressed:
+                state.roomBookmarkRetryStatus.isLoading ||
+                    context.chatSettingOfflineReason(chat) != null
+                ? null
+                : () => context.read<ChatBloc>().add(
+                    ChatRoomBookmarkRetried(chat.chatId),
+                  ),
+            child: Text(l10n.commonRetry),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _UnknownSenderBanner extends StatefulWidget {
   const _UnknownSenderBanner({
     required this.readOnly,
@@ -130,7 +165,9 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
       builder: (context, state) {
         final chat = state.chat;
         if (chat == null ||
+            chat.savedContact ||
             (chat.ownedSender && !chat.isMessageRequest) ||
+            (!chat.isMessageRequest && !state.canAddContact) ||
             state.contactBannerVisible != true) {
           return const SizedBox.shrink();
         }
@@ -144,43 +181,59 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
             : context.textTheme.small;
         const buttonSize = AxiButtonSize.regular;
         final buttonPadding = buttonSize.padding(spacing).horizontal;
+        final iconGap = buttonSize.gap(spacing);
+        final textIndent = EdgeInsetsDirectional.only(
+          start: sizing.menuItemIconSize + iconGap,
+        );
+        final actionLeadingWidth =
+            math.max(sizing.menuItemIconSize, sizing.progressIndicatorSize) +
+            iconGap;
+        final addContactPadding = EdgeInsetsDirectional.only(
+          end: spacing.m,
+          top: spacing.s,
+          bottom: spacing.s,
+        );
         double labelWidth(String label, TextStyle style) =>
             TextPainter.computeWidth(
               text: TextSpan(text: label, style: style),
               textDirection: textDirection,
               textScaler: textScaler,
             );
-        final primaryActionWidth =
-            !chat.isMessageRequest && state.requestAcceptanceStatus.isSuccess
-            ? labelWidth(l10n.senderInChats, context.textTheme.small)
-            : labelWidth(
-                    chat.isMessageRequest
-                        ? l10n.messageRequestMoveToChats
-                        : l10n.rosterAddTitle,
-                    buttonLabelStyle,
-                  ) +
-                  buttonPadding +
-                  math.max(
-                    sizing.menuItemIconSize,
-                    sizing.progressIndicatorSize,
-                  ) +
-                  buttonSize.gap(spacing);
-        final dismissInHeading =
-            !chat.savedContact &&
+        final primaryActionWidth = switch ((
+          chat.isMessageRequest,
+          state.requestAcceptanceStatus.isSuccess,
+        )) {
+          (true, _) =>
+            labelWidth(l10n.messageRequestMoveToChats, buttonLabelStyle) +
+                buttonPadding +
+                actionLeadingWidth,
+          (false, true) => labelWidth(
+            l10n.senderInChats,
+            context.textTheme.small,
+          ),
+          (false, false) =>
+            labelWidth(l10n.rosterAddTitle, buttonLabelStyle) +
+                addContactPadding.horizontal +
+                actionLeadingWidth,
+        };
+        final dismissBelowHeading =
             primaryActionWidth +
-                    labelWidth(l10n.commonDismiss, buttonLabelStyle) +
-                    buttonPadding +
-                    math.max(
-                      sizing.buttonHeightRegular,
-                      sizing.iconButtonTapTarget,
-                    ) +
-                    spacing.s * 2 >
-                widget.availableWidth - spacing.m * 2;
-        final dismiss = AxiButton.outline(
+                labelWidth(l10n.commonDismiss, buttonLabelStyle) +
+                buttonPadding +
+                math.max(
+                  sizing.buttonHeightRegular,
+                  sizing.iconButtonTapTarget,
+                ) +
+                spacing.s * 2 >
+            widget.availableWidth - spacing.m * 2;
+        final dismiss = AxiButton.ghost(
           onPressed: () => context.read<ChatBloc>().add(
             ChatContactBannerDismissed(chatId: chat.chatId),
           ),
           child: Text(l10n.commonDismiss),
+        );
+        final contactOfflineReason = context.rosterContactOfflineReason(
+          chat.defaultTransport.isXmpp ? chat.accountJid : null,
         );
         return BlocBuilder<BlocklistCubit, BlocklistState>(
           builder: (context, blocking) => DecoratedBox(
@@ -197,60 +250,53 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                   Row(
                     children: [
                       Icon(
-                        chat.savedContact
-                            ? LucideIcons.userCheck
-                            : LucideIcons.circleQuestionMark,
-                        size: context.sizing.menuItemIconSize,
-                        color: chat.savedContact
-                            ? context.colorScheme.foreground
-                            : context.colorScheme.warningIconOnCard,
+                        LucideIcons.circleQuestionMark,
+                        size: sizing.menuItemIconSize,
+                        color: context.colorScheme.warningIconOnCard,
                       ),
-                      SizedBox(width: context.spacing.s),
+                      SizedBox(width: iconGap),
                       Expanded(
                         child: Semantics(
                           liveRegion: true,
                           child: Text(
-                            chat.savedContact
-                                ? context.l10n.senderSaved
-                                : chat.isMessageRequest
+                            chat.isMessageRequest
                                 ? context.l10n.unknownSenderTitle
-                                : context.l10n.senderNotSaved,
+                                : context.l10n.accessibilityUnknownContact,
                             style: context.textTheme.sectionTitle,
                           ),
                         ),
                       ),
-                      if (chat.savedContact)
-                        AxiIconButton.ghost(
-                          iconData: LucideIcons.x,
-                          semanticLabel: context.l10n.commonClose,
-                          tooltip: context.l10n.commonClose,
-                          onPressed: () => context.read<ChatBloc>().add(
-                            ChatContactBannerDismissed(chatId: chat.chatId),
-                          ),
-                        ),
                     ],
                   ),
-                  if (dismissInHeading) ...[
-                    SizedBox(height: spacing.s),
+                  if (chat.accountJid case final accountJid?
+                      when !chat.isMessageRequest &&
+                          chat.defaultTransport.isXmpp) ...[
+                    SizedBox(height: spacing.xs),
+                    Padding(
+                      padding: textIndent,
+                      child: Text(
+                        l10n.contactsRosterAccount(accountJid),
+                        style: context.textTheme.supporting,
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: spacing.s),
+                  if (dismissBelowHeading) ...[
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: dismiss,
                     ),
-                  ],
-                  if (!chat.savedContact) SizedBox(height: context.spacing.s),
-                  if (chat.isMessageRequest && !chat.savedContact) ...[
-                    Text(
-                      context.l10n.unknownSenderReplyNotice,
-                      style: context.textTheme.supporting,
-                    ),
-                    SizedBox(height: context.spacing.s),
+                    SizedBox(height: spacing.s),
                   ],
                   if (blocking.entryForConversation(chat) != null) ...[
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        context.l10n.blocklistBlockedStatus,
-                        style: context.textTheme.muted,
+                    Padding(
+                      padding: textIndent,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          context.l10n.blocklistBlockedStatus,
+                          style: context.textTheme.muted,
+                        ),
                       ),
                     ),
                     SizedBox(height: context.spacing.s),
@@ -290,46 +336,44 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                                   context.l10n.messageRequestMoveToChats,
                                 ),
                               )
-                            else if (!chat.savedContact)
-                              if (state.requestAcceptanceStatus.isSuccess)
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Text(
-                                    context.l10n.senderInChats,
-                                    style: context.textTheme.small,
-                                  ),
-                                )
-                              else
-                                AxiButton.primary(
-                                  tooltip: context.l10n.rosterAddTitle,
-                                  leading: Icon(
-                                    LucideIcons.userPlus,
-                                    size: context.sizing.menuItemIconSize,
-                                  ),
-                                  disabledReason: !context.canEditSynced
-                                      ? context.contactOfflineReason
-                                      : state.canAddContact
-                                      ? null
-                                      : context.l10n.senderActionUnavailable,
-                                  loading: state.contactAddStatus.isLoading,
-                                  onPressed:
-                                      !state.senderActionPending &&
-                                          context.canEditSynced &&
-                                          state.canAddContact
-                                      ? () => context.read<ChatBloc>().add(
-                                          ChatContactChanged(
-                                            chatId: chat.chatId,
-                                            contact: true,
-                                            failureMessage: context
-                                                .l10n
-                                                .senderContactUpdateFailed,
-                                          ),
-                                        )
-                                      : null,
-                                  child: Text(context.l10n.rosterAddTitle),
+                            else if (state.requestAcceptanceStatus.isSuccess)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  context.l10n.senderInChats,
+                                  style: context.textTheme.small,
                                 ),
-                            if (!chat.savedContact && !dismissInHeading)
-                              dismiss,
+                              )
+                            else
+                              AxiButton.ghost(
+                                tooltip: context.l10n.rosterAddTitle,
+                                padding: addContactPadding,
+                                leading: Icon(
+                                  LucideIcons.userPlus,
+                                  size: sizing.menuItemIconSize,
+                                ),
+                                disabledReason: contactOfflineReason,
+                                loading: state.contactAddStatus.isLoading,
+                                onPressed:
+                                    !state.senderActionPending &&
+                                        contactOfflineReason == null &&
+                                        state.canAddContact
+                                    ? () => context.read<ChatBloc>().add(
+                                        ChatContactChanged(
+                                          chatId: chat.chatId,
+                                          contact: true,
+                                          failureMessage: context
+                                              .l10n
+                                              .senderContactUpdateFailed,
+                                        ),
+                                      )
+                                    : null,
+                                child: Text(
+                                  context.l10n.rosterAddTitle,
+                                  textAlign: TextAlign.start,
+                                ),
+                              ),
+                            if (!dismissBelowHeading) dismiss,
                           ],
                         ),
                       ),
@@ -347,7 +391,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                           ],
                           child: _ChatSenderActions(onSelected: _actions.hide),
                         ),
-                        child: AxiIconButton.outline(
+                        child: AxiIconButton.ghost(
                           buttonSize: context.sizing.buttonHeightRegular,
                           iconData: LucideIcons.ellipsisVertical,
                           tooltip: context.l10n.commonMoreOptions,
@@ -364,6 +408,13 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       ),
                     ],
                   ),
+                  if (chat.isMessageRequest) ...[
+                    SizedBox(height: spacing.s),
+                    Text(
+                      l10n.unknownSenderReplyNotice,
+                      style: context.textTheme.supporting,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -715,6 +766,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                 isSelfChat: isSelfChat,
                 availableWidth: availableWidth,
               ),
+              if (chatEntity?.pendingRoomBookmark == true)
+                const _PendingRoomBookmarkBanner(),
             ],
           ),
           child: IgnorePointer(

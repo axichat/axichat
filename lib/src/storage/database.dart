@@ -1698,6 +1698,14 @@ abstract interface class XmppDatabase implements Database {
 
   Future<RosterItem?> getRosterItem(String jid);
 
+  Future<List<LinkedXmppRosterEntry>> getLinkedXmppRoster(String accountJid);
+
+  Future<void> applyLinkedXmppRoster(
+    String accountJid,
+    List<mox.XmppRosterItem> items, {
+    required bool full,
+  });
+
   Future<void> saveRosterItem(RosterItem item);
 
   Future<void> saveRosterItemOnly(RosterItem item);
@@ -2041,6 +2049,7 @@ extension SpamXmppDatabase on XmppDatabase {
     LegacyOmemoStates,
     LinkedXmppAccounts,
     LinkedXmppBlocks,
+    LinkedXmppRosterEntries,
     LinkedXmppMamSyncStates,
     LinkedXmppPendingMutations,
     Messages,
@@ -7321,7 +7330,6 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       }
 
       if (persisted.retracted) {
-        await _withdrawSavedDraftQuotes(persisted);
         return result(MessageSaveChange.unchanged);
       }
 
@@ -7707,7 +7715,6 @@ LIMIT 1
       final directMetadataId = existing.fileMetadataID;
       if (directMetadataId != null) metadataIds.add(directMetadataId);
       await update(messages).replace(existing.retractedCopy);
-      await _withdrawSavedDraftQuotes(existing);
       metadataIds.addAll(
         await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
       );
@@ -7718,92 +7725,6 @@ LIMIT 1
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
     }
-  }
-
-  Future<void> _withdrawSavedDraftQuotes(Message original) async {
-    final chat = await getChat(original.chatId);
-    if (chat == null) return;
-    bool matches(DraftQuoteTarget? target) =>
-        target?.snapshot != null &&
-        !target!.snapshot!.retracted &&
-        target.snapshot!.isFromChat(chat) &&
-        target.matchesSource(original);
-    final affectedDraftIds = <String>{};
-    for (final value in await getAllDraftReplicaValues()) {
-      if (!matches(value.document?.quoteTarget)) continue;
-      await _withdrawReplicaQuote(value);
-      affectedDraftIds.add(value.draftSyncId);
-    }
-    for (final syncId in affectedDraftIds) {
-      await _projectDraftReplicaValues(syncId: syncId);
-    }
-    final legacy = await (select(
-      drafts,
-    )..where((row) => row.quoteSnapshot.isNotNull())).get();
-    for (final draft in legacy) {
-      if (matches(draft.quoteTarget)) {
-        await (update(drafts)..where((row) => row.id.equals(draft.id))).write(
-          DraftsCompanion(quoteSnapshot: Value(draft.quoteSnapshot!.withdrawn)),
-        );
-      }
-    }
-  }
-
-  Future<void> _withdrawReplicaQuote(DraftReplicaValue head) async {
-    final redacted = head.copyWith(
-      document: head.document!.withWithdrawnQuote(),
-      publicationState: head.isLocalCheckpoint
-          ? head.publicationState
-          : 'pending',
-      clearSyncIssue: true,
-    );
-    if (head.isLocalCheckpoint ||
-        head.fullContext.counters.length >= draftSyncMaxCausalActors) {
-      await update(draftReplicaValues).replace(
-        head.publicationState == 'encryptedSource'
-            ? redacted.copyWith(publicationState: 'encryptedSource')
-            : redacted,
-      );
-      return;
-    }
-    final actor = DraftReplicaValue.quoteWithdrawalActor(
-      head.itemId,
-      head.counter,
-    );
-    final successor = redacted.copyWith(
-      actorId: actor,
-      itemId: DraftReplicaValue.itemIdFor(
-        draftSyncId: head.draftSyncId,
-        actorId: actor,
-      ),
-      counter: 1,
-      causalContext: head.fullContext,
-    );
-    await _storeDraftReplicaValue(
-      successor,
-      attachmentMetadata: const [],
-      requireCompleteAttachmentMetadata: false,
-    );
-  }
-
-  Future<bool> _hasWithdrawnDraftSource(DraftDocument document) async {
-    final target = document.quoteTarget;
-    final snapshot = target?.snapshot;
-    if (target == null ||
-        snapshot == null ||
-        snapshot.retracted ||
-        target.xmppReferenceId == null) {
-      return false;
-    }
-    final chat = await getDirectChat(
-      accountJid: snapshot.sourceAccountJid,
-      peerJid: snapshot.sourcePeerJid,
-    );
-    if (chat == null || !snapshot.isFromChat(chat)) return false;
-    final rows = await getMessagesByProtocolReferenceIds([
-      target.xmppReferenceId!,
-    ], chatId: chat.chatId);
-    return rows.where(target.matchesSource).singleOrNull?.retracted == true;
   }
 
   Future<void> _clearNotDeliveredMessageError(
@@ -9259,13 +9180,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         lastSendAttempt: lastSendAttempt,
         sentRevisions: _observedSentRevisions(heads, observedContext),
       );
-      final withdrawnInDraft = _replicasWithdrewQuote(heads, document);
-      if (preparingSend && withdrawnInDraft) {
-        throw DraftMutationException.staleEditor;
-      }
-      if (withdrawnInDraft || await _hasWithdrawnDraftSource(document)) {
-        document = document.withWithdrawnQuote();
-      }
       final value = DraftReplicaValue(
         itemId: itemId,
         draftSyncId: syncId,
@@ -9316,58 +9230,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return DraftCausalContext(sent);
   }
 
-  List<String> _draftWithdrawnQuoteIds(Iterable<DraftReplicaValue> values) =>
-      <String>{
-        for (final value in values) ...[
-          ...value.withdrawnQuoteIds,
-          ?value.withdrawnQuoteId,
-        ],
-      }.toList()..sort();
-
-  bool _replicasWithdrewQuote(
-    List<DraftReplicaValue> heads,
-    DraftDocument document,
-  ) {
-    final quote = document.quoteTarget;
-    final identity = quote?.quoteIdentity;
-    return identity != null &&
-        quote?.snapshot?.retracted == false &&
-        heads.any(
-          (head) =>
-              head.withdrawnQuoteIds.contains(identity) ||
-              head.withdrawnQuoteId == identity,
-        );
-  }
-
-  Future<bool> _rememberDraftQuoteWithdrawals(
-    DraftReplicaValue incoming,
-  ) async {
-    final learned = _draftWithdrawnQuoteIds([incoming]);
-    if (learned.isEmpty) return false;
-
-    final heads = await getDraftReplicaValues(incoming.draftSyncId);
-    var changed = false;
-    for (final head in heads) {
-      final known = <String>{...head.withdrawnQuoteIds, ...learned}.toList()
-        ..sort();
-      final quote = head.document?.quoteTarget;
-      if (quote?.snapshot?.retracted == false &&
-          known.contains(quote?.quoteIdentity)) {
-        await _withdrawReplicaQuote(head.copyWith(withdrawnQuoteIds: known));
-      } else if (!_sameOrderedStrings(head.withdrawnQuoteIds, known)) {
-        await (update(
-          draftReplicaValues,
-        )..where((row) => row.itemId.equals(head.itemId))).write(
-          DraftReplicaValuesCompanion(withdrawnQuoteIds: Value(known)),
-        );
-      } else {
-        continue;
-      }
-      changed = true;
-    }
-    return changed;
-  }
-
   @override
   Future<bool> applyDraftReplicaValue({
     required DraftReplicaValue value,
@@ -9378,12 +9240,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         value,
         attachmentMetadata: attachmentMetadata,
       );
-      final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
       await _projectDraftReplicaValues(
         syncId: value.draftSyncId,
-        replicasChanged: changed || withdrawalsChanged,
+        replicasChanged: changed,
       );
-      return changed || withdrawalsChanged;
+      return changed;
     });
   }
 
@@ -9397,12 +9258,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         value,
         attachmentMetadata: attachmentMetadata,
       );
-      final withdrawalsChanged = await _rememberDraftQuoteWithdrawals(value);
       await _projectDraftReplicaValues(
         syncId: value.draftSyncId,
-        replicasChanged: changed || withdrawalsChanged,
+        replicasChanged: changed,
       );
-      return changed || withdrawalsChanged;
+      return changed;
     });
   }
 
@@ -9733,18 +9593,15 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   Future<bool> _storeDraftReplicaValue(
     DraftReplicaValue value, {
     required List<FileMetadataData> attachmentMetadata,
-    bool requireCompleteAttachmentMetadata = true,
   }) async {
     _validateDraftReplicaValue(value);
-    if (requireCompleteAttachmentMetadata) {
-      final metadataIds = attachmentMetadata
-          .map((metadata) => metadata.id)
-          .toList(growable: false);
-      if (!_sameOrderedStrings(value.attachmentMetadataIds, metadataIds)) {
-        throw const FormatException(
-          'Draft replica attachment metadata is incomplete.',
-        );
-      }
+    final metadataIds = attachmentMetadata
+        .map((metadata) => metadata.id)
+        .toList(growable: false);
+    if (!_sameOrderedStrings(value.attachmentMetadataIds, metadataIds)) {
+      throw const FormatException(
+        'Draft replica attachment metadata is incomplete.',
+      );
     }
     final existing = await _draftReplicaValueForActor(
       value.draftSyncId,
@@ -9772,12 +9629,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
                   ),
                   value,
                 )) {
-              await update(draftReplicaValues).replace(
-                value.copyWith(
-                  withdrawnQuoteIds: _draftWithdrawnQuoteIds([existing, value]),
-                ),
-              );
-              return true;
+              return false;
             }
             if (existing.document!.quoteSnapshot!.retracted &&
                 _draftReplicaValuesHaveSameImmutableContent(
@@ -9824,12 +9676,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         throw const FormatException('Cyclic draft causal relationship.');
       }
     }
-    value = value.copyWith(
-      withdrawnQuoteIds: _draftWithdrawnQuoteIds([
-        value,
-        ...otherValues.where(value.dominates),
-      ]),
-    );
     for (final metadata in attachmentMetadata) {
       await _saveIncomingDraftMetadata(metadata);
     }
@@ -9859,14 +9705,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         await _deleteDraftReplicaValue(candidate.itemId);
       }
     }
-    if (!headIds.contains(value.itemId)) return false;
-    final document = value.document;
-    if (document != null &&
-        (_replicasWithdrewQuote([value, ...otherValues], document) ||
-            await _hasWithdrawnDraftSource(document))) {
-      await _withdrawReplicaQuote(value);
-    }
-    return true;
+    return headIds.contains(value.itemId);
   }
 
   void _validateDraftReplicaValue(DraftReplicaValue value) {
@@ -15048,6 +14887,76 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
+  Future<List<LinkedXmppRosterEntry>> getLinkedXmppRoster(String accountJid) =>
+      (select(linkedXmppRosterEntries)..where(
+            (row) =>
+                row.principalJid.equals(principalAccountJid) &
+                row.accountJid.equals(accountJid),
+          ))
+          .get();
+
+  @override
+  Future<void> applyLinkedXmppRoster(
+    String accountJid,
+    List<mox.XmppRosterItem> items, {
+    required bool full,
+  }) => transaction(() async {
+    if (await getLinkedXmppAccount(
+          principalJid: principalAccountJid,
+          accountJid: accountJid,
+        ) ==
+        null) {
+      return;
+    }
+    final previous = {
+      for (final row in await getLinkedXmppRoster(accountJid)) row.peerJid: row,
+    };
+    final obsolete = <String>{if (full) ...previous.keys};
+    final updated = <LinkedXmppRosterEntry>[];
+    for (final item in items) {
+      final address = validatedBareAddress(item.jid);
+      if (address == null || address == accountJid) continue;
+      if (item.subscription == 'remove') {
+        obsolete.add(address);
+        continue;
+      }
+      obsolete.remove(address);
+      updated.add(
+        LinkedXmppRosterEntry(
+          principalJid: principalAccountJid,
+          accountJid: accountJid,
+          peerJid: address,
+          title: item.name?.trim() ?? '',
+          subscription: item.subscription,
+          addedAt: previous[address]?.addedAt ?? DateTime.timestamp(),
+        ),
+      );
+    }
+    await batch((batch) {
+      for (final block in _chunked(obsolete.toList(), batchSize: 900)) {
+        batch.deleteWhere(
+          linkedXmppRosterEntries,
+          (row) =>
+              row.principalJid.equals(principalAccountJid) &
+              row.accountJid.equals(accountJid) &
+              row.peerJid.isIn(block),
+        );
+      }
+      for (final item in updated) {
+        batch.insert(
+          linkedXmppRosterEntries,
+          item,
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+    await _markDirectChatsXmppCapable(
+      updated.map((item) => item.peerJid).toList(),
+      accountJid: accountJid,
+    );
+  });
+
+  @override
   Future<void> saveRosterItem(RosterItem item) async {
     _log.info('Saving roster item');
     await transaction(() async {
@@ -15132,7 +15041,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       } else {
         modified.add(item);
       }
-      final next = RosterItem.fromMox(item);
+      final next = RosterItem.fromMox(
+        item,
+      ).copyWith(addedAt: old == null ? DateTime.timestamp() : old.addedAt);
       await _ensureRosterContactChat(next);
       changed.add(next);
     }
@@ -15682,10 +15593,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       tableUpdates(
             TableUpdateQuery.onAllTables([
               roster,
+              linkedXmppRosterEntries,
               contacts,
               privateContactRecords,
               privateContactDetailFields,
               chats,
+              messages,
             ]),
           )
           .startWith(const <TableUpdate>{})
@@ -15694,6 +15607,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   @override
   Future<List<ContactDirectoryEntry>> getContactDirectoryEntries() async {
+    final activity = await _contactDirectoryActivity();
+    final linkedRoster = await (select(
+      linkedXmppRosterEntries,
+    )..where((row) => row.principalJid.equals(principalAccountJid))).get();
     return _mergeContactDirectoryEntries(
       principalAccountJid,
       await rosterAccessor.selectAll(),
@@ -15707,7 +15624,44 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
               (entry) => OrderingTerm.asc(entry.chatId),
             ]))
           .get(),
+      linkedRoster,
+      activity,
     );
+  }
+
+  Future<Map<(String, String, MessageTransport), DateTime>>
+  _contactDirectoryActivity() async {
+    final latest = CustomExpression<DateTime>('''
+      (SELECT timestamp FROM messages
+       WHERE messages.chat_jid = chats.jid
+         AND pseudo_message_type IS NULL AND retracted = 0
+       ORDER BY ${Messages.timestampMicrosSql} DESC LIMIT 1)
+    ''');
+    final query = selectOnly(chats)
+      ..addColumns([chats.accountJid, chats.peerJid, chats.transport, latest])
+      ..where(
+        chats.type.equals(ChatType.chat.index) &
+            chats.provisional.equals(false) &
+            chats.spam.equals(false),
+      );
+    final result = <(String, String, MessageTransport), DateTime>{};
+    for (final row in await query.get()) {
+      final account = row.read(chats.accountJid);
+      final peer = row.read(chats.peerJid);
+      final transport = row.readWithConverter(chats.transport);
+      final timestamp = row.read(latest);
+      if (account != null &&
+          peer != null &&
+          transport != null &&
+          timestamp != null) {
+        final key = (account, peer, transport);
+        final previous = result[key];
+        if (previous == null || timestamp.isAfter(previous)) {
+          result[key] = timestamp;
+        }
+      }
+    }
+    return result;
   }
 
   @override
@@ -17018,6 +16972,8 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
   List<PrivateContactRecord> privateContacts,
   Map<String, List<PrivateContactDetailFieldEntry>> detailFieldsByAddress,
   List<Chat> chats,
+  List<LinkedXmppRosterEntry> linkedRoster,
+  Map<(String, String, MessageTransport), DateTime> activity,
 ) {
   final rosterByAddress = <String, RosterItem>{};
   for (final item in rosterItems) {
@@ -17102,10 +17058,23 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
   }.toList(growable: false)..sort();
 
   final items = <ContactDirectoryEntry>[];
+  final directoryActivity = <String, DateTime>{};
+  for (final entry in activity.entries) {
+    final (accountJid, peerJid, transport) = entry.key;
+    if (transport.isXmpp && accountJid != principalAccountJid) continue;
+    final current = directoryActivity[peerJid];
+    if (current == null || entry.value.isAfter(current)) {
+      directoryActivity[peerJid] = entry.value;
+    }
+  }
   for (final address in addresses) {
     final roster = rosterByAddress[address];
     final email = emailByAddress[address];
     final privateContact = privateContactsByAddress[address];
+    final privateAddedAt = privateContact?.manual == true
+        ? privateContact?.manualUpdatedAt
+        : null;
+    final rosterAddedAt = roster?.addedAt;
     items.add(
       ContactDirectoryEntry(
         address: address,
@@ -17138,6 +17107,29 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
             _trimmedContactValue(roster?.avatarPath) ??
             avatarPathsByAddress[address],
         subscription: roster?.subscription,
+        addedAt:
+            rosterAddedAt == null ||
+                (privateAddedAt != null &&
+                    privateAddedAt.isBefore(rosterAddedAt))
+            ? privateAddedAt
+            : rosterAddedAt,
+        lastMessageAt: directoryActivity[address],
+      ),
+    );
+  }
+  for (final row in linkedRoster) {
+    items.add(
+      ContactDirectoryEntry(
+        address: row.peerJid,
+        linkedAccountJid: row.accountJid,
+        hasXmppRoster: true,
+        hasEmailContact: false,
+        emailNativeIds: const [],
+        xmppTitle: RosterItem.displayTitleFor(row.peerJid, row.title),
+        subscription: Subscription.fromString(row.subscription),
+        addedAt: row.addedAt,
+        lastMessageAt:
+            activity[(row.accountJid, row.peerJid, MessageTransport.xmpp)],
       ),
     );
   }

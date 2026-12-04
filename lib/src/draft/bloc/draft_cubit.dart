@@ -681,10 +681,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
   }
 
-  Stream<DraftQuoteTarget> watchDraftQuoteTarget(
+  Future<DraftQuoteTarget?> loadDraftQuoteTarget(
     DraftQuoteTarget target, {
     String? chatId,
-  }) => _messageService.watchDraftQuoteTarget(target, chatId: chatId);
+  }) => _messageService.loadDraftQuoteTarget(target, chatId: chatId);
 
   Future<ComposeDraftSeed> prepareReplyDraft({
     required Message message,
@@ -1447,8 +1447,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (quoteTarget != null && quotedMessage == null && snapshot == null) {
       throw const DraftSendFailedException();
     }
-    if (quotedMessage?.retracted == true || snapshot?.retracted == true) {
+    if (snapshot?.retracted == true ||
+        (snapshot == null && quotedMessage?.retracted == true)) {
       quoteTarget = null;
+      quotedMessage = null;
+    } else if (quotedMessage?.retracted == true) {
       quotedMessage = null;
     }
     if (snapshot != null && quotedMessage != null) {
@@ -1683,6 +1686,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             );
       var quotedMessage =
           sourceMessage?.chatId == chatId &&
+              sourceMessage?.retracted == false &&
               quoteTarget?.xmppReferenceId != null
           ? sourceMessage
           : null;
@@ -1691,10 +1695,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       }
       var targetBody = trimmedBody;
       var targetHtml = htmlBody;
-      if (sourceMessage?.retracted == true || snapshot?.retracted == true) {
-        quotedMessage = null;
-      } else if (snapshot != null ||
-          (sourceMessage != null && quotedMessage == null)) {
+      if (snapshot?.retracted != true &&
+          (snapshot != null ||
+              (sourceMessage != null &&
+                  !sourceMessage.retracted &&
+                  quotedMessage == null))) {
         final parts = snapshot == null
             ? sourceMessage!.replyQuoteParts
             : quoteTarget!.savedQuoteParts(sourceMessage);

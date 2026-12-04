@@ -512,11 +512,13 @@ final class LegacyOmemoEngine {
   Future<LegacyOmemoEnvelope> encryptText({
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    bool protectedContent = false,
     void Function()? checkActive,
   }) => _run(
     () => _encryptText(
       plaintext: plaintext,
       recipients: recipients,
+      protectedContent: protectedContent,
       checkActive: checkActive,
     ),
     checkActive: checkActive,
@@ -525,6 +527,7 @@ final class LegacyOmemoEngine {
   Future<LegacyOmemoEnvelope> _encryptText({
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
+    bool protectedContent = false,
     void Function()? checkActive,
   }) async {
     final contentKey = signal.generateRandomBytes(
@@ -535,6 +538,9 @@ final class LegacyOmemoEngine {
       utf8.encode(plaintext),
       secretKey: cryptography.SecretKey(contentKey),
       nonce: iv,
+      aad: protectedContent
+          ? LegacyOmemoContent._authenticatedFormat
+          : const [],
     );
     if (secretBox.mac.bytes.length !=
         LegacyOmemoCodec.authenticationTagLength) {
@@ -546,6 +552,7 @@ final class LegacyOmemoEngine {
     ]);
     return LegacyOmemoEnvelope(
       senderDeviceId: deviceId,
+      protectedContent: protectedContent,
       keys: await _encryptKeyForRecipients(
         keyMaterial: keyAndTag,
         recipients: recipients,
@@ -787,6 +794,9 @@ final class LegacyOmemoEngine {
           mac: cryptography.Mac(authenticationTag),
         ),
         secretKey: cryptography.SecretKey(contentKey),
+        aad: envelope.protectedContent
+            ? LegacyOmemoContent._authenticatedFormat
+            : const [],
       );
       return utf8.decode(cleartext);
     } on cryptography.SecretBoxAuthenticationError catch (error) {
@@ -834,14 +844,6 @@ final class LegacyOmemoEngine {
         _validateLegacyOmemoAgreementKey(message.getBaseKey().serialize());
         _validateLegacyOmemoAgreementKey(message.getIdentityKey().serialize());
         _validateLegacyOmemoSignalMessage(message.getWhisperMessage());
-        final session = await _signalStore.loadSession(sender.signalAddress);
-        if (!session.hasSessionState(
-          message.getMessageVersion(),
-          message.getBaseKey().serialize(),
-        )) {
-          await _signalStore.loadSignedPreKey(message.getSignedPreKeyId());
-          await _signalStore.loadPreKey(preKeyId.value);
-        }
         final identity = message.getIdentityKey();
         final storedIdentity = await _signalStore.getIdentity(
           sender.signalAddress,
@@ -856,6 +858,22 @@ final class LegacyOmemoEngine {
             LegacyOmemoFailure.compromisedDevice,
             address: sender,
           );
+        }
+        final session = await _signalStore.loadSession(sender.signalAddress);
+        if (!session.hasSessionState(
+          message.getMessageVersion(),
+          message.getBaseKey().serialize(),
+        )) {
+          try {
+            await _signalStore.loadSignedPreKey(message.getSignedPreKeyId());
+            await _signalStore.loadPreKey(preKeyId.value);
+          } on signal.InvalidKeyIdException catch (error) {
+            throw LegacyOmemoException(
+              LegacyOmemoFailure.sessionRepairRequired,
+              address: sender,
+              cause: error,
+            );
+          }
         }
         return _LegacyOmemoUnwrappedKey(
           keyMaterial: await cipher.decrypt(message),

@@ -1476,6 +1476,7 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.chats, schema.chats.provisional);
     await m.addColumn(schema.chats, schema.chats.providerInboxHistory);
+    await m.addColumn(schema.chats, schema.chats.pendingRoomBookmark);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     await m.addColumn(schema.messages, schema.messages.omemoEnvelopeDigest);
     await m.addColumn(schema.messages, schema.messages.draftPartSubmitted);
@@ -1497,6 +1498,7 @@ LIMIT 1
     for (final table in <TableInfo<Table, Object?>>[
       schema.legacyOmemoStates,
       schema.linkedXmppAccounts,
+      schema.linkedXmppRosterEntries,
       schema.mailboxHistories,
       schema.mailboxHistoryAliases,
       schema.sentHistoryEntries,

@@ -790,6 +790,7 @@ class _AxichatState extends State<Axichat> {
                         ready: _xmppService.syncedEditsReady,
                         chatReady: (chat) =>
                             _xmppService.canEditSettingsForChat(chat),
+                        rosterReady: _xmppService.canEditRosterForAccount,
                         child: const MaterialAxichat(),
                       ),
                     ),

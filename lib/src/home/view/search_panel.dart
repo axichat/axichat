@@ -295,40 +295,41 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                                         ),
                                       ),
                                 ),
-                            AxiDropdown<SearchSortOrder>(
-                              value: sortValue,
-                              onChanged: (value) {
-                                locate<HomeBloc>().add(
-                                  HomeSearchSortChanged(
-                                    value,
-                                    tab: tab,
-                                    slot: searchSlot,
-                                  ),
-                                );
-                              },
-                              options: SearchSortOrder.values
-                                  .map(
-                                    (order) =>
-                                        AxiDropdownOption<SearchSortOrder>(
-                                          value: order,
-                                          label: searchPresentation.sortLabels
-                                              .label(order, l10n),
-                                          child: Text(
-                                            searchPresentation.sortLabels.label(
-                                              order,
-                                              l10n,
+                            if (tab == HomeTab.contacts)
+                              const ContactsSortControl()
+                            else
+                              AxiDropdown<SearchSortOrder>(
+                                value: sortValue,
+                                onChanged: (value) {
+                                  locate<HomeBloc>().add(
+                                    HomeSearchSortChanged(
+                                      value,
+                                      tab: tab,
+                                      slot: searchSlot,
+                                    ),
+                                  );
+                                },
+                                options: SearchSortOrder.values
+                                    .map(
+                                      (order) =>
+                                          AxiDropdownOption<SearchSortOrder>(
+                                            value: order,
+                                            label: searchPresentation.sortLabels
+                                                .label(order, l10n),
+                                            child: Text(
+                                              searchPresentation.sortLabels
+                                                  .label(order, l10n),
                                             ),
                                           ),
-                                        ),
-                                  )
-                                  .toList(),
-                              selectedBuilder: (_, _) => Text(
-                                l10n.commonLabeledValue(
-                                  l10n.commonSort,
-                                  sortLabel,
+                                    )
+                                    .toList(),
+                                selectedBuilder: (_, _) => Text(
+                                  l10n.commonLabeledValue(
+                                    l10n.commonSort,
+                                    sortLabel,
+                                  ),
                                 ),
                               ),
-                            ),
                             if (filters.length > 1 &&
                                 effectiveFilterId != null) ...[
                               AxiDropdown<SearchFilterId>(

@@ -115,6 +115,8 @@ import 'package:logging/logging.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:moxxmpp/src/util/queue.dart' show StanzaQueueOverflowException;
+// ignore: implementation_imports
+import 'package:moxxmpp/src/xeps/xep_0198/types.dart' show StreamManagementData;
 import 'package:moxxmpp_socket_tcp/moxxmpp_socket_tcp.dart' as mox_tcp;
 import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 import 'package:image/image.dart' as img;
@@ -1551,17 +1553,10 @@ class XmppService extends XmppBase
         emitXmppOperation(event);
       })
       ..registerHandler<mox.StanzaAckedEvent>((event) async {
-        final stanzaId = event.stanza.id;
         final accountJid = myJid;
-        if (stanzaId == null || accountJid == null) return;
-        await _dbOp<XmppDatabase>((db) async {
-          final message = await db.getMessageByAccountStanzaId(
-            accountJid: accountJid,
-            stanzaId: stanzaId,
-          );
-          if (message == null) return;
-          await db.markMessageAcked(message.stanzaID, chatId: message.chatId);
-        });
+        if (accountJid != null) {
+          await _applyStreamAcknowledgment(event, accountJid);
+        }
       })
       ..registerHandler<mox.ResourceBoundEvent>((event) async {
         _xmppLogger.info('Bound resource: ${event.resource}...');
@@ -6853,15 +6848,26 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 }
 
-class XmppStreamManagementManager extends mox.StreamManagementManager
-    implements mox.CarbonsSessionStore {
-  XmppStreamManagementManager({required this.owner})
-    : super(ackTimeout: ackTimeoutDuration);
+class SessionStreamManagementManager extends mox.StreamManagementManager {
+  SessionStreamManagementManager()
+    : super(ackTimeout: XmppStreamManagementManager.ackTimeoutDuration);
 
-  static const ackTimeoutDuration = Duration(minutes: 2);
-
-  final XmppService owner;
-  final _log = Logger('XmppStreamManagementManager');
+  @override
+  bool shouldTriggerAckedEvent(mox.Stanza stanza) {
+    return stanza.tag == 'message' &&
+        stanza.id != null &&
+        (stanza.firstTag('body') != null ||
+            stanza.firstTag('x', xmlns: mox.oobDataXmlns) != null ||
+            stanza.firstTag('file-sharing', xmlns: mox.sfsXmlns) != null ||
+            stanza.firstTag(
+                  'file-upload',
+                  xmlns: mox.fileUploadNotificationXmlns,
+                ) !=
+                null ||
+            stanza.firstTag('encrypted', xmlns: mox.omemoXmlns) != null ||
+            stanza.firstTag('encrypted', xmlns: LegacyOmemoCodec.namespace) !=
+                null);
+  }
 
   @override
   List<mox.StanzaHandler> getIncomingPreStanzaHandlers() => super
@@ -6883,7 +6889,6 @@ class XmppStreamManagementManager extends mox.StreamManagementManager
         ),
       )
       .toList(growable: false);
-
   @override
   List<mox.StanzaHandler> getOutgoingPostStanzaHandlers() => super
       .getOutgoingPostStanzaHandlers()
@@ -6904,6 +6909,16 @@ class XmppStreamManagementManager extends mox.StreamManagementManager
         ),
       )
       .toList(growable: false);
+}
+
+class XmppStreamManagementManager extends SessionStreamManagementManager
+    implements mox.CarbonsSessionStore {
+  XmppStreamManagementManager({required this.owner});
+
+  static const ackTimeoutDuration = Duration(minutes: 2);
+
+  final XmppService owner;
+  final _log = Logger('XmppStreamManagementManager');
 
   static const keyPrefix = 'stream_management';
   final clientToServerCountKey = XmppStateStore.registerKey('${keyPrefix}_c2s');
@@ -7087,23 +7102,6 @@ class XmppStreamManagementManager extends mox.StreamManagementManager
       await setState(state.copyWith(c2s: event.h));
     }
     await super.onXmppEvent(event);
-  }
-
-  @override
-  bool shouldTriggerAckedEvent(mox.Stanza stanza) {
-    return stanza.tag == 'message' &&
-        stanza.id != null &&
-        (stanza.firstTag('body') != null ||
-            stanza.firstTag('x', xmlns: mox.oobDataXmlns) != null ||
-            stanza.firstTag('file-sharing', xmlns: mox.sfsXmlns) != null ||
-            stanza.firstTag(
-                  'file-upload',
-                  xmlns: mox.fileUploadNotificationXmlns,
-                ) !=
-                null ||
-            stanza.firstTag('encrypted', xmlns: mox.omemoXmlns) != null ||
-            stanza.firstTag('encrypted', xmlns: LegacyOmemoCodec.namespace) !=
-                null);
   }
 }
 

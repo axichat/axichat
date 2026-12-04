@@ -9825,7 +9825,29 @@ class AppLocalizationsFr extends AppLocalizations {
       'Laissez les champs du serveur vides pour utiliser les paramètres DNS du domaine du compte.';
 
   @override
-  String get linkedXmppEnableAccount => 'Activer le compte';
+  String get mucRoomBookmarkPending =>
+      'Salon favori en attente de synchronisation';
+
+  @override
+  String get draftSyncProtectedContent =>
+      'Conservé sur cet appareil pour protéger la conversation';
+
+  @override
+  String get contactsSortAlphabetical => 'Ordre alphabétique';
+
+  @override
+  String get contactsSortRecentlyAdded => 'Ajoutés récemment';
+
+  @override
+  String get contactsSortRecentlyTalkedTo => 'Conversations récentes';
+
+  @override
+  String contactsRosterAccount(String account) {
+    return 'Contacts de $account';
+  }
+
+  @override
+  String get linkedXmppEnableAccount => 'Activer';
 
   @override
   String get linkedXmppDisableAccount => 'Désactiver le compte';
@@ -9893,7 +9915,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatEncryptionDescription =>
-      'OMEMO chiffre le contenu des messages et les fichiers, mais les nouveaux appareils peuvent ne pas déchiffrer les anciens messages archivés. Les réactions, les accusés de réception, les références de réponse et les métadonnées de routage restent visibles par les serveurs. Utilisez le texte en clair uniquement avec les clients qui ne prennent pas en charge l’ancien OMEMO.';
+      'OMEMO chiffre le contenu des messages et les fichiers, mais les nouveaux appareils peuvent ne pas déchiffrer les anciens messages archivés. Les réactions et les invitations nécessitent des appareils compatibles. Les serveurs peuvent toujours voir les indicateurs de saisie, les accusés de réception et de lecture, et les métadonnées de routage.';
 
   @override
   String get chatEncryptionEnableAction => 'Chiffrer les messages';

@@ -103,6 +103,14 @@ mixin _RosterChatProjection on _$XmppDrift {
   Join _joinChatRoster($ChatsTable chat) =>
       leftOuterJoin(roster, _rosterMatchesChat(chat));
 
+  Expression<bool> _linkedRosterMatchesChat($ChatsTable chat) =>
+      linkedXmppRosterEntries.principalJid.equals(principalAccountJid) &
+      linkedXmppRosterEntries.accountJid.equalsExp(chat.accountJid) &
+      linkedXmppRosterEntries.peerJid.equalsExp(chat.peerJid) &
+      chat.type.equals(ChatType.chat.index) &
+      chat.transport.equals(MessageTransport.xmpp.index) &
+      chat.archiveSourceChatId.isNull();
+
   GenerationContext get _rosterChatJoinContext {
     final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
     _rosterMatchesChat(chats).writeInto(context);
@@ -125,6 +133,12 @@ mixin _RosterChatProjection on _$XmppDrift {
     if (stored == null) return null;
     final chat = _sessionChat(stored);
     final item = row.readTableOrNull(roster);
+    final linkedItem = row.readTableOrNull(linkedXmppRosterEntries);
+    if (linkedItem != null) {
+      return chat.copyWith(
+        rosterContact: (jid: linkedItem.peerJid, title: linkedItem.title),
+      );
+    }
     return item == null
         ? chat
         : chat.copyWith(rosterContact: (jid: item.jid, title: item.title));
@@ -163,21 +177,27 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     useColumns: false,
   );
 
-  List<OrderingTerm> get _activityOrder => [
-    OrderingTerm.asc(_previewMessage.rowId.isNull()),
-    OrderingTerm.desc(
-      coalesce<int>([
-        _previewMessage._instantMicros,
-        CustomExpression<int>(
-          Messages.timestampMicrosSql.replaceAll(
-            'timestamp',
-            'chats.last_change_timestamp',
-          ),
-        ),
-      ]),
-    ),
-    OrderingTerm.asc(table.chatId),
-  ];
+  List<OrderingTerm> get _activityOrder {
+    final lastChangeMicros = CustomExpression<int>(
+      Messages.timestampMicrosSql.replaceAll(
+        'timestamp',
+        'chats.last_change_timestamp',
+      ),
+    );
+    final hasRoomActivity =
+        table.type.equals(ChatType.groupChat.index) &
+        table.transport.equals(MessageTransport.xmpp.index) &
+        lastChangeMicros.isBiggerThanValue(
+          Chat.emptyActivityTimestamp.microsecondsSinceEpoch,
+        );
+    return [
+      OrderingTerm.asc(_previewMessage.rowId.isNull() & hasRoomActivity.not()),
+      OrderingTerm.desc(
+        coalesce<int>([_previewMessage._instantMicros, lastChangeMicros]),
+      ),
+      OrderingTerm.asc(table.chatId),
+    ];
+  }
 
   String _latestPreviewRowSql() {
     final db = attachedDatabase;
@@ -548,30 +568,42 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return existsQuery(
           selectOnly(roster)
             ..addColumns([const Constant(1)])
-            ..where(roster.addressKey.equalsExp(table.peerJid)),
+            ..where(
+              attachedDatabase._rosterMatchesChat(table) |
+                  (table.transport.equals(MessageTransport.email.index) &
+                      roster.addressKey.equalsExp(table.peerJid)),
+            ),
         ) |
         existsQuery(
-          selectOnly(contacts)
+          selectOnly(attachedDatabase.linkedXmppRosterEntries)
             ..addColumns([const Constant(1)])
-            ..where(
-              contacts.addressKey.equalsExp(table.peerJid) &
-                  contacts.active.equals(true) &
-                  (contacts.manual.equals(true) |
-                      contacts.favorited.equals(true) |
-                      (contacts.displayNameOverride.isNotNull() &
-                          contacts.displayNameOverride.length.isBiggerThanValue(
-                            0,
-                          )) |
-                      existsQuery(
-                        selectOnly(fields)
-                          ..addColumns([const Constant(1)])
-                          ..where(
-                            fields.addressKey.equalsExp(contacts.addressKey) &
-                                fields.active.equals(true),
-                          ),
-                      )),
-            ),
-        );
+            ..where(attachedDatabase._linkedRosterMatchesChat(table)),
+        ) |
+        ((table.accountJid.equals(attachedDatabase.principalAccountJid) |
+                table.transport.equals(MessageTransport.email.index)) &
+            existsQuery(
+              selectOnly(contacts)
+                ..addColumns([const Constant(1)])
+                ..where(
+                  contacts.addressKey.equalsExp(table.peerJid) &
+                      contacts.active.equals(true) &
+                      (contacts.manual.equals(true) |
+                          contacts.favorited.equals(true) |
+                          (contacts.displayNameOverride.isNotNull() &
+                              contacts.displayNameOverride.length
+                                  .isBiggerThanValue(0)) |
+                          existsQuery(
+                            selectOnly(fields)
+                              ..addColumns([const Constant(1)])
+                              ..where(
+                                fields.addressKey.equalsExp(
+                                      contacts.addressKey,
+                                    ) &
+                                    fields.active.equals(true),
+                              ),
+                          )),
+                ),
+            ));
   }
 
   Expression<bool> get _knownSender {
@@ -670,6 +702,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final query =
         select(table).join([
           attachedDatabase._joinChatRoster(table),
+          leftOuterJoin(
+            attachedDatabase.linkedXmppRosterEntries,
+            attachedDatabase._linkedRosterMatchesChat(table),
+          ),
           _joinPreviewMessage,
           leftOuterJoin(
             linked,
