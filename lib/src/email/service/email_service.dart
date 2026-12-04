@@ -15039,24 +15039,158 @@ class EmailService {
     return true;
   }
 
+  Future<
+    ({
+      EmailPartManifest candidates,
+      EmailPartManifest manifest,
+      List<DeltaMessage> parts,
+    })?
+  >
+  _loadNativeEmailParts(
+    DeltaMessage selected, {
+    required int accountId,
+    required String? subject,
+  }) async {
+    final ids = await _transport.getMessageIdsByRfc724Mid(
+      selected.id,
+      accountId: accountId,
+    );
+    final candidates = EmailPartManifest.fromIds(ids);
+    if (candidates == null || !candidates.ids.contains(selected.id)) {
+      return null;
+    }
+    final fetched = await _transport.getMessages(ids, accountId: accountId);
+    if (fetched.length != ids.length ||
+        !setEquals(candidates.ids, fetched.map((part) => part.id).toSet()) ||
+        fetched.any((part) => part.chatId != selected.chatId)) {
+      return null;
+    }
+    final parts = selectEmailPartsBySubject(
+      fetched,
+      subject,
+      (part) => part.subject,
+    );
+    final manifest = parts.length == fetched.length
+        ? candidates
+        : EmailPartManifest.fromIds(parts.map((part) => part.id));
+    if (manifest == null || !manifest.ids.contains(selected.id)) return null;
+    return (candidates: candidates, manifest: manifest, parts: parts);
+  }
+
+  Future<
+    ({
+      String mailbox,
+      EmailPartManifest manifest,
+      Map<Message, DeltaMessage> parts,
+    })?
+  >
+  _loadLegacyEmailPartMembership(EmailMessageView view) async {
+    final source = view.message;
+    final mailbox = validatedEmailAddress(view.chat.accountJid);
+    final accountId = source.deltaAccountId;
+    if (mailbox == null ||
+        accountId == null ||
+        source.retracted ||
+        normalizeEmailMessageId(source.originID) == null) {
+      return null;
+    }
+    final accounts = _usableDeltaAccountIds(await _transport.accountIds());
+    if (!accounts.contains(accountId) ||
+        !sameNormalizedAddressValue(
+          mailbox,
+          await _validatedDeltaAccountAddress(accountId),
+        )) {
+      return null;
+    }
+    final native = await _validatedActiveDeltaMessage(
+      source,
+      activeAccountIds: accounts,
+    );
+    if (native == null || native.message.timestamp == null) return null;
+    final group = await _loadNativeEmailParts(
+      native.message,
+      accountId: accountId,
+      subject: source.subject,
+    );
+    if (group == null ||
+        group.parts.any(
+          (part) =>
+              part.downloadIncomplete ||
+              part.downloadState == DeltaDownloadState.undecipherable ||
+              !sameNormalizedAddressValue(
+                part.senderAddress,
+                source.senderJid,
+              ) ||
+              part.timestamp != native.message.timestamp,
+        )) {
+      return null;
+    }
+    final rows = await _trackAppDatabaseOperation(
+      () async => (await _databaseBuilder()).getMessagesByDeltaIds(
+        group.manifest.ids,
+        deltaAccountId: accountId,
+        chatId: source.chatId,
+      ),
+    );
+    if (rows.length != group.parts.length ||
+        !setEquals(
+          group.manifest.ids,
+          rows.map((row) => row.deltaMsgId).nonNulls.toSet(),
+        ) ||
+        !rows.any(
+          (row) =>
+              row.stanzaID == source.stanzaID &&
+              row.deltaMsgId == source.deltaMsgId,
+        ) ||
+        !haveCompatibleRfcEmailSubjects([source, ...rows]) ||
+        rows.any(
+          (row) =>
+              row.retracted ||
+              row.emailPartRoot != null ||
+              row.senderJid != source.senderJid ||
+              row.deltaChatId != source.deltaChatId ||
+              row.originID != source.originID,
+        )) {
+      return null;
+    }
+    final nativeById = {for (final part in group.parts) part.id: part};
+    return (
+      mailbox: mailbox,
+      manifest: group.manifest,
+      parts: {for (final row in rows) row: nativeById[row.deltaMsgId]!},
+    );
+  }
+
   Future<void> refreshStoredEmailMime(EmailMessageView view) async {
-    if (!view.needsMimeSectionRefresh ||
+    if ((!view.needsMimeSectionRefresh && !view.needsLegacyMimeRepair) ||
         view.message.chatId != view.chat.chatId) {
       return;
     }
     final deadline = DateTime.timestamp().add(_pendingEmailBodyDownloadTimeout);
     final generation = _contentPreparationGeneration;
-    final canRepairSections =
-        view.parts.any((part) => !part.hasMimeSectionProjection) &&
-        view.storedContent != null;
     final retainedBodies = <Message, DeltaMessageRfc822Body>{};
     try {
-      for (final part in view.parts) {
-        if (!view.message.hasSameStoredEmailParts(part) ||
-            !part.hasCurrentRfc822BodyContent ||
-            part.retracted ||
-            (part.emailOriginalEnvelope != null &&
-                (!canRepairSections || part.hasMimeSectionProjection))) {
+      final legacyResult = view.needsLegacyMimeRepair
+          ? await _withPendingEmailBodyDownloadBudgetResult(
+              () => _loadLegacyEmailPartMembership(view),
+              deadline: deadline,
+              pendingHydrationGeneration: generation,
+            )
+          : null;
+      final legacy = legacyResult?.value;
+      if (legacyResult != null && legacy == null) return;
+      final canRepairSections =
+          legacy != null ||
+          (view.parts.any((part) => !part.hasMimeSectionProjection) &&
+              view.storedContent != null);
+      var retainedOriginalCount = 0;
+      for (final part in legacy?.parts.keys ?? view.parts) {
+        if (legacy == null &&
+            (!view.message.hasSameStoredEmailParts(part) ||
+                !part.hasCurrentRfc822BodyContent ||
+                part.retracted ||
+                (part.emailOriginalEnvelope != null &&
+                    (!canRepairSections || part.hasMimeSectionProjection)))) {
           continue;
         }
         final result = await _withPendingEmailBodyDownloadBudgetResult(
@@ -15066,6 +15200,7 @@ class EmailService {
         );
         if (!result.completed) return;
         final mime = result.value;
+        if (mime?.isOriginalEnvelope == true) retainedOriginalCount += 1;
         if (mime == null ||
             !mime.isAvailable ||
             mime.exceedsStoredTextLimit ||
@@ -15086,6 +15221,16 @@ class EmailService {
         }
         retainedBodies[part] = mime;
       }
+      if (legacy != null) {
+        if (retainedOriginalCount != 1) return;
+        final originals = retainedBodies.values.where(
+          (mime) => mime.isOriginalEnvelope,
+        );
+        final original = originals.singleOrNull;
+        if (original == null || !original.isMixedBody || !original.hasBody) {
+          return;
+        }
+      }
       if (retainedBodies.isEmpty ||
           generation != _contentPreparationGeneration) {
         return;
@@ -15094,54 +15239,114 @@ class EmailService {
         final db = await _databaseBuilder();
         await db.transaction(() async {
           if (generation != _contentPreparationGeneration) return;
-          for (final entry in retainedBodies.entries) {
-            final part = entry.key;
-            final mime = entry.value;
+          final currentParts = <Message, Message>{};
+          for (final part in legacy?.parts.keys ?? retainedBodies.keys) {
             final current = await db.getMessageByStanzaID(
               part.stanzaID,
               chatId: part.chatId,
             );
             if (current == null ||
                 current.retracted ||
-                !part.hasSameStoredEmailParts(current) ||
+                current.emailPartRoot != part.emailPartRoot ||
+                current.deltaAccountId != part.deltaAccountId ||
+                current.deltaChatId != part.deltaChatId ||
                 current.deltaMsgId != part.deltaMsgId ||
+                current.senderJid != part.senderJid ||
+                current.originID != part.originID ||
+                current.subject != part.subject ||
                 current.rfc822BodyStatus != part.rfc822BodyStatus ||
                 current.body != part.body ||
                 current.htmlBody != part.htmlBody) {
+              if (legacy != null) return;
               continue;
             }
-            final projected = (await _messageWithRfc822BodyContent(
-              message: current,
-              rfc822Body: mime,
-            )).message;
-            if (!projected.hasCurrentRfc822BodyContent) continue;
-            if (mime.isMixedBody) {
-              if (!current.hasMimeSectionProjection) {
-                await db.updateMessage(projected);
-              }
-              continue;
+            currentParts[part] = current;
+          }
+          var repairedSections = false;
+          for (final entry in currentParts.entries) {
+            final current = entry.value;
+            final sourcePart = legacy?.parts[entry.key];
+            var next = legacy != null && sourcePart != null
+                ? current.withEmailPartManifest(
+                    mailbox: legacy.mailbox,
+                    manifest: legacy.manifest,
+                    hasFile: sourcePart.hasAttachmentMetadata,
+                  )
+                : current;
+            final mime = retainedBodies[entry.key];
+            if (mime != null) {
+              final updated = await _refreshStoredMimePart(db, next, mime);
+              repairedSections |=
+                  mime.isMixedBody &&
+                  !next.hasMimeSectionProjection &&
+                  updated.hasMimeSectionProjection;
+              next = updated;
             }
-            if (current.emailOriginalEnvelope != null ||
-                (current.body?.trim() ?? '') !=
-                    (projected.body?.trim() ?? '') ||
-                current.normalizedHtmlBody != projected.normalizedHtmlBody) {
-              continue;
-            }
-            await db.updateMessage(
-              current.copyWith(
-                pseudoMessageData: {
-                  ...?current.pseudoMessageData,
-                  'emailOriginalEnvelope': mime.isOriginalEnvelope,
-                },
-              ),
-            );
+            if (next != current) await db.updateMessage(next);
+          }
+          if (repairedSections) {
+            await db.repairChatSummaryFromMessages(view.message.chatId);
           }
         });
       });
     } on Exception catch (error) {
       if (!_isEmailContentReadFailure(error)) rethrow;
-      _log.fine('Could not refresh stored email provenance.', error);
+      _log.fine('Could not refresh stored email MIME.', error);
     }
+  }
+
+  Future<Message> _refreshStoredMimePart(
+    XmppDatabase db,
+    Message current,
+    DeltaMessageRfc822Body mime,
+  ) async {
+    final prepared = await _messageWithRfc822BodyContent(
+      message: current,
+      rfc822Body: mime,
+    );
+    final projected = prepared.message;
+    if (!projected.hasCurrentRfc822BodyContent) return current;
+    final cleaned = LegacyShareMarker.cleanedBody(
+      plainText: projected.body,
+      html: projected.htmlBody,
+    );
+    final body = cleaned == null
+        ? projected
+        : LegacyShareMarker.withCleanedProjection(
+            projected,
+            rawBody: projected.body,
+            cleanedBody: cleaned,
+          );
+    if (mime.isMixedBody) {
+      final accountId = current.deltaAccountId;
+      final deltaId = current.deltaMsgId;
+      if (current.hasMimeSectionProjection ||
+          accountId == null ||
+          deltaId == null) {
+        return current;
+      }
+      return _reconcileEmailBodyLinkMedia(
+        db,
+        body,
+        prepared.linkMediaAction,
+        accountId: accountId,
+        deltaId: deltaId,
+      );
+    }
+    if (current.emailOriginalEnvelope != null ||
+        current.normalizedHtmlBody != body.normalizedHtmlBody ||
+        ((current.body?.trim() ?? '') != (body.body?.trim() ?? '') &&
+            !(current.body == null &&
+                mime.displayPlainBody == null &&
+                current.normalizedHtmlBody != null))) {
+      return current;
+    }
+    return current.copyWith(
+      pseudoMessageData: {
+        ...?current.pseudoMessageData,
+        'emailOriginalEnvelope': mime.isOriginalEnvelope,
+      },
+    );
   }
 
   Future<EmailMessageView?> loadEmailContent(EmailMessageView initial) async {
@@ -15179,34 +15384,13 @@ class EmailService {
         _pendingEmailBodyDownloadTimeout,
       );
       for (var pass = 0; pass < 2; pass++) {
-        final ids = await _transport.getMessageIdsByRfc724Mid(
-          native.message.id,
+        final group = await _loadNativeEmailParts(
+          native.message,
           accountId: accountId,
+          subject: selected.subject,
         );
-        final candidates = EmailPartManifest.fromIds(ids);
-        if (candidates == null || !candidates.ids.contains(native.message.id)) {
-          return null;
-        }
-        final fetched = await _transport.getMessages(ids, accountId: accountId);
-        if (fetched.length != ids.length ||
-            !setEquals(
-              candidates.ids,
-              fetched.map((part) => part.id).toSet(),
-            ) ||
-            fetched.any((part) => part.chatId != native.message.chatId)) {
-          return null;
-        }
-        final parts = selectEmailPartsBySubject(
-          fetched,
-          selected.subject,
-          (part) => part.subject,
-        );
-        final manifest = parts.length == fetched.length
-            ? candidates
-            : EmailPartManifest.fromIds(parts.map((part) => part.id));
-        if (manifest == null || !manifest.ids.contains(native.message.id)) {
-          return null;
-        }
+        if (group == null) return null;
+        final (:candidates, :manifest, :parts) = group;
         if (complete != null &&
             (manifest.ids.length != complete.parts.length ||
                 complete.parts.any(
@@ -15256,7 +15440,7 @@ class EmailService {
             native.message.id,
             accountId: accountId,
           );
-          if (currentIds.length == ids.length &&
+          if (currentIds.length == candidates.ids.length &&
               setEquals(candidates.ids, currentIds.toSet())) {
             break;
           }
@@ -18299,20 +18483,13 @@ class EmailService {
         )) {
           return false;
         }
-        final updated = switch (prepared.linkMediaAction) {
-          _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody =>
-            await syncEmailLinkMediaMetadataFromText(
-              db: db,
-              message: prepared.message,
-              deltaAccountId: accountId,
-              deltaMsgId: deltaId,
-              text: prepared.message.body,
-            ),
-          _EmailLinkMediaMetadataHydrationAction.preserveExisting =>
-            prepared.message,
-          _EmailLinkMediaMetadataHydrationAction.deferUntilHtmlDerivation =>
-            prepared.message,
-        };
+        final updated = await _reconcileEmailBodyLinkMedia(
+          db,
+          prepared.message,
+          prepared.linkMediaAction,
+          accountId: accountId,
+          deltaId: deltaId,
+        );
         await db.updateMessage(updated);
         if (!_pendingEmailBodyHydrationCanContinue(
           deadline: deadline,
@@ -18510,6 +18687,25 @@ class EmailService {
       timedOut: false,
       linkMediaAction:
           _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
+    );
+  }
+
+  Future<Message> _reconcileEmailBodyLinkMedia(
+    XmppDatabase db,
+    Message message,
+    _EmailLinkMediaMetadataHydrationAction action, {
+    required int accountId,
+    required int deltaId,
+  }) async {
+    if (action != _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody) {
+      return message;
+    }
+    return syncEmailLinkMediaMetadataFromText(
+      db: db,
+      message: message,
+      deltaAccountId: accountId,
+      deltaMsgId: deltaId,
+      text: message.body,
     );
   }
 

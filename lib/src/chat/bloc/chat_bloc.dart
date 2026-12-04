@@ -1189,7 +1189,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final rfcParts = await _messageService.loadEmailMessagesByRfcGroup(
         message,
       );
-      final siblings = message.emailPartsWithoutConflictingRoots(
+      final siblings = message.selectedEmailParts(
         rfcParts.where(message.hasSameEmailRfcGroup).toList(growable: false),
       );
       for (final sibling in siblings) {

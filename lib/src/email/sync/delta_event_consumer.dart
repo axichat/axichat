@@ -5273,7 +5273,6 @@ class DeltaEventConsumer {
       html: rawHtml,
     );
     if (cleaned == null) return message;
-    final cleanedHtml = LegacyShareMarker.stripInjectedToken(message.htmlBody);
     String? body = cleaned;
     if (sameNormalizedAddressValue(message.senderJid, _selfJid) &&
         message.subject != null &&
@@ -5292,14 +5291,10 @@ class DeltaEventConsumer {
         body = saved.body;
       }
     }
-    final metadata = message.pseudoMessageData;
-    return message.copyWith(
-      body: body,
-      htmlBody: cleanedHtml,
-      pseudoMessageData:
-          message.emailTextSource == EmailTextSource.mixed && body != rawBody
-          ? (Map<String, dynamic>.of(metadata!)..remove('emailTextSections'))
-          : metadata,
+    return LegacyShareMarker.withCleanedProjection(
+      message,
+      rawBody: rawBody,
+      cleanedBody: body,
     );
   }
 

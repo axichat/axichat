@@ -60,8 +60,9 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     );
     if (_requestedMimeSectionRefresh ||
         view == null ||
-        view.message.emailPartRoot == null ||
-        !view.needsMimeSectionRefresh) {
+        (!view.needsLegacyMimeRepair &&
+            (view.message.emailPartRoot == null ||
+                !view.needsMimeSectionRefresh))) {
       return;
     }
     _requestedMimeSectionRefresh = true;

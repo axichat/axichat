@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/storage/models.dart';
 
 class LegacyShareMarker {
   static const int _minCapabilityLength = 16;
@@ -95,5 +96,23 @@ class LegacyShareMarker {
     }
     if (!_visibleTokenHintPattern.hasMatch(normalized)) return null;
     return _stripPlainText(HtmlContentCodec.toPlainText(normalized));
+  }
+
+  static Message withCleanedProjection(
+    Message message, {
+    required String? rawBody,
+    required String? cleanedBody,
+  }) {
+    final html = stripInjectedToken(message.htmlBody);
+    final data = message.pseudoMessageData;
+    return message.copyWith(
+      body: cleanedBody,
+      htmlBody: html,
+      pseudoMessageData:
+          message.emailTextSource == EmailTextSource.mixed &&
+              (cleanedBody != rawBody || html != message.htmlBody)
+          ? ({...?data}..remove('emailTextSections'))
+          : data,
+    );
   }
 }
