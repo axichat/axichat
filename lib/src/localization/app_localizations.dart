@@ -11872,6 +11872,12 @@ abstract class AppLocalizations {
   /// **'Couldn’t open the saved file or folder.'**
   String get transferOpenFailed;
 
+  /// No description provided for @transferOpenInFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in the Files app.\n{filename}'**
+  String transferOpenInFiles(String filename);
+
   /// No description provided for @transferFailed.
   ///
   /// In en, this message translates to:

@@ -2882,6 +2882,14 @@
   "transferSaved": "Saved",
   "transferOpenFolder": "Open folder",
   "transferOpenFailed": "Couldn’t open the saved file or folder.",
+  "transferOpenInFiles": "Open in the Files app.\n{filename}",
+  "@transferOpenInFiles": {
+    "placeholders": {
+      "filename": {
+        "type": "String"
+      }
+    }
+  },
   "transferFailed": "Unable to save",
   "calendarImportFormatsDescription": "Import .ics calendars or restore an Axichat .json backup.",
   "calendarExportIcsDescription": "Use in other calendar apps.",

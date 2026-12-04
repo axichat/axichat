@@ -6995,6 +6995,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’ouvrir le fichier enregistré ou le dossier.';
 
   @override
+  String transferOpenInFiles(String filename) {
+    return 'Ouvrez le fichier dans Fichiers.\n$filename';
+  }
+
+  @override
   String get transferFailed => 'Impossible d’enregistrer';
 
   @override

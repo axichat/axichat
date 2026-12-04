@@ -140,6 +140,7 @@
   "transferCancelled": "Annulé",
   "transferSaved": "Enregistré",
   "transferOpenFolder": "Ouvrir le dossier",
+  "transferOpenInFiles": "Ouvrez le fichier dans Fichiers.\n{filename}",
   "transferOpenFailed": "Impossible d’ouvrir le fichier enregistré ou le dossier.",
   "transferFailed": "Impossible d’enregistrer",
   "calendarImportFormatsDescription": "Importez un calendrier .ics ou restaurez une sauvegarde Axichat .json.",

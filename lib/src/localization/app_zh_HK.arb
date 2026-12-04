@@ -140,6 +140,7 @@
   "transferCancelled": "已取消",
   "transferSaved": "已儲存",
   "transferOpenFolder": "開啟資料夾",
+  "transferOpenInFiles": "請在「檔案」應用程式中開啟。\n{filename}",
   "transferOpenFailed": "無法開啟已儲存的檔案或資料夾。",
   "transferFailed": "無法儲存",
   "calendarImportFormatsDescription": "匯入 .ics 日曆或還原 Axichat .json 備份。",

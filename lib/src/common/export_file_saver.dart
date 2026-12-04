@@ -39,10 +39,17 @@ class ExportCancelledException implements Exception {
 }
 
 class ExportSaveResult {
-  const ExportSaveResult(this.outcome, {this.filename, this.destination});
+  const ExportSaveResult(
+    this.outcome, {
+    this.filename,
+    this.destination,
+    String? requestedFilename,
+  }) : _requestedFilename = requestedFilename;
+
   final ExportSaveOutcome outcome;
   final String? filename;
   final String? destination;
+  final String? _requestedFilename;
 
   bool canOpenDestination(TargetPlatform platform, {bool folderOnly = false}) {
     final location = destination;
@@ -70,7 +77,7 @@ class ExportSaveResult {
       try {
         return await ExportDestination._channel.invokeMethod<bool>(
               'viewDocument',
-              {'location': location},
+              {'location': location, 'requestedFilename': _requestedFilename},
             ) ==
             true;
       } on PlatformException {
@@ -156,22 +163,28 @@ Future<ExportSaveResult> savePreparedExport({
     );
     destinationLocation = saved.location;
     written = true;
+    final openLabel =
+        !openFolderOnly &&
+            platform == TargetPlatform.android &&
+            Uri.tryParse(saved.location)?.scheme == 'content'
+        ? l10n.commonOpen
+        : null;
     notifications.completeTransferNotification(
       id: notificationId,
       title: l10n.transferSaved,
       filename: saved.filename,
+      requestedFilename: filename,
       destination: saved.location,
-      openLabel:
-          !openFolderOnly &&
-              platform == TargetPlatform.android &&
-              Uri.tryParse(saved.location)?.scheme == 'content'
-          ? l10n.commonOpen
-          : null,
+      openLabel: openLabel,
+      openFallback: openLabel == null
+          ? null
+          : l10n.transferOpenInFiles(saved.filename),
     );
     return ExportSaveResult(
       ExportSaveOutcome.saved,
       filename: saved.filename,
       destination: saved.location,
+      requestedFilename: filename,
     );
   } on ExportCancelledException {
     return const ExportSaveResult(ExportSaveOutcome.cancelled);

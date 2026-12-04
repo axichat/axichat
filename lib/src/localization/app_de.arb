@@ -140,6 +140,7 @@
   "transferCancelled": "Abgebrochen",
   "transferSaved": "Gespeichert",
   "transferOpenFolder": "Ordner öffnen",
+  "transferOpenInFiles": "Öffne die Datei in der Dateien-App.\n{filename}",
   "transferOpenFailed": "Die gespeicherte Datei oder der Ordner konnte nicht geöffnet werden.",
   "transferFailed": "Speichern nicht möglich",
   "calendarImportFormatsDescription": "ICS-Kalender importieren oder eine Axichat-JSON-Sicherung wiederherstellen.",

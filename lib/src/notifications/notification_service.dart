@@ -281,7 +281,9 @@ class NotificationService {
     required String title,
     required String filename,
     required String destination,
+    String? requestedFilename,
     String? openLabel,
+    String? openFallback,
   }) => _queueTransferNotification(
     id: id,
     title: title,
@@ -291,9 +293,16 @@ class NotificationService {
     terminal: true,
     openDocument:
         openLabel != null &&
+            openFallback != null &&
+            requestedFilename != null &&
             defaultTargetPlatform == TargetPlatform.android &&
             Uri.tryParse(destination)?.scheme == 'content'
-        ? (location: destination, label: openLabel)
+        ? (
+            location: destination,
+            label: openLabel,
+            fallback: openFallback,
+            requestedFilename: requestedFilename,
+          )
         : null,
   );
 
@@ -310,8 +319,10 @@ class NotificationService {
     required String channelName,
     required String title,
     required String filename,
+    required String requestedFilename,
     required String location,
     required String openLabel,
+    required String openFallback,
   }) async {
     try {
       return await _androidExportChannel
@@ -320,8 +331,10 @@ class NotificationService {
                 'channelName': channelName,
                 'title': title,
                 'filename': filename,
+                'requestedFilename': requestedFilename,
                 'location': location,
                 'openLabel': openLabel,
+                'openFallback': openFallback,
               }) ==
           true;
     } on PlatformException {
@@ -339,7 +352,13 @@ class NotificationService {
     int? total,
     bool terminal = false,
     bool cancel = false,
-    ({String location, String label})? openDocument,
+    ({
+      String location,
+      String label,
+      String fallback,
+      String requestedFilename,
+    })?
+    openDocument,
   }) {
     final transfer = _transfers[id];
     if (transfer == null || transfer.terminal) return;
@@ -366,8 +385,10 @@ class NotificationService {
                 channelName: transfer.channelName,
                 title: title,
                 filename: body,
+                requestedFilename: openDocument.requestedFilename,
                 location: openDocument.location,
                 openLabel: openDocument.label,
+                openFallback: openDocument.fallback,
               )) {
             return;
           }

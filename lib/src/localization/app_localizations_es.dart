@@ -6968,6 +6968,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo abrir el archivo guardado ni la carpeta.';
 
   @override
+  String transferOpenInFiles(String filename) {
+    return 'Abre el archivo en la aplicación Archivos.\n$filename';
+  }
+
+  @override
   String get transferFailed => 'No se pudo guardar';
 
   @override

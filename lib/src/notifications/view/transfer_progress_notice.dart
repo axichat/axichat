@@ -55,8 +55,9 @@ Future<ExportSaveResult> saveExportWithProgress(
     );
     switch (result.outcome) {
       case ExportSaveOutcome.saved:
+        final savedFilename = result.filename;
         status.value = RequestStatus.success;
-        label.value = '$format · ${l10n.transferSaved}\n${result.filename}';
+        label.value = '$format · ${l10n.transferSaved}\n$savedFilename';
         if (toaster != null && toaster.mounted) {
           final canOpen = result.canOpenDestination(
             platform,
@@ -65,7 +66,7 @@ Future<ExportSaveResult> saveExportWithProgress(
           toaster.show(
             FeedbackToast.success(
               title: l10n.transferSaved,
-              message: result.filename,
+              message: savedFilename,
               actionLabel: canOpen
                   ? (openFolderOnly ? l10n.transferOpenFolder : l10n.commonOpen)
                   : null,
@@ -82,7 +83,12 @@ Future<ExportSaveResult> saveExportWithProgress(
                           ..hideCurrentSnackBar()
                           ..showSnackBar(
                             AxiSnackBar(
-                              content: Text(l10n.transferOpenFailed),
+                              content: Text(
+                                platform == TargetPlatform.android &&
+                                        savedFilename != null
+                                    ? l10n.transferOpenInFiles(savedFilename)
+                                    : l10n.transferOpenFailed,
+                              ),
                               duration: failureDuration,
                             ),
                           );

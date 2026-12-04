@@ -6975,6 +6975,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die gespeicherte Datei oder der Ordner konnte nicht geöffnet werden.';
 
   @override
+  String transferOpenInFiles(String filename) {
+    return 'Öffne die Datei in der Dateien-App.\n$filename';
+  }
+
+  @override
   String get transferFailed => 'Speichern nicht möglich';
 
   @override

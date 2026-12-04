@@ -6842,6 +6842,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transferOpenFailed => 'Couldn’t open the saved file or folder.';
 
   @override
+  String transferOpenInFiles(String filename) {
+    return 'Open in the Files app.\n$filename';
+  }
+
+  @override
   String get transferFailed => 'Unable to save';
 
   @override

@@ -8,11 +8,9 @@ import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -28,6 +26,9 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
+
+private const val EXTRA_OPEN_FALLBACK = "im.axi.axichat.extra.OPEN_EXPORT_FALLBACK"
+private const val GENERIC_DOCUMENT_TYPE = "application/octet-stream"
 
 class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityResultListener {
     private companion object {
@@ -61,22 +62,8 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
                 result.success(false)
                 return
             }
-            io.execute {
-                try {
-                    val intent = documentViewIntent(uri, context.contentResolver.getType(uri))
-                    activity.runOnUiThread {
-                        if (binding?.activity != activity) {
-                            result.success(false)
-                            return@runOnUiThread
-                        }
-                        result.success(activity.openDocument(intent))
-                    }
-                } catch (_: SecurityException) {
-                    result.success(false)
-                } catch (_: IllegalArgumentException) {
-                    result.success(false)
-                }
-            }
+            val requestedType = call.argument<String>("requestedFilename")?.let(::documentMimeType)
+            result.success(activity.openExportDocument(uri, requestedType ?: GENERIC_DOCUMENT_TYPE))
             return
         }
         if (call.method == "select") {
@@ -160,10 +147,13 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
         val channelName = call.argument<String>("channelName")
         val title = call.argument<String>("title")
         val filename = call.argument<String>("filename")
+        val requestedFilename = call.argument<String>("requestedFilename")
         val openLabel = call.argument<String>("openLabel")
+        val openFallback = call.argument<String>("openFallback")
         val uri = call.argument<String>("location")?.let(Uri::parse)
         if (id == null || channelName.isNullOrBlank() || title.isNullOrBlank() ||
-            filename.isNullOrBlank() || openLabel.isNullOrBlank() || uri == null ||
+            filename.isNullOrBlank() || requestedFilename.isNullOrBlank() || openLabel.isNullOrBlank() ||
+            openFallback.isNullOrBlank() || uri == null ||
             uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) {
             result.success(false)
             return
@@ -175,8 +165,9 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
         }
         try {
             val openDocument = Intent(context, OpenExportDocumentActivity::class.java).apply {
-                setDataAndType(uri, documentMimeType(filename))
+                setDataAndType(uri, documentMimeType(requestedFilename))
                 putExtra(Intent.EXTRA_TITLE, filename)
+                putExtra(EXTRA_OPEN_FALLBACK, openFallback)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             val view = PendingIntent.getActivity(
@@ -270,15 +261,11 @@ internal class OpenExportDocumentActivity : Activity() {
         val uri = intent.data
         val filename = intent.getStringExtra(Intent.EXTRA_TITLE)
         if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT &&
-            !uri.authority.isNullOrBlank() && !filename.isNullOrBlank()) {
-            val canRead = checkUriPermission(
-                uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!canRead || !openDocument(documentViewIntent(uri, intent.type))) {
-                Toast.makeText(
-                    this, getString(R.string.export_open_in_files, filename), Toast.LENGTH_LONG,
-                ).show()
-            }
+            !uri.authority.isNullOrBlank() && !filename.isNullOrBlank() &&
+            !openExportDocument(uri, intent.type ?: GENERIC_DOCUMENT_TYPE)) {
+            val fallback = intent.getStringExtra(EXTRA_OPEN_FALLBACK)
+                ?: getString(R.string.export_open_in_files, filename)
+            Toast.makeText(this, fallback, Toast.LENGTH_LONG).show()
         }
         finish()
     }
@@ -286,15 +273,13 @@ internal class OpenExportDocumentActivity : Activity() {
 
 private fun documentMimeType(filename: String): String =
     MimeTypeMap.getSingleton().getMimeTypeFromExtension(filename.substringAfterLast('.').lowercase())
-        ?: "application/octet-stream"
+        ?: GENERIC_DOCUMENT_TYPE
 
-private fun documentViewIntent(uri: Uri, mimeType: String?): Intent = Intent(Intent.ACTION_VIEW).apply {
-    setDataAndType(uri, mimeType ?: "application/octet-stream")
-    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-}
-
-private fun Activity.openDocument(intent: Intent): Boolean = try {
-    startActivity(intent)
+private fun Activity.openExportDocument(uri: Uri, mimeType: String): Boolean = try {
+    startActivity(Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    })
     true
 } catch (_: ActivityNotFoundException) {
     false
