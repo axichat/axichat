@@ -15036,20 +15036,24 @@ class EmailService {
     return true;
   }
 
-  Future<void> refreshStoredEmailMimeProvenance(EmailMessageView view) async {
+  Future<void> refreshStoredEmailMime(EmailMessageView view) async {
     if (!view.needsMimeSectionRefresh ||
         view.message.chatId != view.chat.chatId) {
       return;
     }
     final deadline = DateTime.timestamp().add(_pendingEmailBodyDownloadTimeout);
     final generation = _contentPreparationGeneration;
-    final provenance = <Message, bool>{};
+    final canRepairSections =
+        view.parts.any((part) => !part.hasMimeSectionProjection) &&
+        view.storedContent != null;
+    final retainedBodies = <Message, DeltaMessageRfc822Body>{};
     try {
       for (final part in view.parts) {
         if (!view.message.hasSameStoredEmailParts(part) ||
             !part.hasCurrentRfc822BodyContent ||
             part.retracted ||
-            part.emailOriginalEnvelope != null) {
+            (part.emailOriginalEnvelope != null &&
+                (!canRepairSections || part.hasMimeSectionProjection))) {
           continue;
         }
         final result = await _withPendingEmailBodyDownloadBudgetResult(
@@ -15059,24 +15063,37 @@ class EmailService {
         );
         if (!result.completed) return;
         final mime = result.value;
-        if (mime != null &&
-            mime.isAvailable &&
-            !mime.isMixedBody &&
-            (part.body?.trim() ?? '') == (mime.displayPlainBody ?? '') &&
-            part.normalizedHtmlBody ==
-                HtmlContentCodec.normalizeHtml(mime.htmlBody)) {
-          provenance[part] = mime.isOriginalEnvelope;
+        if (mime == null ||
+            !mime.isAvailable ||
+            mime.exceedsStoredTextLimit ||
+            (mime.isMixedBody &&
+                (!canRepairSections || part.hasMimeSectionProjection))) {
+          continue;
         }
+        final html = mime.displayPlainBody == null
+            ? HtmlContentCodec.normalizeHtml(mime.htmlBody)
+            : null;
+        if (html != null) {
+          final derived = await _withPendingEmailBodyDownloadBudgetResult(
+            () => HtmlContentCodec.precacheEmailDerivations([html]),
+            deadline: deadline,
+            pendingHydrationGeneration: generation,
+          );
+          if (!derived.completed) return;
+        }
+        retainedBodies[part] = mime;
       }
-      if (provenance.isEmpty || generation != _contentPreparationGeneration) {
+      if (retainedBodies.isEmpty ||
+          generation != _contentPreparationGeneration) {
         return;
       }
       await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
         await db.transaction(() async {
           if (generation != _contentPreparationGeneration) return;
-          for (final entry in provenance.entries) {
+          for (final entry in retainedBodies.entries) {
             final part = entry.key;
+            final mime = entry.value;
             final current = await db.getMessageByStanzaID(
               part.stanzaID,
               chatId: part.chatId,
@@ -15085,16 +15102,33 @@ class EmailService {
                 current.retracted ||
                 !part.hasSameStoredEmailParts(current) ||
                 current.deltaMsgId != part.deltaMsgId ||
-                current.emailOriginalEnvelope != null ||
+                current.rfc822BodyStatus != part.rfc822BodyStatus ||
                 current.body != part.body ||
                 current.htmlBody != part.htmlBody) {
+              continue;
+            }
+            final projected = (await _messageWithRfc822BodyContent(
+              message: current,
+              rfc822Body: mime,
+            )).message;
+            if (!projected.hasCurrentRfc822BodyContent) continue;
+            if (mime.isMixedBody) {
+              if (!current.hasMimeSectionProjection) {
+                await db.updateMessage(projected);
+              }
+              continue;
+            }
+            if (current.emailOriginalEnvelope != null ||
+                (current.body?.trim() ?? '') !=
+                    (projected.body?.trim() ?? '') ||
+                current.normalizedHtmlBody != projected.normalizedHtmlBody) {
               continue;
             }
             await db.updateMessage(
               current.copyWith(
                 pseudoMessageData: {
                   ...?current.pseudoMessageData,
-                  'emailOriginalEnvelope': entry.value,
+                  'emailOriginalEnvelope': mime.isOriginalEnvelope,
                 },
               ),
             );

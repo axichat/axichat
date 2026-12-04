@@ -65,7 +65,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
       return;
     }
     _requestedMimeSectionRefresh = true;
-    unawaited(_emailService.refreshStoredEmailMimeProvenance(view));
+    unawaited(_emailService.refreshStoredEmailMime(view));
   }
 
   void _loadFailed(Object error, StackTrace stack) {

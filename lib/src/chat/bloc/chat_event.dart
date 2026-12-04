@@ -415,14 +415,14 @@ final class ChatEmailServiceUpdated extends ChatEvent {
 final class ChatReadThresholdChanged extends ChatEvent {
   const ChatReadThresholdChanged(
     this.messageIds, {
-    this.exactEmailGroupKeys = const {},
+    this.exactEmailMessageIds = const {},
   });
 
   final List<String> messageIds;
-  final Set<String> exactEmailGroupKeys;
+  final Set<String> exactEmailMessageIds;
 
   @override
-  List<Object?> get props => [messageIds, exactEmailGroupKeys];
+  List<Object?> get props => [messageIds, exactEmailMessageIds];
 }
 
 final class ChatMessageFocused extends ChatEvent {

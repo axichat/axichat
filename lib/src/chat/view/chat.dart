@@ -1056,8 +1056,8 @@ class _ChatState extends State<_ChatSession> {
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   final _messageListKey = GlobalKey();
   Set<String> _reportedReadThresholdMessageIds = const <String>{};
-  Set<String> _exactEmailGroupKeys = const <String>{};
-  Set<String> _reportedExactEmailGroupKeys = const <String>{};
+  Set<String> _exactEmailMessageIds = const <String>{};
+  Set<String> _reportedExactEmailMessageIds = const <String>{};
   bool _routeIsCurrent = false;
   var _readThresholdSyncScheduled = false;
   final Object _composerTapRegionGroup = Object();
@@ -2277,16 +2277,16 @@ class _ChatState extends State<_ChatSession> {
 
   void _reportReadThresholdIds(Set<String> nextIds) {
     if (setEquals(nextIds, _reportedReadThresholdMessageIds) &&
-        setEquals(_exactEmailGroupKeys, _reportedExactEmailGroupKeys)) {
+        setEquals(_exactEmailMessageIds, _reportedExactEmailMessageIds)) {
       return;
     }
     _reportedReadThresholdMessageIds = nextIds;
-    _reportedExactEmailGroupKeys = _exactEmailGroupKeys;
+    _reportedExactEmailMessageIds = _exactEmailMessageIds;
     final messageIds = nextIds.toList(growable: false);
     context.read<ChatBloc>().add(
       ChatReadThresholdChanged(
         messageIds,
-        exactEmailGroupKeys: _exactEmailGroupKeys,
+        exactEmailMessageIds: _exactEmailMessageIds,
       ),
     );
   }
@@ -8121,7 +8121,7 @@ class _ChatState extends State<_ChatSession> {
     }
     final availableIds = <String>{};
     final meetingEmails = <String, ChatTimelineMeetingEmail>{};
-    final exactEmailGroupKeys = <String>{};
+    final exactEmailMessageIds = <String>{};
     for (final item in items) {
       availableIds.add(item.id);
       if (item is! ChatTimelineMessageItem) continue;
@@ -8129,8 +8129,8 @@ class _ChatState extends State<_ChatSession> {
       final meetingEmail = item.meetingEmail;
       if (meetingEmail != null) {
         meetingEmails[meetingEmail.source.stanzaID] = meetingEmail;
-        exactEmailGroupKeys.addAll(
-          meetingEmail.messages.map((part) => part.emailRfcGroupKey).nonNulls,
+        exactEmailMessageIds.addAll(
+          meetingEmail.messages.map((part) => part.stanzaID),
         );
       }
     }
@@ -8141,7 +8141,7 @@ class _ChatState extends State<_ChatSession> {
     }
     _cachedTimelineItems = items;
     _meetingEmailsBySourceId = meetingEmails;
-    _exactEmailGroupKeys = exactEmailGroupKeys;
+    _exactEmailMessageIds = exactEmailMessageIds;
   }
 
   void _handleTimelineItemMounted(String itemId) {
