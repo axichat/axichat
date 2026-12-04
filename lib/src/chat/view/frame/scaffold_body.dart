@@ -820,14 +820,17 @@ class _ChatScaffoldBody extends StatelessWidget {
                 );
                 final messageRowMaxWidth = rawContentWidth;
                 const pinnedPreviewMessagePrefix = 'pinned-preview:';
+                final composerOverlaySpacer =
+                    ChatTimelineComposerOverlaySpacerItem(
+                      id: _composerOverlaySpacerMessageId,
+                      createdAt: _selectionSpacerTimestamp,
+                    );
                 final mainTimelineItems = loadingMessages
                     ? const <ChatTimelineItem>[]
                     : <ChatTimelineItem>[
-                        ChatTimelineComposerOverlaySpacerItem(
-                          id: _composerOverlaySpacerMessageId,
-                          createdAt: _selectionSpacerTimestamp,
-                        ),
+                        if (!searchFiltering) composerOverlaySpacer,
                         ...timelineItems,
+                        if (searchFiltering) composerOverlaySpacer,
                         if (chatEntity?.type == ChatType.chat &&
                             !isLinkedChat &&
                             !searchFiltering &&

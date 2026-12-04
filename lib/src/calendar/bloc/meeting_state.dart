@@ -88,6 +88,7 @@ final class MeetingActionState extends Equatable {
     this.responseStatus,
     this.reviewedResponseRequest,
     this.responseBeforeSendId,
+    this.rejectedResponseAttemptId,
     this.failure,
     this.reminders,
     this.localPersistenceFailed = false,
@@ -104,6 +105,7 @@ final class MeetingActionState extends Equatable {
   final CalendarParticipantStatus? responseStatus;
   final CalendarSchedulingMessage? reviewedResponseRequest;
   final String? responseBeforeSendId;
+  final Object? rejectedResponseAttemptId;
   final MeetingFailure? failure;
   final ReminderPreferences? reminders;
   final bool localPersistenceFailed;
@@ -157,6 +159,7 @@ final class MeetingActionState extends Equatable {
     responseStatus,
     reviewedResponseRequest,
     responseBeforeSendId,
+    rejectedResponseAttemptId,
     failure,
     reminders,
     localPersistenceFailed,

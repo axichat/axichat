@@ -708,6 +708,11 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         responseBeforeSendId: state
             .actionFor(event.actionKey)
             ?.responseBeforeSendId,
+        rejectedResponseAttemptId:
+            failure == MeetingFailure.reviewOutdated &&
+                event is MeetingResponseSendRequested
+            ? event.attemptId
+            : null,
         failure: failure,
         recipientOutcomes: recipientOutcomes,
       ),

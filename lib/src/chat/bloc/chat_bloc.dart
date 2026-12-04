@@ -711,9 +711,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   bool _preChatMessagesSeen = false;
   bool _initialStaleUnackedVerifyLaunched = false;
   Set<String> _readThresholdMessageIds = const <String>{};
+  Set<String> _readThresholdExactEmailGroupKeys = const <String>{};
   ({
     String chatId,
     Set<String> thresholdIds,
+    Set<String> exactEmailGroupKeys,
     bool allowSend,
     bool syncEmailSeen,
     bool deferForUnreadBootstrap,
@@ -854,11 +856,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
         .toSet();
-    if (nextIds.length == _readThresholdMessageIds.length &&
-        nextIds.containsAll(_readThresholdMessageIds)) {
+    if (setEquals(nextIds, _readThresholdMessageIds) &&
+        setEquals(
+          event.exactEmailGroupKeys,
+          _readThresholdExactEmailGroupKeys,
+        )) {
       return;
     }
     _readThresholdMessageIds = nextIds;
+    _readThresholdExactEmailGroupKeys = Set.unmodifiable(
+      event.exactEmailGroupKeys,
+    );
     await _queueReadStateSync(
       allowSend:
           SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed,
@@ -887,6 +895,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _pendingReadStateSyncRequest = (
       chatId: chat.chatId,
       thresholdIds: Set<String>.unmodifiable(_readThresholdMessageIds),
+      exactEmailGroupKeys: _readThresholdExactEmailGroupKeys,
       allowSend: allowSend,
       syncEmailSeen: syncEmailSeen,
       deferForUnreadBootstrap: shouldDeferForUnreadBootstrap,
@@ -908,6 +917,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       await _syncReadStateForCurrentChat(
         chatId: request.chatId,
         thresholdIds: request.thresholdIds,
+        exactEmailGroupKeys: request.exactEmailGroupKeys,
         allowSend: request.allowSend,
         syncEmailSeen: request.syncEmailSeen,
         deferForUnreadBootstrap: request.deferForUnreadBootstrap,
@@ -918,6 +928,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _syncReadStateForCurrentChat({
     required String chatId,
     required Set<String> thresholdIds,
+    required Set<String> exactEmailGroupKeys,
     required bool allowSend,
     bool syncEmailSeen = true,
     bool deferForUnreadBootstrap = true,
@@ -934,6 +945,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chat: chat,
       items: state.items,
       thresholdIds: thresholdIds,
+      exactEmailGroupKeys: exactEmailGroupKeys,
       allowSend: allowSend,
       syncEmailSeen: syncEmailSeen,
     );
@@ -943,6 +955,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Chat chat,
     required List<Message> items,
     required Set<String> thresholdIds,
+    required Set<String> exactEmailGroupKeys,
     required bool allowSend,
     required bool syncEmailSeen,
   }) async {
@@ -1028,6 +1041,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 .where((message) => message.isEmailBacked)
                 .where(_isUnreadCandidate)
                 .toList(growable: false),
+            exactEmailGroupKeys: exactEmailGroupKeys,
           );
       localEmailDisplayedCandidateCount = localEmailDisplayedCandidates.length;
       final remoteEmailSeenCandidates = await _emailCandidatesWithRfcSiblings(
@@ -1035,6 +1049,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             .where((message) => message.isEmailBacked)
             .where(_countsTowardUnread)
             .toList(growable: false),
+        exactEmailGroupKeys: exactEmailGroupKeys,
         includeAlreadyDisplayed: true,
       );
       final seenCandidates = _emailSeenCandidatesWithDeltaIds(
@@ -1158,6 +1173,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<List<Message>> _emailCandidatesWithRfcSiblings(
     List<Message> messages, {
+    required Set<String> exactEmailGroupKeys,
     bool includeAlreadyDisplayed = false,
   }) async {
     if (messages.isEmpty) {
@@ -1166,7 +1182,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final candidatesByMessageId = <String, Message>{};
     for (final message in messages) {
       candidatesByMessageId[message.stanzaID] = message;
-      if (message.emailRfcGroupKey == null) {
+      final groupKey = message.emailRfcGroupKey;
+      if (groupKey == null || exactEmailGroupKeys.contains(groupKey)) {
         continue;
       }
       final rfcParts = await _messageService.loadEmailMessagesByRfcGroup(
@@ -2344,6 +2361,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       _clearPendingUnreadDividerEmailContentMessages();
       _readThresholdMessageIds = const <String>{};
+      _readThresholdExactEmailGroupKeys = const <String>{};
       _pendingReadStateSyncRequest = null;
       _unreadBoundaryMessageId = null;
     }

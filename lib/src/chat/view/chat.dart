@@ -1056,6 +1056,8 @@ class _ChatState extends State<_ChatSession> {
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   final _messageListKey = GlobalKey();
   Set<String> _reportedReadThresholdMessageIds = const <String>{};
+  Set<String> _exactEmailGroupKeys = const <String>{};
+  Set<String> _reportedExactEmailGroupKeys = const <String>{};
   bool _routeIsCurrent = false;
   var _readThresholdSyncScheduled = false;
   final Object _composerTapRegionGroup = Object();
@@ -2274,13 +2276,19 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _reportReadThresholdIds(Set<String> nextIds) {
-    if (nextIds.length == _reportedReadThresholdMessageIds.length &&
-        nextIds.containsAll(_reportedReadThresholdMessageIds)) {
+    if (setEquals(nextIds, _reportedReadThresholdMessageIds) &&
+        setEquals(_exactEmailGroupKeys, _reportedExactEmailGroupKeys)) {
       return;
     }
     _reportedReadThresholdMessageIds = nextIds;
+    _reportedExactEmailGroupKeys = _exactEmailGroupKeys;
     final messageIds = nextIds.toList(growable: false);
-    context.read<ChatBloc>().add(ChatReadThresholdChanged(messageIds));
+    context.read<ChatBloc>().add(
+      ChatReadThresholdChanged(
+        messageIds,
+        exactEmailGroupKeys: _exactEmailGroupKeys,
+      ),
+    );
   }
 
   bool _unreadDividerScrollTargetPending(ChatState state) {
@@ -8113,6 +8121,7 @@ class _ChatState extends State<_ChatSession> {
     }
     final availableIds = <String>{};
     final meetingEmails = <String, ChatTimelineMeetingEmail>{};
+    final exactEmailGroupKeys = <String>{};
     for (final item in items) {
       availableIds.add(item.id);
       if (item is! ChatTimelineMessageItem) continue;
@@ -8120,6 +8129,9 @@ class _ChatState extends State<_ChatSession> {
       final meetingEmail = item.meetingEmail;
       if (meetingEmail != null) {
         meetingEmails[meetingEmail.source.stanzaID] = meetingEmail;
+        exactEmailGroupKeys.addAll(
+          meetingEmail.messages.map((part) => part.emailRfcGroupKey).nonNulls,
+        );
       }
     }
     _mountedTimelineItemIds.removeWhere((id) => !availableIds.contains(id));
@@ -8129,6 +8141,7 @@ class _ChatState extends State<_ChatSession> {
     }
     _cachedTimelineItems = items;
     _meetingEmailsBySourceId = meetingEmails;
+    _exactEmailGroupKeys = exactEmailGroupKeys;
   }
 
   void _handleTimelineItemMounted(String itemId) {
@@ -9033,15 +9046,10 @@ class _ChatState extends State<_ChatSession> {
       if (item is ChatTimelineMessageItem) {
         final message = item.messageModel;
         unawaited(_selectMessage(message.stanzaID));
-        _reportedReadThresholdMessageIds = {
+        _reportReadThresholdIds({
           ..._reportedReadThresholdMessageIds,
           ..._readIdsForMessageRow(message.stanzaID),
-        };
-        context.read<ChatBloc>().add(
-          ChatReadThresholdChanged(
-            _reportedReadThresholdMessageIds.toList(growable: false),
-          ),
-        );
+        });
       }
       return;
     }

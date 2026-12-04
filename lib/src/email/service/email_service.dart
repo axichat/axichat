@@ -15036,6 +15036,77 @@ class EmailService {
     return true;
   }
 
+  Future<void> refreshStoredEmailMimeProvenance(EmailMessageView view) async {
+    if (!view.needsMimeSectionRefresh ||
+        view.message.chatId != view.chat.chatId) {
+      return;
+    }
+    final deadline = DateTime.timestamp().add(_pendingEmailBodyDownloadTimeout);
+    final generation = _contentPreparationGeneration;
+    final provenance = <Message, bool>{};
+    try {
+      for (final part in view.parts) {
+        if (!view.message.hasSameStoredEmailParts(part) ||
+            !part.hasCurrentRfc822BodyContent ||
+            part.retracted ||
+            part.emailOriginalEnvelope != null) {
+          continue;
+        }
+        final result = await _withPendingEmailBodyDownloadBudgetResult(
+          () => getMessageRfc822Body(part),
+          deadline: deadline,
+          pendingHydrationGeneration: generation,
+        );
+        if (!result.completed) return;
+        final mime = result.value;
+        if (mime != null &&
+            mime.isAvailable &&
+            !mime.isMixedBody &&
+            (part.body?.trim() ?? '') == (mime.displayPlainBody ?? '') &&
+            part.normalizedHtmlBody ==
+                HtmlContentCodec.normalizeHtml(mime.htmlBody)) {
+          provenance[part] = mime.isOriginalEnvelope;
+        }
+      }
+      if (provenance.isEmpty || generation != _contentPreparationGeneration) {
+        return;
+      }
+      await _trackAppDatabaseOperation(() async {
+        final db = await _databaseBuilder();
+        await db.transaction(() async {
+          if (generation != _contentPreparationGeneration) return;
+          for (final entry in provenance.entries) {
+            final part = entry.key;
+            final current = await db.getMessageByStanzaID(
+              part.stanzaID,
+              chatId: part.chatId,
+            );
+            if (current == null ||
+                current.retracted ||
+                !part.hasSameStoredEmailParts(current) ||
+                current.deltaMsgId != part.deltaMsgId ||
+                current.emailOriginalEnvelope != null ||
+                current.body != part.body ||
+                current.htmlBody != part.htmlBody) {
+              continue;
+            }
+            await db.updateMessage(
+              current.copyWith(
+                pseudoMessageData: {
+                  ...?current.pseudoMessageData,
+                  'emailOriginalEnvelope': entry.value,
+                },
+              ),
+            );
+          }
+        });
+      });
+    } on Exception catch (error) {
+      if (!_isEmailContentReadFailure(error)) rethrow;
+      _log.fine('Could not refresh stored email provenance.', error);
+    }
+  }
+
   Future<EmailMessageView?> loadEmailContent(EmailMessageView initial) async {
     final complete = initial.storedContent;
     final selected = initial.message;
@@ -15177,20 +15248,21 @@ class EmailService {
             : null;
       });
     } on Exception catch (error) {
-      if (error is! EmailDeltaWorkerRuntimeException &&
-          error is! DeltaSafeException &&
-          error is! DeltaChatException &&
-          error is! TimeoutException &&
-          error is! IOException &&
-          error is! FormatException &&
-          error is! EmailProvisioningException &&
-          error is! EmailServiceException) {
-        rethrow;
-      }
+      if (!_isEmailContentReadFailure(error)) rethrow;
       _log.fine('Could not load the complete email.', error);
       return null;
     }
   }
+
+  bool _isEmailContentReadFailure(Exception error) =>
+      error is EmailDeltaWorkerRuntimeException ||
+      error is DeltaSafeException ||
+      error is DeltaChatException ||
+      error is TimeoutException ||
+      error is IOException ||
+      error is FormatException ||
+      error is EmailProvisioningException ||
+      error is EmailServiceException;
 
   Future<bool> requestEmailContentPreparation(
     Message message, {

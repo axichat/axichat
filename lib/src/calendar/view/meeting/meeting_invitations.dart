@@ -1501,6 +1501,7 @@ class MeetingActionCard extends StatefulWidget {
 
 class _MeetingActionCardState extends State<MeetingActionCard> {
   CalendarParticipantStatus? _confirmingResponse;
+  Object? _responseAttemptId;
 
   @override
   Widget build(BuildContext context) {
@@ -1535,7 +1536,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
                 pinned: true,
               )
             : null;
-        return MeetingCard(
+        final card = MeetingCard(
           responseNotice:
               widget.meetingDetails.canSendResponse &&
                   widget.meetingDetails.responseRequested &&
@@ -1575,6 +1576,24 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
               ? null
               : (status) => _sendResponse(status, responseRecipient),
           onOpen: widget.onOpen,
+        );
+        return BlocListener<MeetingBloc, MeetingState>(
+          listener: (context, state) {
+            final attemptId = _responseAttemptId;
+            if (attemptId == null ||
+                state
+                        .actionFor(widget.meetingDetails.key.value)
+                        ?.rejectedResponseAttemptId !=
+                    attemptId) {
+              return;
+            }
+            _responseAttemptId = null;
+            FeedbackSystem.showError(
+              context,
+              context.l10n.meetingReviewOutdated,
+            );
+          },
+          child: card,
         );
       },
     );
@@ -1662,6 +1681,8 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
     if (!mounted || !confirmed) {
       return;
     }
+    final attemptId = Object();
+    _responseAttemptId = attemptId;
     context.read<MeetingBloc>().add(
       MeetingResponseSendRequested(
         meetingKey: meeting.key.value,
@@ -1670,6 +1691,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
         visibleRecipients: recipients,
         subject: context.l10n.meetingResponseSubject(title),
         body: body,
+        attemptId: attemptId,
       ),
     );
   }

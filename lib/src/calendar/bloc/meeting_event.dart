@@ -177,6 +177,7 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
     required this.subject,
     required this.body,
     this.htmlBody,
+    this.attemptId,
   }) : visibleRecipients = List.unmodifiable(visibleRecipients);
 
   final String meetingKey;
@@ -187,6 +188,7 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
   final String subject;
   final String body;
   final String? htmlBody;
+  final Object? attemptId;
 }
 
 final class MeetingCancellationSendRequested extends MeetingSendRequested {

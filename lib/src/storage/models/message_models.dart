@@ -1305,6 +1305,12 @@ extension MessageContent on Message {
     return value is String ? value : null;
   }
 
+  bool? get emailOriginalEnvelope =>
+      switch (pseudoMessageData?['emailOriginalEnvelope']) {
+        final bool value => value,
+        _ => null,
+      };
+
   bool hasSameStoredEmailParts(Message other) =>
       emailPartRoot != null &&
       other.emailPartRoot == emailPartRoot &&
@@ -2985,7 +2991,7 @@ final class EmailMessageView {
       parts.any(
         (part) =>
             !part.hasMimeSectionProjection ||
-            part.pseudoMessageData?['emailOriginalEnvelope'] is! bool,
+            part.emailOriginalEnvelope == null,
       ) &&
       _readableParts
           .where(
@@ -3003,7 +3009,7 @@ final class EmailMessageView {
         .where(
           (part) =>
               part.hasCurrentRfc822BodyContent &&
-              part.pseudoMessageData?['emailOriginalEnvelope'] == true &&
+              part.emailOriginalEnvelope == true &&
               (part.body?.isNotEmpty == true ||
                   part.htmlBody?.isNotEmpty == true),
         )
@@ -3013,7 +3019,7 @@ final class EmailMessageView {
           !part.rfc822BodyStatus.isPendingDownload &&
           !part.hasGeneratedEmailAttachmentCaption &&
           !(original != null &&
-              part.pseudoMessageData?['emailOriginalEnvelope'] == false &&
+              part.emailOriginalEnvelope == false &&
               original.hasSameStoredEmailParts(part)),
     );
   }

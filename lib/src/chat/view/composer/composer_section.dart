@@ -150,6 +150,7 @@ class _InlineExpandedDraftComposerSectionState
   late final FocusNode _subjectFocusNode;
   late final TextEditingController _bodyController;
   late final FocusNode _bodyFocusNode;
+  String _lastBodyText = '';
 
   @override
   void initState() {
@@ -186,7 +187,10 @@ class _InlineExpandedDraftComposerSectionState
   }
 
   void _handleTextChanged() {
-    widget.onTextChanged(_bodyController.text);
+    final text = _bodyController.text;
+    if (text == _lastBodyText) return;
+    _lastBodyText = text;
+    widget.onTextChanged(text);
   }
 
   void _handleSubjectChanged() {
@@ -219,6 +223,7 @@ class _InlineExpandedDraftComposerSectionState
       return;
     }
     _withoutTextChangeCallback(() {
+      _lastBodyText = value.text;
       _bodyController.value = value;
     });
   }
@@ -684,6 +689,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   late final TextEditingController _textController;
   late final FocusNode _textFocusNode;
   late final FocusNode _attachmentButtonFocusNode;
+  String _lastBodyText = '';
 
   @override
   void initState() {
@@ -720,7 +726,10 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   }
 
   void _handleTextChanged() {
-    widget.onTextChanged(_textController.text);
+    final text = _textController.text;
+    if (text == _lastBodyText) return;
+    _lastBodyText = text;
+    widget.onTextChanged(text);
   }
 
   void _handleSubjectChanged() {
@@ -764,6 +773,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
       return;
     }
     _withoutTextChangeCallback(() {
+      _lastBodyText = value.text;
       _textController.value = value;
     });
   }

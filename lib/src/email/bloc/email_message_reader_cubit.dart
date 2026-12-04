@@ -60,13 +60,12 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     );
     if (_requestedMimeSectionRefresh ||
         view == null ||
+        view.message.emailPartRoot == null ||
         !view.needsMimeSectionRefresh) {
       return;
     }
-    final stored = view.storedContent;
-    if (stored == null || !stored.needsMimeSectionRefresh) return;
     _requestedMimeSectionRefresh = true;
-    unawaited(_queue.run(() => _emailService.loadEmailContent(stored)));
+    unawaited(_emailService.refreshStoredEmailMimeProvenance(view));
   }
 
   void _loadFailed(Object error, StackTrace stack) {
