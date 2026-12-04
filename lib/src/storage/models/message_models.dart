@@ -2990,10 +2990,7 @@ final class EmailMessageView {
   bool get needsLegacyMimeRepair =>
       message.emailPartRoot == null &&
       message.emailRfcGroupKey != null &&
-      parts.any(
-        (part) =>
-            part.hasRfc822BodyContent && !part.hasCurrentEmailBodyProjection,
-      );
+      parts.any((part) => part.hasRfc822BodyContent);
 
   bool get needsMimeSectionRefresh =>
       parts.any(

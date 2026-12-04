@@ -15162,7 +15162,9 @@ class EmailService {
   }
 
   Future<void> refreshStoredEmailMime(EmailMessageView view) async {
-    if ((!view.needsMimeSectionRefresh && !view.needsLegacyMimeRepair) ||
+    if (!_endpointConfig.smtpEnabled ||
+        !isRunning ||
+        (!view.needsMimeSectionRefresh && !view.needsLegacyMimeRepair) ||
         view.message.chatId != view.chat.chatId) {
       return;
     }
@@ -15184,6 +15186,7 @@ class EmailService {
           (view.parts.any((part) => !part.hasMimeSectionProjection) &&
               view.storedContent != null);
       var retainedOriginalCount = 0;
+      var hasRetainedMixedOriginal = false;
       for (final part in legacy?.parts.keys ?? view.parts) {
         if (legacy == null &&
             (!view.message.hasSameStoredEmailParts(part) ||
@@ -15200,12 +15203,17 @@ class EmailService {
         );
         if (!result.completed) return;
         final mime = result.value;
-        if (mime?.isOriginalEnvelope == true) retainedOriginalCount += 1;
-        if (mime == null ||
-            !mime.isAvailable ||
-            mime.exceedsStoredTextLimit ||
-            (mime.isMixedBody &&
-                (!canRepairSections || part.hasMimeSectionProjection))) {
+        if (legacy != null && mime?.isOriginalEnvelope == true) {
+          retainedOriginalCount += 1;
+        }
+        if (mime == null || !mime.isAvailable || mime.exceedsStoredTextLimit) {
+          continue;
+        }
+        if (legacy != null && mime.isOriginalEnvelope && mime.isMixedBody) {
+          hasRetainedMixedOriginal |= mime.hasBody;
+        }
+        if (mime.isMixedBody &&
+            (!canRepairSections || part.hasMimeSectionProjection)) {
           continue;
         }
         final html = mime.displayPlainBody == null
@@ -15221,17 +15229,11 @@ class EmailService {
         }
         retainedBodies[part] = mime;
       }
-      if (legacy != null) {
-        if (retainedOriginalCount != 1) return;
-        final originals = retainedBodies.values.where(
-          (mime) => mime.isOriginalEnvelope,
-        );
-        final original = originals.singleOrNull;
-        if (original == null || !original.isMixedBody || !original.hasBody) {
-          return;
-        }
+      if (legacy != null &&
+          (retainedOriginalCount != 1 || !hasRetainedMixedOriginal)) {
+        return;
       }
-      if (retainedBodies.isEmpty ||
+      if ((legacy == null && retainedBodies.isEmpty) ||
           generation != _contentPreparationGeneration) {
         return;
       }

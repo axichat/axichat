@@ -103,15 +103,29 @@ class LegacyShareMarker {
     required String? rawBody,
     required String? cleanedBody,
   }) {
-    final html = stripInjectedToken(message.htmlBody);
+    final sections = message.emailTextSections;
     final data = message.pseudoMessageData;
+    final stripPlainMarker = _stripPlainText(rawBody) != null;
     return message.copyWith(
       body: cleanedBody,
-      htmlBody: html,
+      htmlBody: stripInjectedToken(message.htmlBody),
       pseudoMessageData:
-          message.emailTextSource == EmailTextSource.mixed &&
-              (cleanedBody != rawBody || html != message.htmlBody)
-          ? ({...?data}..remove('emailTextSections'))
+          message.emailTextSource == EmailTextSource.mixed && sections != null
+          ? {
+              ...?data,
+              'emailTextSections': [
+                if (rawBody == cleanedBody || cleanedBody?.isNotEmpty == true)
+                  for (final section in sections)
+                    switch (section) {
+                      {'htmlBody': final String html}
+                          when _tokenElementPattern.hasMatch(html) =>
+                        {'htmlBody': stripInjectedToken(html)},
+                      {'plainText': final String text} when stripPlainMarker =>
+                        {'plainText': _stripPlainText(text) ?? text},
+                      _ => section,
+                    },
+              ],
+            }
           : data,
     );
   }
