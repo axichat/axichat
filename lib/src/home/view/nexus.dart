@@ -725,7 +725,10 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
           final indicatorContent = !showIndicator
               ? const SizedBox.shrink()
               : controller.isLoading
-              ? AxiProgressIndicator(color: context.colorScheme.primary)
+              ? AxiProgressIndicator(
+                  color: context.colorScheme.primary,
+                  diameter: refreshSpinnerDimension,
+                )
               : AnimatedRotation(
                   turns: isArmed ? 0.5 : 0.0,
                   duration: baseAnimationDuration,

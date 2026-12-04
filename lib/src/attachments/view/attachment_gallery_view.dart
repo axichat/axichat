@@ -794,7 +794,7 @@ class _AttachmentGalleryTileState extends State<AttachmentGalleryTile> {
             layout: layout ?? AttachmentGalleryLayout.list,
             preview: Center(
               child: metadataPending
-                  ? const AxiProgressIndicator()
+                  ? AxiProgressIndicator(diameter: IconTheme.of(context).size)
                   : const Icon(LucideIcons.fileWarning),
             ),
             caption: Text(label, style: context.textTheme.muted),
@@ -1123,7 +1123,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
             filename: metadata.filename,
             preview: Center(
               child: widget.metadataPending
-                  ? const AxiProgressIndicator()
+                  ? AxiProgressIndicator(diameter: sizing.iconButtonIconSize)
                   : Icon(
                       LucideIcons.file,
                       size: sizing.iconButtonIconSize,

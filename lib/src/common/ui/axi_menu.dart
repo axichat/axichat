@@ -515,7 +515,16 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final Widget leadingIcon = widget.action.loading
             ? Padding(
                 padding: EdgeInsetsDirectional.only(end: context.spacing.s),
-                child: AxiProgressIndicator(color: foreground),
+                child: AxiProgressIndicator(
+                  color: foreground,
+                  diameter: switch (widget.action.leading) {
+                    Icon(:final size) =>
+                      size ?? context.sizing.popupMenuItemIconSize,
+                    _ when widget.action.icon != null =>
+                      context.sizing.popupMenuItemIconSize,
+                    _ => null,
+                  },
+                ),
               )
             : widget.action.leading != null
             ? Padding(

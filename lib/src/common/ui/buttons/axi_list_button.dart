@@ -331,7 +331,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final bool replacesLeading = widget.leading != null && widget.loading;
+        final leading = widget.leading;
 
         final double gap = context.spacing.s;
         Widget content = ConstrainedBox(
@@ -349,7 +349,7 @@ class _AxiListButtonState extends State<AxiListButton> {
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (widget.leading == null)
+                if (leading == null)
                   ButtonSpinnerSlot(
                     isVisible: widget.loading,
                     spinner: AxiProgressIndicator(color: foreground),
@@ -357,11 +357,16 @@ class _AxiListButtonState extends State<AxiListButton> {
                     gap: gap,
                     duration: animationDuration,
                   ),
-                if (widget.leading != null)
-                  replacesLeading
-                      ? AxiProgressIndicator(color: foreground)
-                      : widget.leading!,
-                if (widget.leading != null) SizedBox(width: gap),
+                if (leading != null)
+                  widget.loading
+                      ? AxiProgressIndicator(
+                          color: foreground,
+                          diameter: leading is Icon
+                              ? leading.size ?? IconTheme.of(context).size
+                              : null,
+                        )
+                      : leading,
+                if (leading != null) SizedBox(width: gap),
                 Expanded(child: widget.child),
                 if (widget.trailing != null)
                   Padding(

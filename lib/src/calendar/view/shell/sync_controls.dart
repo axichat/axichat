@@ -477,7 +477,10 @@ class SyncStatusIndicator extends StatelessWidget {
     final l10n = context.l10n;
     final sizing = context.sizing;
     if (state.isSyncing) {
-      return (l10n.calendarSyncStatusSyncing, const AxiProgressIndicator());
+      return (
+        l10n.calendarSyncStatusSyncing,
+        AxiProgressIndicator(diameter: sizing.menuItemIconSize),
+      );
     }
     if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
       return (

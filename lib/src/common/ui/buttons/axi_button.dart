@@ -549,11 +549,11 @@ class _AxiButtonState extends State<AxiButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final bool replacesLeading = widget.leading != null && widget.loading;
+        final leading = widget.leading;
 
         final double gap = widget.size.gap(context.spacing);
         final List<Widget> rowChildren = <Widget>[
-          if (widget.leading == null)
+          if (leading == null)
             ButtonSpinnerSlot(
               isVisible: widget.loading,
               spinner: AxiProgressIndicator(color: foreground),
@@ -561,12 +561,16 @@ class _AxiButtonState extends State<AxiButton> {
               gap: gap,
               duration: animationDuration,
             ),
-          if (widget.leading != null)
-            replacesLeading
-                ? AxiProgressIndicator(color: foreground)
-                : widget.leading!,
-          if (widget.leading != null && widget.child != null)
-            SizedBox(width: gap),
+          if (leading != null)
+            widget.loading
+                ? AxiProgressIndicator(
+                    color: foreground,
+                    diameter: leading is Icon
+                        ? leading.size ?? IconTheme.of(context).size
+                        : null,
+                  )
+                : leading,
+          if (leading != null && widget.child != null) SizedBox(width: gap),
           if (widget.child != null)
             widget.constrainChild && widget.child is! Flexible
                 ? Flexible(child: widget.child!)

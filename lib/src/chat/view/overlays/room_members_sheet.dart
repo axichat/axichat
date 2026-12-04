@@ -933,9 +933,7 @@ class _MemberTileState extends State<_MemberTile>
             loading: _loadingActionId == action.id,
             label: '${action.label}: ${widget.occupant.nick}',
             child: Text(action.label),
-            leading: _loadingActionId == action.id
-                ? const AxiProgressIndicator()
-                : Icon(action.icon),
+            leading: Icon(action.icon),
             destructive: action.destructive,
             dismissOnPressed: false,
             enabled: !_actionBusy,

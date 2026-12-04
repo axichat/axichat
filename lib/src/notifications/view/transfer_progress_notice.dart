@@ -250,7 +250,7 @@ class _TransferNoticeSurface extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (status.isLoading)
-              const AxiProgressIndicator()
+              AxiProgressIndicator(diameter: context.sizing.menuItemIconSize)
             else
               Icon(
                 switch (status) {

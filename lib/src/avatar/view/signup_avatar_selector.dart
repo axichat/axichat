@@ -138,12 +138,9 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
                       height: avatarSize,
                       child: widget.processing
                           ? Center(
-                              child: SizedBox(
-                                width: sizing.progressIndicatorSize,
-                                height: sizing.progressIndicatorSize,
-                                child: AxiProgressIndicator(
-                                  color: colors.foreground,
-                                ),
+                              child: AxiProgressIndicator(
+                                color: colors.foreground,
+                                diameter: sizing.iconButtonIconSize,
                               ),
                             )
                           : Icon(

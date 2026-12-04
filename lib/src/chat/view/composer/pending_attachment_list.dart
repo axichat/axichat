@@ -590,8 +590,7 @@ class PendingAttachmentStatusBadge extends StatelessWidget {
             width: context.borderSide.width,
           ),
         ),
-        padding: EdgeInsets.all(spacing.xs),
-        child: _StatusIndicator(status: status),
+        child: Center(child: _StatusIndicator(status: status)),
       ),
     );
   }
@@ -631,7 +630,10 @@ class _StatusIndicator extends StatelessWidget {
     final sizing = context.sizing;
     switch (status) {
       case PendingAttachmentStatus.uploading:
-        return AxiProgressIndicator(color: colors.primary);
+        return AxiProgressIndicator(
+          color: colors.primary,
+          diameter: sizing.menuItemIconSize,
+        );
       case PendingAttachmentStatus.queued:
         return const SizedBox.shrink();
       case PendingAttachmentStatus.failed:
