@@ -488,15 +488,15 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
-        final bool selected =
-            widget.action.selected == true || hovered || pressed || focused;
+        final bool highlighted =
+            widget.action.selected == true || hovered || pressed;
         final Color baseForeground = widget.action.destructive
             ? context.colorScheme.destructive
             : context.colorScheme.foreground;
-        final Color foreground = selected
+        final Color foreground = highlighted
             ? context.colorScheme.accentForeground
             : baseForeground;
-        final Color background = selected
+        final Color background = highlighted
             ? context.colorScheme.accent
             : context.colorScheme.background.withValues(alpha: 0);
         final textStyle =
@@ -636,6 +636,9 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           color: background,
           shape: RoundedSuperellipseBorder(
             borderRadius: BorderRadius.circular(context.radii.squircle),
+            side: focused
+                ? context.borderSide.copyWith(color: context.colorScheme.ring)
+                : BorderSide.none,
           ),
           clipBehavior: Clip.antiAlias,
           child: ShadFocusable(

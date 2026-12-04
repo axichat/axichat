@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="messaging_restoring">Restoring messaging…</string>
+    <string name="export_open_in_files">Open in the Files app.\n%1$s</string>
 </resources>

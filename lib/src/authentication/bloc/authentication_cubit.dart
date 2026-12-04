@@ -485,6 +485,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _CoalescingAsyncQueue();
   DateTime? _lastEmailProvisioningRecoveryAt;
   _AuthenticationAttempt? _activeAuthenticationAttempt;
+  bool _startupAutologinPaused = false;
 
   Completer<void>? get _activeLoginCompletion =>
       _activeAuthenticationAttempt?.completion;
@@ -2738,6 +2739,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> restoreSavedLoginOnStartup({bool Function()? mayRestore}) async {
+    if (_startupAutologinPaused) return;
     if (state is AuthenticationSessionEnding ||
         state is AuthenticationExplicitLogoutInProgress) {
       await stream.firstWhere(
@@ -2746,13 +2748,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             value is! AuthenticationExplicitLogoutInProgress,
       );
     }
-    if (state is AuthenticationNone && mayRestore?.call() != false) {
-      final principal = await rememberedPrincipal();
-      if (principal != null &&
-          state is AuthenticationNone &&
-          mayRestore?.call() != false) {
-        await login();
-      }
+    bool canRestore() =>
+        !_startupAutologinPaused &&
+        state is AuthenticationNone &&
+        mayRestore?.call() != false;
+
+    if (!canRestore()) return;
+    final principal = await rememberedPrincipal();
+    if (principal != null && canRestore()) {
+      await login();
     }
   }
 
@@ -2966,6 +2970,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         attempt.cancelled.isCompleted) {
       return;
     }
+    _startupAutologinPaused = true;
     attempt.cancel();
     _emit(login.withCancellation(LoginCancellation.requested));
     await attempt.completion.future;
@@ -3100,6 +3105,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
         _emit(terminalState, config: terminalState.config);
         if (terminalState is AuthenticationComplete) {
+          _startupAutologinPaused = false;
           unawaited(
             _activateHostedAccount(
               accountJid: _xmppService.myJid,

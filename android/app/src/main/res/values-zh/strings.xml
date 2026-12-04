@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="messaging_restoring">正在恢复消息服务…</string>
+    <string name="export_open_in_files">请在“文件”应用中打开。\n%1$s</string>
 </resources>

@@ -18,10 +18,10 @@ class AxiProgressIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.all(context.spacing.xxs),
-      child: SizedBox.square(
-        dimension: context.sizing.progressIndicatorSize,
+    return SizedBox.square(
+      dimension: context.sizing.progressIndicatorSize,
+      child: Padding(
+        padding: EdgeInsets.all(context.spacing.xxs),
         child: CircularProgressIndicator(
           color: color ?? context.colorScheme.foreground,
           controller: controller,

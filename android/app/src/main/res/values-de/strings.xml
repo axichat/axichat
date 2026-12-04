@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="messaging_restoring">Nachrichtendienst wird wiederhergestellt…</string>
+    <string name="export_open_in_files">Öffne die Datei in der Dateien-App.\n%1$s</string>
 </resources>

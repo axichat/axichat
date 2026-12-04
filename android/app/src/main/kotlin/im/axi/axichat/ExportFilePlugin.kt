@@ -8,10 +8,14 @@ import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Process
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -59,20 +63,13 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
             }
             io.execute {
                 try {
-                    val intent = documentViewIntent(uri)
+                    val intent = documentViewIntent(uri, context.contentResolver.getType(uri))
                     activity.runOnUiThread {
                         if (binding?.activity != activity) {
                             result.success(false)
                             return@runOnUiThread
                         }
-                        try {
-                            activity.startActivity(intent)
-                            result.success(true)
-                        } catch (_: ActivityNotFoundException) {
-                            result.success(false)
-                        } catch (_: SecurityException) {
-                            result.success(false)
-                        }
+                        result.success(activity.openDocument(intent))
                     }
                 } catch (_: SecurityException) {
                     result.success(false)
@@ -92,8 +89,7 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
             }
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(filename.substringAfterLast('.'))
-                    ?: "application/octet-stream"
+                type = documentMimeType(filename)
                 putExtra(Intent.EXTRA_TITLE, filename)
             }
             selection = result
@@ -159,12 +155,6 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
         }
     }
 
-    private fun documentViewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW).apply {
-        val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        setDataAndType(uri, mimeType)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-
     private fun showCompletedTransfer(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Int>("id")
         val channelName = call.argument<String>("channelName")
@@ -184,8 +174,13 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
             return
         }
         try {
+            val openDocument = Intent(context, OpenExportDocumentActivity::class.java).apply {
+                setDataAndType(uri, documentMimeType(filename))
+                putExtra(Intent.EXTRA_TITLE, filename)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             val view = PendingIntent.getActivity(
-                context, id, documentViewIntent(uri),
+                context, id, openDocument,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -267,4 +262,44 @@ class ExportFilePlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityRe
         }
         io.shutdown()
     }
+}
+
+internal class OpenExportDocumentActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val uri = intent.data
+        val filename = intent.getStringExtra(Intent.EXTRA_TITLE)
+        if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT &&
+            !uri.authority.isNullOrBlank() && !filename.isNullOrBlank()) {
+            val canRead = checkUriPermission(
+                uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!canRead || !openDocument(documentViewIntent(uri, intent.type))) {
+                Toast.makeText(
+                    this, getString(R.string.export_open_in_files, filename), Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        finish()
+    }
+}
+
+private fun documentMimeType(filename: String): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(filename.substringAfterLast('.').lowercase())
+        ?: "application/octet-stream"
+
+private fun documentViewIntent(uri: Uri, mimeType: String?): Intent = Intent(Intent.ACTION_VIEW).apply {
+    setDataAndType(uri, mimeType ?: "application/octet-stream")
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+private fun Activity.openDocument(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+} catch (_: IllegalArgumentException) {
+    false
 }
