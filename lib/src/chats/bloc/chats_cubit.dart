@@ -1154,21 +1154,41 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  Future<bool> openFolderMessage(FolderMessageItem item) async {
-    final reference = item.messageReferenceId.trim();
-    if (reference.isEmpty || item.chatId.trim().isEmpty) return false;
+  Future<bool> openFolderMessage(
+    FolderMessageItem item, {
+    required bool Function() isFolderCurrent,
+  }) async {
+    if (item.chatId.trim().isEmpty || !isFolderCurrent()) return false;
     final navigation = state.navigation;
     final Message? target;
     try {
       final chat = await _xmppService.loadChat(item.chatId);
-      if (chat == null || chat.chatId != item.chatId) return false;
-      final stored = await _xmppService.loadMessageByProtocolReferenceId(
-        reference,
-        chatId: chat.chatId,
-      );
-      if (stored != null) {
+      if (chat == null || chat.chatId != item.chatId || !isFolderCurrent()) {
+        return false;
+      }
+      if (item.chat case final displayedChat?
+          when displayedChat.chatId != chat.chatId ||
+              displayedChat.accountJid != chat.accountJid) {
+        return false;
+      }
+      if (item.message case final displayed?) {
+        if (displayed.chatId != chat.chatId || displayed.stanzaID.isEmpty) {
+          return false;
+        }
+        final stored = await _xmppService.loadMessageByStanzaId(
+          displayed.stanzaID,
+          chatId: chat.chatId,
+        );
+        if (stored == null ||
+            stored.stanzaID != displayed.stanzaID ||
+            stored.deltaAccountId != displayed.deltaAccountId ||
+            stored.deltaMsgId != displayed.deltaMsgId) {
+          return false;
+        }
         target = stored;
-      } else if (chat.defaultTransport.isXmpp) {
+      } else {
+        final reference = item.messageReferenceId.trim();
+        if (reference.isEmpty || !chat.defaultTransport.isXmpp) return false;
         final sessionId = _xmppService.createChatArchiveSession();
         try {
           target = await _xmppService
@@ -1183,8 +1203,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         } finally {
           _xmppService.disposeChatArchiveSession(sessionId);
         }
-      } else {
-        return false;
       }
     } on XmppException {
       return false;
@@ -1194,11 +1212,25 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (target == null ||
         target.timestamp == null ||
         target.retracted ||
+        target.stanzaID.trim().isEmpty ||
         target.chatId != item.chatId ||
-        state.navigation != navigation) {
+        state.navigation != navigation ||
+        !isFolderCurrent()) {
       return false;
     }
-    await openImportantMessage(jid: item.chatId, messageReferenceId: reference);
+    _stageOpenChatUnreadBoundarySeed(item.chatId);
+    emit(
+      state.copyWith(
+        navigation: navigation
+            .open(jid: item.chatId, route: ChatRouteIndex.main)
+            .queuePendingOpenMessage(
+              jid: item.chatId,
+              referenceId: target.stanzaID,
+              exactStanzaId: true,
+            ),
+      ),
+    );
+    await _chatsService.openChat(item.chatId);
     return true;
   }
 
@@ -1242,6 +1274,7 @@ class ChatsCubit extends Cubit<ChatsState> {
               jid: chatId,
               referenceId: stanzaId,
               exactStanzaId: true,
+              showChatsTab: true,
             ),
       ),
     );

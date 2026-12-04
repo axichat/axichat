@@ -498,11 +498,17 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
   }
 
   Future<void> _openItem(m.FolderMessageItem item) async {
+    final route = ModalRoute.of(context);
+    bool isFolderCurrent() => mounted && route?.isCurrent == true;
+    if (!isFolderCurrent()) return;
     if (!_openingItems.add(item.itemKey)) return;
     setState(() {});
     try {
-      final opened = await context.read<ChatsCubit>().openFolderMessage(item);
-      if (!opened && mounted) {
+      final opened = await context.read<ChatsCubit>().openFolderMessage(
+        item,
+        isFolderCurrent: isFolderCurrent,
+      );
+      if (!opened && isFolderCurrent()) {
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.info(
             message: context.l10n.chatHistoryTargetUnavailable,
@@ -1592,7 +1598,7 @@ class _HomeShellState extends State<HomeShell> {
                   tabs: tabs,
                   child: BlocListener<ChatsCubit, ChatsState>(
                     listenWhen: (previous, current) =>
-                        current.navigation.pendingOpenMessage?.exactStanzaId ==
+                        current.navigation.pendingOpenMessage?.showChatsTab ==
                             true &&
                         previous.pendingOpenMessageRequestId !=
                             current.pendingOpenMessageRequestId,

@@ -133,11 +133,13 @@ final class PendingOpenMessageSelection {
     required this.chatId,
     required this.referenceId,
     this.exactStanzaId = false,
+    this.showChatsTab = false,
   });
 
   final String chatId;
   final String referenceId;
   final bool exactStanzaId;
+  final bool showChatsTab;
 
   @override
   bool operator ==(Object other) {
@@ -145,11 +147,13 @@ final class PendingOpenMessageSelection {
         other is PendingOpenMessageSelection &&
             other.chatId == chatId &&
             other.referenceId == referenceId &&
-            other.exactStanzaId == exactStanzaId;
+            other.exactStanzaId == exactStanzaId &&
+            other.showChatsTab == showChatsTab;
   }
 
   @override
-  int get hashCode => Object.hash(chatId, referenceId, exactStanzaId);
+  int get hashCode =>
+      Object.hash(chatId, referenceId, exactStanzaId, showChatsTab);
 }
 
 @immutable
@@ -241,12 +245,14 @@ final class ChatNavigationSession {
     required String jid,
     required String referenceId,
     bool exactStanzaId = false,
+    bool showChatsTab = false,
   }) {
     return copyWith(
       pendingOpenMessage: PendingOpenMessageSelection(
         chatId: jid,
         referenceId: referenceId,
         exactStanzaId: exactStanzaId,
+        showChatsTab: showChatsTab,
       ),
       pendingOpenMessageRequestId: pendingOpenMessageRequestId + 1,
     );
