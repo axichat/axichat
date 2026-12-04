@@ -4567,8 +4567,7 @@ class EditableTextState extends State<EditableText>
 
   void _rememberKeyboardFocus() {
     if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS) &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
         _hasFocus &&
         _hasInputConnection &&
         View.of(context).viewInsets.bottom > 0) {
@@ -4594,10 +4593,10 @@ class EditableTextState extends State<EditableText>
       return false;
     }
     switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
       case TargetPlatform.iOS:
       case TargetPlatform.fuchsia:
         return _lastBottomViewInset > 0 && nextBottomInset == 0;
+      case TargetPlatform.android:
       case TargetPlatform.linux:
       case TargetPlatform.macOS:
       case TargetPlatform.windows:

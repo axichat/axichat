@@ -20,8 +20,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -47,6 +50,7 @@ class MainActivity : FlutterActivity() {
   private var lastOverlayWarningAt = 0L
   private var overlayBlockUntilMs = 0L
   private var notificationLaunchConsumed = false
+  private var imeInsetsRefresh: ImeInsetsRefresh? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     if (shouldFinishForTaskHijack(intent)) {
@@ -57,7 +61,13 @@ class MainActivity : FlutterActivity() {
     normalizeShareIntent(this, intent)
     super.onCreate(savedInstanceState)
     (application as AxichatApplication).runtime.activityCreated(this)
-    flutterView?.filterTouchesWhenObscured = true
+    flutterView?.let { view ->
+      view.filterTouchesWhenObscured = true
+      val parent = view.parent as? View
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && parent != null) {
+        imeInsetsRefresh = ImeInsetsRefresh(view, parent)
+      }
+    }
   }
 
   private val clockChanges = object : BroadcastReceiver() {
@@ -81,16 +91,10 @@ class MainActivity : FlutterActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     if (hasFocus) {
-      val view = flutterView
-      if (view != null) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          val insets = view.rootWindowInsets
-          if (insets != null && insets.getInsets(WindowInsets.Type.ime()).bottom == 0) {
-            view.onApplyWindowInsets(insets)
-          }
-        }
-        view.requestApplyInsets()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        imeInsetsRefresh?.onWindowFocused()
       }
+      flutterView?.requestApplyInsets()
     }
     super.onWindowFocusChanged(hasFocus)
   }
@@ -194,6 +198,50 @@ class MainActivity : FlutterActivity() {
 
   private val flutterView: FlutterView?
     get() = findViewById(FlutterActivity.FLUTTER_VIEW_ID)
+
+  @RequiresApi(Build.VERSION_CODES.R)
+  private class ImeInsetsRefresh(private val view: FlutterView, parent: View) :
+      WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+    private val imeAnimations = mutableSetOf<WindowInsetsAnimation>()
+    private var awaitingHiddenImeInsets = false
+
+    init {
+      parent.setWindowInsetsAnimationCallback(this)
+      parent.setOnApplyWindowInsetsListener { host, insets ->
+        val childInsets = host.onApplyWindowInsets(insets)
+        if (awaitingHiddenImeInsets && imeAnimations.isEmpty() &&
+            !childInsets.isConsumed && childInsets.getInsets(WindowInsets.Type.ime()).bottom == 0) {
+          awaitingHiddenImeInsets = false
+          view.onApplyWindowInsets(childInsets)
+        }
+        childInsets
+      }
+    }
+
+    fun onWindowFocused() {
+      imeAnimations.clear()
+      awaitingHiddenImeInsets = true
+    }
+
+    override fun onPrepare(animation: WindowInsetsAnimation) {
+      if ((animation.typeMask and WindowInsets.Type.ime()) != 0) {
+        imeAnimations.add(animation)
+      }
+    }
+
+    override fun onProgress(
+      insets: WindowInsets,
+      runningAnimations: MutableList<WindowInsetsAnimation>,
+    ): WindowInsets = insets
+
+    override fun onEnd(animation: WindowInsetsAnimation) {
+      if ((animation.typeMask and WindowInsets.Type.ime()) == 0) return
+      if (!imeAnimations.remove(animation)) {
+        awaitingHiddenImeInsets = true
+      }
+      if (imeAnimations.isEmpty() && awaitingHiddenImeInsets) view.requestApplyInsets()
+    }
+  }
 }
 
 internal class AppContextChannels(context: Context, engine: FlutterEngine) :
