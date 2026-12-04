@@ -11,7 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Insets
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -81,17 +80,19 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
-    super.onWindowFocusChanged(hasFocus)
-    if (!hasFocus) return
-    val view = flutterView ?: return
-    view.requestApplyInsets()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val insets = view.rootWindowInsets ?: return
-      val ime = WindowInsets.Type.ime()
-      if (!insets.isVisible(ime)) {
-        view.onApplyWindowInsets(WindowInsets.Builder(insets).setInsets(ime, Insets.NONE).build())
+    if (hasFocus) {
+      val view = flutterView
+      if (view != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          val insets = view.rootWindowInsets
+          if (insets != null && insets.getInsets(WindowInsets.Type.ime()).bottom == 0) {
+            view.onApplyWindowInsets(insets)
+          }
+        }
+        view.requestApplyInsets()
       }
     }
+    super.onWindowFocusChanged(hasFocus)
   }
 
   override fun onSaveInstanceState(outState: Bundle) {

@@ -2469,6 +2469,7 @@ class EditableTextState extends State<EditableText>
 
   late final AppLifecycleListener _appLifecycleListener;
   bool _justResumed = false;
+  FocusNode? _keyboardFocusBeforeInactive;
 
   @override
   bool get wantKeepAlive => widget.focusNode.hasFocus;
@@ -3099,7 +3100,8 @@ class EditableTextState extends State<EditableText>
     );
     _attachTypingCaretScrollListener();
     _appLifecycleListener = AppLifecycleListener(
-      onResume: () => _justResumed = true,
+      onInactive: _rememberKeyboardFocus,
+      onResume: _handleAppResume,
       onStateChange: (_) => _startOrStopCursorTimerIfNeeded(),
     );
     AndroidMessagingRuntime.instance.activityAttached.addListener(
@@ -4563,8 +4565,32 @@ class EditableTextState extends State<EditableText>
   late double _lastBottomViewInset;
   late Size _lastViewPhysicalSize;
 
+  void _rememberKeyboardFocus() {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS) &&
+        _hasFocus &&
+        _hasInputConnection &&
+        View.of(context).viewInsets.bottom > 0) {
+      _keyboardFocusBeforeInactive = widget.focusNode;
+    }
+  }
+
+  void _handleAppResume() {
+    _justResumed = true;
+    final FocusNode? keyboardFocus = _keyboardFocusBeforeInactive;
+    _keyboardFocusBeforeInactive = null;
+    if (keyboardFocus == widget.focusNode && _hasFocus && _hasInputConnection) {
+      _textInputConnection!.show();
+    }
+  }
+
   bool _shouldRepairFocusAfterKeyboardDismiss(double nextBottomInset) {
     if (kIsWeb || !_hasFocus) {
+      return false;
+    }
+    final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
       return false;
     }
     switch (defaultTargetPlatform) {
@@ -5827,6 +5853,7 @@ class EditableTextState extends State<EditableText>
       _syncFocusedScrollNotificationObserver();
       _refreshTypingCaretViewportVisibility();
     } else {
+      _keyboardFocusBeforeInactive = null;
       _disposeFocusedScrollNotificationObserver();
       WidgetsBinding.instance.removeObserver(this);
       setState(() {
