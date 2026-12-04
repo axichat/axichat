@@ -243,7 +243,7 @@ class AxiSwipeBackTransition extends StatelessWidget {
                 Transform.translate(
                   key: const ValueKey('swipe-background'),
                   offset: Offset(
-                    cupertinoStyle && !context.reduceOrnamentalMotion
+                    cupertinoStyle && !context.reducePlatformMotion
                         ? -width * value * _backgroundParallaxFraction
                         : 0,
                     0,

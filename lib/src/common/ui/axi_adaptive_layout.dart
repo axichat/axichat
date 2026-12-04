@@ -41,6 +41,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.primaryCollapseTooltip,
     this.primaryExpandTooltip,
     this.onCompactSecondaryDismiss,
+    this.secondaryPaneIdentity,
     this.retainCompactSecondaryOnClose = false,
     this.allowSplitView = true,
     EdgeInsets? primaryPadding,
@@ -71,6 +72,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
   final String? primaryCollapseTooltip;
   final String? primaryExpandTooltip;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final Object? secondaryPaneIdentity;
   final bool retainCompactSecondaryOnClose;
   final bool allowSplitView;
 
@@ -88,10 +90,11 @@ class AxiAdaptiveLayout extends StatelessWidget {
         showPrimary: showPrimary,
         showSecondary: showSecondary,
         invertPriority: invertPriority,
-        duration: context.reduceOrnamentalMotion
+        duration: context.reducePlatformMotion
             ? Duration.zero
             : baseAnimationDuration,
         onCompactSecondaryDismiss: onCompactSecondaryDismiss,
+        secondaryPaneIdentity: secondaryPaneIdentity ?? secondaryChild.key,
         retainSecondaryOnClose: retainCompactSecondaryOnClose,
       );
     }
@@ -193,7 +196,8 @@ class AxiAdaptiveLayout extends StatelessWidget {
             showSecondary &&
             availableWidth >= minimumSplitWidth &&
             !collapsePrimary;
-        final paneAnimationDuration = animatePaneChanges
+        final paneAnimationDuration =
+            animatePaneChanges && !context.reducePlatformMotion
             ? baseAnimationDuration
             : Duration.zero;
         final double collapseHandleStart = collapsePrimary
@@ -490,6 +494,7 @@ class _CompactPaneTransition extends StatefulWidget {
     required this.invertPriority,
     required this.duration,
     required this.onCompactSecondaryDismiss,
+    required this.secondaryPaneIdentity,
     required this.retainSecondaryOnClose,
   });
 
@@ -500,6 +505,7 @@ class _CompactPaneTransition extends StatefulWidget {
   final bool invertPriority;
   final Duration duration;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final Object? secondaryPaneIdentity;
   final bool retainSecondaryOnClose;
 
   @override
@@ -705,7 +711,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   }
 
   Future<void> _completeDismiss() async {
-    final secondaryKey = widget.secondaryChild.key;
+    final secondaryIdentity = widget.secondaryPaneIdentity;
     setState(() {
       _dismissInProgress = true;
       _dragging = false;
@@ -716,7 +722,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
       if (mounted &&
           reachedHome &&
           _targetValue == 1 &&
-          secondaryKey == widget.secondaryChild.key) {
+          secondaryIdentity == widget.secondaryPaneIdentity) {
         dismissed = await widget.onCompactSecondaryDismiss?.call() ?? false;
       }
     } finally {
@@ -725,7 +731,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
           _dismissInProgress = false;
           _outgoingSecondary = null;
         });
-        if (!dismissed || secondaryKey != widget.secondaryChild.key) {
+        if (!dismissed || secondaryIdentity != widget.secondaryPaneIdentity) {
           await _animateTo(_targetValue, useMinimumBaseDuration: true);
         }
       }
@@ -749,7 +755,7 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
     if (_controller.value == value) {
       return true;
     }
-    final duration = context.reduceOrnamentalMotion
+    final duration = context.reducePlatformMotion
         ? Duration.zero
         : useMinimumBaseDuration
         ? axiAtLeastBaseAnimationDuration(widget.duration)

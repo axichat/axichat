@@ -20,8 +20,7 @@ import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
-import 'package:axichat/src/chat/bloc/chat_bloc.dart'
-    show ChatBloc, ChatSessionMode;
+import 'package:axichat/src/chat/bloc/chat_bloc.dart' show ChatSessionMode;
 import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
@@ -38,7 +37,6 @@ import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/search/search_models.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
@@ -66,6 +64,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
@@ -2403,8 +2402,7 @@ class _HomeContent extends StatefulWidget {
 
 class _HomeContentState extends State<_HomeContent> {
   final _scrollStorage = PageStorageBucket();
-  String? _chatSessionScopeKey;
-  GlobalKey? _chatSessionKey;
+  final _chatPaneKey = GlobalKey(debugLabel: 'home_chat_pane');
   final _draftSearchKey = GlobalKey<_HomeSearchPanelState>();
   final GlobalKey<_NexusState> _nexusKey = GlobalKey<_NexusState>(
     debugLabel: 'home_nexus',
@@ -2431,14 +2429,6 @@ class _HomeContentState extends State<_HomeContent> {
   int _normalizeBottomNavIndex(int index) =>
       index.clamp(0, HomeDestination.values.length - 1).toInt();
 
-  GlobalKey _chatSessionKeyFor(String scopeKey) {
-    if (_chatSessionScopeKey != scopeKey) {
-      _chatSessionScopeKey = scopeKey;
-      _chatSessionKey = GlobalKey(debugLabel: 'home_chat_session_$scopeKey');
-    }
-    return _chatSessionKey!;
-  }
-
   Future<bool> _requestChatBack() async {
     final locate = context.read;
     final navigation = locate<ChatsCubit>().state.navigation;
@@ -2455,9 +2445,7 @@ class _HomeContentState extends State<_HomeContent> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final settings = context.watch<SettingsCubit>().state;
-    final endpointConfig = settings.endpointConfig;
-    final bool emailEnabled = endpointConfig.smtpEnabled;
+    final router = GoRouter.maybeOf(context);
     final env = EnvScope.of(context);
     final navPlacement = env.navPlacement;
     final Storage? calendarStorage = storageManager.authStorage;
@@ -2490,51 +2478,8 @@ class _HomeContentState extends State<_HomeContent> {
                 final chatRoute = chatsState.openChatRoute;
                 Widget chatLayout({
                   required bool showChatCalendar,
-                  required bool chatCalendarActive,
+                  required bool homeActive,
                 }) {
-                  final chatPaneActive =
-                      chatCalendarActive && !showChatCalendar;
-                  final chatId = pane.chatId?.trim();
-                  final chat = chatItems
-                      .followedBy(chatsState.allMessageRequests)
-                      .where((item) => item.chatId == chatId)
-                      .firstOrNull;
-                  Widget chatPane = Align(
-                    alignment: Alignment.topLeft,
-                    child: _HomeSecondaryChatPane(
-                      pane: pane,
-                      active: chatPaneActive,
-                      chatCalendarActive: chatCalendarActive,
-                      backController: _chatBackController,
-                      loadingTitle: chat?.localizedDisplayName(l10n),
-                      composerTransport: chatsState.openJid == chatId
-                          ? chatsState.navigation.composerTransport
-                          : null,
-                    ),
-                  );
-                  if (chatId != null && chatId.isNotEmpty) {
-                    final locate = context.read;
-                    final sessionMode = chat?.isDetachedArchive == true
-                        ? ChatSessionMode.archive
-                        : ChatSessionMode.live;
-                    chatPane = ChatSessionProviders(
-                      key: _chatSessionKeyFor(
-                        '${pane.scopeKey}:${sessionMode.name}',
-                      ),
-                      sessionMode: sessionMode,
-                      chatId: chatId,
-                      settings: settings,
-                      emailService:
-                          emailEnabled && sessionMode.allowsRemoteActivity
-                          ? locate<EmailService>()
-                          : null,
-                      locate: locate,
-                      child: chatPane,
-                    );
-                  } else {
-                    _chatSessionScopeKey = null;
-                    _chatSessionKey = null;
-                  }
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -2555,20 +2500,27 @@ class _HomeContentState extends State<_HomeContent> {
                               chatRoute.isDismissibleSubroute
                               ? null
                               : _requestChatBack,
+                          secondaryPaneIdentity: pane.scopeKey,
                           primaryChild: Nexus(
                             key: _nexusKey,
                             badgeCounts: badgeCounts.tabs,
                             tabs: tabs
                                 .where((tab) => tab.isMessagingTab)
                                 .toList(),
-                            active: chatCalendarActive,
+                            active: homeActive,
                             navPlacement: navPlacement,
                             showNavigationRail:
                                 navPlacement != NavPlacement.rail,
                             navRailCollapsed: railCollapsed,
                             onToggleNavRail: onToggleNavRail,
                           ),
-                          secondaryChild: chatPane,
+                          secondaryChild: _HomeSecondaryChatPane(
+                            key: _chatPaneKey,
+                            pane: pane,
+                            homeActive: homeActive,
+                            showChatCalendar: showChatCalendar,
+                            backController: _chatBackController,
+                          ),
                         ),
                       ),
                     ],
@@ -2652,10 +2604,17 @@ class _HomeContentState extends State<_HomeContent> {
                     children: [
                       chatLayout(
                         showChatCalendar: showChatCalendar,
-                        chatCalendarActive:
+                        homeActive:
                             homeBranchActive &&
-                            !openCalendar &&
-                            destination != HomeDestination.drafts,
+                            destination == HomeDestination.home &&
+                            (router == null ||
+                                router
+                                        .routerDelegate
+                                        .currentConfiguration
+                                        .lastOrNull
+                                        ?.route
+                                        .path ==
+                                    HomeRoute.path),
                       ),
                       DraftsDestination(
                         searchKey: _draftSearchKey,
@@ -2686,20 +2645,16 @@ class _HomeContentState extends State<_HomeContent> {
                   );
                 }
 
-                final bottomIndexNotifier = bottomNavIndex;
-                if (bottomIndexNotifier == null) {
-                  return contentForBottomIndex(selectedBottomIndex: 0);
-                }
-
-                return ValueListenableBuilder<int>(
-                  valueListenable: bottomIndexNotifier,
-                  builder: (context, selectedBottomIndex, _) {
-                    final int safeSelectedBottomIndex =
-                        _normalizeBottomNavIndex(selectedBottomIndex);
-                    return contentForBottomIndex(
-                      selectedBottomIndex: safeSelectedBottomIndex,
-                    );
-                  },
+                return ListenableBuilder(
+                  listenable: Listenable.merge([
+                    bottomNavIndex,
+                    router?.routerDelegate,
+                  ]),
+                  builder: (context, _) => contentForBottomIndex(
+                    selectedBottomIndex: _normalizeBottomNavIndex(
+                      bottomNavIndex?.value ?? 0,
+                    ),
+                  ),
                 );
               },
             ),
@@ -2774,6 +2729,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
     required this.primaryAlignment,
     required this.secondaryAlignment,
     required this.onCompactSecondaryDismiss,
+    required this.secondaryPaneIdentity,
   });
 
   final Widget primaryChild;
@@ -2787,6 +2743,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
   final Alignment primaryAlignment;
   final Alignment secondaryAlignment;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final String secondaryPaneIdentity;
 
   @override
   State<_HomeSplitAdaptiveLayout> createState() =>
@@ -2870,7 +2827,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       primaryCollapseTooltip: l10n.homeSplitCollapseLeftPane,
       primaryExpandTooltip: l10n.homeSplitExpandLeftPane,
       onCompactSecondaryDismiss: widget.onCompactSecondaryDismiss,
-      retainCompactSecondaryOnClose: true,
+      secondaryPaneIdentity: widget.secondaryPaneIdentity,
       primaryChild: widget.primaryChild,
       secondaryChild: widget.secondaryChild,
     );
@@ -2962,44 +2919,154 @@ class _HomeBlocScope extends StatelessWidget {
   }
 }
 
-class _HomeSecondaryChatPane extends StatelessWidget {
+class _HomeSecondaryChatPane extends StatefulWidget {
   const _HomeSecondaryChatPane({
+    super.key,
     required this.pane,
-    required this.active,
-    required this.chatCalendarActive,
+    required this.homeActive,
+    required this.showChatCalendar,
     required this.backController,
-    required this.loadingTitle,
-    required this.composerTransport,
   });
 
   final HomeSecondaryPane pane;
-  final bool active;
-  final bool chatCalendarActive;
+  final bool homeActive;
+  final bool showChatCalendar;
   final ChatBackController backController;
-  final String? loadingTitle;
-  final MessageTransport? composerTransport;
+
+  @override
+  State<_HomeSecondaryChatPane> createState() => _HomeSecondaryChatPaneState();
+}
+
+class _HomeSecondaryChatPaneState extends State<_HomeSecondaryChatPane> {
+  ({String chatId, Key key})? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateSessionFromPane();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeSecondaryChatPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateSessionFromPane();
+  }
+
+  void _updateSessionFromPane() {
+    if (!widget.homeActive) {
+      _session = null;
+    } else if (widget.pane.syncWithOpenChatRoute) {
+      _retainChat(widget.pane.chatId!);
+    }
+  }
+
+  void _retainChat(String chatId) {
+    if (_session?.chatId != chatId) {
+      _session = (chatId: chatId, key: UniqueKey());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final chatId = pane.chatId;
-    if (chatId == null || chatId.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final selected = context.select<ChatsCubit, bool>(
-      (bloc) => bloc.state.openJid == chatId,
-    );
-    return Chat(
-      readOnly: context.select<ChatBloc, bool>(
-        (bloc) => bloc.state.chat?.isDetachedArchive == true,
+    final pane = widget.pane;
+    final session = _session;
+    final showWelcome =
+        widget.homeActive && pane.kind == HomeSecondaryPaneKind.welcomeFallback;
+    final showSelected = widget.homeActive && pane.syncWithOpenChatRoute;
+    final compact = MediaQuery.sizeOf(context).width < smallScreen;
+    return BlocListener<ChatsCubit, ChatsState>(
+      listenWhen: (previous, current) =>
+          widget.homeActive &&
+          current.openJid != null &&
+          previous.openJid != current.openJid &&
+          _session?.chatId != current.openJid,
+      listener: (_, state) => setState(() => _retainChat(state.openJid!)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (session != null)
+            Visibility(
+              key: session.key,
+              maintainState: true,
+              visible:
+                  pane.chatId == session.chatId ||
+                  (compact && !pane.hasChatPane),
+              child: _HomeChatSessionPane(
+                chatId: session.chatId,
+                selected: showSelected && pane.chatId == session.chatId,
+                active: widget.homeActive && pane.chatId == session.chatId,
+                showChatCalendar: widget.showChatCalendar,
+                backController: widget.backController,
+              ),
+            ),
+          if (showWelcome && pane.chatId != session?.chatId)
+            _HomeChatSessionPane(
+              key: ValueKey(pane.scopeKey),
+              chatId: pane.chatId!,
+              selected: false,
+              active: true,
+              showChatCalendar: false,
+              backController: widget.backController,
+            ),
+        ],
       ),
-      active: active && (selected || !pane.syncWithOpenChatRoute),
-      isOpen: selected,
-      loadingTitle: loadingTitle,
-      composerTransport: composerTransport,
-      syncWithOpenChatRoute: pane.syncWithOpenChatRoute && selected,
-      calendarSurfaceActive:
-          chatCalendarActive && (selected || !pane.syncWithOpenChatRoute),
-      backController: backController,
+    );
+  }
+}
+
+class _HomeChatSessionPane extends StatelessWidget {
+  const _HomeChatSessionPane({
+    super.key,
+    required this.chatId,
+    required this.selected,
+    required this.active,
+    required this.showChatCalendar,
+    required this.backController,
+  });
+
+  final String chatId;
+  final bool selected;
+  final bool active;
+  final bool showChatCalendar;
+  final ChatBackController backController;
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = context.watch<ChatsCubit>().state;
+    final settings = context.watch<SettingsCubit>().state;
+    final locate = context.read;
+    final chat = (chats.items ?? const <m.Chat>[])
+        .followedBy(chats.allMessageRequests)
+        .where((item) => item.chatId == chatId)
+        .firstOrNull;
+    final sessionMode = chat?.isDetachedArchive == true
+        ? ChatSessionMode.archive
+        : ChatSessionMode.live;
+    return ChatSessionProviders(
+      key: ValueKey(sessionMode),
+      sessionMode: sessionMode,
+      chatId: chatId,
+      settings: settings,
+      emailService:
+          settings.endpointConfig.smtpEnabled &&
+              sessionMode.allowsRemoteActivity
+          ? locate<EmailService>()
+          : null,
+      locate: locate,
+      child: AxiRouteVisibility(
+        current: active && AxiRouteVisibility.isCurrentOf(context),
+        child: Chat(
+          active: active && !showChatCalendar,
+          isOpen: chats.openJid == chatId,
+          loadingTitle: chat?.localizedDisplayName(context.l10n),
+          composerTransport: chats.openJid == chatId
+              ? chats.navigation.composerTransport
+              : null,
+          syncWithOpenChatRoute: selected,
+          calendarSurfaceActive: active,
+          backController: selected ? backController : null,
+        ),
+      ),
     );
   }
 }

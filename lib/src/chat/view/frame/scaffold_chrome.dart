@@ -729,7 +729,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                         semanticLabel: context.l10n.commonBack,
                         tooltip: context.l10n.commonBack,
                         onPressed: () {
-                          unawaited(owner._requestBack());
+                          unawaited(owner._requestCloseAllChats());
                         },
                       ),
                     if (showCloseButton &&

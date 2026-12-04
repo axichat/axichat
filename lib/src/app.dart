@@ -1584,8 +1584,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               child: content,
             );
             content = _AxiMotionPreferenceScope(
-              reduceOrnamentalMotion:
-                  MediaQuery.disableAnimationsOf(context) || state.lowMotion,
+              lowMotion: state.lowMotion,
               child: content,
             );
             return content;
@@ -2001,23 +2000,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
 class _AxiMotionPreferenceScope extends StatefulWidget {
   const _AxiMotionPreferenceScope({
-    required this.reduceOrnamentalMotion,
+    required this.lowMotion,
     required this.child,
   });
 
-  final bool reduceOrnamentalMotion;
+  final bool lowMotion;
   final Widget child;
-
-  static bool of(BuildContext context) {
-    return context
-            .dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceData>()
-            ?.reduceOrnamentalMotion ??
-        (MediaQuery.disableAnimationsOf(context) ||
-            View.maybeOf(
-                  context,
-                )?.platformDispatcher.accessibilityFeatures.reduceMotion ==
-                true);
-  }
 
   @override
   State<_AxiMotionPreferenceScope> createState() =>
@@ -2045,24 +2033,28 @@ class _AxiMotionPreferenceScopeState extends State<_AxiMotionPreferenceScope>
 
   @override
   Widget build(BuildContext context) => _AxiMotionPreferenceData(
-    reduceOrnamentalMotion:
-        widget.reduceOrnamentalMotion ||
-        View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion,
+    lowMotion: widget.lowMotion,
+    platformReduceMotion: View.of(
+      context,
+    ).platformDispatcher.accessibilityFeatures.reduceMotion,
     child: widget.child,
   );
 }
 
 class _AxiMotionPreferenceData extends InheritedWidget {
   const _AxiMotionPreferenceData({
-    required this.reduceOrnamentalMotion,
+    required this.lowMotion,
+    required this.platformReduceMotion,
     required super.child,
   });
 
-  final bool reduceOrnamentalMotion;
+  final bool lowMotion;
+  final bool platformReduceMotion;
 
   @override
   bool updateShouldNotify(_AxiMotionPreferenceData oldWidget) {
-    return reduceOrnamentalMotion != oldWidget.reduceOrnamentalMotion;
+    return lowMotion != oldWidget.lowMotion ||
+        platformReduceMotion != oldWidget.platformReduceMotion;
   }
 }
 
@@ -2093,7 +2085,20 @@ extension ThemeExtension on BuildContext {
 
   AxiMotion get motion => Theme.of(this).extension<AxiMotion>() ?? axiMotion;
 
-  bool get reduceOrnamentalMotion => _AxiMotionPreferenceScope.of(this);
+  bool get reducePlatformMotion =>
+      MediaQuery.disableAnimationsOf(this) ||
+      (dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceData>()
+              ?.platformReduceMotion ??
+          View.maybeOf(
+            this,
+          )?.platformDispatcher.accessibilityFeatures.reduceMotion ??
+          false);
+
+  bool get reduceOrnamentalMotion =>
+      dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceData>()
+              ?.lowMotion ==
+          true ||
+      reducePlatformMotion;
 
   Color get dialogBarrierColor =>
       Theme.of(this).dialogTheme.barrierColor ?? defaultDialogBarrierColor;

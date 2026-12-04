@@ -1152,10 +1152,10 @@ class _ChatListTileState extends State<ChatListTile>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _actionReveal.duration = context.reduceOrnamentalMotion
+    _actionReveal.duration = context.reducePlatformMotion
         ? Duration.zero
         : baseAnimationDuration;
-    if (context.reduceOrnamentalMotion) {
+    if (context.reducePlatformMotion) {
       _actionReveal.value = _showActions ? 1 : 0;
     }
     _cachedTimestampLabel = null;

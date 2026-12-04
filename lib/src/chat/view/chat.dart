@@ -141,7 +141,6 @@ import 'package:flutter/rendering.dart'
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
         ScrollCacheExtent,
-        ScrollDirection,
         SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -786,8 +785,6 @@ class _ChatSession extends StatefulWidget {
 
 enum _InitialEmailViewportWarmupStatus { pending, warming, warmed }
 
-enum _TimelineOpeningPosition { pending, restoring, resolved }
-
 final class _RenderedHydrationSnapshot {
   const _RenderedHydrationSnapshot({
     required this.emailServiceAvailable,
@@ -989,8 +986,6 @@ class _ChatState extends State<_ChatSession> {
   final _animatedMessageIds = <String>{};
   var _hydratedAnimatedMessages = false;
   final _chatPageStorage = PageStorageBucket();
-  var _timelineOpeningPosition = _TimelineOpeningPosition.pending;
-  var _timelineAnchorSavePending = false;
 
   var _chatRoute = ChatRouteIndex.main;
   var _previousChatRoute = ChatRouteIndex.main;
@@ -2103,105 +2098,6 @@ class _ChatState extends State<_ChatSession> {
     return origin & renderObject.size;
   }
 
-  (String, String) get _timelineAnchorStorageKey =>
-      ('chat-timeline-anchor', widget.initialChat.chatId);
-
-  bool get _mainTimelineVisible =>
-      widget.active &&
-      _routeIsCurrent &&
-      _chatRoute.isMain &&
-      !_pinnedPanelVisible &&
-      _scrollController.positions.length == 1 &&
-      _scrollController.position.hasContentDimensions;
-
-  void _scheduleTimelineAnchorSave() {
-    if (!_mainTimelineVisible ||
-        _timelineOpeningPosition != _TimelineOpeningPosition.resolved ||
-        _historySeeks.isNotEmpty) {
-      return;
-    }
-    _timelineAnchorSavePending = true;
-    _scheduleReadThresholdSync();
-  }
-
-  void _saveTimelineAnchor() {
-    if (!_mainTimelineVisible ||
-        _historySeeks.isNotEmpty ||
-        !context.read<ChatBloc>().state.messagesLoaded) {
-      return;
-    }
-    final bucket = PageStorage.maybeOf(context);
-    if (bucket == null) return;
-    final position = _scrollController.position;
-    if (position.extentBefore <= precisionErrorTolerance) {
-      bucket.writeState(context, null, identifier: _timelineAnchorStorageKey);
-      return;
-    }
-    final viewport = _messageListViewportRect();
-    if (viewport == null) return;
-    String? messageId;
-    var top = viewport.bottom;
-    for (final region in _bubbleRegionRegistry.attachedRegions()) {
-      if (region.rect.top >= top ||
-          !region.rect.overlaps(viewport) ||
-          !_cachedFilteredItemIndexByStanzaId.containsKey(region.messageId)) {
-        continue;
-      }
-      messageId = region.messageId;
-      top = region.rect.top;
-    }
-    if (messageId != null) {
-      bucket.writeState(
-        context,
-        messageId,
-        identifier: _timelineAnchorStorageKey,
-      );
-    }
-  }
-
-  Future<void> _restoreTimelineAnchor() async {
-    if (!_mainTimelineVisible || _historySeeks.isNotEmpty) return;
-    final state = context.read<ChatBloc>().state;
-    if (!state.messagesLoaded || state.initialUnreadBootstrapStatus.isLoading) {
-      return;
-    }
-    _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
-    if (state.unreadBoundaryMessageId != null ||
-        state.scrollTargetMessageId != null) {
-      return;
-    }
-    final saved = PageStorage.maybeOf(
-      context,
-    )?.readState(context, identifier: _timelineAnchorStorageKey);
-    if (saved is! String) return;
-    final item = _timelineMessageItemForId(saved);
-    if (item == null) return;
-
-    _timelineOpeningPosition = _TimelineOpeningPosition.restoring;
-    bool isCurrent() =>
-        mounted &&
-        _mainTimelineVisible &&
-        _timelineOpeningPosition == _TimelineOpeningPosition.restoring &&
-        _hasCachedTimelineItem(item.id);
-    try {
-      await _duringHistorySeek(() async {
-        final restored = await _revealTimelineItem(
-          item.id,
-          isCurrent: isCurrent,
-          alignAtVisualTop: true,
-        );
-        if (!restored &&
-            mounted &&
-            _mainTimelineVisible &&
-            _timelineOpeningPosition == _TimelineOpeningPosition.restoring) {
-          _scrollController.jumpTo(_scrollController.position.minScrollExtent);
-        }
-      });
-    } finally {
-      _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
-    }
-  }
-
   Set<String> _readThresholdMessageIds(
     ChatState state, {
     bool allowBeforeMessagesLoaded = false,
@@ -2759,7 +2655,6 @@ class _ChatState extends State<_ChatSession> {
     if (!_initialUnreadScrollPending(state)) {
       return;
     }
-    _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
     if (_initialUnreadDividerAutoScrollSuppressed) {
       _abandonSuppressedUnreadDividerScroll(state);
       return;
@@ -2874,13 +2769,6 @@ class _ChatState extends State<_ChatSession> {
       _readThresholdSyncScheduled = false;
       if (!mounted) {
         return;
-      }
-      if (_timelineAnchorSavePending) {
-        _timelineAnchorSavePending = false;
-        _saveTimelineAnchor();
-      }
-      if (_timelineOpeningPosition == _TimelineOpeningPosition.pending) {
-        unawaited(_restoreTimelineAnchor());
       }
       _syncReadThresholdIds();
     });
@@ -7023,6 +6911,15 @@ class _ChatState extends State<_ChatSession> {
     return requestChatNavigation(context, back);
   }
 
+  Future<void> _requestCloseAllChats() async {
+    final close = context.read<ChatsCubit>().closeAllChats;
+    if (!await _prepareChatExit() || !mounted) return;
+    await requestChatNavigation(context, () async {
+      await close();
+      return true;
+    });
+  }
+
   Future<void> _requestForward() async {
     final restore = context.read<ChatsCubit>().restoreChat;
     if (!await _prepareChatExit(forward: true) || !mounted) return;
@@ -8527,7 +8424,6 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _handleTimelineUserScrollIntent() {
-    _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
     _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = null;
@@ -9009,34 +8905,27 @@ class _ChatState extends State<_ChatSession> {
 
   Future<bool> _revealHistoryItem(Object key) async {
     if (key is! String) return false;
-    return _duringHistorySeek(
-      () => _revealTimelineItem(
+    return _duringHistorySeek(() async {
+      final ready = await _prepareTimelineItemContextForScroll(
         key,
+        jumpBeforeWaiting: true,
         isCurrent: () => _historyFocusController.isFocusRequestCurrent(key),
-        alignAtVisualTop:
-            key == _replySource?.itemKey || key == _editSource?.itemKey,
-      ),
-    );
-  }
-
-  Future<bool> _revealTimelineItem(
-    String itemId, {
-    required bool Function() isCurrent,
-    required bool alignAtVisualTop,
-  }) async {
-    final ready = await _prepareTimelineItemContextForScroll(
-      itemId,
-      jumpBeforeWaiting: true,
-      isCurrent: isCurrent,
-    );
-    if (!mounted || !ready || !isCurrent()) return false;
-    final rowContext = _historyFocusController.itemContext(itemId);
-    if (rowContext == null || !rowContext.mounted) return false;
-    await Scrollable.ensureVisible(
-      rowContext,
-      alignment: alignAtVisualTop ? _visualTopAlignmentForScrollPosition() : 0,
-    );
-    return mounted && isCurrent();
+      );
+      if (!mounted ||
+          !ready ||
+          !_historyFocusController.isFocusRequestCurrent(key)) {
+        return false;
+      }
+      final rowContext = _historyFocusController.itemContext(key);
+      if (rowContext == null || !rowContext.mounted) return false;
+      await Scrollable.ensureVisible(
+        rowContext,
+        alignment: key == _replySource?.itemKey || key == _editSource?.itemKey
+            ? _visualTopAlignmentForScrollPosition()
+            : 0.0,
+      );
+      return mounted && _historyFocusController.isFocusRequestCurrent(key);
+    });
   }
 
   void _enterHistoryItem(String key) {
@@ -9057,7 +8946,6 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<void> _handleScrollTargetRequest(String messageId) async {
-    _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
     final request = Object();
     _historyScrollTargetRequest = request;
     try {
@@ -9366,7 +9254,8 @@ class _ChatState extends State<_ChatSession> {
                 listenWhen: (previous, current) =>
                     previous.openChatRoute != current.openChatRoute,
                 listener: (context, chatsState) {
-                  if (!widget.syncWithOpenChatRoute) {
+                  if (!widget.syncWithOpenChatRoute ||
+                      chatsState.openJid != widget.initialChat.chatId) {
                     return;
                   }
                   if (!mounted) return;
@@ -9446,6 +9335,12 @@ class _ChatState extends State<_ChatSession> {
                   if (draft == null) {
                     return;
                   }
+                  if (!widget.active) {
+                    context.read<ChatBloc>().add(
+                      const ChatForwardDraftConsumed(),
+                    );
+                    return;
+                  }
                   openComposeDraft(
                     context,
                     jids: const [''],
@@ -9464,6 +9359,7 @@ class _ChatState extends State<_ChatSession> {
                 listenWhen: (previous, current) =>
                     previous.openChatRequestId != current.openChatRequestId,
                 listener: (context, state) {
+                  if (!widget.active) return;
                   final targetJid = state.openChatJid;
                   if (targetJid == null || targetJid.trim().isEmpty) {
                     return;
@@ -9806,7 +9702,7 @@ class _ChatState extends State<_ChatSession> {
                     !readOnly && (!isWelcomeChat || isCompactChat);
                 final List<AppBarActionItem> navigationActions =
                     <AppBarActionItem>[
-                      if (!showCloseButton && !readOnly && openStack.length > 1)
+                      if (!readOnly && openStack.length > 1)
                         AppBarActionItem(
                           key: 'back',
                           label: context.l10n.chatBack,
@@ -9938,7 +9834,6 @@ class _ChatState extends State<_ChatSession> {
                     controller: _historyFocusController,
                     revealItem: _revealHistoryItem,
                     onEnterItem: _enterHistoryItem,
-                    onTimelineScrollSettled: _scheduleTimelineAnchorSave,
                     isSeeking: () => _historySeeks.isNotEmpty,
                     onWriteRequested: readOnly
                         ? null
@@ -10627,7 +10522,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _consumePendingOpenMessageSelection(ChatsState chatsState) {
-    if (!widget.active) return;
+    if (!widget.active || !_routeIsCurrent) return;
     final requestId = chatsState.pendingOpenMessageRequestId;
     if (requestId == 0 || requestId == _handledPendingOpenMessageRequestId) {
       return;
@@ -10645,7 +10540,6 @@ class _ChatState extends State<_ChatSession> {
       return;
     }
     _handledPendingOpenMessageRequestId = requestId;
-    _timelineOpeningPosition = _TimelineOpeningPosition.resolved;
     context.read<ChatsCubit>().clearPendingOpenMessageSelection(
       requestId: requestId,
     );

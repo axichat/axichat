@@ -25,7 +25,10 @@ class ChatReadingEntryScope extends StatefulWidget {
 
 class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
   final _targets =
-      <String, ({Object owner, AxiCollectionFocusController controller})>{};
+      <
+        String,
+        ({Object owner, AxiCollectionFocusController controller, bool visible})
+      >{};
   ({String chatId, Object token, FocusNode origin})? _pending;
   Object? _applying;
 
@@ -33,6 +36,7 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
     if (chatId.isEmpty || !origin.canRequestFocus) return;
     _clearPending();
     origin.requestFocus();
+    if (_targets[chatId]?.visible == false) return;
     _pending = (chatId: chatId, token: Object(), origin: origin);
     origin.addListener(_originFocusChanged);
     unawaited(_fulfill());
@@ -52,9 +56,10 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
   void register(
     String chatId,
     Object owner,
-    AxiCollectionFocusController controller,
-  ) {
-    _targets[chatId] = (owner: owner, controller: controller);
+    AxiCollectionFocusController controller, {
+    required bool visible,
+  }) {
+    _targets[chatId] = (owner: owner, controller: controller, visible: visible);
     unawaited(_fulfill());
   }
 
@@ -66,7 +71,9 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
     final request = _pending;
     if (request == null || _applying == request.token) return;
     final target = _targets[request.chatId];
-    if (target == null || !target.controller.isAttached) return;
+    if (target == null || !target.visible || !target.controller.isAttached) {
+      return;
+    }
     if (request.origin.context == null ||
         request.origin.focusedControlInTree != request.origin) {
       _clearPending();
@@ -120,6 +127,7 @@ class _ChatReadingTarget extends StatefulWidget {
 class _ChatReadingTargetState extends State<_ChatReadingTarget> {
   final Object _owner = Object();
   _ChatReadingEntryScopeState? _scope;
+  bool _routeCurrent = false;
 
   @override
   void initState() {
@@ -129,7 +137,8 @@ class _ChatReadingTargetState extends State<_ChatReadingTarget> {
 
   void _register() {
     final chatId = widget.chatId;
-    if (chatId != null) _scope?.register(chatId, _owner, widget.controller);
+    if (chatId == null) return;
+    _scope?.register(chatId, _owner, widget.controller, visible: _routeCurrent);
   }
 
   @override
@@ -139,6 +148,7 @@ class _ChatReadingTargetState extends State<_ChatReadingTarget> {
     _scope = context
         .dependOnInheritedWidgetOfExactType<_ChatReadingEntryRegistry>()
         ?.state;
+    _routeCurrent = AxiRouteVisibility.isCurrentOf(context);
     final chatId = widget.chatId;
     if (chatId != null && previous != _scope) {
       previous?.unregister(chatId, _owner);
@@ -185,7 +195,6 @@ class _ChatHistoryScope extends InheritedWidget {
     required this.onWriteRequested,
     required super.child,
     this.chatId,
-    this.onTimelineScrollSettled,
   });
 
   final AxiCollectionFocusController controller;
@@ -193,7 +202,6 @@ class _ChatHistoryScope extends InheritedWidget {
   final ValueChanged<String> onEnterItem;
   final bool Function() isSeeking;
   final VoidCallback? onWriteRequested;
-  final VoidCallback? onTimelineScrollSettled;
   final String? chatId;
 
   static _ChatHistoryScope? maybeOf(BuildContext context) =>
@@ -206,8 +214,7 @@ class _ChatHistoryScope extends InheritedWidget {
       oldWidget.revealItem != revealItem ||
       oldWidget.onEnterItem != onEnterItem ||
       oldWidget.isSeeking != isSeeking ||
-      oldWidget.onWriteRequested != onWriteRequested ||
-      oldWidget.onTimelineScrollSettled != onTimelineScrollSettled;
+      oldWidget.onWriteRequested != onWriteRequested;
 }
 
 bool _isKeyboardHistoryItem(ChatTimelineItem item) =>
@@ -505,7 +512,6 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
 
 class _ChatMessageListState extends State<_ChatMessageList> {
   bool _scrollToBottomVisible = false;
-  bool _userScrolled = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
   int? _viewportFillLoadEarlierStartingCount;
@@ -538,7 +544,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.showSearchResults != widget.showSearchResults) {
       _scrollToBottomVisible = false;
-      _userScrolled = false;
     }
     if (oldWidget.renderedMessagesHydrationKey !=
         widget.renderedMessagesHydrationKey) {
@@ -695,10 +700,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                   )
                 : DefaultScrollToBottom(
                     scrollController: _scrollController,
-                    onScrollToBottomPress: () {
-                      _userScrolled = true;
-                      widget.onUserScrollIntent();
-                    },
                     readOnly: widget.readOnly,
                     backgroundColor: context.colorScheme.background,
                     textColor: context.colorScheme.primary,
@@ -749,17 +750,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     } else if (notification is OverscrollNotification &&
         notification.dragDetails != null) {
       widget.onUserScrollIntent();
-    }
-    if (notification.depth == 0 && !widget.showSearchResults) {
-      if (notification is UserScrollNotification &&
-          notification.direction != ScrollDirection.idle) {
-        _userScrolled = true;
-      } else if (notification is ScrollEndNotification) {
-        if (_userScrolled) {
-          _ChatHistoryScope.maybeOf(context)?.onTimelineScrollSettled?.call();
-        }
-        _userScrolled = false;
-      }
     }
     if (notification is ScrollUpdateNotification ||
         notification is OverscrollNotification ||
