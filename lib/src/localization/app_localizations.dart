@@ -1519,6 +1519,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get commonCancel;
 
+  /// Button label for connecting an existing account.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get commonConnect;
+
   /// No description provided for @commonSort.
   ///
   /// In en, this message translates to:

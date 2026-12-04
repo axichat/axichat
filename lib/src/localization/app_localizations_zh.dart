@@ -787,6 +787,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonCancel => '取消';
 
   @override
+  String get commonConnect => '连接';
+
+  @override
   String get commonSort => '排序';
 
   @override
@@ -11082,6 +11085,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get commonCancel => '取消';
+
+  @override
+  String get commonConnect => '連接';
 
   @override
   String get commonSort => '排序';

@@ -883,6 +883,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get commonCancel => 'Annuler';
 
   @override
+  String get commonConnect => 'Connecter';
+
+  @override
   String get commonSort => 'Tri';
 
   @override

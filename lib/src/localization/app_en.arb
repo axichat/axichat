@@ -309,6 +309,8 @@
   "commonSearch": "Search",
   "commonClear": "Clear",
   "commonCancel": "Cancel",
+  "commonConnect": "Connect",
+  "@commonConnect": {"description": "Button label for connecting an existing account."},
   "commonSort": "Sort",
   "commonFilter": "Filter",
   "commonLabeledValue": "{label}: {value}",

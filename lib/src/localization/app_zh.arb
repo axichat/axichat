@@ -284,6 +284,7 @@
   "commonSearch": "搜索",
   "commonClear": "清除",
   "commonCancel": "取消",
+  "commonConnect": "连接",
   "commonSort": "排序",
   "commonFilter": "筛选",
   "commonLabeledValue": "{label}：{value}",

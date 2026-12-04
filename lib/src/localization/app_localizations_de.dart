@@ -877,6 +877,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commonCancel => 'Abbrechen';
 
   @override
+  String get commonConnect => 'Verbinden';
+
+  @override
   String get commonSort => 'Sortierung';
 
   @override

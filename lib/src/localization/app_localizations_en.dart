@@ -860,6 +860,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonCancel => 'Cancel';
 
   @override
+  String get commonConnect => 'Connect';
+
+  @override
   String get commonSort => 'Sort';
 
   @override

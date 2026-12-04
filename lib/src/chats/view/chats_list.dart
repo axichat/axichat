@@ -515,7 +515,7 @@ class _EmailChatTitle extends StatelessWidget {
       children: [
         Icon(
           LucideIcons.mail,
-          size: context.sizing.iconButtonIconSize,
+          size: context.sizing.menuItemIconSize,
           color: colors.mutedForeground,
         ),
         SizedBox(width: spacing.xs),

@@ -284,6 +284,7 @@
   "commonSearch": "Buscar",
   "commonClear": "Limpiar",
   "commonCancel": "Cancelar",
+  "commonConnect": "Conectar",
   "commonSort": "Orden",
   "commonFilter": "Filtro",
   "commonLabeledValue": "{label}: {value}",

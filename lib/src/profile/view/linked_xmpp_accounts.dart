@@ -742,7 +742,11 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                   _operationAccountJid,
                 ),
                 onPressed: widget.state.busy ? null : _save,
-                child: Text(context.l10n.commonSave),
+                child: Text(
+                  widget.account == null
+                      ? context.l10n.commonConnect
+                      : context.l10n.commonSave,
+                ),
               ),
             ],
           ),

@@ -204,7 +204,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
           onPressed: management.action == ExternalEmailAccountAction.idle
               ? onAdd
               : null,
-          child: Text(context.l10n.externalEmailAccountAdd),
+          child: Text(context.l10n.commonConnect),
         ),
         AxiSelectionArea(
           child: Column(
@@ -684,7 +684,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       suggestionDomains: provider.addressDomainSuggestions
                           .toSet(),
                       preferredDomains: provider.addressDomainSuggestions,
-                      suggestDomainsBeforeAt: true,
                       semanticsLabel:
                           context.l10n.externalEmailAccountAddressLabel,
                       readOnly: !_canCorrectAddress || _busy,
@@ -871,7 +870,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                           : _save,
                       child: Text(
                         _creatingAccount
-                            ? context.l10n.externalEmailAccountAdd
+                            ? context.l10n.commonConnect
                             : context.l10n.commonSave,
                       ),
                     ),
