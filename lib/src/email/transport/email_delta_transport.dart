@@ -161,6 +161,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     'mvbox_move': '0',
     'only_fetch_mvbox': '0',
     'sync_msgs': '0',
+    'bcc_self': '0',
     'stats_sending': '0',
   };
 
@@ -756,7 +757,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final elapsed = Stopwatch()..start();
     _log.fine('Email configuration: preparing settings.');
     final operation = () async {
-      final secured = Map<String, String>.of(additional);
+      final secured = {...additional, ...EmailDeltaRuntime.requiredCoreConfig};
       for (final key in [
         _deltaConfigKeyMailSecurity,
         _deltaConfigKeySendSecurity,
