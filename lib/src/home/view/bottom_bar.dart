@@ -27,7 +27,7 @@ class _NexusTabBar extends StatelessWidget {
   );
 }
 
-class _HomeShellBottomBar extends StatelessWidget {
+class _HomeShellBottomBar extends StatefulWidget {
   const _HomeShellBottomBar({
     required this.calendarBottomDragSession,
     required this.homeBadgeCount,
@@ -43,46 +43,10 @@ class _HomeShellBottomBar extends StatelessWidget {
   final bool calendarAvailable;
 
   @override
-  Widget build(BuildContext context) {
-    final keyboardOverlapsBar =
-        MediaQuery.viewInsetsOf(context).bottom >
-        MediaQuery.viewPaddingOf(context).bottom;
-    return ExcludeFocus(
-      excluding: keyboardOverlapsBar,
-      child: ExcludeSemantics(
-        excluding: keyboardOverlapsBar,
-        child: _HomeShellDefaultBar(
-          calendarAvailable: calendarAvailable,
-          calendarBottomDragSession: calendarBottomDragSession,
-          homeBadgeCount: homeBadgeCount,
-          selectedBottomIndex: selectedBottomIndex,
-          onBottomNavSelected: onBottomNavSelected,
-        ),
-      ),
-    );
-  }
+  State<_HomeShellBottomBar> createState() => _HomeShellBottomBarState();
 }
 
-class _HomeShellDefaultBar extends StatefulWidget {
-  const _HomeShellDefaultBar({
-    required this.calendarAvailable,
-    required this.calendarBottomDragSession,
-    required this.homeBadgeCount,
-    required this.selectedBottomIndex,
-    required this.onBottomNavSelected,
-  });
-
-  final bool calendarAvailable;
-  final ValueNotifier<CalendarBottomDragSession?> calendarBottomDragSession;
-  final int homeBadgeCount;
-  final int selectedBottomIndex;
-  final ValueChanged<int> onBottomNavSelected;
-
-  @override
-  State<_HomeShellDefaultBar> createState() => _HomeShellDefaultBarState();
-}
-
-class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
+class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
   final GlobalKey _bottomNavBarKey = GlobalKey(
     debugLabel: 'home-bottom-nav-bar',
   );
@@ -131,7 +95,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
   }
 
   @override
-  void didUpdateWidget(covariant _HomeShellDefaultBar oldWidget) {
+  void didUpdateWidget(covariant _HomeShellBottomBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.calendarBottomDragSession !=
         widget.calendarBottomDragSession) {
@@ -396,6 +360,8 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
     final colors = context.colorScheme;
     final chatsState = context.watch<ChatsCubit>().state;
     final homeBadgeCount = widget.homeBadgeCount;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomViewPadding = MediaQuery.viewPaddingOf(context).bottom;
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
@@ -622,76 +588,98 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                           });
                         },
                       );
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: EdgeInsetsDirectional.only(
-                              start: spacing.xs,
-                              end: spacing.xs,
-                              bottom: showCancelBucket ? 0 : spacing.s,
-                            ),
-                            child: LayoutBuilder(
-                              builder: (context, constraints) {
-                                final tabs = navBar.tabs;
-                                var labelWidth = 0.0;
-                                for (final tab in tabs) {
-                                  final label = TextPainter(
-                                    text: TextSpan(
-                                      text: tab.text,
-                                      style: navBar.textStyle,
-                                    ),
-                                    textDirection: Directionality.of(context),
-                                    textScaler: MediaQuery.textScalerOf(
-                                      context,
-                                    ),
-                                  )..layout();
-                                  if (label.width > labelWidth) {
-                                    labelWidth = label.width;
-                                  }
-                                  label.dispose();
-                                }
-                                final requiredWidth =
-                                    labelWidth +
-                                    navBar.gap +
-                                    tabs.length *
-                                        (sizing.iconButtonIconSize +
-                                            spacing.xxs +
-                                            navBar.padding.horizontal +
-                                            navBar.tabMargin.horizontal);
-                                if (requiredWidth <= constraints.maxWidth) {
-                                  return navBar;
-                                }
-                                return Row(
-                                  key: _bottomNavBarKey,
-                                  children: [
-                                    for (final (index, tab) in tabs.indexed)
-                                      Expanded(
-                                        key: tab.key,
-                                        child: AxiIconButton(
-                                          iconData: tab.icon,
-                                          icon: tab.leading,
-                                          semanticLabel: tab.text,
-                                          tooltip: tab.text,
-                                          selected: index == safeSelectedIndex,
-                                          onPressed:
-                                              calendarDisabled &&
-                                                  HomeDestination
-                                                      .values[index]
-                                                      .isCalendar
-                                              ? null
-                                              : () => navBar.onTabChange?.call(
-                                                  index,
-                                                ),
+                      return LayoutBuilder(
+                        builder: (context, barConstraints) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: spacing.xs,
+                                  end: spacing.xs,
+                                  bottom: showCancelBucket ? 0 : spacing.s,
+                                ),
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final tabs = navBar.tabs;
+                                    var labelWidth = 0.0;
+                                    for (final tab in tabs) {
+                                      final label = TextPainter(
+                                        text: TextSpan(
+                                          text: tab.text,
+                                          style: navBar.textStyle,
                                         ),
+                                        textDirection: Directionality.of(
+                                          context,
+                                        ),
+                                        textScaler: MediaQuery.textScalerOf(
+                                          context,
+                                        ),
+                                      )..layout();
+                                      if (label.width > labelWidth) {
+                                        labelWidth = label.width;
+                                      }
+                                      label.dispose();
+                                    }
+                                    final requiredWidth =
+                                        labelWidth +
+                                        navBar.gap +
+                                        tabs.length *
+                                            (sizing.iconButtonIconSize +
+                                                spacing.xxs +
+                                                navBar.padding.horizontal +
+                                                navBar.tabMargin.horizontal);
+                                    final tabsWidget =
+                                        requiredWidth <= constraints.maxWidth
+                                        ? navBar
+                                        : Row(
+                                            key: _bottomNavBarKey,
+                                            children: [
+                                              for (final (index, tab)
+                                                  in tabs.indexed)
+                                                Expanded(
+                                                  key: tab.key,
+                                                  child: AxiIconButton(
+                                                    iconData: tab.icon,
+                                                    icon: tab.leading,
+                                                    semanticLabel: tab.text,
+                                                    tooltip: tab.text,
+                                                    selected:
+                                                        index ==
+                                                        safeSelectedIndex,
+                                                    onPressed:
+                                                        calendarDisabled &&
+                                                            HomeDestination
+                                                                .values[index]
+                                                                .isCalendar
+                                                        ? null
+                                                        : () => navBar
+                                                              .onTabChange
+                                                              ?.call(index),
+                                                  ),
+                                                ),
+                                            ],
+                                          );
+                                    final spaceBelowTabs =
+                                        bottomViewPadding +
+                                        (barConstraints.maxHeight -
+                                            constraints.maxHeight);
+                                    final tabsCovered =
+                                        keyboardInset > spaceBelowTabs;
+                                    return ExcludeFocus(
+                                      excluding: tabsCovered,
+                                      child: ExcludeSemantics(
+                                        excluding: tabsCovered,
+                                        child: tabsWidget,
                                       ),
-                                  ],
-                                );
-                              },
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
-                          ),
-                          cancelBucket,
-                        ],
+                            cancelBucket,
+                          ],
+                        ),
                       );
                     },
                   ),
