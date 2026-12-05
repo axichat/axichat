@@ -1731,41 +1731,28 @@ class _HomeShellState extends State<HomeShell> {
                 isChatOpen &&
                 safeSelectedBottomIndex == 0 &&
                 !isChatCalendarRoute;
-            final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-            final bottomBarLayout = _resolveHomeBottomBarLayout(
-              hideBottomBarForChat: hideBottomBarForChat,
-              keyboardVisible: keyboardVisible,
-            );
-            final mountBottomBar = bottomBarLayout.mountBottomBar;
-            final showBottomBar = bottomBarLayout.showBottomBar;
-            final removeBranchBottomPadding =
-                bottomBarLayout.removeBranchBottomPadding;
-            return Column(
+            final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+            return CustomMultiChildLayout(
+              delegate: _HomeShellLayoutDelegate(keyboardInset: keyboardInset),
               children: [
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final mediaQuery = MediaQuery.of(context);
-                      return MediaQuery(
-                        data: mediaQuery.removePadding(
-                          removeBottom: removeBranchBottomPadding,
-                        ),
-                        child: _HomeShellTopFrame(
-                          draftIds: _mobileMinimizedDraftIds,
-                          showMinimizedDrafts:
-                              widget.navigationShell.currentIndex ==
-                              _homeBranchIndex,
-                          onDismissDraft: _dismissMobileDraft,
-                          child: widget.navigationShell,
-                        ),
-                      );
-                    },
+                LayoutId(
+                  id: _HomeShellSlot.content,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: !hideBottomBarForChat || keyboardInset > 0,
+                    child: _HomeShellTopFrame(
+                      draftIds: _mobileMinimizedDraftIds,
+                      showMinimizedDrafts:
+                          widget.navigationShell.currentIndex ==
+                          _homeBranchIndex,
+                      onDismissDraft: _dismissMobileDraft,
+                      child: widget.navigationShell,
+                    ),
                   ),
                 ),
-                if (mountBottomBar)
-                  Visibility(
-                    visible: showBottomBar,
-                    maintainState: true,
+                if (!hideBottomBarForChat)
+                  LayoutId(
+                    id: _HomeShellSlot.bottomBar,
                     child: _HomeShellBottomBar(
                       calendarBottomDragSession: _calendarBottomDragSession,
                       homeBadgeCount: badgeCounts.home,
@@ -1783,29 +1770,42 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-@visibleForTesting
-({bool mountBottomBar, bool showBottomBar, bool removeBranchBottomPadding})
-resolveHomeBottomBarLayoutForTesting({
-  required bool hideBottomBarForChat,
-  required bool keyboardVisible,
-}) {
-  return _resolveHomeBottomBarLayout(
-    hideBottomBarForChat: hideBottomBarForChat,
-    keyboardVisible: keyboardVisible,
-  );
-}
+enum _HomeShellSlot { content, bottomBar }
 
-({bool mountBottomBar, bool showBottomBar, bool removeBranchBottomPadding})
-_resolveHomeBottomBarLayout({
-  required bool hideBottomBarForChat,
-  required bool keyboardVisible,
-}) {
-  final showBottomBar = !hideBottomBarForChat && !keyboardVisible;
-  return (
-    mountBottomBar: !hideBottomBarForChat,
-    showBottomBar: showBottomBar,
-    removeBranchBottomPadding: showBottomBar || keyboardVisible,
-  );
+class _HomeShellLayoutDelegate extends MultiChildLayoutDelegate {
+  _HomeShellLayoutDelegate({required this.keyboardInset});
+
+  final double keyboardInset;
+
+  @override
+  void performLayout(Size size) {
+    double bottomBarHeight = 0;
+    if (hasChild(_HomeShellSlot.bottomBar)) {
+      final bottomBarSize = layoutChild(
+        _HomeShellSlot.bottomBar,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: size.height,
+        ),
+      );
+      bottomBarHeight = bottomBarSize.height;
+      positionChild(
+        _HomeShellSlot.bottomBar,
+        Offset(0, size.height - bottomBarHeight),
+      );
+    }
+    final bottomBarOverhang = math.max(0.0, bottomBarHeight - keyboardInset);
+    layoutChild(
+      _HomeShellSlot.content,
+      BoxConstraints.tight(Size(size.width, size.height - bottomBarOverhang)),
+    );
+    positionChild(_HomeShellSlot.content, Offset.zero);
+  }
+
+  @override
+  bool shouldRelayout(_HomeShellLayoutDelegate oldDelegate) =>
+      oldDelegate.keyboardInset != keyboardInset;
 }
 
 String? _resolveWelcomeChatId(List<m.Chat> items) {

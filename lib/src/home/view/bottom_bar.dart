@@ -44,12 +44,21 @@ class _HomeShellBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _HomeShellDefaultBar(
-      calendarAvailable: calendarAvailable,
-      calendarBottomDragSession: calendarBottomDragSession,
-      homeBadgeCount: homeBadgeCount,
-      selectedBottomIndex: selectedBottomIndex,
-      onBottomNavSelected: onBottomNavSelected,
+    final keyboardOverlapsBar =
+        MediaQuery.viewInsetsOf(context).bottom >
+        MediaQuery.viewPaddingOf(context).bottom;
+    return ExcludeFocus(
+      excluding: keyboardOverlapsBar,
+      child: ExcludeSemantics(
+        excluding: keyboardOverlapsBar,
+        child: _HomeShellDefaultBar(
+          calendarAvailable: calendarAvailable,
+          calendarBottomDragSession: calendarBottomDragSession,
+          homeBadgeCount: homeBadgeCount,
+          selectedBottomIndex: selectedBottomIndex,
+          onBottomNavSelected: onBottomNavSelected,
+        ),
+      ),
     );
   }
 }
@@ -406,6 +415,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
               ),
               child: SafeArea(
                 top: false,
+                maintainBottomViewPadding: true,
                 child: Padding(
                   padding: EdgeInsetsDirectional.only(top: spacing.s),
                   child: ValueListenableBuilder<CalendarBottomDragSession?>(
