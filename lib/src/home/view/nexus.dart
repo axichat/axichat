@@ -689,7 +689,6 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final refreshSpinnerExtent = sizing.buttonHeightLg + spacing.s;
-    final refreshArrowSize = sizing.progressIndicatorSize + spacing.xs;
     final refreshSpinnerDiameter =
         sizing.progressIndicatorSize - 2 * sizing.progressIndicatorStrokeWidth;
     final refreshOffsetToArmed = spacing.xxl;
@@ -737,7 +736,7 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
                   curve: Curves.easeOutCubic,
                   child: Icon(
                     LucideIcons.arrowDown,
-                    size: refreshArrowSize,
+                    size: sizing.iconButtonIconSize,
                     color: context.colorScheme.primary,
                   ),
                 );
@@ -767,7 +766,10 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
                               padding: EdgeInsets.only(
                                 bottom: refreshIndicatorPadding,
                               ),
-                              child: indicatorContent,
+                              child: SizedBox.square(
+                                dimension: sizing.iconButtonIconSize,
+                                child: Center(child: indicatorContent),
+                              ),
                             ),
                           ),
                         ),
