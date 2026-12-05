@@ -4,6 +4,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
+import 'package:axichat/src/common/address_tools.dart';
+
 part 'calendar_participant.freezed.dart';
 part 'calendar_participant.g.dart';
 
@@ -81,6 +83,14 @@ const String _participantTypeUnknownLabel = 'Unknown';
 
 const List<String> _emptyParticipantAddresses = <String>[];
 const bool _calendarParticipantDefaultRsvp = false;
+
+bool calendarParticipantMatchesSender(
+  String senderAddress,
+  String participantAddress,
+  String? sentBy,
+) =>
+    sameBareAddress(senderAddress, participantAddress) ||
+    sentBy != null && sameBareAddress(senderAddress, sentBy);
 
 @HiveType(typeId: _calendarParticipantRoleTypeId)
 enum CalendarParticipantRole {

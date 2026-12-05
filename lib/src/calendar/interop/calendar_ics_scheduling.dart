@@ -688,10 +688,18 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         throw const FormatException('A REPLY must contain one ATTENDEE');
       }
       final reply = attendees
-          .where((attendee) => sameBareAddress(attendee.address, sender))
+          .where(
+            (attendee) => calendarParticipantMatchesSender(
+              sender,
+              attendee.address,
+              attendee.sentBy,
+            ),
+          )
           .singleOrNull;
       if (reply == null) {
-        throw const FormatException('A REPLY must identify the mail sender');
+        throw const FormatException(
+          'A REPLY must identify exactly one attendee for its sender',
+        );
       }
       attendees = [reply];
     }
