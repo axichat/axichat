@@ -542,7 +542,10 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     return encoded;
   }
 
-  CalendarSchedulingMessage decodeScheduling(String data) {
+  CalendarSchedulingMessage decodeScheduling(
+    String data, {
+    String? incomingReplySender,
+  }) {
     final CalendarRawComponent root = _IcsParser().parse(data);
     final CalendarRawComponent? calendar = _findComponent(
       root,
@@ -600,9 +603,6 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (meta.attendees.isEmpty && !method.isCancel) {
       throw const FormatException('Scheduling message has no ATTENDEE');
     }
-    if (method.isReply && meta.attendees.length != 1) {
-      throw const FormatException('A REPLY must contain one ATTENDEE');
-    }
     if (method.isRequest &&
         _firstProperty(primary.properties, _icsPropertyDtStart) == null) {
       throw const FormatException('A REQUEST must contain DTSTART');
@@ -653,8 +653,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           'CANCEL VEVENT components must share one cancellation scope',
         );
       }
-      if ((!method.isCancel && eventMeta.attendees.isEmpty) ||
-          (method.isReply && eventMeta.attendees.length != 1)) {
+      if (!method.isCancel && eventMeta.attendees.isEmpty) {
         throw const FormatException(
           'Scheduling VEVENT components have invalid attendees',
         );
@@ -681,6 +680,20 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           'Scheduling VEVENT components must share attendees',
         );
       }
+    }
+    var attendees = meta.attendees;
+    if (method.isReply && attendees.length > 1) {
+      final sender = incomingReplySender;
+      if (sender == null) {
+        throw const FormatException('A REPLY must contain one ATTENDEE');
+      }
+      final reply = attendees
+          .where((attendee) => sameBareAddress(attendee.address, sender))
+          .singleOrNull;
+      if (reply == null) {
+        throw const FormatException('A REPLY must identify the mail sender');
+      }
+      attendees = [reply];
     }
     final CalendarRawProperty? recurrenceProperty = _firstProperty(
       primary.properties,
@@ -733,7 +746,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       sequence: meta.sequence ?? 0,
       dtStamp: meta.dtStamp!,
       organizer: organizer,
-      attendees: List<CalendarAttendee>.unmodifiable(meta.attendees),
+      attendees: List<CalendarAttendee>.unmodifiable(attendees),
       cancellationScope: cancellationScope,
       model: requestModel,
       recurrenceId: recurrenceId,

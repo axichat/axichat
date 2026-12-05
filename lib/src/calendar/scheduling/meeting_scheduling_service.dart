@@ -287,7 +287,13 @@ final class MeetingSchedulingService {
       }
       final CalendarSchedulingMessage scheduling;
       try {
-        scheduling = _codec.decodeScheduling(body);
+        scheduling = _codec.decodeScheduling(
+          body,
+          incomingReplySender:
+              sameBareAddress(record.message.senderJid, accountAddress)
+              ? null
+              : record.message.senderJid,
+        );
       } on FormatException {
         continue;
       }
