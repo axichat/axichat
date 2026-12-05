@@ -757,15 +757,8 @@ class _FoldersOverviewPage extends StatelessWidget {
       color: context.colorScheme.background,
       child: ListView(
         key: const PageStorageKey('folders-scroll'),
-        padding: EdgeInsets.only(top: spacing.s, bottom: spacing.xxl),
+        padding: EdgeInsets.symmetric(vertical: spacing.s),
         children: [
-          const _FoldersCreateListItem(),
-          AxiListButton(
-            leading: const Icon(LucideIcons.listFilter),
-            onPressed: () => unawaited(showRecipientFolderRules(context)),
-            child: Text(context.l10n.emailRecipientRules),
-          ),
-          const AxiModalEdgeDivider(),
           for (final row in messageCollectionRows) ...[
             row,
             SizedBox(height: spacing.xs),
@@ -776,17 +769,66 @@ class _FoldersOverviewPage extends StatelessWidget {
   }
 }
 
-class _FoldersCreateListItem extends StatelessWidget {
-  const _FoldersCreateListItem();
+class _FoldersActions extends StatelessWidget {
+  const _FoldersActions({required this.showChatActions});
+
+  final bool showChatActions;
 
   @override
   Widget build(BuildContext context) {
-    return AxiListButton(
-      leading: const Icon(LucideIcons.folderPlus),
-      onPressed: () => unawaited(showFolderCreateDialog(context)),
-      child: Text(
-        context.l10n.folderCreateTitle,
-        overflow: TextOverflow.ellipsis,
+    final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
+    if (foldersSection == null) {
+      return const SizedBox.shrink();
+    }
+    return BlocSelector<FoldersCubit, FoldersState, bool>(
+      selector: (state) => state.collections != null,
+      builder: (context, foldersLoaded) => ValueListenableBuilder(
+        valueListenable: foldersSection,
+        child: showChatActions ? const HomeChatActions() : null,
+        builder: (context, section, chatActions) {
+          final showFolderActions = section == null && foldersLoaded;
+          if (!showFolderActions && chatActions == null) {
+            return const SizedBox.shrink();
+          }
+          final l10n = context.l10n;
+          final spacing = context.spacing;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              spacing.m,
+              spacing.s,
+              spacing.m,
+              spacing.m + spacing.xs,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              heightFactor: 1,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: spacing.s,
+                runSpacing: spacing.s,
+                children: [
+                  if (showFolderActions) ...[
+                    AxiFab(
+                      text: l10n.emailRecipientRules,
+                      iconData: LucideIcons.listFilter,
+                      variant: AxiButtonVariant.secondary,
+                      onPressed: () =>
+                          unawaited(showRecipientFolderRules(context)),
+                    ),
+                    AxiFab(
+                      text: l10n.folderCreateTitle,
+                      iconData: LucideIcons.folderPlus,
+                      onPressed: () =>
+                          unawaited(showFolderCreateDialog(context)),
+                    ),
+                  ],
+                  ?chatActions,
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -807,7 +849,6 @@ class _FoldersListItem extends StatelessWidget {
     return _FolderListRow(
       folder: folder,
       badgeCount: badgeCount,
-      expanded: false,
       onPressed: () async {
         if (collectionId == null) return;
         _setFoldersSection(context, folder);
@@ -888,6 +929,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
     if (_HomeShellScope.maybeOf(context) == null) {
       return const SizedBox.shrink();
     }
+    final spacing = context.spacing;
     final folder = widget.folder;
     final content = _HomeFolderMessagesTab(
       folder: folder,
@@ -926,18 +968,28 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
         color: context.colorScheme.background,
         child: Column(
           children: [
-            _FolderListRow(
-              folder: folder,
-              badgeCount: badgeCount,
-              expanded: true,
-              trailingAction: _FolderLongEmailCollapseButton(
-                collapsed: _collapseLongEmails,
-                onPressed: _toggleCollapseLongEmails,
+            Padding(
+              padding: EdgeInsets.all(spacing.s),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FolderListRow(
+                      folder: folder,
+                      badgeCount: badgeCount,
+                      isBack: true,
+                      onPressed: () {
+                        _setFoldersSection(context, null);
+                        widget.onClose();
+                      },
+                    ),
+                  ),
+                  SizedBox(width: spacing.s),
+                  _FolderLongEmailCollapseButton(
+                    collapsed: _collapseLongEmails,
+                    onPressed: _toggleCollapseLongEmails,
+                  ),
+                ],
               ),
-              onPressed: () {
-                _setFoldersSection(context, null);
-                widget.onClose();
-              },
             ),
             Expanded(child: content),
           ],
@@ -980,22 +1032,22 @@ class _FolderListRow extends StatelessWidget {
   const _FolderListRow({
     required this.folder,
     required this.badgeCount,
-    required this.expanded,
     required this.onPressed,
-    this.trailingAction,
+    this.isBack = false,
   });
 
   final FolderHomeSection folder;
   final int badgeCount;
-  final bool expanded;
   final VoidCallback onPressed;
-  final Widget? trailingAction;
+  final bool isBack;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final label = folder.label(l10n);
+    final ltr = Directionality.of(context) == TextDirection.ltr;
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: sizing.listButtonHeight + spacing.s,
@@ -1003,33 +1055,34 @@ class _FolderListRow extends StatelessWidget {
       child: AxiListButton(
         key: ValueKey<String>('home-folders-row-${folder.key}'),
         onPressed: onPressed,
-        leading: Icon(folder.iconData),
+        semanticLabel: isBack
+            ? l10n.commonLabeledValue(l10n.commonBack, label)
+            : null,
+        leading: isBack
+            ? Icon(
+                ltr ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
+                size: sizing.menuItemIconSize,
+              )
+            : Icon(folder.iconData),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (trailingAction != null) ...[
-              trailingAction!,
-              SizedBox(width: spacing.xs),
-            ],
             if (badgeCount > 0)
               AxiCountBadge(
                 key: ValueKey<String>('home-folders-badge-${folder.key}'),
                 count: badgeCount,
                 diameter: sizing.iconButtonIconSize,
               ),
-            SizedBox(width: spacing.xs),
-            AnimatedRotation(
-              turns: expanded ? 0.25 : 0,
-              duration: baseAnimationDuration,
-              curve: Curves.easeInOutCubic,
-              child: Icon(
-                LucideIcons.chevronRight,
+            if (!isBack) ...[
+              SizedBox(width: spacing.xs),
+              Icon(
+                ltr ? LucideIcons.chevronRight : LucideIcons.chevronLeft,
                 size: sizing.menuItemIconSize,
               ),
-            ),
+            ],
           ],
         ),
-        child: Text(folder.label(l10n), overflow: TextOverflow.ellipsis),
+        child: Text(label, overflow: TextOverflow.ellipsis),
       ),
     );
   }
@@ -1507,7 +1560,6 @@ class _HomeShellState extends State<HomeShell> {
     final chatsState = context.watch<ChatsCubit>().state;
     final isChatOpen = chatsState.openJid != null;
     final isChatCalendarRoute = chatsState.openChatRoute.isCalendar;
-    final showDesktopPrimaryActions = navPlacement == NavPlacement.rail;
     final tabs = <HomeTabEntry>[
       HomeTabEntry(
         id: HomeTab.chats,
@@ -1550,7 +1602,6 @@ class _HomeShellState extends State<HomeShell> {
         id: HomeTab.folders,
         label: l10n.homeTabFolders,
         body: const _FoldersTab(),
-        fab: showDesktopPrimaryActions ? const HomeChatActions() : null,
       ),
       HomeTabEntry(
         id: HomeTab.spam,

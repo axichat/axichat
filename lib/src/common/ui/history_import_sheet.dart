@@ -72,6 +72,8 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
   String? _sentFolder;
   int _limit = HistoryImports.defaultLimit;
   final _unavailableSources = <HistorySource>{};
+  final _sentFolderRequests =
+      <HistorySource, ({Object token, HistoryProgress? previousProgress})>{};
   late final changes = context.read<ConnectivityCubit>().historyChanges;
 
   @override
@@ -82,16 +84,47 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
     }
   }
 
+  bool _sentFolderLookupPending(
+    HistorySource? source,
+    HistoryProgress? progress,
+  ) {
+    final request = _sentFolderRequests[source];
+    if (request == null) return false;
+    if (identical(progress, request.previousProgress)) return true;
+    return switch (progress?.stage) {
+      HistoryStage.chooseFolder ||
+      HistoryStage.sentUnavailable ||
+      HistoryStage.failed => false,
+      _ => true,
+    };
+  }
+
   Future<void> _import(
     HistorySource source,
     int limit, {
     String? sentFolder,
     bool chooseSentFolder = false,
+    HistoryProgress? previousProgress,
     String? alias,
   }) async {
+    if (chooseSentFolder &&
+        _sentFolderLookupPending(source, previousProgress)) {
+      return;
+    }
+    final request = chooseSentFolder
+        ? (token: Object(), previousProgress: previousProgress)
+        : null;
+    bool isCurrentLookup() =>
+        request != null &&
+        identical(_sentFolderRequests[source]?.token, request.token);
     setState(() {
       _unavailableSources.remove(source);
-      if (chooseSentFolder) _sentFolder = null;
+      if (request != null) {
+        _sentFolder = null;
+        _sentFolderRequests[source] = request;
+      } else {
+        _sentFolderRequests.remove(source);
+      }
     });
     try {
       await context.read<ConnectivityCubit>().importHistory(
@@ -102,7 +135,13 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
         confirmAlias: alias,
       );
     } on HistoryImportUnavailable {
-      if (mounted) setState(() => _unavailableSources.add(source));
+      if (mounted && (request == null || isCurrentLookup())) {
+        setState(() => _unavailableSources.add(source));
+      }
+    } finally {
+      if (mounted && isCurrentLookup()) {
+        setState(() => _sentFolderRequests.remove(source));
+      }
     }
   }
 
@@ -133,6 +172,8 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                     selected,
                   ));
         final busy = progress?.busy == true;
+        final stage = progress?.stage;
+        final loadingSentFolders = _sentFolderLookupPending(selected, progress);
         final continuing =
             progress != null &&
             progress.source.transport.isEmail &&
@@ -142,7 +183,6 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                 progress.stage == HistoryStage.failed ||
                 progress.stage == HistoryStage.chooseFolder);
         final displayedLimit = busy || continuing ? progress!.limit : _limit;
-        final stage = progress?.stage;
         final showUnavailable =
             _unavailableSources.contains(selected) &&
             stage != HistoryStage.failed;
@@ -289,29 +329,36 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                         detail: l10n.historyFolderOptions,
                       ),
                     ],
-                    if (selected != null &&
-                        selected.transport.isEmail &&
-                        !busy) ...[
-                      if (sources[selected] == true &&
-                          (stage == null ||
-                              stage == HistoryStage.more ||
-                              stage == HistoryStage.sentUnavailable))
+                    if (selected != null && selected.transport.isEmail) ...[
+                      if (loadingSentFolders ||
+                          (!busy &&
+                              sources[selected] == true &&
+                              (stage == null ||
+                                  stage == HistoryStage.more ||
+                                  stage == HistoryStage.exhausted ||
+                                  stage == HistoryStage.sentUnavailable)))
                         _SentFolderButton(
                           key: ValueKey(selected),
                           source: selected,
-                          progress: progress,
+                          progress: loadingSentFolders
+                              ? _sentFolderRequests[selected]?.previousProgress
+                              : progress,
+                          loading: loadingSentFolders,
                           onPressed: () => _import(
                             selected,
                             displayedLimit,
                             chooseSentFolder: true,
+                            previousProgress: progress,
                           ),
                         ),
-                      for (final alias in progress?.aliases ?? const <String>[])
-                        AxiButton.outline(
-                          onPressed: () =>
-                              _import(selected, displayedLimit, alias: alias),
-                          child: Text(l10n.historyConfirmAlias(alias)),
-                        ),
+                      if (!busy && !loadingSentFolders)
+                        for (final alias
+                            in progress?.aliases ?? const <String>[])
+                          AxiButton.outline(
+                            onPressed: () =>
+                                _import(selected, displayedLimit, alias: alias),
+                            child: Text(l10n.historyConfirmAlias(alias)),
+                          ),
                     ],
                   ],
                 ),
@@ -320,6 +367,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
           footer: AxiSheetActions(
             children: [
               if (busy &&
+                  !loadingSentFolders &&
                   selected?.transport.isEmail == true &&
                   progress?.live != true)
                 AxiButton.outline(
@@ -328,9 +376,10 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                   child: Text(l10n.commonPause),
                 ),
               AxiButton.primary(
-                loading: busy,
+                loading: busy && !loadingSentFolders,
                 onPressed:
                     busy ||
+                        loadingSentFolders ||
                         selected == null ||
                         sources[selected] != true ||
                         (stage == HistoryStage.chooseFolder &&
@@ -364,10 +413,12 @@ class _SentFolderButton extends StatefulWidget {
     super.key,
     required this.source,
     required this.progress,
+    required this.loading,
     required this.onPressed,
   });
   final HistorySource source;
   final HistoryProgress? progress;
+  final bool loading;
   final VoidCallback onPressed;
 
   @override
@@ -401,7 +452,8 @@ class _SentFolderButtonState extends State<_SentFolderButton> {
       final folder = progress == null ? snapshot.data : progress.sentFolder;
       return AxiListButton(
         variant: AxiButtonVariant.outline,
-        onPressed: widget.onPressed,
+        loading: widget.loading,
+        onPressed: widget.loading ? null : widget.onPressed,
         trailing: Icon(
           LucideIcons.chevronRight,
           size: context.sizing.menuItemIconSize,

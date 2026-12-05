@@ -577,6 +577,13 @@ class _NexusTabViews extends StatelessWidget {
             body: navPlacement == NavPlacement.bottom && tab.id == HomeTab.chats
                 ? _NexusPullToRefresh(child: tab.body)
                 : tab.body,
+            bottomNavigationBar: tab.id == HomeTab.folders
+                ? _FoldersActions(
+                    showChatActions:
+                        navPlacement == NavPlacement.rail &&
+                        selectedChats.isEmpty,
+                  )
+                : null,
             floatingActionButtonAnimator: context.reduceOrnamentalMotion
                 ? FloatingActionButtonAnimator.noAnimation
                 : const AxiFabAnimator(),
