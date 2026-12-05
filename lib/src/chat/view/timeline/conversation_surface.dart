@@ -197,9 +197,13 @@ class _ChatComposerBottomPane extends StatelessWidget {
   Widget build(BuildContext context) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SingleChildScrollView(
-        primary: false,
-        child: _SizeReportingWidget(onSizeChange: onSizeChange, child: child),
+      child: _SizeReportingWidget(
+        onSizeChange: onSizeChange,
+        child: SingleChildScrollView(
+          primary: false,
+          reverse: true,
+          child: child,
+        ),
       ),
     );
   }
