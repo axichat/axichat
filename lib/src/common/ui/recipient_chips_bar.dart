@@ -2403,10 +2403,7 @@ class _RecipientChipStatusBadge extends StatelessWidget {
       FanOutRecipientState.queued ||
       FanOutRecipientState.sending => SizedBox.square(
         dimension: badgeSize,
-        child: AxiProgressIndicator(
-          color: colors.mutedForeground,
-          diameter: indicatorSize,
-        ),
+        child: AxiProgressIndicator(color: colors.mutedForeground),
       ),
       FanOutRecipientState.submitted || null => null,
     };

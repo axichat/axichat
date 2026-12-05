@@ -689,7 +689,9 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final refreshSpinnerExtent = sizing.buttonHeightLg + spacing.s;
-    final refreshSpinnerDimension = sizing.progressIndicatorSize + spacing.xs;
+    final refreshArrowSize = sizing.progressIndicatorSize + spacing.xs;
+    final refreshSpinnerDiameter =
+        sizing.progressIndicatorSize - 2 * sizing.progressIndicatorStrokeWidth;
     final refreshOffsetToArmed = spacing.xxl;
     final refreshRevealThreshold = context.motion.tapHoverAlpha;
     final refreshIndicatorPadding = spacing.m;
@@ -727,7 +729,7 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
               : controller.isLoading
               ? AxiProgressIndicator(
                   color: context.colorScheme.primary,
-                  diameter: refreshSpinnerDimension,
+                  diameter: refreshSpinnerDiameter,
                 )
               : AnimatedRotation(
                   turns: isArmed ? 0.5 : 0.0,
@@ -735,7 +737,7 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
                   curve: Curves.easeOutCubic,
                   child: Icon(
                     LucideIcons.arrowDown,
-                    size: refreshSpinnerDimension,
+                    size: refreshArrowSize,
                     color: context.colorScheme.primary,
                   ),
                 );

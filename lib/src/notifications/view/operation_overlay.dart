@@ -921,10 +921,14 @@ class _OperationStatusIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return switch (status) {
-      XmppOperationStatus.inProgress => AxiProgressIndicator(
-        color: colorScheme.primary,
-        controller: spinnerController,
-        diameter: context.sizing.menuItemIconSize,
+      XmppOperationStatus.inProgress => SizedBox.square(
+        dimension: context.sizing.menuItemIconSize,
+        child: FittedBox(
+          child: AxiProgressIndicator(
+            color: colorScheme.primary,
+            controller: spinnerController,
+          ),
+        ),
       ),
       XmppOperationStatus.success => Icon(
         Icons.check_circle_rounded,
@@ -1587,9 +1591,10 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                         leading: SizedBox.square(
                           dimension: context.sizing.menuItemIconSize,
                           child: progress.busy
-                              ? AxiProgressIndicator(
-                                  color: context.colorScheme.primary,
-                                  diameter: context.sizing.menuItemIconSize,
+                              ? FittedBox(
+                                  child: AxiProgressIndicator(
+                                    color: context.colorScheme.primary,
+                                  ),
                                 )
                               : Icon(
                                   switch (progress.stage) {
