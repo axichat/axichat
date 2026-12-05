@@ -824,47 +824,78 @@ class _OperationToast extends StatelessWidget {
         backgroundColor: surfaceColor,
         cornerRadius: context.radii.containerSm,
         padding: EdgeInsets.all(context.spacing.s),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _OperationStatusIcon(
-              status: operation.status,
-              spinnerController: spinnerController,
-            ),
-            SizedBox(width: context.spacing.xs),
-            Flexible(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: context.spacing.xxs,
-                children: [
-                  Text(
-                    statusLabel,
-                    textAlign: TextAlign.start,
-                    style: context.textTheme.small.copyWith(color: textColor),
-                  ),
-                  if (operation.accountLabel case final accountLabel?)
-                    Text(
-                      accountLabel,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: isFailure
-                          ? context.textTheme.metadata.copyWith(
-                              color: textColor,
-                            )
-                          : context.textTheme.metadata,
-                    ),
-                  if (operation.retryable && isFailure)
-                    _PublicationRetryActions(operation: operation),
-                ],
+        child: _OperationToastContent(
+          leading: _OperationStatusIcon(
+            status: operation.status,
+            spinnerController: spinnerController,
+          ),
+          title: Text(
+            statusLabel,
+            textAlign: TextAlign.start,
+            style: context.textTheme.small.copyWith(color: textColor),
+          ),
+          detailSpacing: context.spacing.xxs,
+          details: [
+            if (operation.accountLabel case final accountLabel?)
+              Text(
+                accountLabel,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: isFailure
+                    ? context.textTheme.metadata.copyWith(color: textColor)
+                    : context.textTheme.metadata,
               ),
-            ),
+            if (operation.retryable && isFailure)
+              _PublicationRetryActions(operation: operation),
           ],
         ),
       ),
     );
   }
+}
+
+class _OperationToastContent extends StatelessWidget {
+  const _OperationToastContent({
+    required this.leading,
+    required this.title,
+    required this.details,
+    this.detailSpacing = 0,
+  });
+
+  final Widget leading;
+  final Widget title;
+  final List<Widget> details;
+  final double detailSpacing;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: detailSpacing,
+    children: [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.xs,
+        children: [
+          leading,
+          Flexible(child: title),
+        ],
+      ),
+      if (details.isNotEmpty)
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: context.sizing.menuItemIconSize + context.spacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: detailSpacing,
+            children: details,
+          ),
+        ),
+    ],
+  );
 }
 
 class _PublicationRetryActions extends StatelessWidget {
@@ -1588,31 +1619,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                   children: [
                     Expanded(
                       child: AxiListButton(
-                        leading: SizedBox.square(
-                          dimension: context.sizing.menuItemIconSize,
-                          child: progress.busy
-                              ? FittedBox(
-                                  child: AxiProgressIndicator(
-                                    color: context.colorScheme.primary,
-                                  ),
-                                )
-                              : Icon(
-                                  switch (progress.stage) {
-                                    HistoryStage.failed =>
-                                      Icons.error_outline_rounded,
-                                    HistoryStage.paused =>
-                                      Icons.pause_circle_outline_rounded,
-                                    HistoryStage.more ||
-                                    HistoryStage.exhausted =>
-                                      Icons.check_circle_rounded,
-                                    _ => Icons.info_outline_rounded,
-                                  },
-                                  size: context.sizing.menuItemIconSize,
-                                  color: progress.stage == HistoryStage.failed
-                                      ? context.colorScheme.destructive
-                                      : context.colorScheme.primary,
-                                ),
-                        ),
+                        padding: EdgeInsets.all(context.spacing.s),
                         onPressed: () =>
                             showHistoryImport(context, source: progress.source),
                         child: _HistoryOperationSummary(progress),
@@ -1681,19 +1688,37 @@ class _HistoryOperationSummary extends StatelessWidget {
         else
           ?progress.activeCountLabel(l10n),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          progress.source.address,
-          semanticsLabel:
-              '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small.strong,
-        ),
+    return _OperationToastContent(
+      leading: SizedBox.square(
+        dimension: context.sizing.menuItemIconSize,
+        child: progress.busy
+            ? FittedBox(
+                child: AxiProgressIndicator(color: context.colorScheme.primary),
+              )
+            : Icon(
+                switch (progress.stage) {
+                  HistoryStage.failed => Icons.error_outline_rounded,
+                  HistoryStage.paused => Icons.pause_circle_outline_rounded,
+                  HistoryStage.more ||
+                  HistoryStage.exhausted => Icons.check_circle_rounded,
+                  _ => Icons.info_outline_rounded,
+                },
+                size: context.sizing.menuItemIconSize,
+                color: progress.stage == HistoryStage.failed
+                    ? context.colorScheme.destructive
+                    : context.colorScheme.primary,
+              ),
+      ),
+      title: Text(
+        progress.source.address,
+        semanticsLabel:
+            '${progress.source.transport.menuLabel(l10n)} · ${progress.source.address}',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: context.textTheme.small.strong,
+      ),
+      details: [
         Text(
           progress.aliases.isNotEmpty && !progress.busy
               ? l10n.historyReviewAliases
