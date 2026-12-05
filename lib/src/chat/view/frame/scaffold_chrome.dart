@@ -103,6 +103,10 @@ class _ChatCalendarScope extends StatelessWidget {
     return BlocProvider<ChatCalendarBloc>(
       key: ValueKey('chat-calendar-${currentChat.chatId}'),
       create: (context) => ChatCalendarBloc(
+        initialDisplayTimeZone: context
+            .read<SettingsCubit>()
+            .state
+            .calendarDisplayTimeZone,
         chatId: currentChat.chatId,
         storage: currentStorage,
         xmppService: xmppService,

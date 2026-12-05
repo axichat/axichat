@@ -769,9 +769,28 @@ class _CalendarAvailabilityShareScreenState
       model: _localModel,
       base: base,
     );
+    CalendarDateTime inEditorClock(CalendarDateTime date) {
+      if (tzid == null) return date.copyWith(value: date.value.toLocal());
+      final wall = const CalendarIcsCodec().schedulingWallTimeForSource(
+        instant: date.value,
+        source: base.rangeStart,
+        collection: _localModel.collection,
+      );
+      return wall == null
+          ? date
+          : CalendarDateTime(
+              value: const CalendarDisplayTimeZone.device().wallTime(
+                wall.wallTime,
+              ),
+              tzid: tzid,
+            );
+    }
+
     _draftIntervals = overlay.intervals
         .map(
           (interval) => interval.copyWith(
+            start: inEditorClock(interval.start),
+            end: inEditorClock(interval.end),
             type: interval.type.isFree
                 ? CalendarFreeBusyType.free
                 : CalendarFreeBusyType.busy,

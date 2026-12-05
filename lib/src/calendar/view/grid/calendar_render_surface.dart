@@ -15,6 +15,9 @@ import 'package:flutter/widgets.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
@@ -226,6 +229,8 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
     required this.verticalScrollController,
     required this.minutesPerStep,
     required this.timeLabelInset,
+    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
+    this.collection,
     required this.timeTickInset,
     required this.interactionController,
     required this.availabilityWindows,
@@ -254,6 +259,8 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
   final ScrollController verticalScrollController;
   final int minutesPerStep;
   final double timeLabelInset;
+  final CalendarDisplayTimeZone displayTimeZone;
+  final CalendarCollection? collection;
   final double timeTickInset;
   final TaskInteractionController interactionController;
   final List<CalendarAvailabilityWindow> availabilityWindows;
@@ -284,6 +291,8 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       verticalScrollController: verticalScrollController,
       minutesPerStep: minutesPerStep,
       timeLabelInset: timeLabelInset,
+      displayTimeZone: displayTimeZone,
+      collection: collection,
       timeTickInset: timeTickInset,
       interactionController: interactionController,
       availabilityWindows: availabilityWindows,
@@ -323,6 +332,8 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       ..verticalScrollController = verticalScrollController
       ..minutesPerStep = minutesPerStep
       ..timeLabelInset = timeLabelInset
+      ..displayTimeZone = displayTimeZone
+      ..collection = collection
       ..timeTickInset = timeTickInset
       ..interactionController = interactionController
       ..availabilityWindows = availabilityWindows
@@ -492,8 +503,11 @@ class RenderCalendarSurface extends RenderBox
     required ScrollController verticalScrollController,
     required int minutesPerStep,
     required double timeLabelInset,
+    CalendarDisplayTimeZone displayTimeZone =
+        const CalendarDisplayTimeZone.device(),
     required double timeTickInset,
     required TaskInteractionController interactionController,
+    CalendarCollection? collection,
     required List<CalendarAvailabilityWindow> availabilityWindows,
     required List<CalendarAvailabilityOverlay> availabilityOverlays,
     DateTime? hoveredSlot,
@@ -522,6 +536,8 @@ class RenderCalendarSurface extends RenderBox
        _verticalScrollController = verticalScrollController,
        _minutesPerStep = minutesPerStep,
        _timeLabelInset = timeLabelInset,
+       _displayTimeZone = displayTimeZone,
+       _collection = collection,
        _timeTickInset = timeTickInset,
        _interactionController = interactionController,
        _availabilityWindows = availabilityWindows,
@@ -532,6 +548,21 @@ class RenderCalendarSurface extends RenderBox
        _hourLabelStyle = hourLabelStyle,
        _minuteLabelStyle = minuteLabelStyle,
        _dragPreview = dragPreview;
+
+  CalendarDisplayTimeZone _displayTimeZone;
+  CalendarCollection? _collection;
+
+  set collection(CalendarCollection? value) {
+    if (_collection == value) return;
+    _collection = value;
+    markNeedsPaint();
+  }
+
+  set displayTimeZone(CalendarDisplayTimeZone value) {
+    if (_displayTimeZone == value) return;
+    _displayTimeZone = value;
+    markNeedsLayout();
+  }
 
   TextScaler get textScaler => _textScaler;
   TextScaler _textScaler;
@@ -1002,7 +1033,7 @@ class RenderCalendarSurface extends RenderBox
       math.max(columnTop, columnBottom - previewHeight),
     );
 
-    final DateTime dayStart = DateTime(
+    final DateTime dayStart = DateTime.utc(
       columnGeometry.date.year,
       columnGeometry.date.month,
       columnGeometry.date.day,
@@ -1020,12 +1051,17 @@ class RenderCalendarSurface extends RenderBox
     final DateTime candidateStart = dayStart.add(
       Duration(minutes: effectiveMinutes),
     );
-    final DateTime effectiveStart = _clampPreviewStart(
+    final clock = _clampPreviewStart(
       candidateStart,
       columnDate,
       baseDuration,
       snapToStep: false,
     );
+    final zone = draggingTask.hasFloatingSchedule
+        ? const CalendarDisplayTimeZone.device()
+        : _displayTimeZone;
+    final effectiveStart = zone.resolveSlot(clock);
+    if (effectiveStart == null) return null;
 
     return _PreviewMetrics(start: effectiveStart, duration: baseDuration);
   }
@@ -1492,24 +1528,26 @@ class RenderCalendarSurface extends RenderBox
           meetingDate,
         );
         if (columnGeometry != null) {
-          final DateTime visibleStart = DateTime(
+          final DateTime visibleStart = DateTime.utc(
             meetingDate.year,
             meetingDate.month,
             meetingDate.day,
             startHour,
           );
-          final DateTime visibleEnd = DateTime(
+          final DateTime visibleEnd = DateTime.utc(
             meetingDate.year,
             meetingDate.month,
             meetingDate.day,
             endHour,
           );
-          final DateTime clippedStart = meeting.start.isBefore(visibleStart)
-              ? visibleStart
-              : meeting.start;
-          final DateTime clippedEnd = meeting.end.isAfter(visibleEnd)
-              ? visibleEnd
-              : meeting.end;
+          final DateTime clippedStart = _maxDateTime(
+            meeting.start.copyWith(isUtc: true),
+            visibleStart,
+          );
+          final DateTime clippedEnd = _minDateTime(
+            meeting.end.copyWith(isUtc: true),
+            visibleEnd,
+          );
           if (clippedEnd.isAfter(clippedStart)) {
             final OverlapInfo overlap =
                 overlapMap['meeting:${meeting.id}:${meetingDate.microsecondsSinceEpoch}'] ??
@@ -1737,7 +1775,7 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DateTime today = demoNow();
+    final DateTime today = _displayTimeZone.display(demoNow());
     final double slotHeight = metrics.slotHeight;
     final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
     final int inertSlotStart = math.max(
@@ -1793,8 +1831,8 @@ class RenderCalendarSurface extends RenderBox
           offset,
           metrics,
           column,
-          window.start.value,
-          window.end.value,
+          window.start,
+          window.end,
           paint,
         );
       }
@@ -1821,8 +1859,8 @@ class RenderCalendarSurface extends RenderBox
             offset,
             metrics,
             column,
-            interval.start.value,
-            interval.end.value,
+            interval.start,
+            interval.end,
             paint,
           );
         }
@@ -1835,24 +1873,40 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
     _DayColumnGeometry column,
-    DateTime start,
-    DateTime end,
+    CalendarDateTime start,
+    CalendarDateTime end,
     Paint paint,
   ) {
-    final DateTime dayStart = DateTime(
+    DateTime? clock(CalendarDateTime date) {
+      if (date.isFloating || date.isAllDay) {
+        return date.value.copyWith(isUtc: true);
+      }
+      final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
+        date,
+        _collection,
+      );
+      return instant == null
+          ? null
+          : _displayTimeZone.display(instant).copyWith(isUtc: true);
+    }
+
+    final startClock = clock(start);
+    final endClock = clock(end);
+    if (startClock == null || endClock == null) return;
+    final DateTime dayStart = DateTime.utc(
       column.date.year,
       column.date.month,
       column.date.day,
       startHour,
     );
-    final DateTime dayEnd = DateTime(
+    final DateTime dayEnd = DateTime.utc(
       column.date.year,
       column.date.month,
       column.date.day,
       endHour,
     );
-    final DateTime clippedStart = _maxDateTime(start, dayStart);
-    final DateTime clippedEnd = _minDateTime(end, dayEnd);
+    final DateTime clippedStart = _maxDateTime(startClock, dayStart);
+    final DateTime clippedEnd = _minDateTime(endClock, dayEnd);
     final DateTime resolvedEnd = _normalizeOverlayEnd(clippedStart, clippedEnd);
     if (!resolvedEnd.isAfter(clippedStart)) {
       return;
@@ -2017,7 +2071,7 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DateTime now = demoNow();
+    final DateTime now = _displayTimeZone.display(demoNow());
     final _DayColumnGeometry? geometry = _geometryForDate(now);
     if (geometry == null) {
       return;
@@ -2368,12 +2422,14 @@ class RenderCalendarSurface extends RenderBox
       return null;
     }
 
-    return DateTime(
-      geometry.date.year,
-      geometry.date.month,
-      geometry.date.day,
-      hour,
-      minute,
+    return _displayTimeZone.resolveSlot(
+      DateTime.utc(
+        geometry.date.year,
+        geometry.date.month,
+        geometry.date.day,
+        hour,
+        minute,
+      ),
     );
   }
 
@@ -2479,13 +2535,13 @@ class RenderCalendarSurface extends RenderBox
     Duration previewDuration, {
     required bool snapToStep,
   }) {
-    final DateTime dayStart = DateTime(
+    final DateTime dayStart = DateTime.utc(
       targetDate.year,
       targetDate.month,
       targetDate.day,
       startHour,
     );
-    final DateTime dayEnd = DateTime(
+    final DateTime dayEnd = DateTime.utc(
       targetDate.year,
       targetDate.month,
       targetDate.day,

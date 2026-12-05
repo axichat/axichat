@@ -13,6 +13,7 @@ import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -1324,6 +1325,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> setCalendarTimeZone(String? id) async {
+    if (id != null && CalendarDisplayTimeZone.named(id) == null) {
+      throw ArgumentError.value(id, 'id');
+    }
+    await _emitLocalSettingsState(
+      state.copyWith(calendarTimeZoneId: id),
+      changedSettingIds: const {GlobalSettingId.calendarTimeZone},
+    );
+  }
+
   Future<void> setHideCompletedUnscheduled(bool hide) async {
     await _emitLocalSettingsState(
       state.copyWith(hideCompletedUnscheduled: hide),
@@ -1766,6 +1777,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         endpointConfig: nextState.endpointConfig,
       );
     }
+    if (changedSettingIds.contains(GlobalSettingId.calendarTimeZone)) {
+      _bootstrapState = _bootstrapState.copyWith(
+        calendarTimeZoneId: nextState.calendarTimeZoneId,
+      );
+    }
     if (changedSettingIds.contains(GlobalSettingId.appIcon)) {
       _bootstrapState = _bootstrapState.copyWith(
         appIconStyle: nextState.appIconStyle,
@@ -1794,6 +1810,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       unscheduledSidebarOrder: state.unscheduledSidebarOrder,
       reminderSidebarOrder: state.reminderSidebarOrder,
       calendarTaskListSortMode: state.calendarTaskListSortMode,
+      calendarTimeZoneId: state.calendarTimeZoneId,
     );
   }
 
@@ -1825,7 +1842,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         state.hideCompletedCriticalPaths ==
             _bootstrapState.hideCompletedCriticalPaths &&
         state.calendarTaskListSortMode ==
-            _bootstrapState.calendarTaskListSortMode) {
+            _bootstrapState.calendarTaskListSortMode &&
+        state.calendarTimeZoneId == _bootstrapState.calendarTimeZoneId) {
       return state;
     }
     return state.copyWith(
@@ -1840,6 +1858,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       hideCompletedReminders: _bootstrapState.hideCompletedReminders,
       hideCompletedCriticalPaths: _bootstrapState.hideCompletedCriticalPaths,
       calendarTaskListSortMode: _bootstrapState.calendarTaskListSortMode,
+      calendarTimeZoneId: _bootstrapState.calendarTimeZoneId,
     );
   }
 
@@ -1868,6 +1887,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       ..remove(_hideCompletedRemindersJsonKey)
       ..remove(_hideCompletedCriticalPathsJsonKey)
       ..remove(_calendarTaskListSortModeJsonKey)
+      ..remove(GlobalSettingId.calendarTimeZone.jsonKey)
       ..remove('settings_sync_has_confirmed_snapshot')
       ..remove('settings_sync_confirmed_json');
   }
@@ -2415,6 +2435,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'background_messaging_enabled',
         () => _defaultBackgroundMessagingEnabled,
       );
+      final zoneKey = GlobalSettingId.calendarTimeZone.jsonKey!;
+      final storedZone = migrated[zoneKey];
+      if (storedZone != null &&
+          (storedZone is! String ||
+              CalendarDisplayTimeZone.named(storedZone) == null)) {
+        migrated.remove(zoneKey);
+      }
       return SettingsState.fromJson(migrated);
     } catch (_) {
       return _initialStateFor(

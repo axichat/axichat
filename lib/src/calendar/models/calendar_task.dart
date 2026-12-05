@@ -591,6 +591,28 @@ extension CalendarTaskExtensions on CalendarTask {
     icsMeta: icsMeta?.normalizedForSync(),
   );
 
+  bool get hasFloatingSchedule {
+    if (meeting?.isFloating == true) return true;
+    final start = icsMeta?.rawProperties
+        .where((property) => property.name == 'DTSTART')
+        .firstOrNull;
+    return start != null &&
+        !start.value.endsWith('Z') &&
+        !start.parameters.any((parameter) => parameter.name == 'TZID');
+  }
+
+  CalendarTask inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+    if (hasFloatingSchedule) return this;
+    final start = scheduledTime;
+    final end = endDate;
+    final due = deadline;
+    return copyWith(
+      scheduledTime: start == null ? null : zone.display(start),
+      endDate: end == null ? null : zone.display(end),
+      deadline: due == null ? null : zone.display(due),
+    );
+  }
+
   double? get computedStartHour => scheduledTime != null
       ? scheduledTime!.hour + (scheduledTime!.minute / 60.0)
       : null;

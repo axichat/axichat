@@ -9189,6 +9189,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingAllDayLabel => 'Ganztägig';
 
   @override
+  String get calendarTimeZoneSetting => 'Kalenderzeitzone';
+
+  @override
+  String get calendarUseDeviceTimeZone => 'Gerätezeitzone verwenden';
+
+  @override
+  String get calendarTimeZoneInvalidSlot =>
+      'Diese Uhrzeit existiert in der ausgewählten Zeitzone nicht.';
+
+  @override
   String get meetingTimeZoneLabel => 'Zeitzone';
 
   @override

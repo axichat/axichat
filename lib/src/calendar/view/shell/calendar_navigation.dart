@@ -598,7 +598,9 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
               showLabelInCompact: true,
               onPressed: _isToday(widget.state.selectedDate)
                   ? null
-                  : () => widget.onDateSelected(DateTime.now()),
+                  : () => widget.onDateSelected(
+                      DateUtils.dateOnly(widget.state.displayNow),
+                    ),
               unavailableReason:
                   context.designMode.isRefined &&
                       _isToday(widget.state.selectedDate)
@@ -798,7 +800,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
   }
 
   bool _isToday(DateTime date) {
-    final now = DateTime.now();
+    final now = widget.state.displayNow;
     return now.year == date.year &&
         now.month == date.month &&
         now.day == date.day;

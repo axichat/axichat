@@ -1238,8 +1238,11 @@ class HomeRouteHost extends StatelessWidget {
                   create: (context) {
                     final reminderController =
                         locate<CalendarReminderController>();
+                    final initialDisplayTimeZone =
+                        locate<SettingsCubit>().state.calendarDisplayTimeZone;
                     if (kEnableDemoChats) {
                       return CalendarBloc(
+                          initialDisplayTimeZone: initialDisplayTimeZone,
                           xmppService: locate<XmppService>(),
                           reminderController: reminderController,
                           syncManagerBuilder: buildPersonalCalendarSyncManager,
@@ -1256,6 +1259,7 @@ class HomeRouteHost extends StatelessWidget {
                         );
                     }
                     return CalendarBloc(
+                      initialDisplayTimeZone: initialDisplayTimeZone,
                       xmppService: locate<XmppService>(),
                       reminderController: reminderController,
                       syncManagerBuilder: buildPersonalCalendarSyncManager,

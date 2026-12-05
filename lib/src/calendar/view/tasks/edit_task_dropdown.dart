@@ -20,6 +20,7 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
@@ -160,6 +161,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     this.parentScrollController,
     this.closeController,
     this.initialFocus = EditTaskInitialFocus.title,
+    this.collection,
   });
 
   final CalendarTask task;
@@ -185,6 +187,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final ScrollController? parentScrollController;
   final EditTaskCloseController? closeController;
   final EditTaskInitialFocus initialFocus;
+  final CalendarCollection? collection;
 
   @override
   State<EditTaskDropdown<B>> createState() => _EditTaskDropdownState<B>();
@@ -337,12 +340,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _isUrgent = task.isUrgent || task.isCritical;
       _isCompleted = task.isCompleted;
       _occurrenceScope = OccurrenceUpdateScope.thisInstance;
-      _startTime = task.scheduledTime;
+      final displayTask = _taskForInput(task);
+      _startTime = displayTask.scheduledTime;
       final Duration fallbackDuration =
           task.duration ?? calendarDefaultTaskDuration;
       _endTime =
-          task.effectiveEndDate ?? task.scheduledTime?.add(fallbackDuration);
-      _deadline = task.deadline;
+          displayTask.effectiveEndDate ?? _startTime?.add(fallbackDuration);
+      _deadline = displayTask.deadline;
       _recurrence = RecurrenceFormValue.fromRule(
         task.recurrence,
       ).normalizeLimitFields();
@@ -542,13 +546,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     if (_isCompleted != baseTask.isCompleted) {
       return true;
     }
-    if (_startTime != baseTask.scheduledTime) {
+    final inputTask = _taskForInput(baseTask);
+    if (_startTime != inputTask.scheduledTime) {
       return true;
     }
-    if (_endTime != _taskEndTime(baseTask)) {
+    if (_endTime != _taskEndTime(inputTask)) {
       return true;
     }
-    if (_deadline != baseTask.deadline) {
+    if (_deadline != inputTask.deadline) {
       return true;
     }
     if (_normalizedRule(_draftRecurrenceRule(baseTask)) !=
@@ -561,6 +566,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     }
     return _metadata.hasChanges;
   }
+
+  CalendarTask _taskForInput(CalendarTask task) => const CalendarIcsCodec()
+      .resolveRetainedTaskDates(task, widget.collection)
+      .inDisplayTimeZone(const CalendarDisplayTimeZone.device());
 
   String? _optionalText(String value) {
     final String trimmed = value.trim();
@@ -1422,27 +1431,28 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         : baseTask.priority;
 
     final bool scheduleTouched = _isTouched(_TaskEditField.schedule);
+    final resolvedTask = const CalendarIcsCodec().resolveRetainedTaskDates(
+      baseTask,
+      widget.collection,
+    );
     DateTime? scheduledTime;
     Duration? duration;
     DateTime? endDate;
     if (scheduleTouched) {
-      if (_startTime != null && _endTime != null) {
-        final DateTime start = _startTime!;
-        DateTime end = _endTime!;
+      final start = _startTime;
+      var end = _endTime;
+      if (start != null && end != null) {
         Duration computed = end.difference(start);
         if (computed.inMinutes < 15) {
           computed = const Duration(minutes: 15);
           end = start.add(computed);
           _endTime = end;
         }
-        scheduledTime = start;
+        scheduledTime = resolvedTask.scheduledTime?.isUtc == true
+            ? start.toUtc()
+            : start;
         duration = computed;
-        endDate = end;
-      }
-
-      if (scheduledTime == null) {
-        duration = null;
-        endDate = null;
+        endDate = scheduledTime.isUtc ? end.toUtc() : end;
       }
     } else {
       scheduledTime = baseTask.scheduledTime;
@@ -1479,10 +1489,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final String? nextLocation = locationText.isEmpty ? null : locationText;
     final String? location = locationTouched ? nextLocation : baseTask.location;
     final bool deadlineTouched = _isTouched(_TaskEditField.deadline);
-    final DateTime? nextDeadline = _deadline;
-    final DateTime? deadline = deadlineTouched
-        ? nextDeadline
-        : baseTask.deadline;
+    final DateTime? deadline = !deadlineTouched
+        ? baseTask.deadline
+        : resolvedTask.deadline?.isUtc == true
+        ? _deadline?.toUtc()
+        : _deadline;
     final bool completionTouched = _isTouched(_TaskEditField.completion);
     final bool nextIsCompleted = _isCompleted;
     final bool isCompleted = completionTouched
@@ -1537,7 +1548,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               ? nextDescription
               : seriesTask.description,
           location: locationTouched ? nextLocation : seriesTask.location,
-          deadline: deadlineTouched ? nextDeadline : seriesTask.deadline,
+          deadline: deadlineTouched ? deadline : seriesTask.deadline,
           priority: priorityTouched ? nextPriority : seriesTask.priority,
           isCompleted: seriesTask.isCompleted,
           checklist: checklistTouched ? checklistItems : seriesTask.checklist,

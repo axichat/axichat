@@ -9175,6 +9175,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get meetingAllDayLabel => 'Todo el día';
 
   @override
+  String get calendarTimeZoneSetting => 'Zona horaria del calendario';
+
+  @override
+  String get calendarUseDeviceTimeZone =>
+      'Usar la zona horaria del dispositivo';
+
+  @override
+  String get calendarTimeZoneInvalidSlot =>
+      'Esta hora no existe en la zona horaria seleccionada.';
+
+  @override
   String get meetingTimeZoneLabel => 'Zona horaria';
 
   @override

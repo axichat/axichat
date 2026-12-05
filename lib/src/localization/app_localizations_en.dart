@@ -9011,6 +9011,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingAllDayLabel => 'All day';
 
   @override
+  String get calendarTimeZoneSetting => 'Calendar time zone';
+
+  @override
+  String get calendarUseDeviceTimeZone => 'Use device time zone';
+
+  @override
+  String get calendarTimeZoneInvalidSlot =>
+      'This time does not exist in the selected time zone.';
+
+  @override
   String get meetingTimeZoneLabel => 'Time zone';
 
   @override

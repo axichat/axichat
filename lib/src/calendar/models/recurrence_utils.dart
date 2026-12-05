@@ -217,6 +217,11 @@ extension CalendarTaskInstanceX on CalendarTask {
     _OccurrenceOverrideProjection projection, {
     CalendarCollection? collection,
   }) {
+    if (!hasRecurrenceData) {
+      return scheduledTime == null
+          ? null
+          : const CalendarIcsCodec().resolveRetainedTaskDates(this, collection);
+    }
     final source = _importedRuleStart(collection);
     final scheduled = source == null
         ? scheduledTime
@@ -224,7 +229,6 @@ extension CalendarTaskInstanceX on CalendarTask {
               .resolveSchedulingDateTime(source, collection)!
               .toLocal();
     if (scheduled == null) return null;
-    if (!hasRecurrenceData) return this;
 
     final key = _ruleOccurrenceKey(scheduled, source);
 
@@ -681,7 +685,9 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
 
     if (!hasRecurrenceData) {
-      consider(this);
+      consider(
+        const CalendarIcsCodec().resolveRetainedTaskDates(this, collection),
+      );
       return result;
     }
     final _OccurrenceOverrideProjection projection =
@@ -784,8 +790,12 @@ extension CalendarTaskInstanceX on CalendarTask {
     CalendarCollection? collection,
   }) sync* {
     if (!hasRecurrenceData || scheduledTime == null) {
-      if (hasScheduledReminderAfter(now)) {
-        yield this;
+      final task = const CalendarIcsCodec().resolveRetainedTaskDates(
+        this,
+        collection,
+      );
+      if (task.hasScheduledReminderAfter(now)) {
+        yield task;
       }
       return;
     }
@@ -1899,8 +1909,9 @@ String _occurrenceKeyFromDateTime(DateTime dateTime) =>
     dateTime.microsecondsSinceEpoch.toString();
 
 DateTime? _dateTimeFromOccurrenceKey(String key) {
-  if (key.startsWith(_instantKeyPrefix))
+  if (key.startsWith(_instantKeyPrefix)) {
     return importedOccurrenceInstant(key)?.toLocal();
+  }
   final int? micros = int.tryParse(key);
   if (micros == null) {
     return null;

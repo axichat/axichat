@@ -18,6 +18,7 @@ import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
@@ -329,8 +330,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         normalizedAddressKeyOrEmpty(attendee.address):
             attendee.role ?? CalendarParticipantRole.requiredParticipant,
     };
-    _start = widget.seed.start?.value ?? now;
-    _end = widget.seed.end?.value ?? _start.add(const Duration(hours: 1));
+    _start = (widget.seed.start?.value ?? now).copyWith(isUtc: true);
+    _end =
+        widget.seed.end?.value.copyWith(isUtc: true) ??
+        _start.add(const Duration(hours: 1));
     _allDay = widget.seed.allDay;
     _reminders = widget.seed.reminders ?? ReminderPreferences.defaults();
     _recurrence = RecurrenceFormValue.fromRule(widget.seed.recurrence);
@@ -601,6 +604,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                     showReminders:
                                         presentation.projectedMeeting == null,
                                     timeZoneController: _timeZoneController,
+                                    collection: widget.seed.collection,
                                     enabled: !interactionDisabled,
                                     onChanged:
                                         (
@@ -1020,12 +1024,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   bool _timeZoneIsValid() {
     final String timeZone = _timeZoneController.text.trim();
     if (_allDay || timeZone.isEmpty) return true;
-    try {
-      tz.getLocation(timeZone);
-      return true;
-    } on tz.LocationNotFoundException {
-      return false;
-    }
+    return const CalendarIcsCodec().supportsSchedulingTimeZone(
+      timeZone,
+      widget.seed.collection,
+    );
   }
 
   MeetingAccount? _selectedAccount(MeetingState state) {
@@ -1135,32 +1137,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         isAllDay: true,
       );
     }
-    if (zone == tz.UTC.name) {
-      return CalendarDateTime(
-        value: DateTime.utc(
-          value.year,
-          value.month,
-          value.day,
-          value.hour,
-          value.minute,
-          value.second,
-          value.millisecond,
-          value.microsecond,
-        ),
-      );
-    }
     return CalendarDateTime(
-      value: DateTime(
-        value.year,
-        value.month,
-        value.day,
-        value.hour,
-        value.minute,
-        value.second,
-        value.millisecond,
-        value.microsecond,
-      ),
-      tzid: zone.isEmpty ? null : zone,
+      value: value.copyWith(isUtc: true),
+      tzid: zone.isEmpty || zone == tz.UTC.name ? null : zone,
       isFloating: zone.isEmpty,
     );
   }
@@ -1674,6 +1653,7 @@ class _MeetingScheduleSection extends StatefulWidget {
     required this.initialReminders,
     required this.showReminders,
     required this.timeZoneController,
+    required this.collection,
     required this.enabled,
     required this.onChanged,
   });
@@ -1686,6 +1666,7 @@ class _MeetingScheduleSection extends StatefulWidget {
   final ReminderPreferences initialReminders;
   final bool showReminders;
   final TextEditingController timeZoneController;
+  final CalendarCollection? collection;
   final bool enabled;
   final void Function(
     DateTime start,
@@ -1780,14 +1761,23 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
           builder: (field) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ScheduleRangeFields(
-                start: _start,
-                end: _end,
-                allowClear: false,
-                timeSelectionEnabled: !_allDay,
-                enabled: widget.enabled,
-                onStartChanged: (value) => _setStart(value, field),
-                onEndChanged: (value) => _setEnd(value, field),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: widget.timeZoneController,
+                builder: (context, value, child) => CalendarDateInputClock(
+                  timeZone:
+                      CalendarDisplayTimeZone.named(value.text.trim()) ??
+                      CalendarDisplayTimeZone.named(tz.UTC.name)!,
+                  child: child!,
+                ),
+                child: ScheduleRangeFields(
+                  start: _start,
+                  end: _end,
+                  allowClear: false,
+                  timeSelectionEnabled: !_allDay,
+                  enabled: widget.enabled,
+                  onStartChanged: (value) => _setStart(value, field),
+                  onEndChanged: (value) => _setEnd(value, field),
+                ),
               ),
               if (field.errorText != null)
                 Padding(
@@ -1870,9 +1860,18 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     );
   }
 
-  bool get _dateRangeIsValid => _allDay
-      ? !DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start))
-      : _end.isAfter(_start);
+  bool get _dateRangeIsValid {
+    if (_allDay) {
+      return !DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start));
+    }
+    if (!_end.isAfter(_start)) return false;
+    final id = widget.timeZoneController.text.trim();
+    if (id.isEmpty) return true;
+    const codec = CalendarIcsCodec();
+    final start = codec.resolveSchedulingSlot(_start, id, widget.collection);
+    final end = codec.resolveSchedulingSlot(_end, id, widget.collection);
+    return start != null && end != null && end.isAfter(start);
+  }
 
   void _setStart(DateTime? value, FormFieldState<void> field) {
     if (value == null) {
@@ -1881,7 +1880,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     setState(() {
       final Duration duration = _end.difference(_start);
       _start = _allDay
-          ? DateTime(
+          ? DateTime.utc(
               value.year,
               value.month,
               value.day,
@@ -1901,7 +1900,13 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     }
     setState(
       () => _end = _allDay
-          ? DateTime(value.year, value.month, value.day, _end.hour, _end.minute)
+          ? DateTime.utc(
+              value.year,
+              value.month,
+              value.day,
+              _end.hour,
+              _end.minute,
+            )
           : value,
     );
     field.didChange(null);
@@ -1924,12 +1929,12 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     if (_allDay || timeZone.isEmpty) {
       return null;
     }
-    try {
-      tz.getLocation(timeZone);
-      return null;
-    } on tz.LocationNotFoundException {
-      return context.l10n.meetingTimeZoneInvalid;
-    }
+    return const CalendarIcsCodec().supportsSchedulingTimeZone(
+          timeZone,
+          widget.collection,
+        )
+        ? null
+        : context.l10n.meetingTimeZoneInvalid;
   }
 
   void _notifyChanged() {

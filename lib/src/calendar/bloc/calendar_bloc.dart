@@ -61,6 +61,7 @@ class CalendarBloc extends BaseCalendarBloc {
     required Storage storage,
     super.storageId,
     super.reminderController,
+    super.initialDisplayTimeZone,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required XmppService xmppService,
     Stream<List<MeetingDetails>>? meetingStream,

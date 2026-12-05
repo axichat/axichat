@@ -15444,6 +15444,24 @@ abstract class AppLocalizations {
   /// **'All day'**
   String get meetingAllDayLabel;
 
+  /// No description provided for @calendarTimeZoneSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar time zone'**
+  String get calendarTimeZoneSetting;
+
+  /// No description provided for @calendarUseDeviceTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Use device time zone'**
+  String get calendarUseDeviceTimeZone;
+
+  /// No description provided for @calendarTimeZoneInvalidSlot.
+  ///
+  /// In en, this message translates to:
+  /// **'This time does not exist in the selected time zone.'**
+  String get calendarTimeZoneInvalidSlot;
+
   /// No description provided for @meetingTimeZoneLabel.
   ///
   /// In en, this message translates to:

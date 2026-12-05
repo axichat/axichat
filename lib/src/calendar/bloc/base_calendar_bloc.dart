@@ -14,7 +14,9 @@ import 'package:axichat/src/common/async_queue.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -79,6 +81,8 @@ abstract class BaseCalendarBloc
     CalendarTransferService transferService = const CalendarTransferService(),
     String? reminderAccountAddress,
     DateTime Function()? now,
+    CalendarDisplayTimeZone initialDisplayTimeZone =
+        const CalendarDisplayTimeZone.device(),
   }) : _reminderController = reminderController,
        _reminderService = reminderService,
        _transferService = transferService,
@@ -87,7 +91,7 @@ abstract class BaseCalendarBloc
        _storagePrefix = storagePrefix,
        _storageId = storageId,
        _storage = storage,
-       super(CalendarState.initial()) {
+       super(CalendarState.initial(displayTimeZone: initialDisplayTimeZone)) {
     _assertStorageRegistered();
     _reminderSource = reminderController?.registerSource(
       sourceId: _reminderSourceId,
@@ -430,8 +434,9 @@ abstract class BaseCalendarBloc
     final CalendarTask normalized = snapshot.withScheduled(
       scheduledTime: scheduled,
     );
-    final CalendarTask? directTask = state.model.tasks[normalized.id];
-    if (directTask != null) {
+    final storedTask = state.model.tasks[normalized.id];
+    if (storedTask != null) {
+      final directTask = _resolveTaskTimes(storedTask);
       if (directTask.scheduledTime == null) {
         add(CalendarEvent.taskDropped(taskId: directTask.id, time: scheduled));
         return;
@@ -445,8 +450,13 @@ abstract class BaseCalendarBloc
           previousDuration != null &&
           nextDuration != null &&
           previousDuration.inMinutes != nextDuration.inMinutes;
-      final bool endChanged =
-          directTask.effectiveEndDate != normalized.effectiveEndDate;
+      final previousEnd = directTask.effectiveEndDate;
+      final nextEnd = normalized.effectiveEndDate;
+      final bool endChanged = switch ((previousEnd, nextEnd)) {
+        (null, null) => false,
+        (final previous?, final next?) => !previous.isAtSameMomentAs(next),
+        _ => true,
+      };
 
       if (durationChanged || endChanged) {
         add(
@@ -464,7 +474,10 @@ abstract class BaseCalendarBloc
     }
 
     final String baseId = normalized.baseId;
-    final CalendarTask? baseTask = state.model.tasks[baseId];
+    final CalendarTask? storedBase = state.model.tasks[baseId];
+    final CalendarTask? baseTask = storedBase == null
+        ? null
+        : _resolveTaskTimes(storedBase);
 
     if (normalized.isOccurrence && baseTask != null) {
       add(
@@ -1184,7 +1197,16 @@ abstract class BaseCalendarBloc
           alarms: existingTask.icsMeta?.alarms ?? const [],
         ),
       );
-      await _persistTaskEdit(updatedTask, emit, confirmStorage: confirmStorage);
+      await _persistTaskEdit(
+        const CalendarIcsCodec().updateTaskSchedulingDates(
+          previous: existingTask,
+          updated: updatedTask,
+          collection: state.model.collection,
+          preserveStoredDates: true,
+        ),
+        emit,
+        confirmStorage: confirmStorage,
+      );
       return null;
     } on CalendarException catch (error) {
       final failure = CalendarFailure.from(error);
@@ -1385,7 +1407,8 @@ abstract class BaseCalendarBloc
         throw CalendarTaskNotFoundException(event.taskId);
       }
 
-      final DateTime? scheduled = task.scheduledTime;
+      final resolvedTask = _resolveTaskTimes(task);
+      final DateTime? scheduled = resolvedTask.scheduledTime;
       if (scheduled == null) {
         final DateTime newStart = event.time;
         final Duration preservedDuration =
@@ -1417,16 +1440,19 @@ abstract class BaseCalendarBloc
 
       final Duration startDelta = event.time.difference(scheduled);
       final CalendarTask? shifted = _shiftTaskTiming(
-        task,
+        resolvedTask,
         startDelta,
         Duration.zero,
       );
-      if (shifted == null || identical(shifted, task)) {
+      if (shifted == null || identical(shifted, resolvedTask)) {
         return;
       }
 
       final DateTime now = _now();
-      final updatedTask = shifted.copyWith(modifiedAt: now);
+      final updatedTask = _withUpdatedSchedulingDates(
+        task,
+        shifted.copyWith(modifiedAt: now),
+      );
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
@@ -1442,10 +1468,11 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final task = state.model.tasks[event.taskId];
-      if (task == null) {
+      final storedTask = state.model.tasks[event.taskId];
+      if (storedTask == null) {
         throw CalendarTaskNotFoundException(event.taskId);
       }
+      final task = _resolveTaskTimes(storedTask);
       final DateTime? scheduled = task.scheduledTime;
       if (scheduled == null) {
         throw const CalendarValidationException(
@@ -1455,31 +1482,24 @@ abstract class BaseCalendarBloc
       }
 
       final DateTime newStart = event.scheduledTime ?? scheduled;
-      Duration? newDuration = event.duration ?? task.duration;
-      DateTime? newEndDate = event.endDate ?? task.endDate;
-
-      if (newDuration == null && newEndDate == null) {
-        newDuration = _taskDuration(task);
-        newEndDate = newStart.add(newDuration);
-      } else {
-        if (newDuration == null && newEndDate != null) {
-          newDuration = newEndDate.difference(newStart);
-        } else if (newEndDate == null && newDuration != null) {
-          newEndDate = newStart.add(newDuration);
-        }
-      }
-
-      if (newDuration != null && newDuration.inMinutes < 15) {
+      final resizedEnd = event.endDate;
+      Duration newDuration = resizedEnd == null
+          ? event.duration ?? _taskDuration(task)
+          : resizedEnd.difference(newStart);
+      if (newDuration.inMinutes < 15) {
         newDuration = const Duration(minutes: 15);
-        newEndDate = newStart.add(newDuration);
       }
+      final newEndDate = newStart.add(newDuration);
 
       final DateTime now = _now();
-      final updatedTask = task.copyWith(
-        scheduledTime: newStart,
-        duration: newDuration,
-        endDate: newEndDate,
-        modifiedAt: now,
+      final updatedTask = _withUpdatedSchedulingDates(
+        storedTask,
+        task.copyWith(
+          scheduledTime: newStart,
+          duration: newDuration,
+          endDate: newEndDate,
+          modifiedAt: now,
+        ),
       );
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
@@ -1490,6 +1510,18 @@ abstract class BaseCalendarBloc
       emit(state.copyWith(error: CalendarFailure.from(error)));
     }
   }
+
+  CalendarTask _withUpdatedSchedulingDates(
+    CalendarTask previous,
+    CalendarTask updated,
+  ) => const CalendarIcsCodec().updateTaskSchedulingDates(
+    previous: previous,
+    updated: updated,
+    collection: state.model.collection,
+  );
+
+  CalendarTask _resolveTaskTimes(CalendarTask task) => const CalendarIcsCodec()
+      .resolveRetainedTaskDates(task, state.model.collection);
 
   Future<CalendarFailure?> _onTaskOccurrenceUpdated(
     CalendarTaskOccurrenceUpdated event,
@@ -1597,9 +1629,8 @@ abstract class BaseCalendarBloc
         throw CalendarTaskNotFoundException(requestedTarget.baseId);
       }
 
-      final CalendarTask effectiveTarget = _resolveSplitTarget(
-        requestedTarget,
-        baseTask,
+      final CalendarTask effectiveTarget = _resolveTaskTimes(
+        _resolveSplitTarget(requestedTarget, baseTask),
       );
 
       final DateTime? start = effectiveTarget.scheduledTime;
@@ -1613,7 +1644,9 @@ abstract class BaseCalendarBloc
       }
 
       final DateTime end = start.add(totalDuration);
-      final DateTime splitTime = event.splitTime;
+      final DateTime splitTime = start.isUtc
+          ? event.splitTime.toUtc()
+          : event.splitTime;
       if (!splitTime.isAfter(start) || !splitTime.isBefore(end)) {
         return;
       }
@@ -1635,6 +1668,22 @@ abstract class BaseCalendarBloc
       final String targetId = requestedTarget.id;
       final DateTime leftEnd = splitTime;
       final DateTime rightEnd = end;
+      CalendarTask createRightTask(CalendarTask source) =>
+          _withUpdatedSchedulingDates(
+            source,
+            source.copyWith(
+              id: '${source.baseId}::${const Uuid().v4()}',
+              scheduledTime: splitTime,
+              duration: rightDuration,
+              endDate: rightEnd,
+              deadline: _resolveTaskTimes(source).deadline,
+              recurrence: null,
+              occurrenceOverrides: const {},
+              icsMeta: source.icsMeta?.copyWith(uid: const Uuid().v4()),
+              createdAt: now,
+              modifiedAt: now,
+            ),
+          );
 
       if (baseTask.hasRecurrenceData && targetId.contains('::')) {
         final String? occurrenceKey = occurrenceKeyFrom(targetId);
@@ -1663,16 +1712,7 @@ abstract class BaseCalendarBloc
           );
           updates[baseTask.id] = updatedBase;
 
-          createdTask = effectiveTarget.copyWith(
-            id: '${effectiveTarget.baseId}::${const Uuid().v4()}',
-            scheduledTime: splitTime,
-            duration: rightDuration,
-            endDate: rightEnd,
-            recurrence: null,
-            occurrenceOverrides: const {},
-            createdAt: now,
-            modifiedAt: now,
-          );
+          createdTask = createRightTask(effectiveTarget);
 
           model = model.replaceTasks(updates);
           model = model.addTask(createdTask);
@@ -1686,23 +1726,17 @@ abstract class BaseCalendarBloc
       }
 
       if (targetIsOccurrence && !baseTask.hasRecurrenceData) {
-        final CalendarTask updatedOccurrence = effectiveTarget.copyWith(
-          duration: leftDuration,
-          endDate: leftEnd,
-          modifiedAt: now,
+        final CalendarTask updatedOccurrence = _withUpdatedSchedulingDates(
+          effectiveTarget,
+          effectiveTarget.copyWith(
+            duration: leftDuration,
+            endDate: leftEnd,
+            modifiedAt: now,
+          ),
         );
         updates[updatedOccurrence.id] = updatedOccurrence;
 
-        createdTask = effectiveTarget.copyWith(
-          id: '${effectiveTarget.baseId}::${const Uuid().v4()}',
-          scheduledTime: splitTime,
-          duration: rightDuration,
-          endDate: rightEnd,
-          recurrence: null,
-          occurrenceOverrides: const {},
-          createdAt: now,
-          modifiedAt: now,
-        );
+        createdTask = createRightTask(effectiveTarget);
 
         model = model.replaceTasks(updates);
         model = model.addTask(createdTask);
@@ -1714,27 +1748,18 @@ abstract class BaseCalendarBloc
         return;
       }
 
-      final DateTime originalStart = baseTask.scheduledTime ?? start;
-      final DateTime baseEnd = leftEnd;
-
-      final CalendarTask updatedBaseTask = baseTask.copyWith(
-        scheduledTime: originalStart,
-        duration: leftDuration,
-        endDate: baseEnd,
-        modifiedAt: now,
+      final CalendarTask updatedBaseTask = _withUpdatedSchedulingDates(
+        baseTask,
+        baseTask.copyWith(
+          scheduledTime: start,
+          duration: leftDuration,
+          endDate: leftEnd,
+          modifiedAt: now,
+        ),
       );
       updates[baseTask.id] = updatedBaseTask;
 
-      createdTask = baseTask.copyWith(
-        id: '${baseTask.baseId}::${const Uuid().v4()}',
-        scheduledTime: splitTime,
-        duration: rightDuration,
-        endDate: rightEnd,
-        recurrence: null,
-        occurrenceOverrides: const {},
-        createdAt: now,
-        modifiedAt: now,
-      );
+      createdTask = createRightTask(baseTask);
 
       model = model.replaceTasks(updates);
       model = model.addTask(createdTask);
@@ -1788,14 +1813,17 @@ abstract class BaseCalendarBloc
       }
       final DateTime newEndDate = newStart.add(appliedDuration);
 
-      final CalendarTask newTask = source.copyWith(
-        id: newId,
-        scheduledTime: newStart,
-        duration: appliedDuration,
-        endDate: newEndDate,
-        occurrenceOverrides: const {},
-        createdAt: now,
-        modifiedAt: now,
+      final CalendarTask newTask = _withUpdatedSchedulingDates(
+        source,
+        source.copyWith(
+          id: newId,
+          scheduledTime: newStart,
+          duration: appliedDuration,
+          endDate: newEndDate,
+          occurrenceOverrides: const {},
+          createdAt: now,
+          modifiedAt: now,
+        ),
       );
 
       final updatedModel = state.model.addTask(newTask);
@@ -2618,12 +2646,15 @@ abstract class BaseCalendarBloc
       final CalendarTask? direct = state.model.tasks[id];
       if (direct != null) {
         final CalendarTask? shifted = _shiftTaskTiming(
-          direct,
+          _resolveTaskTimes(direct),
           startDelta,
           endDelta,
         );
         if (shifted != null && shifted != direct) {
-          updates[id] = shifted.copyWith(modifiedAt: now);
+          updates[id] = _withUpdatedSchedulingDates(
+            direct,
+            shifted.copyWith(modifiedAt: now),
+          );
         }
         continue;
       }
@@ -2631,18 +2662,6 @@ abstract class BaseCalendarBloc
       final String baseId = baseTaskIdFrom(id);
       final CalendarTask? baseTask = state.model.tasks[baseId];
       if (baseTask == null) {
-        continue;
-      }
-
-      if (id == baseId) {
-        final CalendarTask? shifted = _shiftTaskTiming(
-          baseTask,
-          startDelta,
-          endDelta,
-        );
-        if (shifted != null && shifted != baseTask) {
-          updates[baseId] = shifted.copyWith(modifiedAt: now);
-        }
         continue;
       }
 
@@ -4125,18 +4144,33 @@ abstract class BaseCalendarBloc
   List<CalendarTask> _getDueReminders(CalendarModel model) {
     final now = _now();
 
-    return model.tasks.values.where((task) {
-      if (task.isCompleted || task.deadline == null) {
-        return false;
-      }
-      return task.deadline!.isBefore(now);
-    }).toList()..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+    return model.tasks.values
+        .map(
+          (task) => const CalendarIcsCodec().resolveRetainedTaskDates(
+            task,
+            model.collection,
+          ),
+        )
+        .where((task) {
+          if (task.isCompleted || task.deadline == null) {
+            return false;
+          }
+          return task.deadline!.isBefore(now);
+        })
+        .toList()
+      ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
   }
 
   CalendarTask? _getNextTask(CalendarModel model) {
     final now = _now();
     final upcomingTasks =
         model.tasks.values
+            .map(
+              (task) => const CalendarIcsCodec().resolveRetainedTaskDates(
+                task,
+                model.collection,
+              ),
+            )
             .where(
               (task) =>
                   !task.isCompleted &&

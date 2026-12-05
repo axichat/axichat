@@ -8,6 +8,7 @@ import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart'
 
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
@@ -653,9 +654,15 @@ final class MeetingSchedulingService {
         throw const MeetingSchedulingInvalidModelException();
       }
       if (task != null) {
-        final String? timeZone = model.collection?.timeZone;
+        final sourceStart = _codec.schedulingTaskStart(task, model.collection);
+        final String? timeZone = sourceStart?.isFloating == true
+            ? null
+            : model.collection?.timeZone;
+        DateTime wallClock(DateTime instant) => sourceStart?.isFloating == true
+            ? instant.copyWith(isUtc: true)
+            : instant;
         final DateTime wallCurrentStart = timeZone == null
-            ? currentStart
+            ? wallClock(currentStart)
             : _codec
                   .schedulingWallTime(
                     localInstant: currentStart,
@@ -663,7 +670,7 @@ final class MeetingSchedulingService {
                   )
                   .value;
         final DateTime wallNewStart = timeZone == null
-            ? newStart
+            ? wallClock(newStart)
             : _codec
                   .schedulingWallTime(
                     localInstant: newStart,
@@ -671,15 +678,21 @@ final class MeetingSchedulingService {
                   )
                   .value;
         final DateTime wallNewEnd = timeZone == null
-            ? newEnd
+            ? wallClock(newEnd)
             : _codec
                   .schedulingWallTime(localInstant: newEnd, timeZone: timeZone)
                   .value;
         final Duration delta = wallNewStart.difference(wallCurrentStart);
         final Duration duration = wallNewEnd.difference(wallNewStart);
-        final DateTime? shiftedStart = task.scheduledTime?.add(delta);
-        final DateTime? shiftedEnd = task.effectiveEndDate?.add(delta);
-        final CalendarTask updatedTask = task.copyWith(
+        final start = task.scheduledTime;
+        final end = task.effectiveEndDate;
+        final DateTime? shiftedStart = start == null
+            ? null
+            : wallClock(start).add(delta);
+        final DateTime? shiftedEnd = end == null
+            ? null
+            : wallClock(end).add(delta);
+        var updatedTask = task.copyWith(
           scheduledTime: shiftedStart,
           duration: duration,
           endDate: shiftedStart == null
@@ -687,6 +700,25 @@ final class MeetingSchedulingService {
               : shiftedStart.add(duration),
           modifiedAt: _now(),
         );
+        if (sourceStart?.isFloating == true &&
+            shiftedStart != null &&
+            updatedTask.endDate != null) {
+          final end = updatedTask.endDate!;
+          final meta = _codec.withSchedulingDates(
+            meta: task.icsMeta ?? const CalendarIcsMeta(),
+            start: CalendarDateTime(value: shiftedStart, isFloating: true),
+            end: CalendarDateTime(value: end, isFloating: true),
+          );
+          updatedTask = updatedTask
+              .copyWith(icsMeta: meta)
+              .withImportedDateReferences(
+                readImportedDate: (property) => switch (property.name) {
+                  'DTSTART' => shiftedStart,
+                  'DTEND' => end,
+                  _ => null,
+                },
+              );
+        }
         updated = model.copyWith(
           tasks: <String, CalendarTask>{updatedTask.id: updatedTask},
           lastModified: _now(),
@@ -965,7 +997,15 @@ final class MeetingSchedulingService {
       reminders: draft.reminders.normalized(),
       icsMeta: meta,
     );
-    return base.addTask(task);
+    return base.addTask(
+      task.withImportedDateReferences(
+        readImportedDate: (property) => switch (property.name) {
+          'DTSTART' => draft.start.tzid == 'UTC' ? null : draft.start.value,
+          'DTEND' => draft.end.tzid == 'UTC' ? null : draft.end.value,
+          _ => null,
+        },
+      ),
+    );
   }
 
   CalendarCollection _calendarCollectionForDraft({

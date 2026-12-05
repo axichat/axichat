@@ -73,11 +73,13 @@ class CalendarMeeting {
     required this.role,
     required this.lifecycle,
     this.occurrenceKey,
+    this.isFloating = false,
   });
 
   final MeetingRole role;
   final MeetingLifecycle lifecycle;
   final String? occurrenceKey;
+  final bool isFloating;
 
   bool get canReschedule =>
       role.canManage && lifecycle.appearsOnCalendar && occurrenceKey == null;

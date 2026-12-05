@@ -312,7 +312,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                                         focusNodes: _dateFocusNodes,
                                         onKeyEvent: _handleDateKey,
                                         onDateFocused: _focusDate,
-                                        today: DateTime.now(),
+                                        today: widget.state.displayNow,
                                         eventsByDate: eventsByDate,
                                         meetingsByDate: meetingsByDate,
                                         onDateSelected: widget.onDateActivated,
@@ -381,7 +381,10 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
       DateTime cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
       final DateTime end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
       while (!cursor.isAfter(end)) {
-        if (meeting.occursOn(cursor)) {
+        if (meeting.occursOn(
+          cursor,
+          displayTimeZone: widget.state.displayTimeZone,
+        )) {
           byDate.putIfAbsent(cursor, () => <MeetingOccurrence>[]).add(meeting);
         }
         cursor = DateUtils.addDaysToDate(cursor, 1);
@@ -501,7 +504,7 @@ class _CompactMonthOverview extends StatelessWidget {
                         children: [
                           Text(
                             date.day.toString(),
-                            style: DateUtils.isSameDay(date, DateTime.now())
+                            style: DateUtils.isSameDay(date, state.displayNow)
                                 ? context.textTheme.label.strong.copyWith(
                                     color: context.colorScheme.foreground,
                                   )

@@ -28,6 +28,7 @@ import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 
 const bool _defaultShowTransferMenu = true;
 const bool _defaultTransferMenuGhost = false;
@@ -244,7 +245,18 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         onExport: _handleExportAll,
         onBackup: _handleBackupAll,
         onImport: _handleImportCalendar,
-        additionalActions: widget.additionalActions,
+        additionalActions: [
+          ...?widget.additionalActions,
+          AxiMenuAction(
+            key: 'calendar-time-zone',
+            icon: Icons.public,
+            label: context.l10n.meetingTimeZoneLabel,
+            onPressed: () => showCalendarTimeZonePreference(
+              context,
+              date: state.selectedDate,
+            ),
+          ),
+        ],
         busy: _busy,
         ghost: widget.ghost,
         selected: widget.selected,

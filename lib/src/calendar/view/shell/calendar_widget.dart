@@ -101,8 +101,6 @@ class _CalendarWidgetState
   VoidCallback get onOpenMeetings =>
       () => showMeetingsPage(context);
 
-  bool _initialLayoutSyncDone = false;
-  bool _mobileInitialScrollSynced = false;
   late final CalendarHoverTitleController _hoverTitleController =
       CalendarHoverTitleController();
   late final GlobalKey _calendarModalAnchorKey = GlobalKey(
@@ -240,17 +238,6 @@ class _CalendarWidgetState
   }
 
   @override
-  void onLayoutModeResolved(CalendarState state, bool usesDesktopLayout) {
-    if (_initialLayoutSyncDone) {
-      return;
-    }
-    _initialLayoutSyncDone = true;
-    if (!usesDesktopLayout) {
-      _maybeSyncMobileInitialScroll();
-    }
-  }
-
-  @override
   double resolveTabSwitcherBottomInset(
     BuildContext context,
     MediaQueryData mediaQuery,
@@ -265,17 +252,6 @@ class _CalendarWidgetState
       mediaQuery,
       usesDesktopLayout,
     );
-  }
-
-  void _maybeSyncMobileInitialScroll() {
-    if (_mobileInitialScrollSynced) {
-      return;
-    }
-    _mobileInitialScrollSynced = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      calendarBloc.add(CalendarEvent.dateSelected(date: DateTime.now()));
-    });
   }
 
   @override

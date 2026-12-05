@@ -51,7 +51,6 @@ class _ChatCalendarWidgetState
   bool get usesCompactMonthGrid => true;
 
   bool _initialLayoutSyncDone = false;
-  bool _mobileInitialScrollSynced = false;
   bool _desktopInitialViewSynced = false;
   late final CalendarHoverTitleController _hoverTitleController =
       CalendarHoverTitleController();
@@ -115,20 +114,7 @@ class _ChatCalendarWidgetState
       if (previousLayoutSizeClass != CalendarSizeClass.medium) {
         _maybeSyncDesktopInitialView(state);
       }
-      return;
     }
-    _maybeSyncMobileInitialScroll();
-  }
-
-  void _maybeSyncMobileInitialScroll() {
-    if (_mobileInitialScrollSynced) {
-      return;
-    }
-    _mobileInitialScrollSynced = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      calendarBloc.add(CalendarEvent.dateSelected(date: DateTime.now()));
-    });
   }
 
   void _maybeSyncDesktopInitialView(CalendarState state) {

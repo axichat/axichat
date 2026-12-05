@@ -11,6 +11,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -19,6 +20,26 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 
 typedef CalendarDateTimeChanged = void Function(DateTime? value);
+
+class CalendarDateInputClock extends InheritedWidget {
+  const CalendarDateInputClock({
+    super.key,
+    required this.timeZone,
+    required super.child,
+  });
+
+  final CalendarDisplayTimeZone timeZone;
+
+  static CalendarDisplayTimeZone of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<CalendarDateInputClock>()
+          ?.timeZone ??
+      const CalendarDisplayTimeZone.device();
+
+  @override
+  bool updateShouldNotify(CalendarDateInputClock oldWidget) =>
+      timeZone != oldWidget.timeZone;
+}
 
 const double _deadlinePickerOverlayWidth = 360.0;
 const double _deadlinePickerDropdownMinWidth = 360.0;
@@ -255,7 +276,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   DateTime _pickerDisplayValue() {
-    final DateTime base = widget.value ?? DateTime.now();
+    final DateTime base = widget.value ?? _clockNow;
     DateTime date = DateTime(base.year, base.month, base.day);
     if (_minDate != null && date.isBefore(_minDate!)) {
       date = DateTime(_minDate!.year, _minDate!.month, _minDate!.day);
@@ -266,7 +287,17 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     if (!widget.showTimeSelectors) {
       return date;
     }
-    return DateTime(date.year, date.month, date.day, base.hour, base.minute);
+    return _clockAt(date, base.hour, base.minute);
+  }
+
+  DateTime get _clockNow =>
+      CalendarDateInputClock.of(context).display(DateTime.now());
+
+  DateTime _clockAt(DateTime date, int hour, int minute) {
+    final factory = CalendarDateInputClock.of(context).followsDevice
+        ? DateTime.new
+        : DateTime.utc;
+    return factory(date.year, date.month, date.day, hour, minute);
   }
 
   void _showOverlay(BuildContext context) {
@@ -325,15 +356,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
               void handleDaySelected(DateTime date) {
                 if (!_isDateWithinBounds(date)) return;
-                final baseTime = _currentValue ?? DateTime.now();
+                final baseTime = _currentValue ?? _clockNow;
                 final newValue = widget.showTimeSelectors
-                    ? DateTime(
-                        date.year,
-                        date.month,
-                        date.day,
-                        baseTime.hour,
-                        baseTime.minute,
-                      )
+                    ? _clockAt(date, baseTime.hour, baseTime.minute)
                     : DateTime(date.year, date.month, date.day);
                 setSheetState(() {
                   _currentValue = newValue;
@@ -347,14 +372,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                     !widget.timeSelectionEnabled) {
                   return;
                 }
-                final value = _currentValue ?? DateTime.now();
-                final updated = DateTime(
-                  value.year,
-                  value.month,
-                  value.day,
-                  hour,
-                  value.minute,
-                );
+                final value = _currentValue ?? _clockNow;
+                final updated = _clockAt(value, hour, value.minute);
                 setSheetState(() => _currentValue = updated);
               }
 
@@ -364,14 +383,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                     !widget.timeSelectionEnabled) {
                   return;
                 }
-                final value = _currentValue ?? DateTime.now();
-                final updated = DateTime(
-                  value.year,
-                  value.month,
-                  value.day,
-                  value.hour,
-                  minute,
-                );
+                final value = _currentValue ?? _clockNow;
+                final updated = _clockAt(value, value.hour, minute);
                 setSheetState(() => _currentValue = updated);
               }
 
@@ -569,15 +582,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   void _onDaySelected(DateTime date) {
     if (!_isDateWithinBounds(date)) return;
-    final baseTime = _currentValue ?? DateTime.now();
+    final baseTime = _currentValue ?? _clockNow;
     final newValue = widget.showTimeSelectors
-        ? DateTime(
-            date.year,
-            date.month,
-            date.day,
-            baseTime.hour,
-            baseTime.minute,
-          )
+        ? _clockAt(date, baseTime.hour, baseTime.minute)
         : DateTime(date.year, date.month, date.day);
     setState(() {
       _currentValue = newValue;
@@ -593,14 +600,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         !widget.timeSelectionEnabled) {
       return;
     }
-    final value = _currentValue ?? DateTime.now();
-    final updated = DateTime(
-      value.year,
-      value.month,
-      value.day,
-      hour,
-      value.minute,
-    );
+    final value = _currentValue ?? _clockNow;
+    final updated = _clockAt(value, hour, value.minute);
     setState(() => _currentValue = updated);
     widget.onChanged(updated);
     _markOverlayNeedsBuild();
@@ -612,14 +613,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         !widget.timeSelectionEnabled) {
       return;
     }
-    final value = _currentValue ?? DateTime.now();
-    final updated = DateTime(
-      value.year,
-      value.month,
-      value.day,
-      value.hour,
-      minute,
-    );
+    final value = _currentValue ?? _clockNow;
+    final updated = _clockAt(value, value.hour, minute);
     setState(() => _currentValue = updated);
     widget.onChanged(updated);
     _markOverlayNeedsBuild();

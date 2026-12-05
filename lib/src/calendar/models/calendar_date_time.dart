@@ -120,6 +120,10 @@ extension CalendarDateTimeResolution on CalendarDateTime {
 }
 
 extension CalendarCivilDateOperations on DateTime {
+  DateTime gridClockAt(int hour, int minute) {
+    return DateTime.utc(year, month, day, hour, minute);
+  }
+
   DateTime endForGridLabel(Duration duration) {
     if (!isUtc) {
       final displayed = copyWith(isUtc: true);
@@ -164,6 +168,101 @@ extension CalendarCivilDateOperations on DateTime {
     );
     return civilDate.difference(earlierCivilDate).inDays;
   }
+}
+
+final class CalendarDisplayTimeZone {
+  const CalendarDisplayTimeZone.device() : _location = null;
+
+  const CalendarDisplayTimeZone._(this._location);
+
+  static CalendarDisplayTimeZone? named(String id) {
+    if (timezone.timeZoneDatabase.locations.isEmpty) {
+      timezone_data.initializeTimeZones();
+    }
+    final location = timezone.timeZoneDatabase.locations[id];
+    return location == null ? null : CalendarDisplayTimeZone._(location);
+  }
+
+  final timezone.Location? _location;
+
+  bool get followsDevice => _location == null;
+  String? get id => _location?.name;
+
+  DateTime forStorage(DateTime instant, {bool floating = false}) {
+    if (floating) {
+      return const CalendarDisplayTimeZone.device().wallTime(instant);
+    }
+    if (followsDevice) return instant;
+    return DateTime.fromMicrosecondsSinceEpoch(
+      instant.microsecondsSinceEpoch,
+      isUtc: true,
+    );
+  }
+
+  DateTime display(DateTime instant) {
+    final location = _location;
+    if (location != null) return timezone.TZDateTime.from(instant, location);
+    return instant is timezone.TZDateTime
+        ? DateTime.fromMicrosecondsSinceEpoch(instant.microsecondsSinceEpoch)
+        : instant.toLocal();
+  }
+
+  DateTime wallTime(DateTime date, {int? hour, int? minute}) {
+    final location = _location;
+    return location == null
+        ? DateTime(
+            date.year,
+            date.month,
+            date.day,
+            hour ?? date.hour,
+            minute ?? date.minute,
+            date.second,
+            date.millisecond,
+            date.microsecond,
+          )
+        : timezone.TZDateTime(
+            location,
+            date.year,
+            date.month,
+            date.day,
+            hour ?? date.hour,
+            minute ?? date.minute,
+            date.second,
+            date.millisecond,
+            date.microsecond,
+          );
+  }
+
+  DateTime? resolveSlot(DateTime clock) {
+    if (clock is timezone.TZDateTime && clock.location == _location) {
+      return clock;
+    }
+    final resolved = wallTime(clock);
+    return resolved.copyWith(isUtc: true) == clock.copyWith(isUtc: true)
+        ? resolved
+        : null;
+  }
+
+  String offsetLabel(DateTime date) {
+    final offset = wallTime(
+      DateTime.utc(date.year, date.month, date.day, 12),
+    ).timeZoneOffset;
+    if (offset == Duration.zero) return 'UTC';
+    final minutes = offset.inMinutes.abs();
+    final hours = minutes ~/ Duration.minutesPerHour;
+    final remainder = minutes % Duration.minutesPerHour;
+    final suffix = remainder == 0
+        ? ''
+        : ':${remainder.toString().padLeft(2, '0')}';
+    return 'UTC${offset.isNegative ? '−' : '+'}$hours$suffix';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CalendarDisplayTimeZone && other._location == _location;
+
+  @override
+  int get hashCode => _location.hashCode;
 }
 
 @HiveType(typeId: _calendarWeekdayTypeId)

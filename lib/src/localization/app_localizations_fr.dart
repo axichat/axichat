@@ -9216,6 +9216,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingAllDayLabel => 'Toute la journée';
 
   @override
+  String get calendarTimeZoneSetting => 'Fuseau horaire du calendrier';
+
+  @override
+  String get calendarUseDeviceTimeZone =>
+      'Utiliser le fuseau horaire de l’appareil';
+
+  @override
+  String get calendarTimeZoneInvalidSlot =>
+      'Cette heure n’existe pas dans le fuseau horaire sélectionné.';
+
+  @override
   String get meetingTimeZoneLabel => 'Fuseau horaire';
 
   @override

@@ -881,7 +881,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ),
                               onRecurrenceChanged:
                                   _handleSelectionRecurrenceChanged,
-                              scheduleLabelBuilder: _selectionScheduleLabel,
+                              scheduleLabelBuilder: (task) =>
+                                  _selectionScheduleLabel(
+                                    state.displayTask(task),
+                                  ),
                               onFocusTask: _focusTask,
                               onRemoveTask: (task) => context.read<B>().add(
                                 CalendarEvent.selectionIdsRemoved(
@@ -2792,6 +2795,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                   previous.selectedTaskIds != current.selectedTaskIds,
               builder: (context, state) => EditTaskDropdown<B>(
                 task: displayTask,
+                collection: state.model.collection,
                 initialFocus: initialFocus,
                 maxHeight: maxHeight,
                 isSheet: true,
@@ -6951,6 +6955,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
 
                       return EditTaskDropdown<B>(
                         task: displayTask,
+                        collection: state.model.collection,
                         maxHeight: layout.maxHeight,
                         parentScrollController: host._scrollController,
                         inlineActions: inlineActions,

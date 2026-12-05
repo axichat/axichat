@@ -17,6 +17,7 @@ import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -35,7 +36,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_surface;
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -1278,8 +1278,23 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _pasteTemplate(CalendarTask template, DateTime slotTime) {
+    final zone = widget.state.displayTimeZone;
+    final resolved = zone.followsDevice ? slotTime : zone.resolveSlot(slotTime);
+    if (resolved == null) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarTimeZoneInvalidSlot,
+      );
+      return;
+    }
     context.read<T>().add(
-      CalendarEvent.taskRepeated(template: template, scheduledTime: slotTime),
+      CalendarEvent.taskRepeated(
+        template: template,
+        scheduledTime: zone.forStorage(
+          resolved,
+          floating: template.hasFloatingSchedule,
+        ),
+      ),
     );
   }
 
@@ -1697,6 +1712,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             child: Builder(
               builder: (context) => EditTaskDropdown<T>(
                 task: displayTask,
+                collection: widget.state.model.collection,
                 initialFocus: initialFocus,
                 maxHeight: maxHeight,
                 isSheet: true,
@@ -2047,7 +2063,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
     final int step = _minutesPerStep;
     final int snappedMinute = (slot.minute ~/ step) * step;
-    return DateTime(slot.year, slot.month, slot.day, slot.hour, snappedMinute);
+    return widget.state.displayTimeZone.resolveSlot(
+      DateTime.utc(slot.year, slot.month, slot.day, slot.hour, snappedMinute),
+    );
   }
 
   void _updateHoveredSlot(DateTime? slot) {
@@ -2483,13 +2501,50 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _taskPopoverPortalController.show();
   }
 
-  void _handleResizePreview(CalendarTask task) {
-    _taskInteractionController.setResizePreview(task.id, task);
+  CalendarTask? _resolveResizeTimes(CalendarTask task) {
+    final zone = task.hasFloatingSchedule
+        ? const CalendarDisplayTimeZone.device()
+        : widget.state.displayTimeZone;
+    final clock = task.scheduledTime;
+    final endClock = task.effectiveEndDate;
+    if (clock == null || endClock == null) return task;
+    final original =
+        _visibleTasks[task.id] ??
+        _visibleMeetingsByTaskId[task.id]?.calendarTask;
+    DateTime? resolve(DateTime clock, DateTime? previous) =>
+        clock.copyWith(isUtc: true) == previous?.copyWith(isUtc: true)
+        ? previous
+        : zone.resolveSlot(clock);
+    final start = resolve(clock, original?.scheduledTime);
+    final end = resolve(endClock, original?.effectiveEndDate);
+    if (start == null || end == null || !start.isBefore(end)) return null;
+    return task.copyWith(
+      scheduledTime: start,
+      endDate: end,
+      duration: end.difference(start),
+    );
   }
 
-  void _handleResizeCommit(CalendarTask task) {
-    _taskInteractionController.clearResizePreview(task.id);
+  void _handleResizePreview(CalendarTask task) {
+    final resolved = _resolveResizeTimes(task);
+    if (resolved == null) {
+      _taskInteractionController.clearResizePreview(task.id);
+      return;
+    }
+    _taskInteractionController.setResizePreview(task.id, resolved);
+  }
+
+  void _handleResizeCommit(CalendarTask preview) {
+    _taskInteractionController.clearResizePreview(preview.id);
     _stopEdgeAutoScroll();
+    final task = _resolveResizeTimes(preview);
+    if (task == null) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarTimeZoneInvalidSlot,
+      );
+      return;
+    }
     final meeting = _visibleMeetingsByTaskId[task.id];
     if (meeting != null && task.scheduledTime != null) {
       _showMeetingRescheduleConfirmation(
@@ -2751,43 +2806,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (visibleTask != null) {
       return visibleTask;
     }
-    return state.model.resolveTaskInstance(id);
-  }
-
-  void _emitTaskTimeShift(CalendarTask taskInstance, DateTime targetStart) {
-    final String taskId = taskInstance.id;
-    final CalendarTask? directTask = widget.state.model.tasks[taskId];
-    if (directTask != null) {
-      context.read<T>().add(
-        CalendarEvent.taskDropped(taskId: taskId, time: targetStart),
-      );
-      return;
-    }
-
-    final String baseId = taskInstance.baseId;
-    final CalendarTask? baseTask = widget.state.model.tasks[baseId];
-
-    if (taskInstance.isOccurrence && baseTask != null) {
-      context.read<T>().add(
-        CalendarEvent.taskOccurrenceUpdated(
-          taskId: baseId,
-          occurrenceId: taskInstance.id,
-          scheduledTime: targetStart,
-          duration: taskInstance.duration,
-          endDate: taskInstance.endDate,
-        ),
-      );
-      return;
-    }
-
-    if (baseTask != null) {
-      context.read<T>().add(
-        CalendarEvent.taskDropped(taskId: baseId, time: targetStart),
-      );
-      return;
-    }
-
-    widget.onTaskDragEnd?.call(taskInstance, targetStart);
+    final task = state.model.resolveTaskInstance(id);
+    return task == null ? null : state.displayTask(task);
   }
 
   bool _applySelectionDrag(CalendarTask anchorTask, DateTime dropTime) {
@@ -2808,32 +2828,66 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return false;
     }
 
-    final Duration delta = dropTime.difference(origin);
+    final Duration delta = dropTime
+        .copyWith(isUtc: true)
+        .difference(origin.copyWith(isUtc: true));
     final CalendarState state = widget.state;
 
     if (delta.inMinutes == 0) {
       return true;
     }
 
-    final visited = <String>{};
+    final tasks = <String, CalendarTask>{anchorTask.id: anchorTask};
     for (final id in _selectedTaskIds) {
       final CalendarTask? taskInstance = _resolveTaskForId(id, state);
-      if (taskInstance == null || taskInstance.scheduledTime == null) {
-        continue;
-      }
-      final DateTime targetStart = taskInstance.scheduledTime!.add(delta);
-      _emitTaskTimeShift(taskInstance, targetStart);
-      visited.add(taskInstance.id);
+      if (taskInstance != null) tasks[taskInstance.id] = taskInstance;
     }
-
-    if (!visited.contains(anchorTask.id)) {
-      final CalendarTask resolved = _visibleTasks[anchorTask.id] ?? anchorTask;
-      if (resolved.scheduledTime != null) {
-        final DateTime targetStart = resolved.scheduledTime!.add(delta);
-        _emitTaskTimeShift(resolved, targetStart);
+    final updates = <CalendarTask>[];
+    for (final task in tasks.values) {
+      final start = task.scheduledTime;
+      if (start == null) continue;
+      final zone = task.hasFloatingSchedule
+          ? const CalendarDisplayTimeZone.device()
+          : state.displayTimeZone;
+      final movedStart = zone.resolveSlot(
+        start.copyWith(isUtc: true).add(delta),
+      );
+      final end = task.effectiveEndDate;
+      final movedEnd = end == null
+          ? null
+          : zone.resolveSlot(end.copyWith(isUtc: true).add(delta));
+      if (movedStart == null ||
+          (end != null &&
+              (movedEnd == null || !movedEnd.isAfter(movedStart)))) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.calendarTimeZoneInvalidSlot,
+        );
+        return true;
       }
+      updates.add(
+        task.copyWith(
+          scheduledTime: movedStart,
+          endDate: movedEnd,
+          duration: movedEnd?.difference(movedStart) ?? task.duration,
+        ),
+      );
     }
-
+    for (final task in updates) {
+      final zone = state.displayTimeZone;
+      final end = task.endDate;
+      context.read<T>().commitTaskInteraction(
+        task.copyWith(
+          scheduledTime: zone.forStorage(
+            task.scheduledTime!,
+            floating: task.hasFloatingSchedule,
+          ),
+          endDate: end == null
+              ? null
+              : zone.forStorage(end, floating: task.hasFloatingSchedule),
+        ),
+      );
+    }
     return true;
   }
 
@@ -2841,10 +2895,28 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final meeting = _visibleMeetingsByTaskId[task.id];
     if (meeting != null) {
       _handleTaskDragEnded(task);
+      final DateTime? newEnd;
+      if (meeting.isFloating) {
+        final span = meeting.end
+            .copyWith(isUtc: true)
+            .difference(meeting.start.copyWith(isUtc: true));
+        newEnd = const CalendarDisplayTimeZone.device().resolveSlot(
+          dropTime.copyWith(isUtc: true).add(span),
+        );
+      } else {
+        newEnd = dropTime.add(meeting.end.difference(meeting.start));
+      }
+      if (newEnd == null) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.calendarTimeZoneInvalidSlot,
+        );
+        return;
+      }
       _showMeetingRescheduleConfirmation(
         meeting: meeting,
         newStart: dropTime,
-        newEnd: dropTime.add(meeting.end.difference(meeting.start)),
+        newEnd: newEnd,
       );
       return;
     }
@@ -2857,7 +2929,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _handleTaskDragEnded(resolved);
     final bool handled = _applySelectionDrag(resolved, dropTime);
     if (!handled) {
-      widget.onTaskDragEnd?.call(resolved, dropTime);
+      final duration = resolved.effectiveDuration;
+      widget.onTaskDragEnd?.call(
+        resolved.copyWith(
+          scheduledTime: dropTime,
+          endDate: duration == null ? null : dropTime.add(duration),
+        ),
+        dropTime,
+      );
     }
   }
 
@@ -2912,7 +2991,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
     _autoScrollPending = false;
 
-    final now = demoNow();
+    final now = widget.state.displayNow;
     final bool isDayView = widget.state.viewMode == CalendarView.day;
     final List<DateTime> weekDates = _getWeekDates(widget.state.selectedDate);
     final bool compact = ResponsiveHelper.isCompact(context);
@@ -3444,8 +3523,16 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return const <DateTime, List<CalendarTask>>{};
     }
     final DateTime weekStart = _dayKey(weekDates.first);
-    final DateTime weekEnd = _dayKey(weekDates.last).add(
-      const Duration(hours: 23, minutes: 59, seconds: 59, milliseconds: 999),
+    final DateTime lastDate = weekDates.last;
+    final DateTime weekEnd = DateTime(
+      lastDate.year,
+      lastDate.month,
+      lastDate.day,
+      23,
+      59,
+      59,
+      999,
+      999,
     );
     final Map<DateTime, List<CalendarTask>> bucketed = {
       for (final date in weekDates) _dayKey(date): <CalendarTask>[],
@@ -3522,7 +3609,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   bool _isToday(DateTime date) {
-    final now = demoNow();
+    final now = widget.state.displayNow;
     return _isSameDay(date, now);
   }
 
@@ -3772,6 +3859,7 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
                               explicitChildNodes: true,
                               child: InBoundsFadeScale(
                                 child: EditTaskDropdown<T>(
+                                  collection: state.model.collection,
                                   task: displayTask,
                                   maxHeight: layout.maxHeight,
                                   parentScrollController:
@@ -4695,7 +4783,11 @@ class _CalendarGridContent extends StatelessWidget {
           for (final MeetingOccurrence meeting
               in gridState.widget.state.meetingOccurrences.where(
                 (MeetingOccurrence meeting) =>
-                    !meeting.isAllDay && meeting.occursOn(date),
+                    !meeting.isAllDay &&
+                    meeting.occursOn(
+                      date,
+                      displayTimeZone: gridState.widget.state.displayTimeZone,
+                    ),
               )) {
             if (meeting.calendarMeeting.canReschedule &&
                 gridState.widget.meetingSchedulingEnabled &&
@@ -4820,9 +4912,11 @@ class _CalendarGridContent extends StatelessWidget {
           verticalScrollController: gridState._verticalController,
           minutesPerStep: gridState._minutesPerStep,
           timeLabelInset: context.spacing.xs,
+          displayTimeZone: gridState.widget.state.displayTimeZone,
           timeTickInset: context.spacing.xxs,
           interactionController: gridState._taskInteractionController,
           availabilityWindows: availabilityWindows,
+          collection: gridState.widget.state.model.collection,
           availabilityOverlays: availabilityOverlays,
           hoveredSlot: hoveredSlot,
           dragPreview: gridState._taskInteractionController.preview.value,
@@ -5383,6 +5477,9 @@ class _CalendarDayHeaderRow extends StatelessWidget {
         enableHorizontalScroll && dayColumnWidth != null;
     final double devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
     final l10n = context.l10n;
+    final zoneLabel = gridState.widget.state.displayTimeZone.offsetLabel(
+      gridState.widget.state.selectedDate,
+    );
     final String unitLabel = calendarUnitLabel(
       gridState.widget.state.viewMode,
       l10n,
@@ -5418,7 +5515,26 @@ class _CalendarDayHeaderRow extends StatelessWidget {
               ),
             ),
           ),
-          child: leadingNav,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?leadingNav,
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  end: context.spacing.xs,
+                  bottom: context.spacing.xxs,
+                ),
+                child: Text(
+                  zoneLabel,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  style: context.textTheme.labelSm,
+                  semanticsLabel: '${l10n.meetingTimeZoneLabel} $zoneLabel',
+                ),
+              ),
+            ],
+          ),
         ),
         ...weekDates.asMap().entries.map((entry) {
           final header = _CalendarDayHeader(

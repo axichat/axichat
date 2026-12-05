@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 
 typedef TaskTileContextMenuCallback =
@@ -352,6 +353,14 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
         !_isDraggingSelf;
   }
 
+  Duration get _wallDuration {
+    final start = task.scheduledTime;
+    final end = task.effectiveEndDate;
+    return start != null && end != null
+        ? end.copyWith(isUtc: true).difference(start.copyWith(isUtc: true))
+        : task.duration ?? const Duration(hours: 1);
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
@@ -671,9 +680,8 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       _handleResizeAutoScrollDelta,
     );
     final DateTime? start = task.scheduledTime;
-    final Duration duration = task.duration ?? const Duration(hours: 1);
     _currentStartHour = (start?.hour ?? 0) + ((start?.minute ?? 0) / 60.0);
-    _currentDurationHours = duration.inMinutes / 60.0;
+    _currentDurationHours = _wallDuration.inMinutes / 60.0;
     _tempScheduled = null;
     _tempDuration = null;
     _lastResizeGlobalPosition = globalPosition;
@@ -799,10 +807,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
         _currentStartHour = currentEndHour - minDurationHours;
         _currentDurationHours = minDurationHours;
         final int startMinutes = (_currentStartHour * 60).round();
-        _tempScheduled = DateTime(
-          scheduled.year,
-          scheduled.month,
-          scheduled.day,
+        _tempScheduled = scheduled.gridClockAt(
           startMinutes ~/ 60,
           startMinutes % 60,
         );
@@ -840,11 +845,8 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       _currentStartHour = newStartHour;
       _currentDurationHours = newDuration;
       final int startMinutes = (_currentStartHour * 60).round();
-      final DateTime updatedStart = DateTime(
-        scheduled.year,
-        scheduled.month,
-        scheduled.day,
-        (startMinutes ~/ 60),
+      final DateTime updatedStart = scheduled.gridClockAt(
+        startMinutes ~/ 60,
         startMinutes % 60,
       );
       _tempScheduled = updatedStart;
@@ -883,14 +885,16 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   CalendarTask? _resizePreview() {
     final DateTime? schedule = _tempScheduled ?? task.scheduledTime;
     final Duration? duration = _tempDuration ?? task.duration;
-    if (schedule == task.scheduledTime && duration == task.duration) {
+    if (schedule?.copyWith(isUtc: true) ==
+            task.scheduledTime?.copyWith(isUtc: true) &&
+        (_tempDuration == null || duration == _wallDuration)) {
       return null;
     }
     return task.copyWith(
       scheduledTime: schedule,
       duration: duration,
       endDate: schedule != null && duration != null
-          ? schedule.add(duration)
+          ? schedule.copyWith(isUtc: true).add(duration)
           : task.endDate,
     );
   }
@@ -982,10 +986,10 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
     }
     _activeHandle = 'bottom';
     _tempDuration = Duration(
-      minutes:
-          ((task.duration ?? const Duration(minutes: 15)).inMinutes +
-                  minutesPerStep.clamp(1, 60))
-              .clamp(15, 1440),
+      minutes: (_wallDuration.inMinutes + minutesPerStep.clamp(1, 60)).clamp(
+        15,
+        1440,
+      ),
     );
     final CalendarTask? preview = _resizePreview();
     if (preview != null) {
@@ -998,8 +1002,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       return;
     }
     _activeHandle = 'bottom';
-    final int baseMinutes =
-        (task.duration ?? const Duration(minutes: 30)).inMinutes;
+    final int baseMinutes = _wallDuration.inMinutes;
     final int nextMinutes = math.max(
       minutesPerStep.clamp(1, 60),
       baseMinutes - minutesPerStep,

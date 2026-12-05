@@ -327,6 +327,15 @@ class CalendarIcsCodec {
         writer.writeRawComponent(component);
       }
     }
+    final definedTimeZones = timeZones.map((zone) => zone.tzid).toSet();
+    for (final entry in writer.referencedTimeZones.entries) {
+      if (definedTimeZones.contains(entry.key)) continue;
+      final definition = _generatedTimeZoneDefinition(
+        entry.key,
+        firstYear: entry.value ?? DateTime.now().year,
+      );
+      if (definition != null) writer.writeRawComponent(definition.component);
+    }
     writer.endComponent(_icsComponentVcalendar);
     return writer.toString();
   }
@@ -342,6 +351,7 @@ class CalendarIcsCodec {
       CalendarGeo.validateComponent(root);
       RecurrenceRule.validateComponent(root);
       CalendarAlarm.validateComponent(root);
+      _validateScheduleDurations(root);
     }
     final CalendarRawComponent? calendar = _findComponent(
       root,
@@ -703,6 +713,7 @@ class _IcsWriter {
   _IcsWriter(this._buffer);
 
   final StringBuffer _buffer;
+  final Map<String, int?> referencedTimeZones = {};
 
   void beginComponent(String name) {
     _writeLine('$_icsPropertyBegin$_icsValueColon$name');
@@ -719,15 +730,33 @@ class _IcsWriter {
         const <CalendarPropertyParameter>[],
     bool escapeText = true,
   }) {
+    _recordTimeZoneReference(parameters, value);
     final String params = _encodeParameters(parameters);
     final String encodedValue = escapeText ? _escapeText(value) : value;
     _writeLine('$name$params$_icsValueColon$encodedValue');
   }
 
   void writeRawProperty(CalendarRawProperty property) {
+    _recordTimeZoneReference(property.parameters, property.value);
     final String params = _encodeParameters(property.parameters);
     final String encodedValue = _encodeRawPropertyValue(property);
     _writeLine('${property.name}$params$_icsValueColon$encodedValue');
+  }
+
+  void _recordTimeZoneReference(
+    List<CalendarPropertyParameter> parameters,
+    String value,
+  ) {
+    final id = parameters.firstValue(_icsParamTzid);
+    if (id == null) return;
+    var firstYear = referencedTimeZones[id];
+    for (final date in value.split(_icsValueComma)) {
+      final year = date.length < 4 ? null : int.tryParse(date.substring(0, 4));
+      if (year != null && (firstYear == null || year < firstYear)) {
+        firstYear = year;
+      }
+    }
+    referencedTimeZones[id] = firstYear;
   }
 
   void writeRawComponent(CalendarRawComponent component) {
@@ -2138,15 +2167,27 @@ String _pad(int value, int width) => value.toString().padLeft(width, '0');
 Duration? _parseDuration(String value) =>
     CalendarRawProperty.parseDuration(value);
 
-String _formatDuration(Duration duration) {
+void _validateScheduleDurations(CalendarRawComponent component) {
+  for (final property in component.properties) {
+    if (property.name == _icsPropertyDuration ||
+        property.name == _axiScheduleDurationProperty) {
+      CalendarRawProperty.parseDuration(property.value, validateInput: true);
+    }
+  }
+  for (final child in component.components) {
+    _validateScheduleDurations(child);
+  }
+}
+
+String _formatDuration(Duration duration, {bool elapsed = false}) {
   final bool isNegative = duration.isNegative;
   var remainingSeconds = duration.inSeconds.abs();
   const int secondsPerHour = _minutesPerHour * _secondsPerMinute;
   const int secondsPerDay = _hoursPerDay * secondsPerHour;
   const int secondsPerWeek = _daysPerWeek * secondsPerDay;
-  final int weeks = remainingSeconds ~/ secondsPerWeek;
+  final int weeks = elapsed ? 0 : remainingSeconds ~/ secondsPerWeek;
   remainingSeconds -= weeks * secondsPerWeek;
-  final int days = remainingSeconds ~/ secondsPerDay;
+  final int days = elapsed ? 0 : remainingSeconds ~/ secondsPerDay;
   remainingSeconds -= days * secondsPerDay;
   final int hours = remainingSeconds ~/ secondsPerHour;
   remainingSeconds -= hours * secondsPerHour;
@@ -3192,10 +3233,10 @@ CalendarAvailability? _parseAvailabilityComponent(
   );
   final CalendarDateTime? start = dtStartProp == null
       ? null
-      : _parseDateTime(dtStartProp);
+      : _parseDateTime(dtStartProp, useSourceWallTime: true);
   final CalendarDateTime? end = dtEndProp == null
       ? null
-      : _parseDateTime(dtEndProp);
+      : _parseDateTime(dtEndProp, useSourceWallTime: true);
   if (start == null || end == null) {
     return null;
   }
@@ -3237,10 +3278,10 @@ List<CalendarAvailabilityWindow> _parseAvailabilityWindows(
     );
     final CalendarDateTime? start = dtStartProp == null
         ? null
-        : _parseDateTime(dtStartProp);
+        : _parseDateTime(dtStartProp, useSourceWallTime: true);
     final CalendarDateTime? end = dtEndProp == null
         ? null
-        : _parseDateTime(dtEndProp);
+        : _parseDateTime(dtEndProp, useSourceWallTime: true);
     if (start == null || end == null) {
       continue;
     }
@@ -3365,6 +3406,8 @@ void _writeTaskComponent(
   }
 
   if (task.scheduledTime != null) {
+    final usesZonedStart =
+        rawDtStart?.parameters.firstValue(_icsParamTzid) != null;
     if (isEventComponent) {
       final rawDtEnd = _rawProperty(meta, _icsPropertyDtEnd);
       final duration = task.duration;
@@ -3375,10 +3418,13 @@ void _writeTaskComponent(
           task.endDate == task.scheduledTime!.add(duration) &&
           originalDuration != null) {
         final retainedDuration =
+            duration != Duration.zero &&
             _parseDuration(originalDuration.value) == duration;
         writer.writeProperty(
           _icsPropertyDuration,
-          retainedDuration ? originalDuration.value : _formatDuration(duration),
+          retainedDuration
+              ? originalDuration.value
+              : _formatDuration(duration, elapsed: usesZonedStart),
           escapeText: false,
         );
       } else if (task.endDate != null) {
@@ -3390,7 +3436,10 @@ void _writeTaskComponent(
           isAllDay: false,
         );
       } else if (task.duration != null) {
-        final String durationValue = _formatDuration(task.duration!);
+        final String durationValue = _formatDuration(
+          task.duration!,
+          elapsed: usesZonedStart,
+        );
         writer.writeProperty(
           _icsPropertyDuration,
           durationValue,
@@ -3403,9 +3452,15 @@ void _writeTaskComponent(
           ? task.duration
           : task.endDate!.difference(task.scheduledTime!);
       if (!hasDeadline && scheduleDuration != null) {
+        final originalDuration = _taskDurationProperty(meta);
         writer.writeProperty(
           _icsPropertyDuration,
-          _formatDuration(scheduleDuration),
+          originalDuration != null &&
+                  rawDtStart?.importedDate == task.scheduledTime &&
+                  scheduleDuration != Duration.zero &&
+                  _parseDuration(originalDuration.value) == scheduleDuration
+              ? originalDuration.value
+              : _formatDuration(scheduleDuration, elapsed: usesZonedStart),
           escapeText: false,
         );
       }
@@ -4275,17 +4330,19 @@ void _writeDateTimeProperty(
   }
   final List<CalendarPropertyParameter> parameters =
       rawProperty?.parameters ?? const <CalendarPropertyParameter>[];
+  final bool isUtc =
+      tzidOverride == null && isFloatingOverride != true && value.isUtc;
   final List<CalendarPropertyParameter> merged = _mergeDateTimeParameters(
-    parameters,
+    isUtc
+        ? parameters
+              .where((parameter) => parameter.name != _icsPropertyTzid)
+              .toList()
+        : parameters,
     isAllDay: isAllDay,
     tzidOverride: tzidOverride,
     isFloatingOverride: isFloatingOverride,
     rangeOverride: rangeOverride,
   );
-  final bool isUtc =
-      tzidOverride == null &&
-      (isFloatingOverride == null || isFloatingOverride == false) &&
-      value.isUtc;
   final String formatted = isAllDay
       ? _formatDate(value)
       : _formatDateTime(value, isUtc: isUtc);

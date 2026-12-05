@@ -893,6 +893,7 @@ class MeetingDetails {
       title: occurrence.title,
       start: resolvedStart.toLocal(),
       end: (resolvedEnd ?? resolvedStart).toLocal(),
+      isFloating: sourceStart.isFloating,
       description: occurrence.description,
       location: occurrence.location,
       url: occurrence.icsMeta?.url,
@@ -1317,6 +1318,7 @@ class MeetingOccurrence {
     required this.start,
     required this.end,
     required this.isAllDay,
+    this.isFloating = false,
     this.recurrenceKey,
     this.description,
     this.location,
@@ -1330,6 +1332,7 @@ class MeetingOccurrence {
   final DateTime start;
   final DateTime end;
   final bool isAllDay;
+  final bool isFloating;
   final String? recurrenceKey;
   final String? description;
   final String? location;
@@ -1340,6 +1343,7 @@ class MeetingOccurrence {
     role: details.role,
     lifecycle: details.lifecycle,
     occurrenceKey: recurrenceKey,
+    isFloating: isFloating,
   );
 
   CalendarTask get calendarTask {
@@ -1358,17 +1362,42 @@ class MeetingOccurrence {
     );
   }
 
-  bool occursOn(DateTime date) {
+  MeetingOccurrence inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+    if (zone.followsDevice || isAllDay || isFloating) return this;
+    return MeetingOccurrence(
+      details: details,
+      id: id,
+      title: title,
+      start: zone.display(start),
+      end: zone.display(end),
+      isAllDay: isAllDay,
+      recurrenceKey: recurrenceKey,
+      description: description,
+      location: location,
+      url: url,
+      reminders: reminders,
+    );
+  }
+
+  bool occursOn(
+    DateTime date, {
+    CalendarDisplayTimeZone displayTimeZone =
+        const CalendarDisplayTimeZone.device(),
+  }) {
     final DateTime dayStart = DateTime(date.year, date.month, date.day);
     if (isAllDay) {
       final DateTime firstDay = DateTime(start.year, start.month, start.day);
       final DateTime lastDay = DateTime(end.year, end.month, end.day);
       return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
     }
-    final DateTime dayEnd = dayStart.addCalendarDays(1);
+    final zone = isFloating
+        ? const CalendarDisplayTimeZone.device()
+        : displayTimeZone;
+    final startOfDay = zone.wallTime(dayStart);
+    final dayEnd = zone.wallTime(dayStart.addCalendarDays(1));
     if (end.isAtSameMomentAs(start)) {
-      return !start.isBefore(dayStart) && start.isBefore(dayEnd);
+      return !start.isBefore(startOfDay) && start.isBefore(dayEnd);
     }
-    return start.isBefore(dayEnd) && end.isAfter(dayStart);
+    return start.isBefore(dayEnd) && end.isAfter(startOfDay);
   }
 }

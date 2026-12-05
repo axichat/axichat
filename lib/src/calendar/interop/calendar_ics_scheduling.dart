@@ -26,9 +26,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         zone.isEmpty) {
       return null;
     }
-    final definition = collection?.timeZones
-        .where((entry) => entry.tzid == zone)
-        .firstOrNull;
+    final definition = _schedulingTimeZoneDefinition(zone, collection);
     if (definition != null) {
       int? year;
       List<_TimeZoneTransition>? transitions;
@@ -70,6 +68,181 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     _rawProperty(task.icsMeta, _icsPropertyDtEnd),
     collection?.timeZone,
   );
+
+  CalendarTask resolveRetainedTaskDates(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) {
+    if (task.hasDerivedInstance || task.icsMeta == null) return task;
+
+    DateTime? resolve(String name, DateTime? stored) {
+      final raw = _rawProperty(task.icsMeta, name);
+      if (stored == null || stored.isUtc || raw?.importedDate != stored) {
+        return stored;
+      }
+      final source = _parseDateTime(raw!, useSourceWallTime: true);
+      if (source == null || source.tzid == null || source.isAllDay) {
+        return stored;
+      }
+      return resolveSchedulingDateTime(source, collection) ?? stored;
+    }
+
+    final start = resolve(_icsPropertyDtStart, task.scheduledTime);
+    var end = resolve(_icsPropertyDtEnd, task.endDate);
+    final durationProperty = _taskDurationProperty(task.icsMeta);
+    if (start != null &&
+        start != task.scheduledTime &&
+        durationProperty != null &&
+        task.duration != null &&
+        CalendarRawProperty.parseDuration(durationProperty.value) ==
+            task.duration &&
+        (task.endDate == null ||
+            task.endDate == task.scheduledTime?.add(task.duration!))) {
+      final source = schedulingTaskStart(task, collection);
+      if (source != null) {
+        end =
+            resolveSchedulingTaskEnd(
+              task: task,
+              start: source,
+              resolvedStart: start,
+              collection: collection,
+            ) ??
+            start.add(task.duration!);
+      }
+    }
+    final due = resolve(_icsPropertyDue, task.deadline);
+    if (start == task.scheduledTime &&
+        end == task.endDate &&
+        due == task.deadline) {
+      return task;
+    }
+    return task.copyWith(
+      scheduledTime: start,
+      endDate: end,
+      deadline: due,
+      duration: start != null && end != null && end.isAfter(start)
+          ? end.difference(start)
+          : task.duration,
+    );
+  }
+
+  CalendarTask updateTaskSchedulingDates({
+    required CalendarTask previous,
+    required CalendarTask updated,
+    required CalendarCollection? collection,
+    bool preserveStoredDates = false,
+  }) {
+    final meta = updated.icsMeta;
+    if (meta == null) return updated;
+    final original = resolveRetainedTaskDates(previous, collection);
+    bool sameBoundary(DateTime? stored, DateTime? resolved, DateTime? next) =>
+        (preserveStoredDates && next == stored) ||
+        (resolved == null
+            ? next == null
+            : next != null && resolved.isAtSameMomentAs(next));
+
+    final scheduleChanged =
+        !sameBoundary(
+          previous.scheduledTime,
+          original.scheduledTime,
+          updated.scheduledTime,
+        ) ||
+        !sameBoundary(
+          previous.effectiveEndDate,
+          original.effectiveEndDate,
+          updated.effectiveEndDate,
+        ) ||
+        (updated.duration != previous.duration &&
+            updated.duration != original.duration);
+
+    final startProperty = _rawProperty(meta, _icsPropertyDtStart);
+    final task =
+        scheduleChanged &&
+            startProperty?.parameters.firstValue(_icsParamTzid) != null
+        ? updated.copyWith(
+            scheduledTime:
+                (preserveStoredDates &&
+                            updated.scheduledTime == previous.scheduledTime
+                        ? original.scheduledTime
+                        : updated.scheduledTime)
+                    ?.toUtc(),
+            endDate:
+                (preserveStoredDates && updated.endDate == previous.endDate
+                        ? original.endDate
+                        : updated.endDate)
+                    ?.toUtc(),
+          )
+        : updated;
+
+    CalendarRawProperty update(
+      CalendarRawProperty raw,
+      DateTime? before,
+      DateTime? after,
+      DateTime? stored,
+    ) {
+      if (after == null || (preserveStoredDates && after == stored)) return raw;
+      if (before?.isAtSameMomentAs(after) == true) {
+        return raw.importedDate == null
+            ? raw
+            : raw.copyWith(importedDate: after);
+      }
+      final source = _parseDateTime(raw, useSourceWallTime: true);
+      if (source == null) return raw;
+      final wall = schedulingWallTimeForSource(
+        instant: after,
+        source: source,
+        collection: collection,
+      );
+      if (wall == null && !source.isFloating && !source.isAllDay) return raw;
+      final value = wall?.wallTime ?? after;
+      return raw.copyWith(
+        value: source.isAllDay
+            ? _formatDate(value)
+            : _formatDateTime(
+                value,
+                isUtc:
+                    source.tzid == null &&
+                    source.value.isUtc &&
+                    !source.isFloating,
+              ),
+        importedDate: after,
+      );
+    }
+
+    return task.copyWith(
+      icsMeta: meta.copyWith(
+        rawProperties: [
+          for (final raw in meta.rawProperties)
+            if (!scheduleChanged ||
+                (raw.name != _icsPropertyDuration &&
+                    raw.name != _axiScheduleDurationProperty &&
+                    raw.name != _axiScheduleEndProperty))
+              switch (raw.name) {
+                _icsPropertyDtStart => update(
+                  raw,
+                  original.scheduledTime,
+                  task.scheduledTime,
+                  previous.scheduledTime,
+                ),
+                _icsPropertyDtEnd => update(
+                  raw,
+                  original.endDate,
+                  task.endDate,
+                  previous.endDate,
+                ),
+                _icsPropertyDue when task.deadline != previous.deadline =>
+                  update(
+                    raw,
+                    original.deadline,
+                    task.deadline,
+                    previous.deadline,
+                  ),
+                _ => raw,
+              },
+        ],
+      ),
+    );
+  }
 
   CalendarDateTime? _currentSchedulingDate(
     DateTime? value,
@@ -181,7 +354,13 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (collection.timeZones.any((definition) => definition.tzid == timeZone)) {
       return model;
     }
-    final definition = _generatedTimeZoneDefinition(timeZone, model);
+    final firstDate =
+        model.tasks.values.firstOrNull?.scheduledTime ??
+        model.dayEvents.values.firstOrNull?.normalizedStart;
+    final definition = _generatedTimeZoneDefinition(
+      timeZone,
+      firstYear: firstDate?.year ?? DateTime.now().year,
+    );
     if (definition == null) {
       return model;
     }
@@ -217,6 +396,35 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     initializeTimeZoneDatabase: true,
   );
 
+  bool supportsSchedulingTimeZone(String id, CalendarCollection? collection) =>
+      _schedulingTimeZoneDefinition(id, collection) != null ||
+      CalendarDisplayTimeZone.named(id) != null;
+
+  DateTime? resolveSchedulingSlot(
+    DateTime wallTime,
+    String id,
+    CalendarCollection? collection,
+  ) {
+    final definition = _schedulingTimeZoneDefinition(id, collection);
+    final civil = wallTime.copyWith(isUtc: true);
+    if (definition != null) {
+      final transition = _transitionForWallTime(definition, civil);
+      if (transition != null) {
+        return transition.skips(civil)
+            ? null
+            : civil.subtract(transition.offset);
+      }
+    }
+    return CalendarDisplayTimeZone.named(id)?.resolveSlot(wallTime);
+  }
+
+  CalendarTimeZoneDefinition? _schedulingTimeZoneDefinition(
+    String id,
+    CalendarCollection? collection,
+  ) => collection?.timeZones
+      .where((definition) => definition.tzid == id)
+      .firstOrNull;
+
   DateTime? resolveSchedulingTaskEnd({
     required CalendarTask task,
     required CalendarDateTime start,
@@ -239,27 +447,27 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         overrideDuration ??
         (overrideEnd == null &&
                 occurrenceOverride?.endDate == null &&
-                occurrenceOverride?.duration == null &&
-                _rawProperty(task.icsMeta, _icsPropertyDtEnd) == null &&
-                _rawProperty(task.icsMeta, _axiScheduleEndProperty) == null
-            ? _rawProperty(task.icsMeta, _axiScheduleDurationProperty) ??
-                  _rawProperty(task.icsMeta, _icsPropertyDuration)
+                occurrenceOverride?.duration == null
+            ? _taskDurationProperty(task.icsMeta)
             : null);
     if (durationProperty != null) {
       final duration = CalendarRawProperty.parseDuration(
         durationProperty.value,
-        validateInput: true,
-      )!;
-      final calendarDays = CalendarRawProperty.parseDuration(
-        durationProperty.value.split('T').first,
-      )!.inDays;
-      final calendarEnd = calendarDays == 0
-          ? resolvedStart
-          : resolveSchedulingDateTime(
-              start.copyWith(value: start.value.addCalendarDays(calendarDays)),
-              collection,
-            );
-      return calendarEnd?.add(duration - Duration(days: calendarDays));
+      );
+      if (duration != null) {
+        final calendarDays = CalendarRawProperty.parseDuration(
+          durationProperty.value.split('T').first,
+        )!.inDays;
+        final calendarEnd = calendarDays == 0
+            ? resolvedStart
+            : resolveSchedulingDateTime(
+                start.copyWith(
+                  value: start.value.addCalendarDays(calendarDays),
+                ),
+                collection,
+              );
+        return calendarEnd?.add(duration - Duration(days: calendarDays));
+      }
     }
     if (overrideEnd != null) {
       final resolvedEnd = resolveSchedulingDateTime(
@@ -353,9 +561,9 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     required bool initializeTimeZoneDatabase,
   }) {
     final String? timeZone = value.tzid?.trim();
-    final definition = collection?.timeZones
-        .where((candidate) => timeZone != null && candidate.tzid == timeZone)
-        .firstOrNull;
+    final definition = timeZone == null
+        ? null
+        : _schedulingTimeZoneDefinition(timeZone, collection);
     final Duration? definitionOffset = definition == null
         ? null
         : _timeZoneOffsetForWallTime(definition, value.value);
@@ -1042,7 +1250,7 @@ CalendarDateTime? _taskSchedulingStart(
 ]) {
   final raw = _rawProperty(task.icsMeta, _icsPropertyDtStart);
   if (raw != null) {
-    return _parseDateTime(raw);
+    return _parseDateTime(raw, useSourceWallTime: true);
   }
   final start = task.scheduledTime;
   if (start == null) {
@@ -1063,7 +1271,7 @@ CalendarDateTime? _taskSchedulingEnd(
 ]) {
   final raw = _rawProperty(task.icsMeta, _icsPropertyDtEnd);
   if (raw != null) {
-    return _parseDateTime(raw);
+    return _parseDateTime(raw, useSourceWallTime: true);
   }
   final end = task.endDate;
   if (end == null) {
@@ -1135,31 +1343,39 @@ RecurrenceRule? _localSchedulingRecurrence(
   );
 }
 
+CalendarRawProperty? _taskDurationProperty(CalendarIcsMeta? meta) {
+  if (_rawProperty(meta, _icsPropertyDtEnd) != null ||
+      _rawProperty(meta, _axiScheduleEndProperty) != null) {
+    return null;
+  }
+  return _rawProperty(meta, _axiScheduleDurationProperty) ??
+      _rawProperty(meta, _icsPropertyDuration);
+}
+
 Duration? _timeZoneOffsetForWallTime(
   CalendarTimeZoneDefinition definition,
   DateTime wallTime,
 ) {
-  final DateTime resolvedWallTime = DateTime.utc(
-    wallTime.year,
-    wallTime.month,
-    wallTime.day,
-    wallTime.hour,
-    wallTime.minute,
-    wallTime.second,
-    wallTime.millisecond,
-    wallTime.microsecond,
-  );
-  final transitions = _timeZoneTransitionsThrough(definition, resolvedWallTime);
+  final civil = wallTime.copyWith(isUtc: true);
+  final transition = _transitionForWallTime(definition, civil);
+  if (transition == null) return null;
+  return transition.skips(civil) ? transition.offsetFrom : transition.offset;
+}
+
+_TimeZoneTransition? _transitionForWallTime(
+  CalendarTimeZoneDefinition definition,
+  DateTime civil,
+) {
+  final transitions = _timeZoneTransitionsThrough(definition, civil);
   if (transitions == null) return null;
   _TimeZoneTransition? latest;
   for (final transition in transitions) {
-    if (transition.start.isAfter(resolvedWallTime)) continue;
+    if (transition.start.isAfter(civil)) continue;
     if (latest == null || transition.start.isAfter(latest.start)) {
       latest = transition;
     }
   }
-  if (latest == null) return null;
-  return latest.skips(resolvedWallTime) ? latest.offsetFrom : latest.offset;
+  return latest;
 }
 
 Duration? _timeZoneOffsetForInstant(
@@ -1297,9 +1513,9 @@ Duration? _parseTimeZoneOffset(String? value) {
 }
 
 CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
-  String timeZone,
-  CalendarModel model,
-) {
+  String timeZone, {
+  required int firstYear,
+}) {
   _initializeTimeZonesIfNeeded();
   final tz.Location location;
   try {
@@ -1307,28 +1523,15 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   } on tz.LocationNotFoundException {
     return null;
   }
-  final task = model.tasks.values.firstOrNull;
-  final event = model.dayEvents.values.firstOrNull;
-  final start = task?.scheduledTime ?? event?.normalizedStart ?? DateTime.now();
-  final finiteEnd =
-      task?.finiteRecurrenceEndIn(model.collection) ??
-      event?.finiteRecurrenceEnd;
-  final windowStart = DateTime.utc(start.year - 1);
-  final windowEnd = DateTime.utc(
-    finiteEnd?.year ?? (start.year + 100),
-    DateTime.december,
-    31,
-    23,
-    59,
-    59,
-  );
+  final windowStart = DateTime.utc((firstYear - 1).clamp(1, 9999));
+  final windowEnd = DateTime.utc(9999, 12, 31, 23, 59, 59);
   final transitionComponents = <CalendarRawComponent>[];
   final baselineZone = location.timeZone(windowStart.millisecondsSinceEpoch);
   transitionComponents.add(
     _timeZoneObservance(
       zone: baselineZone,
       previousZone: baselineZone,
-      localStart: DateTime(windowStart.year),
+      localStart: windowStart,
     ),
   );
   for (var index = 0; index < location.transitionAt.length; index++) {

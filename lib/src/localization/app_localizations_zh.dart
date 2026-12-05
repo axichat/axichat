@@ -8521,6 +8521,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingAllDayLabel => '全天';
 
   @override
+  String get calendarTimeZoneSetting => '日历时区';
+
+  @override
+  String get calendarUseDeviceTimeZone => '使用设备时区';
+
+  @override
+  String get calendarTimeZoneInvalidSlot => '所选时区中不存在此时间。';
+
+  @override
   String get meetingTimeZoneLabel => '时区';
 
   @override
@@ -18913,6 +18922,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingAllDayLabel => '全日';
+
+  @override
+  String get calendarTimeZoneSetting => '日曆時區';
+
+  @override
+  String get calendarUseDeviceTimeZone => '使用裝置時區';
+
+  @override
+  String get calendarTimeZoneInvalidSlot => '所選時區中不存在此時間。';
 
   @override
   String get meetingTimeZoneLabel => '時區';

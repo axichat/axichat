@@ -115,14 +115,20 @@ class CalendarLayoutTheme {
 }
 
 class CalendarTimeLabelLayout extends StatelessWidget {
-  const CalendarTimeLabelLayout({super.key, required this.child});
+  const CalendarTimeLabelLayout({
+    super.key,
+    this.timeZoneLabel,
+    required this.child,
+  });
 
+  final String? timeZoneLabel;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => _CalendarTimeLabelBuilder(
     hourStyle: context.textTheme.label,
     minuteStyle: context.textTheme.labelSm,
+    timeZoneLabel: timeZoneLabel,
     dayStyle: context.textTheme.label.strong.copyWith(
       letterSpacing: calendarDayHeaderLetterSpacing,
     ),
@@ -161,6 +167,7 @@ class _CalendarTimeLabelBuilder
   const _CalendarTimeLabelBuilder({
     required this.hourStyle,
     required this.minuteStyle,
+    required this.timeZoneLabel,
     required this.dayStyle,
     required this.dayLabels,
     required this.dayTextDirection,
@@ -172,6 +179,7 @@ class _CalendarTimeLabelBuilder
 
   final TextStyle hourStyle;
   final TextStyle minuteStyle;
+  final String? timeZoneLabel;
   final TextStyle dayStyle;
   final List<String> dayLabels;
   final TextDirection dayTextDirection;
@@ -211,6 +219,7 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
   set configuration(_CalendarTimeLabelBuilder value) {
     if (_configuration.hourStyle != value.hourStyle ||
         _configuration.minuteStyle != value.minuteStyle ||
+        _configuration.timeZoneLabel != value.timeZoneLabel ||
         _configuration.dayStyle != value.dayStyle ||
         _configuration.dayTextDirection != value.dayTextDirection ||
         !listEquals(_configuration.dayLabels, value.dayLabels) ||
@@ -260,6 +269,12 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
         ..layout();
       width = math.max(width, painter.width);
       height = math.max(height, painter.height);
+    }
+    if (configuration.timeZoneLabel case final label?) {
+      painter
+        ..text = TextSpan(text: label, style: configuration.minuteStyle)
+        ..layout();
+      width = math.max(width, painter.width);
     }
     final timeAxis = Size(
       math.max(
@@ -732,7 +747,13 @@ class _OverlapCandidate {
 }
 
 DateTime _stripSubMinute(DateTime value) {
-  return DateTime(value.year, value.month, value.day, value.hour, value.minute);
+  return DateTime.utc(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+  );
 }
 
 DateTime _resolveOverlapEnd(CalendarTask task, DateTime start) {

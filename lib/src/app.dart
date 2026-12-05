@@ -634,6 +634,10 @@ class _AxichatState extends State<Axichat> {
                       BlocProvider(
                         lazy: false,
                         create: (context) => GuestCalendarBloc(
+                          initialDisplayTimeZone: context
+                              .read<SettingsCubit>()
+                              .state
+                              .calendarDisplayTimeZone,
                           storage: widget._storageManager.guestStorage!,
                           reminderController: _reminderController,
                         )..add(const CalendarStarted()),

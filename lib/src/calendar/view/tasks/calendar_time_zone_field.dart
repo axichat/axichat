@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_time_zone_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -51,21 +52,11 @@ class CalendarTimeZoneField extends StatelessWidget {
                 ),
                 onPressed: enabled
                     ? () async {
-                        final selected = await showAdaptiveBottomSheet<String>(
+                        final selected = await _showCalendarTimeZonePicker(
                           context: context,
-                          useRootNavigator: true,
-                          isScrollControlled: true,
-                          builder: (_) => ShadTheme(
-                            data: ShadTheme.of(context),
-                            child: BlocProvider(
-                              create: (_) =>
-                                  CalendarTimeZoneCubit(wallTime: wallTime)
-                                    ..loadCities(),
-                              child: _CalendarTimeZonePicker(
-                                selected: controller.text,
-                              ),
-                            ),
-                          ),
+                          wallTime: wallTime,
+                          selected: controller.text,
+                          defaultLabel: context.l10n.meetingFloatingTimeLabel,
                         );
                         if (selected == null || !context.mounted) return;
                         controller.text = selected;
@@ -91,9 +82,51 @@ class CalendarTimeZoneField extends StatelessWidget {
       );
 }
 
+Future<String?> _showCalendarTimeZonePicker({
+  required BuildContext context,
+  required DateTime wallTime,
+  required String selected,
+  required String defaultLabel,
+}) => showAdaptiveBottomSheet<String>(
+  context: context,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  builder: (_) => ShadTheme(
+    data: ShadTheme.of(context),
+    child: BlocProvider(
+      create: (_) => CalendarTimeZoneCubit(wallTime: wallTime)..loadCities(),
+      child: _CalendarTimeZonePicker(
+        selected: selected,
+        defaultLabel: defaultLabel,
+      ),
+    ),
+  ),
+);
+
+Future<void> showCalendarTimeZonePreference(
+  BuildContext context, {
+  required DateTime date,
+}) async {
+  final locate = context.read;
+  final selected = await _showCalendarTimeZonePicker(
+    context: context,
+    wallTime: DateTime(date.year, date.month, date.day, 12),
+    selected: locate<SettingsCubit>().state.calendarTimeZoneId ?? '',
+    defaultLabel: context.l10n.calendarUseDeviceTimeZone,
+  );
+  if (selected == null || !context.mounted) return;
+  await locate<SettingsCubit>().setCalendarTimeZone(
+    selected.isEmpty ? null : selected,
+  );
+}
+
 class _CalendarTimeZonePicker extends StatefulWidget {
-  const _CalendarTimeZonePicker({required this.selected});
+  const _CalendarTimeZonePicker({
+    required this.selected,
+    required this.defaultLabel,
+  });
   final String selected;
+  final String defaultLabel;
 
   @override
   State<_CalendarTimeZonePicker> createState() =>
@@ -139,7 +172,7 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
           selected: widget.selected.isEmpty,
           onPressed: () => Navigator.of(context).pop(''),
           leading: Icon(Icons.schedule, size: context.sizing.menuItemIconSize),
-          child: Text(context.l10n.meetingFloatingTimeLabel),
+          child: Text(widget.defaultLabel),
         ),
         SizedBox(height: context.spacing.s),
         Flexible(

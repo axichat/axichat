@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -113,6 +115,8 @@ abstract class CalendarState with _$CalendarState {
     CalendarFailure? error,
     @Default(CalendarView.week) CalendarView viewMode,
     required DateTime selectedDate,
+    @Default(CalendarDisplayTimeZone.device())
+    CalendarDisplayTimeZone displayTimeZone,
     int? selectedDayIndex,
     List<CalendarTask>? dueReminders,
     CalendarTask? nextTask,
@@ -156,8 +160,16 @@ abstract class CalendarState with _$CalendarState {
     @Default(false) bool reminderPermissionNeeded,
   }) = _CalendarState;
 
-  factory CalendarState.initial() =>
-      CalendarState(model: CalendarModel.empty(), selectedDate: demoNow());
+  factory CalendarState.initial({
+    CalendarDisplayTimeZone displayTimeZone =
+        const CalendarDisplayTimeZone.device(),
+  }) {
+    final today = displayTimeZone.display(demoNow());
+    return CalendarState(
+      model: CalendarModel.empty(),
+      selectedDate: DateTime(today.year, today.month, today.day),
+    );
+  }
 }
 
 extension CalendarStateExtensions on CalendarState {
@@ -437,14 +449,12 @@ extension CalendarStateExtensions on CalendarState {
       date.year,
       date.month,
       date.day,
-    ).subtract(Duration(days: daysFromMonday));
+    ).addCalendarDays(-daysFromMonday);
   }
 
   DateTime get weekEnd {
     final start = weekStart;
-    return start.add(
-      const Duration(days: 6, hours: 23, minutes: 59, seconds: 59),
-    );
+    return DateTime(start.year, start.month, start.day + 6, 23, 59, 59);
   }
 
   List<CalendarTask> get tasksForSelectedWeek =>
@@ -452,52 +462,71 @@ extension CalendarStateExtensions on CalendarState {
 
   List<CalendarTask> get tasksForSelectedDay {
     if (selectedDayIndex == null) return [];
-    final dayStart = weekStart.add(Duration(days: selectedDayIndex!));
-    final dayEnd = dayStart.add(
-      const Duration(hours: 23, minutes: 59, seconds: 59, milliseconds: 999),
-    );
-    return tasksInRange(dayStart, dayEnd);
+    return tasksForDate(weekStart.addCalendarDays(selectedDayIndex!));
   }
 
   List<CalendarTask> tasksForDate(DateTime date) {
-    final dayStart = DateTime(date.year, date.month, date.day);
-    final dayEnd = dayStart.add(
-      const Duration(hours: 23, minutes: 59, seconds: 59, milliseconds: 999),
-    );
+    final dayStart = DateTime.utc(date.year, date.month, date.day);
+    final dayEnd = dayStart
+        .add(const Duration(days: 1))
+        .subtract(const Duration(microseconds: 1));
     return tasksInRange(dayStart, dayEnd);
   }
 
-  List<CalendarTask> tasksInRange(DateTime rangeStart, DateTime rangeEnd) {
-    final normalizedStart = DateTime(
-      rangeStart.year,
-      rangeStart.month,
-      rangeStart.day,
-      rangeStart.hour,
-      rangeStart.minute,
-      rangeStart.second,
-      rangeStart.millisecond,
-      rangeStart.microsecond,
-    );
-    final normalizedEnd = DateTime(
-      rangeEnd.year,
-      rangeEnd.month,
-      rangeEnd.day,
-      rangeEnd.hour,
-      rangeEnd.minute,
-      rangeEnd.second,
-      rangeEnd.millisecond,
-      rangeEnd.microsecond,
-    );
+  DateTime get displayNow => displayTimeZone.display(demoNow());
 
+  CalendarTask displayTask(CalendarTask task) => const CalendarIcsCodec()
+      .resolveRetainedTaskDates(task, model.collection)
+      .inDisplayTimeZone(displayTimeZone);
+
+  CalendarState inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+    if (zone.followsDevice) return this;
+    final first = switch (viewMode) {
+      CalendarView.day => DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+      ),
+      CalendarView.week => weekStart,
+      CalendarView.month => DateTime(selectedDate.year, selectedDate.month, 1),
+    };
+    final last = switch (viewMode) {
+      CalendarView.day => first.addCalendarDays(1),
+      CalendarView.week => first.addCalendarDays(DateTime.daysPerWeek),
+      CalendarView.month => DateTime(first.year, first.month + 1),
+    };
+    final padding = viewMode == CalendarView.month ? DateTime.daysPerWeek : 2;
+    final occurrences = meetings.isEmpty
+        ? meetingOccurrences
+        : meetings.occurrencesIntersecting(
+            first.addCalendarDays(-padding),
+            last.addCalendarDays(padding),
+          );
+    return copyWith(
+      displayTimeZone: zone,
+      meetingOccurrences: [
+        for (final occurrence in occurrences)
+          occurrence.inDisplayTimeZone(zone),
+      ],
+    );
+  }
+
+  List<CalendarTask> tasksInRange(DateTime rangeStart, DateTime rangeEnd) {
+    const device = CalendarDisplayTimeZone.device();
+    final localStart = device.wallTime(rangeStart);
+    final localEnd = device.wallTime(rangeEnd);
+    final zonedStart = displayTimeZone.wallTime(rangeStart);
+    final zonedEnd = displayTimeZone.wallTime(rangeEnd);
     final results = model.tasks.values
         .map(taskWithReminders)
         .expand(
           (task) => task.occurrencesIntersecting(
-            normalizedStart,
-            normalizedEnd,
+            task.hasFloatingSchedule ? localStart : zonedStart,
+            task.hasFloatingSchedule ? localEnd : zonedEnd,
             collection: model.collection,
           ),
         )
+        .map((task) => task.inDisplayTimeZone(displayTimeZone))
         .toList(growable: false);
 
     results.sort((a, b) {
@@ -506,7 +535,9 @@ extension CalendarStateExtensions on CalendarState {
       if (aTime == null && bTime == null) return 0;
       if (aTime == null) return 1;
       if (bTime == null) return -1;
-      return aTime.compareTo(bTime);
+      return displayTimeZone.followsDevice
+          ? aTime.compareTo(bTime)
+          : aTime.copyWith(isUtc: true).compareTo(bTime.copyWith(isUtc: true));
     });
 
     return results;
@@ -534,6 +565,7 @@ extension CalendarStateExtensions on CalendarState {
         : tasksForDate(normalized.single);
     final entries = <CalendarScheduleEntry>[];
     for (final date in normalized) {
+      final dayStart = displayTimeZone.wallTime(date);
       for (final source in tasks) {
         if (source.scheduledTime == null ||
             (hideCompleted && source.isCompleted) ||
@@ -551,7 +583,9 @@ extension CalendarStateExtensions on CalendarState {
             kind: CalendarScheduleEntryKind.task,
             id: task.id,
             date: date,
-            start: start.isBefore(date) ? date : start,
+            start: start.isBefore(dayStart) && !task.hasFloatingSchedule
+                ? dayStart
+                : start,
             allDay: false,
           ),
         );
@@ -570,13 +604,18 @@ extension CalendarStateExtensions on CalendarState {
         }
       }
       for (final meeting in meetingOccurrences) {
-        if (!meeting.occursOn(date) || (weekView && meeting.isAllDay)) continue;
+        if (!meeting.occursOn(date, displayTimeZone: displayTimeZone) ||
+            (weekView && meeting.isAllDay)) {
+          continue;
+        }
         entries.add(
           CalendarScheduleEntry(
             kind: CalendarScheduleEntryKind.meeting,
             id: meeting.id,
             date: date,
-            start: meeting.start.isBefore(date) ? date : meeting.start,
+            start: meeting.start.isBefore(dayStart) && !meeting.isFloating
+                ? dayStart
+                : meeting.start,
             allDay: meeting.isAllDay,
           ),
         );
@@ -586,7 +625,11 @@ extension CalendarStateExtensions on CalendarState {
       final date = a.date.compareTo(b.date);
       if (date != 0) return date;
       if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
-      final start = a.start.compareTo(b.start);
+      final start = displayTimeZone.followsDevice
+          ? a.start.compareTo(b.start)
+          : a.start
+                .copyWith(isUtc: true)
+                .compareTo(b.start.copyWith(isUtc: true));
       if (start != 0) return start;
       final kind = a.kind.index.compareTo(b.kind.index);
       return kind != 0 ? kind : a.id.compareTo(b.id);
@@ -652,7 +695,12 @@ extension CalendarStateExtensions on CalendarState {
           )
           .toList(growable: false);
       final meetings =
-          meetingOccurrences.where((meeting) => meeting.occursOn(date)).toList()
+          meetingOccurrences
+              .where(
+                (meeting) =>
+                    meeting.occursOn(date, displayTimeZone: displayTimeZone),
+              )
+              .toList()
             ..sort((a, b) {
               if (a.isAllDay != b.isAllDay) return a.isAllDay ? -1 : 1;
               final start = a.start.compareTo(b.start);
@@ -667,7 +715,11 @@ extension CalendarStateExtensions on CalendarState {
 
   CalendarTask? currentTaskAt(DateTime moment) {
     CalendarTask? active;
-    for (final task in model.tasks.values) {
+    for (final storedTask in model.tasks.values) {
+      final task = const CalendarIcsCodec().resolveRetainedTaskDates(
+        storedTask,
+        model.collection,
+      );
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -687,7 +739,11 @@ extension CalendarStateExtensions on CalendarState {
 
   DateTime? nextCurrentTaskBoundaryAfter(DateTime moment) {
     DateTime? nextBoundary;
-    for (final task in model.tasks.values) {
+    for (final storedTask in model.tasks.values) {
+      final task = const CalendarIcsCodec().resolveRetainedTaskDates(
+        storedTask,
+        model.collection,
+      );
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -818,7 +874,10 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     DateTime now,
   ) sync* {
     if (!task.hasRecurrenceData) {
-      yield* _dueAlertsForSingleTask(task, now);
+      yield* _dueAlertsForSingleTask(
+        const CalendarIcsCodec().resolveRetainedTaskDates(task, collection),
+        now,
+      );
       return;
     }
 

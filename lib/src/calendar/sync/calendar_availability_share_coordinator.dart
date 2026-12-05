@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 
 class CalendarAvailabilityShareCoordinator {
@@ -39,14 +41,21 @@ CalendarAvailabilityOverlay deriveAvailabilityOverlay({
   required CalendarModel model,
   required CalendarAvailabilityOverlay base,
 }) {
-  final DateTime rangeStart = base.rangeStart.value;
-  final DateTime rangeEnd = base.rangeEnd.value;
-  if (!rangeEnd.isAfter(rangeStart)) {
+  if (base.rangeStart.isFloating ||
+      base.rangeStart.isAllDay ||
+      base.rangeEnd.isFloating ||
+      base.rangeEnd.isAllDay) {
     return base.copyWith(intervals: const <CalendarFreeBusyInterval>[]);
   }
+  final span = _resolveRange(base.rangeStart, base.rangeEnd, model.collection);
+  if (span == null || !span.end.isAfter(span.start)) {
+    return base.copyWith(intervals: const <CalendarFreeBusyInterval>[]);
+  }
+  final rangeStart = span.start;
+  final rangeEnd = span.end;
   final busyRanges = _mergeRanges([
     ..._taskBusyRanges(model, rangeStart, rangeEnd),
-    ..._dayEventBusyRanges(model, rangeStart, rangeEnd),
+    ..._dayEventBusyRanges(model, span, base.rangeStart.tzid),
   ]);
   final availabilityRanges = _availabilityWindows(model, rangeStart, rangeEnd);
   final typedRanges = _buildTypedRanges(
@@ -55,11 +64,31 @@ CalendarAvailabilityOverlay deriveAvailabilityOverlay({
     busyRanges: busyRanges,
     availabilityRanges: availabilityRanges,
   );
-  final intervals = typedRanges
-      .map((range) => _toInterval(range, base.rangeStart))
-      .toList(growable: false);
-  final CalendarAvailabilityOverlay next = base.copyWith(intervals: intervals);
+  final CalendarAvailabilityOverlay next = base.copyWith(
+    rangeStart: CalendarDateTime(value: rangeStart),
+    rangeEnd: CalendarDateTime(value: rangeEnd),
+    intervals: [
+      for (final entry in typedRanges)
+        CalendarFreeBusyInterval(
+          start: CalendarDateTime(value: entry.range.start.toUtc()),
+          end: CalendarDateTime(value: entry.range.end.toUtc()),
+          type: entry.type,
+        ),
+    ],
+  );
   return _applyOverlayRedaction(next);
+}
+
+_TimeRange? _resolveRange(
+  CalendarDateTime start,
+  CalendarDateTime end,
+  CalendarCollection? collection,
+) {
+  const codec = CalendarIcsCodec();
+  final first = codec.resolveSchedulingDateTime(start, collection);
+  final last = codec.resolveSchedulingDateTime(end, collection);
+  if (first == null || last == null) return null;
+  return _TimeRange(start: first.toUtc(), end: last.toUtc());
 }
 
 CalendarAvailabilityOverlay _applyOverlayRedaction(
@@ -79,22 +108,21 @@ List<_TimeRange> _taskBusyRanges(
   DateTime rangeStart,
   DateTime rangeEnd,
 ) {
-  final CalendarState state = CalendarState.initial().copyWith(model: model);
-  final tasks = state.tasksInRange(rangeStart, rangeEnd);
   final ranges = <_TimeRange>[];
-  for (final CalendarTask task in tasks) {
-    final DateTime? start = task.scheduledTime;
-    if (start == null) {
-      continue;
-    }
-    final DateTime end = _resolveTaskEnd(task, start);
-    final clipped = _clipRange(
-      _TimeRange(start: start, end: end),
+  for (final task in model.tasks.values) {
+    for (final occurrence in task.occurrencesIntersecting(
       rangeStart,
       rangeEnd,
-    );
-    if (clipped != null) {
-      ranges.add(clipped);
+      collection: model.collection,
+    )) {
+      final start = occurrence.scheduledTime;
+      if (start == null) continue;
+      final clipped = _clipRange(
+        _TimeRange(start: start, end: _resolveTaskEnd(occurrence, start)),
+        rangeStart,
+        rangeEnd,
+      );
+      if (clipped != null) ranges.add(clipped);
     }
   }
   return ranges;
@@ -110,19 +138,25 @@ DateTime _resolveTaskEnd(CalendarTask task, DateTime start) {
 
 List<_TimeRange> _dayEventBusyRanges(
   CalendarModel model,
-  DateTime rangeStart,
-  DateTime rangeEnd,
+  _TimeRange share,
+  String? timeZone,
 ) {
-  const Duration availabilityDaySpan = Duration(days: 1);
+  CalendarDateTime midnight(DateTime day, {int daysLater = 0}) {
+    final value = timeZone == null
+        ? DateTime(day.year, day.month, day.day + daysLater)
+        : DateTime.utc(day.year, day.month, day.day + daysLater);
+    return CalendarDateTime(value: value, tzid: timeZone);
+  }
+
   final ranges = <_TimeRange>[];
   for (final DayEvent event in model.dayEvents.values) {
-    final DateTime start = event.normalizedStart;
-    final DateTime end = event.normalizedEnd.add(availabilityDaySpan);
-    final clipped = _clipRange(
-      _TimeRange(start: start, end: end),
-      rangeStart,
-      rangeEnd,
+    final span = _resolveRange(
+      midnight(event.normalizedStart),
+      midnight(event.normalizedEnd, daysLater: 1),
+      model.collection,
     );
+    if (span == null) continue;
+    final clipped = _clipRange(span, share.start, share.end);
     if (clipped != null) {
       ranges.add(clipped);
     }
@@ -137,23 +171,23 @@ List<_TimeRange> _availabilityWindows(
 ) {
   final ranges = <_TimeRange>[];
   for (final availability in model.availability.values) {
-    final availabilityRange = _TimeRange(
-      start: availability.start.value,
-      end: availability.end.value,
+    final availabilityRange = _resolveRange(
+      availability.start,
+      availability.end,
+      model.collection,
     );
-    final windows = availability.windows.isEmpty
-        ? <CalendarAvailabilityWindow>[
-            CalendarAvailabilityWindow(
-              start: availability.start,
-              end: availability.end,
-            ),
-          ]
-        : availability.windows;
-    for (final CalendarAvailabilityWindow window in windows) {
-      final windowRange = _TimeRange(
-        start: window.start.value,
-        end: window.end.value,
+    if (availabilityRange == null) continue;
+    if (availability.windows.isEmpty) {
+      final clipped = _clipRange(availabilityRange, rangeStart, rangeEnd);
+      if (clipped != null) ranges.add(clipped);
+    }
+    for (final window in availability.windows) {
+      final windowRange = _resolveRange(
+        window.start,
+        window.end,
+        model.collection,
       );
+      if (windowRange == null) continue;
       final constrained = _intersectRange(windowRange, availabilityRange);
       if (constrained == null) {
         continue;
@@ -269,23 +303,6 @@ List<_TypedRange> _mergeTypedRanges(List<_TypedRange> ranges) {
   }
   merged.add(current);
   return merged;
-}
-
-CalendarFreeBusyInterval _toInterval(_TypedRange range, CalendarDateTime base) {
-  return CalendarFreeBusyInterval(
-    start: _dateTimeWithRangeMeta(base, range.range.start),
-    end: _dateTimeWithRangeMeta(base, range.range.end),
-    type: range.type,
-  );
-}
-
-CalendarDateTime _dateTimeWithRangeMeta(CalendarDateTime base, DateTime value) {
-  return CalendarDateTime(
-    value: value,
-    tzid: base.tzid,
-    isAllDay: base.isAllDay,
-    isFloating: base.isFloating,
-  );
 }
 
 List<_TimeRange> _invertRanges(

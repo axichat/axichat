@@ -110,6 +110,7 @@ enum GlobalSettingId {
   unscheduledSidebarOrder,
   reminderSidebarOrder,
   calendarTaskListSortMode,
+  calendarTimeZone,
   messageTextSize,
   messageAlignment,
   emailImageAutoload,
@@ -166,6 +167,7 @@ enum GlobalSettingId {
     hideCompletedReminders,
     hideCompletedCriticalPaths,
     calendarTaskListSortMode,
+    calendarTimeZone,
   };
 
   bool get isSynced => syncedSettings.contains(this);
@@ -198,6 +200,7 @@ enum GlobalSettingId {
     GlobalSettingId.unscheduledSidebarOrder => 'unscheduled_sidebar_order',
     GlobalSettingId.reminderSidebarOrder => 'reminder_sidebar_order',
     GlobalSettingId.calendarTaskListSortMode => 'calendar_task_list_sort_mode',
+    GlobalSettingId.calendarTimeZone => 'calendar_time_zone_id',
     GlobalSettingId.messageTextSize => 'message_text_size',
     GlobalSettingId.messageAlignment => 'message_alignment',
     GlobalSettingId.emailImageAutoload => 'auto_load_email_images',
@@ -255,6 +258,7 @@ abstract class SettingsState with _$SettingsState {
     @Default(<String>[]) List<String> reminderSidebarOrder,
     @Default(CalendarTaskListSortMode.manual)
     CalendarTaskListSortMode calendarTaskListSortMode,
+    String? calendarTimeZoneId,
     @Default(MessageTextSize.px16) MessageTextSize messageTextSize,
     @Default(MessageAlignment.alternating) MessageAlignment messageAlignment,
     @Default(false) bool autoLoadEmailImages,
@@ -318,6 +322,15 @@ extension SettingsStateAttachmentDefaults on SettingsState {
 extension SettingsStateNotificationSettings on SettingsState {
   bool get allNotificationsMuted =>
       chatNotificationsMuted && emailNotificationsMuted;
+}
+
+extension SettingsStateCalendarDisplay on SettingsState {
+  CalendarDisplayTimeZone get calendarDisplayTimeZone {
+    final id = calendarTimeZoneId;
+    if (id == null) return const CalendarDisplayTimeZone.device();
+    return CalendarDisplayTimeZone.named(id) ??
+        const CalendarDisplayTimeZone.device();
+  }
 }
 
 extension SettingsStateSync on SettingsState {

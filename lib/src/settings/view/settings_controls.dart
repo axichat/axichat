@@ -41,6 +41,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -453,6 +454,24 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: compactTilePadding,
               trailing: LanguageSelector(
                 busy: state.isGlobalSettingLoading(GlobalSettingId.language),
+              ),
+            ),
+            _SettingsControlRow(
+              title: context.l10n.calendarTimeZoneSetting,
+              state: state,
+              settingId: GlobalSettingId.calendarTimeZone,
+              chats: chatItems,
+              minTileHeight: sizing.listButtonHeight,
+              contentPadding: compactTilePadding,
+              trailing: AxiButton.outline(
+                onPressed: () => showCalendarTimeZonePreference(
+                  context,
+                  date: DateTime.now(),
+                ),
+                child: Text(
+                  state.calendarTimeZoneId?.replaceAll('_', ' ') ??
+                      context.l10n.calendarUseDeviceTimeZone,
+                ),
               ),
             ),
             _SettingsControlRow(

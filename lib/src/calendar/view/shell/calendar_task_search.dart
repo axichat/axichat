@@ -157,6 +157,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                     previous.selectedTaskIds != current.selectedTaskIds,
                 builder: (context, state) => EditTaskDropdown<B>(
                   task: displayTask,
+                  collection: state.model.collection,
                   maxHeight: maxHeight,
                   isSheet: true,
                   closeController: closeController,
@@ -444,7 +445,9 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                       final CalendarTask task = results[index];
                                       final Widget? metadata =
                                           task.scheduledTime != null
-                                          ? _ResultMetadata(task)
+                                          ? _ResultMetadata(
+                                              state.displayTask(task),
+                                            )
                                           : null;
                                       final bool useCustomTile =
                                           widget.taskTileBuilder != null;

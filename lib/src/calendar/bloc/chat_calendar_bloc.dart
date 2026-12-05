@@ -10,6 +10,7 @@ class ChatCalendarBloc extends CalendarBloc {
     required super.storage,
     required super.xmppService,
     super.reminderController,
+    super.initialDisplayTimeZone,
     super.availabilityCoordinator,
   }) : super(storageId: chatCalendarStorageId(chatId));
 }
