@@ -1123,13 +1123,13 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
     final CalendarAttendee? attendee = scheduling.attendees.singleOrNull;
     senderMatches =
         attendee != null &&
-        calendarParticipantMatchesSender(
+        _meetingSenderMatches(
           source.senderJid,
           attendee.address,
           attendee.sentBy,
         );
   } else {
-    senderMatches = calendarParticipantMatchesSender(
+    senderMatches = _meetingSenderMatches(
       source.senderJid,
       scheduling.organizer.address,
       scheduling.organizer.sentBy,
@@ -1154,6 +1154,14 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
   }
   return Set<CalendarSchedulingWarning>.unmodifiable(warnings);
 }
+
+bool _meetingSenderMatches(
+  String senderAddress,
+  String participantAddress,
+  String? sentBy,
+) =>
+    sameBareAddress(senderAddress, participantAddress) ||
+    sentBy != null && sameBareAddress(senderAddress, sentBy);
 
 int _compareMeetingMessageSources(MeetingMessage first, MeetingMessage second) {
   final int timestamp = first.receivedAt.compareTo(second.receivedAt);

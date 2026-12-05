@@ -687,14 +687,27 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       if (sender == null) {
         throw const FormatException('A REPLY must contain one ATTENDEE');
       }
+      if (events.length != 1 ||
+          primary.properties
+              .where(
+                (property) =>
+                    property.name == _icsPropertyAttendee ||
+                    property.name == _icsPropertyOrganizer,
+              )
+              .expand((property) => property.parameters)
+              .any(
+                (parameter) => const {
+                  _icsParamSentBy,
+                  _icsParamDelegatedFrom,
+                  _icsParamDelegatedTo,
+                }.contains(parameter.name),
+              )) {
+        throw const FormatException(
+          'A REPLY with multiple attendees must have one event without delegation',
+        );
+      }
       final reply = attendees
-          .where(
-            (attendee) => calendarParticipantMatchesSender(
-              sender,
-              attendee.address,
-              attendee.sentBy,
-            ),
-          )
+          .where((attendee) => sameBareAddress(attendee.address, sender))
           .singleOrNull;
       if (reply == null) {
         throw const FormatException(
