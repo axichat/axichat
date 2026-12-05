@@ -177,6 +177,7 @@ mixin PersonalCalendarPubSubService
     required PersonalCalendarModelApplier applyModel,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   }) async {
+    final stream = _bootstrapOperationEpoch;
     if (await _isPersonalCalendarPubSubMigrationComplete()) {
       return syncPersonalCalendarSnapshot(
         readModel: readModel,
@@ -194,42 +195,18 @@ mixin PersonalCalendarPubSubService
       publishIfChanged: false,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
-    if (initial.status != CalendarSnapshotPublishStatus.idle &&
-        !initial.remoteSnapshotFound) {
+
+    if (_activeMamBootstrapOperation case final archive?) {
+      await _untilMamDisconnect(() => archive.onError<Exception>((_, _) {}));
+    }
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    if (!initial.remoteSnapshotFound) {
       final mamOutcome = await rehydrateCalendarFromMam();
       if (!_canSeedPersonalCalendarPubSubAfterMam(mamOutcome)) {
-        return initial.status;
+        return initial.status == CalendarSnapshotPublishStatus.idle
+            ? CalendarSnapshotPublishStatus.pending
+            : initial.status;
       }
-      final published = await _schedulePersonalCalendarSnapshotSync(
-        readModel: readModel,
-        applyModel: applyModel,
-        origin: CalendarSnapshotSyncOrigin.bootstrap,
-        publishIfChanged: true,
-        onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
-      );
-      if (published.status == CalendarSnapshotPublishStatus.idle) {
-        await _markPersonalCalendarPubSubMigrationComplete();
-      }
-      return published.status;
-    }
-
-    if (initial.remoteSnapshotFound) {
-      final published = await _schedulePersonalCalendarSnapshotSync(
-        readModel: readModel,
-        applyModel: applyModel,
-        origin: CalendarSnapshotSyncOrigin.bootstrap,
-        publishIfChanged: true,
-        onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
-      );
-      if (published.status == CalendarSnapshotPublishStatus.idle) {
-        await _markPersonalCalendarPubSubMigrationComplete();
-      }
-      return published.status;
-    }
-
-    final mamOutcome = await rehydrateCalendarFromMam();
-    if (!_canSeedPersonalCalendarPubSubAfterMam(mamOutcome)) {
-      return CalendarSnapshotPublishStatus.pending;
     }
     final published = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
@@ -685,7 +662,7 @@ mixin PersonalCalendarPubSubService
         key: _personalCalendarSnapshotBootstrapOperationName,
         finishAfterManualRefresh: true,
         priority: 2,
-        startAfter: const [_mamGlobalBootstrapOperationName],
+        startAfter: const [_blocklistFetchOnLoginOperationName],
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
           XmppBootstrapTrigger.resumedNegotiation,

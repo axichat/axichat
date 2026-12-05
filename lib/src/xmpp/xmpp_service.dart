@@ -668,6 +668,8 @@ abstract interface class XmppBase {
 
   bool _bootstrapRunAborted(int runEpoch) => false;
 
+  Future<void>? get _activeMamBootstrapOperation => null;
+
   XmppForegroundSocketState get foregroundSocketState =>
       XmppForegroundSocketState.uninitialized;
 
@@ -1840,6 +1842,11 @@ class XmppService extends XmppBase
   final LinkedHashMap<Object, XmppBootstrapOperation> _bootstrapOperations =
       LinkedHashMap<Object, XmppBootstrapOperation>();
   final _activeBootstrapOperations = <Object, _ActiveBootstrapOperation>{};
+
+  @override
+  Future<void>? get _activeMamBootstrapOperation =>
+      _activeBootstrapOperations[_mamGlobalBootstrapOperationName]?.future;
+
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})?
   _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
