@@ -1212,15 +1212,30 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                   snapshot.data?.size?.height.toInt() ?? metadata.height,
               cover: widget.galleryTapMode,
             );
-            final image = snapshot.connectionState != ConnectionState.done
-                ? AspectRatio(
-                    aspectRatio: aspectRatio,
-                    child: Center(
-                      child: AxiProgressIndicator(color: colors.primary),
-                    ),
-                  )
+            final targetHeight = widget.galleryTapMode
+                ? targetWidth / aspectRatio
+                : math.min(
+                    targetWidth / aspectRatio,
+                    context.sizing.attachmentImageMaxHeight,
+                  );
+            final resolving = snapshot.connectionState != ConnectionState.done;
+            final loadingPreview = SizedBox(
+              width: targetWidth,
+              height: math.max(
+                targetHeight,
+                context.sizing.progressIndicatorMinDiameter,
+              ),
+              child: Center(
+                child: AxiProgressIndicator(
+                  color: resolving ? colors.primary : null,
+                ),
+              ),
+            );
+            final image = resolving
+                ? loadingPreview
                 : Image(
                     width: targetWidth,
+                    height: targetHeight,
                     image: cacheDimensions == null
                         ? FileImage(previewFile)
                         : ResizeImage(
@@ -1234,43 +1249,29 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                         (context, child, frame, wasSynchronouslyLoaded) =>
                             frame != null || wasSynchronouslyLoaded
                             ? child
-                            : AspectRatio(
-                                aspectRatio: aspectRatio,
-                                child: const Center(
-                                  child: AxiProgressIndicator(),
-                                ),
-                              ),
-                    errorBuilder: (_, _, _) => AspectRatio(
-                      aspectRatio: aspectRatio,
+                            : loadingPreview,
+                    errorBuilder: (_, _, _) => SizedBox(
+                      width: targetWidth,
+                      height: targetHeight,
                       child: const Center(
                         child: Icon(Icons.broken_image_outlined),
                       ),
                     ),
                   );
-            final imageBox = SizedBox(
-              width: targetWidth,
-              height: widget.galleryTapMode
-                  ? targetWidth / aspectRatio
-                  : math.min(
-                      targetWidth / aspectRatio,
-                      context.sizing.attachmentImageMaxHeight,
-                    ),
-              child: image,
-            );
             return _CaptionedAttachmentMedia(
               metadata: metadata,
               hasLocalFile: hasLocalFile,
               details: widget.messageDetails,
               detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
               media: galleryLayout == null
-                  ? imageBox
+                  ? image
                   : AttachmentPreviewTapTarget(
                       onTap: ready && !_galleryActionInProgress
                           ? openPreview
                           : null,
                       busy: !ready || _galleryActionInProgress,
                       label: l10n.chatAttachmentPreview,
-                      child: imageBox,
+                      child: image,
                     ),
               galleryActions: galleryActions,
               galleryError: _galleryActionError,

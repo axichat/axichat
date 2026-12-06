@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:flutter/material.dart';
 
 class ButtonSpinnerSlot extends StatelessWidget {
@@ -31,7 +32,15 @@ class ButtonSpinnerSlot extends StatelessWidget {
           curve: curve,
           width: isVisible ? slotSize : 0,
           height: isVisible ? slotSize : 0,
-          child: isVisible ? spinner : null,
+          child: isVisible
+              ? LayoutBuilder(
+                  builder: (context, constraints) =>
+                      constraints.biggest.shortestSide >=
+                          context.sizing.progressIndicatorMinDiameter
+                      ? spinner
+                      : const SizedBox.shrink(),
+                )
+              : null,
         ),
         AnimatedContainer(
           duration: duration,

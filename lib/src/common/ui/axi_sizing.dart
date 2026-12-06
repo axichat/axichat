@@ -31,7 +31,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     this.emojiPickerHeight = 320,
     this.chatActionBadgeMinHeight = 16,
     this.calendarMonthEventMinHeight = 24,
-    this.calendarLoadingIndicatorSize = 40,
     this.compactControlSize = 32,
     this.compactControlTapTarget = 32,
     this.attachmentVignetteMaxHeightFraction = 0.3,
@@ -167,7 +166,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double emojiPickerHeight;
   final double chatActionBadgeMinHeight;
   final double calendarMonthEventMinHeight;
-  final double calendarLoadingIndicatorSize;
   final double compactControlSize;
   final double compactControlTapTarget;
   final double dialogMaxHeightFraction;
@@ -187,6 +185,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double modalShadowBlur;
   final double modalShadowOffsetY;
   final double progressIndicatorSize;
+  double get progressIndicatorMinDiameter => 10;
+  double get progressIndicatorMaxDiameter => 16;
   final double progressIndicatorStrokeWidth;
   final double progressIndicatorBarHeight;
   final double statusDotSize;
@@ -271,7 +271,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? emojiPickerHeight,
     double? chatActionBadgeMinHeight,
     double? calendarMonthEventMinHeight,
-    double? calendarLoadingIndicatorSize,
     double? compactControlSize,
     double? compactControlTapTarget,
     double? attachmentVignetteMaxHeightFraction,
@@ -395,8 +394,6 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           chatActionBadgeMinHeight ?? this.chatActionBadgeMinHeight,
       calendarMonthEventMinHeight:
           calendarMonthEventMinHeight ?? this.calendarMonthEventMinHeight,
-      calendarLoadingIndicatorSize:
-          calendarLoadingIndicatorSize ?? this.calendarLoadingIndicatorSize,
       compactControlSize: compactControlSize ?? this.compactControlSize,
       compactControlTapTarget:
           compactControlTapTarget ?? this.compactControlTapTarget,

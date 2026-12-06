@@ -104,7 +104,7 @@ export 'display_fingerprint.dart';
 export 'dynamic_inline_text.dart';
 export 'email_html_preview.dart';
 export 'fade_scale_dialog.dart';
-export 'fade_scale_effect.dart';
+export 'popover_fade.dart';
 export 'feedback_toast.dart';
 export 'focus_extensions.dart';
 export 'highlighted_substring_text.dart';

@@ -565,7 +565,7 @@ class _AxiButtonState extends State<AxiButton> {
             widget.loading
                 ? AxiProgressIndicator(
                     color: foreground,
-                    diameter: leading is Icon
+                    iconSize: leading is Icon
                         ? leading.size ?? IconTheme.of(context).size
                         : null,
                   )

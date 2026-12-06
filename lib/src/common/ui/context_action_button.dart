@@ -40,10 +40,12 @@ class ContextActionButton extends StatelessWidget {
       semanticLabel: label,
       loading: loading,
       constrainChild: true,
-      leading: IconTheme.merge(
-        data: IconThemeData(color: destructiveColor),
-        child: icon,
-      ),
+      leading: destructive && !loading
+          ? IconTheme.merge(
+              data: IconThemeData(color: destructiveColor),
+              child: icon,
+            )
+          : icon,
       child: DefaultTextStyle.merge(
         style: textStyle,
         child: Text(label, softWrap: true, overflow: TextOverflow.ellipsis),

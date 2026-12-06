@@ -39,7 +39,7 @@ class CalendarLoadingIndicator extends StatelessWidget {
     final textTheme = context.textTheme;
     final String resolvedMessage =
         message ?? context.l10n.calendarLoadingMessage;
-    final double indicatorSize = sizing.calendarLoadingIndicatorSize;
+    final double indicatorSize = sizing.progressIndicatorMinDiameter;
     return AxiModalSurface(
       padding: EdgeInsets.all(spacing.m),
       backgroundColor: colors.card,

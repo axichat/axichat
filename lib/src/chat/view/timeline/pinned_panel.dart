@@ -291,7 +291,7 @@ class PinnedMessageTile extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: spacing.xxs),
       child: AxiListTile(
         leading: missing && isHydrating
-            ? AxiProgressIndicator(diameter: IconTheme.of(context).size)
+            ? AxiProgressIndicator(iconSize: IconTheme.of(context).size)
             : const Icon(LucideIcons.pin),
         onTap: canOpen
             ? () => context.read<ChatBloc>().add(

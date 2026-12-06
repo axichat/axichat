@@ -954,11 +954,9 @@ class _OperationStatusIcon extends StatelessWidget {
     return switch (status) {
       XmppOperationStatus.inProgress => SizedBox.square(
         dimension: context.sizing.menuItemIconSize,
-        child: FittedBox(
-          child: AxiProgressIndicator(
-            color: colorScheme.primary,
-            controller: spinnerController,
-          ),
+        child: AxiProgressIndicator(
+          color: colorScheme.primary,
+          controller: spinnerController,
         ),
       ),
       XmppOperationStatus.success => Icon(
@@ -1690,9 +1688,7 @@ class _HistoryOperationSummary extends StatelessWidget {
       leading: SizedBox.square(
         dimension: context.sizing.menuItemIconSize,
         child: progress.busy
-            ? FittedBox(
-                child: AxiProgressIndicator(color: context.colorScheme.primary),
-              )
+            ? AxiProgressIndicator(color: context.colorScheme.primary)
             : Icon(
                 switch (progress.stage) {
                   HistoryStage.failed => Icons.error_outline_rounded,

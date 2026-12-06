@@ -517,7 +517,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 padding: EdgeInsetsDirectional.only(end: context.spacing.s),
                 child: AxiProgressIndicator(
                   color: foreground,
-                  diameter: switch (widget.action.leading) {
+                  iconSize: switch (widget.action.leading) {
                     Icon(:final size) =>
                       size ?? context.sizing.popupMenuItemIconSize,
                     _ when widget.action.icon != null =>
@@ -706,14 +706,16 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           ),
         );
 
-        content = AxiTapBounce(
-          enabled: enabled,
-          controller: _bounceController,
-          scale: context.motion.buttonBounceScale,
-          pressDuration: pressDuration,
-          releaseDuration: releaseDuration,
-          child: content,
-        );
+        if (!widget.action.loading) {
+          content = AxiTapBounce(
+            enabled: enabled,
+            controller: _bounceController,
+            scale: context.motion.buttonBounceScale,
+            pressDuration: pressDuration,
+            releaseDuration: releaseDuration,
+            child: content,
+          );
+        }
 
         content = Opacity(
           opacity: enabled || !widget.action.dimWhenDisabled

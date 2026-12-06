@@ -140,7 +140,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
                           ? Center(
                               child: AxiProgressIndicator(
                                 color: colors.foreground,
-                                diameter: sizing.iconButtonIconSize,
+                                iconSize: sizing.iconButtonIconSize,
                               ),
                             )
                           : Icon(

@@ -697,7 +697,7 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
     final sizing = context.sizing;
     final refreshSpinnerExtent = sizing.buttonHeightLg + spacing.s;
     final refreshSpinnerDiameter =
-        sizing.progressIndicatorSize - 2 * sizing.progressIndicatorStrokeWidth;
+        sizing.progressIndicatorSize - sizing.progressIndicatorStrokeWidth;
     final refreshOffsetToArmed = spacing.xxl;
     final refreshRevealThreshold = context.motion.tapHoverAlpha;
     final refreshIndicatorPadding = spacing.m;

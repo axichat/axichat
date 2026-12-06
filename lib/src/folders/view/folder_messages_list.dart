@@ -312,7 +312,7 @@ class _FolderMessageTile extends StatelessWidget {
         busy: removing || opening,
         onTap: opening ? null : onPressed,
         leading: opening
-            ? AxiProgressIndicator(diameter: IconTheme.of(context).size)
+            ? AxiProgressIndicator(iconSize: IconTheme.of(context).size)
             : Icon(
                 showImportantMarker
                     ? LucideIcons.star

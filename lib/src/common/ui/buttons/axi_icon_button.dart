@@ -387,7 +387,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final Widget iconWidget = widget.loading
             ? AxiProgressIndicator(
                 color: resolvedForeground,
-                diameter: switch (widget.icon) {
+                iconSize: switch (widget.icon) {
                   Icon(:final size) => size ?? iconSize,
                   _ => iconSize,
                 },

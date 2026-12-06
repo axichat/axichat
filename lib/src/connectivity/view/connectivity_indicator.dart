@@ -337,26 +337,12 @@ class _ConnectivityIndicatorBanner extends StatelessWidget {
               ),
               if (showProgress) ...[
                 SizedBox(width: spacing.m),
-                _ConnectivityBannerProgressIndicator(color: foregroundColor),
+                AxiProgressIndicator(color: foregroundColor),
               ],
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ConnectivityBannerProgressIndicator extends StatelessWidget {
-  const _ConnectivityBannerProgressIndicator({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: context.sizing.progressIndicatorSize,
-      child: FittedBox(child: AxiProgressIndicator(color: color)),
     );
   }
 }

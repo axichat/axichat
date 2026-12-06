@@ -3,7 +3,6 @@
 
 import 'dart:ui';
 
-import 'package:animations/animations.dart' show FadeScaleTransition;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/safe_logging.dart';
@@ -350,7 +349,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     _inputPopoverAnimation
       ..duration = context.reduceOrnamentalMotion
           ? Duration.zero
-          : resolveFadeScaleDuration(context)
+          : baseAnimationDuration
       ..reverseDuration = context.reduceOrnamentalMotion
           ? Duration.zero
           : widget.reverseDuration ??
@@ -477,7 +476,7 @@ final class _AxiPopoverState extends State<AxiPopover>
 
   @override
   Widget build(BuildContext context) {
-    final effects = fadeScaleEffectsFor(context);
+    const effects = [AxiPopoverFadeEffect(duration: baseAnimationDuration)];
     final List<Object> ancestorGroupIds =
         _AxiTransientSurfaceScope.maybeOf(context)?.groupIds ??
         const <Object>[];
@@ -576,7 +575,7 @@ final class _AxiPopoverState extends State<AxiPopover>
                             anchor: anchor.shift(-safeBounds.topLeft),
                             gap: context.spacing.xs,
                           ),
-                          child: FadeScaleTransition(
+                          child: AxiPopoverFade(
                             animation: _inputPopoverAnimation,
                             child: Builder(builder: resolvedPopoverBuilder),
                           ),
