@@ -5126,7 +5126,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
           final navigator = route?.navigator;
           if (route == null || navigator == null || !route.isActive) return;
           _submittedRoute = null;
-          FeedbackSystem.showSuccess(context, l10n.meetingRequestSent);
+          FeedbackSystem.showInfo(context, l10n.meetingRequestSent);
           if (route.isCurrent) {
             navigator.pop();
           } else {
