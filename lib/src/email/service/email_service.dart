@@ -4108,21 +4108,17 @@ class EmailService {
       return false;
     }
     final scope = _scopeForJid(jid);
-    if (scope.isEmpty) {
+    final generation = _credentialSession.generation;
+    if (scope.isEmpty ||
+        _activeCredentialScope != scope ||
+        !sameNormalizedAddressValue(_activeAccount?.address, jid)) {
       return false;
-    }
-    final EmailAccount? account = _activeCredentialScope == scope
-        ? _activeAccount
-        : null;
-    if (account == null) {
-      final storedAccount = await _accountForScope(scope);
-      if (storedAccount == null) {
-        return false;
-      }
     }
     try {
       final account = await _accountBindingForScope(scope: scope);
-      return await _transport.isConfigured(accountId: account.deltaAccountId);
+      if (_credentialSession.generation != generation) return false;
+      return await _transport.isConfigured(accountId: account.deltaAccountId) &&
+          _credentialSession.generation == generation;
     } on Exception {
       return false;
     }
@@ -5196,7 +5192,6 @@ class EmailService {
     _pendingNetworkTransition = null;
     _activeNetworkTransition = null;
     _reconnectCatchUpQueue.reset();
-    _reconnectRestartQueue.reset();
     _channelOverflowRecoveryQueue.reset();
     _credentialSession.invalidateBootstrapOperations();
     await _drainDeltaOperationQueueForShutdown();
@@ -7498,8 +7493,10 @@ class EmailService {
       _networkSignalQueue.run(_transport.notifyNetworkLost);
 
   Future<void> _handleNetworkAvailable(
-    _EmailReconnectRestartPolicy restartPolicy,
-  ) async {
+    _EmailReconnectRestartPolicy restartPolicy, {
+    bool forHomeRefresh = false,
+  }) async {
+    final generation = _credentialSession.generation;
     final traceId = _nextTraceId('email.networkAvailable');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -7557,6 +7554,7 @@ class EmailService {
     final bootstrapWatch = Stopwatch()..start();
     await _bootstrapActiveAccountIfNeeded(
       projectUnread:
+          forHomeRefresh ||
           restartPolicy != _EmailReconnectRestartPolicy.foregroundResume,
     );
     _traceEmailOperation(
@@ -7568,10 +7566,12 @@ class EmailService {
       },
     );
     final catchUpWatch = Stopwatch()..start();
-    if (restartPolicy == _EmailReconnectRestartPolicy.foregroundResume) {
-      await _runForegroundResumeCatchUp(parentTraceId: traceId);
-    } else {
-      await _runReconnectCatchUp(parentTraceId: traceId);
+    if (!forHomeRefresh) {
+      if (restartPolicy == _EmailReconnectRestartPolicy.foregroundResume) {
+        await _runForegroundResumeCatchUp(parentTraceId: traceId);
+      } else {
+        await _runReconnectCatchUp(parentTraceId: traceId);
+      }
     }
     _traceEmailOperation(
       'email.networkAvailable.catchUp',
@@ -7595,14 +7595,19 @@ class EmailService {
         'elapsedMs': connectivityWatch.elapsedMilliseconds,
       },
     );
-    if (_shouldScheduleReconnectRestart(
-      connectivity: connectivity,
-      restartPolicy: restartPolicy,
-    )) {
-      fireAndForget(
-        () => _scheduleReconnectRestart(restartPolicy),
-        operationName: 'EmailService.reconnectRestart',
-      );
+    if (generation == _credentialSession.generation &&
+        _shouldScheduleReconnectRestart(
+          connectivity: connectivity,
+          restartPolicy: restartPolicy,
+        )) {
+      if (forHomeRefresh) {
+        await _scheduleReconnectRestart(restartPolicy);
+      } else {
+        fireAndForget(
+          () => _scheduleReconnectRestart(restartPolicy),
+          operationName: 'EmailService.reconnectRestart',
+        );
+      }
     }
     _traceEmailOperation(
       'email.networkAvailable',
@@ -7922,26 +7927,42 @@ class EmailService {
     await _requestEmailCatchUp(_EmailCatchUpReason.syncInboxAndSent);
   }
 
-  Future<bool> recoverForHomeRefresh() async {
-    final account = activeAccount;
-    if (account == null ||
-        !await canReconnectConfiguredSession(jid: account.address)) {
-      return true;
-    }
-    try {
-      await ensureEventChannelActive();
-      await _notifyTransportNetworkAvailable();
-      await _bootstrapActiveAccountIfNeeded();
-      fireAndForget(
-        () =>
-            _scheduleReconnectRestart(_EmailReconnectRestartPolicy.offlineOnly),
-        operationName: 'EmailService.reconnectRestart',
-      );
-      return !_blocksRuntimeReentry;
-    } on Exception {
-      _log.fine('Email transport recovery failed.');
+  Future<bool> recoverForHomeRefresh({required String jid}) async {
+    if (kEnableDemoChats) return true;
+    final scope = _scopeForJid(jid);
+    final generation = _credentialSession.generation;
+    bool isCurrent() =>
+        generation == _credentialSession.generation &&
+        _canProcessNetworkTransition &&
+        _activeCredentialScope == scope;
+    if (!await canReconnectConfiguredSession(jid: jid) || !isCurrent()) {
       return false;
     }
+    try {
+      await _handleNetworkAvailable(
+        _EmailReconnectRestartPolicy.foregroundResume,
+        forHomeRefresh: true,
+      );
+      final wait = Stopwatch()..start();
+      while (isCurrent()) {
+        final connectivity = await _refreshConnectivityState(
+          source: _EmailSyncSource.reconnectRestart,
+          recoveryCompleted: true,
+        );
+        if (!isCurrent()) return false;
+        if (connectivity != null && connectivity >= _connectivityWorkingMin) {
+          return true;
+        }
+        if (wait.elapsed >= _foregroundFetchTimeout) break;
+        await Future<void>.delayed(_reconnectRestartDelay);
+      }
+    } on Exception catch (error, stackTrace) {
+      _log.fine('Email transport recovery failed.', error, stackTrace);
+    }
+    if (isCurrent() && _syncState.status != EmailSyncStatus.error) {
+      _applyDeviceNetworkLostState(source: _EmailSyncSource.reconnectRestart);
+    }
+    return false;
   }
 
   Future<bool> refreshUnreadForHomeRefresh() async {
@@ -8056,8 +8077,8 @@ class EmailService {
     }
   }
 
-  Future<bool> syncSessionState() async {
-    if (!await recoverForHomeRefresh()) {
+  Future<bool> syncSessionState({required String jid}) async {
+    if (!await recoverForHomeRefresh(jid: jid)) {
       return false;
     }
     final blocklistSynced = await _runBestEffortSessionSync(
@@ -12226,6 +12247,9 @@ class EmailService {
   Future<void> _scheduleReconnectRestart(
     _EmailReconnectRestartPolicy restartPolicy,
   ) async {
+    final generation = _credentialSession.generation;
+    bool isCurrent() =>
+        generation == _credentialSession.generation && !_nativeCleanupPending;
     final traceId = _nextTraceId('email.reconnectRestart');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -12239,7 +12263,7 @@ class EmailService {
       },
     );
     await _reconnectRestartQueue.run(() async {
-      if (!_acceptsRuntimeWork) {
+      if (!isCurrent() || !_acceptsRuntimeWork) {
         _traceEmailOperation(
           'email.reconnectRestart',
           'skip',
@@ -12253,7 +12277,7 @@ class EmailService {
       }
       try {
         await Future.delayed(_reconnectRestartDelay);
-        if (!_acceptsRuntimeWork) {
+        if (!isCurrent() || !_acceptsRuntimeWork) {
           return;
         }
         final connectivity = await _refreshConnectivityState(
@@ -12263,7 +12287,7 @@ class EmailService {
           connectivity: connectivity,
           restartPolicy: restartPolicy,
         );
-        if (restartConnectivity == null) {
+        if (restartConnectivity == null || !isCurrent()) {
           _traceEmailOperation(
             'email.reconnectRestart',
             'skip',
@@ -12282,7 +12306,9 @@ class EmailService {
           'policy=${restartPolicy.name}',
         );
         await stop();
+        if (!isCurrent()) return;
         await start();
+        if (!isCurrent()) return;
         await _notifyTransportNetworkAvailable();
         await _bootstrapActiveAccountIfNeeded();
         await _runReconnectCatchUp(parentTraceId: traceId);
@@ -12308,7 +12334,7 @@ class EmailService {
         );
         _log.warning('Email transport restart failed', error, stackTrace);
       } finally {
-        if (_acceptsRuntimeWork) {
+        if (isCurrent() && _acceptsRuntimeWork) {
           await _refreshConnectivityState(
             source: _EmailSyncSource.reconnectRestart,
           );

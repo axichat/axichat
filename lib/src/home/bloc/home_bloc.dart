@@ -55,11 +55,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeBloc({
     required XmppService xmppService,
     EmailService? emailService,
+    Future<bool> Function(String jid)? recoverEmailSetup,
     Future<List<String>> Function()? refreshLinkedXmpp,
     required List<HomeTab> tabs,
     Map<HomeTab, SearchFilterId?> initialFilters = const {},
   }) : _xmppService = xmppService,
        _emailService = emailService,
+       _recoverEmailSetup = recoverEmailSetup,
        _refreshLinkedXmpp = refreshLinkedXmpp,
        super(HomeState.initial(tabs: tabs, initialFilters: initialFilters)) {
     on<HomeActiveTabChanged>(_onActiveTabChanged);
@@ -99,6 +101,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   final XmppService _xmppService;
+  final Future<bool> Function(String jid)? _recoverEmailSetup;
   final Future<List<String>> Function()? _refreshLinkedXmpp;
   final Logger _log = Logger('HomeBloc');
   EmailService? _emailService;
@@ -516,13 +519,31 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   Future<_HomeRefreshTargetOutcome> _runEmailSessionSync() async {
+    final jid = _xmppService.myJid;
+    final epoch = _xmppService.lifecycleEpoch;
     await _silentSyncTask;
     final emailService = _emailService;
     if (emailService == null) {
       return _HomeRefreshTargetOutcome.skipped;
     }
+    bool isCurrent() =>
+        _xmppService.lifecycleEpoch == epoch &&
+        identical(_emailService, emailService);
+    if (jid == null || !isCurrent()) {
+      return _HomeRefreshTargetOutcome.failure;
+    }
     try {
-      final didSync = await emailService.syncSessionState();
+      final recoverSetup = _recoverEmailSetup;
+      if (recoverSetup != null &&
+          !await emailService.canReconnectConfiguredSession(jid: jid)) {
+        if (!isCurrent() || !await recoverSetup(jid)) {
+          return _HomeRefreshTargetOutcome.failure;
+        }
+      }
+      if (!isCurrent()) {
+        return _HomeRefreshTargetOutcome.failure;
+      }
+      final didSync = await emailService.syncSessionState(jid: jid);
       return didSync
           ? _HomeRefreshTargetOutcome.success
           : _HomeRefreshTargetOutcome.failure;

@@ -2920,6 +2920,8 @@ class _HomeBlocScope extends StatelessWidget {
         final settings = locate<SettingsCubit>().state;
         return HomeBloc(
           refreshLinkedXmpp: locate<LinkedXmppAccountService>().refreshForHome,
+          recoverEmailSetup: (jid) => locate<AuthenticationCubit>()
+              .recoverEmailSetupForHomeRefresh(jid),
           xmppService: locate<XmppService>(),
           emailService: settings.endpointConfig.smtpEnabled
               ? locate<EmailService>()

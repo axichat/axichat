@@ -19,6 +19,7 @@ import 'package:axichat/main.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
@@ -481,8 +482,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   int _failedLoginAttempts = 0;
   DateTime? _loginBackoffUntil;
   final _CoalescingAsyncQueue _pendingDeletionQueue = _CoalescingAsyncQueue();
-  final _CoalescingAsyncQueue _emailProvisioningRecoveryQueue =
-      _CoalescingAsyncQueue();
+  final AsyncQueue _emailProvisioningRecoveryQueue = AsyncQueue();
   DateTime? _lastEmailProvisioningRecoveryAt;
   _AuthenticationAttempt? _activeAuthenticationAttempt;
   bool _startupAutologinPaused = false;
@@ -2151,6 +2151,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     try {
       await _attemptEmailProvisioningRecovery(
+        jid: jid,
         allowAutoLogout: allowAutoLogout,
         emailReconnectGeneration: emailReconnectGeneration,
       );
@@ -2349,35 +2350,68 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
+  Future<bool> recoverEmailSetupForHomeRefresh(String jid) async {
+    final emailService = _emailService;
+    final generation = _emailReconnectGeneration;
+    bool isCurrent() =>
+        state.allowsForegroundAccess &&
+        endpointConfig.smtpEnabled &&
+        _emailReconnectGenerationIsCurrent(generation) &&
+        identical(_emailService, emailService) &&
+        sameNormalizedAddressValue(_xmppService.myJid, jid);
+    if (emailService == null || !isCurrent()) return false;
+
+    await _deferredEmailProvisioningCompleter?.future;
+    if (!isCurrent()) return false;
+    await _attemptEmailProvisioningRecovery(
+      jid: jid,
+      allowAutoLogout: false,
+      emailReconnectGeneration: generation,
+      explicitRefresh: true,
+    );
+    return isCurrent() &&
+        await emailService.canReconnectConfiguredSession(jid: jid) &&
+        isCurrent();
+  }
+
   Future<void> _attemptEmailProvisioningRecovery({
+    required String jid,
     required bool allowAutoLogout,
     required int emailReconnectGeneration,
+    bool explicitRefresh = false,
   }) async {
     if (!state.allowsAuthenticatedOperations) {
       return;
     }
-    await _emailProvisioningRecoveryQueue.enqueue(() async {
+    await _emailProvisioningRecoveryQueue.run(() async {
       if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration) ||
-          !state.allowsAuthenticatedOperations) {
+          !state.allowsAuthenticatedOperations ||
+          !sameNormalizedAddressValue(_xmppService.myJid, jid)) {
         return;
       }
       const cooldown = Duration(seconds: 30);
       final now = DateTime.timestamp();
       final lastAttempt = _lastEmailProvisioningRecoveryAt;
-      if (lastAttempt != null && now.difference(lastAttempt) < cooldown) {
+      if (!explicitRefresh &&
+          lastAttempt != null &&
+          now.difference(lastAttempt) < cooldown) {
         return;
       }
       _lastEmailProvisioningRecoveryAt = now;
       await _attemptEmailProvisioningRecoveryInternal(
+        jid: jid,
         allowAutoLogout: allowAutoLogout,
         emailReconnectGeneration: emailReconnectGeneration,
+        explicitRefresh: explicitRefresh,
       );
     });
   }
 
   Future<void> _attemptEmailProvisioningRecoveryInternal({
+    required String jid,
     required bool allowAutoLogout,
     required int emailReconnectGeneration,
+    required bool explicitRefresh,
   }) async {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
@@ -2394,13 +2428,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final lastError = _lastEmailProvisioningError;
     final syncState = emailService.syncState;
-    if (!(lastError?.isRecoverable ?? false) &&
+    if (explicitRefresh) {
+      if (await emailService.canReconnectConfiguredSession(jid: jid)) return;
+    } else if (!(lastError?.isRecoverable ?? false) &&
         !(lastError == null && syncState.requiresAttention) &&
         emailService.hasActiveSession) {
-      return;
-    }
-    final jid = _xmppService.myJid;
-    if (jid == null || jid.trim().isEmpty) {
       return;
     }
     final secrets = await _readDatabaseSecrets(jid);
@@ -2421,23 +2453,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
-    final storedPassword = _nonEmptyPassword(account?.password);
-    final storedAddress = _normalizedCredentialAddress(account?.address);
-    final activeAccount = emailService.activeAccount;
-    final activePassword = _nonEmptyPassword(activeAccount?.password);
-    final activeAddress = _normalizedCredentialAddress(activeAccount?.address);
-    final sessionCredentials = emailService.sessionCredentials;
-    String? sessionPassword;
-    String? sessionAddress;
-    if (sessionCredentials != null &&
-        sameNormalizedAddressValue(sessionCredentials.address, jid)) {
-      sessionPassword = _nonEmptyPassword(sessionCredentials.password);
-      sessionAddress = _normalizedCredentialAddress(sessionCredentials.address);
+    if (account != null && !sameNormalizedAddressValue(account.address, jid)) {
+      return;
     }
-    final provisioningPasswordCandidate =
-        storedPassword ?? sessionPassword ?? activePassword;
-    final provisioningAddressCandidate =
-        storedAddress ?? sessionAddress ?? activeAddress;
+    final sessionCredentials = emailService.sessionCredentials;
+    final sessionPassword =
+        sessionCredentials != null &&
+            sameNormalizedAddressValue(sessionCredentials.address, jid)
+        ? _nonEmptyPassword(sessionCredentials.password)
+        : null;
+    final password = _nonEmptyPassword(account?.password) ?? sessionPassword;
     final rememberMe = await loadRememberMeChoice();
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
@@ -2449,35 +2474,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       enforceProvisioning: false,
       allowOfflineOnRecoverable: true,
       mode: _EmailProvisioningMode.deferred,
-      emailPassword: provisioningPasswordCandidate,
-      addressOverride: provisioningAddressCandidate,
+      emailPassword: password,
       persistCredentials: rememberMe,
+      allowAutoLogout: allowAutoLogout,
       emailReconnectGeneration: emailReconnectGeneration,
     );
-    final fatalError = _lastEmailProvisioningError;
-    if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
-      return;
-    }
-    if (fatalError is EmailProvisioningAuthenticationFailedException &&
-        state.allowsAuthenticatedOperations) {
-      if (!allowAutoLogout) {
-        _log.fine(
-          'Skipping email provisioning auto-logout after non-recoverable '
-          'desktop lifecycle recovery failure.',
-        );
-        return;
-      }
-      final failureMessage = AuthKeyMessage(
-        _authMessageKeyForEmailProvisioningFailure(fatalError),
-      );
-      await _endAuthenticationSession(
-        reason: _AuthenticationSessionEndReason.emailAuthenticationFailure,
-        expectedJid: jid,
-        expectedGeneration: emailReconnectGeneration,
-        failureMessage: failureMessage,
-      );
-      return;
-    }
   }
 
   Future<void> _handleForegroundServiceActiveChanged() async {
@@ -2756,7 +2757,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     _ownedHttpClient?.close();
     _pendingDeletionQueue.dispose();
-    _emailProvisioningRecoveryQueue.dispose();
     return super.close();
   }
 
@@ -4076,6 +4076,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     provisioning.EmailProvisioningCredentials? emailCredentials,
     String? addressOverride,
     bool persistCredentials = true,
+    bool allowAutoLogout = true,
     int? emailReconnectGeneration,
   }) async {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
@@ -4130,6 +4131,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       if (error is EmailProvisioningAuthenticationFailedException) {
         _lastEmailProvisioningError = error;
+        if (!allowAutoLogout) return _ProvisioningStatus.blockedFatal;
         final active = _activeAuthenticationAttempt;
         if (state is AuthenticationInProgress &&
             active != null &&
