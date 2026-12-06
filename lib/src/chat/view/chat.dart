@@ -7649,16 +7649,14 @@ class _ChatState extends State<_ChatSession> {
     String messageId, {
     String? previousMessageId,
   }) {
-    final trimmedMessageId = messageId.trim();
-    if (trimmedMessageId.isEmpty) {
+    if (messageId.trim().isEmpty) {
       return null;
     }
-    final trimmedPreviousMessageId = previousMessageId?.trim();
-    _previousTappedMessageId = trimmedPreviousMessageId?.isNotEmpty == true
-        ? trimmedPreviousMessageId
+    _previousTappedMessageId = previousMessageId?.trim().isNotEmpty == true
+        ? previousMessageId
         : null;
-    _lastTappedMessageId = trimmedMessageId;
-    return trimmedMessageId;
+    _lastTappedMessageId = messageId;
+    return messageId;
   }
 
   bool _shouldArmWebViewAutoScrollTarget(
@@ -8100,18 +8098,17 @@ class _ChatState extends State<_ChatSession> {
   }
 
   ChatTimelineMessageItem? _timelineMessageItemForId(String? messageId) {
-    final trimmedMessageId = messageId?.trim();
-    if (trimmedMessageId == null || trimmedMessageId.isEmpty) {
+    if (messageId == null || messageId.trim().isEmpty) {
       return null;
     }
     for (final item in _cachedTimelineItems) {
       if (item is! ChatTimelineMessageItem) {
         continue;
       }
-      if (item.id == trimmedMessageId ||
-          item.messageModel.stanzaID == trimmedMessageId ||
+      if (item.id == messageId ||
+          item.messageModel.stanzaID == messageId ||
           item.meetingEmail?.messages.any(
-                (part) => part.stanzaID == trimmedMessageId,
+                (part) => part.stanzaID == messageId,
               ) ==
               true) {
         return item;
@@ -10538,16 +10535,11 @@ class _ChatState extends State<_ChatSession> {
     if (requestId == 0 || requestId == _handledPendingOpenMessageRequestId) {
       return;
     }
-    final pendingChatJid = chatsState.pendingOpenMessageChatJid?.trim();
-    final pendingReferenceId = chatsState.pendingOpenMessageReferenceId?.trim();
-    final chatId = context.read<ChatBloc>().state.chat?.chatId.trim();
-    if (pendingChatJid == null ||
-        pendingChatJid.isEmpty ||
-        pendingReferenceId == null ||
-        pendingReferenceId.isEmpty ||
-        chatId == null ||
-        chatId.isEmpty ||
-        pendingChatJid != chatId) {
+    final selection = chatsState.navigation.pendingOpenMessage;
+    if (selection == null ||
+        selection.chatId.trim().isEmpty ||
+        selection.referenceId.trim().isEmpty ||
+        selection.chatId != context.read<ChatBloc>().state.chat?.chatId) {
       return;
     }
     _handledPendingOpenMessageRequestId = requestId;
@@ -10556,9 +10548,8 @@ class _ChatState extends State<_ChatSession> {
     );
     context.read<ChatBloc>().add(
       ChatImportantMessageSelected(
-        pendingReferenceId,
-        exactStanzaId:
-            chatsState.navigation.pendingOpenMessage?.exactStanzaId == true,
+        selection.referenceId,
+        exactStanzaId: selection.exactStanzaId,
       ),
     );
   }

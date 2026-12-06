@@ -5786,8 +5786,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatImportantMessageSelected event,
     Emitter<ChatState> emit,
   ) async {
-    final messageId = event.messageReferenceId.trim();
-    if (messageId.isEmpty) {
+    final messageId = event.exactStanzaId
+        ? event.messageReferenceId
+        : event.messageReferenceId.trim();
+    if (messageId.trim().isEmpty) {
       return;
     }
     final chat = state.chat;

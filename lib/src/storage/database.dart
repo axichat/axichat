@@ -3956,12 +3956,11 @@ ORDER BY
     required String beforeMessageId,
     int? beforeDeltaMsgId,
   }) async {
-    final normalizedMessageId = beforeMessageId.trim();
-    if (normalizedMessageId.isNotEmpty) {
+    if (beforeMessageId.trim().isNotEmpty) {
       final row =
           await (_chatMessagesCountJoin(jid: jid, filter: filter)
                 ..addColumns([messages.rowId])
-                ..where(messages.stanzaID.equals(normalizedMessageId)))
+                ..where(messages.stanzaID.equals(beforeMessageId)))
               .getSingleOrNull();
       final rowId = row?.read(messages.rowId);
       if (rowId != null) {
