@@ -41,7 +41,10 @@ extension HostedAccountSnapshotText on HostedAccountSnapshot {
       return l10n.hostedAccessSelfHosted;
     }
     return switch (externalSendingAllowed) {
-      true => l10n.hostedAccessAllowed,
+      true =>
+        entitlement?.isIncluded == true
+            ? l10n.hostedAccessIncluded
+            : l10n.hostedAccessAllowed,
       false => l10n.hostedAccessRestricted,
       null => l10n.hostedAccessUnknown,
     };
@@ -51,22 +54,12 @@ extension HostedAccountSnapshotText on HostedAccountSnapshot {
 extension ProfileAccountPolicy on ProfileState {
   bool get usesHostedPolicy => HostedAccountService.isHostedAccount(jid);
 
-  String? currentPlanLabel(AppLocalizations l10n) {
-    if (!usesHostedPolicy ||
-        hostedAccount.accountJid !=
-            HostedAccountService.normalizedAccountJid(jid)) {
-      return null;
+  HostedAccountSnapshot get sendingAccess {
+    final principal = HostedAccountService.normalizedAccountJid(jid);
+    if (principal != null && hostedAccount.accountJid == principal) {
+      return hostedAccount;
     }
-    final grant = hostedAccount.entitlement;
-    if (grant == null) return null;
-    if (grant.planName case final name?) return name;
-    if (!grant.billingSynced) return null;
-    return switch (hostedAccount.externalSendingAllowed) {
-      true => l10n.settingsPlanPro,
-      false when !grant.externalSending && grant.purchaseAvailable =>
-        l10n.settingsPlanFree,
-      _ => null,
-    };
+    return HostedAccountSnapshot(accountJid: principal);
   }
 }
 

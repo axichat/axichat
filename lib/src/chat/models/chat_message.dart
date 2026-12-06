@@ -45,6 +45,7 @@ enum ChatMessageKey {
   messageErrorOmemoCompromisedDevice,
   chatComposerEmptyMessage,
   chatComposerEmailUnavailable,
+  externalSendingUnavailable,
   chatComposerFileUploadUnavailable,
   chatAttachmentTooLargeMessageDefault,
   chatComposerSelectRecipient,
@@ -189,6 +190,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatComposerEmptyMessage => l10n.chatComposerEmptyMessage,
     ChatMessageKey.chatComposerEmailUnavailable =>
       l10n.chatComposerEmailUnavailable,
+    ChatMessageKey.externalSendingUnavailable =>
+      l10n.conversationAccountPlanRestricted,
     ChatMessageKey.chatComposerFileUploadUnavailable =>
       l10n.chatComposerFileUploadUnavailable,
     ChatMessageKey.chatAttachmentTooLargeMessageDefault =>

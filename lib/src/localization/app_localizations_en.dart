@@ -340,7 +340,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not confirm email sending access';
 
   @override
-  String get conversationAccountPlanRestricted => 'Pro required';
+  String get conversationAccountPlanRestricted =>
+      'External sending access is unavailable';
 
   @override
   String get conversationAccountCurrent => 'Current';
@@ -364,7 +365,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Current plan';
+  String get settingsCurrentPlan => 'Sending access';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -3266,7 +3267,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Sending from a connected mailbox requires a paid axi.im account. You can use your main account in a separate chat without changing this chat’s history.';
+      'Sending from this mailbox is currently unavailable. You can use your main account in a separate chat.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Upgrade';
@@ -10758,6 +10759,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostedAccessAllowed => 'External email sending enabled';
+
+  @override
+  String get hostedAccessIncluded =>
+      'External sending is included at no charge';
 
   @override
   String get hostedAccessRestricted =>

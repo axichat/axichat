@@ -57,7 +57,6 @@ import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/bloc/chat_search_cubit.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/chat/models/pinned_message_item.dart';
 import 'package:axichat/src/chat/models/chat_timeline_projection.dart';
 import 'package:axichat/src/chat/models/rfc_email_group.dart';

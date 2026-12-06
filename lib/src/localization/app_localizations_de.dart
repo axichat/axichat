@@ -346,7 +346,8 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Berechtigung zum E-Mail-Versand konnte nicht bestätigt werden';
 
   @override
-  String get conversationAccountPlanRestricted => 'Pro erforderlich';
+  String get conversationAccountPlanRestricted =>
+      'Keine Berechtigung für den externen Versand';
 
   @override
   String get conversationAccountCurrent => 'Aktuell';
@@ -370,7 +371,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Aktueller Tarif';
+  String get settingsCurrentPlan => 'Versandberechtigung';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -3339,7 +3340,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat des Hauptkontos fortfahren, ohne den Verlauf dieses Chats zu ändern.';
+      'Der Versand über dieses Postfach ist derzeit nicht verfügbar. Sie können Ihr Hauptkonto in einem separaten Chat verwenden.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Tarif upgraden';
@@ -10960,6 +10961,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get hostedAccessAllowed =>
       'Versand über externe E-Mail-Konten aktiviert';
+
+  @override
+  String get hostedAccessIncluded =>
+      'Der externe Versand ist kostenlos enthalten';
 
   @override
   String get hostedAccessRestricted =>

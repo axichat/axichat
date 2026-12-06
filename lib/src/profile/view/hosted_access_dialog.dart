@@ -2,8 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/capability.dart';
-import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/hosted_account/hosted_account_service.dart';
@@ -52,8 +50,11 @@ class HostedAccountAccessButton extends StatelessWidget {
           overflowAlignment: OverflowBarAlignment.start,
           children: [
             Text(label ?? context.l10n.settingsCurrentPlan),
-            if (state.currentPlanLabel(context.l10n) case final name?)
-              Text(name, style: context.textTheme.supporting),
+            if (state.usesHostedPolicy)
+              Text(
+                state.sendingAccess.statusLabel(context.l10n),
+                style: context.textTheme.supporting,
+              ),
           ],
         ),
         onPressed: () => showHostedAccountAccessDialog(
@@ -105,7 +106,7 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
     return BlocConsumer<ProfileCubit, ProfileState>(
       listenWhen: (previous, current) =>
           previous.jid != current.jid ||
-          previous.hostedAccount.failure != current.hostedAccount.failure,
+          previous.sendingAccess.failure != current.sendingAccess.failure,
       listener: (context, state) {
         if (state.jid != widget.accountJid) {
           _password.clear();
@@ -113,7 +114,7 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           Navigator.of(context).pop();
           return;
         }
-        if (state.hostedAccount.failure case final failure?) {
+        if (state.sendingAccess.failure case final failure?) {
           ShadToaster.maybeOf(
             context,
           )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
@@ -121,22 +122,11 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
       },
       builder: (context, state) => AxiDialog(
         title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
-        description:
-            state.usesHostedPolicy && !Capability.canOpenExternalAccountPages
-            ? Text(context.l10n.settingsSubscriptionManagement)
-            : null,
         actions: [
-          if (Capability.canOpenHostedAccountPages(state.jid))
-            AxiLink(
-              text: context.l10n.accountWebsiteBillingAction,
-              link: billingUrl,
-              inline: true,
-              confirmBeforeOpen: false,
-            ),
           if (state.usesHostedPolicy)
             AxiButton.primary(
-              loading: state.hostedAccount.refreshing,
-              onPressed: state.hostedAccount.refreshing ? null : _refresh,
+              loading: state.sendingAccess.refreshing,
+              onPressed: state.sendingAccess.refreshing ? null : _refresh,
               child: Text(context.l10n.hostedAccessRefresh),
             ),
           AxiButton.secondary(
@@ -148,28 +138,27 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (state.currentPlanLabel(context.l10n) case final name?)
-              Text(name),
-            Text(state.hostedAccount.statusLabel(context.l10n)),
-            if (state.hostedAccount.entitlement?.billingSynced == false) ...[
+            Text(state.sendingAccess.statusLabel(context.l10n)),
+            if (state.sendingAccess.entitlement?.billingSyncPending ==
+                true) ...[
               SizedBox(height: context.spacing.s),
               Text(context.l10n.hostedAccessSyncPending),
             ],
-            if (state.hostedAccount.failure ==
+            if (state.sendingAccess.failure ==
                     HostedRefreshFailure.credentialsRequired ||
-                state.hostedAccount.failure ==
+                state.sendingAccess.failure ==
                     HostedRefreshFailure.authentication) ...[
               SizedBox(height: context.spacing.m),
               PasswordInput(
                 controller: _password,
                 semanticsLabel: context.l10n.hostedAccessMailPassword,
-                enabled: !state.hostedAccount.refreshing,
+                enabled: !state.sendingAccess.refreshing,
               ),
               SizedBox(height: context.spacing.s),
               PasswordInput(
                 controller: _xmppPassword,
                 semanticsLabel: context.l10n.hostedAccessXmppPassword,
-                enabled: !state.hostedAccount.refreshing,
+                enabled: !state.sendingAccess.refreshing,
               ),
             ],
           ],

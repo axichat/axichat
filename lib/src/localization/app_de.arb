@@ -95,11 +95,11 @@
   "conversationAccountDisabled": "In Einstellungen deaktiviert",
   "conversationAccountSignInRequired": "Erneut anmelden",
   "conversationAccountAccessUnknown": "Die Berechtigung zum E-Mail-Versand konnte nicht bestätigt werden",
-  "conversationAccountPlanRestricted": "Pro erforderlich",
+  "conversationAccountPlanRestricted": "Keine Berechtigung für den externen Versand",
   "conversationAccountCurrent": "Aktuell",
   "chatsRemoveConfirmMessage": "{chatTitle} aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {1 Chat aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.} other {# Chats aus der Chatliste entfernen? Nachrichten bleiben erhalten, sofern du sie nicht ebenfalls löschst.}}",
-  "settingsCurrentPlan": "Aktueller Tarif",
+  "settingsCurrentPlan": "Versandberechtigung",
   "settingsPlanFree": "Free",
   "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "Nicht verfügbar",
@@ -4249,7 +4249,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat des Hauptkontos fortfahren, ohne den Verlauf dieses Chats zu ändern.",
+  "chatExternalMailboxReadOnlyDescription": "Der Versand über dieses Postfach ist derzeit nicht verfügbar. Sie können Ihr Hauptkonto in einem separaten Chat verwenden.",
   "chatExternalMailboxUpgrade": "Tarif upgraden",
   "chatExternalMailboxNotLinked": "Nur gesendete Nachrichten · Verbinde {mailbox} auf diesem Gerät, um eingehende E-Mails und den Verlauf zu erhalten.",
   "@chatExternalMailboxNotLinked": {
@@ -4464,6 +4464,7 @@
   "spamSourceAxichat": "In Axichat als Spam markiert",
   "spamSourceProvider": "Im Spam-Ordner deines Anbieters",
   "hostedAccessAllowed": "Versand über externe E-Mail-Konten aktiviert",
+  "hostedAccessIncluded": "Der externe Versand ist kostenlos enthalten",
   "hostedAccessRestricted": "Versand über externe E-Mail-Konten für dieses Konto nicht verfügbar",
   "hostedAccessUnknown": "Die Sendeberechtigung wurde noch nicht bestätigt",
   "hostedAccessSelfHosted": "Alle Client-Funktionen aktiviert",

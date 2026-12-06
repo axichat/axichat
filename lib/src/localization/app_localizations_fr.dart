@@ -347,7 +347,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de confirmer l’autorisation d’envoyer des e-mails';
 
   @override
-  String get conversationAccountPlanRestricted => 'Pro requis';
+  String get conversationAccountPlanRestricted =>
+      'Le droit d’envoi externe est indisponible';
 
   @override
   String get conversationAccountCurrent => 'Actuel';
@@ -371,7 +372,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Offre actuelle';
+  String get settingsCurrentPlan => 'Droit d’envoi';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -3343,7 +3344,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.';
+      'L’envoi depuis cette boîte mail est actuellement indisponible. Vous pouvez utiliser votre compte principal dans une discussion séparée.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Passer à une offre supérieure';
@@ -10993,6 +10994,9 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get hostedAccessAllowed =>
       'Envoi depuis les comptes e-mail externes activé';
+
+  @override
+  String get hostedAccessIncluded => 'L’envoi externe est inclus sans frais';
 
   @override
   String get hostedAccessRestricted =>

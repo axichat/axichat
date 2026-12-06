@@ -9631,6 +9631,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } on FileSystemException catch (error, stackTrace) {
       _log.safeWarning(_messageResendFailedLogMessage, error, stackTrace);
       failureMessage = ChatMessageKey.chatAttachmentSendFailed;
+    } on EmailServiceExternalSendingUnavailableException {
+      failureMessage = ChatMessageKey.externalSendingUnavailable;
     } on EmailServiceStoppingException catch (error, stackTrace) {
       _log.safeWarning(_emailResendFailedLogMessage, error, stackTrace);
       failureMessage = ChatMessageKey.chatEmailResendFailedDetails;
@@ -10202,9 +10204,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           state.copyWith(composerError: ChatMessageKey.emailSubmissionUnknown),
         );
         return false;
-      case EmailSubmissionNotSubmitted():
+      case EmailSubmissionNotSubmitted(:final error):
         emit(
-          state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+          state.copyWith(
+            composerError:
+                error is EmailServiceExternalSendingUnavailableException
+                ? ChatMessageKey.externalSendingUnavailable
+                : ChatMessageKey.chatComposerSendFailed,
+          ),
         );
         return false;
     }
@@ -11657,6 +11664,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     FanOutSendReport report,
   ) {
     final failures = report.statuses.where((status) => status.isFailure);
+    if (failures.any(
+      (status) =>
+          status.error is EmailServiceExternalSendingUnavailableException,
+    )) {
+      return ChatMessageKey.externalSendingUnavailable;
+    }
     if (failures.isNotEmpty &&
         failures.every(
           (status) => status.error is FanOutResolveFailedException,
@@ -11874,7 +11887,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } on EmailServiceException catch (error, stackTrace) {
       _log.warning('Failed to send fan-out message', error, stackTrace);
       emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+        state.copyWith(
+          composerError:
+              error is EmailServiceExternalSendingUnavailableException
+              ? ChatMessageKey.externalSendingUnavailable
+              : ChatMessageKey.chatComposerSendFailed,
+        ),
       );
       return const _ChatEmailSendUnitResult(succeeded: false);
     }
@@ -12322,6 +12340,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
         return _acceptEmailSubmission(messageId, emit);
       }
+    } on EmailServiceExternalSendingUnavailableException {
+      rethrow;
     } on DeltaChatException catch (error, stackTrace) {
       _log.warning(_emailResendFailedLogMessage, error, stackTrace);
       final mappedError = DeltaErrorMapper.resolve(error.message);

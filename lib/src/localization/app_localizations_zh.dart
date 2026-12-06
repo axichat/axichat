@@ -296,7 +296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountAccessUnknown => '无法确认邮件发送权限';
 
   @override
-  String get conversationAccountPlanRestricted => '需要 Pro';
+  String get conversationAccountPlanRestricted => '外部发送权限不可用';
 
   @override
   String get conversationAccountCurrent => '当前';
@@ -317,7 +317,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => '当前套餐';
+  String get settingsCurrentPlan => '发送权限';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -3075,7 +3075,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '通过已连接邮箱发送邮件需要付费 axi.im 账户。你可以在主账户的聊天中继续，而不更改当前聊天的历史记录。';
+      '目前无法从此邮箱发送。您可以在另一个聊天中使用主账户。';
 
   @override
   String get chatExternalMailboxUpgrade => '升级';
@@ -10171,6 +10171,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostedAccessAllowed => '已启用外部邮箱发送';
 
   @override
+  String get hostedAccessIncluded => '外部发送免费提供';
+
+  @override
   String get hostedAccessRestricted => '此账户无法使用外部邮箱发送';
 
   @override
@@ -10722,7 +10725,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountAccessUnknown => '無法確認郵件傳送權限';
 
   @override
-  String get conversationAccountPlanRestricted => '需要 Pro';
+  String get conversationAccountPlanRestricted => '外部傳送權限無法使用';
 
   @override
   String get conversationAccountCurrent => '目前';
@@ -10743,7 +10746,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get settingsCurrentPlan => '目前方案';
+  String get settingsCurrentPlan => '傳送權限';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -13502,7 +13505,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      '透過已連接郵箱傳送郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不變更目前聊天的歷史記錄。';
+      '目前無法從此郵箱傳送。您可以在另一個聊天中使用主要帳戶。';
 
   @override
   String get chatExternalMailboxUpgrade => '升級';
@@ -20597,6 +20600,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get hostedAccessAllowed => '已啟用外部郵箱傳送';
+
+  @override
+  String get hostedAccessIncluded => '外部傳送免費提供';
 
   @override
   String get hostedAccessRestricted => '此帳戶無法使用外部郵箱傳送';

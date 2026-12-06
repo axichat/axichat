@@ -35,27 +35,6 @@ class Capability {
 
   bool get canFssBatchOperation => !Platform.isWindows;
 
-  Uri? externalUpgradeUriFor(String principalAccountJid) =>
-      canOpenHostedAccountPages(principalAccountJid)
-      ? externalUpgradeUri
-      : null;
-
-  Uri? get externalUpgradeUri {
-    if (!canOpenExternalAccountPages) return null;
-    final uri = Uri.tryParse(
-      const String.fromEnvironment('AXICHAT_UPGRADE_URL'),
-    );
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      return null;
-    }
-    return uri;
-  }
-
   String get discoClient {
     if (Platform.isAndroid) {
       return 'phone';

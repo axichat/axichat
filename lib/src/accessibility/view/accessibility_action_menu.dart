@@ -3483,6 +3483,8 @@ class _AccessibilityComposerSurfaceState
           AccessibilityActionError.draftSendConflict,
         DraftSendFailureType.sendInProgress =>
           AccessibilityActionError.draftSendInProgress,
+        DraftSendFailureType.externalSendingUnavailable =>
+          AccessibilityActionError.externalSendingUnavailable,
         DraftSendFailureType.forwardDownloadRequired ||
         DraftSendFailureType.sendFailed ||
         null => AccessibilityActionError.draftSendFailed,

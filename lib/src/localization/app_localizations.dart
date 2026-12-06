@@ -616,7 +616,7 @@ abstract class AppLocalizations {
   /// No description provided for @conversationAccountPlanRestricted.
   ///
   /// In en, this message translates to:
-  /// **'Pro required'**
+  /// **'External sending access is unavailable'**
   String get conversationAccountPlanRestricted;
 
   /// Label below the address of the account the conversation currently uses.
@@ -640,7 +640,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsCurrentPlan.
   ///
   /// In en, this message translates to:
-  /// **'Current plan'**
+  /// **'Sending access'**
   String get settingsCurrentPlan;
 
   /// No description provided for @settingsPlanFree.
@@ -5713,7 +5713,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatExternalMailboxReadOnlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Sending from a connected mailbox requires a paid axi.im account. You can use your main account in a separate chat without changing this chat’s history.'**
+  /// **'Sending from this mailbox is currently unavailable. You can use your main account in a separate chat.'**
   String get chatExternalMailboxReadOnlyDescription;
 
   /// No description provided for @chatExternalMailboxUpgrade.
@@ -18414,6 +18414,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'External email sending enabled'**
   String get hostedAccessAllowed;
+
+  /// No description provided for @hostedAccessIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'External sending is included at no charge'**
+  String get hostedAccessIncluded;
 
   /// No description provided for @hostedAccessRestricted.
   ///

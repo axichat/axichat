@@ -1593,9 +1593,6 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final upgradeUri = const Capability().externalUpgradeUriFor(
-      principalAccountJid,
-    );
     return Semantics(
       liveRegion: true,
       child: _ComposerAttachedBannerSurface(
@@ -1626,15 +1623,6 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
               runSpacing: spacing.s,
               children: [
                 if (availability ==
-                        EmailSendingAvailability.subscriptionRequired &&
-                    upgradeUri != null)
-                  AxiLink(
-                    text: context.l10n.chatExternalMailboxUpgrade,
-                    link: upgradeUri.toString(),
-                    inline: true,
-                    confirmBeforeOpen: false,
-                  )
-                else if (availability ==
                         EmailSendingAvailability.eligibilityUnknown ||
                     availability ==
                         EmailSendingAvailability.subscriptionRequired)

@@ -95,11 +95,11 @@
   "conversationAccountDisabled": "Désactivé dans les paramètres",
   "conversationAccountSignInRequired": "Reconnectez-vous",
   "conversationAccountAccessUnknown": "Impossible de confirmer l’autorisation d’envoyer des e-mails",
-  "conversationAccountPlanRestricted": "Pro requis",
+  "conversationAccountPlanRestricted": "Le droit d’envoi externe est indisponible",
   "conversationAccountCurrent": "Actuel",
   "chatsRemoveConfirmMessage": "Retirer {chatTitle} de la liste des discussions ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {Retirer 1 discussion de la liste ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.} other {Retirer # discussions de la liste ? Les messages seront conservés, sauf si vous choisissez aussi de les supprimer.}}",
-  "settingsCurrentPlan": "Offre actuelle",
+  "settingsCurrentPlan": "Droit d’envoi",
   "settingsPlanFree": "Free",
   "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "Indisponible",
@@ -4249,7 +4249,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte mail connectée nécessite un compte axi.im payant. Vous pouvez continuer dans la discussion du compte principal sans modifier l’historique de cette discussion.",
+  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis cette boîte mail est actuellement indisponible. Vous pouvez utiliser votre compte principal dans une discussion séparée.",
   "chatExternalMailboxUpgrade": "Passer à une offre supérieure",
   "chatExternalMailboxNotLinked": "Messages envoyés uniquement · Connectez {mailbox} sur cet appareil pour recevoir les e-mails entrants et accéder à l’historique.",
   "@chatExternalMailboxNotLinked": {
@@ -4464,6 +4464,7 @@
   "spamSourceAxichat": "Marqué comme indésirable dans Axichat",
   "spamSourceProvider": "Dans le dossier indésirable de votre fournisseur",
   "hostedAccessAllowed": "Envoi depuis les comptes e-mail externes activé",
+  "hostedAccessIncluded": "L’envoi externe est inclus sans frais",
   "hostedAccessRestricted": "Envoi depuis les comptes e-mail externes indisponible pour ce compte",
   "hostedAccessUnknown": "Le droit d’envoi n’a pas encore été confirmé",
   "hostedAccessSelfHosted": "Toutes les fonctions du client sont activées",

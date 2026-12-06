@@ -346,7 +346,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo confirmar el permiso para enviar correo';
 
   @override
-  String get conversationAccountPlanRestricted => 'Se requiere Pro';
+  String get conversationAccountPlanRestricted =>
+      'El permiso de envío externo no está disponible';
 
   @override
   String get conversationAccountCurrent => 'Actual';
@@ -370,7 +371,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Plan actual';
+  String get settingsCurrentPlan => 'Permiso de envío';
 
   @override
   String get settingsPlanFree => 'Free';
@@ -3324,7 +3325,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.';
+      'El envío desde este buzón no está disponible en este momento. Puedes usar tu cuenta principal en otro chat.';
 
   @override
   String get chatExternalMailboxUpgrade => 'Mejorar el plan';
@@ -10944,6 +10945,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hostedAccessAllowed => 'Envío de correo externo habilitado';
+
+  @override
+  String get hostedAccessIncluded => 'El envío externo está incluido sin coste';
 
   @override
   String get hostedAccessRestricted =>

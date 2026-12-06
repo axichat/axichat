@@ -31,6 +31,7 @@ final class HostedEntitlement extends Equatable {
     required this.expiresAt,
     required this.billingSynced,
     required this.entitlements,
+    this.accessPolicy,
     this.planName,
     this.purchaseAvailable = false,
   });
@@ -40,11 +41,16 @@ final class HostedEntitlement extends Equatable {
   final DateTime? expiresAt;
   final bool billingSynced;
   final List<String> entitlements;
+  final String? accessPolicy;
   final String? planName;
   final bool purchaseAvailable;
 
+  bool get isIncluded => accessPolicy == 'included';
+
+  bool get billingSyncPending => !isIncluded && !billingSynced;
+
   bool allowsExternalSending(DateTime now) =>
-      externalSending && (expiresAt == null || now.isBefore(expiresAt!));
+      externalSending && expiresAt != null && now.isBefore(expiresAt!);
 
   factory HostedEntitlement.fromJson(Object? value) {
     if (value
@@ -64,6 +70,10 @@ final class HostedEntitlement extends Equatable {
         throw const FormatException('Invalid entitlement list.');
       }
       return HostedEntitlement(
+        accessPolicy: switch (value['access_policy']) {
+          final String policy => policy,
+          _ => null,
+        },
         purchaseAvailable:
             value['billing_action'] == 'purchase' &&
             value['subscription_management_required'] == false,
@@ -94,6 +104,7 @@ final class HostedEntitlement extends Equatable {
         ? 0
         : expiresAt!.millisecondsSinceEpoch ~/ 1000,
     'billing_synced': billingSynced,
+    if (accessPolicy != null) 'access_policy': accessPolicy,
     if (purchaseAvailable) ...{
       'billing_action': 'purchase',
       'subscription_management_required': false,
@@ -108,6 +119,7 @@ final class HostedEntitlement extends Equatable {
     externalSending,
     expiresAt,
     billingSynced,
+    accessPolicy,
     entitlements,
     planName,
     purchaseAvailable,
@@ -196,6 +208,14 @@ class HostedAccountService {
     if (!isHostedAccount(principal)) return true;
     if (principal != snapshot.accountJid) return null;
     return snapshot.entitlement?.allowsExternalSending(_now().toUtc());
+  }
+
+  DateTime? externalSendingDeadlineFor(String accountJid) {
+    if (externalSendingAllowedFor(accountJid) != true ||
+        normalizedAccountJid(accountJid) != snapshot.accountJid) {
+      return null;
+    }
+    return snapshot.entitlement?.expiresAt;
   }
 
   static String? normalizedAccountJid(String? value) {
@@ -504,7 +524,7 @@ class HostedAccountService {
                 })
                 .timeout(const Duration(seconds: 5));
           }
-          if (generation == _generation && !entitlement.billingSynced) {
+          if (generation == _generation && entitlement.billingSyncPending) {
             _scheduleRetry(const Duration(minutes: 1), generation);
           }
         case 400:

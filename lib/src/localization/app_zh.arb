@@ -95,11 +95,11 @@
   "conversationAccountDisabled": "已在设置中停用",
   "conversationAccountSignInRequired": "请重新登录",
   "conversationAccountAccessUnknown": "无法确认邮件发送权限",
-  "conversationAccountPlanRestricted": "需要 Pro",
+  "conversationAccountPlanRestricted": "外部发送权限不可用",
   "conversationAccountCurrent": "当前",
   "chatsRemoveConfirmMessage": "从聊天列表中移除 {chatTitle}？除非你同时选择删除消息，否则消息将保留。",
   "chatSelectionRemoveConfirmMessage": "{count, plural, other {从聊天列表中移除 # 个聊天？除非你同时选择删除消息，否则消息将保留。}}",
-  "settingsCurrentPlan": "当前套餐",
+  "settingsCurrentPlan": "发送权限",
   "settingsPlanFree": "Free",
   "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "暂不可用",
@@ -4249,7 +4249,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "通过已连接邮箱发送邮件需要付费 axi.im 账户。你可以在主账户的聊天中继续，而不更改当前聊天的历史记录。",
+  "chatExternalMailboxReadOnlyDescription": "目前无法从此邮箱发送。您可以在另一个聊天中使用主账户。",
   "chatExternalMailboxUpgrade": "升级",
   "chatExternalMailboxNotLinked": "仅限已发送的消息 · 在此设备上连接 {mailbox}，即可接收邮件并查看历史记录。",
   "@chatExternalMailboxNotLinked": {
@@ -4464,6 +4464,7 @@
   "spamSourceAxichat": "在 Axichat 中标记为垃圾邮件",
   "spamSourceProvider": "位于邮件服务商的垃圾邮件文件夹",
   "hostedAccessAllowed": "已启用外部邮箱发送",
+  "hostedAccessIncluded": "外部发送免费提供",
   "hostedAccessRestricted": "此账户无法使用外部邮箱发送",
   "hostedAccessUnknown": "发送权限尚未确认",
   "hostedAccessSelfHosted": "已启用所有客户端功能",

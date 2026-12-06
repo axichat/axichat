@@ -11,6 +11,8 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/models/email_submission_result.dart';
+import 'package:axichat/src/email/service/email_service.dart'
+    show EmailServiceExternalSendingUnavailableException;
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -43,6 +45,8 @@ const String _emailDeltaRpcShutdownProgressMethod =
     'axichat.email.shutdownProgress';
 const String _emailDeltaRpcStorageRelocationMethod =
     'axichat.email.storageRelocation';
+const String _emailDeltaRpcAuthorizeSubmissionMethod =
+    'axichat.email.authorizeSubmission';
 const String _emailDeltaRpcTypeKey = r'$type';
 const String _emailDeltaRuntimeOwnerPrefix = 'axichat.emailDeltaRuntimeOwner.';
 const String _emailDeltaWorkerOwnerPrefix = 'axichat.emailDeltaWorkerOwner.';
@@ -204,6 +208,8 @@ Object _emailDeltaRpcExceptionFromRpcError(json_rpc.RpcException exception) {
     'EmailDeltaWorkerRuntimeException' => EmailDeltaWorkerRuntimeException(
       message,
     ),
+    'EmailServiceExternalSendingUnavailableException' =>
+      const EmailServiceExternalSendingUnavailableException(),
     'StateError' => StateError(message),
     _ => EmailDeltaWorkerRuntimeException(message),
   };
@@ -242,6 +248,8 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       EmailSubmissionNotSubmitted(:final error) => {
         _emailDeltaRpcTypeKey: 'EmailSubmissionNotSubmitted',
         'error': _emailDeltaRpcErrorMessage(error),
+        if (error is EmailServiceExternalSendingUnavailableException)
+          'accessDenied': true,
       },
       EmailSubmissionUnknown(:final error) => {
         _emailDeltaRpcTypeKey: 'EmailSubmissionUnknown',
@@ -479,7 +487,9 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       localPersistenceFailed: map['localPersistenceFailed'] == true,
     ),
     'EmailSubmissionNotSubmitted' => EmailSubmissionNotSubmitted(
-      EmailDeltaWorkerRuntimeException(_stringValue(map['error'])),
+      map['accessDenied'] == true
+          ? const EmailServiceExternalSendingUnavailableException()
+          : EmailDeltaWorkerRuntimeException(_stringValue(map['error'])),
     ),
     'EmailSubmissionUnknown' => EmailSubmissionUnknown(
       EmailDeltaWorkerRuntimeException(_stringValue(map['error'])),
@@ -680,6 +690,10 @@ Map<String, bool> _boolMapValue(Object? value) {
 }
 
 class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
+  final _submissionAuthorizers =
+      <int, Future<DateTime?> Function(int accountId)>{};
+  int _nextSubmissionAuthorizationId = 0;
+
   EmailDeltaWorkerRuntime({
     String? Function()? xmppSelfJidProvider,
     Logger? logger,
@@ -1097,6 +1111,23 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
           _log.warning('Delta worker channel error.', error, stackTrace);
         },
       );
+      peer.registerMethod(_emailDeltaRpcAuthorizeSubmissionMethod, (
+        params,
+      ) async {
+        final values = _decodedRpcParams(params);
+        final requestId = values['requestId'];
+        final accountId = values['accountId'];
+        if (_logoutBlocked ||
+            _disposed ||
+            !identical(_peer, peer) ||
+            requestId is! int ||
+            accountId is! int) {
+          return null;
+        }
+        final authorize = _submissionAuthorizers[requestId];
+        final deadline = await authorize?.call(accountId);
+        return deadline?.millisecondsSinceEpoch;
+      });
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
       peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (params) {
         final phase = _decodedRpcParams(params)['phase'];
@@ -1357,6 +1388,20 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       throw const EmailDeltaWorkerRuntimeException('Delta worker stopped.');
     }
     return _decodeEmailDeltaRpcValue(result) as T;
+  }
+
+  Future<T> _withSubmissionAuthorization<T>(
+    Future<DateTime?> Function(int accountId)? authorize,
+    Future<T> Function(int? requestId) submit,
+  ) async {
+    if (authorize == null) return submit(null);
+    final requestId = _nextSubmissionAuthorizationId++;
+    _submissionAuthorizers[requestId] = authorize;
+    try {
+      return await submit(requestId);
+    } finally {
+      _submissionAuthorizers.remove(requestId);
+    }
   }
 
   Future<EmailSubmissionResult> _invokeSubmission(
@@ -1942,20 +1987,25 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invokeSubmission('sendText', {
-    'chatId': chatId,
-    'body': body,
-    'subject': subject,
-    'shareId': shareId,
-    'localBodyOverride': localBodyOverride,
-    'htmlBody': htmlBody,
-    'quotingStanzaId': quotingStanzaId,
-    'replyToRfc724Mid': replyToRfc724Mid,
-    'allowAutomaticThreading': allowAutomaticThreading,
-    'accountId': accountId,
-    'forcePlaintext': forcePlaintext,
-    'skipAutocrypt': skipAutocrypt,
-  });
+    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+  }) => _withSubmissionAuthorization(
+    authorizeSubmission,
+    (requestId) => _invokeSubmission('sendText', {
+      'chatId': chatId,
+      'authorizationId': requestId,
+      'body': body,
+      'subject': subject,
+      'shareId': shareId,
+      'localBodyOverride': localBodyOverride,
+      'htmlBody': htmlBody,
+      'quotingStanzaId': quotingStanzaId,
+      'replyToRfc724Mid': replyToRfc724Mid,
+      'allowAutomaticThreading': allowAutomaticThreading,
+      'accountId': accountId,
+      'forcePlaintext': forcePlaintext,
+      'skipAutocrypt': skipAutocrypt,
+    }),
+  );
 
   @override
   Future<EmailSubmissionResult> sendAttachment({
@@ -1971,20 +2021,25 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invokeSubmission('sendAttachment', {
-    'chatId': chatId,
-    'attachment': attachment,
-    'subject': subject,
-    'shareId': shareId,
-    'captionOverride': captionOverride,
-    'htmlCaption': htmlCaption,
-    'quotingStanzaId': quotingStanzaId,
-    'replyToRfc724Mid': replyToRfc724Mid,
-    'allowAutomaticThreading': allowAutomaticThreading,
-    'accountId': accountId,
-    'forcePlaintext': forcePlaintext,
-    'skipAutocrypt': skipAutocrypt,
-  });
+    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+  }) => _withSubmissionAuthorization(
+    authorizeSubmission,
+    (requestId) => _invokeSubmission('sendAttachment', {
+      'chatId': chatId,
+      'authorizationId': requestId,
+      'attachment': attachment,
+      'subject': subject,
+      'shareId': shareId,
+      'captionOverride': captionOverride,
+      'htmlCaption': htmlCaption,
+      'quotingStanzaId': quotingStanzaId,
+      'replyToRfc724Mid': replyToRfc724Mid,
+      'allowAutomaticThreading': allowAutomaticThreading,
+      'accountId': accountId,
+      'forcePlaintext': forcePlaintext,
+      'skipAutocrypt': skipAutocrypt,
+    }),
+  );
 
   @override
   Future<EmailSubmissionResult> sendCalendarAttachment({
@@ -2002,22 +2057,27 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-  }) => _invokeSubmission('sendCalendarAttachment', {
-    'chatId': chatId,
-    'attachment': attachment,
-    'method': method.icsValue,
-    'subject': subject,
-    'shareId': shareId,
-    'captionOverride': captionOverride,
-    'htmlCaption': htmlCaption,
-    'quotingStanzaId': quotingStanzaId,
-    'quotedMessageId': quotedMessageId,
-    'replyToRfc724Mid': replyToRfc724Mid,
-    'allowAutomaticThreading': allowAutomaticThreading,
-    'accountId': accountId,
-    'forcePlaintext': forcePlaintext,
-    'skipAutocrypt': skipAutocrypt,
-  });
+    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+  }) => _withSubmissionAuthorization(
+    authorizeSubmission,
+    (requestId) => _invokeSubmission('sendCalendarAttachment', {
+      'chatId': chatId,
+      'authorizationId': requestId,
+      'attachment': attachment,
+      'method': method.icsValue,
+      'subject': subject,
+      'shareId': shareId,
+      'captionOverride': captionOverride,
+      'htmlCaption': htmlCaption,
+      'quotingStanzaId': quotingStanzaId,
+      'quotedMessageId': quotedMessageId,
+      'replyToRfc724Mid': replyToRfc724Mid,
+      'allowAutomaticThreading': allowAutomaticThreading,
+      'accountId': accountId,
+      'forcePlaintext': forcePlaintext,
+      'skipAutocrypt': skipAutocrypt,
+    }),
+  );
 
   @override
   Future<int> ensureChatForAddress({
@@ -2205,11 +2265,18 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
-  Future<bool> resendMessages(List<int> messageIds, {int? accountId}) =>
-      _invoke<bool>('resendMessages', {
-        'messageIds': messageIds,
-        'accountId': accountId,
-      });
+  Future<bool> resendMessages(
+    List<int> messageIds, {
+    int? accountId,
+    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+  }) => _withSubmissionAuthorization(
+    authorizeSubmission,
+    (requestId) => _invoke<bool>('resendMessages', {
+      'messageIds': messageIds,
+      'accountId': accountId,
+      'authorizationId': requestId,
+    }),
+  );
 
   @override
   Future<EmailSubmissionResult> sendTextWithQuote({
@@ -2755,6 +2822,34 @@ final class _EmailDeltaWorkerServer {
     }
   }
 
+  Future<DateTime?> Function(int)? _submissionAuthorizer(
+    Map<String, Object?> payload,
+  ) {
+    final requestId = payload['authorizationId'] as int?;
+    if (requestId == null) return null;
+    return (accountId) async {
+      final peer = _peer;
+      if (_logoutCancellation != null || peer == null) return null;
+      final Object? deadline;
+      try {
+        deadline = await peer
+            .sendRequest(_emailDeltaRpcAuthorizeSubmissionMethod, {
+              'requestId': requestId,
+              'accountId': accountId,
+            })
+            .timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        return null;
+      } on json_rpc.RpcException {
+        return null;
+      } on StateError {
+        return null;
+      }
+      if (_logoutCancellation != null || deadline is! int) return null;
+      return DateTime.fromMillisecondsSinceEpoch(deadline, isUtc: true);
+    };
+  }
+
   Future<Object?> _dispatch(String op, Map<String, Object?> payload) async {
     switch (op) {
       case 'runtimeState':
@@ -2937,6 +3032,7 @@ final class _EmailDeltaWorkerServer {
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
           allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
+          authorizeSubmission: _submissionAuthorizer(payload),
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
         );
@@ -2952,6 +3048,7 @@ final class _EmailDeltaWorkerServer {
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
           allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
+          authorizeSubmission: _submissionAuthorizer(payload),
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
         );
@@ -2975,6 +3072,7 @@ final class _EmailDeltaWorkerServer {
           replyToRfc724Mid: payload['replyToRfc724Mid'] as String?,
           allowAutomaticThreading: payload['allowAutomaticThreading'] as bool,
           accountId: payload['accountId'] as int?,
+          authorizeSubmission: _submissionAuthorizer(payload),
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
         );
@@ -3090,6 +3188,7 @@ final class _EmailDeltaWorkerServer {
         return _transport.resendMessages(
           (payload['messageIds'] as List).cast<int>(),
           accountId: payload['accountId'] as int?,
+          authorizeSubmission: _submissionAuthorizer(payload),
         );
       case 'sendTextWithQuote':
         return _transport.sendTextWithQuote(

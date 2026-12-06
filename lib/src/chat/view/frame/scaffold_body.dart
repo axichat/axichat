@@ -1089,39 +1089,41 @@ class _ChatScaffoldBody extends StatelessWidget {
                     true) {
                   owner._ensureRecipientBarHeightCleared();
                   bottomContent = const _ChatBottomSafeAreaSpacer();
-                } else if (isLinkedEmailChat &&
-                    !state.emailChatSendingAvailable) {
-                  owner._ensureRecipientBarHeightCleared();
-                  composerOverlayBanner = _LinkedEmailComposerBanner(
-                    linkedAccountJid: chatEntity!.accountJid!,
-                    account: state.externalEmailAccount,
-                    principalAccountJid: principalJid,
-                    availability: state.emailSendingAvailability,
-                    onManageSendingAccess: () => showHostedAccountAccessDialog(
-                      context,
-                      accountJid: principalJid,
-                      title: context.l10n.manageSendingAccess,
-                    ),
-                    continuing: owner._principalContinuation != null,
-                    onContinueAsPrincipal:
-                        owner._principalContinuation == null &&
-                            !owner._inlineSendDispatching &&
-                            !state.composerSendStatus.isLoading
-                        ? () =>
-                              owner._continueFromLinkedChat(chatEntity!.chatId)
-                        : null,
-                    onSettings:
-                        owner.widget.onExternalEmailSettingsRequested ??
-                        () => owner._openExternalMailboxSettings(
-                          chatEntity!.accountJid!,
-                        ),
-                  );
-                  bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else if (readOnly) {
                   owner._ensureRecipientBarHeightCleared();
                   composerOverlayBanner = const _ReadOnlyComposerBanner();
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else {
+                  final externalSendingRestricted =
+                      isLinkedEmailChat && !state.emailChatSendingAvailable;
+                  if (externalSendingRestricted) {
+                    composerOverlayBanner = _LinkedEmailComposerBanner(
+                      linkedAccountJid: chatEntity!.accountJid!,
+                      account: state.externalEmailAccount,
+                      principalAccountJid: principalJid,
+                      availability: state.emailSendingAvailability,
+                      onManageSendingAccess: () =>
+                          showHostedAccountAccessDialog(
+                            context,
+                            accountJid: principalJid,
+                            title: context.l10n.manageSendingAccess,
+                          ),
+                      continuing: owner._principalContinuation != null,
+                      onContinueAsPrincipal:
+                          owner._principalContinuation == null &&
+                              !owner._inlineSendDispatching &&
+                              !state.composerSendStatus.isLoading
+                          ? () => owner._continueFromLinkedChat(
+                              chatEntity!.chatId,
+                            )
+                          : null,
+                      onSettings:
+                          owner.widget.onExternalEmailSettingsRequested ??
+                          () => owner._openExternalMailboxSettings(
+                            chatEntity!.accountJid!,
+                          ),
+                    );
+                  }
                   final Widget composerChild;
                   if (owner._composerExpanded && isEmailComposer) {
                     final sendBlocker = owner._inlineComposerSendBlocker(
@@ -1153,6 +1155,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       hasTrackedDraft: owner._inlineComposerDraftId != null,
                       sendBlocker: sendBlocker,
                       sendEnabled:
+                          !externalSendingRestricted &&
                           !owner._inlineSendDispatching &&
                           owner._principalContinuation == null,
                       sending:
@@ -1238,6 +1241,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       composerMinLines: 1,
                       composerMaxLines: 6,
                       sendEnabled:
+                          !externalSendingRestricted &&
                           !owner._inlineSendDispatching &&
                           owner._principalContinuation == null,
                       sending:

@@ -95,11 +95,11 @@
   "conversationAccountDisabled": "Desactivada en Ajustes",
   "conversationAccountSignInRequired": "Vuelve a iniciar sesión",
   "conversationAccountAccessUnknown": "No se pudo confirmar el permiso para enviar correo",
-  "conversationAccountPlanRestricted": "Se requiere Pro",
+  "conversationAccountPlanRestricted": "El permiso de envío externo no está disponible",
   "conversationAccountCurrent": "Actual",
   "chatsRemoveConfirmMessage": "¿Quitar {chatTitle} de la lista de chats? Los mensajes se conservarán salvo que elijas eliminarlos también.",
   "chatSelectionRemoveConfirmMessage": "{count, plural, one {¿Quitar 1 chat de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.} other {¿Quitar # chats de la lista? Los mensajes se conservarán salvo que elijas eliminarlos también.}}",
-  "settingsCurrentPlan": "Plan actual",
+  "settingsCurrentPlan": "Permiso de envío",
   "settingsPlanFree": "Free",
   "settingsPlanPro": "Pro",
   "settingsPlanUnavailable": "No disponible",
@@ -4249,7 +4249,7 @@
       }
     }
   },
-  "chatExternalMailboxReadOnlyDescription": "Enviar desde un buzón conectado requiere una cuenta de pago de axi.im. Puedes continuar en el chat de la cuenta principal sin cambiar el historial de este chat.",
+  "chatExternalMailboxReadOnlyDescription": "El envío desde este buzón no está disponible en este momento. Puedes usar tu cuenta principal en otro chat.",
   "chatExternalMailboxUpgrade": "Mejorar el plan",
   "chatExternalMailboxNotLinked": "Solo mensajes enviados · Conecta {mailbox} en este dispositivo para recibir correo entrante y acceder al historial.",
   "@chatExternalMailboxNotLinked": {
@@ -4464,6 +4464,7 @@
   "spamSourceAxichat": "Marcado como spam en Axichat",
   "spamSourceProvider": "En la carpeta de spam de tu proveedor",
   "hostedAccessAllowed": "Envío de correo externo habilitado",
+  "hostedAccessIncluded": "El envío externo está incluido sin coste",
   "hostedAccessRestricted": "El envío de correo externo no está disponible para esta cuenta",
   "hostedAccessUnknown": "El permiso de envío aún no se ha confirmado",
   "hostedAccessSelfHosted": "Todas las funciones del cliente habilitadas",

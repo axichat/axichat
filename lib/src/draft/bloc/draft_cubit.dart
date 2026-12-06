@@ -73,6 +73,7 @@ enum DraftSendFailureType {
   forwardDownloadRequired,
   xmppContentTooLong,
   emailSubjectTooLong,
+  externalSendingUnavailable,
   draftConflict,
   sendInProgress,
   sendFailed,
@@ -188,12 +189,14 @@ final class _DraftEmailSendResult {
     required this.completedRecipientKeys,
     required this.latestRecipientStatuses,
     required this.localPersistenceFailed,
+    required this.accessDenied,
   });
 
   final Set<ComposerRecipientKey> completedRecipientKeys;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestRecipientStatuses;
 
   final bool localPersistenceFailed;
+  final bool accessDenied;
 
   bool get hasFailures =>
       latestRecipientStatuses.values.any((status) => !status.isSubmitted);
@@ -1185,6 +1188,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           }
         }
         if (emailResult.hasFailures) {
+          if (emailResult.accessDenied) {
+            return finishWithFailure(
+              DraftSendFailureType.externalSendingUnavailable,
+            );
+          }
           throw const DraftSendFailedException();
         }
       }
@@ -1199,6 +1207,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       return finishWithFailure(DraftSendFailureType.sendFailed);
     } on EmailServiceSubjectTooLongException {
       return finishWithFailure(DraftSendFailureType.emailSubjectTooLong);
+    } on EmailServiceExternalSendingUnavailableException {
+      return finishWithFailure(DraftSendFailureType.externalSendingUnavailable);
     } on EmailServiceException {
       return finishWithFailure(DraftSendFailureType.sendFailed);
     } on XmppException {
@@ -1544,6 +1554,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final quotedMessage = content.quotedMessage;
     final hasAttachments = attachments.isNotEmpty;
     var localPersistenceFailed = false;
+    var accessDenied = false;
     final shareId = const Uuid().v4();
     var activeTargets = targets.toList(growable: false);
     final completedRecipientKeys = <ComposerRecipientKey>{};
@@ -1574,6 +1585,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       );
       localPersistenceFailed =
           localPersistenceFailed || report.hasLocalPersistenceFailures;
+      accessDenied =
+          accessDenied ||
+          report.statuses.any(
+            (status) =>
+                status.error is EmailServiceExternalSendingUnavailableException,
+          );
       final statuses = report.statusesByTargetKey(activeTargets);
       for (final target in activeTargets) {
         final status =
@@ -1628,6 +1645,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       completedRecipientKeys: completedRecipientKeys,
       latestRecipientStatuses: latestRecipientStatuses,
       localPersistenceFailed: localPersistenceFailed,
+      accessDenied: accessDenied,
     );
   }
 
