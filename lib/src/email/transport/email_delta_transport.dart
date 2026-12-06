@@ -934,7 +934,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       stopError = error;
       stopStackTrace = stackTrace;
     }
-    _ioRunning = false;
     if (wasIoRunning) {
       try {
         if (_accounts != null) {
@@ -942,6 +941,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         } else {
           await _context?.stopIo();
         }
+        _ioRunning = false;
       } on Exception catch (error, stackTrace) {
         stopError ??= error;
         stopStackTrace ??= stackTrace;

@@ -2350,35 +2350,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<bool> recoverEmailSetupForHomeRefresh(String jid) async {
-    final emailService = _emailService;
-    final generation = _emailReconnectGeneration;
-    bool isCurrent() =>
-        state.allowsForegroundAccess &&
-        endpointConfig.smtpEnabled &&
-        _emailReconnectGenerationIsCurrent(generation) &&
-        identical(_emailService, emailService) &&
-        sameNormalizedAddressValue(_xmppService.myJid, jid);
-    if (emailService == null || !isCurrent()) return false;
-
-    await _deferredEmailProvisioningCompleter?.future;
-    if (!isCurrent()) return false;
-    await _attemptEmailProvisioningRecovery(
-      jid: jid,
-      allowAutoLogout: false,
-      emailReconnectGeneration: generation,
-      explicitRefresh: true,
-    );
-    return isCurrent() &&
-        await emailService.canReconnectConfiguredSession(jid: jid) &&
-        isCurrent();
-  }
-
   Future<void> _attemptEmailProvisioningRecovery({
     required String jid,
     required bool allowAutoLogout,
     required int emailReconnectGeneration,
-    bool explicitRefresh = false,
   }) async {
     if (!state.allowsAuthenticatedOperations) {
       return;
@@ -2392,9 +2367,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       const cooldown = Duration(seconds: 30);
       final now = DateTime.timestamp();
       final lastAttempt = _lastEmailProvisioningRecoveryAt;
-      if (!explicitRefresh &&
-          lastAttempt != null &&
-          now.difference(lastAttempt) < cooldown) {
+      if (lastAttempt != null && now.difference(lastAttempt) < cooldown) {
         return;
       }
       _lastEmailProvisioningRecoveryAt = now;
@@ -2402,7 +2375,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         jid: jid,
         allowAutoLogout: allowAutoLogout,
         emailReconnectGeneration: emailReconnectGeneration,
-        explicitRefresh: explicitRefresh,
       );
     });
   }
@@ -2411,7 +2383,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String jid,
     required bool allowAutoLogout,
     required int emailReconnectGeneration,
-    required bool explicitRefresh,
   }) async {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
@@ -2428,9 +2399,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final lastError = _lastEmailProvisioningError;
     final syncState = emailService.syncState;
-    if (explicitRefresh) {
-      if (await emailService.canReconnectConfiguredSession(jid: jid)) return;
-    } else if (!(lastError?.isRecoverable ?? false) &&
+    if (await emailService.canReconnectConfiguredSession(jid: jid)) return;
+    if (!(lastError?.isRecoverable ?? false) &&
         !(lastError == null && syncState.requiresAttention) &&
         emailService.hasActiveSession) {
       return;
@@ -3628,6 +3598,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         deferredEmailProvisioningCompleter = Completer<void>();
         _deferredEmailProvisioningCompleter =
             deferredEmailProvisioningCompleter;
+        _emailService?.registerDeferredSetup(
+          jid: accountJid,
+          completion: deferredEmailProvisioningCompleter.future,
+        );
         final emailReconnectGeneration = _emailReconnectGeneration;
         final completedState = await _finalizeAuthentication(
           attempt: attempt,

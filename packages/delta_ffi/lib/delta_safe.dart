@@ -1354,7 +1354,8 @@ class DeltaContextHandle implements ffi.Finalizable {
       await _runNativeIo(_context.address, accounts: false, start: start);
       _ioRunning = start;
     }();
-    _ioOperations = operation;
+    _ioOperations = operation.then<void>((_) {},
+        onError: (Object error, StackTrace stackTrace) {});
     return operation;
   }
 
@@ -3351,7 +3352,8 @@ class DeltaAccountsHandle implements ffi.Finalizable {
       await _runNativeIo(_accounts.address, accounts: true, start: start);
       _ioRunning = start;
     }();
-    _ioOperations = operation;
+    _ioOperations = operation.then<void>((_) {},
+        onError: (Object error, StackTrace stackTrace) {});
     return operation;
   }
 

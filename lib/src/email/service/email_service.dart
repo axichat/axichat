@@ -353,7 +353,7 @@ extension _EmailSyncSourceLabels on _EmailSyncSource {
   String get logLabel => name;
 }
 
-enum _EmailRuntimePhase { stopped, running, stopping, disposing }
+enum _EmailRuntimePhase { stopped, running, stopping, stopFailed, disposing }
 
 enum _EmailReconnectRestartPolicy { offlineOnly, foregroundResume }
 
@@ -1037,23 +1037,13 @@ class EmailService {
   static const Duration _chatlistRefreshRecentSuppressionWindow = Duration(
     milliseconds: 500,
   );
-  static const int _connectivityDetailLogIntervalSeconds = 60;
-  static const Duration _connectivityDetailLogInterval = Duration(
-    seconds: _connectivityDetailLogIntervalSeconds,
-  );
-  static const int _connectivityDetailConnectingSampleThreshold = 4;
-  static const int _connectivityDetailMaxLength = 500;
   static const String _emailConnectivityLogPrefix = 'Email connectivity';
-  static const String _emailConnectivityDetailLogPrefix =
-      'Email connectivity detail';
   static const String _emailSyncLogPrefix = 'Email sync state';
   static const String _emailLogSourceLabel = 'source';
   static const String _emailLogValueLabel = 'value';
   static const String _emailLogStateLabel = 'state';
   static const String _emailLogConnectivityLabel = 'connectivity';
   static const String _emailLogHasMessageLabel = 'hasMessage';
-  static const String _emailLogIoRunningLabel = 'ioRunning';
-  static const String _emailLogDetailLabel = 'detail';
   static const String _emailLogUnknownValue = 'unknown';
   static const int _connectivityDowngradeGraceSeconds = 2;
   static const Duration _connectivityDowngradeGrace = Duration(
@@ -1442,8 +1432,6 @@ class EmailService {
   int? _lastLoggedConnectivityValue;
   DateTime? _lastConnectivityLoggedAt;
   DateTime? _lastHealthyConnectivityReadAt;
-  int _consecutiveConnectingSamples = 0;
-  DateTime? _lastConnectivityDetailLoggedAt;
   Future<int?>? _connectivityRefreshTask;
   int _suppressedConnectivityChangedEvents = 0;
   final AsyncQueue _channelOverflowRecoveryQueue = AsyncQueue();
@@ -2885,6 +2873,7 @@ class EmailService {
   bool get _acceptsRuntimeWork => _runtimePhase == _EmailRuntimePhase.running;
 
   bool get _blocksRuntimeReentry =>
+      _runtimePhase == _EmailRuntimePhase.stopFailed ||
       _runtimePhase == _EmailRuntimePhase.stopping ||
       _runtimePhase == _EmailRuntimePhase.disposing;
 
@@ -4115,7 +4104,11 @@ class EmailService {
   }
 
   Future<bool> canReconnectConfiguredSession({required String jid}) async {
-    if (_nativeCleanupPending || _blocksRuntimeReentry) {
+    final initialGeneration = _credentialSession.generation;
+    await _reconnectRestartQueue.pending;
+    if (initialGeneration != _credentialSession.generation ||
+        _nativeCleanupPending ||
+        _blocksRuntimeReentry) {
       return false;
     }
     if (!hasActiveSession) {
@@ -4298,6 +4291,17 @@ class EmailService {
     return sessionAccount;
   }
 
+  final AsyncQueue _provisioningQueue = AsyncQueue();
+  ({String scope, Future<void> completion})? _deferredSetup;
+  ({String scope, Future<EmailAccount> Function() retry})? _unfinishedSetup;
+
+  void registerDeferredSetup({
+    required String jid,
+    required Future<void> completion,
+  }) {
+    _deferredSetup = (scope: _scopeForJid(jid), completion: completion);
+  }
+
   Future<EmailAccount> ensureProvisioned({
     required String databasePrefix,
     required String databasePassphrase,
@@ -4305,6 +4309,46 @@ class EmailService {
     String? passwordOverride,
     String? addressOverride,
     bool persistCredentials = true,
+  }) async {
+    final generation = _credentialSession.generation;
+    Future<EmailAccount> provision() async {
+      if (generation != _credentialSession.generation ||
+          _blocksRuntimeReentry) {
+        throw const EmailServiceStoppingException();
+      }
+      try {
+        final account = await _provisionAccount(
+          databasePrefix: databasePrefix,
+          databasePassphrase: databasePassphrase,
+          jid: jid,
+          passwordOverride: passwordOverride,
+          addressOverride: addressOverride,
+          persistCredentials: persistCredentials,
+        );
+        _unfinishedSetup = null;
+        return account;
+      } on EmailProvisioningException catch (error) {
+        if (generation == _credentialSession.generation) {
+          _unfinishedSetup =
+              error.isRecoverable ||
+                  error is EmailProvisioningConfigurationException
+              ? (scope: _scopeForJid(jid), retry: provision)
+              : null;
+        }
+        rethrow;
+      }
+    }
+
+    return _provisioningQueue.run(provision);
+  }
+
+  Future<EmailAccount> _provisionAccount({
+    required String databasePrefix,
+    required String databasePassphrase,
+    required String jid,
+    String? passwordOverride,
+    String? addressOverride,
+    required bool persistCredentials,
   }) async {
     final wasRunning = isRunning;
     final previousAccount = activeAccount;
@@ -4558,14 +4602,10 @@ class EmailService {
       }
     }
     if (!shouldForceProvisioning) {
-      try {
-        transportConfigured = await _transport.isConfigured(
-          accountId: deltaAccountId,
-        );
-        alreadyProvisioned = transportConfigured;
-      } on Exception {
-        alreadyProvisioned = false;
-      }
+      transportConfigured = await _transport.isConfigured(
+        accountId: deltaAccountId,
+      );
+      alreadyProvisioned = transportConfigured;
     }
     var requiresReconfigure = false;
     if (alreadyProvisioned) {
@@ -4933,8 +4973,7 @@ class EmailService {
       _activeCredentialScope = null;
     }
     _credentialSession.clearEphemeralProvisioning(scope);
-    if (_runtimePhase != _EmailRuntimePhase.disposing &&
-        _runtimePhase != _EmailRuntimePhase.stopping) {
+    if (!_blocksRuntimeReentry) {
       _runtimePhase = _EmailRuntimePhase.stopped;
     }
   }
@@ -5149,7 +5188,9 @@ class EmailService {
     );
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _stopRuntime(releaseForegroundLease: true);
+
+  Future<void> _stopRuntime({bool releaseForegroundLease = false}) async {
     _cancelExistingHistoryImports();
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
@@ -5158,17 +5199,28 @@ class EmailService {
     final transport = _transport;
     final existing = _stopFuture;
     if (existing != null && identical(_stopFutureTransport, transport)) {
+      if (releaseForegroundLease) await _stopForegroundKeepalive();
       await existing;
       return;
     }
-    if (!_acceptsRuntimeWork && !_listenerAttached) {
+    if (!_acceptsRuntimeWork &&
+        !_listenerAttached &&
+        _runtimePhase != _EmailRuntimePhase.stopFailed) {
       return;
     }
-    final future = _runStop(transport);
+    final future = _runStop(
+      transport,
+      releaseForegroundLease: releaseForegroundLease,
+    );
     _stopFuture = future;
     _stopFutureTransport = transport;
     try {
       await future;
+    } on Exception {
+      if (_runtimePhase == _EmailRuntimePhase.stopping) {
+        _runtimePhase = _EmailRuntimePhase.stopFailed;
+      }
+      rethrow;
     } finally {
       if (identical(_stopFuture, future)) {
         _stopFuture = null;
@@ -5177,7 +5229,10 @@ class EmailService {
     }
   }
 
-  Future<void> _runStop(EmailDeltaRuntime transport) async {
+  Future<void> _runStop(
+    EmailDeltaRuntime transport, {
+    required bool releaseForegroundLease,
+  }) async {
     if (_runtimePhase != _EmailRuntimePhase.disposing) {
       _runtimePhase = _EmailRuntimePhase.stopping;
     }
@@ -5185,7 +5240,7 @@ class EmailService {
     _lastHealthyConnectivityReadAt = null;
     _updateSyncState(const EmailSyncState.uninitialized());
     _detachTransportListener(transport: transport);
-    await _stopForegroundKeepalive();
+    if (releaseForegroundLease) await _stopForegroundKeepalive();
     _stopImapSyncLoop();
     _cancelContactsSyncTimer();
     _cancelConnectivityDowngrade();
@@ -5465,6 +5520,8 @@ class EmailService {
 
   void _clearExternalAccountSessionState() {
     _credentialSession.generation += 1;
+    _unfinishedSetup = null;
+    _deferredSetup = null;
     _pendingSubmissionRecords.clear();
     _authenticatedNativeSessions.clear();
     _authenticationAttempts.clear();
@@ -7610,6 +7667,7 @@ class EmailService {
   Future<void> _handleNetworkAvailable(
     _EmailReconnectRestartPolicy restartPolicy, {
     bool forHomeRefresh = false,
+    Stopwatch? recoveryClock,
   }) async {
     final generation = _credentialSession.generation;
     final traceId = _nextTraceId('email.networkAvailable');
@@ -7701,6 +7759,7 @@ class EmailService {
     final connectivityWatch = Stopwatch()..start();
     final connectivity = await _refreshConnectivityState(
       source: _EmailSyncSource.networkAvailable,
+      recoveryClock: recoveryClock,
     );
     _traceEmailOperation(
       'email.networkAvailable.connectivity',
@@ -7716,7 +7775,10 @@ class EmailService {
           restartPolicy: restartPolicy,
         )) {
       if (forHomeRefresh) {
-        await _scheduleReconnectRestart(restartPolicy);
+        await _scheduleReconnectRestart(
+          restartPolicy,
+          recoveryClock: recoveryClock,
+        );
       } else {
         fireAndForget(
           () => _scheduleReconnectRestart(restartPolicy),
@@ -8046,30 +8108,58 @@ class EmailService {
     if (kEnableDemoChats) return true;
     final scope = _scopeForJid(jid);
     final generation = _credentialSession.generation;
+    final epoch = _xmppSessionEpochProvider?.call();
     bool isCurrent() =>
         generation == _credentialSession.generation &&
-        _canProcessNetworkTransition &&
-        _activeCredentialScope == scope;
-    if (!await canReconnectConfiguredSession(jid: jid) || !isCurrent()) {
-      return false;
-    }
+        epoch == _xmppSessionEpochProvider?.call() &&
+        (_xmppSelfJidProvider == null ||
+            sameNormalizedAddressValue(_xmppSelfJidProvider.call(), jid)) &&
+        !_nativeCleanupPending &&
+        _runtimePhase != _EmailRuntimePhase.disposing;
+    if (!isCurrent() || scope.isEmpty) return false;
+    final retryStop = _runtimePhase == _EmailRuntimePhase.stopFailed;
     try {
+      if (_deferredSetup?.scope == scope) await _deferredSetup?.completion;
+      await _provisioningQueue.pending;
+      await _reconnectRestartQueue.pending;
+      await _stopFuture;
+      if (!isCurrent()) return false;
+      if (_runtimePhase == _EmailRuntimePhase.stopFailed) {
+        if (!retryStop || _activeCredentialScope != scope) return false;
+        await _stopRuntime();
+        if (!isCurrent()) return false;
+        await start();
+      }
+      final setup = _unfinishedSetup;
+      if (setup != null && setup.scope == scope) {
+        await _provisioningQueue.run(() async {
+          if (isCurrent() && _unfinishedSetup == setup) await setup.retry();
+        });
+      }
+      if (!isCurrent() ||
+          !await canReconnectConfiguredSession(jid: jid) ||
+          !isCurrent())
+        return false;
+      final wait = Stopwatch()..start();
       await _handleNetworkAvailable(
         _EmailReconnectRestartPolicy.foregroundResume,
         forHomeRefresh: true,
+        recoveryClock: wait,
       );
-      final wait = Stopwatch()..start();
-      while (isCurrent()) {
+      while (isCurrent() &&
+          !_blocksRuntimeReentry &&
+          _remainingRecoveryTime(wait) > Duration.zero) {
         final connectivity = await _refreshConnectivityState(
           source: _EmailSyncSource.reconnectRestart,
           recoveryCompleted: true,
+          recoveryClock: wait,
         );
         if (!isCurrent()) return false;
         if (connectivity != null && connectivity >= _connectivityWorkingMin) {
           return true;
         }
         if (wait.elapsed >= _foregroundFetchTimeout) break;
-        await Future<void>.delayed(_reconnectRestartDelay);
+        await _waitForReconnect(wait);
       }
     } on Exception catch (error, stackTrace) {
       _log.fine('Email transport recovery failed.', error, stackTrace);
@@ -11102,6 +11192,11 @@ class EmailService {
     if (previous != null && previous >= evidence.attempt) return;
     _authenticationAttempts[key] = evidence.attempt;
     if (evidence.outcome == DeltaAuthenticationOutcome.authenticated) {
+      if (SafeLogging.refreshDiagnosticsEnabled &&
+          evidence.protocol == 'imap' &&
+          sameNormalizedAddressValue(address, _xmppSelfJidProvider?.call())) {
+        SafeLogging.traceRefresh('principal IMAP authenticated');
+      }
       _authenticatedNativeSessions[evidence.session] = evidence;
     } else if (evidence.outcome == DeltaAuthenticationOutcome.rejected) {
       _authenticatedNativeSessions.remove(evidence.session);
@@ -11275,6 +11370,7 @@ class EmailService {
   }
 
   Future<int?> _refreshConnectivityState({
+    Stopwatch? recoveryClock,
     _EmailSyncSource source = _EmailSyncSource.unknown,
     bool recoveryCompleted = false,
   }) async {
@@ -11291,6 +11387,7 @@ class EmailService {
       return _lastConnectivityValue;
     }
     final task = _refreshConnectivityStateExclusive(
+      recoveryClock: recoveryClock,
       source: source,
       recoveryCompleted: recoveryCompleted,
     );
@@ -11325,6 +11422,7 @@ class EmailService {
   }
 
   Future<int?> _refreshConnectivityStateExclusive({
+    Stopwatch? recoveryClock,
     _EmailSyncSource source = _EmailSyncSource.unknown,
     bool recoveryCompleted = false,
   }) async {
@@ -11356,7 +11454,14 @@ class EmailService {
       return null;
     }
     try {
-      final connectivity = await _readTransportConnectivity(source: source);
+      final remaining = _remainingRecoveryTime(recoveryClock);
+      if (remaining <= Duration.zero) return null;
+      final connectivity = await _readTransportConnectivity(
+        source: source,
+        timeout: remaining < _connectivityProbeTimeout
+            ? remaining
+            : _connectivityProbeTimeout,
+      );
       _traceEmailOperation(
         'email.connectivity',
         'read',
@@ -11394,10 +11499,6 @@ class EmailService {
         return null;
       }
       _recordConnectivitySample(connectivity: connectivity, source: source);
-      await _maybeLogConnectingConnectivityDetail(
-        connectivity: connectivity,
-        source: source,
-      );
       if (recoveryCompleted && connectivity >= _connectivityWorkingMin) {
         _cancelConnectivityDowngrade();
         _updateSyncState(const EmailSyncState.ready(), source: source);
@@ -11521,7 +11622,6 @@ class EmailService {
 
   void _applyDeviceNetworkLostState({required _EmailSyncSource source}) {
     _cancelConnectivityDowngrade();
-    _consecutiveConnectingSamples = 0;
     _updateSyncState(
       EmailSyncState.offline(_l10n.emailSyncMessageDisconnected),
       source: source,
@@ -11529,13 +11629,14 @@ class EmailService {
   }
 
   Future<int?> _readTransportConnectivity({
+    Duration timeout = _connectivityProbeTimeout,
     required _EmailSyncSource source,
   }) async {
     try {
-      final accountId = await _principalDeltaAccountId();
-      return await _transport
-          .connectivity(accountId: accountId)
-          .timeout(_connectivityProbeTimeout);
+      final transport = _transport;
+      return await _principalDeltaAccountId()
+          .then((id) => transport.connectivity(accountId: id))
+          .timeout(timeout);
     } on TimeoutException catch (error, stackTrace) {
       _log.warning(
         'Timed out refreshing email connectivity. source=${source.name}',
@@ -11651,75 +11752,6 @@ class EmailService {
       '$_emailLogValueLabel=$connectivity, '
       '$_emailLogStateLabel=${_syncState.status.name}',
     );
-  }
-
-  Future<void> _maybeLogConnectingConnectivityDetail({
-    required int connectivity,
-    required _EmailSyncSource source,
-  }) async {
-    if (connectivity != _connectivityConnectingMin) {
-      _consecutiveConnectingSamples = 0;
-      return;
-    }
-    _consecutiveConnectingSamples += 1;
-    if (_consecutiveConnectingSamples <
-        _connectivityDetailConnectingSampleThreshold) {
-      return;
-    }
-    final now = DateTime.timestamp();
-    final lastLoggedAt = _lastConnectivityDetailLoggedAt;
-    if (lastLoggedAt != null &&
-        now.difference(lastLoggedAt) < _connectivityDetailLogInterval) {
-      return;
-    }
-    _lastConnectivityDetailLoggedAt = now;
-    try {
-      final accountId = await _principalDeltaAccountId();
-      final detail = _sanitizeConnectivityDetail(
-        await _transport.connectivityDetails(accountId: accountId),
-      );
-      _log.fine(
-        '$_emailConnectivityDetailLogPrefix: '
-        '$_emailLogSourceLabel=${source.logLabel}, '
-        '$_emailLogValueLabel=$connectivity, '
-        '$_emailLogStateLabel=${_syncState.status.name}, '
-        '$_emailLogIoRunningLabel=${_transport.isIoRunning}, '
-        '$_emailLogDetailLabel=${detail ?? _emailLogUnknownValue}',
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.finer('Failed to read email connectivity detail', error, stackTrace);
-    }
-  }
-
-  String? _sanitizeConnectivityDetail(String? detail) {
-    if (detail == null) {
-      return null;
-    }
-    final withoutStyle = detail.replaceAll(
-      RegExp(r'<style\b[^>]*>.*?</style>', caseSensitive: false, dotAll: true),
-      ' ',
-    );
-    final withoutScript = withoutStyle.replaceAll(
-      RegExp(
-        r'<script\b[^>]*>.*?</script>',
-        caseSensitive: false,
-        dotAll: true,
-      ),
-      ' ',
-    );
-    final withoutTags = withoutScript.replaceAll(RegExp(r'<[^>]+>'), ' ');
-    final collapsed = withoutTags.trim().split(RegExp(r'\s+')).join(' ');
-    if (collapsed.isEmpty) {
-      return null;
-    }
-    final redacted = collapsed.replaceAll(
-      RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
-      '<email>',
-    );
-    if (redacted.length <= _connectivityDetailMaxLength) {
-      return redacted;
-    }
-    return redacted.substring(0, _connectivityDetailMaxLength);
   }
 
   void _logSyncStateTransition({
@@ -12359,12 +12391,28 @@ class EmailService {
     return true;
   }
 
+  Duration _remainingRecoveryTime(Stopwatch? clock) =>
+      _foregroundFetchTimeout - (clock?.elapsed ?? Duration.zero);
+
+  Future<void> _waitForReconnect(Stopwatch? clock) async {
+    final remaining = _remainingRecoveryTime(clock);
+    if (remaining <= Duration.zero) return;
+    await Future<void>.delayed(
+      remaining < _reconnectRestartDelay ? remaining : _reconnectRestartDelay,
+    );
+  }
+
   Future<void> _scheduleReconnectRestart(
-    _EmailReconnectRestartPolicy restartPolicy,
-  ) async {
+    _EmailReconnectRestartPolicy restartPolicy, {
+    Stopwatch? recoveryClock,
+  }) async {
     final generation = _credentialSession.generation;
+    final epoch = _xmppSessionEpochProvider?.call();
     bool isCurrent() =>
-        generation == _credentialSession.generation && !_nativeCleanupPending;
+        generation == _credentialSession.generation &&
+        epoch == _xmppSessionEpochProvider?.call() &&
+        !_nativeCleanupPending &&
+        _runtimePhase != _EmailRuntimePhase.disposing;
     final traceId = _nextTraceId('email.reconnectRestart');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -12391,16 +12439,18 @@ class EmailService {
         return;
       }
       try {
-        await Future.delayed(_reconnectRestartDelay);
+        await _waitForReconnect(recoveryClock);
         if (!isCurrent() || !_acceptsRuntimeWork) {
           return;
         }
         final connectivity = await _refreshConnectivityState(
           source: _EmailSyncSource.reconnectRestart,
+          recoveryClock: recoveryClock,
         );
         final restartConnectivity = await _connectivityForRestart(
           connectivity: connectivity,
           restartPolicy: restartPolicy,
+          recoveryClock: recoveryClock,
         );
         if (restartConnectivity == null || !isCurrent()) {
           _traceEmailOperation(
@@ -12420,7 +12470,7 @@ class EmailService {
           'restarting. connectivity=$restartConnectivity '
           'policy=${restartPolicy.name}',
         );
-        await stop();
+        await _stopRuntime();
         if (!isCurrent()) return;
         await start();
         if (!isCurrent()) return;
@@ -12452,6 +12502,7 @@ class EmailService {
         if (isCurrent() && _acceptsRuntimeWork) {
           await _refreshConnectivityState(
             source: _EmailSyncSource.reconnectRestart,
+            recoveryClock: recoveryClock,
           );
         }
       }
@@ -12459,6 +12510,7 @@ class EmailService {
   }
 
   Future<int?> _connectivityForRestart({
+    Stopwatch? recoveryClock,
     required int? connectivity,
     required _EmailReconnectRestartPolicy restartPolicy,
   }) async {
@@ -12478,12 +12530,13 @@ class EmailService {
       return null;
     }
     await _notifyTransportNetworkAvailable();
-    await Future.delayed(_reconnectRestartDelay);
+    await _waitForReconnect(recoveryClock);
     if (!_acceptsRuntimeWork) {
       return null;
     }
     final retryConnectivity = await _refreshConnectivityState(
       source: _EmailSyncSource.reconnectRestart,
+      recoveryClock: recoveryClock,
     );
     if (retryConnectivity == null) {
       return null;
