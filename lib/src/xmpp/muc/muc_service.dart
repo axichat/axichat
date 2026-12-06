@@ -3703,6 +3703,19 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     final hadInstantRoomConfiguredBeforeCreate = _instantRoomConfigured(key);
     final hadInstantRoomPendingBeforeCreate = _instantRoomPending(key);
     final recoveryKey = _roomCreationKey(accountJid, roomJid);
+    final usesHostedRoomDefaults = serviceHost == _axiMucServiceHost;
+
+    bool hasCurrentOwnerPresence() =>
+        _roomHasCurrentSelfPresence(key) &&
+        _roomReadyFromSelfPresence(key) &&
+        roomStateFor(key)?.myAffiliation.isOwner == true;
+
+    void requireCurrentOwnerPresence() {
+      if (epoch != lifecycleEpoch || !hasCurrentOwnerPresence()) {
+        throw XmppAbortedException();
+      }
+    }
+
     var success = false;
     _roomsBeingCreated.add(key);
     try {
@@ -3720,14 +3733,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (epoch != lifecycleEpoch) throw XmppAbortedException();
       final createdNow = _roomWasCreatedDuringCreateAttempt(
         roomJid: key,
-        hadInstantRoomConfiguredBeforeCreate:
-            hadInstantRoomConfiguredBeforeCreate,
         hadInstantRoomPendingBeforeCreate: hadInstantRoomPendingBeforeCreate,
       );
-      final ownsJoinedRoom =
-          _roomReadyFromSelfPresence(key) &&
-          roomStateFor(key)?.myAffiliation.isOwner == true;
-      if (!createdNow && (!recovering || !ownsJoinedRoom)) {
+      if (!createdNow && (!recovering || !hasCurrentOwnerPresence())) {
         _mucLog.warning(_mucCreateConflictLog);
         await _restoreRejectedCreateAttempt(
           roomJid: key,
@@ -3745,25 +3753,23 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         );
         throw XmppMucCreateConflictException();
       }
-      if (!ownsJoinedRoom) throw XmppMessageException();
+      requireCurrentOwnerPresence();
       if (createdNow) {
         final retained = await _dbOpReturning<XmppStateStore, bool>(
           (store) => store.write(key: recoveryKey, value: roomJid),
         );
-        if (!retained || epoch != lifecycleEpoch) throw XmppAbortedException();
-      } else {
-        if (await _fetchRoomConfiguration(key, requireRoomSender: true) ==
-            null) {
-          throw XmppMessageException();
-        }
-        if (epoch != lifecycleEpoch) throw XmppAbortedException();
-        if (!_roomReadyFromSelfPresence(key) ||
-            roomStateFor(key)?.myAffiliation.isOwner != true) {
-          throw XmppMessageException();
-        }
+        if (!retained) throw XmppAbortedException();
       }
-      await _ensureInstantRoomConfiguration(roomJid: key);
-      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      requireCurrentOwnerPresence();
+      if (!usesHostedRoomDefaults) {
+        if (!createdNow &&
+            await _fetchRoomConfiguration(key, requireRoomSender: true) ==
+                null) {
+          throw XmppMessageException();
+        }
+        requireCurrentOwnerPresence();
+        await _ensureInstantRoomConfiguration(roomJid: key);
+      }
       _mucLog.fine('MUC create joined. room=$roomJid');
       final chatId = await _dbOpReturning<XmppDatabase, String>(
         (db) => db.transaction(() async {
@@ -3771,6 +3777,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             accountJid: accountJid,
             peerJid: roomJid,
           );
+          requireCurrentOwnerPresence();
           if (existing != null) {
             if (existing.type != ChatType.groupChat) {
               throw XmppMucCreateConflictException();
@@ -3802,6 +3809,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           return roomJid;
         }),
       );
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      if (usesHostedRoomDefaults) {
+        _markInstantRoomReady(key);
+      }
       await _dbOp<XmppStateStore>((store) => store.delete(key: recoveryKey));
       _mucLog.fine('MUC create persisted. room=$roomJid');
       if (avatar != null) {
@@ -3911,20 +3922,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   bool _roomWasCreatedDuringCreateAttempt({
     required String roomJid,
-    required bool hadInstantRoomConfiguredBeforeCreate,
     required bool hadInstantRoomPendingBeforeCreate,
   }) {
     final key = _roomKey(roomJid);
-    if (roomStateFor(key)?.roomCreated == true) {
-      return true;
-    }
-    if (!hadInstantRoomPendingBeforeCreate && _instantRoomPending(key)) {
-      return true;
-    }
-    if (!hadInstantRoomConfiguredBeforeCreate && _instantRoomConfigured(key)) {
-      return true;
-    }
-    return false;
+    return roomStateFor(key)?.roomCreated == true ||
+        (!hadInstantRoomPendingBeforeCreate && _instantRoomPending(key));
   }
 
   Future<void> _restoreRejectedCreateAttempt({
@@ -5354,6 +5356,15 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     return room?.roomCreated == true;
   }
 
+  void _markInstantRoomReady(String roomJid) {
+    _setInstantRoomConfigured(roomJid, true);
+    _setInstantRoomPending(roomJid, false);
+    _clearSelfPresenceStatusCode(
+      roomJid: roomJid,
+      statusCode: MucStatusCode.roomCreated.code,
+    );
+  }
+
   Future<void> _ensureInstantRoomConfiguration({
     required String roomJid,
   }) async {
@@ -5374,12 +5385,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (!configured) {
         throw XmppMessageException();
       }
-      _setInstantRoomConfigured(key, true);
-      _setInstantRoomPending(key, false);
-      _clearSelfPresenceStatusCode(
-        roomJid: key,
-        statusCode: MucStatusCode.roomCreated.code,
-      );
+      _markInstantRoomReady(key);
       completer.complete();
     } catch (error, stackTrace) {
       completer.completeError(error, stackTrace);
