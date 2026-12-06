@@ -653,6 +653,12 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   context,
                   widget.metadata,
                 ),
+          actionDetails: widget.messageDetails.isEmpty || widget.galleryTapMode
+              ? null
+              : _AttachmentTimelineDetails(
+                  details: widget.messageDetails,
+                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+                ),
           attachmentBuilder: (context, controls, {required showControls}) {
             final permissionActions = widget.restrictionReason == null
                 ? controls
@@ -939,10 +945,16 @@ class _BlockedAttachment extends StatelessWidget {
     final galleryError = _AttachmentSurfaceScope.maybeOf(
       context,
     )?.galleryPreviewError;
-    final caption = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final caption = ChatMessageFooterColumn(
       spacing: spacing.s,
+      footer:
+          messageDetails.isNotEmpty &&
+              (permissionActions == null || galleryTapMode)
+          ? _AttachmentTimelineDetails(
+              details: messageDetails,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            )
+          : null,
       children: [
         if (permissionActions == null)
           Text(
@@ -957,22 +969,14 @@ class _BlockedAttachment extends StatelessWidget {
             color: colors.mutedForeground,
           ),
         ),
-        if (permissionActions case final actions?)
-          actions
-        else ...[
-          if (restrictionReason case final reason?)
-            Text(reason, style: context.textTheme.small),
-          if (onAllowPressed != null)
-            AxiButton.primary(
-              size: AxiButtonSize.sm,
-              onPressed: onAllowPressed,
-              child: Text(l10n.chatAttachmentLoad),
-            ),
-        ],
-        if (messageDetails.isNotEmpty)
-          _AttachmentTimelineDetails(
-            details: messageDetails,
-            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+        ?permissionActions,
+        if (permissionActions == null && restrictionReason != null)
+          Text(restrictionReason!, style: context.textTheme.small),
+        if (permissionActions == null && onAllowPressed != null)
+          AxiButton.primary(
+            size: AxiButtonSize.sm,
+            onPressed: onAllowPressed,
+            child: Text(l10n.chatAttachmentLoad),
           ),
         if (galleryError != null)
           Semantics(liveRegion: true, child: AxiErrorText(galleryError)),
@@ -3292,23 +3296,31 @@ class _FileAttachmentState extends State<_FileAttachment>
             Text(sizeLabel, style: context.textTheme.metadata),
             if (_error case final error?)
               Semantics(liveRegion: true, child: AxiErrorText(error)),
-            AxiButton.primary(
-              size: AxiButtonSize.sm,
-              leading: Icon(
-                LucideIcons.download,
-                size: sizing.menuItemIconSize,
-              ),
-              loading: _activeAction == _FileAttachmentAction.download,
-              onPressed: _busy ? null : _downloadFile,
-              child: Text(
-                _error == null ? l10n.commonDownload : l10n.commonRetry,
-              ),
+            Wrap(
+              spacing: spacing.s,
+              runSpacing: spacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                AxiButton.primary(
+                  size: AxiButtonSize.sm,
+                  leading: Icon(
+                    LucideIcons.download,
+                    size: sizing.menuItemIconSize,
+                  ),
+                  loading: _activeAction == _FileAttachmentAction.download,
+                  onPressed: _busy ? null : _downloadFile,
+                  child: Text(
+                    _error == null ? l10n.commonDownload : l10n.commonRetry,
+                  ),
+                ),
+                if (widget.messageDetails.isNotEmpty)
+                  _AttachmentTimelineDetails(
+                    details: widget.messageDetails,
+                    detailOpticalOffsetFactors:
+                        widget.detailOpticalOffsetFactors,
+                  ),
+              ],
             ),
-            if (widget.messageDetails.isNotEmpty)
-              _AttachmentTimelineDetails(
-                details: widget.messageDetails,
-                detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-              ),
           ],
         ),
       );
@@ -3496,13 +3508,13 @@ class _FileAttachmentState extends State<_FileAttachment>
                   child: Text(saveTooltip),
                 ),
               menuButton,
+              if (widget.messageDetails.isNotEmpty)
+                _AttachmentTimelineDetails(
+                  details: widget.messageDetails,
+                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
+                ),
             ],
           ),
-          if (widget.messageDetails.isNotEmpty)
-            _AttachmentTimelineDetails(
-              details: widget.messageDetails,
-              detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-            ),
         ],
       ),
     );
@@ -4042,35 +4054,15 @@ class _EncryptedAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    Align(
-                      alignment: galleryTapMode
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: AxiTooltip(
-                        builder: (_) => Text(openTooltip),
-                        child: AxiButton(
-                          variant: AxiButtonVariant.secondary,
-                          loading: downloading,
-                          leading: galleryTapMode
-                              ? Icon(
-                                  LucideIcons.download,
-                                  size: sizing.menuItemIconSize,
-                                )
-                              : null,
-                          onPressed: onPressed,
-                          child: Text(
-                            downloading && !galleryTapMode
-                                ? l10n.chatAttachmentLoading
-                                : openLabel,
-                          ),
-                        ),
-                      ),
+                    _MediaDownloadActions(
+                      galleryTapMode: galleryTapMode,
+                      downloading: downloading,
+                      tooltip: openTooltip,
+                      label: openLabel,
+                      onPressed: onPressed,
+                      details: messageDetails,
+                      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                     ),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                   ],
                 ),
               ),
@@ -4197,35 +4189,15 @@ class _RemoteImageAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    Align(
-                      alignment: galleryTapMode
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: AxiTooltip(
-                        builder: (_) => Text(openTooltip),
-                        child: AxiButton(
-                          variant: AxiButtonVariant.secondary,
-                          loading: downloading,
-                          leading: galleryTapMode
-                              ? Icon(
-                                  LucideIcons.download,
-                                  size: sizing.menuItemIconSize,
-                                )
-                              : null,
-                          onPressed: onPressed,
-                          child: Text(
-                            downloading && !galleryTapMode
-                                ? l10n.chatAttachmentLoading
-                                : openLabel,
-                          ),
-                        ),
-                      ),
+                    _MediaDownloadActions(
+                      galleryTapMode: galleryTapMode,
+                      downloading: downloading,
+                      tooltip: openTooltip,
+                      label: openLabel,
+                      onPressed: onPressed,
+                      details: messageDetails,
+                      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                     ),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                   ],
                 ),
               ),
@@ -4347,35 +4319,15 @@ class _RemoteVideoAttachment extends StatelessWidget {
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
-                    Align(
-                      alignment: galleryTapMode
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: AxiTooltip(
-                        builder: (_) => Text(openLabel),
-                        child: AxiButton(
-                          variant: AxiButtonVariant.secondary,
-                          loading: downloading,
-                          leading: galleryTapMode
-                              ? Icon(
-                                  LucideIcons.download,
-                                  size: sizing.menuItemIconSize,
-                                )
-                              : null,
-                          onPressed: onPressed,
-                          child: Text(
-                            downloading && !galleryTapMode
-                                ? l10n.chatAttachmentLoading
-                                : openLabel,
-                          ),
-                        ),
-                      ),
+                    _MediaDownloadActions(
+                      galleryTapMode: galleryTapMode,
+                      downloading: downloading,
+                      tooltip: openLabel,
+                      label: openLabel,
+                      onPressed: onPressed,
+                      details: messageDetails,
+                      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                     ),
-                    if (messageDetails.isNotEmpty)
-                      _AttachmentTimelineDetails(
-                        details: messageDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
                   ],
                 ),
               ),
@@ -4392,6 +4344,65 @@ class _RemoteVideoAttachment extends StatelessWidget {
       label: openLabel,
       busy: downloading,
       child: preview,
+    );
+  }
+}
+
+class _MediaDownloadActions extends StatelessWidget {
+  const _MediaDownloadActions({
+    required this.galleryTapMode,
+    required this.downloading,
+    required this.tooltip,
+    required this.label,
+    required this.onPressed,
+    required this.details,
+    required this.detailOpticalOffsetFactors,
+  });
+
+  final bool galleryTapMode;
+  final bool downloading;
+  final String tooltip;
+  final String label;
+  final VoidCallback? onPressed;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: galleryTapMode
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Wrap(
+        spacing: context.spacing.s,
+        runSpacing: context.spacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          AxiTooltip(
+            builder: (_) => Text(tooltip),
+            child: AxiButton.secondary(
+              loading: downloading,
+              leading: galleryTapMode
+                  ? Icon(
+                      LucideIcons.download,
+                      size: context.sizing.menuItemIconSize,
+                    )
+                  : null,
+              onPressed: onPressed,
+              child: Text(
+                downloading && !galleryTapMode
+                    ? context.l10n.chatAttachmentLoading
+                    : label,
+              ),
+            ),
+          ),
+          if (details.isNotEmpty)
+            _AttachmentTimelineDetails(
+              details: details,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            ),
+        ],
+      ),
     );
   }
 }

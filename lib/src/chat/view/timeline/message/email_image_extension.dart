@@ -849,11 +849,13 @@ class EmailImagePermissionActions extends StatefulWidget {
     this.download,
     this.attachmentBuilder,
     this.displayAction,
+    this.actionDetails,
   });
   final VoidCallback? onShowOnce;
   final Future<bool> Function()? onAlwaysShow;
   final Future<bool?> Function()? download;
   final Widget? displayAction;
+  final Widget? actionDetails;
   final Widget Function(BuildContext, Widget?, {required bool showControls})?
   attachmentBuilder;
 
@@ -992,6 +994,7 @@ class _EmailImagePermissionActionsState
                     ),
                   ?widget.displayAction,
                   if (!showSaveProgressBelowPreview) ?senderPreferenceAction,
+                  ?widget.actionDetails,
                 ],
               ),
             ],

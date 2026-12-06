@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 
 const double _availabilityAccentWidth = 4.0;
 const double _availabilityAccentRadius = 14.0;
-const double _availabilityContentSpacing = 6.0;
 const int _availabilityRequestDescriptionMaxLines = 3;
 
 const EdgeInsets _availabilityCardPadding = EdgeInsets.symmetric(
@@ -47,6 +46,9 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
       border: Border.fromBorderSide(context.borderSide),
       borderRadius: context.radius,
     );
+    final footer = footerDetails.isEmpty
+        ? null
+        : ChatInlineDetails(details: footerDetails);
     final Widget card = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -54,23 +56,17 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
         Expanded(
           child: Padding(
             padding: _availabilityCardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: _availabilityContentSpacing,
-              children: [
-                message.map(
-                  share: (value) => _AvailabilityShareBody(share: value.share),
-                  request: (value) =>
-                      _AvailabilityRequestBody(request: value.request),
-                  response: (value) =>
-                      _AvailabilityResponseBody(response: value.response),
-                ),
-                if (footerDetails.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: context.spacing.xs),
-                    child: ChatInlineDetails(details: footerDetails),
-                  ),
-              ],
+            child: message.map(
+              share: (value) =>
+                  _AvailabilityShareBody(share: value.share, footer: footer),
+              request: (value) => _AvailabilityRequestBody(
+                request: value.request,
+                footer: footer,
+              ),
+              response: (value) => _AvailabilityResponseBody(
+                response: value.response,
+                footer: footer,
+              ),
             ),
           ),
         ),
@@ -108,7 +104,9 @@ class _AvailabilityAccent extends StatelessWidget {
 }
 
 class _AvailabilityShareBody extends StatelessWidget {
-  const _AvailabilityShareBody({required this.share});
+  const _AvailabilityShareBody({required this.share, required this.footer});
+
+  final Widget? footer;
 
   final CalendarAvailabilityShare share;
 
@@ -121,12 +119,17 @@ class _AvailabilityShareBody extends StatelessWidget {
       overlay.rangeStart.value,
       overlay.rangeEnd.value,
     );
-    return _AvailabilityShareContent(rangeLabel: rangeLabel);
+    return _AvailabilityShareContent(rangeLabel: rangeLabel, footer: footer);
   }
 }
 
 class _AvailabilityShareContent extends StatelessWidget {
-  const _AvailabilityShareContent({required this.rangeLabel});
+  const _AvailabilityShareContent({
+    required this.rangeLabel,
+    required this.footer,
+  });
+
+  final Widget? footer;
 
   final String rangeLabel;
 
@@ -138,8 +141,8 @@ class _AvailabilityShareContent extends StatelessWidget {
       color: context.colorScheme.mutedForeground,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: context.spacing.s,
       children: [
         Text(
@@ -159,7 +162,9 @@ class _AvailabilityShareContent extends StatelessWidget {
 }
 
 class _AvailabilityRequestBody extends StatelessWidget {
-  const _AvailabilityRequestBody({required this.request});
+  const _AvailabilityRequestBody({required this.request, required this.footer});
+
+  final Widget? footer;
 
   final CalendarAvailabilityRequest request;
 
@@ -172,8 +177,8 @@ class _AvailabilityRequestBody extends StatelessWidget {
     final requestTitle = title?.isNotEmpty == true
         ? title!
         : l10n.calendarAvailabilityRequestTitleFallback;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: context.spacing.s,
       children: [
         Text(
@@ -208,7 +213,12 @@ class _AvailabilityRequestBody extends StatelessWidget {
 }
 
 class _AvailabilityResponseBody extends StatelessWidget {
-  const _AvailabilityResponseBody({required this.response});
+  const _AvailabilityResponseBody({
+    required this.response,
+    required this.footer,
+  });
+
+  final Widget? footer;
 
   final CalendarAvailabilityResponse response;
 
@@ -220,8 +230,8 @@ class _AvailabilityResponseBody extends StatelessWidget {
         ? l10n.calendarAvailabilityResponseAcceptedFallback
         : l10n.calendarAvailabilityResponseDeclinedFallback;
     final note = response.note?.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: context.spacing.s,
       children: [
         Text(

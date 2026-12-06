@@ -34,7 +34,6 @@ const EdgeInsets _fragmentCardPadding = EdgeInsets.symmetric(
   horizontal: 12,
   vertical: 10,
 );
-const EdgeInsets _fragmentFooterPadding = EdgeInsets.only(top: 4);
 const EdgeInsets _fragmentChecklistBulletPadding = EdgeInsets.only(top: 2);
 const EdgeInsets _fragmentChecklistMorePadding = EdgeInsets.only(
   left: _fragmentChecklistIndent,
@@ -75,17 +74,11 @@ class CalendarFragmentCard extends StatelessWidget {
           fit: FlexFit.loose,
           child: Padding(
             padding: _fragmentCardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: _fragmentContentSpacing,
-              children: [
-                _CalendarFragmentBody(fragment: fragment),
-                if (footerDetails.isNotEmpty)
-                  Padding(
-                    padding: _fragmentFooterPadding,
-                    child: ChatInlineDetails(details: footerDetails),
-                  ),
-              ],
+            child: _CalendarFragmentBody(
+              fragment: fragment,
+              footer: footerDetails.isEmpty
+                  ? null
+                  : ChatInlineDetails(details: footerDetails),
             ),
           ),
         ),
@@ -124,27 +117,39 @@ class _CalendarFragmentAccent extends StatelessWidget {
 }
 
 class _CalendarFragmentBody extends StatelessWidget {
-  const _CalendarFragmentBody({required this.fragment});
+  const _CalendarFragmentBody({required this.fragment, this.footer});
+
+  final Widget? footer;
 
   final CalendarFragment fragment;
 
   @override
   Widget build(BuildContext context) {
     return fragment.map(
-      task: (value) => _TaskFragmentBody(task: value.task),
-      checklist: (value) => _ChecklistFragmentBody(checklist: value.checklist),
-      reminder: (value) => _ReminderFragmentBody(reminders: value.reminders),
-      dayEvent: (value) => _DayEventFragmentBody(event: value.event),
-      criticalPath: (value) =>
-          _CriticalPathFragmentBody(path: value.path, tasks: value.tasks),
-      freeBusy: (value) => _FreeBusyFragmentBody(interval: value.interval),
-      availability: (value) => _AvailabilityFragmentBody(window: value.window),
+      task: (value) => _TaskFragmentBody(footer: footer, task: value.task),
+      checklist: (value) =>
+          _ChecklistFragmentBody(footer: footer, checklist: value.checklist),
+      reminder: (value) =>
+          _ReminderFragmentBody(footer: footer, reminders: value.reminders),
+      dayEvent: (value) =>
+          _DayEventFragmentBody(footer: footer, event: value.event),
+      criticalPath: (value) => _CriticalPathFragmentBody(
+        footer: footer,
+        path: value.path,
+        tasks: value.tasks,
+      ),
+      freeBusy: (value) =>
+          _FreeBusyFragmentBody(footer: footer, interval: value.interval),
+      availability: (value) =>
+          _AvailabilityFragmentBody(footer: footer, window: value.window),
     );
   }
 }
 
 class _TaskFragmentBody extends StatelessWidget {
-  const _TaskFragmentBody({required this.task});
+  const _TaskFragmentBody({required this.task, this.footer});
+
+  final Widget? footer;
 
   final CalendarTask task;
 
@@ -167,8 +172,8 @@ class _TaskFragmentBody extends StatelessWidget {
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentTaskLabel),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        ChatMessageFooterColumn(
+          footer: info.isEmpty ? footer : null,
           spacing: _fragmentLabelSpacing,
           children: [
             Text(
@@ -189,8 +194,8 @@ class _TaskFragmentBody extends StatelessWidget {
           ],
         ),
         if (info.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          ChatMessageFooterColumn(
+            footer: footer,
             spacing: _fragmentInfoSpacing,
             children: [
               for (final item in info)
@@ -251,7 +256,9 @@ class _TaskFragmentBody extends StatelessWidget {
 }
 
 class _ChecklistFragmentBody extends StatelessWidget {
-  const _ChecklistFragmentBody({required this.checklist});
+  const _ChecklistFragmentBody({required this.checklist, this.footer});
+
+  final Widget? footer;
 
   final List<TaskChecklistItem> checklist;
 
@@ -265,16 +272,16 @@ class _ChecklistFragmentBody extends StatelessWidget {
     final textStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.foreground,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: visibleItems.isEmpty ? footer : null,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentChecklistLabel),
         if (visibleItems.isEmpty)
           Text(l10n.calendarFragmentUntitledLabel, style: textStyle)
         else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          ChatMessageFooterColumn(
+            footer: footer,
             spacing: _fragmentChecklistSpacing,
             children: [
               for (final item in visibleItems)
@@ -344,7 +351,13 @@ class _ChecklistItemRow extends StatelessWidget {
 }
 
 class _CriticalPathFragmentBody extends StatelessWidget {
-  const _CriticalPathFragmentBody({required this.path, required this.tasks});
+  const _CriticalPathFragmentBody({
+    required this.path,
+    required this.tasks,
+    this.footer,
+  });
+
+  final Widget? footer;
 
   final CalendarCriticalPath path;
   final List<CalendarTask> tasks;
@@ -361,8 +374,8 @@ class _CriticalPathFragmentBody extends StatelessWidget {
     final TextStyle emptyStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: total == 0 ? footer : null,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentCriticalPathLabel),
@@ -377,7 +390,8 @@ class _CriticalPathFragmentBody extends StatelessWidget {
           )
         else
           Text(l10n.calendarCriticalPathEmptyTasks, style: emptyStyle),
-        if (total > 0) _CriticalPathTaskList(tasks: orderedTasks),
+        if (total > 0)
+          _CriticalPathTaskList(tasks: orderedTasks, footer: footer),
       ],
     );
   }
@@ -405,7 +419,9 @@ class _CriticalPathFragmentBody extends StatelessWidget {
 }
 
 class _CriticalPathTaskList extends StatelessWidget {
-  const _CriticalPathTaskList({required this.tasks});
+  const _CriticalPathTaskList({required this.tasks, this.footer});
+
+  final Widget? footer;
 
   final List<CalendarTask> tasks;
 
@@ -418,8 +434,8 @@ class _CriticalPathTaskList extends StatelessWidget {
         : tasks.sublist(0, _fragmentCriticalPathPreviewLimit);
     final int remaining = tasks.length - visible.length;
     final textTheme = context.textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: _fragmentChecklistSpacing,
       children: [
         for (final task in visible)
@@ -487,7 +503,9 @@ class _CriticalPathTaskRow extends StatelessWidget {
 }
 
 class _ReminderFragmentBody extends StatelessWidget {
-  const _ReminderFragmentBody({required this.reminders});
+  const _ReminderFragmentBody({required this.reminders, this.footer});
+
+  final Widget? footer;
 
   final ReminderPreferences reminders;
 
@@ -495,8 +513,8 @@ class _ReminderFragmentBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final reminderText = _reminderSummary(l10n, reminders);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentRemindersLabel),
@@ -542,7 +560,9 @@ class _ReminderFragmentBody extends StatelessWidget {
 }
 
 class _DayEventFragmentBody extends StatelessWidget {
-  const _DayEventFragmentBody({required this.event});
+  const _DayEventFragmentBody({required this.event, this.footer});
+
+  final Widget? footer;
 
   final DayEvent event;
 
@@ -554,8 +574,8 @@ class _DayEventFragmentBody extends StatelessWidget {
         : l10n.calendarFragmentEventTitleFallback;
     final description = event.description?.trim();
     final dateLabel = _dateRange(l10n, event.startDate, event.endDate);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentDayEventLabel),
@@ -591,7 +611,9 @@ class _DayEventFragmentBody extends StatelessWidget {
 }
 
 class _FreeBusyFragmentBody extends StatelessWidget {
-  const _FreeBusyFragmentBody({required this.interval});
+  const _FreeBusyFragmentBody({required this.interval, this.footer});
+
+  final Widget? footer;
 
   final CalendarFreeBusyInterval interval;
 
@@ -603,8 +625,8 @@ class _FreeBusyFragmentBody extends StatelessWidget {
       interval.start.value,
       interval.end.value,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentFreeBusyLabel),
@@ -633,7 +655,9 @@ class _FreeBusyFragmentBody extends StatelessWidget {
 }
 
 class _AvailabilityFragmentBody extends StatelessWidget {
-  const _AvailabilityFragmentBody({required this.window});
+  const _AvailabilityFragmentBody({required this.window, this.footer});
+
+  final Widget? footer;
 
   final CalendarAvailabilityWindow window;
 
@@ -647,8 +671,8 @@ class _AvailabilityFragmentBody extends StatelessWidget {
       window.start.value,
       window.end.value,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ChatMessageFooterColumn(
+      footer: footer,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentAvailabilityLabel),
