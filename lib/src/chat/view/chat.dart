@@ -33,6 +33,7 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
@@ -3542,6 +3543,7 @@ class _ChatState extends State<_ChatSession> {
     required bool isSingleSelection,
     required bool autoLoadEmailImages,
     required Message sourceMessage,
+    required ChatTimelineMeetingEmail? meetingEmail,
     required String timelineMessageId,
     required Object bubbleContentKey,
     required TextStyle baseTextStyle,
@@ -3612,12 +3614,18 @@ class _ChatState extends State<_ChatSession> {
           ? (block.emailDisplayBody?.expandedText ?? renderedText)
           : renderedText;
       if (shouldRenderHtmlBody) {
+        final bodySource = meetingEmail == null
+            ? sourceMessage
+            : meetingEmail.messages
+                  .where((part) => part.stanzaID == block.sourceMessageId)
+                  .singleOrNull;
+        if (bodySource == null) continue;
         _appendInlineEmailHtmlBubbleContent(
           context: context,
           isSelfBubble: isSelfBubble,
           isSingleSelection: isSingleSelection,
           autoLoadEmailImages: autoLoadEmailImages,
-          sourceMessage: sourceMessage,
+          sourceMessage: bodySource,
           rawHtmlBody: block.resolvedHtmlBody,
           normalizedHtmlBody:
               block.emailDisplayBody?.selectedDisplayHtml ?? normalizedHtmlBody,
@@ -3932,6 +3940,47 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
+  String? _generatedMeetingTimelineNote(
+    BuildContext context,
+    ChatTimelineMessageItem item,
+  ) {
+    final meeting = item.meetingEmail;
+    final attachmentId = meeting?.calendarAttachmentIds.singleOrNull;
+    if (meeting == null ||
+        attachmentId == null ||
+        item.error.isNotNone ||
+        !sameNormalizedAddressValue(
+          meeting.source.senderJid,
+          meeting.mailbox,
+        ) ||
+        item.resolvedHtmlBody != null ||
+        item.emailBodyBlocks.length > 1) {
+      return null;
+    }
+    final block = item.emailBodyBlocks.singleOrNull;
+    if (block?.resolvedHtmlBody != null) return null;
+    final attachment = meeting.attachmentSources[attachmentId]!;
+    final source = context.select<MeetingBloc?, MeetingMessage?>(
+      (bloc) => bloc?.state
+          .messagesForSource(
+            chatId: attachment.chatId,
+            deltaAccountId: attachment.requiredDeltaAccountId,
+            messageId: attachment.stanzaID,
+            attachmentId: attachmentId,
+          )
+          .singleOrNull
+          ?.message,
+    );
+    if (source == null) return null;
+    return meetingInvitationTimelineNote(
+      context,
+      source: source,
+      body: block == null
+          ? item.emailDisplayBody?.originalText ?? item.renderedText
+          : block.emailDisplayBody?.originalText ?? block.plainText,
+    );
+  }
+
   bool _appendRegularTimelineMessageBubbleContent({
     required BuildContext context,
     required ChatState state,
@@ -3961,14 +4010,18 @@ class _ChatState extends State<_ChatSession> {
     required _MessageBubbleExtraAdder addExtra,
     required List<String> attachmentIds,
     required List<Widget> bubbleTextChildren,
+    String? meetingNote,
   }) {
     final messageModel = timelineMessageItem.messageModel;
+    final meetingEmail = timelineMessageItem.meetingEmail;
     final displayFragment = timelineMessageItem.calendarFragment;
     final calendarTaskIcs = timelineMessageItem.calendarTaskIcs;
     final availabilityMessage = timelineMessageItem.availabilityMessage;
     final subjectText = timelineMessageItem.subjectLabel?.trim() ?? _emptyText;
     final showSubjectBanner =
-        timelineMessageItem.showSubject && subjectText.isNotEmpty;
+        meetingEmail == null &&
+        timelineMessageItem.showSubject &&
+        subjectText.isNotEmpty;
     if (showSubjectBanner) {
       _appendMessageSubjectBanner(
         context: context,
@@ -3983,24 +4036,30 @@ class _ChatState extends State<_ChatSession> {
     final quotedHistoryExpanded =
         selected ||
         _expandedEmailQuoteMessageIds.contains(messageModel.stanzaID);
-    final collapsibleBody = selected
+    final collapsibleBody = selected || meetingNote != null
         ? null
         : timelineMessageItem.emailDisplayBody;
     final quotedPreparedHtml = collapsibleBody?.quotedPreparedHtml;
-    final rawRenderedText = quotedHistoryExpanded
-        ? (timelineMessageItem.emailDisplayBody?.originalText ??
-              timelineMessageItem.renderedText)
-        : timelineMessageItem.renderedText;
-    final groupedEmailBodyBlocks = timelineMessageItem.emailBodyBlocks;
+    final rawRenderedText =
+        meetingNote ??
+        (quotedHistoryExpanded
+            ? (timelineMessageItem.emailDisplayBody?.originalText ??
+                  timelineMessageItem.renderedText)
+            : timelineMessageItem.renderedText);
+    final groupedEmailBodyBlocks = meetingNote == null
+        ? timelineMessageItem.emailBodyBlocks
+        : const <ChatTimelineEmailBodyBlock>[];
     final messageText =
         isEmailMessage && timelineMessageItem.emailDisplayBody == null
         ? messageModel.emailBodyDisplayText(rawRenderedText)
         : rawRenderedText;
     final trimmedRenderedText = messageText.trim();
-    final suppressGroupedEmailHtml =
-        timelineMessageItem.emailRfcGroupKey != null &&
-        !timelineMessageItem.isEmailRfcGroupLeader;
-    final resolvedHtmlBody = isWelcomeChat || suppressGroupedEmailHtml
+    final suppressSourceHtml =
+        (timelineMessageItem.emailRfcGroupKey != null &&
+            !timelineMessageItem.isEmailRfcGroupLeader) ||
+        (meetingEmail != null &&
+            messageModel.hasGeneratedEmailAttachmentCaption);
+    final resolvedHtmlBody = isWelcomeChat || suppressSourceHtml
         ? null
         : timelineMessageItem.resolvedHtmlBody ??
               resolvedEmailHtmlBodyForMessage(
@@ -4027,9 +4086,12 @@ class _ChatState extends State<_ChatSession> {
           normalizedHtmlText: visibleSanitizedHtmlText,
           derivation: emailDerivation,
         );
-    final displayMessageText = !selected && quotedHistoryExpanded
-        ? (timelineMessageItem.emailDisplayBody?.expandedText ?? messageText)
-        : messageText;
+    final displayMessageText =
+        meetingNote ??
+        (!selected && quotedHistoryExpanded
+            ? (timelineMessageItem.emailDisplayBody?.expandedText ??
+                  messageText)
+            : messageText);
     final trimmedDisplayMessageText = displayMessageText.trim();
     final textBubbleMessageText =
         isEmailMessage && trimmedDisplayMessageText.isEmpty
@@ -4038,34 +4100,35 @@ class _ChatState extends State<_ChatSession> {
               : displayMessageText)
         : displayMessageText;
     final trimmedTextBubbleMessageText = textBubbleMessageText.trim();
-    final (
-      :hideFragmentText,
-      :hideAvailabilityText,
-      :hideTaskText,
-    ) = _appendCalendarBubbleExtras(
-      context: context,
-      chatEntity: state.chat,
-      messageModel: messageModel,
-      roomState: state.roomState,
-      trimmedRenderedText: trimmedRenderedText,
-      availabilityActorId: availabilityActorId,
-      availabilityShareOwnersById: availabilityShareOwnersById,
-      availabilityCoordinator: availabilityCoordinator,
-      normalizedXmppSelfJid: normalizedXmppSelfJid,
-      normalizedEmailSelfJid: normalizedEmailSelfJid,
-      personalCalendarAvailable: personalCalendarAvailable,
-      chatCalendarAvailable: chatCalendarAvailable,
-      meetingActionsEnabled: meetingActionsEnabled,
-      calendarTaskIcs: calendarTaskIcs,
-      displayFragment: displayFragment,
-      availabilityMessage: availabilityMessage,
-      isSelfBubble: isSelfBubble,
-      surfaceDetailStyle: surfaceDetailStyle,
-      surfaceDetails: surfaceDetails,
-      addExtra: addExtra,
-    );
+    final calendarExtras = meetingEmail == null
+        ? _appendCalendarBubbleExtras(
+            context: context,
+            chatEntity: state.chat,
+            messageModel: messageModel,
+            roomState: state.roomState,
+            trimmedRenderedText: trimmedRenderedText,
+            availabilityActorId: availabilityActorId,
+            availabilityShareOwnersById: availabilityShareOwnersById,
+            availabilityCoordinator: availabilityCoordinator,
+            normalizedXmppSelfJid: normalizedXmppSelfJid,
+            normalizedEmailSelfJid: normalizedEmailSelfJid,
+            personalCalendarAvailable: personalCalendarAvailable,
+            chatCalendarAvailable: chatCalendarAvailable,
+            meetingActionsEnabled: meetingActionsEnabled,
+            calendarTaskIcs: calendarTaskIcs,
+            displayFragment: displayFragment,
+            availabilityMessage: availabilityMessage,
+            isSelfBubble: isSelfBubble,
+            surfaceDetailStyle: surfaceDetailStyle,
+            surfaceDetails: surfaceDetails,
+            addExtra: addExtra,
+          )
+        : null;
     final shouldRenderTextContent =
-        !hideFragmentText && !hideAvailabilityText && !hideTaskText;
+        calendarExtras == null ||
+        !(calendarExtras.hideFragmentText ||
+            calendarExtras.hideAvailabilityText ||
+            calendarExtras.hideTaskText);
     final shouldRenderSelectedOriginalEmailHtmlBody =
         shouldRenderSelectedOriginalEmailHtmlBodyForTesting(
           isSingleSelection: isSingleSelection,
@@ -4098,6 +4161,7 @@ class _ChatState extends State<_ChatSession> {
     );
     final deltaAccountId = messageModel.deltaAccountId;
     final hasMeetingCard =
+        meetingEmail == null &&
         deltaAccountId != null &&
         calendarAttachmentIds.isNotEmpty &&
         context.select<MeetingBloc?, bool>(
@@ -4176,6 +4240,7 @@ class _ChatState extends State<_ChatSession> {
     if (groupedEmailBodyBlocks.isNotEmpty) {
       _appendGroupedEmailBodyBubbleContent(
         sourceMessage: messageModel,
+        meetingEmail: meetingEmail,
         context: context,
         isSelfBubble: isSelfBubble,
         isSingleSelection: isSingleSelection,
@@ -4728,43 +4793,12 @@ class _ChatState extends State<_ChatSession> {
     }
 
     final meetingEmail = timelineMessageItem.meetingEmail;
+    final meetingNote = _generatedMeetingTimelineNote(
+      context,
+      timelineMessageItem,
+    );
     var attachmentOwnsDetails = false;
-    if (meetingEmail != null) {
-      final shape = _attachmentSurfaceShape(
-        context: context,
-        alignRight: alignRight,
-        chainedPrevious: chainsFromPreviousMessage,
-        chainedNext: attachmentIds.isNotEmpty || chainsIntoNextMessage,
-      );
-      for (final attachmentId in meetingEmail.calendarAttachmentIds) {
-        final source = meetingEmail.attachmentSources[attachmentId]!;
-        addExtra(
-          MeetingSourceMessageCard(
-            chatId: source.chatId,
-            deltaAccountId: source.requiredDeltaAccountId,
-            sourceMessageId: source.stanzaID,
-            attachmentId: attachmentId,
-            fallback: const SizedBox.shrink(),
-            actionsEnabled: !widget.readOnly,
-            sourceText: '',
-            onOpen: (meeting) => showMeetingDetailsPage(
-              context,
-              meeting: meeting,
-              openedFromChat: true,
-            ),
-            messageFooter:
-                attachmentId == meetingEmail.calendarAttachmentIds.last
-                ? _MeetingTimelineFooter(
-                    source: meetingEmail.source,
-                    details: surfaceDetails,
-                    detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                  )
-                : null,
-          ),
-          shape: shape,
-        );
-      }
-    } else if (messageModel.error.isNotNone) {
+    if (meetingEmail == null && messageModel.error.isNotNone) {
       final l10n = context.l10n;
       final deliveryExplanation =
           self &&
@@ -4825,7 +4859,8 @@ class _ChatState extends State<_ChatSession> {
               state.canRetryFailedEncryptionMessage(messageModel))) {
         bubbleTextChildren.add(_ChatEncryptionRecovery(message: messageModel));
       }
-    } else if (isInviteMessage || isInviteRevocationMessage) {
+    } else if (meetingEmail == null &&
+        (isInviteMessage || isInviteRevocationMessage)) {
       _appendInviteBubbleContent(
         context: context,
         timelineMessageItem: timelineMessageItem,
@@ -4863,31 +4898,54 @@ class _ChatState extends State<_ChatSession> {
         linkStyle: linkStyle,
         surfaceDetailStyle: surfaceDetailStyle,
         extraStyle: extraStyle,
-        messageDetails: messageDetails,
+        messageDetails: meetingEmail == null ? messageDetails : const [],
         surfaceDetails: surfaceDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         addExtra: addExtra,
         attachmentIds: attachmentIds,
         bubbleTextChildren: bubbleTextChildren,
+        meetingNote: meetingNote,
       );
     }
 
-    final fileAttachmentIds =
-        meetingEmail != null &&
-            attachmentIds.any(
-              (id) =>
-                  !meetingEmail.calendarAttachmentIds.contains(id) &&
-                  state.fileMetadataById[id]?.filename.toLowerCase().endsWith(
-                        '.ics',
-                      ) ==
-                      true,
-            )
-        ? attachmentIds
-              .where((id) => !meetingEmail.calendarAttachmentIds.contains(id))
-              .toList(growable: false)
-        : attachmentIds;
     final hasBubbleText = bubbleTextChildren.isNotEmpty;
-    if (fileAttachmentIds.isNotEmpty) {
+    if (meetingEmail != null) {
+      final shape = _attachmentSurfaceShape(
+        context: context,
+        alignRight: alignRight,
+        chainedPrevious: hasBubbleText || chainsFromPreviousMessage,
+        chainedNext: attachmentIds.isNotEmpty || chainsIntoNextMessage,
+      );
+      for (final attachmentId in meetingEmail.calendarAttachmentIds) {
+        final source = meetingEmail.attachmentSources[attachmentId]!;
+        addExtra(
+          MeetingSourceMessageCard(
+            chatId: source.chatId,
+            deltaAccountId: source.requiredDeltaAccountId,
+            sourceMessageId: source.stanzaID,
+            attachmentId: attachmentId,
+            fallback: const SizedBox.shrink(),
+            actionsEnabled: !widget.readOnly,
+            sourceText: hasBubbleText ? meetingNote ?? messageText : '',
+            onOpen: (meeting) => showMeetingDetailsPage(
+              context,
+              meeting: meeting,
+              openedFromChat: true,
+            ),
+            messageFooter:
+                attachmentId == meetingEmail.calendarAttachmentIds.last
+                ? _MeetingTimelineFooter(
+                    source: meetingEmail.source,
+                    details: surfaceDetails,
+                    detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                  )
+                : null,
+          ),
+          shape: shape,
+        );
+      }
+    }
+    if (attachmentIds.isNotEmpty) {
       final hasBubbleAnchor =
           meetingEmail != null ||
           hasBubbleText ||
@@ -4895,7 +4953,7 @@ class _ChatState extends State<_ChatSession> {
           showRecipientCutout;
       _appendAttachmentBubbleExtras(
         context: context,
-        attachmentIds: fileAttachmentIds,
+        attachmentIds: attachmentIds,
         hasBubbleAnchor: hasBubbleAnchor,
         chainsFromPreviousMessage: chainsFromPreviousMessage,
         chainsIntoNextMessage: chainsIntoNextMessage,
@@ -4917,7 +4975,9 @@ class _ChatState extends State<_ChatSession> {
         messageModel: messageModel,
         state: state,
         bubbleContentKey: bubbleContentKey,
-        surfaceDetails: attachmentOwnsDetails ? surfaceDetails : const [],
+        surfaceDetails: meetingEmail == null && attachmentOwnsDetails
+            ? surfaceDetails
+            : const [],
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         addExtra: addExtra,
         attachmentSources: meetingEmail?.attachmentSources,

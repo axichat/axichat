@@ -123,6 +123,9 @@ class MeetingCard extends StatelessWidget {
       final sourceTask = meetingModel?.tasks.values.firstOrNull;
       final sourceEvent = meetingModel?.dayEvents.values.firstOrNull;
       final sourceMeta = sourceTask?.icsMeta ?? sourceEvent?.icsMeta;
+      final String? compactDescription = sourceMessage == null
+          ? description
+          : sourceTask?.description ?? sourceEvent?.description;
       final String? presentedTitle = sourceMessage?.title ?? details.title;
       final String? title = presentedTitle?.trim().isNotEmpty == true
           ? presentedTitle!.trim()
@@ -150,9 +153,9 @@ class MeetingCard extends StatelessWidget {
         location: sourceMessage == null
             ? location
             : sourceTask?.location ?? sourceEvent?.location,
-        description: sourceMessage == null
-            ? description
-            : sourceTask?.description ?? sourceEvent?.description,
+        description: compactSourceText?.trim() == compactDescription?.trim()
+            ? null
+            : compactDescription,
         conferences: sourceMessage == null
             ? details.conferences
             : sourceMeta?.attendeeConferences ?? const [],
@@ -3091,26 +3094,16 @@ String meetingInvitationEmailBody(
   BuildContext context, {
   required MeetingDraft draft,
 }) {
-  final location = draft.location?.trim();
-  final url = draft.url?.trim();
   final description = draft.description?.trim();
-  final timeZoneLabel = draft.timeZone.isNotEmpty
-      ? draft.timeZone
-      : !draft.start.isFloating && draft.start.value.isUtc
-      ? draft.start.value.timeZoneName
-      : '';
   return [
-    '${context.l10n.meetingWhenLabel}: ${_meetingRangeLabel(context, start: draft.start.value, end: draft.end.value, allDay: draft.allDay)}',
-    if (draft.allDay) context.l10n.meetingAllDayLabel,
-    if (!draft.allDay && timeZoneLabel.isNotEmpty)
-      '${context.l10n.meetingTimeZoneLabel}: $timeZoneLabel',
-    if (location != null && location.isNotEmpty)
-      context.l10n.meetingLocationLabel(location),
-    for (final conference
-        in draft.icsMeta?.attendeeConferences ?? const <CalendarConference>[])
-      '${context.l10n.meetingConferenceLinkLabel}: ${conference.uri}',
-    if (url != null && url.isNotEmpty)
-      '${context.l10n.meetingEventPageLabel}: $url',
+    ..._meetingInvitationFacts(
+      context,
+      start: draft.start,
+      end: draft.end,
+      location: draft.location,
+      url: draft.url,
+      meta: draft.icsMeta,
+    ),
     if (draft.recurrence case final recurrence?)
       if (!recurrence.isNone)
         TaskShareFormatter.describeRecurrence(
@@ -3118,8 +3111,82 @@ String meetingInvitationEmailBody(
           recurrence,
           draft.start.value,
         )!,
-    if (description != null && description.isNotEmpty) ...['', description],
+    if (description?.isNotEmpty == true) ...['', description!],
   ].join('\n');
+}
+
+String? meetingInvitationTimelineNote(
+  BuildContext context, {
+  required MeetingMessage source,
+  required String body,
+}) {
+  if (!source.authoredLocally || !source.method.isRequest) return null;
+  final model = source.scheduling.model;
+  if (model == null || model.tasks.length + model.dayEvents.length != 1) {
+    return null;
+  }
+  final task = model.tasks.values.singleOrNull;
+  final event = model.dayEvents.values.singleOrNull;
+  final recurrence = task?.effectiveRecurrence ?? event?.recurrence;
+  if (recurrence != null && !recurrence.isNone) return null;
+  const codec = CalendarIcsCodec();
+  final start = task != null
+      ? codec.schedulingTaskStart(task, model.collection)
+      : event == null
+      ? null
+      : CalendarDateTime(value: event.normalizedStart, isAllDay: true);
+  final end = task != null
+      ? codec.schedulingTaskEnd(task, model.collection)
+      : event == null
+      ? null
+      : CalendarDateTime(value: event.normalizedEnd, isAllDay: true);
+  if (start == null || end == null) return null;
+  final meta = task?.icsMeta ?? event?.icsMeta;
+  final description = (task?.description ?? event?.description)?.trim();
+  final expectedBody = [
+    ..._meetingInvitationFacts(
+      context,
+      start: start,
+      end: end,
+      location: task?.location ?? event?.location,
+      url: meta?.url,
+      meta: meta,
+    ),
+    if (description?.isNotEmpty == true) ...['', description!],
+  ].join('\n');
+  return body.replaceAll('\r\n', '\n').trim() == expectedBody
+      ? description ?? ''
+      : null;
+}
+
+List<String> _meetingInvitationFacts(
+  BuildContext context, {
+  required CalendarDateTime start,
+  required CalendarDateTime end,
+  required String? location,
+  required String? url,
+  required CalendarIcsMeta? meta,
+}) {
+  final l10n = context.l10n;
+  final place = location?.trim();
+  final eventUrl = url?.trim();
+  final timeZone = start.tzid?.trim();
+  final timeZoneLabel = timeZone?.isNotEmpty == true
+      ? timeZone!
+      : !start.isFloating && start.value.isUtc
+      ? start.value.timeZoneName
+      : '';
+  return [
+    '${l10n.meetingWhenLabel}: ${_meetingRangeLabel(context, start: start.value, end: end.value, allDay: start.isAllDay)}',
+    if (start.isAllDay) l10n.meetingAllDayLabel,
+    if (!start.isAllDay && timeZoneLabel.isNotEmpty)
+      '${l10n.meetingTimeZoneLabel}: $timeZoneLabel',
+    if (place?.isNotEmpty == true) l10n.meetingLocationLabel(place!),
+    for (final conference in meta?.attendeeConferences ?? const [])
+      '${l10n.meetingConferenceLinkLabel}: ${conference.uri}',
+    if (eventUrl?.isNotEmpty == true)
+      '${l10n.meetingEventPageLabel}: $eventUrl',
+  ];
 }
 
 String _meetingRangeLabel(

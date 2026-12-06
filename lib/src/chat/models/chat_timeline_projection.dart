@@ -473,6 +473,16 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
           attachmentsForMessage: attachmentsForMessage,
           meetingMailboxForAttachment: meetingMailboxForAttachment,
         );
+  String emailBodyText(Message message) => rfcEmailBodyText(
+    message: message,
+    resolvedHtmlBody: _resolvedEmailHtmlBodyForProjection(
+      message: message,
+      emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
+      deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
+    ),
+    deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
+  );
+
   final meetingEmails = meetingProjection.emails;
   final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
     messages: messages,
@@ -481,15 +491,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         ? null
         : rfcEmailGroupKey(message),
     attachmentsForMessage: attachmentsForMessage,
-    bodyTextForMessage: (message) => rfcEmailBodyText(
-      message: message,
-      resolvedHtmlBody: _resolvedEmailHtmlBodyForProjection(
-        message: message,
-        emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-        deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-      ),
-      deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-    ),
+    bodyTextForMessage: emailBodyText,
     isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
     requireMeaningfulBody: false,
   );
@@ -513,9 +515,11 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
       message: message,
       meetingEmail: meetingEmail,
       rfcEmailGroup: rfcEmailGroup,
-      includeRfcEmailBodyBlocks: rfcEmailGroup?.isLeader(message) == true,
-      suppressRfcEmailBody:
-          rfcEmailGroup?.shouldSuppressTimelineText(message) == true,
+      includeRfcEmailBodyBlocks:
+          meetingEmail != null || rfcEmailGroup?.isLeader(message) == true,
+      suppressRfcEmailBody: meetingEmail == null
+          ? rfcEmailGroup?.shouldSuppressTimelineText(message) == true
+          : message.hasGeneratedEmailAttachmentCaption,
       shownSubjectShares: shownSubjectShares,
       isGroupChat: isGroupChat,
       isEmailChat: isEmailChat,
@@ -590,9 +594,19 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     final meetingEmail = meetingEmails[message.stanzaID];
     if (meetingEmail != null) {
       if (renderedMeetingEmailIds.add(meetingEmail.source.stanzaID)) {
+        final parts = buildRfcEmailGroupsByMessageId(
+          messages: meetingEmail.messages,
+          groupKeyForMessage: (part) => part.emailPartRoot,
+          attachmentsForMessage: attachmentsForMessage,
+          bodyTextForMessage: (part) => part.hasGeneratedEmailAttachmentCaption
+              ? ''
+              : emailBodyText(part),
+          isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
+          requireMeaningfulBody: false,
+        );
         final item = projectMessage(
           meetingEmail.source,
-          rfcEmailGroupsByMessageId[meetingEmail.source.stanzaID],
+          parts[meetingEmail.source.stanzaID],
           meetingEmail: meetingEmail,
         );
         if (item != null) appendMessageItem(item);
@@ -1101,11 +1115,12 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
           )
       ? candidateEmailDisplay
       : null;
-  final isSubjectOnlyBody =
+  final bodyDuplicatesSubjectBanner =
+      meetingEmail == null &&
       showSubjectHeader &&
       subjectText.isNotEmpty &&
       bodyTextTrimmed == subjectText;
-  final displayedBody = isSubjectOnlyBody ? '' : bodyText;
+  final displayedBody = bodyDuplicatesSubjectBanner ? '' : bodyText;
   final shouldReplaceInviteBody = isInvite || isInviteRevocation;
   final normalizedUnavailableEmailContentLabel = unavailableEmailContentLabel
       ?.trim();
@@ -1230,7 +1245,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     subjectLabel: subjectLabel,
     emailRfcGroupKey: rfcEmailGroup == null ? null : message.emailRfcGroupKey,
     isEmailRfcGroupLeader:
-        rfcEmailGroup == null || rfcEmailGroup.isLeader(message),
+        meetingEmail != null ||
+        rfcEmailGroup == null ||
+        rfcEmailGroup.isLeader(message),
     emailVisualKind: emailVisualKind,
     isForwarded:
         isForwardedMessage &&
