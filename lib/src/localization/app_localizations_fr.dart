@@ -8355,6 +8355,28 @@ class AppLocalizationsFr extends AppLocalizations {
       'Fichier en clair dans un message OMEMO';
 
   @override
+  String get chatEmailDeliveryFailed => 'Échec de l’e-mail';
+
+  @override
+  String get chatXmppDeliveryFailed => 'Échec de XMPP';
+
+  @override
+  String get chatDeliveryKnownXmpp =>
+      'Ce contact utilise XMPP. Essaie de lui envoyer le message par XMPP.';
+
+  @override
+  String get chatDeliveryTryXmpp =>
+      'Si ce contact utilise XMPP, essaie de lui envoyer le message par XMPP.';
+
+  @override
+  String get chatDeliveryKnownEmail =>
+      'Ce contact utilise l’e-mail. Essaie de lui envoyer un e-mail.';
+
+  @override
+  String get chatDeliveryTryEmail =>
+      'Si ce contact reçoit des e-mails à cette adresse, essaie de lui en envoyer un.';
+
+  @override
   String get messageErrorEmailSendFailure => 'Echec de l envoi de l email';
 
   @override

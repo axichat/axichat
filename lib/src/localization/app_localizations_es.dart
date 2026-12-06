@@ -8324,6 +8324,28 @@ class AppLocalizationsEs extends AppLocalizations {
       'Archivo en texto plano en mensaje OMEMO';
 
   @override
+  String get chatEmailDeliveryFailed => 'Falló el correo';
+
+  @override
+  String get chatXmppDeliveryFailed => 'Falló XMPP';
+
+  @override
+  String get chatDeliveryKnownXmpp =>
+      'Este contacto usa XMPP. Intenta enviar el mensaje por XMPP.';
+
+  @override
+  String get chatDeliveryTryXmpp =>
+      'Si este contacto usa XMPP, intenta enviar el mensaje por XMPP.';
+
+  @override
+  String get chatDeliveryKnownEmail =>
+      'Este contacto usa el correo electrónico. Intenta enviarle un correo.';
+
+  @override
+  String get chatDeliveryTryEmail =>
+      'Si este contacto recibe correo en esta dirección, intenta enviarle un correo.';
+
+  @override
   String get messageErrorEmailSendFailure => 'Fallo al enviar el correo';
 
   @override

@@ -8193,6 +8193,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Plaintext file in OMEMO message';
 
   @override
+  String get chatEmailDeliveryFailed => 'Email failed';
+
+  @override
+  String get chatXmppDeliveryFailed => 'XMPP failed';
+
+  @override
+  String get chatDeliveryKnownXmpp =>
+      'This contact uses XMPP. Try sending that way.';
+
+  @override
+  String get chatDeliveryTryXmpp =>
+      'If this contact uses XMPP, try sending that way.';
+
+  @override
+  String get chatDeliveryKnownEmail =>
+      'This contact uses email. Try sending that way.';
+
+  @override
+  String get chatDeliveryTryEmail =>
+      'If this contact accepts email at this address, try sending an email.';
+
+  @override
   String get messageErrorEmailSendFailure => 'Email send failed';
 
   @override

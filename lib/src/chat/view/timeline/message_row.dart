@@ -639,8 +639,51 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
   }
 }
 
-class _ChatEncryptionExplanation extends StatefulWidget {
-  const _ChatEncryptionExplanation({
+String? _deliveryFailureExplanation(
+  Message message, {
+  required chat_models.Chat? chat,
+  required bool isEmail,
+  required EndpointConfig endpoint,
+  required AppLocalizations l10n,
+}) {
+  final error = message.error;
+  final reason = switch (error) {
+    MessageError.emailSendFailure ||
+    MessageError.emailAttachmentTooLarge ||
+    MessageError.emailRecipientRejected ||
+    MessageError.emailAuthenticationFailed ||
+    MessageError.emailBounced ||
+    MessageError.emailThrottled => isEmail ? error.label(l10n) : null,
+    MessageError.serviceUnavailable => error.tooltip(l10n),
+    MessageError.serverNotFound ||
+    MessageError.serverTimeout ||
+    MessageError.unknown ||
+    MessageError.notDelivered => error.label(l10n),
+    _ => null,
+  };
+  if (reason == null ||
+      chat == null ||
+      chat.chatId != message.chatId ||
+      chat.type != ChatType.chat) {
+    return reason;
+  }
+  final peer = chat.peerJid;
+  final guidance = switch ((isEmail, error)) {
+    (true, MessageError.emailRecipientRejected)
+        when endpoint.xmppEnabled && validatedAccountAddress(peer) != null =>
+      chat.supportsXmpp ? l10n.chatDeliveryKnownXmpp : l10n.chatDeliveryTryXmpp,
+    (false, MessageError.serverNotFound)
+        when endpoint.smtpEnabled && validatedEmailAddress(peer) != null =>
+      chat.supportsEmail
+          ? l10n.chatDeliveryKnownEmail
+          : l10n.chatDeliveryTryEmail,
+    _ => null,
+  };
+  return guidance == null ? reason : '$reason\n\n$guidance';
+}
+
+class _ChatMessageExplanation extends StatefulWidget {
+  const _ChatMessageExplanation({
     super.key,
     required this.explanation,
     required this.foregroundColor,
@@ -650,12 +693,11 @@ class _ChatEncryptionExplanation extends StatefulWidget {
   final Color foregroundColor;
 
   @override
-  State<_ChatEncryptionExplanation> createState() =>
-      _ChatEncryptionExplanationState();
+  State<_ChatMessageExplanation> createState() =>
+      _ChatMessageExplanationState();
 }
 
-class _ChatEncryptionExplanationState
-    extends State<_ChatEncryptionExplanation> {
+class _ChatMessageExplanationState extends State<_ChatMessageExplanation> {
   bool _expanded = false;
 
   @override

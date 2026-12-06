@@ -8332,6 +8332,28 @@ class AppLocalizationsDe extends AppLocalizations {
       'Klartextdatei in OMEMO-Nachricht';
 
   @override
+  String get chatEmailDeliveryFailed => 'E-Mail fehlgeschlagen';
+
+  @override
+  String get chatXmppDeliveryFailed => 'XMPP fehlgeschlagen';
+
+  @override
+  String get chatDeliveryKnownXmpp =>
+      'Dieser Kontakt nutzt XMPP. Versuche es damit.';
+
+  @override
+  String get chatDeliveryTryXmpp =>
+      'Wenn dieser Kontakt XMPP nutzt, versuche es damit.';
+
+  @override
+  String get chatDeliveryKnownEmail =>
+      'Dieser Kontakt nutzt E-Mail. Versuche es damit.';
+
+  @override
+  String get chatDeliveryTryEmail =>
+      'Wenn dieser Kontakt unter dieser Adresse E-Mails empfängt, versuche es per E-Mail.';
+
+  @override
   String get messageErrorEmailSendFailure => 'E-Mail-Versand fehlgeschlagen';
 
   @override

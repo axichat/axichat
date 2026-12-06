@@ -7776,6 +7776,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageErrorPlaintextFileInOmemo => 'OMEMO 消息包含明文文件';
 
   @override
+  String get chatEmailDeliveryFailed => '邮件发送失败';
+
+  @override
+  String get chatXmppDeliveryFailed => 'XMPP 发送失败';
+
+  @override
+  String get chatDeliveryKnownXmpp => '此联系人使用 XMPP。请尝试通过 XMPP 发送。';
+
+  @override
+  String get chatDeliveryTryXmpp => '如果此联系人使用 XMPP，请尝试通过 XMPP 发送。';
+
+  @override
+  String get chatDeliveryKnownEmail => '此联系人使用电子邮件。请尝试发送邮件。';
+
+  @override
+  String get chatDeliveryTryEmail => '如果此联系人可以通过此地址接收邮件，请尝试发送邮件。';
+
+  @override
   String get messageErrorEmailSendFailure => '邮件发送失败';
 
   @override
@@ -18184,6 +18202,24 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get messageErrorPlaintextFileInOmemo => 'OMEMO 訊息包含明文檔案';
+
+  @override
+  String get chatEmailDeliveryFailed => '電郵傳送失敗';
+
+  @override
+  String get chatXmppDeliveryFailed => 'XMPP 傳送失敗';
+
+  @override
+  String get chatDeliveryKnownXmpp => '此聯絡人使用 XMPP。請嘗試透過 XMPP 傳送。';
+
+  @override
+  String get chatDeliveryTryXmpp => '如果此聯絡人使用 XMPP，請嘗試透過 XMPP 傳送。';
+
+  @override
+  String get chatDeliveryKnownEmail => '此聯絡人使用電郵。請嘗試傳送電郵。';
+
+  @override
+  String get chatDeliveryTryEmail => '如果此聯絡人可透過此地址接收電郵，請嘗試傳送電郵。';
 
   @override
   String get messageErrorEmailSendFailure => '電郵傳送失敗';

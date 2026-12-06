@@ -4765,11 +4765,35 @@ class _ChatState extends State<_ChatSession> {
         );
       }
     } else if (messageModel.error.isNotNone) {
+      final l10n = context.l10n;
+      final deliveryExplanation =
+          self &&
+              timelineMessageItem.delivery == ChatTimelineMessageDelivery.failed
+          ? _deliveryFailureExplanation(
+              messageModel,
+              chat: state.chat,
+              isEmail: isEmailMessage,
+              endpoint: context.watch<SettingsCubit>().state.endpointConfig,
+              l10n: l10n,
+            )
+          : null;
+      final String errorText;
+      if (deliveryExplanation == null) {
+        errorText = messageText;
+      } else {
+        final label = isEmailMessage
+            ? l10n.chatEmailDeliveryFailed
+            : l10n.chatXmppDeliveryFailed;
+        final body = messageModel.readableText;
+        errorText = body.isEmpty
+            ? label
+            : l10n.chatMessageErrorWithBody(label, body);
+      }
       _appendErrorBubbleContent(
         context: context,
-        showErrorLabel: isError,
+        showErrorLabel: isError && deliveryExplanation == null,
         bubbleContentKey: bubbleContentKey,
-        messageText: messageText,
+        messageText: errorText,
         textColor: textColor,
         baseTextStyle: baseTextStyle,
         linkStyle: linkStyle,
@@ -4777,21 +4801,23 @@ class _ChatState extends State<_ChatSession> {
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
       );
-      if (!isEmailMessage) {
-        if (messageModel.error.encryptionExplanation(context.l10n)
-            case final explanation?) {
-          bubbleTextChildren.add(
-            _ChatEncryptionExplanation(
-              key: ValueKey((
-                messageModel.chatId,
-                messageModel.stanzaID,
-                messageModel.error,
-              )),
-              explanation: explanation,
-              foregroundColor: textColor,
-            ),
-          );
-        }
+      final explanation =
+          deliveryExplanation ??
+          (isEmailMessage
+              ? null
+              : messageModel.error.encryptionExplanation(l10n));
+      if (explanation != null) {
+        bubbleTextChildren.add(
+          _ChatMessageExplanation(
+            key: ValueKey((
+              messageModel.chatId,
+              messageModel.stanzaID,
+              messageModel.error,
+            )),
+            explanation: explanation,
+            foregroundColor: textColor,
+          ),
+        );
       }
       if (!widget.readOnly &&
           !isEmailMessage &&

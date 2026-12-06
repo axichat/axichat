@@ -13998,6 +13998,42 @@ abstract class AppLocalizations {
   /// **'Plaintext file in OMEMO message'**
   String get messageErrorPlaintextFileInOmemo;
 
+  /// No description provided for @chatEmailDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Email failed'**
+  String get chatEmailDeliveryFailed;
+
+  /// No description provided for @chatXmppDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'XMPP failed'**
+  String get chatXmppDeliveryFailed;
+
+  /// No description provided for @chatDeliveryKnownXmpp.
+  ///
+  /// In en, this message translates to:
+  /// **'This contact uses XMPP. Try sending that way.'**
+  String get chatDeliveryKnownXmpp;
+
+  /// No description provided for @chatDeliveryTryXmpp.
+  ///
+  /// In en, this message translates to:
+  /// **'If this contact uses XMPP, try sending that way.'**
+  String get chatDeliveryTryXmpp;
+
+  /// No description provided for @chatDeliveryKnownEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'This contact uses email. Try sending that way.'**
+  String get chatDeliveryKnownEmail;
+
+  /// No description provided for @chatDeliveryTryEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'If this contact accepts email at this address, try sending an email.'**
+  String get chatDeliveryTryEmail;
+
   /// No description provided for @messageErrorEmailSendFailure.
   ///
   /// In en, this message translates to:
