@@ -13,6 +13,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class LoginForm extends StatefulWidget {
@@ -299,7 +300,15 @@ class _LoginFormState extends State<LoginForm> {
                                     autocorrect: false,
                                     maxLines: 1,
                                     textInputAction: TextInputAction.next,
-                                    keyboardType: TextInputType.emailAddress,
+                                    keyboardType: TextInputType.text,
+                                    inputFormatters: [
+                                      TextInputFormatter.withFunction(
+                                        (previous, next) =>
+                                            next.text.contains('@')
+                                            ? previous
+                                            : next,
+                                      ),
+                                    ],
                                     autofillHints: const [
                                       AutofillHints.username,
                                     ],
