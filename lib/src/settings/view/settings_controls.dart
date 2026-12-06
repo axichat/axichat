@@ -17,6 +17,7 @@ import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
@@ -41,6 +42,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
@@ -276,7 +278,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 accountJid: profileJid,
                 promptActionsVisible: true,
               ),
-            _DonationRequestBanner(settingsState: state),
             _SettingsSectionHeader(
               focusNode: widget.anchors?.important,
               label: context.l10n.settingsSectionImportant,
@@ -284,6 +285,14 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
+            if (state.donationPromptEligible &&
+                context.select<SettingsCubit, bool>(
+                  (cubit) => cubit.showsDonationPromptFor(profileJid),
+                ))
+              _DonationRequestRow(
+                key: ValueKey(profileJid),
+                accountJid: profileJid,
+              ),
             if (canRequestNotifications &&
                 context.watch<Capability>().canForegroundService)
               const NotificationRequest(),
@@ -2743,84 +2752,188 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   }
 }
 
-class _DonationRequestBanner extends StatelessWidget {
-  const _DonationRequestBanner({required this.settingsState});
+class _DonationRequestRow extends StatelessWidget {
+  const _DonationRequestRow({super.key, required this.accountJid});
 
-  final SettingsState settingsState;
+  final String accountJid;
+
+  Future<void> _openDonationDialog(BuildContext context) async {
+    final hide = await showFadeScaleDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AxiDialog(
+        title: Text(dialogContext.l10n.settingsSupportAxichat),
+        description: Text(dialogContext.l10n.settingsDonationDescription),
+        actions: [
+          AxiButton.ghost(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.l10n.commonHide),
+          ),
+          Link(
+            uri: Uri.parse(donateUrl),
+            builder: (context, followLink) => AxiButton.primary(
+              onPressed: followLink,
+              child: Text(context.l10n.settingsDonateLabel),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (hide != true || !context.mounted) return;
+    final hidden = await context.read<SettingsCubit>().hideDonationPrompt(
+      accountJid: accountJid,
+    );
+    if (!hidden || !context.mounted) return;
+    ShadToaster.maybeOf(context)?.show(
+      FeedbackToast.success(message: context.l10n.settingsDonationHidden),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => _SettingsActionButton(
+    label: context.l10n.settingsSupportAxichat,
+    leading: const _DonationHeart(),
+    trailing: Icon(
+      LucideIcons.chevronRight,
+      size: context.sizing.menuItemIconSize,
+    ),
+    onPressed: () => _openDonationDialog(context),
+  );
+}
+
+class _DonationHeart extends StatefulWidget {
+  const _DonationHeart();
+
+  @override
+  State<_DonationHeart> createState() => _DonationHeartState();
+}
+
+class _DonationHeartState extends State<_DonationHeart>
+    with SingleTickerProviderStateMixin, AxiVisibilityState<_DonationHeart> {
+  late final _controller = AnimationController(vsync: this);
+  bool _played = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = context.motion.statusPulseDuration;
+    if (context.reduceOrnamentalMotion) _controller.reset();
+  }
+
+  @override
+  void onAxiVisibilityChanged(bool visible) {
+    if (!visible) _controller.reset();
+  }
+
+  void _playOnce() {
+    if (_played || !isAxiVisible) return;
+    _played = true;
+    scheduleMicrotask(() {
+      if (mounted && isAxiVisible && !context.reduceOrnamentalMotion) {
+        _controller.forward();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) {
-        if (!settingsState.showsDonationPrompt(
-          accountJid: profileState.jid,
-          storedConversationMessageCount:
-              profileState.storedConversationMessageCount,
-        )) {
-          return const SizedBox.shrink();
-        }
-        final l10n = context.l10n;
-        final spacing = context.spacing;
-        final sizing = context.sizing;
-        final colors = context.colorScheme;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            spacing.m,
-            spacing.m,
-            spacing.m,
-            spacing.s,
-          ),
-          child: AxiModalSurface(
-            padding: EdgeInsets.all(spacing.m),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: FaIcon(
-                    FontAwesomeIcons.solidHeart,
-                    color: colors.destructive,
-                    size: sizing.iconButtonSize,
-                  ),
-                ),
-                SizedBox(height: spacing.m),
-                Text(
-                  l10n.profileDonationPromptMessage,
-                  style: context.textTheme.muted,
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: spacing.m),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: spacing.s,
-                  runSpacing: spacing.s,
-                  children: [
-                    Link(
-                      uri: Uri.parse(donateUrl),
-                      builder: (_, followLink) => AxiButton.primary(
-                        size: AxiButtonSize.lg,
-                        onPressed: followLink,
-                        child: Text(l10n.settingsDonateLabel),
-                      ),
-                    ),
-                    AxiButton.outline(
-                      size: AxiButtonSize.lg,
-                      onPressed: () =>
-                          context.read<SettingsCubit>().hideDonationPrompt(
-                            accountJid: profileState.jid,
-                            storedConversationMessageCount:
-                                profileState.storedConversationMessageCount,
-                          ),
-                      child: Text(l10n.commonHide),
-                    ),
-                  ],
-                ),
-              ],
+    final motion = context.motion;
+    return _DonationHeartViewport(
+      onVisible:
+          context.reduceOrnamentalMotion ||
+              !AxiRouteVisibility.isCurrentOf(context)
+          ? null
+          : _playOnce,
+      child: ScaleTransition(
+        scale: _controller.drive(
+          TweenSequence<double>([
+            TweenSequenceItem(
+              tween: Tween(
+                begin: 1.0,
+                end: 1 / motion.iconButtonBounceScale,
+              ).chain(CurveTween(curve: Curves.easeOut)),
+              weight: 1,
             ),
-          ),
-        );
-      },
+            TweenSequenceItem(
+              tween: Tween(
+                begin: 1 / motion.iconButtonBounceScale,
+                end: 1.0,
+              ).chain(CurveTween(curve: Curves.easeInOut)),
+              weight: 1,
+            ),
+            TweenSequenceItem(
+              tween: Tween(
+                begin: 1.0,
+                end: 1 / motion.tapBounceScale,
+              ).chain(CurveTween(curve: Curves.easeOut)),
+              weight: 1,
+            ),
+            TweenSequenceItem(
+              tween: Tween(
+                begin: 1 / motion.tapBounceScale,
+                end: 1.0,
+              ).chain(CurveTween(curve: Curves.easeInOut)),
+              weight: 1,
+            ),
+          ]),
+        ),
+        child: Icon(
+          LucideIcons.heart,
+          color: context.colorScheme.red,
+          size: context.sizing.menuItemIconSize,
+        ),
+      ),
     );
+  }
+}
+
+class _DonationHeartViewport extends SingleChildRenderObjectWidget {
+  const _DonationHeartViewport({required this.onVisible, required super.child});
+
+  final VoidCallback? onVisible;
+
+  @override
+  _RenderDonationHeartViewport createRenderObject(BuildContext context) =>
+      _RenderDonationHeartViewport(onVisible);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDonationHeartViewport renderObject,
+  ) {
+    renderObject.onVisible = onVisible;
+  }
+}
+
+class _RenderDonationHeartViewport extends RenderProxyBox {
+  _RenderDonationHeartViewport(this._onVisible);
+
+  VoidCallback? _onVisible;
+
+  set onVisible(VoidCallback? callback) {
+    if (_onVisible == callback) return;
+    _onVisible = callback;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final onVisible = _onVisible;
+    if (onVisible == null) return;
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    if (viewport == null ||
+        MatrixUtils.transformRect(
+          getTransformTo(viewport),
+          paintBounds,
+        ).overlaps(viewport.paintBounds)) {
+      onVisible();
+    }
   }
 }
 

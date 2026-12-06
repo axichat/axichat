@@ -5434,11 +5434,23 @@ abstract class AppLocalizations {
   /// **'Donate'**
   String get settingsDonateLabel;
 
-  /// No description provided for @profileDonationPromptMessage.
+  /// No description provided for @settingsSupportAxichat.
   ///
   /// In en, this message translates to:
-  /// **'If you\'re liking Axichat, please consider donating. It is free and open source, so we rely on donations from users like you to maintain the app and keep servers running.'**
-  String get profileDonationPromptMessage;
+  /// **'Support Axichat'**
+  String get settingsSupportAxichat;
+
+  /// No description provided for @settingsDonationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Donations help maintain Axichat and keep its servers running.'**
+  String get settingsDonationDescription;
+
+  /// No description provided for @settingsDonationHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still donate on the Axichat website or in Settings → About → Donate.'**
+  String get settingsDonationHidden;
 
   /// No description provided for @profileFeedbackPromptTitle.
   ///

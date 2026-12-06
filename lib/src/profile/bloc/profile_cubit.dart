@@ -110,12 +110,6 @@ class ProfileCubit extends Cubit<ProfileState> {
           if (!_profileMatchesPrincipal) return;
           emit(state.copyWith(avatarHydrating: hydrating));
         });
-    _storedConversationMessageCountSubscription = _xmppService
-        .storedConversationMessageCountStream()
-        .listen(
-          (count) =>
-              emit(state.copyWith(storedConversationMessageCount: count)),
-        );
     unawaited(_hydrateStoredSelfAvatar());
     if (_omemoService != null) {
       unawaited(loadFingerprints());
@@ -212,8 +206,6 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   late final StreamSubscription<Avatar?> _selfAvatarSubscription;
   late final StreamSubscription<bool> _selfAvatarHydratingSubscription;
-  late final StreamSubscription<int>
-  _storedConversationMessageCountSubscription;
 
   @override
   Future<void> close() async {
@@ -223,7 +215,6 @@ class ProfileCubit extends Cubit<ProfileState> {
     await Future.wait<void>([
       _selfAvatarSubscription.cancel(),
       _selfAvatarHydratingSubscription.cancel(),
-      _storedConversationMessageCountSubscription.cancel(),
     ]);
     await _githubStarsRequest;
     return super.close();
@@ -411,7 +402,6 @@ class ProfileCubit extends Cubit<ProfileState> {
         fingerprint: null,
         githubStarCount: null,
         hostedAccount: const HostedAccountSnapshot(),
-        storedConversationMessageCount: 0,
       ),
     );
   }

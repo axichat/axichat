@@ -269,11 +269,8 @@ abstract class SettingsState with _$SettingsState {
     @JsonKey(includeFromJson: false, includeToJson: false)
     @Default(false)
     bool feedbackPromptVisible,
-    String? donationPromptAccountJid,
-    @Default(100) int donationPromptNextDisplayMessageCount,
-    @Default(false) bool donationPromptTrackingInitialized,
-    @Default(0) int donationPromptTrackedMessageCount,
-    @Default(0) int donationPromptLastObservedStoredMessageCount,
+    @Default(0) int donationForegroundMilliseconds,
+    @Default(false) bool donationPromptHidden,
     @Default(false) bool autoDownloadImages,
     @Default(false) bool autoDownloadVideos,
     @Default(false) bool autoDownloadDocuments,
@@ -476,109 +473,8 @@ extension SettingsStateSync on SettingsState {
 }
 
 extension SettingsStateDonationPrompt on SettingsState {
-  String? _normalizedDonationPromptAccountJid(String? accountJid) {
-    final normalized = normalizedAddressValue(accountJid);
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-    return normalized;
-  }
-
-  SettingsState _resetDonationPromptTracking({
-    required String accountJid,
-    required int storedConversationMessageCount,
-  }) {
-    return copyWith(
-      donationPromptAccountJid: accountJid,
-      donationPromptNextDisplayMessageCount: 100,
-      donationPromptTrackingInitialized: true,
-      donationPromptTrackedMessageCount: 0,
-      donationPromptLastObservedStoredMessageCount:
-          storedConversationMessageCount,
-    );
-  }
-
-  int _donationPromptNewMessages(int storedConversationMessageCount) {
-    final sanitizedStoredMessageCount = storedConversationMessageCount < 0
-        ? 0
-        : storedConversationMessageCount;
-    if (sanitizedStoredMessageCount <=
-        donationPromptLastObservedStoredMessageCount) {
-      return 0;
-    }
-    return sanitizedStoredMessageCount -
-        donationPromptLastObservedStoredMessageCount;
-  }
-
-  int effectiveDonationPromptTrackedMessageCount(
-    int storedConversationMessageCount,
-  ) {
-    final newMessages = _donationPromptNewMessages(
-      storedConversationMessageCount,
-    );
-    if (!donationPromptTrackingInitialized &&
-        donationPromptNextDisplayMessageCount <= 100) {
-      return donationPromptTrackedMessageCount;
-    }
-    return donationPromptTrackedMessageCount + newMessages;
-  }
-
-  SettingsState syncDonationPromptMessageCount({
-    required String? accountJid,
-    required int storedConversationMessageCount,
-  }) {
-    final sanitizedStoredMessageCount = storedConversationMessageCount < 0
-        ? 0
-        : storedConversationMessageCount;
-    final normalizedAccountJid = _normalizedDonationPromptAccountJid(
-      accountJid,
-    );
-    if (normalizedAccountJid == null) {
-      return this;
-    }
-    if (normalizedAccountJid != donationPromptAccountJid) {
-      return _resetDonationPromptTracking(
-        accountJid: normalizedAccountJid,
-        storedConversationMessageCount: sanitizedStoredMessageCount,
-      );
-    }
-    if (!donationPromptTrackingInitialized) {
-      final shouldPreserveTrackedCount =
-          donationPromptNextDisplayMessageCount > 100;
-      final trackedMessageCount = shouldPreserveTrackedCount
-          ? effectiveDonationPromptTrackedMessageCount(
-              sanitizedStoredMessageCount,
-            )
-          : 0;
-      if (!shouldPreserveTrackedCount &&
-          donationPromptTrackedMessageCount == trackedMessageCount &&
-          sanitizedStoredMessageCount ==
-              donationPromptLastObservedStoredMessageCount) {
-        return copyWith(donationPromptTrackingInitialized: true);
-      }
-      return copyWith(
-        donationPromptTrackingInitialized: true,
-        donationPromptTrackedMessageCount: trackedMessageCount,
-        donationPromptLastObservedStoredMessageCount:
-            sanitizedStoredMessageCount,
-      );
-    }
-    final trackedMessageCount = effectiveDonationPromptTrackedMessageCount(
-      sanitizedStoredMessageCount,
-    );
-    if (trackedMessageCount == donationPromptTrackedMessageCount &&
-        sanitizedStoredMessageCount ==
-            donationPromptLastObservedStoredMessageCount) {
-      return this;
-    }
-    return copyWith(
-      donationPromptTrackedMessageCount: trackedMessageCount,
-      donationPromptLastObservedStoredMessageCount: sanitizedStoredMessageCount,
-    );
-  }
-
-  bool showsDonationPrompt({
-    required String? accountJid,
-    required int storedConversationMessageCount,
-  }) => false;
+  bool get donationPromptEligible =>
+      !donationPromptHidden &&
+      donationForegroundMilliseconds >=
+          SettingsCubit._donationDelay.inMilliseconds;
 }

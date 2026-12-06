@@ -3173,8 +3173,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsDonateLabel => 'Faire un don';
 
   @override
-  String get profileDonationPromptMessage =>
-      'Si vous aimez Axichat, pensez à faire un don. L’application est gratuite et open source, nous dépendons donc des dons d’utilisateurs comme vous pour maintenir l’app et faire tourner les serveurs.';
+  String get settingsSupportAxichat => 'Soutenir Axichat';
+
+  @override
+  String get settingsDonationDescription =>
+      'Les dons aident à maintenir Axichat et à faire fonctionner ses serveurs.';
+
+  @override
+  String get settingsDonationHidden =>
+      'Vous pouvez toujours faire un don sur le site d’Axichat ou dans Paramètres → À propos → Faire un don.';
 
   @override
   String get profileFeedbackPromptTitle => 'Aidez-nous à améliorer Axichat';

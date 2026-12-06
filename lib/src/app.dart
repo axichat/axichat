@@ -887,12 +887,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         .read<NotificationService>()
         .notificationTapPayloads
         .listen(_handleNotificationTapPayload);
-    final profileState = context.read<ProfileCubit>().state;
-    context.read<SettingsCubit>().trackDonationPromptMessageCount(
-      accountJid: profileState.jid,
-      storedConversationMessageCount:
-          profileState.storedConversationMessageCount,
-    );
+    _updateDonationForeground(WidgetsBinding.instance.lifecycleState);
     _syncSystemShareTargets(context, null);
   }
 
@@ -1218,21 +1213,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
             final overlayStyle = _systemUiOverlayStyleFor(Theme.of(context));
             final routedContent = MultiBlocListener(
               listeners: [
-                BlocListener<ProfileCubit, ProfileState>(
-                  listenWhen: (previous, current) =>
-                      previous.jid != current.jid ||
-                      previous.storedConversationMessageCount !=
-                          current.storedConversationMessageCount,
-                  listener: (context, state) {
-                    context
-                        .read<SettingsCubit>()
-                        .trackDonationPromptMessageCount(
-                          accountJid: state.jid,
-                          storedConversationMessageCount:
-                              state.storedConversationMessageCount,
-                        );
-                  },
-                ),
                 BlocListener<ConnectivityCubit, ConnectivityState>(
                   listenWhen: (previous, current) =>
                       previous is! ConnectivityConnected &&
@@ -1409,6 +1389,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 ),
                 BlocListener<AuthenticationCubit, AuthenticationState>(
                   listener: (context, state) async {
+                    _updateDonationForeground(
+                      WidgetsBinding.instance.lifecycleState,
+                    );
                     final locate = context.read;
                     final profileCubit = locate<ProfileCubit>();
                     final settingsCubit = locate<SettingsCubit>();
@@ -1624,7 +1607,18 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     );
   }
 
+  void _updateDonationForeground(AppLifecycleState? state) {
+    unawaited(
+      context.read<SettingsCubit>().setDonationForeground(
+        state == AppLifecycleState.resumed &&
+            AndroidMessagingRuntime.instance.activityAttached.value &&
+            context.read<AuthenticationCubit>().state.allowsForegroundAccess,
+      ),
+    );
+  }
+
   void _handleLifecycleStateChange(AppLifecycleState state) {
+    _updateDonationForeground(state);
     if (state == AppLifecycleState.resumed) {
       context.read<ServiceAdvisoryCubit>().foregrounded();
       return;
@@ -1633,6 +1627,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   void _handleActivityAttachment() {
+    _updateDonationForeground(WidgetsBinding.instance.lifecycleState);
     if (AndroidMessagingRuntime.instance.activityAttached.value) {
       _router.refresh();
       unawaited(context.read<AuthenticationCubit>().restoreForegroundAccess());
@@ -1678,6 +1673,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   Future<void> _runExitCleanup() async {
     if (!mounted) return;
 
+    await _runExitStep('save donation prompt progress', () {
+      return context.read<SettingsCubit>().setDonationForeground(false);
+    });
     await _runExitStep('prepare authentication for exit', () {
       return context.read<AuthenticationCubit>().prepareForAppExit();
     });

@@ -2921,8 +2921,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDonateLabel => '捐赠';
 
   @override
-  String get profileDonationPromptMessage =>
-      '如果你喜欢 Axichat，请考虑捐赠。它是免费且开源的，所以我们依靠像你这样的用户捐赠来维护应用并保持服务器运行。';
+  String get settingsSupportAxichat => '支持 Axichat';
+
+  @override
+  String get settingsDonationDescription => '捐赠有助于维护 Axichat 和维持服务器运行。';
+
+  @override
+  String get settingsDonationHidden => '您仍可在 Axichat 网站或设置 → 关于 → 捐赠中捐赠。';
 
   @override
   String get profileFeedbackPromptTitle => '请帮助我们改进 Axichat';
@@ -13351,8 +13356,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsDonateLabel => '捐贈';
 
   @override
-  String get profileDonationPromptMessage =>
-      '如果你喜歡 Axichat，請考慮捐款。它是免費而且開源的，所以我們依靠像你這樣的用戶捐款來維護應用程式並讓伺服器持續運作。';
+  String get settingsSupportAxichat => '支持 Axichat';
+
+  @override
+  String get settingsDonationDescription => '捐贈有助於維護 Axichat 和維持伺服器運作。';
+
+  @override
+  String get settingsDonationHidden => '您仍可在 Axichat 網站或設定 → 關於 → 捐贈中捐贈。';
 
   @override
   String get profileFeedbackPromptTitle => '請協助我們改進 Axichat';

@@ -3099,8 +3099,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDonateLabel => 'Donate';
 
   @override
-  String get profileDonationPromptMessage =>
-      'If you\'re liking Axichat, please consider donating. It is free and open source, so we rely on donations from users like you to maintain the app and keep servers running.';
+  String get settingsSupportAxichat => 'Support Axichat';
+
+  @override
+  String get settingsDonationDescription =>
+      'Donations help maintain Axichat and keep its servers running.';
+
+  @override
+  String get settingsDonationHidden =>
+      'You can still donate on the Axichat website or in Settings → About → Donate.';
 
   @override
   String get profileFeedbackPromptTitle => 'Please help us improve Axichat';

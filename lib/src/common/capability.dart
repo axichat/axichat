@@ -9,6 +9,24 @@ import 'package:flutter/foundation.dart';
 class Capability {
   const Capability();
 
+  bool get canShowDonationRequest =>
+      !kIsWeb &&
+      allowsDonationRequest(
+        platform: defaultTargetPlatform,
+        distribution: const String.fromEnvironment('AXICHAT_DISTRIBUTION'),
+      );
+
+  static bool allowsDonationRequest({
+    required TargetPlatform platform,
+    required String distribution,
+  }) => switch (platform) {
+    TargetPlatform.android => distribution == 'fdroid',
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    TargetPlatform.iOS || TargetPlatform.fuchsia => false,
+  };
+
   static bool get canOpenExternalAccountPages =>
       !kIsWeb &&
       allowsExternalAccountLinks(

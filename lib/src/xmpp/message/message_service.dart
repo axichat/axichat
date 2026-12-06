@@ -6320,14 +6320,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Stream<int> storedConversationMessageCountStream() =>
-      createSingleItemStream<int, XmppDatabase>(
-        watchFunction: (db) async {
-          final initialCount = await db.getConversationMessageCount();
-          return db.watchConversationMessageCount().startWith(initialCount);
-        },
-      );
-
   Future<LinkedXmppIngestionOutcome> ingestLinkedXmppMessage({
     required mox.MessageEvent event,
     required String accountJid,

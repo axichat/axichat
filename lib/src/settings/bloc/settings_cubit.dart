@@ -45,11 +45,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     provisioning.EmailProvisioningClient? recoveryClient,
     AppIconService? appIconService,
     DateTime Function()? now,
+    Stopwatch? donationStopwatch,
   }) : _xmppService = xmppService,
        _capability = capability,
        _credentialStore = credentialStore,
        _appIconService = appIconService ?? AppIconService(),
        _now = now ?? DateTime.now,
+       _donationStopwatch = donationStopwatch ?? Stopwatch(),
        _recoveryClient =
            recoveryClient ??
            provisioning.EmailProvisioningClient.fromEnvironment(
@@ -126,6 +128,15 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   static const String _storedLoginJidKeyName = 'jid';
   static const Duration _feedbackPromptInitialDelay = Duration(days: 7);
   static const Duration _feedbackPromptSnoozeDelay = Duration(days: 7);
+
+  static const _donationDelay = Duration(hours: 7);
+  static const _donationCheckpointInterval = Duration(minutes: 5);
+  static const _donationTimeKey = 'donation_foreground_milliseconds';
+
+  final Stopwatch _donationStopwatch;
+  bool _donationForeground = false;
+  String? _donationAccountKey;
+  Timer? _donationCheckpoint;
 
   final XmppService? _xmppService;
   final Capability? _capability;
@@ -370,6 +381,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
             !sameBareAddress(requestedAccountJid, principalJid))) {
       throw StateError('Settings account must match the principal XMPP JID.');
     }
+    await _pauseDonationClock(clearAccount: true);
+    if (activation != _accountActivation) return;
     await _settingsSyncSubscription?.cancel();
     if (activation != _accountActivation) return;
     _settingsSyncSubscription = null;
@@ -473,11 +486,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     nextState = _feedbackPromptStateForNow(nextState);
     nextState = _withBootstrapDeviceSettings(nextState);
     _visibleAccountKey = accountKey;
+    _donationAccountKey = accountKey;
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(nextState);
     if (nextState != state) {
       emit(nextState);
     }
     _applySettingsSideEffects(nextState);
+    _scheduleDonationCheckpoint();
     await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
     if (activation != _accountActivation ||
         !sameBareAddress(_xmppService?.myJid, principalJid)) {
@@ -517,6 +532,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     final accountKey = _accountKeyForJid(accountJid);
     if (normalizedAccountJid == null || accountKey == null) {
       return;
+    }
+    if (_donationAccountKey == accountKey) {
+      _donationAccountKey = null;
+      _donationCheckpoint?.cancel();
+      _donationStopwatch
+        ..stop()
+        ..reset();
     }
     _persistVisibleState(state);
     _accountSettingsJsonByKey.remove(accountKey);
@@ -1276,46 +1298,87 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  void trackDonationPromptMessageCount({
-    required String? accountJid,
-    required int storedConversationMessageCount,
-  }) {
-    final syncedState = state.syncDonationPromptMessageCount(
-      accountJid: accountJid,
-      storedConversationMessageCount: storedConversationMessageCount,
-    );
-    if (syncedState == state) {
+  bool showsDonationPromptFor(String accountJid) {
+    final key = _accountKeyForJid(accountJid);
+    return key != null &&
+        key == _donationAccountKey &&
+        key == _accountKeyForJid(_xmppService?.myJid) &&
+        state.donationPromptEligible &&
+        (_capability ?? const Capability()).canShowDonationRequest;
+  }
+
+  Future<void> setDonationForeground(bool foreground) async {
+    if (_donationForeground == foreground) return;
+    _donationForeground = foreground;
+    if (foreground) {
+      _scheduleDonationCheckpoint();
+    } else {
+      await _pauseDonationClock();
+    }
+  }
+
+  void _scheduleDonationCheckpoint() {
+    _donationCheckpoint?.cancel();
+    final key = _donationAccountKey;
+    if (!_donationForeground ||
+        key == null ||
+        key != _accountKeyForJid(_xmppService?.myJid) ||
+        !(_capability ?? const Capability()).canShowDonationRequest ||
+        state.donationPromptHidden ||
+        state.donationPromptEligible) {
+      _donationStopwatch.stop();
       return;
     }
-    unawaited(
-      _emitLocalSettingsState(
-        syncedState,
-        changedSettingIds: const {GlobalSettingId.donationPromptTracking},
-      ),
+    final remaining =
+        _donationDelay -
+        Duration(milliseconds: state.donationForegroundMilliseconds);
+    _donationStopwatch.start();
+    _donationCheckpoint = Timer(
+      remaining < _donationCheckpointInterval
+          ? remaining
+          : _donationCheckpointInterval,
+      () {
+        final saved = _saveDonationElapsed(key);
+        _scheduleDonationCheckpoint();
+        unawaited(saved);
+      },
     );
   }
 
-  void hideDonationPrompt({
-    required String? accountJid,
-    required int storedConversationMessageCount,
-  }) {
-    final syncedState = state.syncDonationPromptMessageCount(
-      accountJid: accountJid,
-      storedConversationMessageCount: storedConversationMessageCount,
-    );
-    final nextState = syncedState.copyWith(
-      donationPromptNextDisplayMessageCount:
-          syncedState.donationPromptTrackedMessageCount + 500,
-    );
-    if (nextState == state) {
-      return;
+  Future<void> _pauseDonationClock({bool clearAccount = false}) async {
+    final key = _donationAccountKey;
+    if (clearAccount) _donationAccountKey = null;
+    _donationCheckpoint?.cancel();
+    _donationStopwatch.stop();
+    if (key != null) await _saveDonationElapsed(key);
+  }
+
+  Future<void> _saveDonationElapsed(String accountKey) async {
+    final elapsed = _donationStopwatch.elapsedMilliseconds;
+    _donationStopwatch.reset();
+    if (elapsed == 0) return;
+    final account = _accountSettingsJsonByKey[accountKey];
+    if (account == null) return;
+    final stored = account[_donationTimeKey];
+    final previous = stored is int && stored >= 0 ? stored : 0;
+    final total = (previous + elapsed).clamp(0, _donationDelay.inMilliseconds);
+    if (total == previous) return;
+    _accountSettingsJsonByKey[accountKey] = {
+      ...account,
+      _donationTimeKey: total,
+    };
+    if (accountKey == _visibleAccountKey &&
+        accountKey == _accountKeyForJid(_xmppService?.myJid)) {
+      emit(state.copyWith(donationForegroundMilliseconds: total));
     }
-    unawaited(
-      _emitLocalSettingsState(
-        nextState,
-        changedSettingIds: const {GlobalSettingId.donationPromptTracking},
-      ),
-    );
+    await _persistHydratedEnvelope();
+  }
+
+  Future<bool> hideDonationPrompt({required String accountJid}) async {
+    if (!showsDonationPromptFor(accountJid)) return false;
+    emit(state.copyWith(donationPromptHidden: true));
+    await _persistHydratedEnvelope();
+    return true;
   }
 
   Future<void> setHideCompletedScheduled(bool hide) async {
@@ -2231,6 +2294,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _pendingSettingsWrites.clear();
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
+    _donationForeground = false;
+    await _pauseDonationClock(clearAccount: true);
     await _emailReadySubscription?.cancel();
     _emailReadySubscription = null;
     await _settingsSyncSubscription?.cancel();
@@ -2376,12 +2441,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'calendarTaskListSortMode': 'calendar_task_list_sort_mode',
         'messageTextSize': 'message_text_size',
         'autoLoadEmailImages': 'auto_load_email_images',
-        'donationPromptNextDisplayMessageCount':
-            'donation_prompt_next_display_message_count',
-        'donationPromptTrackedMessageCount':
-            'donation_prompt_tracked_message_count',
-        'donationPromptLastObservedStoredMessageCount':
-            'donation_prompt_last_observed_stored_message_count',
         'autoDownloadImages': 'auto_download_images',
         'autoDownloadVideos': 'auto_download_videos',
         'autoDownloadDocuments': 'auto_download_documents',
