@@ -3760,6 +3760,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Absendername konnte nicht aktualisiert werden. Versuche es erneut.';
 
   @override
+  String get settingsEmailSenderDisplayNameReadFailure =>
+      'Der gespeicherte Absendername konnte nicht geladen werden.';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      'Das Speichern konnte nicht bestätigt werden. Aktualisiere die Ansicht, um den gespeicherten Namen zu prüfen.';
+
+  @override
   String get settingsEmailSenderDisplayNameNotApplied => 'Nicht angewendet';
 
   @override

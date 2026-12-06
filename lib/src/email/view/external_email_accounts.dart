@@ -8,6 +8,7 @@ import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_provider.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -885,6 +886,31 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         if (widget.account case final account?) ...[
           AxiListButton(
             leading: Icon(
+              LucideIcons.user,
+              size: context.sizing.menuItemIconSize,
+            ),
+            trailing: Icon(
+              LucideIcons.chevronRight,
+              size: context.sizing.menuItemIconSize,
+            ),
+            onPressed: _busy
+                ? null
+                : () {
+                    final locate = context.read;
+                    showFadeScaleDialog<void>(
+                      context: context,
+                      builder: (context) => BlocProvider.value(
+                        value: locate<AuthenticationCubit>(),
+                        child: _LinkedEmailSenderNameDialog(
+                          address: account.address,
+                        ),
+                      ),
+                    );
+                  },
+            child: Text(context.l10n.settingsEmailSenderDisplayName),
+          ),
+          AxiListButton(
+            leading: Icon(
               LucideIcons.history,
               size: context.sizing.menuItemIconSize,
             ),
@@ -924,6 +950,220 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       ],
     );
     return widget.pageBuilder?.call(title, form) ?? form;
+  }
+}
+
+enum _SenderNameReadStatus { loading, readFailed, ready, saveUnconfirmed }
+
+class _LinkedEmailSenderNameDialog extends StatefulWidget {
+  const _LinkedEmailSenderNameDialog({required this.address});
+
+  final String address;
+
+  @override
+  State<_LinkedEmailSenderNameDialog> createState() =>
+      _LinkedEmailSenderNameDialogState();
+}
+
+class _LinkedEmailSenderNameDialogState
+    extends State<_LinkedEmailSenderNameDialog> {
+  TextEditingController? _nameController;
+  final _formKey = GlobalKey<FormState>();
+  Future<bool>? _submission;
+  String? _confirmedName;
+  _SenderNameReadStatus _readStatus = _SenderNameReadStatus.loading;
+
+  @override
+  void initState() {
+    super.initState();
+    _readName();
+  }
+
+  @override
+  void dispose() {
+    _nameController?.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? value) {
+    if (!isEmailSenderDisplayNameWithinLimit(value)) {
+      return context.l10n.settingsEmailSenderDisplayNameTooLong(
+        emailHeaderMaxBytes,
+        context.l10n.commonFileSizeUnitBytes,
+      );
+    }
+    if (value != null &&
+        value.trim().isNotEmpty &&
+        sanitizeEmailSenderDisplayName(value) == null) {
+      return context.l10n.settingsEmailSenderDisplayNameInvalid;
+    }
+    return null;
+  }
+
+  Future<void> _readName() async {
+    try {
+      final name = await context
+          .read<AuthenticationCubit>()
+          .readExternalEmailSenderName(widget.address);
+      if (!mounted) return;
+      setState(() {
+        _nameController ??= TextEditingController(text: name);
+        _confirmedName = name;
+        _readStatus = _SenderNameReadStatus.ready;
+      });
+    } on ExternalEmailAccountFailure {
+      if (!mounted) return;
+      setState(() => _readStatus = _SenderNameReadStatus.readFailed);
+    }
+  }
+
+  void _refreshName() {
+    if (_readStatus == _SenderNameReadStatus.loading || _submission != null) {
+      return;
+    }
+    setState(() => _readStatus = _SenderNameReadStatus.loading);
+    _readName();
+  }
+
+  Future<void> _save() async {
+    final controller = _nameController;
+    if (_submission != null ||
+        _readStatus != _SenderNameReadStatus.ready ||
+        controller == null ||
+        _formKey.currentState?.validate() != true) {
+      return;
+    }
+    final name = sanitizeEmailSenderDisplayName(controller.text);
+    if (name == _confirmedName) {
+      await closeSheetWithKeyboardDismiss(
+        context,
+        () => Navigator.of(context).maybePop(),
+      );
+      return;
+    }
+    final save = context
+        .read<AuthenticationCubit>()
+        .updateExternalEmailSenderName(
+          address: widget.address,
+          displayName: name,
+        );
+    setState(() {
+      _submission = save;
+    });
+    try {
+      final saved = await save;
+      if (!mounted) return;
+      if (saved) {
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      } else {
+        setState(() => _readStatus = _SenderNameReadStatus.saveUnconfirmed);
+      }
+    } finally {
+      if (mounted) setState(() => _submission = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return BlocSelector<AuthenticationCubit, AuthenticationState, bool>(
+      selector: (state) => switch (state) {
+        AuthenticationComplete(:final externalEmailAccounts) =>
+          externalEmailAccounts.action ==
+                  ExternalEmailAccountAction.updatingSenderName &&
+              sameNormalizedAddressValue(
+                externalEmailAccounts.actionAddress,
+                widget.address,
+              ) &&
+              externalEmailAccounts.failure ==
+                  ExternalEmailAccountFailure.recoveryRequired,
+        _ => false,
+      },
+      builder: (context, recoveryRequired) {
+        final canDismiss = _submission == null || recoveryRequired;
+        final canEdit =
+            _submission == null && _readStatus == _SenderNameReadStatus.ready;
+        final feedback = recoveryRequired
+            ? l10n.emailSetupRecoveryRequired
+            : switch (_readStatus) {
+                _SenderNameReadStatus.readFailed =>
+                  l10n.settingsEmailSenderDisplayNameReadFailure,
+                _SenderNameReadStatus.saveUnconfirmed =>
+                  l10n.settingsEmailSenderDisplayNameUnconfirmed,
+                _ => null,
+              };
+        final controller = _nameController;
+        return AxiDialog(
+          canPop: canDismiss,
+          title: Text(l10n.settingsEmailSenderDisplayName),
+          description: Text(l10n.settingsEmailSenderDisplayNameDescription),
+          actions: [
+            AxiButton.outline(
+              onPressed: canDismiss
+                  ? () => closeSheetWithKeyboardDismiss(
+                      context,
+                      () => Navigator.of(context).maybePop(),
+                    )
+                  : null,
+              child: Text(l10n.commonCancel),
+            ),
+            if (controller != null)
+              AxiButton.outline(
+                onPressed: canEdit ? controller.clear : null,
+                child: Text(l10n.settingsEmailSenderDisplayNameReset),
+              ),
+            if (_readStatus == _SenderNameReadStatus.readFailed ||
+                _readStatus == _SenderNameReadStatus.saveUnconfirmed)
+              AxiButton.primary(
+                onPressed: _submission == null ? _refreshName : null,
+                child: Text(l10n.commonRefresh),
+              )
+            else
+              AxiButton.primary(
+                loading:
+                    !recoveryRequired &&
+                    (_submission != null ||
+                        _readStatus == _SenderNameReadStatus.loading),
+                onPressed: canEdit ? _save : null,
+                child: Text(l10n.commonSave),
+              ),
+          ],
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.s,
+              children: [
+                if (controller != null) ...[
+                  if (_readStatus == _SenderNameReadStatus.ready)
+                    Text(
+                      l10n.settingsEmailSenderDisplayNameCurrent(
+                        _confirmedName ?? widget.address,
+                      ),
+                    ),
+                  AxiTextFormField(
+                    controller: controller,
+                    semanticsLabel: l10n.settingsEmailSenderDisplayName,
+                    placeholder: Text(widget.address),
+                    keyboardType: TextInputType.name,
+                    textInputAction: TextInputAction.done,
+                    readOnly: !canEdit,
+                    maxLines: 1,
+                    validator: _validateName,
+                    onSubmitted: (_) => _save(),
+                  ),
+                ],
+                if (feedback != null)
+                  Semantics(liveRegion: true, child: AxiErrorText(feedback)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 

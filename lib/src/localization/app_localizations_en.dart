@@ -3678,6 +3678,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t update the sender name. Try again.';
 
   @override
+  String get settingsEmailSenderDisplayNameReadFailure =>
+      'Couldn’t load the saved sender name.';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      'Couldn’t confirm the save. Refresh to check the saved name.';
+
+  @override
   String get settingsEmailSenderDisplayNameNotApplied => 'Not applied';
 
   @override

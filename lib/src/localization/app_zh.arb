@@ -1258,6 +1258,8 @@
   "settingsEmailSenderDisplayNameTooLong": "发件人姓名不能超过 {max} {unit}。",
   "@settingsEmailSenderDisplayNameTooLong": {"placeholders": {"max": {"type": "int"}, "unit": {"type": "String"}}},
   "settingsEmailSenderDisplayNameApplyFailure": "无法更新发件人姓名。请重试。",
+  "settingsEmailSenderDisplayNameReadFailure": "无法加载已保存的发件人姓名。",
+  "settingsEmailSenderDisplayNameUnconfirmed": "无法确认是否保存成功。请刷新以查看已保存的姓名。",
   "settingsEmailSenderDisplayNameNotApplied": "未应用",
   "settingsEmailSendOnEnter": "按 Enter 发送邮件消息",
   "settingsEmailSendOnEnterDescription": "开启后，按 Enter 发送邮件消息；按 Shift+Enter 插入新行。",

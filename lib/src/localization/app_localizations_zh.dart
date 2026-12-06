@@ -3475,6 +3475,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEmailSenderDisplayNameApplyFailure => '无法更新发件人姓名。请重试。';
 
   @override
+  String get settingsEmailSenderDisplayNameReadFailure => '无法加载已保存的发件人姓名。';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      '无法确认是否保存成功。请刷新以查看已保存的姓名。';
+
+  @override
   String get settingsEmailSenderDisplayNameNotApplied => '未应用';
 
   @override
@@ -13875,6 +13882,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsEmailSenderDisplayNameApplyFailure => '無法更新寄件人名稱。請再試一次。';
+
+  @override
+  String get settingsEmailSenderDisplayNameReadFailure => '無法載入已儲存的寄件人姓名。';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      '無法確認是否儲存成功。請重新整理以查看已儲存的姓名。';
 
   @override
   String get settingsEmailSenderDisplayNameNotApplied => '未套用';

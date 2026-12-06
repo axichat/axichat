@@ -155,6 +155,8 @@ final class EmailDeltaImexCancelledException extends EmailDeltaImexException {
 }
 
 abstract interface class EmailDeltaRuntime implements ChatTransport {
+  static const String senderDisplayNameConfigKey = 'displayname';
+
   static const Map<String, String> requiredCoreConfig = {
     'fetch_spam': '1',
     'send_chat_metadata': '0',
@@ -241,6 +243,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<void> ensureAccountSession(int? accountId);
   Future<bool> removeAccount(int accountId);
   Future<String?> getCoreConfig(String key, {int? accountId});
+  Future<String?> getSenderDisplayName({required int accountId});
   Future<String?> getOauth2Url({
     required String address,
     required String redirectUri,
@@ -1411,6 +1414,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     return context.getConfig(key);
   }
+
+  @override
+  Future<String?> getSenderDisplayName({required int accountId}) =>
+      getCoreConfig(
+        EmailDeltaRuntime.senderDisplayNameConfigKey,
+        accountId: accountId,
+      );
 
   @override
   Future<String?> getOauth2Url({

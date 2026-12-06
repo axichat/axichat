@@ -1058,7 +1058,8 @@ class EmailService {
   static const String _connectionOverrideClearedValue = '';
   static const String _showEmailsConfigKey = 'show_emails';
   static const String _showEmailsAllValue = '2';
-  static const String _senderDisplayNameConfigKey = 'displayname';
+  static const String _senderDisplayNameConfigKey =
+      EmailDeltaRuntime.senderDisplayNameConfigKey;
   static const String _systemConfigKeysConfigKey = 'sys.config_keys';
   static const String _downloadLimitConfigKey = 'download_limit';
   static const int _downloadLimitBytes = 163840;
@@ -3338,6 +3339,75 @@ class EmailService {
         )) {
           await _refreshExternalAccountsSnapshot();
         }
+      }
+    }, onTimeout: onTimeout);
+  }
+
+  Future<String?> readExternalAccountSenderName(String address) async {
+    final generation = _credentialSession.generation;
+    try {
+      await _ensureExternalAccountManagementReady(generation: generation);
+      final binding = await _externalAccountBinding(address);
+      if (generation != _credentialSession.generation) {
+        throw ExternalEmailAccountFailure.unavailable;
+      }
+      final name = await _readSenderDisplayName(binding.deltaAccountId);
+      if (generation != _credentialSession.generation) {
+        throw ExternalEmailAccountFailure.unavailable;
+      }
+      return name;
+    } on SqliteException {
+      throw ExternalEmailAccountFailure.storage;
+    } on DeltaSafeException catch (error) {
+      throw _externalAccountFailure(error);
+    } on EmailDeltaWorkerRuntimeException {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+  }
+
+  Future<String?> _readSenderDisplayName(int accountId) async {
+    final name = await _transport.getSenderDisplayName(accountId: accountId);
+    return name == '' ? null : name;
+  }
+
+  Future<void> updateExternalAccountSenderName({
+    required String address,
+    required String? displayName,
+    void Function()? onTimeout,
+  }) {
+    final generation = _credentialSession.generation;
+    return _runExternalAccountManagement((operation) async {
+      final normalizedAddress = normalizedAddressValue(address);
+      if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
+        throw ExternalEmailAccountFailure.invalidAddress;
+      }
+      final name = sanitizeEmailSenderDisplayName(displayName);
+      if (displayName != null &&
+          (name == null || !isEmailSenderDisplayNameWithinLimit(displayName))) {
+        throw ExternalEmailAccountFailure.invalidSettings;
+      }
+      try {
+        await _ensureExternalAccountManagementReady(generation: generation);
+        final binding = await _externalAccountBinding(normalizedAddress);
+        if (!await _transport.isConfigured(accountId: binding.deltaAccountId) ||
+            generation != _credentialSession.generation) {
+          throw ExternalEmailAccountFailure.unavailable;
+        }
+        operation.check();
+        await _transport.setCoreConfig(
+          key: _senderDisplayNameConfigKey,
+          value: name ?? '',
+          accountId: binding.deltaAccountId,
+        );
+        final saved = await _readSenderDisplayName(binding.deltaAccountId);
+        if (saved != name) {
+          throw ExternalEmailAccountFailure.storage;
+        }
+        if (generation != _credentialSession.generation) {
+          throw ExternalEmailAccountFailure.unavailable;
+        }
+      } on DeltaSafeException catch (error) {
+        throw _externalAccountFailure(error);
       }
     }, onTimeout: onTimeout);
   }

@@ -1254,6 +1254,8 @@
   "settingsEmailSenderDisplayNameTooLong": "El nombre del remitente no debe superar {max} {unit}.",
   "@settingsEmailSenderDisplayNameTooLong": {"placeholders": {"max": {"type": "int"}, "unit": {"type": "String"}}},
   "settingsEmailSenderDisplayNameApplyFailure": "No se pudo actualizar el nombre del remitente. Inténtalo de nuevo.",
+  "settingsEmailSenderDisplayNameReadFailure": "No se pudo cargar el nombre de remitente guardado.",
+  "settingsEmailSenderDisplayNameUnconfirmed": "No se pudo confirmar el guardado. Actualiza para comprobar el nombre guardado.",
   "settingsEmailSenderDisplayNameNotApplied": "No aplicado",
   "settingsEmailSendOnEnter": "Enviar correos con Enter",
   "settingsEmailSendOnEnterDescription": "Si está activado, Enter envía mensajes de correo. Mayús+Enter inserta una línea nueva.",

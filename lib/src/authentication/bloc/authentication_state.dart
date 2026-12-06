@@ -3,7 +3,13 @@
 
 part of 'authentication_cubit.dart';
 
-enum ExternalEmailAccountAction { idle, connecting, updatingPassword, removing }
+enum ExternalEmailAccountAction {
+  idle,
+  connecting,
+  updatingPassword,
+  updatingSenderName,
+  removing,
+}
 
 final class ExternalEmailAccountManagementState extends Equatable {
   const ExternalEmailAccountManagementState({

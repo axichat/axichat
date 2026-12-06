@@ -6430,6 +6430,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t update the sender name. Try again.'**
   String get settingsEmailSenderDisplayNameApplyFailure;
 
+  /// No description provided for @settingsEmailSenderDisplayNameReadFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the saved sender name.'**
+  String get settingsEmailSenderDisplayNameReadFailure;
+
+  /// No description provided for @settingsEmailSenderDisplayNameUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm the save. Refresh to check the saved name.'**
+  String get settingsEmailSenderDisplayNameUnconfirmed;
+
   /// No description provided for @settingsEmailSenderDisplayNameNotApplied.
   ///
   /// In en, this message translates to:

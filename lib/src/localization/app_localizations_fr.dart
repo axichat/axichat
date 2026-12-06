@@ -3766,6 +3766,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de mettre à jour le nom de l’expéditeur. Réessayez.';
 
   @override
+  String get settingsEmailSenderDisplayNameReadFailure =>
+      'Impossible de charger le nom d’expéditeur enregistré.';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      'Impossible de confirmer l’enregistrement. Actualisez pour vérifier le nom enregistré.';
+
+  @override
   String get settingsEmailSenderDisplayNameNotApplied => 'Non appliqué';
 
   @override

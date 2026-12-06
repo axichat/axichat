@@ -1287,6 +1287,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     Map<String, Object?> payload, {
     Duration? timeout,
     void Function()? onDispatched,
+    bool recoverOnTimeout = true,
   }) async {
     if (!_acceptsRecovery && !_allowsLogoutRequest(op)) {
       throw const EmailDeltaWorkerRuntimeException(
@@ -1344,7 +1345,9 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
           ? await request
           : await request.timeout(timeout ?? _requestTimeout);
     } on TimeoutException catch (error, stackTrace) {
-      await _recoverAfterTimedOutRequest(op, error, stackTrace);
+      if (recoverOnTimeout) {
+        await _recoverAfterTimedOutRequest(op, error, stackTrace);
+      }
       throw const EmailDeltaWorkerRuntimeException(
         'Delta worker request timed out.',
       );
@@ -1841,6 +1844,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   @override
   Future<String?> getCoreConfig(String key, {int? accountId}) =>
       _invoke<String?>('getCoreConfig', {'key': key, 'accountId': accountId});
+
+  @override
+  Future<String?> getSenderDisplayName({required int accountId}) =>
+      _invoke<String?>('getCoreConfig', {
+        'key': EmailDeltaRuntime.senderDisplayNameConfigKey,
+        'accountId': accountId,
+      }, recoverOnTimeout: false);
 
   @override
   Future<String?> getOauth2Url({

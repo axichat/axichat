@@ -1253,6 +1253,8 @@
   "settingsEmailSenderDisplayNameTooLong": "寄件者名稱不可超過 {max} {unit}。",
   "@settingsEmailSenderDisplayNameTooLong": {"placeholders": {"max": {"type": "int"}, "unit": {"type": "String"}}},
   "settingsEmailSenderDisplayNameApplyFailure": "無法更新寄件人名稱。請再試一次。",
+  "settingsEmailSenderDisplayNameReadFailure": "無法載入已儲存的寄件人姓名。",
+  "settingsEmailSenderDisplayNameUnconfirmed": "無法確認是否儲存成功。請重新整理以查看已儲存的姓名。",
   "settingsEmailSenderDisplayNameNotApplied": "未套用",
   "settingsEmailSendOnEnter": "按 Enter 傳送電郵訊息",
   "settingsEmailSendOnEnterDescription": "開啟後，按 Enter 傳送電郵訊息；按 Shift+Enter 插入新行。",

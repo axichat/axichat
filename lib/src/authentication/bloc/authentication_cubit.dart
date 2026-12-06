@@ -722,6 +722,28 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ),
   );
 
+  Future<String?> readExternalEmailSenderName(String address) {
+    final emailService = _emailService;
+    if (emailService == null || _externalEmailAccountManagement == null) {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+    return emailService.readExternalAccountSenderName(address);
+  }
+
+  Future<bool> updateExternalEmailSenderName({
+    required String address,
+    required String? displayName,
+  }) => _runExternalEmailAccountAction(
+    action: ExternalEmailAccountAction.updatingSenderName,
+    address: address,
+    operation: (emailService, normalizedAddress, onTimeout) =>
+        emailService.updateExternalAccountSenderName(
+          address: normalizedAddress,
+          displayName: displayName,
+          onTimeout: onTimeout,
+        ),
+  );
+
   Future<bool> removeExternalEmailAccount(String address) =>
       _runExternalEmailAccountAction(
         action: ExternalEmailAccountAction.removing,

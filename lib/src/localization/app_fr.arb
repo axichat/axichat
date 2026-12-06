@@ -1254,6 +1254,8 @@
   "settingsEmailSenderDisplayNameTooLong": "Le nom de l’expéditeur ne doit pas dépasser {max} {unit}.",
   "@settingsEmailSenderDisplayNameTooLong": {"placeholders": {"max": {"type": "int"}, "unit": {"type": "String"}}},
   "settingsEmailSenderDisplayNameApplyFailure": "Impossible de mettre à jour le nom de l’expéditeur. Réessayez.",
+  "settingsEmailSenderDisplayNameReadFailure": "Impossible de charger le nom d’expéditeur enregistré.",
+  "settingsEmailSenderDisplayNameUnconfirmed": "Impossible de confirmer l’enregistrement. Actualisez pour vérifier le nom enregistré.",
   "settingsEmailSenderDisplayNameNotApplied": "Non appliqué",
   "settingsEmailSendOnEnter": "Envoyer les e-mails avec Entrée",
   "settingsEmailSendOnEnterDescription": "Activé, la touche Entrée envoie les messages e-mail. Maj+Entrée insère une nouvelle ligne.",

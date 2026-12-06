@@ -3749,6 +3749,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo actualizar el nombre del remitente. Inténtalo de nuevo.';
 
   @override
+  String get settingsEmailSenderDisplayNameReadFailure =>
+      'No se pudo cargar el nombre de remitente guardado.';
+
+  @override
+  String get settingsEmailSenderDisplayNameUnconfirmed =>
+      'No se pudo confirmar el guardado. Actualiza para comprobar el nombre guardado.';
+
+  @override
   String get settingsEmailSenderDisplayNameNotApplied => 'No aplicado';
 
   @override
