@@ -29,6 +29,7 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 
 const bool _defaultShowTransferMenu = true;
 const bool _defaultTransferMenuGhost = false;
@@ -236,6 +237,9 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     final bool hasCalendarData = state.model.hasCalendarData;
+    final zone = context.watch<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zoneName =
+        zone.id?.replaceAll('_', ' ') ?? context.l10n.calendarUseDeviceTimeZone;
     return BlocListener<B, CalendarState>(
       listenWhen: (previous, current) =>
           previous.isLoading != current.isLoading,
@@ -251,6 +255,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
             key: 'calendar-time-zone',
             icon: Icons.public,
             label: context.l10n.meetingTimeZoneLabel,
+            description: '$zoneName · ${zone.offsetLabel(state.selectedDate)}',
             onPressed: () => showCalendarTimeZonePreference(
               context,
               date: state.selectedDate,

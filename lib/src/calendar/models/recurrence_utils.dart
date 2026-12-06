@@ -198,9 +198,18 @@ extension CalendarTaskInstanceX on CalendarTask {
     CalendarDateTime date,
     CalendarDateTime? source,
     CalendarCollection? collection,
-  ) => source == null
-      ? date.value
-      : const CalendarIcsCodec().resolveSchedulingDateTime(date, collection);
+  ) {
+    if (source != null ||
+        (date.tzid != null &&
+            scheduledTime?.isUtc == true &&
+            !hasFloatingSchedule)) {
+      return const CalendarIcsCodec().resolveSchedulingDateTime(
+        date,
+        collection,
+      );
+    }
+    return date.value;
+  }
 
   Set<String> _exceptionKeys(
     CalendarCollection? collection,
@@ -338,12 +347,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     final _OccurrenceOverrideProjection projection = _overridesForSchedule(
       collection,
     );
-    final originalStart =
-        projection.originalStartsByOverrideKey[key] ??
-        _originalStartForKey(
-          key,
-          projectedOriginalStarts: projection.originalStartsByOverrideKey,
-        );
+    final originalStart = _originalStartForKey(
+      key,
+      projectedOriginalStarts: projection.originalStartsByOverrideKey,
+    );
     if (originalStart == null) {
       return null;
     }
@@ -711,12 +718,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
     for (final entry in projection.overrides.entries) {
       if (entry.value.isCancelled == true) continue;
-      final originalStart =
-          projection.originalStartsByOverrideKey[entry.key] ??
-          _originalStartForKey(
-            entry.key,
-            projectedOriginalStarts: projection.originalStartsByOverrideKey,
-          );
+      final originalStart = _originalStartForKey(
+        entry.key,
+        projectedOriginalStarts: projection.originalStartsByOverrideKey,
+      );
       if (originalStart == null) continue;
       final key = _ruleOccurrenceKey(originalStart, source);
       if (source != null && exDateKeys.contains(key)) {
@@ -1257,17 +1262,19 @@ extension CalendarTaskInstanceX on CalendarTask {
     String key, {
     Map<String, DateTime>? projectedOriginalStarts,
   }) {
+    final DateTime? projectedStart = projectedOriginalStarts?[key];
+    if (projectedStart != null) {
+      return projectedStart;
+    }
     final DateTime? recurrenceId =
         occurrenceOverrides[key]?.recurrenceId?.value;
     if (recurrenceId != null) {
       return recurrenceId;
     }
-    final Map<String, DateTime> originalStarts =
-        projectedOriginalStarts ??
-        _occurrenceOverrideProjection.originalStartsByOverrideKey;
-    final DateTime? projectedStart = originalStarts[key];
-    if (projectedStart != null) {
-      return projectedStart;
+    if (projectedOriginalStarts == null) {
+      final DateTime? legacyStart =
+          _occurrenceOverrideProjection.originalStartsByOverrideKey[key];
+      if (legacyStart != null) return legacyStart;
     }
     final DateTime? resolved = _dateTimeFromOccurrenceKey(key);
     if (resolved != null) {

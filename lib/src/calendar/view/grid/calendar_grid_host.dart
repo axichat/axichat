@@ -56,7 +56,6 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CalendarTimeLabelLayout(
-      timeZoneLabel: state.displayTimeZone.offsetLabel(state.selectedDate),
       child: CalendarGrid<B>(
         state: state,
         onEmptySlotTapped: onEmptySlotTapped,

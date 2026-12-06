@@ -3965,10 +3965,6 @@ class _CalendarWeekView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
-    final double timeColumnWidth = layoutTheme.timeColumnWidth;
     return AnimatedBuilder(
       animation: gridState._taskPopoverController,
       builder: (context, _) {
@@ -4026,6 +4022,14 @@ class _CalendarWeekView extends StatelessWidget {
                           ? CalendarView.week
                           : CalendarView.day,
                     );
+                final double? navigationColumnWidth = showHeaderNavigation
+                    ? context.sizing.iconButtonTapTarget + calendarBorderStroke
+                    : null;
+                final layoutTheme = CalendarLayoutTheme.fromContext(
+                  context,
+                  minimumTimeColumnWidth: navigationColumnWidth ?? 0,
+                );
+                final double timeColumnWidth = layoutTheme.timeColumnWidth;
                 final double minimumDayColumnWidth = math.max(
                   layoutTheme.minimumDayColumnWidth,
                   context.sizing.iconButtonTapTarget,
@@ -4074,7 +4078,7 @@ class _CalendarWeekView extends StatelessWidget {
                                   weekDates: headerDates,
                                   compact: compact,
                                   isWeekView: isWeekView,
-                                  showNavigationControls: showHeaderNavigation,
+                                  navigationColumnWidth: navigationColumnWidth,
                                   dayColumnWidth: dayColumnWidth,
                                   timeColumnWidth: timeColumnWidth,
                                   enableHorizontalScroll:
@@ -4268,7 +4272,6 @@ class _CalendarWeekView extends StatelessWidget {
                                             compact: compact,
                                             dayColumnWidth: dayColumnWidth,
                                             layoutTheme: layoutTheme,
-                                            timeColumnWidth: timeColumnWidth,
                                             enableHorizontalScroll:
                                                 enableHorizontalScroll,
                                             horizontalScrollController:
@@ -4670,7 +4673,6 @@ class _CalendarGridContent extends StatelessWidget {
     required this.weekDates,
     required this.compact,
     required this.layoutTheme,
-    required this.timeColumnWidth,
     this.dayColumnWidth,
     this.horizontalScrollController,
     this.enableHorizontalScroll = false,
@@ -4682,7 +4684,6 @@ class _CalendarGridContent extends StatelessWidget {
   final List<DateTime> weekDates;
   final bool compact;
   final CalendarLayoutTheme layoutTheme;
-  final double timeColumnWidth;
   final double? dayColumnWidth;
   final ScrollController? horizontalScrollController;
   final bool enableHorizontalScroll;
@@ -4950,7 +4951,7 @@ class _CalendarGridContent extends StatelessWidget {
         if (allowHorizontalScroll) {
           final double dayWidth = dayColumnWidth!;
           final double totalWidth =
-              timeColumnWidth + (dayWidth * columnSpecs.length);
+              layoutTheme.timeColumnWidth + (dayWidth * columnSpecs.length);
           surface = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             reverse: Directionality.of(context) == TextDirection.rtl,
@@ -5455,7 +5456,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
     required this.weekDates,
     required this.compact,
     required this.isWeekView,
-    required this.showNavigationControls,
+    required this.navigationColumnWidth,
     required this.timeColumnWidth,
     this.dayColumnWidth,
     this.horizontalScrollController,
@@ -5466,7 +5467,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
   final List<DateTime> weekDates;
   final bool compact;
   final bool isWeekView;
-  final bool showNavigationControls;
+  final double? navigationColumnWidth;
   final double timeColumnWidth;
   final double? dayColumnWidth;
   final ScrollController? horizontalScrollController;
@@ -5478,21 +5479,18 @@ class _CalendarDayHeaderRow extends StatelessWidget {
         enableHorizontalScroll && dayColumnWidth != null;
     final double devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
     final l10n = context.l10n;
-    final zoneLabel = gridState.widget.state.displayTimeZone.offsetLabel(
-      gridState.widget.state.selectedDate,
-    );
     final String unitLabel = calendarUnitLabel(
       gridState.widget.state.viewMode,
       l10n,
     );
-    final Widget? leadingNav = showNavigationControls
+    final Widget? leadingNav = navigationColumnWidth != null
         ? _HeaderNavButton(
             icon: Icons.chevron_left,
             tooltip: l10n.calendarPreviousUnit(unitLabel),
             onPressed: () => gridState._handleHeaderNavigate(-1),
           )
         : null;
-    final Widget? trailingNav = showNavigationControls
+    final Widget? trailingNav = navigationColumnWidth != null
         ? _HeaderNavButton(
             icon: Icons.chevron_right,
             tooltip: l10n.calendarNextUnit(unitLabel),
@@ -5516,26 +5514,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
               ),
             ),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?leadingNav,
-              Padding(
-                padding: EdgeInsetsDirectional.only(
-                  end: context.spacing.xs,
-                  bottom: context.spacing.xxs,
-                ),
-                child: Text(
-                  zoneLabel,
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.right,
-                  style: context.textTheme.labelSm,
-                  semanticsLabel: '${l10n.meetingTimeZoneLabel} $zoneLabel',
-                ),
-              ),
-            ],
-          ),
+          child: leadingNav,
         ),
         ...weekDates.asMap().entries.map((entry) {
           final header = _CalendarDayHeader(
@@ -5568,7 +5547,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
         ),
         if (trailingNav != null)
           Container(
-            width: context.sizing.iconButtonTapTarget,
+            width: navigationColumnWidth,
             decoration: BoxDecoration(
               color: calendarBackgroundColor,
               border: Border(

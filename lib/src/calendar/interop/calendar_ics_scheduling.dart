@@ -163,21 +163,43 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     TaskOccurrenceOverride override,
     CalendarCollection? collection,
   ) {
-    DateTime? resolve(String name, DateTime? stored) {
-      final raw = _firstProperty(override.rawProperties, name);
+    DateTime? resolve(CalendarRawProperty? raw, DateTime? stored) {
       if (stored == null ||
           raw == null ||
           _parseDateTime(raw)?.value != stored) {
-        return stored;
+        return null;
       }
       final source = _parseDateTime(raw, useSourceWallTime: true);
       return source == null
-          ? stored
-          : resolveSchedulingDateTime(source, collection) ?? stored;
+          ? null
+          : resolveSchedulingDateTime(source, collection);
     }
 
-    final start = resolve(_icsPropertyDtStart, override.scheduledTime);
-    var end = resolve(_icsPropertyDtEnd, override.endDate);
+    final resolvedStart = resolve(
+      _firstProperty(override.rawProperties, _icsPropertyDtStart),
+      override.scheduledTime,
+    );
+    final endProperty = _firstProperty(
+      override.rawProperties,
+      _icsPropertyDtEnd,
+    );
+    final resolvedEnd = resolve(endProperty, override.endDate);
+    final start = resolvedStart ?? override.scheduledTime;
+    if (endProperty != null && start != null && override.endDate != null) {
+      final duration =
+          resolvedStart != null &&
+              resolvedEnd != null &&
+              resolvedStart.isUtc == resolvedEnd.isUtc
+          ? resolvedEnd.difference(resolvedStart)
+          : override.duration;
+      if (duration == null) return override;
+      return override.copyWith(
+        scheduledTime: start,
+        endDate: start.add(duration),
+        duration: duration,
+      );
+    }
+    var end = resolvedEnd ?? override.endDate;
     if (start != null &&
         start != override.scheduledTime &&
         end ==
@@ -830,9 +852,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (timeZone == null || timeZone.isEmpty) {
       return source.value.isUtc ? (wallTime: utc, offset: Duration.zero) : null;
     }
-    final definition = collection?.timeZones
-        .where((candidate) => candidate.tzid == timeZone)
-        .firstOrNull;
+    final definition = _schedulingTimeZoneDefinition(timeZone, collection);
     if (definition != null) {
       final offset = _timeZoneOffsetForInstant(definition, utc);
       return offset == null
@@ -1660,15 +1680,6 @@ Duration? _timeZoneOffsetForWallTime(
   DateTime wallTime,
 ) {
   final civil = wallTime.copyWith(isUtc: true);
-  final transition = _transitionForWallTime(definition, civil);
-  if (transition == null) return null;
-  return transition.skips(civil) ? transition.offsetFrom : transition.offset;
-}
-
-_TimeZoneTransition? _transitionForWallTime(
-  CalendarTimeZoneDefinition definition,
-  DateTime civil,
-) {
   final transitions = _timeZoneTransitionsThrough(definition, civil);
   if (transitions == null) return null;
   _TimeZoneTransition? latest;
@@ -1678,7 +1689,8 @@ _TimeZoneTransition? _transitionForWallTime(
       latest = transition;
     }
   }
-  return latest;
+  if (latest == null) return _initialTimeZoneOffset(transitions);
+  return latest.skips(civil) ? latest.offsetFrom : latest.offset;
 }
 
 Duration? _timeZoneOffsetForInstant(
@@ -1688,11 +1700,7 @@ Duration? _timeZoneOffsetForInstant(
   final transitions = _timeZoneTransitionsThrough(definition, instant);
   if (transitions == null) return null;
   _TimeZoneTransition? latest;
-  _TimeZoneTransition? earliest;
   for (final transition in transitions) {
-    if (earliest == null || transition.instant.isBefore(earliest.instant)) {
-      earliest = transition;
-    }
     if (transition.instant.isAfter(instant)) continue;
     if (latest == null || transition.instant.isAfter(latest.instant)) {
       latest = transition;
@@ -1701,7 +1709,17 @@ Duration? _timeZoneOffsetForInstant(
       return null;
     }
   }
-  return latest == null ? earliest?.offsetFrom : latest.offset;
+  return latest?.offset ?? _initialTimeZoneOffset(transitions);
+}
+
+Duration? _initialTimeZoneOffset(List<_TimeZoneTransition> transitions) {
+  _TimeZoneTransition? earliest;
+  for (final transition in transitions) {
+    if (earliest == null || transition.instant.isBefore(earliest.instant)) {
+      earliest = transition;
+    }
+  }
+  return earliest?.offsetFrom;
 }
 
 List<_TimeZoneTransition>? _timeZoneTransitionsThrough(
