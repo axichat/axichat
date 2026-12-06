@@ -7,6 +7,9 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -82,11 +85,34 @@ class CalendarTimeZoneField extends StatelessWidget {
       );
 }
 
+Future<String?> resolveCalendarDeviceTimeZone(
+  BuildContext context, {
+  required DateTime wallTime,
+}) async {
+  String? id;
+  try {
+    id = await FlutterTimezone.getLocalTimezone();
+  } on PlatformException {
+    id = null;
+  } on MissingPluginException {
+    id = null;
+  } on ArgumentError {
+    id = null;
+  }
+  if (id != null && CalendarDisplayTimeZone.named(id) != null) return id;
+  if (!context.mounted) return null;
+  return _showCalendarTimeZonePicker(
+    context: context,
+    wallTime: wallTime,
+    selected: '',
+  );
+}
+
 Future<String?> _showCalendarTimeZonePicker({
   required BuildContext context,
   required DateTime wallTime,
   required String selected,
-  required String defaultLabel,
+  String? defaultLabel,
 }) => showAdaptiveBottomSheet<String>(
   context: context,
   useRootNavigator: true,
@@ -126,7 +152,7 @@ class _CalendarTimeZonePicker extends StatefulWidget {
     required this.defaultLabel,
   });
   final String selected;
-  final String defaultLabel;
+  final String? defaultLabel;
 
   @override
   State<_CalendarTimeZonePicker> createState() =>
@@ -168,13 +194,18 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
           ),
         ),
         SizedBox(height: context.spacing.m),
-        AxiListButton(
-          selected: widget.selected.isEmpty,
-          onPressed: () => Navigator.of(context).pop(''),
-          leading: Icon(Icons.schedule, size: context.sizing.menuItemIconSize),
-          child: Text(widget.defaultLabel),
-        ),
-        SizedBox(height: context.spacing.s),
+        if (widget.defaultLabel case final label?) ...[
+          AxiListButton(
+            selected: widget.selected.isEmpty,
+            onPressed: () => Navigator.of(context).pop(''),
+            leading: Icon(
+              Icons.schedule,
+              size: context.sizing.menuItemIconSize,
+            ),
+            child: Text(label),
+          ),
+          SizedBox(height: context.spacing.s),
+        ],
         Flexible(
           child: BlocBuilder<CalendarTimeZoneCubit, CalendarTimeZoneState>(
             builder: (context, state) =>

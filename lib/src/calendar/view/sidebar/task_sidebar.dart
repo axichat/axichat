@@ -37,6 +37,8 @@ import 'package:axichat/src/calendar/view/sidebar/calendar_sidebar_draggable.dar
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_sheet_actions.dart';
@@ -154,7 +156,7 @@ enum _TaskFormResetPhase { idle, closingAdvanced, closingAdvancedForReset }
 
 enum _TaskCreationOrigin { main, unscheduledInline, reminderInline }
 
-enum _TaskCreationPhase { dispatched, submitting }
+enum _TaskCreationPhase { choosingTimeZone, dispatched, submitting }
 
 enum _SelectionCloseAction { apply, discard, cancel }
 
@@ -531,7 +533,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
     final String baseId = baseTaskIdFrom(activeId);
     final CalendarTask? baseTask = state.model.tasks[baseId];
-    if (baseTask?.occurrenceForId(activeId) != null) {
+    if (baseTask?.occurrenceForId(
+          activeId,
+          collection: state.model.collection,
+        ) !=
+        null) {
       return;
     }
     _closeTaskPopover(activeId);
@@ -773,6 +779,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               _queuedPathsForState(state);
                           Widget contentSliver;
                           if (state.isSelectionMode) {
+                            final displayZone = context
+                                .watch<SettingsCubit?>()
+                                ?.state
+                                .calendarDisplayTimeZone;
                             final selection = _SelectionPanel<B>(
                               tasks: selectionTasks,
                               uiState: uiState,
@@ -883,7 +893,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   _handleSelectionRecurrenceChanged,
                               scheduleLabelBuilder: (task) =>
                                   _selectionScheduleLabel(
-                                    state.displayTask(task),
+                                    state.displayTask(task, zone: displayZone),
                                   ),
                               onFocusTask: _focusTask,
                               onRemoveTask: (task) => context.read<B>().add(
@@ -2744,6 +2754,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     notifyCalendarTaskDragTipTaskPickedUp(context);
     final calendarBloc = context.read<B>();
     final calendarState = calendarBloc.state;
+    final zone = context.read<SettingsCubit?>()?.state.calendarDisplayTimeZone;
     final CalendarTask? displayTask = calendarState.model.resolveTaskInstance(
       task.id,
     );
@@ -2795,6 +2806,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                   previous.selectedTaskIds != current.selectedTaskIds,
               builder: (context, state) => EditTaskDropdown<B>(
                 task: displayTask,
+                displayTimeZone: zone ?? state.displayTimeZone,
                 collection: state.model.collection,
                 initialFocus: initialFocus,
                 maxHeight: maxHeight,
@@ -3160,6 +3172,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           }
         }
       } else if (!state.isTaskCreationSubmitting &&
+          pendingTaskCreation.phase != _TaskCreationPhase.choosingTimeZone &&
           (pendingTaskCreation.phase == _TaskCreationPhase.submitting ||
               state.taskCreationError != null)) {
         _pendingTaskCreation = null;
@@ -3371,36 +3384,77 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         ),
       );
     } else {
-      final DateTime? scheduledTime = _draftController.startTime;
-      final Duration? duration = hasSchedule
+      final start = _draftController.startTime;
+      final end = _draftController.endTime;
+      final duration = hasSchedule
           ? _draftController.effectiveDuration ?? const Duration(minutes: 15)
           : null;
+      final recurrenceForm = _advancedRecurrence;
+      final recurrence = hasRecurrence
+          ? recurrenceForm.toRule(start: start ?? DateTime.now())
+          : null;
+      final task = CalendarTask.create(
+        title: title,
+        description: _descriptionController.text.trim().isNotEmpty
+            ? _descriptionController.text.trim()
+            : null,
+        scheduledTime: start,
+        endDate: end,
+        duration: duration,
+        deadline: _draftController.deadline,
+        location: hasLocation ? _locationController.text.trim() : null,
+        priority: priority,
+        recurrence: recurrence,
+        checklist: _checklistController.items.toList(),
+        reminders: _draftController.reminders,
+        icsMeta: icsMeta,
+      );
 
-      RecurrenceRule? recurrence;
-      if (hasRecurrence) {
-        final reference = scheduledTime ?? DateTime.now();
-        recurrence = _advancedRecurrence.toRule(start: reference);
+      String? timeZone;
+      if (task.hasRecurrenceData && start != null) {
+        _setTaskCreationPhase(_TaskCreationPhase.choosingTimeZone);
+        try {
+          timeZone = await resolveCalendarDeviceTimeZone(
+            context,
+            wallTime: start,
+          );
+        } finally {
+          if (mounted && timeZone == null) {
+            setState(() => _pendingTaskCreation = null);
+          }
+        }
+        if (!mounted || timeZone == null) return;
+        _setTaskCreationPhase(_TaskCreationPhase.dispatched);
       }
-
-      locate<B>().add(
-        CalendarEvent.taskAdded(
-          title: title,
-          description: _descriptionController.text.trim().isNotEmpty
-              ? _descriptionController.text.trim()
-              : null,
-          scheduledTime: scheduledTime,
-          duration: duration,
-          deadline: _draftController.deadline,
-          location: hasLocation ? _locationController.text.trim() : null,
-          priority: priority,
-          recurrence: recurrence,
-          checklist: _checklistController.items.toList(),
-          queuedCriticalPathIds: queuedPathIds,
-          reminders: _draftController.reminders,
-          icsMeta: icsMeta,
-        ),
+      final scheduled = const CalendarIcsCodec().withNewTaskSchedule(
+        timeZone == null
+            ? task
+            : task.copyWith(
+                recurrence: recurrenceForm.toRule(
+                  start: start!,
+                  recurrenceTimeZone: timeZone,
+                ),
+              ),
+        recurrenceTimeZone: timeZone,
+      );
+      await locate<B>().createTask(
+        scheduled,
+        queuedCriticalPathIds: queuedPathIds,
       );
     }
+  }
+
+  void _setTaskCreationPhase(_TaskCreationPhase phase) {
+    final pending = _pendingTaskCreation;
+    if (pending == null) return;
+    setState(() {
+      _pendingTaskCreation = (
+        origin: pending.origin,
+        phase: phase,
+        restoreTitleFocus: pending.restoreTitleFocus,
+        submittedTitleText: pending.submittedTitleText,
+      );
+    });
   }
 
   void _placeCreatedTask(CalendarTask task, _TaskCreationOrigin origin) {
@@ -6955,6 +7009,12 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
 
                       return EditTaskDropdown<B>(
                         task: displayTask,
+                        displayTimeZone:
+                            context
+                                .watch<SettingsCubit?>()
+                                ?.state
+                                .calendarDisplayTimeZone ??
+                            state.displayTimeZone,
                         collection: state.model.collection,
                         maxHeight: layout.maxHeight,
                         parentScrollController: host._scrollController,

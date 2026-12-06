@@ -17,7 +17,6 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_acl.dart';
-import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -619,10 +618,13 @@ abstract class CalendarExperienceState<
   }
 
   void _showQuickAddMeeting(DateTime time) {
+    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
     showMeetingQuickAddModal(
       calendarModalContext,
       seed: MeetingEditorSeed(
         prefilledStart: time.toUtc(),
+        prefilledDate: DateTime.utc(time.year, time.month, time.day),
+        prefilledTimeZone: zone.id,
         collection: calendarBloc.state.model.collection,
       ),
       locate: context.read,
@@ -644,14 +646,17 @@ abstract class CalendarExperienceState<
   }
 
   void _showQuickAddTask(DateTime prefilledTime) {
+    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
     final LocationAutocompleteHelper helper =
         LocationAutocompleteHelper.fromState(calendarBloc.state);
     showQuickAddModal(
       context: calendarModalContext,
       ownerActive: _quickAddOwnerActive,
-      prefilledDateTime: const CalendarDisplayTimeZone.device().display(
-        prefilledTime,
-      ),
+      prefilledDateTime: zone.followsDevice
+          ? zone.display(prefilledTime)
+          : prefilledTime.copyWith(isUtc: true),
+      prefilledInstant: prefilledTime.toUtc(),
+      displayTimeZone: zone,
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,
       onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.createTask(

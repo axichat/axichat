@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -113,6 +114,10 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
   } else {
     defaultHandler = (CalendarTask task) async {
       final B resolvedBloc = resolveBloc();
+      final zone = context
+          .read<SettingsCubit?>()
+          ?.state
+          .calendarDisplayTimeZone;
       final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
       final LocationAutocompleteHelper locationHelper =
           LocationAutocompleteHelper.fromState(resolvedBloc.state);
@@ -157,6 +162,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                     previous.selectedTaskIds != current.selectedTaskIds,
                 builder: (context, state) => EditTaskDropdown<B>(
                   task: displayTask,
+                  displayTimeZone: zone ?? state.displayTimeZone,
                   collection: state.model.collection,
                   maxHeight: maxHeight,
                   isSheet: true,
@@ -332,6 +338,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     final spacing = context.spacing;
     final CalendarCriticalPath? targetPath = widget.targetPath;
     final l10n = context.l10n;
+    final zone = context.watch<SettingsCubit?>()?.state.calendarDisplayTimeZone;
     final String title = targetPath != null
         ? l10n.calendarTaskSearchAddToTitle(targetPath.name)
         : l10n.calendarTaskSearchTitle;
@@ -446,7 +453,10 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                       final Widget? metadata =
                                           task.scheduledTime != null
                                           ? _ResultMetadata(
-                                              state.displayTask(task),
+                                              state.displayTask(
+                                                task,
+                                                zone: zone,
+                                              ),
                                             )
                                           : null;
                                       final bool useCustomTile =

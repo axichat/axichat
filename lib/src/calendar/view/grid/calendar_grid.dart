@@ -1222,7 +1222,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   Future<void> _copyTaskToClipboard(CalendarTask task) async {
-    final String payload = task.toShareText(context.l10n);
+    final schedule = widget.state.displayTask(task);
+    final String payload = schedule.toShareText(context.l10n);
     await Clipboard.setData(ClipboardData(text: payload));
     if (!mounted) {
       return;
@@ -1712,6 +1713,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             child: Builder(
               builder: (context) => EditTaskDropdown<T>(
                 task: displayTask,
+                displayTimeZone: widget.state.displayTimeZone,
                 collection: widget.state.model.collection,
                 initialFocus: initialFocus,
                 maxHeight: maxHeight,
@@ -3857,6 +3859,7 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
                               explicitChildNodes: true,
                               child: InBoundsFadeScale(
                                 child: EditTaskDropdown<T>(
+                                  displayTimeZone: state.displayTimeZone,
                                   collection: state.model.collection,
                                   task: displayTask,
                                   maxHeight: layout.maxHeight,

@@ -330,6 +330,7 @@ abstract class BaseCalendarBloc
         .toList(growable: false);
     return _transferService.exportTasksIcs(
       tasks: tasks,
+      sourceCollection: state.model.collection,
       fileNamePrefix: fileNamePrefix,
     );
   }
@@ -999,7 +1000,7 @@ abstract class BaseCalendarBloc
         event.checklist,
       );
 
-      final task = CalendarTask.create(
+      final draft = CalendarTask.create(
         title: event.title,
         description: description,
         scheduledTime: scheduledTime,
@@ -1013,6 +1014,13 @@ abstract class BaseCalendarBloc
         reminders: parsedReminders,
         icsMeta: event.icsMeta,
       ).copyWith(modifiedAt: now);
+
+      final task =
+          draft.hasRecurrenceData ||
+              draft.hasFloatingSchedule ||
+              draft.hasFloatingDeadline
+          ? draft
+          : const CalendarIcsCodec().withNewTaskSchedule(draft);
 
       createdTask = task;
       updatedModel = state.model.addTask(task);
@@ -1422,11 +1430,14 @@ abstract class BaseCalendarBloc
         final DateTime newEndDate = newStart.add(ensuredDuration);
 
         final DateTime now = _now();
-        final CalendarTask scheduledTask = task.copyWith(
-          scheduledTime: newStart,
-          duration: ensuredDuration,
-          endDate: newEndDate,
-          modifiedAt: now,
+        final scheduledTask = _withUpdatedSchedulingDates(
+          task,
+          task.copyWith(
+            scheduledTime: newStart,
+            duration: ensuredDuration,
+            endDate: newEndDate,
+            modifiedAt: now,
+          ),
         );
 
         final CalendarModel updatedModel = state.model.updateTask(
@@ -1520,8 +1531,8 @@ abstract class BaseCalendarBloc
     collection: state.model.collection,
   );
 
-  CalendarTask _resolveTaskTimes(CalendarTask task) => const CalendarIcsCodec()
-      .resolveRetainedTaskDates(task, state.model.collection);
+  CalendarTask _resolveTaskTimes(CalendarTask task) =>
+      state.model.resolveTaskSchedule(task);
 
   Future<CalendarFailure?> _onTaskOccurrenceUpdated(
     CalendarTaskOccurrenceUpdated event,
@@ -1782,31 +1793,16 @@ abstract class BaseCalendarBloc
       final CalendarTask template = event.template;
       final String baseId = template.baseId;
       final CalendarTask? baseTask = state.model.tasks[baseId];
-      final CalendarTask source = template;
+      final source = state.model.resolveTaskSchedule(template);
 
       final now = _now();
       final String newId = const Uuid().v4();
       final DateTime newStart = event.scheduledTime;
 
       Duration appliedDuration =
-          template.duration ?? baseTask?.duration ?? _taskDuration(source);
-
-      if (template.scheduledTime != null && template.effectiveEndDate != null) {
-        final Duration derived = template.effectiveEndDate!.difference(
-          template.scheduledTime!,
-        );
-        if (derived.inMinutes > 0) {
-          appliedDuration = derived;
-        }
-      } else if (baseTask?.scheduledTime != null &&
-          baseTask?.effectiveEndDate != null) {
-        final Duration derived = baseTask!.effectiveEndDate!.difference(
-          baseTask.scheduledTime!,
-        );
-        if (derived.inMinutes > 0) {
-          appliedDuration = derived;
-        }
-      }
+          source.effectiveDuration ??
+          baseTask?.effectiveDuration ??
+          _taskDuration(source);
 
       if (appliedDuration.inMinutes <= 0) {
         appliedDuration = const Duration(hours: 1);
@@ -1814,7 +1810,7 @@ abstract class BaseCalendarBloc
       final DateTime newEndDate = newStart.add(appliedDuration);
 
       final CalendarTask newTask = _withUpdatedSchedulingDates(
-        source,
+        template,
         source.copyWith(
           id: newId,
           scheduledTime: newStart,
@@ -2670,7 +2666,10 @@ abstract class BaseCalendarBloc
         continue;
       }
 
-      final CalendarTask? occurrence = baseTask.occurrenceForId(id);
+      final CalendarTask? occurrence = baseTask.occurrenceForId(
+        id,
+        collection: state.model.collection,
+      );
       if (occurrence?.scheduledTime == null) {
         continue;
       }
@@ -2824,7 +2823,11 @@ abstract class BaseCalendarBloc
     if (request.id == baseTask.id) {
       return baseTask;
     }
-    return baseTask.occurrenceForId(request.id) ?? request;
+    return baseTask.occurrenceForId(
+          request.id,
+          collection: state.model.collection,
+        ) ??
+        request;
   }
 
   CalendarTask? _shiftTaskTiming(
@@ -4144,42 +4147,31 @@ abstract class BaseCalendarBloc
   List<CalendarTask> _getDueReminders(CalendarModel model) {
     final now = _now();
 
-    return model.tasks.values
-        .map(
-          (task) => const CalendarIcsCodec().resolveRetainedTaskDates(
-            task,
-            model.collection,
-          ),
-        )
-        .where((task) {
-          if (task.isCompleted || task.deadline == null) {
-            return false;
-          }
-          return task.deadline!.isBefore(now);
-        })
-        .toList()
-      ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+    return model.tasks.values.map(model.resolveTaskSchedule).where((task) {
+      if (task.isCompleted || task.deadline == null) {
+        return false;
+      }
+      return task.deadline!.isBefore(now);
+    }).toList()..sort((a, b) => a.deadline!.compareTo(b.deadline!));
   }
 
   CalendarTask? _getNextTask(CalendarModel model) {
     final now = _now();
-    final upcomingTasks =
-        model.tasks.values
-            .map(
-              (task) => const CalendarIcsCodec().resolveRetainedTaskDates(
-                task,
-                model.collection,
-              ),
-            )
-            .where(
-              (task) =>
-                  !task.isCompleted &&
-                  task.scheduledTime != null &&
-                  task.scheduledTime!.isAfter(now),
-            )
-            .toList()
-          ..sort((a, b) => a.scheduledTime!.compareTo(b.scheduledTime!));
-    return upcomingTasks.isEmpty ? null : upcomingTasks.first;
+    CalendarTask? next;
+    for (final task in model.tasks.values) {
+      if (task.isCompleted) continue;
+      final occurrence = task.nextOccurrenceStartingAtOrAfter(
+        now,
+        collection: model.collection,
+        includeCompleted: false,
+      );
+      final start = occurrence?.scheduledTime;
+      if (start == null) continue;
+      if (next == null || start.isBefore(next.scheduledTime!)) {
+        next = occurrence;
+      }
+    }
+    return next;
   }
 
   @override

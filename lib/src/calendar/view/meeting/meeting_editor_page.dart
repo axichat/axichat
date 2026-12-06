@@ -44,6 +44,8 @@ class MeetingEditorSeed {
     this.collection,
     MeetingAccount? account,
     this.prefilledStart,
+    this.prefilledDate,
+    this.prefilledTimeZone,
   }) : _account = account,
        task = null,
        dayEvent = null,
@@ -55,7 +57,9 @@ class MeetingEditorSeed {
     required this.collection,
     required this.meeting,
   }) : _account = null,
-       prefilledStart = null;
+       prefilledStart = null,
+       prefilledDate = null,
+       prefilledTimeZone = null;
 
   factory MeetingEditorSeed.fromMeeting({required MeetingDetails details}) {
     final model = details.scheduling?.model;
@@ -76,6 +80,8 @@ class MeetingEditorSeed {
   final MeetingDetails? meeting;
   final MeetingAccount? _account;
   final DateTime? prefilledStart;
+  final DateTime? prefilledDate;
+  final String? prefilledTimeZone;
 
   MeetingAccount? get account {
     final existing = meeting;
@@ -108,7 +114,15 @@ class MeetingEditorSeed {
       return const CalendarIcsCodec().schedulingTaskStart(source, collection);
     }
     if (prefilledStart case final start?) {
-      return CalendarDateTime(value: start);
+      final zone = prefilledTimeZone;
+      return zone == null
+          ? CalendarDateTime(value: start)
+          : CalendarDateTime(
+              value: CalendarDisplayTimeZone.named(
+                zone,
+              )!.display(start).copyWith(isUtc: true),
+              tzid: zone,
+            );
     }
     final event = dayEvent;
     return event == null
@@ -597,6 +611,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                     showAdvanced:
                                         !widget.quickAdd || _detailsExpanded,
                                     initialStart: _start,
+                                    quickAddDate: widget.seed.prefilledDate,
                                     initialEnd: _end,
                                     initialAllDay: _allDay,
                                     initialRecurrence: _recurrence,
@@ -1647,6 +1662,7 @@ class _MeetingScheduleSection extends StatefulWidget {
   const _MeetingScheduleSection({
     required this.showAdvanced,
     required this.initialStart,
+    required this.quickAddDate,
     required this.initialEnd,
     required this.initialAllDay,
     required this.initialRecurrence,
@@ -1660,6 +1676,7 @@ class _MeetingScheduleSection extends StatefulWidget {
 
   final bool showAdvanced;
   final DateTime initialStart;
+  final DateTime? quickAddDate;
   final DateTime initialEnd;
   final bool initialAllDay;
   final RecurrenceFormValue initialRecurrence;
@@ -1688,10 +1705,16 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
   late bool _allDay;
   late RecurrenceFormValue _recurrence;
   late ReminderPreferences _reminders;
+  late final DateTime _prefilledStart;
+  late final int _prefilledDateShift;
+  int? _appliedPrefillShift;
 
   @override
   void initState() {
     super.initState();
+    _prefilledStart = widget.initialStart;
+    _prefilledDateShift =
+        widget.quickAddDate?.calendarDaysSince(_prefilledStart) ?? 0;
     _start = widget.initialStart;
     _end = widget.initialEnd;
     _allDay = widget.initialAllDay;
@@ -1878,6 +1901,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
       return;
     }
     setState(() {
+      _appliedPrefillShift = null;
       final Duration duration = _end.difference(_start);
       _start = _allDay
           ? DateTime.utc(
@@ -1917,6 +1941,15 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     if (_allDay == allDay) return;
     setState(() {
       _allDay = allDay;
+      if (allDay && _prefilledDateShift != 0 && _start == _prefilledStart) {
+        _start = _start.addCalendarDays(_prefilledDateShift);
+        _end = _end.addCalendarDays(_prefilledDateShift);
+        _appliedPrefillShift = _prefilledDateShift;
+      } else if (!allDay && _appliedPrefillShift != null) {
+        _start = _start.addCalendarDays(-_appliedPrefillShift!);
+        _end = _end.addCalendarDays(-_appliedPrefillShift!);
+        _appliedPrefillShift = null;
+      }
       if (!_allDay && !_end.isAfter(_start)) {
         _end = _start.add(const Duration(hours: 1));
       }

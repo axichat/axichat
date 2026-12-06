@@ -2,6 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -59,7 +62,10 @@ class _CalendarTileState extends State<CalendarTile> {
         ? l10n.calendarTileNext(widget.nextTask!.title)
         : l10n.calendarTileNone;
 
-    final scheduledTime = displayTask?.scheduledTime;
+    final zone =
+        context.watch<SettingsCubit?>()?.state.calendarDisplayTimeZone ??
+        const CalendarDisplayTimeZone.device();
+    final scheduledTime = displayTask?.inDisplayTimeZone(zone).scheduledTime;
     final List<Widget>? trailingActions = scheduledTime == null
         ? null
         : <Widget>[_TaskTimestamp(dateTime: scheduledTime)];

@@ -33,6 +33,7 @@ import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/task_title_validation.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_invitation_status_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section.dart';
@@ -162,6 +163,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     this.closeController,
     this.initialFocus = EditTaskInitialFocus.title,
     this.collection,
+    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
   });
 
   final CalendarTask task;
@@ -188,6 +190,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final EditTaskCloseController? closeController;
   final EditTaskInitialFocus initialFocus;
   final CalendarCollection? collection;
+  final CalendarDisplayTimeZone displayTimeZone;
 
   @override
   State<EditTaskDropdown<B>> createState() => _EditTaskDropdownState<B>();
@@ -205,6 +208,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final FocusNode _deadlineFocusNode = FocusNode(debugLabel: 'Task deadline');
   Future<bool>? _pendingSave;
   CalendarFailure? _saveFailure;
+  bool _invalidTimeSlot = false;
+  late final _inputTimeZone = widget.displayTimeZone;
 
   bool get _canClearSchedule =>
       !widget.task.isOccurrence || widget.onOccurrenceUpdated == null;
@@ -567,9 +572,25 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     return _metadata.hasChanges;
   }
 
-  CalendarTask _taskForInput(CalendarTask task) => const CalendarIcsCodec()
-      .resolveRetainedTaskDates(task, widget.collection)
-      .inDisplayTimeZone(const CalendarDisplayTimeZone.device());
+  CalendarTask _taskForInput(CalendarTask task) {
+    final projected = const CalendarIcsCodec()
+        .resolveRetainedTaskDates(task, widget.collection)
+        .inDisplayTimeZone(_inputTimeZone);
+    if (_inputTimeZone.followsDevice) return projected;
+    return projected.copyWith(
+      scheduledTime: projected.scheduledTime?.copyWith(isUtc: true),
+      endDate: projected.effectiveEndDate?.copyWith(isUtc: true),
+      deadline: projected.deadline?.copyWith(isUtc: true),
+    );
+  }
+
+  DateTime? _resolveInput(DateTime? time, {required bool floating}) {
+    if (time == null) return null;
+    if (floating) {
+      return const CalendarDisplayTimeZone.device().wallTime(time);
+    }
+    return _inputTimeZone.resolveSlot(time)?.toUtc();
+  }
 
   String? _optionalText(String value) {
     final String trimmed = value.trim();
@@ -593,7 +614,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return null;
     }
     return _recurrence.normalizeLimitFields().toRule(
-      start: _startTime ?? task.scheduledTime ?? DateTime.now(),
+      start: _recurrenceReferenceStart ?? task.scheduledTime ?? DateTime.now(),
     );
   }
 
@@ -697,6 +718,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_invalidTimeSlot) ...[
+            AxiErrorText(context.l10n.calendarTimeZoneInvalidSlot),
+            SizedBox(height: context.spacing.s),
+          ],
           if (_saveFailure case final failure?) ...[
             AxiErrorText(failure.resolve(context.l10n)),
             SizedBox(height: context.spacing.s),
@@ -945,7 +970,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   title: context.l10n.calendarRepeatLabel,
                   value: _recurrence,
                   onChanged: _handleRecurrenceChanged,
-                  referenceStart: _startTime,
+                  referenceStart: _recurrenceReferenceStart,
                   fallbackWeekday: _recurrenceFallbackWeekday,
                   spacing: context.spacing.xs,
                   chipSpacing: context.spacing.xs,
@@ -1149,7 +1174,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               title: context.l10n.calendarRepeatLabel,
                               value: _recurrence,
                               onChanged: _handleRecurrenceChanged,
-                              referenceStart: _startTime,
+                              referenceStart: _recurrenceReferenceStart,
                               fallbackWeekday: _recurrenceFallbackWeekday,
                               spacing: context.spacing.xs,
                               chipSpacing: context.spacing.xs,
@@ -1293,7 +1318,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       },
       child: ExcludeFocus(
         excluding: _pendingSave != null,
-        child: AbsorbPointer(absorbing: _pendingSave != null, child: editor),
+        child: AbsorbPointer(
+          absorbing: _pendingSave != null,
+          child: CalendarDateInputClock(
+            timeZone: _inputTimeZone,
+            child: editor,
+          ),
+        ),
       ),
     );
   }
@@ -1310,10 +1341,36 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     _markTouched(_TaskEditField.location);
   }
 
+  CalendarDateTime? _recurrenceSource(CalendarTask task) {
+    final source = const CalendarIcsCodec().schedulingTaskStart(
+      task,
+      widget.collection,
+    );
+    if (source == null || source.isAllDay || source.isFloating) return null;
+    return source.tzid != null || (task.hasRecurrenceData && source.value.isUtc)
+        ? source
+        : null;
+  }
+
+  DateTime? _recurrenceClock(DateTime? instant, CalendarDateTime? source) {
+    if (instant == null || source == null) return _startTime;
+    return const CalendarIcsCodec()
+            .schedulingWallTimeForSource(
+              instant: instant,
+              source: source,
+              collection: widget.collection,
+            )
+            ?.wallTime ??
+        _startTime;
+  }
+
+  DateTime? get _recurrenceReferenceStart => _recurrenceClock(
+    _resolveInput(_startTime, floating: widget.task.hasFloatingSchedule),
+    _recurrenceSource(widget.task),
+  );
+
   int get _recurrenceFallbackWeekday =>
-      _startTime?.weekday ??
-      widget.task.scheduledTime?.weekday ??
-      DateTime.now().weekday;
+      _recurrenceReferenceStart?.weekday ?? DateTime.now().weekday;
 
   void _handleStartChanged(DateTime? value) {
     if (value == null && !_canClearSchedule) return;
@@ -1430,47 +1487,78 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ? nextPriority
         : baseTask.priority;
 
+    final inputTask = _taskForInput(baseTask);
     final bool scheduleTouched = _isTouched(_TaskEditField.schedule);
-    final resolvedTask = const CalendarIcsCodec().resolveRetainedTaskDates(
+    final bool startChanged =
+        scheduleTouched && _startTime != inputTask.scheduledTime;
+    final bool endChanged =
+        scheduleTouched && _endTime != _taskEndTime(inputTask);
+    final bool deadlineTouched = _isTouched(_TaskEditField.deadline);
+    final resolved = const CalendarIcsCodec().resolveRetainedTaskDates(
       baseTask,
       widget.collection,
     );
-    DateTime? scheduledTime;
-    Duration? duration;
-    DateTime? endDate;
-    if (scheduleTouched) {
-      final start = _startTime;
-      var end = _endTime;
-      if (start != null && end != null) {
-        Duration computed = end.difference(start);
-        if (computed.inMinutes < 15) {
-          computed = const Duration(minutes: 15);
-          end = start.add(computed);
-          _endTime = end;
-        }
-        scheduledTime = resolvedTask.scheduledTime?.isUtc == true
-            ? start.toUtc()
-            : start;
-        duration = computed;
-        endDate = scheduledTime.isUtc ? end.toUtc() : end;
-      }
-    } else {
-      scheduledTime = baseTask.scheduledTime;
-      duration = baseTask.duration;
-      endDate = baseTask.endDate;
+    final start = startChanged
+        ? _resolveInput(_startTime, floating: baseTask.hasFloatingSchedule)
+        : resolved.scheduledTime;
+    final end = endChanged
+        ? _resolveInput(_endTime, floating: baseTask.hasFloatingSchedule)
+        : resolved.effectiveEndDate;
+    final changedDeadline = deadlineTouched
+        ? _resolveInput(_deadline, floating: baseTask.hasFloatingDeadline)
+        : baseTask.deadline;
+    if ((startChanged && _startTime != null && start == null) ||
+        (endChanged && _endTime != null && end == null) ||
+        (deadlineTouched && _deadline != null && changedDeadline == null) ||
+        ((startChanged || endChanged) &&
+            start != null &&
+            end != null &&
+            !end.isAfter(start))) {
+      setState(() => _invalidTimeSlot = true);
+      return false;
     }
-
-    final bool recurrenceTouched =
-        _isTouched(_TaskEditField.recurrence) ||
-        (!isOccurrenceEdit && scheduleTouched);
-    final DateTime recurrenceAnchor =
-        scheduledTime ?? baseTask.scheduledTime ?? DateTime.now();
-    final RecurrenceRule? nextRecurrence = recurrenceTouched
-        ? (_recurrence.isActive
-              ? _recurrence.normalizeLimitFields().toRule(
-                  start: recurrenceAnchor,
-                )
-              : null)
+    if (_invalidTimeSlot) setState(() => _invalidTimeSlot = false);
+    final scheduledTime = startChanged || isOccurrenceEdit
+        ? start
+        : baseTask.scheduledTime;
+    final endDate = endChanged || isOccurrenceEdit ? end : baseTask.endDate;
+    final duration = startChanged || endChanged
+        ? (start == null || end == null ? null : end.difference(start))
+        : baseTask.duration;
+    final bool recurrenceTouched = _isTouched(_TaskEditField.recurrence);
+    final recurrenceSource = _recurrenceSource(baseTask);
+    var authoringZone = recurrenceSource?.tzid;
+    if (recurrenceSource != null &&
+        recurrenceSource.value.isUtc &&
+        authoringZone == null) {
+      authoringZone = 'UTC';
+    }
+    final createZonedSeries =
+        !isOccurrenceEdit &&
+        recurrenceTouched &&
+        _recurrence.isActive &&
+        !baseTask.hasRecurrenceData &&
+        !baseTask.hasFloatingSchedule &&
+        start != null;
+    if (createZonedSeries && authoringZone == null) {
+      authoringZone =
+          _inputTimeZone.id ??
+          await resolveCalendarDeviceTimeZone(
+            context,
+            wallTime: _startTime ?? _inputTimeZone.display(start),
+          );
+      if (!mounted || authoringZone == null) return false;
+    }
+    final recurrenceAnchor =
+        _recurrenceClock(start, recurrenceSource) ??
+        inputTask.scheduledTime ??
+        _inputTimeZone.display(DateTime.now());
+    final RecurrenceRule? nextRecurrence =
+        recurrenceTouched && _recurrence.isActive
+        ? _recurrence.normalizeLimitFields().toRule(
+            start: recurrenceAnchor,
+            recurrenceTimeZone: authoringZone,
+          )
         : null;
     final RecurrenceRule? recurrence = recurrenceTouched
         ? (nextRecurrence?.isNone == true ? null : nextRecurrence)
@@ -1488,12 +1576,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final String locationText = _locationController.text.trim();
     final String? nextLocation = locationText.isEmpty ? null : locationText;
     final String? location = locationTouched ? nextLocation : baseTask.location;
-    final bool deadlineTouched = _isTouched(_TaskEditField.deadline);
-    final DateTime? deadline = !deadlineTouched
-        ? baseTask.deadline
-        : resolvedTask.deadline?.isUtc == true
-        ? _deadline?.toUtc()
-        : _deadline;
+    final deadline = changedDeadline;
     final bool completionTouched = _isTouched(_TaskEditField.completion);
     final bool nextIsCompleted = _isCompleted;
     final bool isCompleted = completionTouched
@@ -1577,7 +1660,16 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         return false;
       }
     } else {
-      if (!_acceptSaveResult(await widget.onTaskUpdated(updatedTask))) {
+      final taskToSave = createZonedSeries
+          ? const CalendarIcsCodec()
+                .withNewTaskSchedule(
+                  updatedTask.copyWith(scheduledTime: start, endDate: end),
+                  recurrenceTimeZone: authoringZone,
+                  collection: widget.collection,
+                )
+                .copyWith(deadline: updatedTask.deadline)
+          : updatedTask;
+      if (!_acceptSaveResult(await widget.onTaskUpdated(taskToSave))) {
         return false;
       }
     }

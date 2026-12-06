@@ -2,6 +2,10 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
@@ -161,9 +165,15 @@ class _TaskFragmentBody extends StatelessWidget {
       l10n.calendarFragmentUntitledLabel,
     );
     final description = task.description?.trim();
+    final zone =
+        context.watch<SettingsCubit?>()?.state.calendarDisplayTimeZone ??
+        const CalendarDisplayTimeZone.device();
+    final displayTask = const CalendarIcsCodec()
+        .resolveRetainedTaskDates(task, null)
+        .inDisplayTimeZone(zone);
     final info = _taskInfo(
       l10n,
-      task,
+      displayTask,
       scheduleLabel: l10n.calendarFragmentScheduledLabel,
       dueLabel: l10n.calendarFragmentDueLabel,
     );

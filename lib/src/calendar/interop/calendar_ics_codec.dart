@@ -1623,6 +1623,7 @@ _ParsedComponent _parseTaskComponent(
     properties,
     scheduledTime,
     isEvent: isEvent,
+    defaultPointEnd: true,
   );
 
   final List<CalendarCriticalPathLink> pathLinks = _parseCriticalPathLinks(
@@ -1890,6 +1891,7 @@ _ScheduleSpan _parseScheduleSpan(
   List<CalendarRawProperty> properties,
   DateTime? start, {
   required bool isEvent,
+  bool defaultPointEnd = false,
 }) {
   final CalendarRawProperty? scheduleEnd = _firstProperty(
     properties,
@@ -1930,7 +1932,7 @@ _ScheduleSpan _parseScheduleSpan(
       _icsPropertyDtEnd,
     );
     final DateTime? end = dtEndProp == null
-        ? null
+        ? (defaultPointEnd ? start : null)
         : _parseDateTime(dtEndProp)?.value;
     return _ScheduleSpan(
       duration: start != null && end != null ? end.difference(start) : null,
@@ -2180,6 +2182,7 @@ void _validateScheduleDurations(CalendarRawComponent component) {
 }
 
 String _formatDuration(Duration duration, {bool elapsed = false}) {
+  if (duration.inSeconds == 0) return 'PT0S';
   final bool isNegative = duration.isNegative;
   var remainingSeconds = duration.inSeconds.abs();
   const int secondsPerHour = _minutesPerHour * _secondsPerMinute;
@@ -3392,27 +3395,101 @@ void _writeTaskComponent(
     );
   }
 
-  if (!isEventComponent) {
-    final CalendarRawProperty? rawDue = _rawProperty(meta, _icsPropertyDue);
-    if (task.deadline != null) {
+  const codec = CalendarIcsCodec();
+  final schedule = codec.resolveRetainedTaskDates(task, collection);
+  final source = codec.schedulingTaskStart(task, collection);
+  final storedStart = task.scheduledTime;
+  DateTime? replacedAnchor;
+  if (task.hasRecurrenceData &&
+      storedStart != null &&
+      storedStart.isUtc &&
+      rawDtStart?.importedDate == storedStart &&
+      source?.tzid != null) {
+    final wall = codec.schedulingWallTimeForSource(
+      instant: storedStart,
+      source: source!,
+      collection: collection,
+    );
+    final anchor = codec.resolveSchedulingDateTime(source, collection);
+    if (wall?.wallTime == source.value.copyWith(isUtc: true) &&
+        anchor != null &&
+        anchor.isBefore(storedStart)) {
+      replacedAnchor = anchor;
+    }
+  }
+
+  if (schedule.deadline case final DateTime deadline when !isEventComponent) {
+    final due = replacedAnchor == null
+        ? deadline
+        : replacedAnchor.add(deadline.difference(storedStart!));
+    final rawDue = _rawProperty(meta, _icsPropertyDue);
+    final dueTimeZone =
+        rawDue?.parameters.firstValue(_icsParamTzid) ?? source?.tzid;
+    final original = rawDue == null || rawDue.importedDate != task.deadline
+        ? null
+        : _parseDateTime(rawDue, useSourceWallTime: true);
+    final retainedLegacyDue =
+        rawDue != null &&
+        rawDue.importedDate == null &&
+        task.deadline?.isUtc == false &&
+        replacedAnchor == null &&
+        _parseDateTime(rawDue)?.value == task.deadline;
+    final zonedDue = dueTimeZone == null || task.hasFloatingDeadline
+        ? null
+        : _localDateTimeForExactInstant(
+            due,
+            CalendarDateTime(value: due, tzid: dueTimeZone),
+            collection,
+          );
+    if (retainedLegacyDue ||
+        (original != null &&
+            codec
+                    .resolveSchedulingDateTime(original, collection)
+                    ?.isAtSameMomentAs(due) ==
+                true)) {
+      writer.writeRawProperty(rawDue!);
+    } else if (zonedDue == null) {
       _writeDateTimeProperty(
         writer,
         _icsPropertyDue,
-        task.deadline!,
+        replacedAnchor == null ? task.deadline! : due,
         rawProperty: rawDue,
         isAllDay: false,
       );
+    } else {
+      _writeCalendarDateTime(writer, _icsPropertyDue, zonedDue);
     }
   }
 
   if (task.scheduledTime != null) {
-    final usesZonedStart =
-        rawDtStart?.parameters.firstValue(_icsParamTzid) != null;
+    final usesZonedStart = source?.tzid != null;
     if (isEventComponent) {
       final rawDtEnd = _rawProperty(meta, _icsPropertyDtEnd);
       final duration = task.duration;
       final originalDuration = _rawProperty(meta, _icsPropertyDuration);
-      if (rawDtStart?.importedDate == task.scheduledTime &&
+      final end = schedule.effectiveEndDate;
+      final encodedEnd = rawDtEnd == null
+          ? null
+          : _parseDateTime(rawDtEnd, useSourceWallTime: true);
+      final endNeedsDuration =
+          end != null &&
+          encodedEnd?.tzid != null &&
+          rawDtEnd?.importedDate == task.endDate &&
+          codec
+                  .resolveSchedulingDateTime(encodedEnd!, collection)
+                  ?.isAtSameMomentAs(end) ==
+              false;
+      if (end?.isAtSameMomentAs(schedule.scheduledTime!) == true) {
+      } else if (end != null && (replacedAnchor != null || endNeedsDuration)) {
+        writer.writeProperty(
+          _icsPropertyDuration,
+          _formatDuration(
+            end.difference(schedule.scheduledTime!),
+            elapsed: true,
+          ),
+          escapeText: false,
+        );
+      } else if (rawDtStart?.importedDate == task.scheduledTime &&
           rawDtEnd == null &&
           duration != null &&
           task.endDate == task.scheduledTime!.add(duration) &&
@@ -3425,6 +3502,17 @@ void _writeTaskComponent(
           retainedDuration
               ? originalDuration.value
               : _formatDuration(duration, elapsed: usesZonedStart),
+          escapeText: false,
+        );
+      } else if (usesZonedStart &&
+          rawDtEnd == null &&
+          schedule.effectiveEndDate != null) {
+        writer.writeProperty(
+          _icsPropertyDuration,
+          _formatDuration(
+            schedule.effectiveEndDate!.difference(schedule.scheduledTime!),
+            elapsed: true,
+          ),
           escapeText: false,
         );
       } else if (task.endDate != null) {
@@ -3448,17 +3536,18 @@ void _writeTaskComponent(
       }
     } else {
       final bool hasDeadline = task.deadline != null;
-      final Duration? scheduleDuration = task.endDate == null
-          ? task.duration
-          : task.endDate!.difference(task.scheduledTime!);
-      if (!hasDeadline && scheduleDuration != null) {
+      final Duration? scheduleDuration = schedule.endDate == null
+          ? schedule.duration
+          : schedule.endDate!.difference(schedule.scheduledTime!);
+      if (scheduleDuration != null) {
         final originalDuration = _taskDurationProperty(meta);
         writer.writeProperty(
-          _icsPropertyDuration,
+          hasDeadline ? _axiScheduleDurationProperty : _icsPropertyDuration,
           originalDuration != null &&
                   rawDtStart?.importedDate == task.scheduledTime &&
                   scheduleDuration != Duration.zero &&
-                  _parseDuration(originalDuration.value) == scheduleDuration
+                  CalendarRawProperty.parseDuration(originalDuration.value) ==
+                      task.duration
               ? originalDuration.value
               : _formatDuration(scheduleDuration, elapsed: usesZonedStart),
           escapeText: false,
@@ -3500,7 +3589,19 @@ void _writeTaskComponent(
     }
   }
 
-  final RecurrenceRule recurrence = task.effectiveRecurrence;
+  var recurrence = task.effectiveRecurrence;
+  if (recurrence.untilIsDate &&
+      recurrence.until != null &&
+      source?.tzid != null) {
+    final until = codec.resolveRecurrenceEndDate(
+      recurrence.until!,
+      source!,
+      collection,
+    );
+    if (until != null) {
+      recurrence = recurrence.copyWith(until: until, untilIsDate: false);
+    }
+  }
   final bool hasRecurrenceData =
       !recurrence.isNone ||
       recurrence.rDates.isNotEmpty ||
@@ -3512,9 +3613,17 @@ void _writeTaskComponent(
       final String rruleValue = _formatRrule(recurrence);
       writer.writeProperty(_icsPropertyRrule, rruleValue, escapeText: false);
     }
-    _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
+    _writeDateList(writer, _icsPropertyRdate, [
+      ...recurrence.rDates,
+      if (replacedAnchor != null)
+        CalendarDateTime(value: schedule.scheduledTime!.toUtc()),
+    ]);
     final List<CalendarDateTime> exDates = _mergeExDates(
-      recurrence.exDates,
+      [
+        ...recurrence.exDates,
+        if (replacedAnchor != null)
+          CalendarDateTime(value: replacedAnchor.toUtc()),
+      ],
       task,
       collection,
     );
@@ -3618,7 +3727,8 @@ void _writeOverrides(
       : _icsComponentVtodo;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in overrides.entries) {
-    final TaskOccurrenceOverride override = entry.value;
+    final TaskOccurrenceOverride override = const CalendarIcsCodec()
+        .resolveRetainedOccurrenceDates(entry.value, collection);
     final CalendarDateTime? recurrenceId =
         override.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task, collection);
@@ -3630,7 +3740,8 @@ void _writeOverrides(
     }
     final Set<String> skip = <String>{}
       ..add(_icsPropertyUid)
-      ..add(_icsPropertyRecurrenceId);
+      ..add(_icsPropertyRecurrenceId)
+      ..add(_icsPropertyDuration);
     writer.beginComponent(componentName);
     writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
     _writeDateTimeProperty(
@@ -4639,6 +4750,27 @@ CalendarDateTime? _recurrenceIdTemplate(CalendarTask task) {
   return _parseDateTime(rawStart);
 }
 
+CalendarDateTime? _localDateTimeForExactInstant(
+  DateTime instant,
+  CalendarDateTime source,
+  CalendarCollection? collection,
+) {
+  const codec = CalendarIcsCodec();
+  final wall = codec.schedulingWallTimeForSource(
+    instant: instant,
+    source: source,
+    collection: collection,
+  );
+  if (wall == null) return null;
+  final local = source.copyWith(value: wall.wallTime);
+  return codec
+              .resolveSchedulingDateTime(local, collection)
+              ?.isAtSameMomentAs(instant) ==
+          true
+      ? local
+      : CalendarDateTime(value: instant.toUtc(), tzid: tz.UTC.name);
+}
+
 CalendarDateTime? _recurrenceIdFromOverrideKey(
   String key,
   CalendarTask task, [
@@ -4649,12 +4781,7 @@ CalendarDateTime? _recurrenceIdFromOverrideKey(
     const codec = CalendarIcsCodec();
     final source = codec.schedulingTaskStart(task, collection);
     if (source == null) return null;
-    final wall = codec.schedulingWallTimeForSource(
-      instant: instant,
-      source: source,
-      collection: collection,
-    );
-    return wall == null ? null : source.copyWith(value: wall.wallTime);
+    return _localDateTimeForExactInstant(instant, source, collection);
   }
   final DateTime? originalStart = task.originalStartForOccurrenceKey(key);
   if (originalStart == null) {
@@ -4843,6 +4970,7 @@ const Set<String> _taskRawPropertySkips = <String>{
   _icsPropertyDescription,
   _icsPropertyLocation,
   _icsPropertyDtStart,
+  _icsPropertyDtEnd,
   _icsPropertyDue,
   _icsPropertyDuration,
   _icsPropertyRrule,

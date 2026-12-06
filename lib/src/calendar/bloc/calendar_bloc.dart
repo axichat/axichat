@@ -630,11 +630,13 @@ class CalendarBloc extends BaseCalendarBloc {
       final File file = criticalPath == null
           ? await transferService.exportTasksIcs(
               tasks: tasks.map(state.taskWithReminders),
+              sourceCollection: state.model.collection,
               fileNamePrefix: 'calendar_tasks',
             )
           : await transferService.exportCriticalPathIcs(
               path: criticalPath,
               tasks: tasks.map(state.taskWithReminders),
+              sourceCollection: state.model.collection,
             );
       final int sizeBytes = await file.length();
       const String calendarIcsMimeType = 'text/calendar';

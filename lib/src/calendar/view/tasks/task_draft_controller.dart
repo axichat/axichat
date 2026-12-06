@@ -241,13 +241,19 @@ class TaskDraftController extends ChangeNotifier {
     return _endTime!.difference(_startTime!);
   }
 
-  RecurrenceRule? buildRecurrence({DateTime? start}) {
+  RecurrenceRule? buildRecurrence({
+    DateTime? start,
+    String? recurrenceTimeZone,
+  }) {
     final DateTime? reference = start ?? _startTime;
     if (reference == null) {
       return null;
     }
     final RecurrenceFormValue normalized = _recurrence.normalizeLimitFields();
-    return normalized.toRule(start: reference);
+    return normalized.toRule(
+      start: reference,
+      recurrenceTimeZone: recurrenceTimeZone,
+    );
   }
 
   bool reset() {

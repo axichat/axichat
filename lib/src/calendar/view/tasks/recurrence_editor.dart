@@ -396,12 +396,32 @@ class RecurrenceFormValue {
         : RecurrenceFormValue._fromSource(next, _sourceRule);
   }
 
-  RecurrenceRule? toRule({required DateTime start}) {
+  RecurrenceRule? toRule({
+    required DateTime start,
+    String? recurrenceTimeZone,
+  }) {
     final RecurrenceFormValue normalized = normalizeLimitFields();
     final RecurrenceRule? sourceRule = normalized._sourceRule;
     final sourceValue = sourceRule == null
         ? null
         : RecurrenceFormValue.fromRule(sourceRule);
+
+    List<CalendarDateTime> authoredDates(
+      List<CalendarDateTime> dates,
+      List<CalendarDateTime>? retained,
+    ) {
+      if (recurrenceTimeZone == null) return dates;
+      return [
+        for (final date in dates)
+          if (date.isAllDay || retained?.contains(date) == true)
+            date
+          else
+            CalendarDateTime(
+              value: date.value.copyWith(isUtc: true),
+              tzid: recurrenceTimeZone == 'UTC' ? null : recurrenceTimeZone,
+            ),
+      ];
+    }
 
     final RecurrenceLimitMode limitMode = normalized.resolvedLimitMode;
     final DateTime? effectiveUntil = limitMode.isUntil
@@ -579,12 +599,12 @@ class RecurrenceFormValue {
             sourceValue != null &&
                 listEquals(normalized.rDates, sourceValue.rDates)
             ? sourceRule!.rDates
-            : normalizedRDates,
+            : authoredDates(normalizedRDates, sourceRule?.rDates),
         exDates:
             sourceValue != null &&
                 listEquals(normalized.exDates, sourceValue.exDates)
             ? sourceRule!.exDates
-            : normalizedExDates,
+            : authoredDates(normalizedExDates, sourceRule?.exDates),
         weekStart: normalized.weekStart,
         rawProperties: normalized.rawProperties,
       );

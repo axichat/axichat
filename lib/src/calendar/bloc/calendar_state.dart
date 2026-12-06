@@ -294,7 +294,9 @@ extension CalendarStateExtensions on CalendarState {
     final series = model.tasks[baseTaskIdFrom(itemId)];
     return series == null
         ? null
-        : taskWithReminders(series).occurrenceForId(itemId);
+        : taskWithReminders(
+            series,
+          ).occurrenceForId(itemId, collection: model.collection);
   }
 
   List<CalendarTask> get selectedTasks {
@@ -475,12 +477,15 @@ extension CalendarStateExtensions on CalendarState {
 
   DateTime get displayNow => displayTimeZone.display(demoNow());
 
-  CalendarTask displayTask(CalendarTask task) => const CalendarIcsCodec()
-      .resolveRetainedTaskDates(task, model.collection)
-      .inDisplayTimeZone(displayTimeZone);
+  CalendarTask displayTask(
+    CalendarTask task, {
+    CalendarDisplayTimeZone? zone,
+  }) => model
+      .resolveTaskSchedule(task)
+      .inDisplayTimeZone(zone ?? displayTimeZone);
 
   CalendarState inDisplayTimeZone(CalendarDisplayTimeZone zone) {
-    if (zone.followsDevice) return this;
+    if (zone.followsDevice) return copyWith(displayTimeZone: zone);
     final first = switch (viewMode) {
       CalendarView.day => DateTime(
         selectedDate.year,
@@ -716,11 +721,14 @@ extension CalendarStateExtensions on CalendarState {
   CalendarTask? currentTaskAt(DateTime moment) {
     CalendarTask? active;
     for (final storedTask in model.tasks.values) {
-      final task = const CalendarIcsCodec().resolveRetainedTaskDates(
-        storedTask,
-        model.collection,
-      );
-      if (task.isCompleted) continue;
+      if (storedTask.isCompleted) continue;
+      final task = storedTask.hasRecurrenceData
+          ? storedTask.nextOccurrenceAtOrAfter(
+              moment,
+              collection: model.collection,
+            )
+          : model.resolveTaskSchedule(storedTask);
+      if (task == null || task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
       final Duration fallbackDuration =
@@ -740,11 +748,14 @@ extension CalendarStateExtensions on CalendarState {
   DateTime? nextCurrentTaskBoundaryAfter(DateTime moment) {
     DateTime? nextBoundary;
     for (final storedTask in model.tasks.values) {
-      final task = const CalendarIcsCodec().resolveRetainedTaskDates(
-        storedTask,
-        model.collection,
-      );
-      if (task.isCompleted) continue;
+      if (storedTask.isCompleted) continue;
+      final task = storedTask.hasRecurrenceData
+          ? storedTask.nextOccurrenceAtOrAfter(
+              moment,
+              collection: model.collection,
+            )
+          : model.resolveTaskSchedule(storedTask);
+      if (task == null || task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
       final end =

@@ -7,6 +7,9 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/common/env.dart';
@@ -42,6 +45,8 @@ enum QuickAddModalSurface { dialog, bottomSheet }
 
 class QuickAddModal extends StatefulWidget {
   final DateTime? prefilledDateTime;
+  final DateTime? prefilledInstant;
+  final CalendarDisplayTimeZone displayTimeZone;
   final String? prefilledText;
   final VoidCallback? onDismiss;
   final Future<CalendarTaskCreationResult> Function(
@@ -57,6 +62,8 @@ class QuickAddModal extends StatefulWidget {
   const QuickAddModal({
     super.key,
     this.prefilledDateTime,
+    this.prefilledInstant,
+    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
     this.prefilledText,
     this.onDismiss,
     required this.onTaskAdded,
@@ -92,10 +99,13 @@ class _QuickAddModalState extends State<QuickAddModal> {
     _checklistController = TaskChecklistController();
 
     final prefilled = widget.prefilledDateTime;
-
+    final instant = widget.prefilledInstant;
+    final endInstant = instant?.add(calendarDefaultTaskDuration);
     _formController = TaskDraftController(
       initialStart: prefilled,
-      initialEnd: prefilled?.add(calendarDefaultTaskDuration),
+      initialEnd: endInstant == null
+          ? prefilled?.add(calendarDefaultTaskDuration)
+          : _inputClock(endInstant),
     );
     final seededText = widget.prefilledText?.trim();
     if (seededText != null && seededText.isNotEmpty) {
@@ -122,41 +132,44 @@ class _QuickAddModalState extends State<QuickAddModal> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: _submission == null,
-      child: _QuickAddModalShell(
-        formKey: _formKey,
-        hasCalendarBloc: widget.hasCalendarBloc,
-        onCalendarStateChanged: _handleCalendarStateChanged,
-        contentBuilder: (context, state) => _QuickAddModalContent(
-          isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
-          formController: _formController,
-          isSubmitting: _submission != null,
-          taskNameController: _taskNameController,
-          descriptionController: _descriptionController,
-          locationController: _locationController,
-          checklistController: _checklistController,
-          taskNameFocusNode: _taskNameFocusNode,
-          locationHelper: widget.locationHelper,
-          onTaskNameChanged: _handleTaskNameChanged,
-          onTaskSubmit: _submitTask,
-          onClose: _requestDismiss,
-          onCancel: _requestDismiss,
-          onStartChanged: _onUserStartChanged,
-          onEndChanged: _onUserEndChanged,
-          onScheduleCleared: _onUserScheduleCleared,
-          onDeadlineChanged: _onUserDeadlineChanged,
-          onRecurrenceChanged: _onUserRecurrenceChanged,
-          onImportantChanged: _onUserImportantChanged,
-          onUrgentChanged: _onUserUrgentChanged,
-          onRemindersChanged: _onRemindersChanged,
-          onReminderPermissionsRequested: _requestReminderPermissions,
-          fallbackDate: widget.prefilledDateTime,
-          onAddToCriticalPath: _queueCriticalPathForDraft,
-          queuedPaths: _queuedPaths(state),
-          onRemoveQueuedPath: _removeQueuedCriticalPath,
+      child: CalendarDateInputClock(
+        timeZone: widget.displayTimeZone,
+        child: _QuickAddModalShell(
+          formKey: _formKey,
           hasCalendarBloc: widget.hasCalendarBloc,
-          formError: _formError,
-          titleValidator: _validateTaskTitle,
-          titleAutovalidateMode: _titleAutovalidateMode,
+          onCalendarStateChanged: _handleCalendarStateChanged,
+          contentBuilder: (context, state) => _QuickAddModalContent(
+            isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
+            formController: _formController,
+            isSubmitting: _submission != null,
+            taskNameController: _taskNameController,
+            descriptionController: _descriptionController,
+            locationController: _locationController,
+            checklistController: _checklistController,
+            taskNameFocusNode: _taskNameFocusNode,
+            locationHelper: widget.locationHelper,
+            onTaskNameChanged: _handleTaskNameChanged,
+            onTaskSubmit: _submitTask,
+            onClose: _requestDismiss,
+            onCancel: _requestDismiss,
+            onStartChanged: _onUserStartChanged,
+            onEndChanged: _onUserEndChanged,
+            onScheduleCleared: _onUserScheduleCleared,
+            onDeadlineChanged: _onUserDeadlineChanged,
+            onRecurrenceChanged: _onUserRecurrenceChanged,
+            onImportantChanged: _onUserImportantChanged,
+            onUrgentChanged: _onUserUrgentChanged,
+            onRemindersChanged: _onRemindersChanged,
+            onReminderPermissionsRequested: _requestReminderPermissions,
+            fallbackDate: widget.prefilledDateTime,
+            onAddToCriticalPath: _queueCriticalPathForDraft,
+            queuedPaths: _queuedPaths(state),
+            onRemoveQueuedPath: _removeQueuedCriticalPath,
+            hasCalendarBloc: widget.hasCalendarBloc,
+            formError: _formError,
+            titleValidator: _validateTaskTitle,
+            titleAutovalidateMode: _titleAutovalidateMode,
+          ),
         ),
       ),
     );
@@ -323,6 +336,20 @@ class _QuickAddModalState extends State<QuickAddModal> {
     );
   }
 
+  DateTime _inputClock(DateTime instant) {
+    final zone = widget.displayTimeZone;
+    final display = zone.display(instant);
+    return zone.followsDevice ? display : display.copyWith(isUtc: true);
+  }
+
+  DateTime? _resolveInput(DateTime? value, {DateTime? initialInstant}) {
+    if (value == null) return null;
+    if (initialInstant != null && value == _inputClock(initialInstant)) {
+      return initialInstant.toUtc();
+    }
+    return widget.displayTimeZone.resolveSlot(value)?.toUtc();
+  }
+
   Future<void> _submitTask() async {
     if (_submission != null) return;
     _setFormError(null);
@@ -350,12 +377,28 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final description = _descriptionController.text.trim();
     final scheduledTime = _formController.startTime;
     final recurrence = scheduledTime != null
-        ? _formController.buildRecurrence()
+        ? _formController.buildRecurrence(
+            recurrenceTimeZone: widget.displayTimeZone.id,
+          )
         : null;
 
-    final duration =
-        _formController.effectiveDuration ??
-        (scheduledTime != null ? calendarDefaultTaskDuration : null);
+    final instant = widget.prefilledInstant;
+    final start = _resolveInput(scheduledTime, initialInstant: instant);
+    final end = _resolveInput(
+      _formController.endTime,
+      initialInstant: instant?.add(calendarDefaultTaskDuration),
+    );
+    final deadline = _resolveInput(_formController.deadline);
+    if ((scheduledTime != null && start == null) ||
+        (_formController.endTime != null && end == null) ||
+        (_formController.deadline != null && deadline == null) ||
+        (start != null && end != null && !end.isAfter(start))) {
+      _setFormError(context.l10n.calendarTimeZoneInvalidSlot);
+      return;
+    }
+    final duration = start == null
+        ? null
+        : end?.difference(start) ?? calendarDefaultTaskDuration;
     final List<String>? categories = resolveCategoryOverride(
       base: null,
       categories: _formController.categories,
@@ -380,8 +423,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       title: taskTitle,
       description: description.isNotEmpty ? description : null,
-      scheduledTime: scheduledTime,
-      endDate: _formController.endTime,
+      scheduledTime: start,
+      endDate: end ?? start?.add(duration!),
       duration: duration,
       priority: _formController.selectedPriority,
       isCompleted: false,
@@ -390,7 +433,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
       location: _locationController.text.trim().isEmpty
           ? null
           : _locationController.text.trim(),
-      deadline: _formController.deadline,
+      deadline: deadline,
       recurrence: recurrence,
       startHour: null,
       checklist: _checklistController.items.toList(),
@@ -404,7 +447,28 @@ class _QuickAddModalState extends State<QuickAddModal> {
       _submission = submission.future;
     });
     try {
-      submission.complete(widget.onTaskAdded(task, queuedPathIds));
+      String? sourceZone = widget.displayTimeZone.id;
+      if (task.hasRecurrenceData &&
+          scheduledTime != null &&
+          sourceZone == null) {
+        sourceZone = await resolveCalendarDeviceTimeZone(
+          context,
+          wallTime: scheduledTime,
+        );
+        if (!mounted || sourceZone == null) return;
+      }
+      final recurringTask = const CalendarIcsCodec().withNewTaskSchedule(
+        task.hasRecurrenceData && sourceZone != widget.displayTimeZone.id
+            ? task.copyWith(
+                recurrence: _formController.buildRecurrence(
+                  start: scheduledTime,
+                  recurrenceTimeZone: sourceZone,
+                ),
+              )
+            : task,
+        recurrenceTimeZone: sourceZone,
+      );
+      submission.complete(widget.onTaskAdded(recurringTask, queuedPathIds));
       final result = await submission.future;
       if (!mounted) return;
       switch (result) {
@@ -1069,6 +1133,9 @@ class _QuickAddActions extends StatelessWidget {
 Future<void> showQuickAddModal({
   required BuildContext context,
   DateTime? prefilledDateTime,
+  DateTime? prefilledInstant,
+  CalendarDisplayTimeZone displayTimeZone =
+      const CalendarDisplayTimeZone.device(),
   String? prefilledText,
   required Future<CalendarTaskCreationResult> Function(
     CalendarTask task,
@@ -1116,6 +1183,8 @@ Future<void> showQuickAddModal({
         final modal = QuickAddModal(
           surface: surface,
           prefilledDateTime: prefilledDateTime,
+          prefilledInstant: prefilledInstant,
+          displayTimeZone: displayTimeZone,
           prefilledText: prefilledText,
           onTaskAdded: onTaskAdded,
           locationHelper: locationHelper,

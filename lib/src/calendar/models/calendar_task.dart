@@ -591,25 +591,30 @@ extension CalendarTaskExtensions on CalendarTask {
     icsMeta: icsMeta?.normalizedForSync(),
   );
 
-  bool get hasFloatingSchedule {
-    if (meeting?.isFloating == true) return true;
-    final start = icsMeta?.rawProperties
-        .where((property) => property.name == 'DTSTART')
+  bool _isCivilDateProperty(String name) {
+    final property = icsMeta?.rawProperties
+        .where((property) => property.name == name)
         .firstOrNull;
-    return start != null &&
-        !start.value.endsWith('Z') &&
-        !start.parameters.any((parameter) => parameter.name == 'TZID');
+    return property != null &&
+        !property.value.endsWith('Z') &&
+        !property.parameters.any((parameter) => parameter.name == 'TZID');
   }
 
+  bool get hasFloatingSchedule =>
+      meeting?.isFloating == true || _isCivilDateProperty('DTSTART');
+
+  bool get hasFloatingDeadline => _isCivilDateProperty('DUE');
+
   CalendarTask inDisplayTimeZone(CalendarDisplayTimeZone zone) {
-    if (hasFloatingSchedule) return this;
     final start = scheduledTime;
     final end = endDate;
     final due = deadline;
     return copyWith(
-      scheduledTime: start == null ? null : zone.display(start),
-      endDate: end == null ? null : zone.display(end),
-      deadline: due == null ? null : zone.display(due),
+      scheduledTime: start == null || hasFloatingSchedule
+          ? start
+          : zone.display(start),
+      endDate: end == null || hasFloatingSchedule ? end : zone.display(end),
+      deadline: due == null || hasFloatingDeadline ? due : zone.display(due),
     );
   }
 

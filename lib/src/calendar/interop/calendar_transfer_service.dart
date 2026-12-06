@@ -71,6 +71,7 @@ class CalendarTransferService {
 
   Future<File> exportTasksIcs({
     required Iterable<CalendarTask> tasks,
+    CalendarCollection? sourceCollection,
     String? fileNamePrefix,
   }) async {
     final Directory directory = await _tempDirectoryProvider();
@@ -81,7 +82,9 @@ class CalendarTransferService {
         .replaceAll(':', '')
         .replaceAll('-', '');
     final String path = p.join(directory.path, '$prefix-$timestamp.ics');
-    final String contents = _icsCodec.encode(_modelFromTasks(tasks));
+    final String contents = _icsCodec.encode(
+      _modelFromTasks(tasks, sourceCollection: sourceCollection),
+    );
     return _writeExport(path, contents);
   }
 
@@ -98,10 +101,15 @@ class CalendarTransferService {
   Future<File> exportCriticalPathIcs({
     required CalendarCriticalPath path,
     required Iterable<CalendarTask> tasks,
+    CalendarCollection? sourceCollection,
     String? fileNamePrefix,
   }) {
     return exportIcs(
-      model: _modelFromTasks(tasks, criticalPath: path),
+      model: _modelFromTasks(
+        tasks,
+        criticalPath: path,
+        sourceCollection: sourceCollection,
+      ),
       fileNamePrefix: fileNamePrefix ?? 'calendar_critical_path',
     );
   }
@@ -215,6 +223,7 @@ class CalendarTransferService {
   CalendarModel _modelFromTasks(
     Iterable<CalendarTask> tasks, {
     CalendarCriticalPath? criticalPath,
+    CalendarCollection? sourceCollection,
   }) {
     final List<CalendarTask> exportedTasks = criticalPath == null
         ? tasks.toList(growable: false)
@@ -239,13 +248,22 @@ class CalendarTransferService {
       criticalPaths: exportedPath == null
           ? const <String, CalendarCriticalPath>{}
           : <String, CalendarCriticalPath>{exportedPath.id: exportedPath},
-      collection: exportedPath == null
-          ? null
-          : CalendarCollection(
-              id: exportedPath.id,
-              name: exportedPath.name,
-              version: '2.0',
-            ),
+      collection: switch ((exportedPath, sourceCollection)) {
+        (final path?, _) => CalendarCollection(
+          id: path.id,
+          name: path.name,
+          version: '2.0',
+          timeZones: sourceCollection?.timeZones ?? const [],
+        ),
+        (null, final source?) when source.timeZones.isNotEmpty =>
+          CalendarCollection(
+            id: source.id,
+            name: '',
+            version: '2.0',
+            timeZones: source.timeZones,
+          ),
+        _ => null,
+      },
       lastModified: now,
       checksum: '',
     );

@@ -110,6 +110,11 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             start.add(task.duration!);
       }
     }
+    if (task.duration == Duration.zero &&
+        task.endDate == task.scheduledTime &&
+        _rawProperty(task.icsMeta, _icsPropertyDtEnd) == null) {
+      end = start;
+    }
     final due = resolve(_icsPropertyDue, task.deadline);
     if (start == task.scheduledTime &&
         end == task.endDate &&
@@ -126,6 +131,34 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     );
   }
 
+  TaskOccurrenceOverride resolveRetainedOccurrenceDates(
+    TaskOccurrenceOverride override,
+    CalendarCollection? collection,
+  ) {
+    DateTime? resolve(String name, DateTime? stored) {
+      final raw = _firstProperty(override.rawProperties, name);
+      if (stored == null ||
+          raw == null ||
+          _parseDateTime(raw)?.value != stored) {
+        return stored;
+      }
+      final source = _parseDateTime(raw, useSourceWallTime: true);
+      return source == null
+          ? stored
+          : resolveSchedulingDateTime(source, collection) ?? stored;
+    }
+
+    final start = resolve(_icsPropertyDtStart, override.scheduledTime);
+    var end = resolve(_icsPropertyDtEnd, override.endDate);
+    if (start != null &&
+        start != override.scheduledTime &&
+        end ==
+            override.scheduledTime?.add(override.duration ?? Duration.zero)) {
+      end = start.add(override.duration ?? Duration.zero);
+    }
+    return override.copyWith(scheduledTime: start, endDate: end);
+  }
+
   CalendarTask updateTaskSchedulingDates({
     required CalendarTask previous,
     required CalendarTask updated,
@@ -133,7 +166,15 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     bool preserveStoredDates = false,
   }) {
     final meta = updated.icsMeta;
-    if (meta == null) return updated;
+    if (meta == null) {
+      return !updated.hasRecurrenceData &&
+              updated.scheduledTime != previous.scheduledTime
+          ? updated.copyWith(
+              scheduledTime: updated.scheduledTime?.toUtc(),
+              endDate: updated.endDate?.toUtc(),
+            )
+          : updated;
+    }
     final original = resolveRetainedTaskDates(previous, collection);
     bool sameBoundary(DateTime? stored, DateTime? resolved, DateTime? next) =>
         (preserveStoredDates && next == stored) ||
@@ -264,6 +305,87 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       tzid: value.isUtc ? null : defaultTimeZone,
       isFloating:
           !value.isUtc && (defaultTimeZone == null || defaultTimeZone.isEmpty),
+    );
+  }
+
+  DateTime? resolveRecurrenceStart(
+    CalendarTask task,
+    CalendarDateTime source,
+    CalendarCollection? collection,
+  ) {
+    final stored = task.scheduledTime;
+    if (stored != null &&
+        stored.isUtc &&
+        _rawProperty(task.icsMeta, _icsPropertyDtStart)?.importedDate ==
+            stored) {
+      return stored;
+    }
+    return resolveSchedulingDateTime(source, collection);
+  }
+
+  DateTime? resolveRecurrenceEndDate(
+    DateTime date,
+    CalendarDateTime source,
+    CalendarCollection? collection,
+  ) => resolveSchedulingDateTime(
+    source.copyWith(
+      value: DateTime.utc(
+        date.year,
+        date.month,
+        date.day,
+        23,
+        59,
+        59,
+        999,
+        999,
+      ),
+    ),
+    collection,
+  );
+
+  CalendarTask withNewTaskSchedule(
+    CalendarTask task, {
+    String? recurrenceTimeZone,
+    CalendarCollection? collection,
+  }) {
+    final start = task.scheduledTime?.toUtc();
+    final end = task.effectiveEndDate?.toUtc();
+    final normalized = task.copyWith(
+      scheduledTime: start,
+      endDate: end,
+      deadline: task.deadline?.toUtc(),
+    );
+    if (recurrenceTimeZone == null ||
+        start == null ||
+        !task.hasRecurrenceData) {
+      return normalized;
+    }
+    final seriesEnd = end ?? start;
+    final source = CalendarDateTime(value: start, tzid: recurrenceTimeZone);
+    CalendarDateTime wallTime(DateTime instant) => source.copyWith(
+      value: schedulingWallTimeForSource(
+        instant: instant,
+        source: source,
+        collection: collection,
+      )!.wallTime,
+    );
+    final meta = withSchedulingDates(
+      meta: task.icsMeta ?? const CalendarIcsMeta(),
+      start: wallTime(start),
+      end: wallTime(seriesEnd),
+    );
+    return normalized.copyWith(
+      endDate: seriesEnd,
+      icsMeta: meta.copyWith(
+        rawProperties: [
+          for (final raw in meta.rawProperties)
+            switch (raw.name) {
+              _icsPropertyDtStart => raw.copyWith(importedDate: start),
+              _icsPropertyDtEnd => raw.copyWith(importedDate: seriesEnd),
+              _ => raw,
+            },
+        ],
+      ),
     );
   }
 
@@ -502,11 +624,19 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       final baseStart = _taskSchedulingStart(task, collection?.timeZone);
       final baseEnd = _taskSchedulingEnd(task, collection?.timeZone);
       if (baseStart != null && baseEnd != null) {
-        final resolvedBaseStart = resolveSchedulingDateTime(
+        final resolvedBaseStart = resolveRecurrenceStart(
+          task,
           baseStart,
           collection,
         );
-        final resolvedBaseEnd = resolveSchedulingDateTime(baseEnd, collection);
+        final storedEnd = task.endDate;
+        final resolvedBaseEnd =
+            storedEnd != null &&
+                storedEnd.isUtc &&
+                _rawProperty(task.icsMeta, _icsPropertyDtEnd)?.importedDate ==
+                    storedEnd
+            ? storedEnd
+            : resolveSchedulingDateTime(baseEnd, collection);
         return resolvedBaseStart == null || resolvedBaseEnd == null
             ? null
             : resolvedStart.add(resolvedBaseEnd.difference(resolvedBaseStart));
@@ -1519,7 +1649,7 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   _initializeTimeZonesIfNeeded();
   final tz.Location location;
   try {
-    location = tz.getLocation(timeZone);
+    location = timeZone == tz.UTC.name ? tz.UTC : tz.getLocation(timeZone);
   } on tz.LocationNotFoundException {
     return null;
   }

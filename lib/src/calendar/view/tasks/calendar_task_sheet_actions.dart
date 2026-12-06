@@ -18,7 +18,9 @@ import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
 import 'package:axichat/src/common/ui/feedback_toast.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -136,8 +138,10 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
   }
 
   Future<void> copyShareText(CalendarTask task) async {
+    final zone = context.read<SettingsCubit?>()?.state.calendarDisplayTimeZone;
+    final schedule = locate<B>().state.displayTask(task, zone: zone);
     await Clipboard.setData(
-      ClipboardData(text: task.toShareText(context.l10n)),
+      ClipboardData(text: schedule.toShareText(context.l10n)),
     );
     if (context.mounted) {
       FeedbackSystem.showExplanation(

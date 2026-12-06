@@ -98,8 +98,9 @@ extension CalendarDateTimeResolution on CalendarDateTime {
       timezone_data.initializeTimeZones();
     }
     try {
+      final location = timezone.getLocation(normalizedTimeZone);
       final timezone.TZDateTime resolved = timezone.TZDateTime(
-        timezone.getLocation(normalizedTimeZone),
+        location,
         value.year,
         value.month,
         value.day,
@@ -109,6 +110,24 @@ extension CalendarDateTimeResolution on CalendarDateTime {
         value.millisecond,
         value.microsecond,
       ).toUtc();
+      final period = location.lookupTimeZone(resolved.millisecondsSinceEpoch);
+      final previous = location.lookupTimeZone(period.start - 1);
+      if (previous.timeZone.offset > period.timeZone.offset) {
+        final earlier = DateTime.utc(
+          value.year,
+          value.month,
+          value.day,
+          value.hour,
+          value.minute,
+          value.second,
+          value.millisecond,
+          value.microsecond,
+        ).subtract(Duration(milliseconds: previous.timeZone.offset));
+        final milliseconds = earlier.millisecondsSinceEpoch;
+        if (milliseconds >= previous.start && milliseconds < period.start) {
+          return earlier;
+        }
+      }
       return DateTime.fromMicrosecondsSinceEpoch(
         resolved.microsecondsSinceEpoch,
         isUtc: true,

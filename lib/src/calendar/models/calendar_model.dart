@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
@@ -1740,6 +1741,9 @@ extension CalendarModelMerge on CalendarModel {
 }
 
 extension CalendarModelX on CalendarModel {
+  CalendarTask resolveTaskSchedule(CalendarTask task) =>
+      const CalendarIcsCodec().resolveRetainedTaskDates(task, collection);
+
   bool get hasCalendarData =>
       tasks.isNotEmpty ||
       dayEvents.isNotEmpty ||
@@ -1761,7 +1765,7 @@ extension CalendarModelX on CalendarModel {
     if (taskId == baseId) {
       return baseTask;
     }
-    final occurrence = baseTask.occurrenceForId(taskId);
+    final occurrence = baseTask.occurrenceForId(taskId, collection: collection);
     if (occurrence == null || occurrence.id != taskId) return null;
     final start = occurrence.scheduledTime;
     if (start == null) return null;
