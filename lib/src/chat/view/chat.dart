@@ -1042,6 +1042,7 @@ class _ChatState extends State<_ChatSession> {
   List<Message> _cachedFilteredItems = const [];
   Map<String, int> _cachedFilteredItemIndexByStanzaId = const {};
   List<ChatTimelineItem> _cachedTimelineItems = const [];
+  Map<String, int> _timelineItemIndexById = const {};
   Map<String, ChatTimelineMeetingEmail> _meetingEmailsBySourceId = const {};
   final _bubbleWidthByMessageId = <String, double>{};
   final _emailWebViewHeightByContentKey =
@@ -8024,7 +8025,12 @@ class _ChatState extends State<_ChatSession> {
     final availableIds = <String>{};
     final meetingEmails = <String, ChatTimelineMeetingEmail>{};
     final exactEmailMessageIds = <String>{};
-    for (final item in items) {
+    var orderChanged = items.length != _cachedTimelineItems.length;
+    for (var index = 0; index < items.length; index += 1) {
+      final item = items[index];
+      if (!orderChanged && item.id != _cachedTimelineItems[index].id) {
+        orderChanged = true;
+      }
       availableIds.add(item.id);
       if (item is! ChatTimelineMessageItem) continue;
       availableIds.add(item.messageModel.stanzaID);
@@ -8040,6 +8046,9 @@ class _ChatState extends State<_ChatSession> {
     final pendingMessageId = _pendingWebViewAutoScrollMessageId;
     if (pendingMessageId != null && !availableIds.contains(pendingMessageId)) {
       _cancelLastTappedAutoScroll();
+    }
+    if (orderChanged) {
+      _timelineItemIndexById = _indexTimelineItems(items);
     }
     _cachedTimelineItems = items;
     _meetingEmailsBySourceId = meetingEmails;
@@ -8680,14 +8689,8 @@ class _ChatState extends State<_ChatSession> {
     return _mountedTimelineItemIds.contains(itemId);
   }
 
-  int? _displayedTimelineItemIndex(String itemId) {
-    for (var index = 0; index < _cachedTimelineItems.length; index += 1) {
-      if (_cachedTimelineItems[index].id == itemId) {
-        return index;
-      }
-    }
-    return null;
-  }
+  int? _displayedTimelineItemIndex(String itemId) =>
+      _timelineItemIndexById[itemId];
 
   bool _hasCachedTimelineItem(String itemId) {
     return _displayedTimelineItemIndex(itemId) != null;

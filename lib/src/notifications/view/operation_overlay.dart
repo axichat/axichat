@@ -1101,9 +1101,8 @@ class _EnteringToastListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CurvedAnimation curve = CurvedAnimation(
-      parent: animation,
-      curve: _OperationOverlayState._entryCurve,
+    final Animation<double> curve = animation.drive(
+      CurveTween(curve: _OperationOverlayState._entryCurve),
     );
     final Animation<double> fadeAnimation = Tween<double>(
       begin: _OperationOverlayState._entryOpacity,
@@ -1152,24 +1151,23 @@ class _RemovingToastListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Animation<double> removalProgress = CurvedAnimation(
-      parent: ReverseAnimation(animation),
-      curve: Curves.linear,
-    );
-    final Animation<double> motionCurve = CurvedAnimation(
-      parent: removalProgress,
-      curve: const Interval(
-        0.0,
-        _OperationOverlayState._exitMotionPhaseEnd,
-        curve: _OperationOverlayState._exitCurve,
+    final removalProgress = ReverseAnimation(animation);
+    final Animation<double> motionCurve = removalProgress.drive(
+      CurveTween(
+        curve: const Interval(
+          0.0,
+          _OperationOverlayState._exitMotionPhaseEnd,
+          curve: _OperationOverlayState._exitCurve,
+        ),
       ),
     );
-    final Animation<double> collapseCurve = CurvedAnimation(
-      parent: removalProgress,
-      curve: const Interval(
-        _OperationOverlayState._exitMotionPhaseEnd,
-        1.0,
-        curve: _OperationOverlayState._exitCurve,
+    final Animation<double> collapseCurve = removalProgress.drive(
+      CurveTween(
+        curve: const Interval(
+          _OperationOverlayState._exitMotionPhaseEnd,
+          1.0,
+          curve: _OperationOverlayState._exitCurve,
+        ),
       ),
     );
     final Animation<double> fadeAnimation = Tween<double>(

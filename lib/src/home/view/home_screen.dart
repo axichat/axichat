@@ -2540,10 +2540,9 @@ class _HomeContentState extends State<_HomeContent> {
 
         final Widget mainContent = ChatReadingEntryScope(
           child: KeyboardPopScope(
-            child: BlocBuilder<ConnectivityCubit, ConnectivityState>(
-              builder: (context, state) {
-                final chatsState = context.watch<ChatsCubit>().state;
-                final chatRoute = chatsState.openChatRoute;
+            child: BlocSelector<ChatsCubit, ChatsState, ChatRouteIndex>(
+              selector: (state) => state.openChatRoute,
+              builder: (context, chatRoute) {
                 Widget chatLayout({
                   required bool showChatCalendar,
                   required bool homeActive,

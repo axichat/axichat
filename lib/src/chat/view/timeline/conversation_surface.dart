@@ -260,6 +260,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.loadingMessages,
     required this.hideTimelineUntilInitialReadiness,
     required this.mainTimelineItems,
+    required this.timelineItemIndexById,
     required this.messageListOptions,
     required this.onRenderedMessagesChanged,
     required this.renderedMessagesHydrationKey,
@@ -381,6 +382,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool loadingMessages;
   final bool hideTimelineUntilInitialReadiness;
   final List<ChatTimelineItem> mainTimelineItems;
+  final Map<String, int> timelineItemIndexById;
   final MessageListOptions messageListOptions;
   final ValueChanged<List<Message>> onRenderedMessagesChanged;
   final Object? renderedMessagesHydrationKey;
@@ -624,6 +626,7 @@ class _ChatMainConversationSection extends StatelessWidget {
           onPointerCancel: onPointerCancel,
           messageList: _ChatMainTimelineList(
             items: mainTimelineItems,
+            itemIndexById: timelineItemIndexById,
             searchFiltering: searchFiltering,
             messageListOptions: messageListOptions,
             onRenderedMessagesChanged: onRenderedMessagesChanged,

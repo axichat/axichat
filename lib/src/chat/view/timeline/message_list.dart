@@ -357,6 +357,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 class _ChatMessageList extends StatefulWidget {
   const _ChatMessageList({
     required this.items,
+    required this.itemIndexById,
     required this.itemBuilder,
     required this.messageListOptions,
     required this.scrollToBottomOptions,
@@ -372,6 +373,7 @@ class _ChatMessageList extends StatefulWidget {
   });
 
   final List<ChatTimelineItem> items;
+  final Map<String, int> itemIndexById;
   final Widget Function(
     ChatTimelineItem item,
     ChatTimelineItem? previous,
@@ -572,6 +574,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
+    final itemIndexById = widget.itemIndexById;
     final itemBuilder = widget.itemBuilder;
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
@@ -613,10 +616,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                               addSemanticIndexes: false,
                               findChildIndexCallback: (key) {
                                 if (key is! ValueKey<String>) return null;
-                                final index = items.indexWhere(
-                                  (item) => item.id == key.value,
-                                );
-                                return index < 0 ? null : index;
+                                return itemIndexById[key.value];
                               },
                               scrollCacheExtent:
                                   const ScrollCacheExtent.viewport(3),
@@ -669,7 +669,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                                   onMessageRowUnmounted:
                                       _handleMessageRowUnmounted,
                                 );
-                                return RepaintBoundary(
+                                return KeyedSubtree(
                                   key: ValueKey<String>(items[index].id),
                                   child: _isKeyboardHistoryItem(items[index])
                                       ? _ChatHistoryRow(
@@ -939,6 +939,10 @@ String _renderedMessageHydrationSignature(ChatTimelineMessageItem item) {
   ].join('\n');
 }
 
+Map<String, int> _indexTimelineItems(List<ChatTimelineItem> items) => {
+  for (var index = 0; index < items.length; index += 1) items[index].id: index,
+};
+
 @visibleForTesting
 Widget debugChatMessageListForTesting({
   required List<ChatTimelineItem> items,
@@ -961,6 +965,7 @@ Widget debugChatMessageListForTesting({
 }) {
   final list = _ChatMessageList(
     items: items,
+    itemIndexById: _indexTimelineItems(items),
     initialItemKey: initialItemKey,
     itemBuilder: (item, previous, next, _) => itemBuilder(item, previous, next),
     messageListOptions: messageListOptions,

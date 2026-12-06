@@ -661,6 +661,29 @@ class _ChatScaffoldBody extends StatelessWidget {
                   .whereType<ChatTimelineMessageItem>()
                   .where((item) => item.id == focusedMessage.stanzaID)
                   .firstOrNull;
+        final composerOverlaySpacer = ChatTimelineComposerOverlaySpacerItem(
+          id: _composerOverlaySpacerMessageId,
+          createdAt: _selectionSpacerTimestamp,
+        );
+        final mainTimelineItems = loadingMessages
+            ? const <ChatTimelineItem>[]
+            : <ChatTimelineItem>[
+                if (!searchFiltering) composerOverlaySpacer,
+                ...timelineItems,
+                if (searchFiltering) composerOverlaySpacer,
+                if (chatEntity?.type == ChatType.chat &&
+                    !isLinkedChat &&
+                    !searchFiltering &&
+                    !state.hasMoreLocalMessages &&
+                    state.relatedChatHistory.isNotEmpty)
+                  ChatTimelineRelatedHistoryItem(
+                    id: '__related_chat_history__',
+                    createdAt: _selectionSpacerTimestamp,
+                    sources: state.relatedChatHistory,
+                  ),
+              ];
+        owner._syncTimelineItems(mainTimelineItems);
+        final timelineItemIndexById = owner._timelineItemIndexById;
         final chatMainBody = _ChatBodyLayout(
           header: Column(
             mainAxisSize: MainAxisSize.min,
@@ -788,29 +811,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   outboundClampedBubbleWidth + selectionOuterInset,
                 );
                 final messageRowMaxWidth = rawContentWidth;
-                final composerOverlaySpacer =
-                    ChatTimelineComposerOverlaySpacerItem(
-                      id: _composerOverlaySpacerMessageId,
-                      createdAt: _selectionSpacerTimestamp,
-                    );
-                final mainTimelineItems = loadingMessages
-                    ? const <ChatTimelineItem>[]
-                    : <ChatTimelineItem>[
-                        if (!searchFiltering) composerOverlaySpacer,
-                        ...timelineItems,
-                        if (searchFiltering) composerOverlaySpacer,
-                        if (chatEntity?.type == ChatType.chat &&
-                            !isLinkedChat &&
-                            !searchFiltering &&
-                            !state.hasMoreLocalMessages &&
-                            state.relatedChatHistory.isNotEmpty)
-                          ChatTimelineRelatedHistoryItem(
-                            id: '__related_chat_history__',
-                            createdAt: _selectionSpacerTimestamp,
-                            sources: state.relatedChatHistory,
-                          ),
-                      ];
-                owner._syncTimelineItems(mainTimelineItems);
                 final locate = context.read;
                 late final MessageListOptions dashMessageListOptions;
                 dashMessageListOptions = MessageListOptions(
@@ -1454,6 +1454,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                   hideTimelineUntilInitialReadiness: effectiveTimelineLoading
                       .hideTimelineUntilInitialReadiness,
                   mainTimelineItems: mainTimelineItems,
+                  timelineItemIndexById: timelineItemIndexById,
                   messageListOptions: dashMessageListOptions,
                   onRenderedMessagesChanged: (messages) {
                     owner._handleRenderedMessagesChanged(

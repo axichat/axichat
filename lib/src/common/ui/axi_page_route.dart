@@ -27,7 +27,7 @@ bool axiMobilePageMotionEnabled({required TargetPlatform platform}) {
   return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 }
 
-class AxiPageTransition extends StatelessWidget {
+class AxiPageTransition extends StatefulWidget {
   const AxiPageTransition.horizontal({
     super.key,
     required this.platform,
@@ -51,44 +51,80 @@ class AxiPageTransition extends StatelessWidget {
   final Axis _axis;
 
   @override
+  State<AxiPageTransition> createState() => _AxiPageTransitionState();
+}
+
+class _AxiPageTransitionState extends State<AxiPageTransition> {
+  CurvedAnimation? _androidAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateAndroidAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiPageTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.platform != widget.platform ||
+        !identical(oldWidget.animation, widget.animation)) {
+      _updateAndroidAnimation();
+    }
+  }
+
+  void _updateAndroidAnimation() {
+    _androidAnimation?.dispose();
+    _androidAnimation = !kIsWeb && widget.platform == TargetPlatform.android
+        ? CurvedAnimation(
+            parent: widget.animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          )
+        : null;
+  }
+
+  @override
+  void dispose() {
+    _androidAnimation?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final platform = widget.platform;
     if (kIsWeb ||
         (platform != TargetPlatform.android &&
             platform != TargetPlatform.iOS)) {
-      return child;
+      return widget.child;
     }
     if (platform == TargetPlatform.iOS) {
-      if (_axis == Axis.vertical) {
+      if (widget._axis == Axis.vertical) {
         return CupertinoFullscreenDialogTransition(
           primaryRouteAnimation: context.reduceOrnamentalMotion
               ? const AlwaysStoppedAnimation<double>(1)
-              : animation,
+              : widget.animation,
           secondaryRouteAnimation: context.reduceOrnamentalMotion
               ? const AlwaysStoppedAnimation<double>(0)
-              : secondaryAnimation,
+              : widget.secondaryAnimation,
           linearTransition: false,
-          child: child,
+          child: widget.child,
         );
       }
       return CupertinoPageTransition(
         primaryRouteAnimation: context.reduceOrnamentalMotion
             ? const AlwaysStoppedAnimation<double>(1)
-            : animation,
+            : widget.animation,
         secondaryRouteAnimation: context.reduceOrnamentalMotion
             ? const AlwaysStoppedAnimation<double>(0)
-            : secondaryAnimation,
+            : widget.secondaryAnimation,
         linearTransition: false,
-        child: child,
+        child: widget.child,
       );
     }
     final curvedAnimation = context.reduceOrnamentalMotion
         ? const AlwaysStoppedAnimation<double>(1)
-        : CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-    final begin = _axis == Axis.horizontal
+        : _androidAnimation!;
+    final begin = widget._axis == Axis.horizontal
         ? context.motion.pageHorizontalSlideOffset
         : context.motion.pageVerticalSlideOffset;
     return SlideTransition(
@@ -96,7 +132,7 @@ class AxiPageTransition extends StatelessWidget {
         begin: begin,
         end: Offset.zero,
       ).animate(curvedAnimation),
-      child: FadeTransition(opacity: curvedAnimation, child: child),
+      child: FadeTransition(opacity: curvedAnimation, child: widget.child),
     );
   }
 }
