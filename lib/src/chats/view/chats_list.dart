@@ -11,7 +11,8 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
-import 'package:axichat/src/chat/view/chat.dart' show ChatReadingEntryScope;
+import 'package:axichat/src/chat/view/chat.dart'
+    show ChatBackControllerScope, ChatReadingEntryScope;
 import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
@@ -1992,6 +1993,15 @@ class _ChatListTileState extends State<ChatListTile>
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(_ChatTileOperation.visibility, () async {
+                    final preparation = chat.hidden
+                        ? null
+                        : ChatBackControllerScope.maybeOf(
+                            context,
+                          )?.prepareExit(chat.chatId);
+                    if (preparation != null &&
+                        (!await preparation || !mounted)) {
+                      return;
+                    }
                     await context.read<ChatsCubit>().toggleHidden(
                       jid: chat.chatId,
                       hidden: !chat.hidden,

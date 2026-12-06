@@ -2747,7 +2747,12 @@ class _HomeContentState extends State<_HomeContent> {
             child: _HomeTabIndexSync(
               child: _HomeCoordinatorBridge(
                 storage: calendarStorage,
-                child: AccountWelcomeGate(child: calendarAwareContent),
+                child: AccountWelcomeGate(
+                  child: ChatBackControllerScope(
+                    controller: _chatBackController,
+                    child: calendarAwareContent,
+                  ),
+                ),
               ),
             ),
           ),

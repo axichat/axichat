@@ -637,6 +637,7 @@ enum _InlineComposerCloseAction { save, discard, cancel }
 final class ChatBackController {
   String? _chatId;
   Future<bool> Function()? _onBack;
+  Future<bool> Function()? _prepareExit;
   final _calendarBackChatId = ValueNotifier<String?>(null);
 
   ValueListenable<String?> get calendarBackChatId => _calendarBackChatId;
@@ -644,9 +645,17 @@ final class ChatBackController {
   Future<bool>? requestBack(String chatId) =>
       _chatId == chatId ? _onBack?.call() : null;
 
-  void _attach(String chatId, Future<bool> Function() onBack) {
+  Future<bool>? prepareExit(String chatId) =>
+      _chatId == chatId ? _prepareExit?.call() : null;
+
+  void _attach(
+    String chatId,
+    Future<bool> Function() onBack,
+    Future<bool> Function() prepareExit,
+  ) {
     _chatId = chatId;
     _onBack = onBack;
+    _prepareExit = prepareExit;
   }
 
   void clearCalendarBackOwner() => _calendarBackChatId.value = null;
@@ -659,9 +668,28 @@ final class ChatBackController {
     if (_onBack != onBack) return;
     _chatId = null;
     _onBack = null;
+    _prepareExit = null;
   }
 
   void dispose() => _calendarBackChatId.dispose();
+}
+
+class ChatBackControllerScope extends InheritedWidget {
+  const ChatBackControllerScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final ChatBackController controller;
+
+  static ChatBackController? maybeOf(BuildContext context) => context
+      .getInheritedWidgetOfExactType<ChatBackControllerScope>()
+      ?.controller;
+
+  @override
+  bool updateShouldNotify(ChatBackControllerScope oldWidget) =>
+      controller != oldWidget.controller;
 }
 
 Future<bool> requestChatNavigation(
@@ -6893,7 +6921,10 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  Future<bool> _prepareChatExit({bool forward = false}) async {
+  Future<bool> _prepareChatExit({
+    bool forward = false,
+    bool returnToMainFirst = true,
+  }) async {
     final navigation = context.read<ChatsCubit>().state.navigation;
     if (!widget.active) return false;
     if (navigation.openJid != widget.initialChat.chatId &&
@@ -6904,7 +6935,8 @@ class _ChatState extends State<_ChatSession> {
       return false;
     }
     _dismissTextInputFocus();
-    if (!_chatRoute.isMain || navigation.chatCalendarOpen) {
+    if (returnToMainFirst &&
+        (!_chatRoute.isMain || navigation.chatCalendarOpen)) {
       _returnToMainRoute();
       return false;
     }
@@ -6916,6 +6948,8 @@ class _ChatState extends State<_ChatSession> {
         widget.active &&
         context.read<ChatsCubit>().state.navigation == navigation;
   }
+
+  Future<bool> _preparePaneExit() => _prepareChatExit(returnToMainFirst: false);
 
   Future<bool> _requestBack() async {
     if (_pinnedPanelVisible) {
@@ -9076,7 +9110,11 @@ class _ChatState extends State<_ChatSession> {
     _initializeComposerDelivery(initialState);
     _emojiPopoverController = AxiPopoverController();
     _recreateInlineComposer();
-    widget.backController?._attach(widget.initialChat.chatId, _requestBack);
+    widget.backController?._attach(
+      widget.initialChat.chatId,
+      _requestBack,
+      _preparePaneExit,
+    );
     _scrollController = ScrollController()
       ..addListener(_scheduleReadThresholdSync);
     _syncSelectionCaches(context.read<ChatBloc>().state, notify: false);
@@ -9129,7 +9167,11 @@ class _ChatState extends State<_ChatSession> {
       return;
     }
     oldWidget.backController?._detach(_requestBack);
-    widget.backController?._attach(widget.initialChat.chatId, _requestBack);
+    widget.backController?._attach(
+      widget.initialChat.chatId,
+      _requestBack,
+      _preparePaneExit,
+    );
   }
 
   @override
