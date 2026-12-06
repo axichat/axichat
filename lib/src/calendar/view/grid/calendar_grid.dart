@@ -3632,6 +3632,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             editSeries: editSeries,
           );
     if (existing != null && persistedEvent == null) return;
+    final calendarBloc = context.read<T>();
     final DayEventEditorResult? result = await showDayEventEditor<T>(
       context: context,
       initialDate: date,
@@ -3639,14 +3640,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       editSeries: editSeries,
       calendarState: widget.state,
     );
-    if (!mounted) {
-      return;
-    }
-    if (result == null) {
+    if (result == null || calendarBloc.isClosed) {
       return;
     }
     if (result.deleted && persistedEvent != null) {
-      context.read<T>().add(
+      calendarBloc.add(
         CalendarEvent.dayEventDeleted(eventId: persistedEvent.id),
       );
       return;
@@ -3656,7 +3654,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     if (persistedEvent == null) {
-      context.read<T>().add(
+      calendarBloc.add(
         CalendarEvent.dayEventAdded(
           title: draft.title,
           startDate: draft.startDate,
@@ -3678,7 +3676,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       icsMeta: draft.icsMeta,
       modifiedAt: DateTime.now(),
     );
-    context.read<T>().add(CalendarEvent.dayEventUpdated(event: updated));
+    calendarBloc.add(CalendarEvent.dayEventUpdated(event: updated));
   }
 
   String _getDayOfWeekShort(BuildContext context, DateTime date) {

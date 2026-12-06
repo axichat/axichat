@@ -80,7 +80,7 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
     initialDate.day,
   );
   final BuildContext modalContext = context.calendarModalContext;
-  final locate = context.read;
+  final calendarBloc = context.read<B>();
   return showAdaptiveBottomSheet<DayEventEditorResult>(
     context: modalContext,
     isScrollControlled: true,
@@ -90,12 +90,11 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
     showCloseButton: false,
     builder: (BuildContext sheetContext) {
       return BlocProvider<B>.value(
-        value: locate<B>(),
+        value: calendarBloc,
         child: _DayEventEditorForm<B>(
           initialDate: normalized,
           existing: existing,
           editSeries: editSeries,
-          locate: locate,
         ),
       );
     },
@@ -105,7 +104,6 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
 class _DayEventEditorForm<B extends BaseCalendarBloc> extends StatefulWidget {
   const _DayEventEditorForm({
     required this.initialDate,
-    required this.locate,
     required this.editSeries,
     this.existing,
   });
@@ -113,7 +111,6 @@ class _DayEventEditorForm<B extends BaseCalendarBloc> extends StatefulWidget {
   final DateTime initialDate;
   final DayEvent? existing;
   final bool editSeries;
-  final T Function<T>() locate;
 
   @override
   State<_DayEventEditorForm<B>> createState() => _DayEventEditorFormState<B>();
@@ -340,8 +337,8 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                     )
                   : ReminderPreferencesField(
                       value: _draftReminders!,
-                      onPermissionRequested: () => widget
-                          .locate<NotificationRequestCubit>()
+                      onPermissionRequested: () => context
+                          .read<NotificationRequestCubit>()
                           .requestReminderPermissions(),
                       onChanged: (next, alarms) {
                         setState(() {
