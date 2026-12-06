@@ -242,6 +242,7 @@ Future<AttachmentPreviewData?> resolveAttachmentPreviewData({
             textContent.content,
             validateInput: true,
             preserveCancelled: true,
+            preserveImportedDates: true,
           );
           if (model.tasks.isNotEmpty || model.dayEvents.isNotEmpty) {
             return AttachmentPreviewData.calendar(

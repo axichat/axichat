@@ -600,12 +600,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     final senderJid = isGroupChat ? event.from.toString() : from;
     final legacyFragment = get<LegacyInboundCalendarFragmentData>();
     final legacyTaskIcs = get<LegacyInboundCalendarTaskIcsData>();
-    final CalendarTask? calendarTaskIcs = legacyTaskIcs == null
+    final CalendarTaskIcsMessage? taskIcsMessage = legacyTaskIcs == null
         ? null
         : _decodeLegacyCalendarTaskIcsData(legacyTaskIcs);
-    final CalendarTaskIcsMessage? taskIcsMessage = calendarTaskIcs == null
-        ? null
-        : CalendarTaskIcsMessage(task: calendarTaskIcs);
     final legacyAvailability = get<LegacyInboundCalendarAvailabilityData>();
     final PseudoMessageType? availabilityType = _availabilityPseudoMessageType(
       legacyAvailability,
@@ -613,7 +610,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     final PseudoMessageType? pseudoMessageType =
         invite?.type ??
         availabilityType ??
-        (calendarTaskIcs == null
+        (taskIcsMessage == null
             ? (legacyFragment == null
                   ? null
                   : PseudoMessageType.calendarFragment)
@@ -2176,7 +2173,7 @@ extension MessageCalendarAvailabilityX on Message {
   }
 }
 
-CalendarTask? _decodeLegacyCalendarTaskIcsData(
+CalendarTaskIcsMessage? _decodeLegacyCalendarTaskIcsData(
   LegacyInboundCalendarTaskIcsData data,
 ) {
   final raw = data.ics.trim();
@@ -2187,7 +2184,7 @@ CalendarTask? _decodeLegacyCalendarTaskIcsData(
   }
   try {
     const calendarTaskIcsCodec = CalendarTaskIcsCodec();
-    return calendarTaskIcsCodec.decode(raw);
+    return calendarTaskIcsCodec.decodeMessage(raw);
   } on Exception {
     return null;
   }

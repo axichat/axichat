@@ -133,7 +133,44 @@ class MeetingEditorSeed {
   CalendarDateTime? get end {
     final source = task;
     if (source != null) {
-      return const CalendarIcsCodec().schedulingTaskEnd(source, collection);
+      const codec = CalendarIcsCodec();
+      final end = codec.schedulingTaskEnd(source, collection);
+      final start = this.start;
+      final generatedStart = foldSubstitution?.replacement.value;
+      if (start != null && generatedStart != null) {
+        final resolvedEnd = codec.resolveSchedulingTaskEnd(
+          task: source,
+          start: start,
+          resolvedStart: generatedStart,
+          collection: collection,
+          end: end,
+        );
+        if (resolvedEnd != null) {
+          final wall = codec.schedulingWallTimeForSource(
+            instant: resolvedEnd,
+            source: start,
+            collection: collection,
+          );
+          if (wall != null) return start.copyWith(value: wall.wallTime);
+        }
+      }
+      final duration = source.duration;
+      if (start != null &&
+          end != null &&
+          duration != null &&
+          duration > Duration.zero &&
+          source.icsMeta?.rawProperties.any(
+                (property) => property.name == 'DURATION',
+              ) ==
+              true &&
+          !end.value
+              .copyWith(isUtc: true)
+              .isAfter(start.value.copyWith(isUtc: true))) {
+        return start.copyWith(
+          value: start.value.copyWith(isUtc: true).add(duration),
+        );
+      }
+      return end;
     }
     final event = dayEvent;
     return event == null
@@ -144,7 +181,28 @@ class MeetingEditorSeed {
   bool get allDay => start?.isAllDay == true;
   ReminderPreferences? get reminders =>
       meeting?.effectiveReminders ?? task?.reminders ?? dayEvent?.reminders;
-  RecurrenceRule? get recurrence => task?.recurrence ?? dayEvent?.recurrence;
+
+  ({CalendarDateTime excluded, CalendarDateTime replacement})?
+  get foldSubstitution {
+    final source = task;
+    return source == null
+        ? null
+        : const CalendarIcsCodec().schedulingFoldSubstitution(
+            source,
+            collection,
+          );
+  }
+
+  RecurrenceRule? get recurrence {
+    final rule = task?.recurrence ?? dayEvent?.recurrence;
+    final generated = foldSubstitution;
+    if (rule == null || generated == null) return rule;
+    return rule.copyWith(
+      rDates: [...rule.rDates]..remove(generated.replacement),
+      exDates: [...rule.exDates]..remove(generated.excluded),
+    );
+  }
+
   List<CalendarAttendee> get initialGuests =>
       meeting?.participants ?? icsMeta?.attendees ?? const [];
   bool get requestResponses =>
@@ -620,6 +678,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         presentation.projectedMeeting == null,
                                     timeZoneController: _timeZoneController,
                                     collection: widget.seed.collection,
+                                    isRangeValid: _isScheduleRangeValid,
                                     enabled: !interactionDisabled,
                                     onChanged:
                                         (
@@ -804,6 +863,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   MeetingDraft _meetingDraft(int deltaAccountId) {
+    final start = _formDateTime(_start, allDay: _allDay);
+    final end = _formDateTime(_end, allDay: _allDay);
+    final seed = widget.seed;
     return MeetingDraft(
       deltaAccountId: deltaAccountId,
       componentId: _componentId,
@@ -812,8 +874,13 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       description: _descriptionController.text,
       location: _locationController.text,
       url: _meetingUrlController.text,
-      start: _formDateTime(_start),
-      end: _formDateTime(_end),
+      start: start,
+      end: end,
+      selectedStartInstant: _selectedStartInstant(start),
+      retainScheduleDuration:
+          seed.task != null &&
+          _startUnchanged(start) &&
+          end.value == seed.end?.value.copyWith(isUtc: true),
       reminders: _reminders,
       recurrence: _recurrence.toRule(start: _start),
       requestResponses: _requestResponses,
@@ -823,6 +890,33 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
           .withConferenceUri(_conferenceController.text),
       occurrenceOverrides: widget.seed.occurrenceOverrides,
     );
+  }
+
+  bool _startUnchanged(CalendarDateTime start) {
+    final seededStart = widget.seed.start;
+    return seededStart != null &&
+        start ==
+            seededStart.copyWith(
+              value: seededStart.value.copyWith(isUtc: true),
+            );
+  }
+
+  DateTime? _selectedStartInstant(CalendarDateTime start) {
+    if (!_startUnchanged(start)) return null;
+    final seed = widget.seed;
+    return seed.foldSubstitution?.replacement.value ??
+        (seed.prefilledTimeZone == null ? null : seed.prefilledStart);
+  }
+
+  bool _isScheduleRangeValid(DateTime start, DateTime end, bool allDay) {
+    final proposedStart = _formDateTime(start, allDay: allDay);
+    return const CalendarIcsCodec().resolveSchedulingRange(
+          start: proposedStart,
+          end: _formDateTime(end, allDay: allDay),
+          collection: widget.seed.collection,
+          selectedStartInstant: _selectedStartInstant(proposedStart),
+        ) !=
+        null;
   }
 
   Future<void> _send() async {
@@ -850,9 +944,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         !visibleGuests.any((guest) => guest.included) ||
         !timeZoneIsValid ||
         !conferenceIsValid ||
-        (_allDay
-            ? DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start))
-            : !_end.isAfter(_start))) {
+        !_isScheduleRangeValid(_start, _end, _allDay)) {
       return;
     }
     final String? meetingKey = _effectiveMeetingKey(meetingState);
@@ -1144,9 +1236,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     return tz.local.name;
   }
 
-  CalendarDateTime _formDateTime(DateTime value) {
+  CalendarDateTime _formDateTime(DateTime value, {required bool allDay}) {
     final String zone = _timeZoneController.text.trim();
-    if (_allDay) {
+    if (allDay) {
       return CalendarDateTime(
         value: DateTime(value.year, value.month, value.day),
         isAllDay: true,
@@ -1670,6 +1762,7 @@ class _MeetingScheduleSection extends StatefulWidget {
     required this.showReminders,
     required this.timeZoneController,
     required this.collection,
+    required this.isRangeValid,
     required this.enabled,
     required this.onChanged,
   });
@@ -1684,6 +1777,7 @@ class _MeetingScheduleSection extends StatefulWidget {
   final bool showReminders;
   final TextEditingController timeZoneController;
   final CalendarCollection? collection;
+  final bool Function(DateTime start, DateTime end, bool allDay) isRangeValid;
   final bool enabled;
   final void Function(
     DateTime start,
@@ -1779,8 +1873,9 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
         SizedBox(height: context.spacing.m),
         FormField<void>(
           autovalidateMode: AutovalidateMode.onUserInteraction,
-          validator: (_) =>
-              _dateRangeIsValid ? null : context.l10n.meetingDateRangeInvalid,
+          validator: (_) => widget.isRangeValid(_start, _end, _allDay)
+              ? null
+              : context.l10n.meetingDateRangeInvalid,
           builder: (field) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1881,19 +1976,6 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
         ),
       ],
     );
-  }
-
-  bool get _dateRangeIsValid {
-    if (_allDay) {
-      return !DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start));
-    }
-    if (!_end.isAfter(_start)) return false;
-    final id = widget.timeZoneController.text.trim();
-    if (id.isEmpty) return true;
-    const codec = CalendarIcsCodec();
-    final start = codec.resolveSchedulingSlot(_start, id, widget.collection);
-    final end = codec.resolveSchedulingSlot(_end, id, widget.collection);
-    return start != null && end != null && end.isAfter(start);
   }
 
   void _setStart(DateTime? value, FormFieldState<void> field) {

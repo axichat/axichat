@@ -717,6 +717,7 @@ class TaskScheduleSection extends StatelessWidget {
     this.startFocusNode,
     this.endFocusNode,
     this.allowClear = true,
+    this.floating = false,
   });
 
   final DateTime? start;
@@ -741,9 +742,12 @@ class TaskScheduleSection extends StatelessWidget {
   final FocusNode? startFocusNode;
   final FocusNode? endFocusNode;
   final bool allowClear;
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final inputZone = CalendarDateInputClock.of(context);
     final double resolvedSpacing = spacing ?? context.spacing.s;
     final bool hasSelection = start != null || end != null;
     final VoidCallback? clearHandler = enabled && allowClear && hasSelection
@@ -792,6 +796,12 @@ class TaskScheduleSection extends StatelessWidget {
             SizedBox(height: resolvedSpacing),
           ],
           ScheduleRangeFields(
+            startValidator: floating || inputZone.followsDevice
+                ? null
+                : (value) =>
+                      value != null && inputZone.resolveSlot(value) == null
+                      ? l10n.calendarTimeZoneInvalidSlot
+                      : null,
             startFocusNode: startFocusNode,
             endFocusNode: endFocusNode,
             allowClear: allowClear,

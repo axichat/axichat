@@ -110,6 +110,8 @@ class MeetingDraft {
     required this.start,
     required this.end,
     required this.reminders,
+    this.selectedStartInstant,
+    this.retainScheduleDuration = false,
     this.recurrence,
     this.requestResponses = true,
     this.description,
@@ -130,6 +132,8 @@ class MeetingDraft {
   final String? url;
   final CalendarDateTime start;
   final CalendarDateTime end;
+  final DateTime? selectedStartInstant;
+  final bool retainScheduleDuration;
   final ReminderPreferences reminders;
   final RecurrenceRule? recurrence;
   final bool requestResponses;
@@ -141,6 +145,30 @@ class MeetingDraft {
   bool get allDay => start.isAllDay;
 
   String get timeZone => start.tzid?.trim() ?? '';
+}
+
+bool _usesZonedRecurrence(CalendarTask task, CalendarCollection? collection) =>
+    const CalendarIcsCodec().schedulingRecurrenceSource(task, collection) !=
+    null;
+
+final _firstZonedMeetingRanges = Expando<({DateTime? start, DateTime? end})>();
+
+({DateTime? start, DateTime? end})? _firstZonedMeetingRange(
+  CalendarModel? model,
+) {
+  if (model == null) return null;
+  final cached = _firstZonedMeetingRanges[model];
+  if (cached != null) return cached;
+  final task = model.tasks.values.firstOrNull;
+  final collection = model.collection;
+  if (task == null || !_usesZonedRecurrence(task, collection)) return null;
+  final first = task.nextOccurrenceStartingAtOrAfter(
+    DateTime.utc(1),
+    collection: collection,
+  );
+  final range = (start: first?.scheduledTime, end: first?.effectiveEndDate);
+  _firstZonedMeetingRanges[model] = range;
+  return range;
 }
 
 @immutable
@@ -227,11 +255,19 @@ class MeetingMessage {
 
   String? get title => _presentedTask?.title ?? _presentedDayEvent?.title;
 
-  DateTime? get start =>
-      _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate;
+  DateTime? get start {
+    final range = _firstZonedMeetingRange(scheduling.model);
+    return range == null
+        ? _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate
+        : range.start?.toLocal();
+  }
 
-  DateTime? get end =>
-      _presentedTask?.effectiveEndDate ?? _presentedDayEvent?.endDate;
+  DateTime? get end {
+    final range = _firstZonedMeetingRange(scheduling.model);
+    return range == null
+        ? _presentedTask?.effectiveEndDate ?? _presentedDayEvent?.endDate
+        : range.end?.toLocal();
+  }
 
   bool get isAllDay {
     final CalendarModel? model = scheduling.model;
@@ -762,12 +798,17 @@ class MeetingDetails {
   }
 
   DateTime? get start {
-    return _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate;
+    final range = _firstZonedMeetingRange(scheduling?.model);
+    return range == null
+        ? _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate
+        : range.start?.toLocal();
   }
 
   DateTime? get end {
-    final task = _presentedTask;
-    return task?.effectiveEndDate ?? _presentedDayEvent?.endDate;
+    final range = _firstZonedMeetingRange(scheduling?.model);
+    return range == null
+        ? _presentedTask?.effectiveEndDate ?? _presentedDayEvent?.endDate
+        : range.end?.toLocal();
   }
 
   bool get isAllDay {
@@ -811,16 +852,17 @@ class MeetingDetails {
     final CalendarTask? task = model?.tasks.values.firstOrNull;
     if (task != null && task.hasRecurrenceData) {
       final CalendarCollection? collection = model?.collection;
-      final CalendarTask wallTask = _recurrenceTaskOnUtcWallClock(
-        task,
-        collection,
-      );
-      return wallTask.finiteRecurrenceEndIn(
+      final zoned = _usesZonedRecurrence(task, collection);
+      final recurrenceTask = zoned
+          ? task
+          : _recurrenceTaskOnUtcWallClock(task, collection);
+      return recurrenceTask.finiteRecurrenceEndIn(
         collection,
         projectEnd: (occurrence) => _projectTimedOccurrence(
-          task: wallTask,
+          task: recurrenceTask,
           occurrence: occurrence,
           collection: collection,
+          zoned: zoned,
         )?.end,
       );
     }
@@ -848,43 +890,54 @@ class MeetingDetails {
     required CalendarTask task,
     required CalendarTask occurrence,
     required CalendarCollection? collection,
+    required bool zoned,
   }) {
     final occurrenceKey = occurrence.occurrenceKey;
     final schedulingOverride = occurrenceKey == null
         ? null
-        : task.resolvedSchedulingOverrideForOccurrenceKey(occurrenceKey);
+        : task.resolvedSchedulingOverrideForOccurrenceKey(
+            occurrenceKey,
+            collection: collection,
+          );
     final occurrenceOverride = schedulingOverride?.value;
-    final sourceTask =
-        occurrenceOverride?.rawProperties.any(
-              (property) => property.name == 'DTSTART',
-            ) ==
-            true
-        ? occurrence.copyWith(
+    final startProperty = schedulingOverride?.startProperty;
+    final sourceTask = startProperty == null
+        ? occurrence
+        : occurrence.copyWith(
             icsMeta: (occurrence.icsMeta ?? const CalendarIcsMeta()).copyWith(
-              rawProperties: occurrenceOverride!.rawProperties,
+              rawProperties: [
+                startProperty,
+                for (final property in schedulingOverride!.spanProperties)
+                  if (property.name != 'DTSTART') property,
+              ],
             ),
-          )
-        : occurrence;
+          );
     final sourceStart = _codec.schedulingTaskStart(sourceTask, collection);
     if (sourceStart == null) return null;
     final start = sourceStart.isFloating
         ? sourceStart.copyWith(value: _localWallClock(sourceStart.value))
         : sourceStart;
-    final resolvedStart = _codec.resolveSchedulingDateTime(start, collection);
+    final resolvedStart = zoned
+        ? occurrence.scheduledTime
+        : _codec.resolveSchedulingDateTime(start, collection);
     if (resolvedStart == null) return null;
-    final sourceEnd = _codec.schedulingTaskEnd(sourceTask, collection);
-    final resolvedEnd = _codec.resolveSchedulingTaskEnd(
-      task: task,
-      start: start,
-      resolvedStart: resolvedStart,
-      collection: collection,
-      end: sourceEnd?.isFloating == true
-          ? sourceEnd!.copyWith(value: _localWallClock(sourceEnd.value))
-          : sourceEnd,
-      occurrenceOverride: occurrenceOverride,
-      occurrenceSpanProperties: schedulingOverride?.spanProperties,
-      isOccurrence: occurrence.hasDerivedInstance,
-    );
+    final sourceEnd = zoned
+        ? null
+        : _codec.schedulingTaskEnd(sourceTask, collection);
+    final resolvedEnd = zoned
+        ? occurrence.effectiveEndDate
+        : _codec.resolveSchedulingTaskEnd(
+            task: task,
+            start: start,
+            resolvedStart: resolvedStart,
+            collection: collection,
+            end: sourceEnd?.isFloating == true
+                ? sourceEnd!.copyWith(value: _localWallClock(sourceEnd.value))
+                : sourceEnd,
+            occurrenceOverride: occurrenceOverride,
+            occurrenceSpanProperties: schedulingOverride?.spanProperties,
+            isOccurrence: occurrence.hasDerivedInstance,
+          );
     if (sourceEnd != null && resolvedEnd == null) return null;
     return MeetingOccurrence(
       details: this,
@@ -912,15 +965,14 @@ class MeetingDetails {
     final CalendarModel? canonicalModel = scheduling?.model;
     final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
     if (storedTask != null) {
-      final CalendarTask task = _recurrenceTaskOnUtcWallClock(
-        storedTask,
-        canonicalModel?.collection,
-      );
-      final wallInstant = _wallTimeForTaskInstant(
-        instant,
-        task,
-        canonicalModel?.collection,
-      );
+      final collection = canonicalModel?.collection;
+      final zoned = _usesZonedRecurrence(storedTask, collection);
+      final task = zoned
+          ? storedTask
+          : _recurrenceTaskOnUtcWallClock(storedTask, collection);
+      final wallInstant = zoned
+          ? instant
+          : _wallTimeForTaskInstant(instant, task, collection);
       if (wallInstant == null) return null;
       CalendarTask? occurrence = includeOngoing
           ? task.nextOccurrenceAtOrAfter(
@@ -935,7 +987,8 @@ class MeetingDetails {
         final projected = _projectTimedOccurrence(
           task: task,
           occurrence: occurrence,
-          collection: canonicalModel?.collection,
+          collection: collection,
+          zoned: zoned,
         );
         if (projected == null) return null;
         if (includeOngoing
@@ -996,24 +1049,18 @@ class MeetingDetails {
     }
     final CalendarModel? canonicalModel = scheduling?.model;
     final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
-    CalendarTask? canonicalTask;
     if (storedTask != null) {
-      canonicalTask = _recurrenceTaskOnUtcWallClock(
-        storedTask,
-        canonicalModel?.collection,
-      );
-    }
-    if (canonicalTask != null) {
-      final wallRangeStart = _wallTimeForTaskInstant(
-        rangeStart,
-        canonicalTask,
-        canonicalModel?.collection,
-      );
-      final wallRangeEnd = _wallTimeForTaskInstant(
-        rangeEnd,
-        canonicalTask,
-        canonicalModel?.collection,
-      );
+      final collection = canonicalModel?.collection;
+      final zoned = _usesZonedRecurrence(storedTask, collection);
+      final canonicalTask = zoned
+          ? storedTask
+          : _recurrenceTaskOnUtcWallClock(storedTask, collection);
+      final wallRangeStart = zoned
+          ? rangeStart
+          : _wallTimeForTaskInstant(rangeStart, canonicalTask, collection);
+      final wallRangeEnd = zoned
+          ? rangeEnd
+          : _wallTimeForTaskInstant(rangeEnd, canonicalTask, collection);
       if (wallRangeStart == null || wallRangeEnd == null) return;
       final Duration rollback =
           rangeEnd.difference(rangeStart) -
@@ -1030,7 +1077,8 @@ class MeetingDetails {
         final projected = _projectTimedOccurrence(
           task: canonicalTask,
           occurrence: occurrence,
-          collection: canonicalModel?.collection,
+          collection: collection,
+          zoned: zoned,
         );
         if (projected == null) continue;
         final DateTime occurrenceStart = projected.start;

@@ -3424,17 +3424,38 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           }
         }
         if (!mounted || timeZone == null) return;
+      }
+      var draft = task;
+      if (timeZone != null) {
+        final zone = CalendarDisplayTimeZone.named(timeZone)!;
+        final resolvedStart = zone.resolveSlot(start);
+        final resolvedEnd = zone.resolveSlot(end);
+        final resolvedDue = zone.resolveSlot(task.deadline);
+        if (resolvedStart == null ||
+            (end != null && resolvedEnd == null) ||
+            (task.deadline != null && resolvedDue == null) ||
+            (resolvedEnd != null && !resolvedEnd.isAfter(resolvedStart))) {
+          setState(() => _pendingTaskCreation = null);
+          FeedbackSystem.showError(
+            context,
+            context.l10n.calendarTimeZoneInvalidSlot,
+          );
+          return;
+        }
+        draft = task.copyWith(
+          scheduledTime: resolvedStart,
+          endDate: resolvedEnd,
+          duration: resolvedEnd?.difference(resolvedStart) ?? task.duration,
+          deadline: resolvedDue,
+          recurrence: recurrenceForm.toRule(
+            start: resolvedStart,
+            recurrenceTimeZone: timeZone,
+          ),
+        );
         _setTaskCreationPhase(_TaskCreationPhase.dispatched);
       }
       final scheduled = const CalendarIcsCodec().withNewTaskSchedule(
-        timeZone == null
-            ? task
-            : task.copyWith(
-                recurrence: recurrenceForm.toRule(
-                  start: start!,
-                  recurrenceTimeZone: timeZone,
-                ),
-              ),
+        draft,
         recurrenceTimeZone: timeZone,
       );
       await locate<B>().createTask(

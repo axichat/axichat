@@ -2000,7 +2000,10 @@ class _ChatState extends State<_ChatSession> {
     return result;
   }
 
-  Future<void> _openCalendarTaskAttachment(CalendarTask task) async {
+  Future<void> _openCalendarTaskAttachment(
+    CalendarTask task, {
+    CalendarTask? previewTask,
+  }) async {
     if (!mounted) {
       return;
     }
@@ -2010,7 +2013,7 @@ class _ChatState extends State<_ChatSession> {
       dialogMaxWidth: context.sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) => CalendarTaskViewSheet(
-        task: task,
+        task: previewTask ?? task,
         onCopyPressed: () async {
           final String? copiedTaskId = await _copyTaskToPersonalCalendar(task);
           if (copiedTaskId != null && sheetContext.mounted) {
@@ -3820,10 +3823,15 @@ class _ChatState extends State<_ChatSession> {
         spacing: context.spacing.s,
       );
     } else if (calendarTaskIcs != null) {
+      final previewTask =
+          messageModel.calendarTaskIcsMessage?.previewTask ?? calendarTaskIcs;
       final taskCard = CalendarFragmentCard(
-        fragment: CalendarFragment.task(task: calendarTaskIcs),
+        fragment: CalendarFragment.task(task: previewTask),
         footerDetails: taskFooterDetails,
-        onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
+        onTap: () => _openCalendarTaskAttachment(
+          calendarTaskIcs,
+          previewTask: previewTask,
+        ),
       );
       addExtra(
         meetingSourceAttachmentId == null || meetingDeltaAccountId == null

@@ -50,23 +50,8 @@ extension RecurrenceEndUnitX on RecurrenceEndUnit {
 }
 
 extension CalendarTaskInstanceX on CalendarTask {
-  CalendarDateTime? _importedRuleStart(CalendarCollection? collection) {
-    if (!hasRecurrenceData || hasDerivedInstance) return null;
-    final raw = icsMeta?.rawProperties
-        .where((property) => property.name == 'DTSTART')
-        .firstOrNull;
-    if (raw?.importedDate == null || raw!.importedDate != scheduledTime) {
-      return null;
-    }
-    const codec = CalendarIcsCodec();
-    final source = codec.schedulingTaskStart(this, collection);
-    if (source == null ||
-        source.tzid == null ||
-        codec.resolveSchedulingDateTime(source, collection) == null) {
-      return null;
-    }
-    return source;
-  }
+  CalendarDateTime? _importedRuleStart(CalendarCollection? collection) =>
+      const CalendarIcsCodec().schedulingRecurrenceSource(this, collection);
 
   Iterable<DateTime> _ruleStarts({
     required CalendarDateTime? source,
@@ -332,6 +317,8 @@ extension CalendarTaskInstanceX on CalendarTask {
       originalStart: scheduled,
       occurrenceKey: resolution.matchedOccurrenceKey ?? key,
       override: resolution.override,
+      spanProperties: resolution.spanProperties,
+      startProperty: resolution.startProperty,
       collection: collection,
     );
   }
@@ -384,6 +371,8 @@ extension CalendarTaskInstanceX on CalendarTask {
       originalStart: originalStart,
       occurrenceKey: resolution.matchedOccurrenceKey ?? currentKey,
       override: resolution.override,
+      spanProperties: resolution.spanProperties,
+      startProperty: resolution.startProperty,
       collection: collection,
     );
   }
@@ -391,7 +380,11 @@ extension CalendarTaskInstanceX on CalendarTask {
   DateTime? originalStartForOccurrenceKey(String key) =>
       _originalStartForKey(key);
 
-  ({TaskOccurrenceOverride value, List<CalendarRawProperty> spanProperties})?
+  ({
+    TaskOccurrenceOverride value,
+    CalendarRawProperty? startProperty,
+    List<CalendarRawProperty> spanProperties,
+  })?
   resolvedSchedulingOverrideForOccurrenceKey(
     String key, {
     CalendarCollection? collection,
@@ -402,9 +395,10 @@ extension CalendarTaskInstanceX on CalendarTask {
       projectedOriginalStarts: projection.originalStartsByOverrideKey,
     );
     if (originalStart == null) return null;
-    final currentKey = key.startsWith(_instantKeyPrefix)
-        ? key
-        : _occurrenceKeyFromDateTime(originalStart);
+    final currentKey = _ruleOccurrenceKey(
+      originalStart,
+      _importedRuleStart(collection),
+    );
     final resolution = _resolveOccurrenceOverride(
       originalStart: originalStart,
       occurrenceKey: currentKey,
@@ -414,16 +408,10 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
     final value = resolution.override;
     if (value == null) return null;
-    final directKey = resolution.matchedOccurrenceKey;
-    final direct = directKey == null ? null : projection.overrides[directKey];
-    final spanOwner = direct?.duration != null || direct?.endDate != null
-        ? direct
-        : _selectRangeOverride(projection.overrides, originalStart)?.override;
     return (
       value: value,
-      spanProperties: spanOwner == null
-          ? value.rawProperties
-          : spanOwner.rawProperties,
+      startProperty: resolution.startProperty,
+      spanProperties: resolution.spanProperties,
     );
   }
 
@@ -447,14 +435,16 @@ extension CalendarTaskInstanceX on CalendarTask {
     required DateTime originalStart,
     required String occurrenceKey,
     TaskOccurrenceOverride? override,
+    List<CalendarRawProperty>? spanProperties,
+    CalendarRawProperty? startProperty,
     CalendarCollection? collection,
   }) {
     return _copyForOccurrence(
       originalStart: originalStart,
       occurrenceKey: occurrenceKey,
-      scheduledOverride: override?.scheduledTime,
-      durationOverride: override?.duration,
-      endDateOverride: override?.endDate,
+      override: override,
+      spanProperties: spanProperties,
+      startProperty: startProperty,
       priorityOverride: override?.priority,
       completedOverride: override?.isCompleted,
       titleOverride: override?.title,
@@ -465,32 +455,48 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
   }
 
-  DateTime? _recurrenceGenerationLowerBound(
+  DateTime _recurrenceGenerationLowerBound(
     DateTime requestedStart, {
     required bool includeOngoing,
+    required Map<String, TaskOccurrenceOverride> overrides,
+    required CalendarCollection? collection,
   }) {
-    if (occurrenceOverrides.isNotEmpty) {
-      return null;
+    var lowerBound = requestedStart;
+    for (final entry in overrides.entries) {
+      final override = entry.value;
+      if (override.range == null || override.isCancelled == true) continue;
+      final original = _rangeOriginalStart(key: entry.key, override: override);
+      if (original == null) continue;
+      final shift =
+          override.scheduledTime?.difference(original) ?? Duration.zero;
+      var span = includeOngoing
+          ? _rangeDurationForOverride(override, original) ?? Duration.zero
+          : Duration.zero;
+      if (includeOngoing &&
+          _calendarDayOverrideDuration(override, override.rawProperties) !=
+              null) {
+        span += const Duration(days: 2);
+      }
+      final candidate = requestedStart.subtract(shift).subtract(span);
+      if (candidate.isBefore(lowerBound)) lowerBound = candidate;
+      final shifted = requestedStart.subtract(shift);
+      if (shifted.isBefore(lowerBound)) lowerBound = shifted;
     }
-    if (!includeOngoing) {
-      return requestedStart;
-    }
-    final DateTime? start = scheduledTime;
-    final DateTime? end = effectiveEndDate;
-    if (start == null || end == null) {
-      return requestedStart;
-    }
+    if (!includeOngoing) return lowerBound;
+
+    final task = const CalendarIcsCodec().resolveRetainedTaskDates(
+      this,
+      collection,
+    );
+    final start = task.scheduledTime;
+    final end = task.effectiveEndDate;
+    if (start == null || end == null) return lowerBound;
     if (_recurrenceEndUsesCalendarDays) {
-      final int calendarDaySpan = end.calendarDaysSince(start);
-      return calendarDaySpan <= 0
-          ? requestedStart
-          : requestedStart.addCalendarDays(-calendarDaySpan);
+      final span = end.calendarDaysSince(start);
+      return span > 0 ? lowerBound.addCalendarDays(-span) : lowerBound;
     }
-    final Duration span = end.difference(start);
-    if (span.compareTo(_zeroDuration) <= 0) {
-      return requestedStart;
-    }
-    return requestedStart.subtract(span);
+    final span = end.difference(start);
+    return span > Duration.zero ? lowerBound.subtract(span) : lowerBound;
   }
 
   List<CalendarTask> _additionalOccurrencesThrough(
@@ -510,7 +516,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     final _OccurrenceOverrideProjection projection =
         overrideProjection ?? _overridesForSchedule(collection);
     final Map<String, TaskOccurrenceOverride> overrides = projection.overrides;
-    final Duration rangeShift = _futureRangeBackwardShift(overrides);
+    final Duration rangeShift = _rangeBackwardShift(overrides);
     final DateTime adjustedRangeEnd = _extendRangeEnd(rangeEnd, rangeShift);
     final source = _importedRuleStart(collection);
     final DateTime? ruleUntil = _recurrenceUntilLimit(
@@ -591,6 +597,8 @@ extension CalendarTaskInstanceX on CalendarTask {
             originalStart: next,
             occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
             override: override,
+            spanProperties: resolution.spanProperties,
+            startProperty: resolution.startProperty,
             collection: collection,
           ),
         );
@@ -626,6 +634,8 @@ extension CalendarTaskInstanceX on CalendarTask {
             originalStart: originalStart,
             occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
             override: override,
+            spanProperties: resolution.spanProperties,
+            startProperty: resolution.startProperty,
             collection: collection,
           ),
         );
@@ -660,6 +670,8 @@ extension CalendarTaskInstanceX on CalendarTask {
       rangeStart: _recurrenceGenerationLowerBound(
         rangeStart,
         includeOngoing: true,
+        overrides: projection.overrides,
+        collection: collection,
       ),
       overrideProjection: projection,
       collection: collection,
@@ -694,6 +706,9 @@ extension CalendarTaskInstanceX on CalendarTask {
   ) sync* {
     final source = _importedRuleStart(collection);
     final exDateKeys = _exceptionKeys(collection, effectiveRecurrence.exDates);
+    final hasRangeOverrides = projection.overrides.values.any(
+      (override) => override.range != null,
+    );
     for (final entry in projection.overrides.entries) {
       if (entry.value.isCancelled == true) continue;
       final originalStart =
@@ -702,15 +717,29 @@ extension CalendarTaskInstanceX on CalendarTask {
             entry.key,
             projectedOriginalStarts: projection.originalStartsByOverrideKey,
           );
-      if (originalStart == null ||
-          (source != null &&
-              exDateKeys.contains(_ruleOccurrenceKey(originalStart, source)))) {
+      if (originalStart == null) continue;
+      final key = _ruleOccurrenceKey(originalStart, source);
+      if (source != null && exDateKeys.contains(key)) {
         continue;
       }
+      final resolution = hasRangeOverrides && entry.value.range == null
+          ? _resolveOccurrenceOverride(
+              originalStart: originalStart,
+              occurrenceKey: key,
+              overrides: projection.overrides,
+              exDateKeys: exDateKeys,
+              legacyOccurrenceKey: projection.legacyKeysByCurrentKey[key],
+            )
+          : null;
+      if (resolution?.isExcluded == true) continue;
       yield createOccurrenceInstance(
         originalStart: originalStart,
         occurrenceKey: entry.key,
-        override: entry.value,
+        override: resolution?.override ?? entry.value,
+        spanProperties: resolution?.spanProperties,
+        startProperty: resolution == null
+            ? _overrideStartProperty(entry.value)
+            : resolution.startProperty,
         collection: collection,
       );
     }
@@ -841,6 +870,8 @@ extension CalendarTaskInstanceX on CalendarTask {
             originalStart: originalStart,
             occurrenceKey: resolution.matchedOccurrenceKey ?? key,
             override: resolution.override,
+            spanProperties: resolution.spanProperties,
+            startProperty: resolution.startProperty,
             collection: collection,
           ),
         );
@@ -866,11 +897,16 @@ extension CalendarTaskInstanceX on CalendarTask {
     final DateTime? cancellationStart = _terminalFutureCancellationStart(
       collection,
     );
-    final DateTime rangeEnd =
+    var rangeEnd =
         cancellationStart != null && cancellationStart.isBefore(naturalRangeEnd)
         ? cancellationStart
         : naturalRangeEnd;
-    final Duration maximumEarlierShift = _futureRangeBackwardShift(overrides);
+    final Duration maximumEarlierShift = _rangeBackwardShift(overrides);
+    final knownStart = result?.scheduledTime;
+    if (knownStart != null) {
+      final latestCandidate = knownStart.add(maximumEarlierShift);
+      if (latestCandidate.isBefore(rangeEnd)) rangeEnd = latestCandidate;
+    }
     var generatedCount = _baseOccurrenceCount;
     for (final DateTime originalStart in _ruleStarts(
       source: source,
@@ -878,6 +914,8 @@ extension CalendarTaskInstanceX on CalendarTask {
       rangeStart: _recurrenceGenerationLowerBound(
         instant,
         includeOngoing: includeOngoing,
+        overrides: overrides,
+        collection: collection,
       ),
       rangeEnd: rangeEnd,
     )) {
@@ -900,6 +938,8 @@ extension CalendarTaskInstanceX on CalendarTask {
               originalStart: originalStart,
               occurrenceKey: resolution.matchedOccurrenceKey ?? key,
               override: resolution.override,
+              spanProperties: resolution.spanProperties,
+              startProperty: resolution.startProperty,
               collection: collection,
             ),
           );
@@ -1245,9 +1285,9 @@ extension CalendarTaskInstanceX on CalendarTask {
   CalendarTask _copyForOccurrence({
     required DateTime originalStart,
     required String occurrenceKey,
-    DateTime? scheduledOverride,
-    Duration? durationOverride,
-    DateTime? endDateOverride,
+    TaskOccurrenceOverride? override,
+    List<CalendarRawProperty>? spanProperties,
+    CalendarRawProperty? startProperty,
     TaskPriority? priorityOverride,
     bool? completedOverride,
     String? titleOverride,
@@ -1256,7 +1296,9 @@ extension CalendarTaskInstanceX on CalendarTask {
     List<TaskChecklistItem>? checklistOverride,
     CalendarCollection? collection,
   }) {
-    final actualStart = scheduledOverride ?? originalStart;
+    final actualStart = override?.scheduledTime ?? originalStart;
+    final durationOverride = override?.duration;
+    final endDateOverride = override?.endDate;
     final adjustedDuration = durationOverride ?? duration;
     final TaskPriority? resolvedPriority = priorityOverride ?? priority;
     final bool resolvedCompletion = completedOverride ?? isCompleted;
@@ -1266,26 +1308,47 @@ extension CalendarTaskInstanceX on CalendarTask {
     final DateTime? baseScheduledTime = base.scheduledTime;
     final DateTime? baseEndDate = base.endDate;
 
+    final overrideSpan = spanProperties ?? override?.rawProperties;
+    final calendarDuration = override == null || overrideSpan == null
+        ? null
+        : _calendarDayOverrideDuration(override, overrideSpan);
+    final occurrenceStart =
+        source == null ||
+            (calendarDuration == null &&
+                (endDateOverride != null || durationOverride != null))
+        ? null
+        : codec.schedulingOccurrenceStart(
+            source: source,
+            resolvedStart: actualStart,
+            startProperty: startProperty,
+            collection: collection,
+          );
+    final calendarEnd = occurrenceStart == null || calendarDuration == null
+        ? null
+        : codec.resolveSchedulingTaskEnd(
+            task: this,
+            start: occurrenceStart,
+            resolvedStart: actualStart,
+            collection: collection,
+            occurrenceOverride: override,
+            occurrenceSpanProperties: [calendarDuration],
+            isOccurrence: true,
+          );
     DateTime? shiftedEndDate;
-    if (endDateOverride != null) {
+    if (calendarEnd != null) {
+      shiftedEndDate = calendarEnd;
+    } else if (endDateOverride != null) {
       shiftedEndDate = endDateOverride;
     } else if (durationOverride != null) {
       shiftedEndDate = actualStart.add(durationOverride);
-    } else if (source != null) {
-      final wall = codec.schedulingWallTimeForSource(
-        instant: actualStart,
-        source: source,
+    } else if (occurrenceStart != null) {
+      shiftedEndDate = codec.resolveSchedulingTaskEnd(
+        task: this,
+        start: occurrenceStart,
+        resolvedStart: actualStart,
         collection: collection,
+        isOccurrence: true,
       );
-      shiftedEndDate = wall == null
-          ? null
-          : codec.resolveSchedulingTaskEnd(
-              task: this,
-              start: source.copyWith(value: wall.wallTime),
-              resolvedStart: actualStart,
-              collection: collection,
-              isOccurrence: true,
-            );
     } else if (baseScheduledTime != null && baseEndDate != null) {
       if (_recurrenceEndUsesCalendarDays) {
         shiftedEndDate = actualStart.addCalendarDays(
@@ -1304,7 +1367,28 @@ extension CalendarTaskInstanceX on CalendarTask {
 
     final DateTime? baseDeadline = base.deadline;
     DateTime? shiftedDeadline = baseDeadline;
-    if (baseDeadline != null && baseScheduledTime != null) {
+    if (baseDeadline != null &&
+        baseScheduledTime != null &&
+        source != null &&
+        hasFloatingDeadline) {
+      final wall = codec.schedulingWallTimeForSource(
+        instant: actualStart,
+        source: source,
+        collection: collection,
+      );
+      if (wall != null) {
+        final civil = _civilDateTime(
+          baseDeadline,
+        ).add(wall.wallTime.difference(source.value));
+        shiftedDeadline =
+            _civilDateTimeInBasis(
+              civil,
+              baseDeadline,
+              preserveCivilDate: false,
+            ) ??
+            civil;
+      }
+    } else if (baseDeadline != null && baseScheduledTime != null) {
       shiftedDeadline = actualStart.add(
         baseDeadline.difference(baseScheduledTime),
       );
@@ -1494,15 +1578,12 @@ DateTime _extendRangeEnd(DateTime rangeEnd, Duration shift) {
   return rangeEnd.add(shift);
 }
 
-Duration _futureRangeBackwardShift(
-  Map<String, TaskOccurrenceOverride> overrides,
-) {
+Duration _rangeBackwardShift(Map<String, TaskOccurrenceOverride> overrides) {
   var maxShift = _zeroDuration;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in overrides.entries) {
     final TaskOccurrenceOverride override = entry.value;
-    final RecurrenceRange? range = override.range;
-    if (range == null || !range.isThisAndFuture) {
+    if (override.range == null || override.isCancelled == true) {
       continue;
     }
     final DateTime? overrideStart = override.scheduledTime;
@@ -2120,11 +2201,15 @@ class _OverrideResolution {
     required this.isExcluded,
     required this.override,
     this.matchedOccurrenceKey,
+    this.startProperty,
+    this.spanProperties = const [],
   });
 
   final bool isExcluded;
   final TaskOccurrenceOverride? override;
   final String? matchedOccurrenceKey;
+  final CalendarRawProperty? startProperty;
+  final List<CalendarRawProperty> spanProperties;
 }
 
 class _RangeOverrideSelection {
@@ -2203,26 +2288,21 @@ _OverrideResolution _resolveOccurrenceOverride({
   );
   final DateTime? resolvedScheduledTime = shiftedStart ?? merged.scheduledTime;
 
-  Duration? resolvedDuration = merged.duration;
-  DateTime? resolvedEndDate = merged.endDate;
-  if (direct?.duration == null && direct?.endDate == null && range != null) {
-    final Duration? rangeDuration = _rangeDurationForOverride(
-      range.override,
-      range.originalStart,
-    );
-    if (rangeDuration != null) {
-      resolvedDuration = rangeDuration;
-      resolvedEndDate = null;
-    }
-  }
-
+  final directOwnsSpan = direct?.duration != null || direct?.endDate != null;
+  final spanOwner = directOwnsSpan ? direct : range?.override;
+  final rangeDuration = !directOwnsSpan && range != null
+      ? _rangeDurationForOverride(range.override, range.originalStart)
+      : null;
+  final startOwner = direct?.scheduledTime != null ? direct : range?.override;
   return _OverrideResolution(
     isExcluded: false,
     matchedOccurrenceKey: matchedOccurrenceKey,
+    startProperty: _overrideStartProperty(startOwner),
+    spanProperties: spanOwner?.rawProperties ?? const [],
     override: merged.copyWith(
       scheduledTime: resolvedScheduledTime,
-      duration: resolvedDuration,
-      endDate: resolvedEndDate,
+      duration: rangeDuration ?? spanOwner?.duration,
+      endDate: rangeDuration == null ? spanOwner?.endDate : null,
     ),
   );
 }
@@ -2312,6 +2392,30 @@ DateTime? _shiftedStartForRange({
   return occurrenceStart.add(shift);
 }
 
+CalendarRawProperty? _overrideStartProperty(TaskOccurrenceOverride? override) =>
+    override?.scheduledTime == null
+    ? null
+    : override!.rawProperties
+          .where((property) => property.name == 'DTSTART')
+          .firstOrNull;
+
+CalendarRawProperty? _calendarDayOverrideDuration(
+  TaskOccurrenceOverride override,
+  List<CalendarRawProperty> properties,
+) {
+  final raw = properties
+      .where((property) => property.name == 'DURATION')
+      .firstOrNull;
+  final duration = override.duration;
+  if (raw == null ||
+      duration == null ||
+      CalendarRawProperty.parseDuration(raw.value) != duration) {
+    return null;
+  }
+  final days = CalendarRawProperty.parseDuration(raw.value.split('T').first);
+  return days != null && days > Duration.zero ? raw : null;
+}
+
 Duration? _rangeDurationForOverride(
   TaskOccurrenceOverride override,
   DateTime originalStart,
@@ -2341,8 +2445,6 @@ TaskOccurrenceOverride _mergeOverrides(
   }
   return TaskOccurrenceOverride(
     scheduledTime: override.scheduledTime ?? base.scheduledTime,
-    duration: override.duration ?? base.duration,
-    endDate: override.endDate ?? base.endDate,
     isCancelled: override.isCancelled ?? base.isCancelled,
     priority: override.priority ?? base.priority,
     isCompleted: override.isCompleted ?? base.isCompleted,

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
@@ -20,6 +21,7 @@ class TaskDraftController extends ChangeNotifier {
     DateTime? initialStart,
     DateTime? initialEnd,
     DateTime? initialDeadline,
+    this.timeZone,
     RecurrenceFormValue initialRecurrence = const RecurrenceFormValue(),
     bool initialImportant = false,
     bool initialUrgent = false,
@@ -67,6 +69,7 @@ class TaskDraftController extends ChangeNotifier {
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
   final CalendarMetadataDraftController metadata;
+  final CalendarDisplayTimeZone? timeZone;
   List<CalendarAlarm> _advancedAlarms;
 
   bool get isImportant => _isImportant;
@@ -120,7 +123,11 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void updateStart(DateTime? value) {
-    if (value == _startTime) {
+    if (value?.copyWith(isUtc: true) == _startTime?.copyWith(isUtc: true)) {
+      return;
+    }
+    final zone = timeZone;
+    if (value != null && zone != null && zone.resolveSlot(value) == null) {
       return;
     }
 
@@ -131,6 +138,7 @@ class TaskDraftController extends ChangeNotifier {
       previousStart: previousStart,
       previousEnd: previousEnd,
       nextStart: value,
+      timeZone: timeZone,
     );
 
     if (value != null &&
@@ -147,7 +155,14 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void updateEnd(DateTime? value) {
-    final DateTime? clamped = clampEndTime(start: _startTime, end: value);
+    if (value?.copyWith(isUtc: true) == _endTime?.copyWith(isUtc: true)) {
+      return;
+    }
+    final DateTime? clamped = clampEndTime(
+      start: _startTime,
+      end: value,
+      timeZone: timeZone,
+    );
     if (clamped == _endTime) {
       return;
     }

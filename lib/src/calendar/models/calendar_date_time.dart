@@ -252,8 +252,17 @@ final class CalendarDisplayTimeZone {
           );
   }
 
-  DateTime? resolveSlot(DateTime clock) {
-    if (clock is timezone.TZDateTime && clock.location == _location) {
+  DateTime? resolveSlot(DateTime? clock, {DateTime? preferredInstant}) {
+    if (clock == null) return null;
+    if (preferredInstant != null) {
+      final preferred = display(preferredInstant);
+      if (preferred.copyWith(isUtc: true) == clock.copyWith(isUtc: true)) {
+        return preferred;
+      }
+    }
+    if (clock is timezone.TZDateTime
+        ? clock.location == _location
+        : followsDevice && !clock.isUtc) {
       return clock;
     }
     final resolved = wallTime(clock);

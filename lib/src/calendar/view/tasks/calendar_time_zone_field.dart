@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_time_zone_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -91,7 +93,11 @@ Future<String?> resolveCalendarDeviceTimeZone(
 }) async {
   String? id;
   try {
-    id = await FlutterTimezone.getLocalTimezone();
+    id = await FlutterTimezone.getLocalTimezone().timeout(
+      const Duration(seconds: 3),
+    );
+  } on TimeoutException {
+    id = null;
   } on PlatformException {
     id = null;
   } on MissingPluginException {

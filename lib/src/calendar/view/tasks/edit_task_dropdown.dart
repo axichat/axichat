@@ -578,9 +578,15 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         .inDisplayTimeZone(_inputTimeZone);
     if (_inputTimeZone.followsDevice) return projected;
     return projected.copyWith(
-      scheduledTime: projected.scheduledTime?.copyWith(isUtc: true),
-      endDate: projected.effectiveEndDate?.copyWith(isUtc: true),
-      deadline: projected.deadline?.copyWith(isUtc: true),
+      scheduledTime: task.hasFloatingSchedule
+          ? projected.scheduledTime?.copyWith(isUtc: true)
+          : projected.scheduledTime,
+      endDate: task.hasFloatingSchedule
+          ? projected.effectiveEndDate?.copyWith(isUtc: true)
+          : projected.effectiveEndDate,
+      deadline: task.hasFloatingDeadline
+          ? projected.deadline?.copyWith(isUtc: true)
+          : projected.deadline,
     );
   }
 
@@ -942,6 +948,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                 child: _EditTaskScheduleSection(
                   startFocusNode: _scheduleFocusNode,
                   allowClear: _canClearSchedule,
+                  floating: widget.task.hasFloatingSchedule,
                   start: _startTime,
                   end: _endTime,
                   onStartChanged: _handleStartChanged,
@@ -1141,6 +1148,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             _EditTaskScheduleSection(
                               startFocusNode: _scheduleFocusNode,
                               allowClear: _canClearSchedule,
+                              floating: widget.task.hasFloatingSchedule,
                               start: _startTime,
                               end: _endTime,
                               onStartChanged: _handleStartChanged,
@@ -1374,6 +1382,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   void _handleStartChanged(DateTime? value) {
     if (value == null && !_canClearSchedule) return;
+    if (value?.copyWith(isUtc: true) == _startTime?.copyWith(isUtc: true)) {
+      return;
+    }
+    if (value != null &&
+        !widget.task.hasFloatingSchedule &&
+        _inputTimeZone.resolveSlot(value) == null) {
+      return;
+    }
     _updateDraft(() {
       _markTouched(_TaskEditField.schedule);
       final DateTime? previousStart = _startTime;
@@ -1383,6 +1399,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         previousStart: previousStart,
         previousEnd: previousEnd,
         nextStart: value,
+        timeZone: widget.task.hasFloatingSchedule ? null : _inputTimeZone,
       );
       if (value == null) {
         return;
@@ -1392,9 +1409,16 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   void _handleEndChanged(DateTime? value) {
+    if (value?.copyWith(isUtc: true) == _endTime?.copyWith(isUtc: true)) {
+      return;
+    }
     _updateDraft(() {
       _markTouched(_TaskEditField.schedule);
-      _endTime = clampEndTime(start: _startTime, end: value);
+      _endTime = clampEndTime(
+        start: _startTime,
+        end: value,
+        timeZone: widget.task.hasFloatingSchedule ? null : _inputTimeZone,
+      );
       if (_endTime == null) {
         return;
       }
@@ -1983,6 +2007,7 @@ class _EditTaskScheduleSection extends StatelessWidget {
   const _EditTaskScheduleSection({
     required this.startFocusNode,
     required this.allowClear,
+    required this.floating,
     required this.start,
     required this.end,
     required this.onStartChanged,
@@ -1992,6 +2017,7 @@ class _EditTaskScheduleSection extends StatelessWidget {
 
   final FocusNode startFocusNode;
   final bool allowClear;
+  final bool floating;
   final DateTime? start;
   final DateTime? end;
   final ValueChanged<DateTime?> onStartChanged;
@@ -2003,6 +2029,7 @@ class _EditTaskScheduleSection extends StatelessWidget {
     return TaskScheduleSection(
       startFocusNode: startFocusNode,
       allowClear: allowClear,
+      floating: floating,
       spacing: context.spacing.s,
       start: start,
       end: end,

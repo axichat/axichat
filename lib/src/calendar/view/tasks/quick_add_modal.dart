@@ -102,10 +102,13 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final instant = widget.prefilledInstant;
     final endInstant = instant?.add(calendarDefaultTaskDuration);
     _formController = TaskDraftController(
-      initialStart: prefilled,
+      timeZone: widget.displayTimeZone,
+      initialStart: instant == null
+          ? prefilled
+          : widget.displayTimeZone.display(instant),
       initialEnd: endInstant == null
           ? prefilled?.add(calendarDefaultTaskDuration)
-          : _inputClock(endInstant),
+          : widget.displayTimeZone.display(endInstant),
     );
     final seededText = widget.prefilledText?.trim();
     if (seededText != null && seededText.isNotEmpty) {
@@ -336,20 +339,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
     );
   }
 
-  DateTime _inputClock(DateTime instant) {
-    final zone = widget.displayTimeZone;
-    final display = zone.display(instant);
-    return zone.followsDevice ? display : display.copyWith(isUtc: true);
-  }
-
-  DateTime? _resolveInput(DateTime? value, {DateTime? initialInstant}) {
-    if (value == null) return null;
-    if (initialInstant != null && value == _inputClock(initialInstant)) {
-      return initialInstant.toUtc();
-    }
-    return widget.displayTimeZone.resolveSlot(value)?.toUtc();
-  }
-
   Future<void> _submitTask() async {
     if (_submission != null) return;
     _setFormError(null);
@@ -376,97 +365,101 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final taskTitle = taskName;
     final description = _descriptionController.text.trim();
     final scheduledTime = _formController.startTime;
-    final recurrence = scheduledTime != null
-        ? _formController.buildRecurrence(
-            recurrenceTimeZone: widget.displayTimeZone.id,
-          )
-        : null;
-
-    final instant = widget.prefilledInstant;
-    final start = _resolveInput(scheduledTime, initialInstant: instant);
-    final end = _resolveInput(
-      _formController.endTime,
-      initialInstant: instant?.add(calendarDefaultTaskDuration),
-    );
-    final deadline = _resolveInput(_formController.deadline);
-    if ((scheduledTime != null && start == null) ||
-        (_formController.endTime != null && end == null) ||
-        (_formController.deadline != null && deadline == null) ||
-        (start != null && end != null && !end.isAfter(start))) {
-      _setFormError(context.l10n.calendarTimeZoneInvalidSlot);
-      return;
-    }
-    final duration = start == null
-        ? null
-        : end?.difference(start) ?? calendarDefaultTaskDuration;
-    final List<String>? categories = resolveCategoryOverride(
-      base: null,
-      categories: _formController.categories,
-    );
-    final List<CalendarAlarm> mergedAlarms = _formController.reminders
-        .mergeWithAdvancedAlarms(_formController.advancedAlarms);
-    final List<CalendarAlarm>? alarms = resolveAlarmOverride(
-      base: null,
-      alarms: mergedAlarms,
-    );
-    final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
-      base: null,
-      status: _formController.status,
-      transparency: _formController.transparency,
-      categories: categories,
-      url: _formController.url,
-      geo: _formController.geo,
-      alarms: alarms,
-    );
-
-    final task = CalendarTask(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: taskTitle,
-      description: description.isNotEmpty ? description : null,
-      scheduledTime: start,
-      endDate: end ?? start?.add(duration!),
-      duration: duration,
-      priority: _formController.selectedPriority,
-      isCompleted: false,
-      createdAt: DateTime.now(),
-      modifiedAt: DateTime.now(),
-      location: _locationController.text.trim().isEmpty
-          ? null
-          : _locationController.text.trim(),
-      deadline: deadline,
-      recurrence: recurrence,
-      startHour: null,
-      checklist: _checklistController.items.toList(),
-      reminders: _formController.reminders.normalized(),
-      icsMeta: icsMeta,
-    );
-
     final dismiss = _captureDismiss();
     final submission = Completer<CalendarTaskCreationResult>();
     setState(() {
       _submission = submission.future;
     });
     try {
-      String? sourceZone = widget.displayTimeZone.id;
-      if (task.hasRecurrenceData &&
-          scheduledTime != null &&
-          sourceZone == null) {
-        sourceZone = await resolveCalendarDeviceTimeZone(
+      var scheduleZone = widget.displayTimeZone;
+      if (scheduledTime != null &&
+          _formController.recurrence.isActive &&
+          scheduleZone.followsDevice) {
+        final id = await resolveCalendarDeviceTimeZone(
           context,
           wallTime: scheduledTime,
         );
-        if (!mounted || sourceZone == null) return;
+        if (!mounted || id == null) return;
+        scheduleZone = CalendarDisplayTimeZone.named(id)!;
       }
+      final recurrence = scheduledTime == null
+          ? null
+          : _formController.buildRecurrence(
+              recurrenceTimeZone: scheduleZone.id,
+            );
+      final seed = widget.prefilledInstant;
+      final endSeed = seed?.add(calendarDefaultTaskDuration);
+      final endTime = _formController.endTime;
+      final start = scheduleZone.resolveSlot(
+        scheduledTime,
+        preferredInstant:
+            seed != null && scheduledTime?.isAtSameMomentAs(seed) == true
+            ? seed
+            : null,
+      );
+      final end = scheduleZone.resolveSlot(
+        endTime,
+        preferredInstant:
+            endSeed != null && endTime?.isAtSameMomentAs(endSeed) == true
+            ? endSeed
+            : null,
+      );
+      final deadline = scheduleZone.resolveSlot(_formController.deadline);
+      if ((scheduledTime != null && start == null) ||
+          (endTime != null && end == null) ||
+          (_formController.deadline != null && deadline == null) ||
+          (start != null && end != null && !end.isAfter(start))) {
+        _setFormError(context.l10n.calendarTimeZoneInvalidSlot);
+        return;
+      }
+      final duration = start == null
+          ? null
+          : end?.difference(start) ?? calendarDefaultTaskDuration;
+      final List<String>? categories = resolveCategoryOverride(
+        base: null,
+        categories: _formController.categories,
+      );
+      final List<CalendarAlarm> mergedAlarms = _formController.reminders
+          .mergeWithAdvancedAlarms(_formController.advancedAlarms);
+      final List<CalendarAlarm>? alarms = resolveAlarmOverride(
+        base: null,
+        alarms: mergedAlarms,
+      );
+      final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
+        base: null,
+        status: _formController.status,
+        transparency: _formController.transparency,
+        categories: categories,
+        url: _formController.url,
+        geo: _formController.geo,
+        alarms: alarms,
+      );
+
+      final task = CalendarTask(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: taskTitle,
+        description: description.isNotEmpty ? description : null,
+        scheduledTime: start,
+        endDate: end ?? start?.add(duration!),
+        duration: duration,
+        priority: _formController.selectedPriority,
+        isCompleted: false,
+        createdAt: DateTime.now(),
+        modifiedAt: DateTime.now(),
+        location: _locationController.text.trim().isEmpty
+            ? null
+            : _locationController.text.trim(),
+        deadline: deadline,
+        recurrence: recurrence,
+        startHour: null,
+        checklist: _checklistController.items.toList(),
+        reminders: _formController.reminders.normalized(),
+        icsMeta: icsMeta,
+      );
+
       final recurringTask = const CalendarIcsCodec().withNewTaskSchedule(
-        task.hasRecurrenceData && sourceZone != widget.displayTimeZone.id
-            ? task.copyWith(
-                recurrence: _formController.buildRecurrence(
-                  start: scheduledTime,
-                  recurrenceTimeZone: sourceZone,
-                ),
-              )
-            : task,
-        recurrenceTimeZone: sourceZone,
+        task,
+        recurrenceTimeZone: scheduleZone.id,
       );
       submission.complete(widget.onTaskAdded(recurringTask, queuedPathIds));
       final result = await submission.future;

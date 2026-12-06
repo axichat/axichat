@@ -15,6 +15,7 @@ class ScheduleRangeFields extends StatelessWidget {
     required this.end,
     required this.onStartChanged,
     required this.onEndChanged,
+    this.startValidator,
     this.startLabel,
     this.endLabel,
     this.startPlaceholder,
@@ -33,6 +34,7 @@ class ScheduleRangeFields extends StatelessWidget {
   final DateTime? end;
   final ValueChanged<DateTime?> onStartChanged;
   final ValueChanged<DateTime?> onEndChanged;
+  final FormFieldValidator<DateTime>? startValidator;
   final String? startLabel;
   final String? endLabel;
   final String? startPlaceholder;
@@ -66,6 +68,7 @@ class ScheduleRangeFields extends StatelessWidget {
           placeholder: resolvedStartPlaceholder,
           value: start,
           onChanged: onStartChanged,
+          validator: startValidator,
           showTimeSelectors: showTimeSelectors,
           timeSelectionEnabled: timeSelectionEnabled,
           minDate: minDate,
@@ -115,6 +118,7 @@ class _ScheduleField extends StatelessWidget {
     required this.placeholder,
     required this.value,
     required this.onChanged,
+    this.validator,
     required this.showTimeSelectors,
     required this.timeSelectionEnabled,
     this.minDate,
@@ -128,6 +132,7 @@ class _ScheduleField extends StatelessWidget {
   final String placeholder;
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
+  final FormFieldValidator<DateTime>? validator;
   final bool showTimeSelectors;
   final bool timeSelectionEnabled;
   final DateTime? minDate;
@@ -160,6 +165,7 @@ class _ScheduleField extends StatelessWidget {
           minDate: minDate,
           maxDate: maxDate,
           onChanged: onChanged,
+          validator: validator,
           enabled: enabled,
         ),
       ],

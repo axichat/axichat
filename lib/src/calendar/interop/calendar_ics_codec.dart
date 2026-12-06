@@ -1817,7 +1817,10 @@ TaskOccurrenceOverride? _parseTaskOverride(
   if (recurrenceProp == null) {
     return null;
   }
-  final CalendarDateTime? recurrenceId = _parseDateTime(recurrenceProp);
+  final CalendarDateTime? recurrenceId = _parseDateTime(
+    recurrenceProp,
+    useSourceWallTime: true,
+  );
   if (recurrenceId == null) {
     return null;
   }
@@ -2887,7 +2890,10 @@ List<CalendarDateTime> _parseDateList(List<CalendarRawProperty> properties) {
         value: part,
         parameters: property.parameters,
       );
-      final CalendarDateTime? parsed = _parseDateTime(entry);
+      final CalendarDateTime? parsed = _parseDateTime(
+        entry,
+        useSourceWallTime: true,
+      );
       if (parsed != null) {
         results.add(parsed);
       }

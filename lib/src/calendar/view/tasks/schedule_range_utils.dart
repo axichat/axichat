@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 
 extension CalendarDurationClamp on Duration {
   Duration atLeast(Duration minimum) => compareTo(minimum) < 0 ? minimum : this;
@@ -27,32 +28,38 @@ DateTime? shiftEndTimeWithStart({
   required DateTime? previousStart,
   required DateTime? previousEnd,
   required DateTime? nextStart,
+  CalendarDisplayTimeZone? timeZone,
   Duration fallbackDuration = calendarDefaultTaskDuration,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
-  final DateTime? start = nextStart;
-  if (start == null) {
-    return null;
+  if (nextStart == null) return null;
+  if (previousStart == null && previousEnd != null) {
+    return clampEndTime(
+      start: nextStart,
+      end: previousEnd,
+      timeZone: timeZone,
+      minimumDuration: minimumDuration,
+    );
   }
-  final DateTime? end = previousEnd;
-  if (previousStart == null && end != null) {
-    if (end.isAfter(start)) {
-      return end;
-    }
-    return start.add(minimumDuration);
-  }
+  final start = timeZone == null ? nextStart : timeZone.resolveSlot(nextStart);
+  if (start == null) return previousEnd;
   final Duration span = resolveScheduleDuration(
-    start: previousStart,
-    end: end,
+    start: timeZone == null
+        ? previousStart
+        : timeZone.resolveSlot(previousStart),
+    end: timeZone == null ? previousEnd : timeZone.resolveSlot(previousEnd),
     fallback: fallbackDuration,
     minimum: minimumDuration,
   );
-  return start.add(span);
+  return timeZone == null
+      ? start.add(span)
+      : timeZone.display(start.toUtc().add(span));
 }
 
 DateTime? clampEndTime({
   required DateTime? start,
   required DateTime? end,
+  CalendarDisplayTimeZone? timeZone,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
   final DateTime? resolvedEnd = end;
@@ -62,6 +69,14 @@ DateTime? clampEndTime({
   final DateTime? resolvedStart = start;
   if (resolvedStart == null) {
     return resolvedEnd;
+  }
+  if (timeZone != null) {
+    final startInstant = timeZone.resolveSlot(resolvedStart);
+    final endInstant = timeZone.resolveSlot(resolvedEnd);
+    if (startInstant == null || endInstant == null) return resolvedEnd;
+    return endInstant.isAfter(startInstant)
+        ? resolvedEnd
+        : timeZone.display(startInstant.toUtc().add(minimumDuration));
   }
   if (resolvedEnd.isAfter(resolvedStart)) {
     return resolvedEnd;

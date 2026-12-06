@@ -940,22 +940,58 @@ final class MeetingSchedulingService {
   }
 
   CalendarModel _calendarModelFromDraft(MeetingDraft draft) {
-    if (draft.title.trim().isEmpty ||
-        (draft.allDay
-            ? draft.end.value.isBefore(draft.start.value)
-            : !draft.end.value.isAfter(draft.start.value))) {
+    final range = _codec.resolveSchedulingRange(
+      start: draft.start,
+      end: draft.end,
+      collection: draft.collection,
+      selectedStartInstant: draft.selectedStartInstant,
+    );
+    if (draft.title.trim().isEmpty || range == null) {
       throw const MeetingSchedulingInvalidModelException();
+    }
+    final (:nominalStart, :start, :end) = range;
+    var wireStart = draft.start;
+    CalendarDateTime? wireEnd = draft.end;
+    Duration? elapsedDuration;
+    DateTime? foldStart;
+    final draftMeta = draft.icsMeta ?? const CalendarIcsMeta();
+    if (draft.retainScheduleDuration &&
+        draftMeta.rawProperties.any(
+          (property) => property.name == 'DURATION',
+        )) {
+      wireEnd = null;
+    }
+    var recurrence = draft.recurrence;
+    if (!start.isAtSameMomentAs(nominalStart)) {
+      final selectedStart = CalendarDateTime(value: start);
+      if (recurrence == null || recurrence.isNone) {
+        wireStart = selectedStart;
+        wireEnd = CalendarDateTime(value: end.toUtc());
+      } else {
+        recurrence = recurrence.copyWith(
+          exDates: [
+            ...recurrence.exDates,
+            CalendarDateTime(value: nominalStart.toUtc()),
+          ],
+          rDates: [...recurrence.rDates, selectedStart],
+        );
+        foldStart = start;
+        elapsedDuration = end.difference(start);
+        wireEnd = null;
+      }
     }
     final DateTime now = _now();
     final String title = draft.title.trim();
     final String? description = _nonEmpty(draft.description);
     final String? location = _nonEmpty(draft.location);
     final CalendarIcsMeta meta = _codec.withSchedulingDates(
-      meta: (draft.icsMeta ?? const CalendarIcsMeta()).copyWith(
-        url: _nonEmpty(draft.url),
+      meta: _codec.withSchedulingFoldStart(
+        draftMeta.copyWith(url: _nonEmpty(draft.url)),
+        foldStart,
       ),
-      start: draft.start,
-      end: draft.end,
+      start: wireStart,
+      end: wireEnd,
+      elapsedDuration: elapsedDuration,
     );
     final CalendarCollection collection = _calendarCollectionForDraft(
       draft: draft,
@@ -985,14 +1021,14 @@ final class MeetingSchedulingService {
       id: draft.componentId,
       title: title,
       description: description,
-      scheduledTime: draft.start.value,
-      duration: draft.end.value.difference(draft.start.value),
-      endDate: draft.end.value,
+      scheduledTime: wireStart.value,
+      duration: end.difference(start),
+      endDate: wireEnd?.value,
       isCompleted: false,
       createdAt: createdAt,
       modifiedAt: now,
       location: location,
-      recurrence: draft.recurrence,
+      recurrence: recurrence,
       occurrenceOverrides: draft.occurrenceOverrides,
       reminders: draft.reminders.normalized(),
       icsMeta: meta,
@@ -1000,8 +1036,8 @@ final class MeetingSchedulingService {
     return base.addTask(
       task.withImportedDateReferences(
         readImportedDate: (property) => switch (property.name) {
-          'DTSTART' => draft.start.tzid == 'UTC' ? null : draft.start.value,
-          'DTEND' => draft.end.tzid == 'UTC' ? null : draft.end.value,
+          'DTSTART' => wireStart.tzid == 'UTC' ? null : wireStart.value,
+          'DTEND' => wireEnd?.tzid == 'UTC' ? null : wireEnd?.value,
           _ => null,
         },
       ),
@@ -1427,11 +1463,16 @@ final class MeetingSchedulingService {
   }
 
   void _validateMeetingModel(CalendarModel model) {
-    if (model.tasks.length + model.dayEvents.length != 1 ||
-        !_codec.schedulingTimeZoneIsResolvable(model)) {
+    if (model.tasks.length + model.dayEvents.length != 1) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final task = model.tasks.values.firstOrNull;
+    final CalendarModel resolved;
+    try {
+      resolved = _codec.toLocalSchedulingModel(model);
+    } on FormatException {
+      throw const MeetingSchedulingInvalidModelException();
+    }
+    final task = resolved.tasks.values.firstOrNull;
     if (task != null) {
       final start = task.scheduledTime;
       final end = task.effectiveEndDate;

@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 
 const String _emptyCalendarChecksum = '';
@@ -17,7 +18,9 @@ class CalendarTaskIcsCodec {
     return _icsCodec.encode(model);
   }
 
-  CalendarTask? decode(String data) {
+  CalendarTask? decode(String data) => decodeMessage(data)?.task;
+
+  CalendarTaskIcsMessage? decodeMessage(String data) {
     try {
       final CalendarModel model = _icsCodec.decode(
         data,
@@ -26,7 +29,10 @@ class CalendarTaskIcsCodec {
       if (model.tasks.isEmpty) {
         return null;
       }
-      return model.tasks.values.first;
+      return CalendarTaskIcsMessage(
+        task: model.tasks.values.first,
+        collection: model.collection,
+      );
     } on FormatException {
       return null;
     }

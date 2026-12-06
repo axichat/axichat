@@ -12,6 +12,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -49,6 +50,7 @@ class CalendarDateTimeField extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.validator,
     this.placeholder = '',
     this.showStatusColors = true,
     this.showTimeSelectors = true,
@@ -63,6 +65,7 @@ class CalendarDateTimeField extends StatefulWidget {
 
   final DateTime? value;
   final CalendarDateTimeChanged onChanged;
+  final FormFieldValidator<DateTime>? validator;
   final String placeholder;
   final bool showStatusColors;
   final bool showTimeSelectors;
@@ -300,6 +303,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     return factory(date.year, date.month, date.day, hour, minute);
   }
 
+  bool _acceptsDateTime(DateTime value) {
+    final error = widget.validator?.call(value);
+    if (error == null) return true;
+    FeedbackSystem.showError(context, error);
+    return false;
+  }
+
   void _showOverlay(BuildContext context) {
     if (_isOpen) return;
     _overlayOpener = FocusManager.instance.primaryFocus;
@@ -360,6 +370,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 final newValue = widget.showTimeSelectors
                     ? _clockAt(date, baseTime.hour, baseTime.minute)
                     : DateTime(date.year, date.month, date.day);
+                if (!_acceptsDateTime(newValue)) return;
                 setSheetState(() {
                   _currentValue = newValue;
                   _visibleMonth = _monthStart(date);
@@ -374,6 +385,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 }
                 final value = _currentValue ?? _clockNow;
                 final updated = _clockAt(value, hour, value.minute);
+                if (!_acceptsDateTime(updated)) return;
                 setSheetState(() => _currentValue = updated);
               }
 
@@ -385,6 +397,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 }
                 final value = _currentValue ?? _clockNow;
                 final updated = _clockAt(value, value.hour, minute);
+                if (!_acceptsDateTime(updated)) return;
                 setSheetState(() => _currentValue = updated);
               }
 
@@ -408,6 +421,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
               void handleDone() {
                 final DateTime target = _currentValue ?? _pickerDisplayValue();
+                if (!_acceptsDateTime(target)) return;
                 setSheetState(() {
                   _currentValue = target;
                   _visibleMonth = _monthStart(target);
@@ -586,6 +600,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     final newValue = widget.showTimeSelectors
         ? _clockAt(date, baseTime.hour, baseTime.minute)
         : DateTime(date.year, date.month, date.day);
+    if (!_acceptsDateTime(newValue)) return;
     setState(() {
       _currentValue = newValue;
       _visibleMonth = _monthStart(date);
@@ -602,6 +617,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     }
     final value = _currentValue ?? _clockNow;
     final updated = _clockAt(value, hour, value.minute);
+    if (!_acceptsDateTime(updated)) return;
     setState(() => _currentValue = updated);
     widget.onChanged(updated);
     _markOverlayNeedsBuild();
@@ -615,6 +631,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     }
     final value = _currentValue ?? _clockNow;
     final updated = _clockAt(value, value.hour, minute);
+    if (!_acceptsDateTime(updated)) return;
     setState(() => _currentValue = updated);
     widget.onChanged(updated);
     _markOverlayNeedsBuild();

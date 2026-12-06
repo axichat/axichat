@@ -5281,7 +5281,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (tasks.length == 1 && dayEvents.isEmpty) {
         return (
           type: PseudoMessageType.calendarTaskIcs,
-          data: CalendarTaskIcsMessage(task: tasks.single).toJson(),
+          data: CalendarTaskIcsMessage(
+            task: tasks.single,
+            collection: model.collection,
+          ).toJson(),
         );
       }
       if (tasks.isEmpty && dayEvents.length == 1) {
