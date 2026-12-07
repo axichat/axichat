@@ -578,9 +578,15 @@ pre, code {
   static String toPlainText(String html, {bool includeLinkTargets = true}) =>
       _plainTextFromHtml(html, includeLinkTargets: includeLinkTargets).text;
 
-  static String? toCompletePlainText(String html) {
+  static String? toCompletePlainText(
+    String html, {
+    bool includeLinkTargets = true,
+  }) {
     if (html.length > _maxHtmlInputLength) return null;
-    final result = _plainTextFromHtml(html);
+    final result = _plainTextFromHtml(
+      html,
+      includeLinkTargets: includeLinkTargets,
+    );
     return result.exceededBudget ? null : result.text;
   }
 
@@ -696,8 +702,9 @@ pre, code {
         maxDuration: _maxHtmlParseDuration,
       ),
       0,
-      restoreSubstantialHiddenEmailBody:
-          _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes),
+      restoreSubstantialHiddenEmailBody: _inspectVisibleEmailText(
+        document.nodes,
+      ).envelopeOnly,
     );
     for (final element in document.querySelectorAll('*')) {
       if (_isBlockedWebViewElement(element) ||
@@ -844,7 +851,8 @@ pre, code {
     final hasBlockedContent = containsBlockedWebViewContent(normalizedHtml);
     final derivation = (
       preparedFlutterHtml: preparedFlutterHtml,
-      exceededBudget: prepared.exceededBudget,
+      exceededBudget:
+          prepared.exceededBudget || prepared.inspectionExceededBudget,
       visibleBodyText: visibleBodyText,
       isPlainTextHtml: isPlainTextHtml(normalizedHtml),
       hasHiddenLinkTargets: linkExpandedBodyText != visibleBodyText,
@@ -1162,7 +1170,23 @@ pre, code {
     }
   }
 
-  static ({String html, bool exceededBudget})
+  static ({String html, bool exceededBudget, bool inspectionExceededBudget})?
+  prepareEmailHtmlForFlutterHtmlResult(
+    String html, {
+    required bool allowRemoteImages,
+  }) {
+    if (html.length > _maxHtmlInputLength) return null;
+    try {
+      return _prepareEmailHtmlForFlutterHtmlWithBudget(
+        html,
+        allowRemoteImages: allowRemoteImages,
+      );
+    } on Exception {
+      return null;
+    }
+  }
+
+  static ({String html, bool exceededBudget, bool inspectionExceededBudget})
   _prepareEmailHtmlForFlutterHtmlWithBudget(
     String html, {
     required bool allowRemoteImages,
@@ -1182,6 +1206,7 @@ pre, code {
           ? serializeHtml(prepared.document).trim()
           : serializeHtml(body, childrenOnly: true).trim(),
       exceededBudget: prepared.exceededBudget,
+      inspectionExceededBudget: prepared.inspectionExceededBudget,
     );
   }
 
@@ -1217,8 +1242,9 @@ pre, code {
     required bool includeWebViewChrome,
   }) {
     final document = parseDocument(_truncateHtmlInput(html));
-    final restoreSubstantialHiddenEmailBody =
-        _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes);
+    final restoreSubstantialHiddenEmailBody = _inspectVisibleEmailText(
+      document.nodes,
+    ).envelopeOnly;
     _prepareStaticEmailContentNodes(
       document.nodes,
       _HtmlNodeBudget(
@@ -1269,7 +1295,11 @@ pre, code {
     return document;
   }
 
-  static ({dom.Document document, bool exceededBudget})
+  static ({
+    dom.Document document,
+    bool exceededBudget,
+    bool inspectionExceededBudget,
+  })
   _prepareFlutterHtmlDocument(
     String html, {
     required bool allowRemoteImages,
@@ -1282,8 +1312,7 @@ pre, code {
       maxDuration: _maxHtmlParseDuration,
     );
     _boundHtmlNodes(document.nodes, structuralBudget, 0);
-    final restoreSubstantialHiddenEmailBody =
-        _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes);
+    final visibleText = _inspectVisibleEmailText(document.nodes);
     final contentBudget = _HtmlNodeBudget(
       maxNodes: _maxHtmlNodeCount,
       maxDepth: _maxHtmlDepth,
@@ -1293,7 +1322,7 @@ pre, code {
       document.nodes,
       contentBudget,
       0,
-      restoreSubstantialHiddenEmailBody: restoreSubstantialHiddenEmailBody,
+      restoreSubstantialHiddenEmailBody: visibleText.envelopeOnly,
     );
     final body = document.body;
     if (prepareDisplayBody != null && body != null) prepareDisplayBody(body);
@@ -1312,6 +1341,7 @@ pre, code {
           html.length > _maxHtmlInputLength ||
           structuralBudget.exceeded ||
           contentBudget.exceeded,
+      inspectionExceededBudget: visibleText.exceededBudget,
     );
   }
 
@@ -1498,7 +1528,7 @@ pre, code {
     }
   }
 
-  static bool _visibleEmailTextLooksLikeForwardedEnvelopeOnly(
+  static ({bool envelopeOnly, bool exceededBudget}) _inspectVisibleEmailText(
     List<dom.Node> nodes,
   ) {
     final buffer = StringBuffer();
@@ -1508,8 +1538,11 @@ pre, code {
       maxDuration: _maxHtmlParseDuration,
     );
     _appendVisibleEmailText(buffer, nodes, budget, 0);
-    return _looksLikeForwardedEnvelopeOnlyText(
-      _normalizePlainText(buffer.toString()),
+    return (
+      envelopeOnly: _looksLikeForwardedEnvelopeOnlyText(
+        _normalizePlainText(buffer.toString()),
+      ),
+      exceededBudget: budget.exceeded,
     );
   }
 

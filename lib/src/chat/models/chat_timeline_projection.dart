@@ -473,14 +473,18 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
           attachmentsForMessage: attachmentsForMessage,
           meetingMailboxForAttachment: meetingMailboxForAttachment,
         );
-  String emailBodyText(Message message) => rfcEmailBodyText(
+  String? emailHtml(Message message) => EmailTimelineBody.resolvedHtmlFor(
     message: message,
-    resolvedHtmlBody: _resolvedEmailHtmlBodyForProjection(
-      message: message,
-      emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-      deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-    ),
-    deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
+    bodies: emailTimelineBodies,
+    fullHtmlByDeltaId: emailFullHtmlByDeltaId,
+    deriveIfMissing: deriveEmailHtmlIfMissing,
+  );
+
+  String emailBodyText(Message message) => EmailTimelineBody.rfcBodyTextFor(
+    message: message,
+    resolvedHtmlBody: emailHtml(message),
+    bodies: emailTimelineBodies,
+    deriveIfMissing: deriveEmailHtmlIfMissing,
   );
 
   final meetingEmails = meetingProjection.emails;
@@ -492,6 +496,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         : rfcEmailGroupKey(message),
     attachmentsForMessage: attachmentsForMessage,
     bodyTextForMessage: emailBodyText,
+    htmlForMessage: emailHtml,
     isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
     requireMeaningfulBody: false,
   );
@@ -996,10 +1001,11 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final deltaMessageId = message.deltaMsgId;
   final resolvedForwardHtml = message.retracted
       ? null
-      : _resolvedEmailHtmlBodyForProjection(
+      : EmailTimelineBody.resolvedHtmlFor(
           message: message,
-          emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-          deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
+          bodies: emailTimelineBodies,
+          fullHtmlByDeltaId: emailFullHtmlByDeltaId,
+          deriveIfMissing: deriveEmailHtmlIfMissing,
         );
   final emailFullHtmlIsUnavailable =
       deltaMessageId != null &&
@@ -1009,12 +1015,18 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     rfcEmailGroup: rfcEmailGroup,
     emailFullMessageLoading: emailFullMessageLoading,
   );
+  final candidateEmailDisplay = emailTimelineBodies[message.stanzaID];
+  final originalHtmlDerivation =
+      candidateEmailDisplay?.matches(message, resolvedForwardHtml) == true
+      ? candidateEmailDisplay?.originalHtmlDerivation
+      : null;
   final forwardedHtmlText = resolvedForwardHtml == null
       ? null
-      : emailHtmlVisibleBodyText(
-          resolvedForwardHtml,
-          deriveIfMissing: deriveEmailHtmlIfMissing,
-        );
+      : originalHtmlDerivation?.visibleBodyText ??
+            emailHtmlVisibleBodyText(
+              resolvedForwardHtml,
+              deriveIfMissing: deriveEmailHtmlIfMissing,
+            );
   final forward = forwardedMessageDisplay(
     subject: subjectLabel,
     body: bodyText,
@@ -1030,15 +1042,17 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   }
   subjectLabel = forward.subject;
   bodyText = forward.body;
+  late final emailSourceText = EmailTimelineBody.rfcBodyTextFor(
+    message: message,
+    resolvedHtmlBody: resolvedForwardHtml,
+    bodies: emailTimelineBodies,
+    deriveIfMissing: deriveEmailHtmlIfMissing,
+  );
   if (isEmailMessage) {
     bodyText = message.emailBodyDisplayText(bodyText);
     if (message.hasRfc822BodyContent &&
         HtmlContentCodec.looksLikeCssBodyText(bodyText)) {
-      bodyText = rfcEmailBodyText(
-        message: message,
-        resolvedHtmlBody: resolvedForwardHtml,
-        deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-      );
+      bodyText = emailSourceText;
     }
   }
   if (suppressRfcEmailBody) {
@@ -1079,11 +1093,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   if (isEmailMessage &&
       hasRealEmailAttachment &&
       bodyText.trim().isNotEmpty &&
-      rfcEmailBodyText(
-        message: message,
-        resolvedHtmlBody: resolvedForwardHtml,
-        deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-      ).trim().isEmpty) {
+      emailSourceText.trim().isEmpty) {
     bodyText = '';
   }
   if (!showSubjectHeader &&
@@ -1100,7 +1110,6 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     senderLabel: forward.senderLabel,
     htmlText: forwardedHtmlText,
   );
-  final candidateEmailDisplay = emailTimelineBodies[message.stanzaID];
   final emailDisplayBody =
       !suppressRfcEmailBody &&
           candidateEmailDisplay != null &&
@@ -1124,13 +1133,8 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final shouldReplaceInviteBody = isInvite || isInviteRevocation;
   final normalizedUnavailableEmailContentLabel = unavailableEmailContentLabel
       ?.trim();
-  final hasRenderableEmailSourceContent =
-      isEmailMessage &&
-      _hasRenderableEmailSourceContent(
-        message: message,
-        resolvedHtmlBody: resolvedForwardHtml,
-        deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-      );
+  late final hasRenderableEmailSourceContent =
+      isEmailMessage && emailSourceText.trim().isNotEmpty;
   final shouldUseUnavailableEmailContentLabel =
       isEmailMessage &&
       message.error.isNone &&
@@ -1138,25 +1142,21 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
       !hasAttachment &&
       deltaMessageId != null &&
       deltaMessageId > 0 &&
-      !hasRenderableEmailSourceContent &&
       emailFullHtmlIsUnavailable &&
+      !hasRenderableEmailSourceContent &&
       bodyTextTrimmed.isEmpty &&
       normalizedUnavailableEmailContentLabel != null &&
       normalizedUnavailableEmailContentLabel.isNotEmpty;
   final emailSourceFallbackText =
       isEmailMessage &&
-          hasRenderableEmailSourceContent &&
           emailFullHtmlIsUnavailable &&
+          hasRenderableEmailSourceContent &&
           displayedBody.trim().isEmpty &&
           !hasAttachment &&
           !(showSubjectHeader && subjectText.isNotEmpty) &&
           !message.retracted &&
           !message.edited
-      ? rfcEmailBodyText(
-          message: message,
-          resolvedHtmlBody: resolvedForwardHtml,
-          deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
-        ).trim()
+      ? emailSourceText.trim()
       : '';
   final renderedText = shouldReplaceInviteBody
       ? inviteLabel
@@ -1189,6 +1189,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
             .where((text) => text.isNotEmpty)
             .join('\n\n');
   final emailVisualKind = _emailVisualKindForTimelineItem(
+    emailTimelineBodies: emailTimelineBodies,
     isEmailMessage: isEmailMessage,
     hasAttachments: hasAttachment,
     resolvedHtmlBody: resolvedForwardHtml,
@@ -1265,6 +1266,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     inviteRoom: inviteRoom,
     inviteRoomName: inviteRoomName,
     resolvedHtmlBody: suppressRfcEmailBody ? null : resolvedForwardHtml,
+    originalHtmlDerivation: suppressRfcEmailBody
+        ? null
+        : originalHtmlDerivation,
     emailBodyBlocks: emailBodyBlocks,
     emailDisplayBody: emailDisplayBody,
   );
@@ -1427,11 +1431,13 @@ ChatTimelineMessageItem _copyChatTimelineMessageItem(
     inviteRoom: item.inviteRoom,
     inviteRoomName: item.inviteRoomName,
     resolvedHtmlBody: item.resolvedHtmlBody,
+    originalHtmlDerivation: item.originalHtmlDerivation,
     emailBodyBlocks: item.emailBodyBlocks,
   );
 }
 
 ChatTimelineEmailVisualKind _emailVisualKindForTimelineItem({
+  required Map<String, EmailTimelineBody> emailTimelineBodies,
   required bool isEmailMessage,
   required bool hasAttachments,
   required String? resolvedHtmlBody,
@@ -1447,6 +1453,7 @@ ChatTimelineEmailVisualKind _emailVisualKindForTimelineItem({
   }
   if (rfcEmailGroup != null &&
       _rfcEmailGroupHasHtml(
+        emailTimelineBodies: emailTimelineBodies,
         group: rfcEmailGroup,
         emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
         deriveHtmlIfMissing: deriveHtmlIfMissing,
@@ -1460,15 +1467,17 @@ ChatTimelineEmailVisualKind _emailVisualKindForTimelineItem({
 }
 
 bool _rfcEmailGroupHasHtml({
+  required Map<String, EmailTimelineBody> emailTimelineBodies,
   required RfcEmailGroup group,
   required Map<int, String> emailFullHtmlByDeltaId,
   required bool deriveHtmlIfMissing,
 }) {
   for (final source in group.bodySources) {
-    final resolvedHtmlBody = _resolvedEmailHtmlBodyForProjection(
+    final resolvedHtmlBody = EmailTimelineBody.resolvedHtmlFor(
       message: source,
-      emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-      deriveHtmlIfMissing: deriveHtmlIfMissing,
+      bodies: emailTimelineBodies,
+      fullHtmlByDeltaId: emailFullHtmlByDeltaId,
+      deriveIfMissing: deriveHtmlIfMissing,
     );
     if (_emailBodyHasHtml(resolvedHtmlBody: resolvedHtmlBody)) {
       return true;
@@ -1481,26 +1490,6 @@ bool _emailBodyHasHtml({required String? resolvedHtmlBody}) {
   final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
   return normalizedHtmlBody != null;
 }
-
-String? _resolvedEmailHtmlBodyForProjection({
-  required Message message,
-  required Map<int, String> emailFullHtmlByDeltaId,
-  required bool deriveHtmlIfMissing,
-}) => resolvedEmailHtmlBodyForMessage(
-  message: message,
-  emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-  deriveHtmlIfMissing: deriveHtmlIfMissing,
-);
-
-bool _hasRenderableEmailSourceContent({
-  required Message message,
-  required String? resolvedHtmlBody,
-  required bool deriveHtmlIfMissing,
-}) => rfcEmailBodyText(
-  message: message,
-  resolvedHtmlBody: resolvedHtmlBody,
-  deriveHtmlIfMissing: deriveHtmlIfMissing,
-).trim().isNotEmpty;
 
 bool _emailFullMessageIsLoading({
   required Message message,
@@ -1536,24 +1525,31 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
 }) {
   final blocks = <ChatTimelineEmailBodyBlock>[];
   for (final source in group.bodySources) {
-    final resolvedHtmlBody = _resolvedEmailHtmlBodyForProjection(
+    final resolvedHtmlBody = EmailTimelineBody.resolvedHtmlFor(
       message: source,
-      emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
-      deriveHtmlIfMissing: deriveHtmlIfMissing,
+      bodies: emailTimelineBodies,
+      fullHtmlByDeltaId: emailFullHtmlByDeltaId,
+      deriveIfMissing: deriveHtmlIfMissing,
     );
-    final plainText = rfcEmailBodyText(
+    final plainText = EmailTimelineBody.rfcBodyTextFor(
       message: source,
       resolvedHtmlBody: resolvedHtmlBody,
-      deriveHtmlIfMissing: deriveHtmlIfMissing,
+      bodies: emailTimelineBodies,
+      deriveIfMissing: deriveHtmlIfMissing,
     );
     final candidateEmailDisplay = emailTimelineBodies[source.stanzaID];
+    final originalHtmlDerivation =
+        candidateEmailDisplay?.matches(source, resolvedHtmlBody) == true
+        ? candidateEmailDisplay?.originalHtmlDerivation
+        : null;
     final isForwarded =
         hasSyntheticForwardHtmlMarker(html: resolvedHtmlBody) ||
         hasForwardedBodyHeader(
-          emailHtmlVisibleBodyText(
-            resolvedHtmlBody,
-            deriveIfMissing: deriveHtmlIfMissing,
-          ),
+          originalHtmlDerivation?.visibleBodyText ??
+              emailHtmlVisibleBodyText(
+                resolvedHtmlBody,
+                deriveIfMissing: deriveHtmlIfMissing,
+              ),
         ) ||
         looksForwardedMessage(
           message: source,
@@ -1583,6 +1579,7 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
         sourceDeltaMsgId: source.deltaMsgId,
         plainText: emailDisplayBody?.originalText ?? plainText,
         resolvedHtmlBody: resolvedHtmlBody,
+        originalHtmlDerivation: originalHtmlDerivation,
         emailDisplayBody: emailDisplayBody,
       ),
     );

@@ -123,6 +123,7 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
   required List<String> Function(Message message) attachmentsForMessage,
   required String Function(Message message) bodyTextForMessage,
   bool Function(Message message)? isAuthoritativeBody,
+  String? Function(Message message)? htmlForMessage,
   bool requireMeaningfulBody = true,
   String? Function(Message) groupKeyForMessage = rfcEmailGroupKey,
 }) {
@@ -160,9 +161,9 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
         continue;
       }
       final text = _canonicalRfcEmailBodyText(bodyTextForMessage(message));
-      final html = text.isEmpty
-          ? HtmlContentCodec.normalizeHtml(message.htmlBody)
-          : null;
+      final html = HtmlContentCodec.normalizeHtml(
+        htmlForMessage == null ? message.htmlBody : htmlForMessage(message),
+      );
       if (text.isEmpty &&
           (html == null ||
               (envelope == null &&
@@ -172,7 +173,8 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
       candidates.add(
         _RfcEmailBodyCandidate(
           message: message,
-          bodyKey: (text, html),
+          bodyKey: (text, text.isEmpty ? html : null),
+          hasHtml: html != null,
           authoritative: isAuthoritativeBody?.call(message) ?? false,
         ),
       );
@@ -180,15 +182,18 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
     final hasAuthoritativeCandidate = candidates.any(
       (candidate) => candidate.authoritative,
     );
-    final bodySources = <Message>[];
-    final bodyKeys = <(String, String?)>{};
+    final bodySources = <(String, String?), _RfcEmailBodyCandidate>{};
     for (final candidate in candidates) {
       if (hasAuthoritativeCandidate && !candidate.authoritative) {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
         continue;
       }
-      if (bodyKeys.add(candidate.bodyKey)) {
-        bodySources.add(candidate.message);
+      final existing = bodySources[candidate.bodyKey];
+      if (existing == null) {
+        bodySources[candidate.bodyKey] = candidate;
+      } else if (candidate.hasHtml && !existing.hasHtml) {
+        bodySources[candidate.bodyKey] = candidate;
+        duplicateBodyMessageIds.add(existing.message.stanzaID);
       } else {
         duplicateBodyMessageIds.add(candidate.message.stanzaID);
       }
@@ -198,7 +203,9 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
     }
     final group = RfcEmailGroup(
       messages: List<Message>.unmodifiable(orderedMessages),
-      bodySources: List<Message>.unmodifiable(bodySources),
+      bodySources: List<Message>.unmodifiable(
+        bodySources.values.map((candidate) => candidate.message),
+      ),
       attachmentIdsByMessageId: Map<String, List<String>>.unmodifiable(
         attachmentIdsByMessageId,
       ),
@@ -333,23 +340,47 @@ String rfcEmailBodyText({
   required Message message,
   required String? resolvedHtmlBody,
   bool deriveHtmlIfMissing = true,
+}) => deriveRfcEmailBodyText(
+  message: message,
+  resolvedHtmlBody: resolvedHtmlBody,
+  deriveHtmlIfMissing: deriveHtmlIfMissing,
+).text;
+
+({String text, bool complete}) deriveRfcEmailBodyText({
+  required Message message,
+  required String? resolvedHtmlBody,
+  bool deriveHtmlIfMissing = true,
+  bool compareGeneratedHtml = true,
 }) {
   final body = _plainEmailBodyCandidate(message, message.body);
-  final html = resolvedHtmlBody ?? message.htmlBody;
-  if (body.isNotEmpty &&
-      !(message.hasRfc822BodyContent &&
+  final html = HtmlContentCodec.normalizeHtml(
+    resolvedHtmlBody ?? message.htmlBody,
+  );
+  if (body.isEmpty ||
+      (message.hasRfc822BodyContent &&
           HtmlContentCodec.looksLikeCssBodyText(body))) {
-    final displayHtmlText = _displayTextForGeneratedHtmlBody(
-      message: message,
-      body: body,
-      html: html,
+    final derivation = emailHtmlDerivationForBody(
+      html,
+      deriveIfMissing: deriveHtmlIfMissing,
     );
-    if (displayHtmlText != null) {
-      return displayHtmlText;
-    }
-    return body;
+    return (
+      text: derivation?.visibleBodyText ?? '',
+      complete:
+          html == null || (derivation != null && !derivation.exceededBudget),
+    );
   }
-  return emailHtmlVisibleBodyText(html, deriveIfMissing: deriveHtmlIfMissing);
+  if (!compareGeneratedHtml ||
+      html == null ||
+      message.emailTextSource == EmailTextSource.plain ||
+      message.emailTextSource == EmailTextSource.mixed) {
+    return (text: body, complete: true);
+  }
+  final comparison = _convertGeneratedHtmlBodyText(
+    message: message,
+    body: body,
+    normalizedHtml: html,
+  );
+  return (text: comparison.text ?? body, complete: comparison.complete);
 }
 
 String _plainEmailBodyCandidate(Message message, String? body) {
@@ -362,46 +393,48 @@ String _plainEmailBodyCandidate(Message message, String? body) {
   );
 }
 
-String? _displayTextForGeneratedHtmlBody({
+({String? text, bool complete}) _convertGeneratedHtmlBodyText({
   required Message message,
   required String body,
-  required String? html,
+  required String normalizedHtml,
 }) {
-  if (message.emailTextSource == EmailTextSource.plain ||
-      message.emailTextSource == EmailTextSource.mixed) {
-    return null;
-  }
-  final normalizedHtml = HtmlContentCodec.normalizeHtml(html);
-  if (normalizedHtml == null) {
-    return null;
-  }
-  final preparedHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
+  final prepared = HtmlContentCodec.prepareEmailHtmlForFlutterHtmlResult(
     normalizedHtml,
     allowRemoteImages: false,
   );
-  final generatedBody = _plainEmailBodyCandidate(
-    message,
-    HtmlContentCodec.toPlainText(preparedHtml, includeLinkTargets: true),
-  );
-  if (generatedBody != body) {
-    return null;
+  if (prepared == null) return (text: null, complete: false);
+  final preparationComplete =
+      !prepared.exceededBudget && !prepared.inspectionExceededBudget;
+  if (!preparationComplete && message.emailTextSource != EmailTextSource.html) {
+    return (text: null, complete: false);
   }
-  final displayText = HtmlContentCodec.toPlainText(
-    preparedHtml,
+  final generatedText = HtmlContentCodec.toCompletePlainText(prepared.html);
+  if (generatedText == null) return (text: null, complete: false);
+  if (_plainEmailBodyCandidate(message, generatedText) != body) {
+    return (text: null, complete: preparationComplete);
+  }
+  final visibleText = HtmlContentCodec.toCompletePlainText(
+    prepared.html,
     includeLinkTargets: false,
-  ).trim();
-  return displayText.isEmpty ? null : displayText;
+  )?.trim();
+  if (visibleText == null) return (text: null, complete: false);
+  return (
+    text: visibleText.isEmpty ? null : visibleText,
+    complete: preparationComplete,
+  );
 }
 
 final class _RfcEmailBodyCandidate {
   const _RfcEmailBodyCandidate({
     required this.message,
     required this.bodyKey,
+    required this.hasHtml,
     required this.authoritative,
   });
 
   final Message message;
   final (String, String?) bodyKey;
+  final bool hasHtml;
   final bool authoritative;
 }
 

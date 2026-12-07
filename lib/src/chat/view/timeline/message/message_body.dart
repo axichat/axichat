@@ -143,6 +143,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   static int _documentCacheBytes = 0;
 
   html_dom.Document? _document;
+  html_widget.Html? _htmlBody;
   GlobalKey _htmlAnchorKey = GlobalKey();
   List<html_widget.HtmlExtension>? _extensions;
   Map<String, html_widget.Style>? _styles;
@@ -176,6 +177,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     }
     _document = document;
     _htmlAnchorKey = GlobalKey();
+    _htmlBody = null;
   }
 
   static void _groupVisibleQuotes(
@@ -421,6 +423,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         refreshExtensions();
       }
       _htmlAnchorKey = GlobalKey();
+      _htmlBody = null;
     }
   }
 
@@ -433,7 +436,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         textTheme.small.fontSize ??
         context.sizing.menuItemIconSize;
     _refreshRenderInputs(fallbackFontSize);
-    final body = html_widget.Html.fromDom(
+    final body = _htmlBody ??= html_widget.Html.fromDom(
       anchorKey: _htmlAnchorKey,
       document: _document,
       shrinkWrap: true,

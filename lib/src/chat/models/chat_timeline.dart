@@ -5,6 +5,7 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/chat/models/email_timeline_body.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
@@ -79,6 +80,7 @@ final class ChatTimelineEmailBodyBlock {
     required this.sourceDeltaMsgId,
     required this.plainText,
     required this.resolvedHtmlBody,
+    this.originalHtmlDerivation,
     this.emailDisplayBody,
   });
 
@@ -86,6 +88,7 @@ final class ChatTimelineEmailBodyBlock {
   final int? sourceDeltaMsgId;
   final String plainText;
   final String? resolvedHtmlBody;
+  final EmailHtmlDerivation? originalHtmlDerivation;
   final EmailTimelineBody? emailDisplayBody;
 }
 
@@ -150,6 +153,7 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.inviteRoom,
     required this.inviteRoomName,
     required this.resolvedHtmlBody,
+    this.originalHtmlDerivation,
     required this.emailBodyBlocks,
     this.emailDisplayBody,
     this.meetingEmail,
@@ -196,6 +200,7 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final String? inviteRoom;
   final String? inviteRoomName;
   final String? resolvedHtmlBody;
+  final EmailHtmlDerivation? originalHtmlDerivation;
   final List<ChatTimelineEmailBodyBlock> emailBodyBlocks;
   final EmailTimelineBody? emailDisplayBody;
   final ChatTimelineMeetingEmail? meetingEmail;

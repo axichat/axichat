@@ -13,6 +13,8 @@ final class EmailTimelineBody {
   const EmailTimelineBody._({
     required this.source,
     required this.sourceHtml,
+    required this.originalHtmlDerivation,
+    required this.rfcBody,
     required this.originalText,
     required this.expandedText,
     required this.text,
@@ -26,6 +28,8 @@ final class EmailTimelineBody {
 
   final Message source;
   final String? sourceHtml;
+  final EmailHtmlDerivation? originalHtmlDerivation;
+  final ({String text, bool complete}) rfcBody;
   final String originalText;
   final String expandedText;
   final String text;
@@ -71,6 +75,48 @@ final class EmailTimelineBody {
   bool matches(Message message, String? html) =>
       _sameSource(source, message) && sourceHtml == html;
 
+  static String? resolvedHtmlFor({
+    required Message message,
+    required Map<int, String> fullHtmlByDeltaId,
+    required Map<String, EmailTimelineBody> bodies,
+    bool deriveIfMissing = false,
+  }) {
+    final projected = bodies[message.stanzaID];
+    if (projected != null &&
+        projected.matchesSource(
+          message,
+          fullHtmlByDeltaId[message.deltaMsgId],
+        )) {
+      return projected.sourceHtml;
+    }
+    return resolvedEmailHtmlBodyForMessage(
+      message: message,
+      emailFullHtmlByDeltaId: fullHtmlByDeltaId,
+      deriveHtmlIfMissing: deriveIfMissing,
+    );
+  }
+
+  static String rfcBodyTextFor({
+    required Message message,
+    required String? resolvedHtmlBody,
+    required Map<String, EmailTimelineBody> bodies,
+    bool deriveIfMissing = false,
+  }) {
+    final projected = bodies[message.stanzaID];
+    if (projected != null && projected.matches(message, resolvedHtmlBody)) {
+      return projected.rfcBody.text;
+    }
+    return deriveRfcEmailBodyText(
+      message: message,
+      resolvedHtmlBody: resolvedHtmlBody,
+      deriveHtmlIfMissing: deriveIfMissing,
+      compareGeneratedHtml: deriveIfMissing,
+    ).text;
+  }
+
+  bool matchesSource(Message message, String? fullHtml) =>
+      _sameSource(source, message) && _sourceFullHtml == fullHtml;
+
   static bool sameSources(List<Message> previous, List<Message> current) {
     if (identical(previous, current)) return true;
     if (previous.length != current.length) return false;
@@ -103,23 +149,44 @@ final class EmailTimelineBody {
           previous.rfc822BodyStatus == current.rfc822BodyStatus &&
           previous.isForwarded == current.isForwarded;
 
+  static bool canProjectSource(Message message) =>
+      message.isEmailBacked &&
+      !message.retracted &&
+      !message.edited &&
+      message.error.isNone &&
+      canTranslate(message.body, null);
+
+  static bool hasCurrentProjections({
+    required List<Message> messages,
+    required Map<int, String> fullHtml,
+    required Map<String, EmailTimelineBody> bodies,
+  }) {
+    var reusableCount = 0;
+    for (final message in messages) {
+      if (!canProjectSource(message)) continue;
+      final cached = bodies[message.stanzaID];
+      if (cached == null ||
+          !cached._canReuseFor(message, fullHtml[message.deltaMsgId])) {
+        return false;
+      }
+      reusableCount += 1;
+    }
+    return reusableCount == bodies.length;
+  }
+
+  bool _canReuseFor(Message message, String? fullHtml) =>
+      rfcBody.complete && matchesSource(message, fullHtml);
+
   static Map<String, EmailTimelineBody> deriveAll(
     ({List<Message> messages, Map<int, String> fullHtml}) input, {
     Map<String, EmailTimelineBody> previous = const {},
   }) {
     final result = <String, EmailTimelineBody>{};
     for (final message in input.messages) {
-      if (!message.isEmailBacked ||
-          message.retracted ||
-          message.edited ||
-          message.error.isNotNone) {
-        continue;
-      }
+      if (!canProjectSource(message)) continue;
       final fullHtml = input.fullHtml[message.deltaMsgId];
       final cached = previous[message.stanzaID];
-      if (cached != null &&
-          _sameSource(cached.source, message) &&
-          cached._sourceFullHtml == fullHtml) {
+      if (cached != null && cached._canReuseFor(message, fullHtml)) {
         result[message.stanzaID] = cached;
         continue;
       }
@@ -182,10 +249,23 @@ final class EmailTimelineBody {
 
     final richBody = spacedHtml ?? prepared;
     final display = translated ?? _plainDisplay(original);
+    final normalizedOriginalHtml = sourceHtml == sourceFullHtml
+        ? HtmlContentCodec.normalizeHtml(sourceFullHtml)
+        : null;
+    final originalHtmlDerivation =
+        normalizedOriginalHtml != null &&
+            normalizedOriginalHtml != message.normalizedHtmlBody
+        ? HtmlContentCodec.emailDerivations(normalizedOriginalHtml)
+        : null;
     return EmailTimelineBody._(
       source: message,
       sourceHtml: sourceHtml,
+      originalHtmlDerivation: originalHtmlDerivation,
       sourceFullHtml: sourceFullHtml,
+      rfcBody: deriveRfcEmailBodyText(
+        message: message,
+        resolvedHtmlBody: sourceHtml,
+      ),
       originalText: original,
       expandedText: display.expanded,
       text: display.collapsed,

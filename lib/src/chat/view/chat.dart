@@ -59,6 +59,7 @@ import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/chat/models/pinned_message_item.dart';
 import 'package:axichat/src/chat/models/chat_timeline_projection.dart';
+import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
@@ -2117,13 +2118,14 @@ class _ChatState extends State<_ChatSession> {
     completer.complete(null);
   }
 
-  Rect? _messageListViewportRect() {
-    final messageListContext = _messageListKey.currentContext;
-    if (messageListContext == null) {
-      return null;
-    }
-    final renderObject = messageListContext.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.attached) {
+  Rect? _messageListViewportRect() =>
+      _globalLayoutRect(_messageListKey.currentContext);
+
+  Rect? _globalLayoutRect(BuildContext? context) {
+    final renderObject = context?.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        !renderObject.hasSize) {
       return null;
     }
     final origin = renderObject.localToGlobal(Offset.zero);
@@ -2321,20 +2323,22 @@ class _ChatState extends State<_ChatSession> {
       return const <int>{};
     }
     String messageKey(Message message) => message.stanzaID;
+    String? emailHtml(Message message) => EmailTimelineBody.resolvedHtmlFor(
+      message: message,
+      fullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
+      bodies: state.emailTimelineBodies,
+    );
     final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
       messages: state.items,
       attachmentsForMessage: (message) =>
           state.attachmentMetadataIdsByMessageId[messageKey(message)] ??
           const <String>[],
-      bodyTextForMessage: (message) => rfcEmailBodyText(
+      bodyTextForMessage: (message) => EmailTimelineBody.rfcBodyTextFor(
         message: message,
-        resolvedHtmlBody: resolvedEmailHtmlBodyForMessage(
-          message: message,
-          emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-          deriveHtmlIfMissing: false,
-        ),
-        deriveHtmlIfMissing: false,
+        resolvedHtmlBody: emailHtml(message),
+        bodies: state.emailTimelineBodies,
       ),
+      htmlForMessage: emailHtml,
       isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
       requireMeaningfulBody: false,
     );
@@ -2449,10 +2453,8 @@ class _ChatState extends State<_ChatSession> {
       if (deltaMessageId == null || !trackedIds.contains(deltaMessageId)) {
         continue;
       }
-      if (!_emailMessageHtmlDerivationsCached(
-        message: message,
-        resolvedHtmlBody: message.htmlBody,
-      )) {
+      if (!_usesStoredEmailFallback(message) &&
+          !_emailHtmlDerivationCached(message.htmlBody)) {
         return false;
       }
     }
@@ -2472,6 +2474,14 @@ class _ChatState extends State<_ChatSession> {
         null;
   }
 
+  EmailHtmlDerivation? _timelineHtmlDerivation(
+    String? normalizedHtml,
+    EmailHtmlDerivation? originalHtmlDerivation,
+  ) => normalizedHtml == null
+      ? null
+      : originalHtmlDerivation ??
+            emailHtmlDerivationForBody(normalizedHtml, deriveIfMissing: false);
+
   bool _emailMessageHtmlDerivationsCached({
     required Message? message,
     required String? resolvedHtmlBody,
@@ -2488,62 +2498,93 @@ class _ChatState extends State<_ChatSession> {
     return true;
   }
 
-  bool _timelineEmailItemHtmlDerivationsCached({
+  bool _usesStoredEmailFallback(Message message) =>
+      message.rfc822BodyContentUnavailable &&
+      message.hasCurrentEmailBodyProjection;
+
+  bool _timelineEmailItemReady({
     required ChatTimelineMessageItem item,
-    required Map<String, Message> messagesByMessageId,
+    required ChatState state,
+    required bool requireTimelineBodies,
   }) {
-    if (item.isEmailFullMessageLoading) {
-      return false;
-    }
-    if (item.emailBodyBlocks.isNotEmpty) {
-      for (final block in item.emailBodyBlocks) {
-        if (!_emailMessageHtmlDerivationsCached(
-          message: messagesByMessageId[block.sourceMessageId],
-          resolvedHtmlBody: block.resolvedHtmlBody,
-        )) {
-          return false;
-        }
+    if (item.isEmailFullMessageLoading) return false;
+
+    bool bodyReady(
+      Message? message,
+      String? resolvedHtmlBody,
+      EmailHtmlDerivation? originalHtmlDerivation,
+    ) {
+      if (originalHtmlDerivation == null &&
+          (message == null || !_usesStoredEmailFallback(message)) &&
+          !_emailMessageHtmlDerivationsCached(
+            message: message,
+            resolvedHtmlBody: resolvedHtmlBody,
+          )) {
+        return false;
       }
-      return true;
+      if (!requireTimelineBodies ||
+          message == null ||
+          !EmailTimelineBody.canProjectSource(message) ||
+          !EmailTimelineBody.canTranslate(message.body, resolvedHtmlBody)) {
+        return true;
+      }
+      return state.emailTimelineBodies[message.stanzaID]?.matchesSource(
+            message,
+            state.emailFullHtmlByDeltaId[message.deltaMsgId],
+          ) ==
+          true;
+    }
+
+    if (item.emailBodyBlocks.isNotEmpty) {
+      return item.emailBodyBlocks.every(
+        (block) => bodyReady(
+          _cachedMessageById[block.sourceMessageId],
+          block.resolvedHtmlBody,
+          block.originalHtmlDerivation,
+        ),
+      );
     }
     if (item.emailRfcGroupKey != null && !item.isEmailRfcGroupLeader) {
       return true;
     }
-    return _emailMessageHtmlDerivationsCached(
-      message: item.messageModel,
-      resolvedHtmlBody: item.resolvedHtmlBody,
+    return bodyReady(
+      item.messageModel,
+      item.resolvedHtmlBody,
+      item.originalHtmlDerivation,
     );
   }
 
-  bool _mountedEmailHtmlDerivationsCached(ChatState state) {
-    if (_cachedTimelineItems.isEmpty) {
-      return state.items.isEmpty;
-    }
-    var hasMessageItems = false;
+  bool _emailTimelineLayoutReady(ChatState state, {int? unreadDividerIndex}) {
+    final viewport = _messageListViewportRect();
+    if (viewport == null) return false;
     var hasMountedMessageItems = false;
-    final messagesByMessageId = <String, Message>{
-      for (final message in state.items) message.stanzaID: message,
-    };
-    for (final item in _cachedTimelineItems) {
-      if (item is! ChatTimelineMessageItem) {
-        continue;
-      }
-      hasMessageItems = true;
-      if (!_timelineMessageItemMounted(item)) {
-        continue;
-      }
+    for (final id in _mountedTimelineItemIds) {
+      final index = _timelineItemIndexById[id];
+      if (index == null) continue;
+      final item = _cachedTimelineItems[index];
+      if (item is! ChatTimelineMessageItem) continue;
       hasMountedMessageItems = true;
-      if (!item.isEmailMessage) {
-        continue;
-      }
-      if (!_timelineEmailItemHtmlDerivationsCached(
-        item: item,
-        messagesByMessageId: messagesByMessageId,
-      )) {
+      if (!item.isEmailMessage) continue;
+      final row = _globalLayoutRect(
+        _messageKeys[item.messageModel.stanzaID]?.currentContext,
+      );
+      if (row != null &&
+          (row.overlaps(viewport) ||
+              unreadDividerIndex != null && index < unreadDividerIndex) &&
+          !_timelineEmailItemReady(
+            item: item,
+            state: state,
+            requireTimelineBodies: unreadDividerIndex != null,
+          )) {
         return false;
       }
     }
-    return !hasMessageItems || hasMountedMessageItems;
+    return hasMountedMessageItems ||
+        state.items.isEmpty ||
+        (_cachedTimelineItems.isNotEmpty &&
+            !_cachedTimelineItems.any(
+              (item) => item is ChatTimelineMessageItem,
+            ));
   }
 
   void _syncInitialEmailViewportWarmup(ChatState state) {
@@ -2551,7 +2592,7 @@ class _ChatState extends State<_ChatSession> {
       _syncChatTimelineLoadingOverlayTimeout(state);
       return;
     }
-    if (!_mountedEmailHtmlDerivationsCached(state)) {
+    if (!_emailTimelineLayoutReady(state)) {
       if (_initialEmailViewportWarmupStatus !=
           _InitialEmailViewportWarmupStatus.warming) {
         setState(() {
@@ -2648,6 +2689,10 @@ class _ChatState extends State<_ChatSession> {
       _lastRenderedHydrationSnapshot = hydrationSnapshot;
       chatBloc.add(ChatRenderedMessagesHydrationRequested(hydrationMessages));
     }
+    if (_initialUnreadScrollPending(chatState)) {
+      _handlePendingUnreadDividerScroll(chatState);
+      return;
+    }
     if (!_initialEmailViewportWarmupApplies(chatState)) {
       return;
     }
@@ -2684,7 +2729,8 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _handlePendingUnreadDividerScroll(ChatState state) {
-    if (!_initialUnreadScrollPending(state)) {
+    if (!_initialUnreadScrollPending(state) ||
+        state.scrollTargetRequestId == _activeUnreadDividerScrollRequestId) {
       return;
     }
     if (_initialUnreadDividerAutoScrollSuppressed) {
@@ -2705,9 +2751,6 @@ class _ChatState extends State<_ChatSession> {
       return;
     }
     if (!_trackedUnreadDividerEmailHtmlDerivationsCached(state, trackedIds)) {
-      return;
-    }
-    if (state.scrollTargetRequestId == _activeUnreadDividerScrollRequestId) {
       return;
     }
     _unreadDividerScrollPrepRetryRequestId = 0;
@@ -3578,9 +3621,9 @@ class _ChatState extends State<_ChatSession> {
       final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(
         block.resolvedHtmlBody,
       );
-      final emailDerivation = emailHtmlDerivationForBody(
+      final emailDerivation = _timelineHtmlDerivation(
         normalizedHtmlBody,
-        deriveIfMissing: false,
+        block.originalHtmlDerivation,
       );
       final visibleSanitizedHtmlText = emailDerivation?.visibleBodyText;
       final normalizedHtmlText = visibleSanitizedHtmlText;
@@ -4067,9 +4110,9 @@ class _ChatState extends State<_ChatSession> {
                 deriveHtmlIfMissing: false,
               );
     final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
-    final emailDerivation = emailHtmlDerivationForBody(
+    final emailDerivation = _timelineHtmlDerivation(
       normalizedHtmlBody,
-      deriveIfMissing: false,
+      timelineMessageItem.originalHtmlDerivation,
     );
     final originalEmailContentKey = isEmailMessage
         ? _emailOriginalContentKeyForMessage(messageModel)
@@ -8358,9 +8401,9 @@ class _ChatState extends State<_ChatSession> {
         block.resolvedHtmlBody,
       );
       if (normalizedHtmlBody != null &&
-          emailHtmlDerivationForBody(
+          _timelineHtmlDerivation(
                 normalizedHtmlBody,
-                deriveIfMissing: false,
+                block.originalHtmlDerivation,
               ) !=
               null) {
         return true;
@@ -8380,9 +8423,9 @@ class _ChatState extends State<_ChatSession> {
         );
     final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
     return normalizedHtmlBody != null &&
-        emailHtmlDerivationForBody(
+        _timelineHtmlDerivation(
               normalizedHtmlBody,
-              deriveIfMissing: false,
+              timelineItem.originalHtmlDerivation,
             ) !=
             null;
   }
@@ -8447,9 +8490,9 @@ class _ChatState extends State<_ChatSession> {
       final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(
         block.resolvedHtmlBody,
       );
-      final emailDerivation = emailHtmlDerivationForBody(
+      final emailDerivation = _timelineHtmlDerivation(
         normalizedHtmlBody,
-        deriveIfMissing: false,
+        block.originalHtmlDerivation,
       );
       if (normalizedHtmlBody == null || emailDerivation == null) {
         continue;
@@ -8481,9 +8524,9 @@ class _ChatState extends State<_ChatSession> {
           deriveHtmlIfMissing: false,
         );
     final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
-    final emailDerivation = emailHtmlDerivationForBody(
+    final emailDerivation = _timelineHtmlDerivation(
       normalizedHtmlBody,
-      deriveIfMissing: false,
+      timelineItem.originalHtmlDerivation,
     );
     if (normalizedHtmlBody == null || emailDerivation == null) {
       return const [];
@@ -8741,44 +8784,75 @@ class _ChatState extends State<_ChatSession> {
 
   Future<void> _scrollUnreadBoundary({required int requestId}) async {
     var didScrollToDivider = false;
+    var waitingForEmailLayout = false;
     try {
       final dividerPrepared = await _prepareTimelineItemContextForScroll(
         ChatBloc.unreadDividerScrollTargetMessageId,
         jumpBeforeWaiting: true,
+        isCurrent: () => _unreadDividerScrollRequestActive(requestId),
       );
       if (!dividerPrepared || !_unreadDividerScrollRequestActive(requestId)) {
         return;
       }
       await WidgetsBinding.instance.endOfFrame;
-      if (!_unreadDividerScrollRequestActive(requestId)) {
-        return;
-      }
+      if (!_unreadDividerScrollRequestActive(requestId)) return;
       final ready = await _waitForUnreadDividerContext();
       final dividerContext = _unreadDividerContext;
-      if (!mounted ||
-          !_unreadDividerScrollRequestActive(requestId) ||
+      if (!_unreadDividerScrollRequestActive(requestId) ||
           !ready ||
           dividerContext == null ||
           !dividerContext.mounted) {
         return;
       }
-      await Scrollable.ensureVisible(
-        dividerContext,
-        alignment: _visualTopAlignmentForScrollPosition(),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-        duration: Duration.zero,
-      );
-      await WidgetsBinding.instance.endOfFrame;
-      _scheduleReadThresholdSync();
-      didScrollToDivider = true;
+
+      await _alignUnreadDivider(dividerContext);
+      if (!_unreadDividerScrollRequestActive(requestId)) return;
+      if (!_unreadDividerLayoutReady()) {
+        waitingForEmailLayout = true;
+        return;
+      }
+      if (_unreadDividerContext != dividerContext || !dividerContext.mounted) {
+        return;
+      }
+
+      await _alignUnreadDivider(dividerContext);
+      if (!_unreadDividerScrollRequestActive(requestId)) return;
+      waitingForEmailLayout = !_unreadDividerLayoutReady();
+      didScrollToDivider =
+          !waitingForEmailLayout &&
+          _unreadDividerContext == dividerContext &&
+          dividerContext.mounted;
     } finally {
       if (didScrollToDivider) {
         _completeUnreadDividerScrollRequest(requestId);
       } else if (_activeUnreadDividerScrollRequestId == requestId) {
         _activeUnreadDividerScrollRequestId = 0;
-        _retryOrAbandonUnreadDividerScrollRequest(requestId);
+        if (!waitingForEmailLayout) {
+          _retryOrAbandonUnreadDividerScrollRequest(requestId);
+        }
       }
     }
+  }
+
+  bool _unreadDividerLayoutReady() {
+    final dividerIndex = _displayedTimelineItemIndex(
+      ChatBloc.unreadDividerScrollTargetMessageId,
+    );
+    return dividerIndex != null &&
+        _emailTimelineLayoutReady(
+          context.read<ChatBloc>().state,
+          unreadDividerIndex: dividerIndex,
+        );
+  }
+
+  Future<void> _alignUnreadDivider(BuildContext dividerContext) async {
+    await Scrollable.ensureVisible(
+      dividerContext,
+      alignment: _visualTopAlignmentForScrollPosition(),
+      alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+      duration: Duration.zero,
+    );
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   bool _unreadDividerScrollRequestActive(int requestId) {
@@ -9535,6 +9609,8 @@ class _ChatState extends State<_ChatSession> {
                                       current.unreadBoundaryMessageId ||
                                   previous.emailFullMessageLoading !=
                                       current.emailFullMessageLoading ||
+                                  previous.emailTimelineBodies !=
+                                      current.emailTimelineBodies ||
                                   previous.emailContentPreparationRevision !=
                                       current.emailContentPreparationRevision)
                         : previous.scrollTargetRequestId !=
