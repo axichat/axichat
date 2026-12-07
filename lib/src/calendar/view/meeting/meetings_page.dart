@@ -581,7 +581,7 @@ class MeetingDetailsPage extends StatelessWidget {
         final Widget content = ListView(
           padding: EdgeInsets.fromLTRB(
             context.spacing.m,
-            context.spacing.l,
+            context.spacing.s,
             context.spacing.m,
             context.spacing.m,
           ),
@@ -589,13 +589,13 @@ class MeetingDetailsPage extends StatelessWidget {
             MeetingActionCard(
               meetingDetails: selectedMeeting,
               detailsActions:
-                  openedFromChat ||
-                      selectedMeeting.requestSource != null ||
-                      selectedMeeting.canEdit ||
-                      selectedMeeting.canCancel ||
-                      !selectedMeeting.canSendResponse
-                  ? _MeetingDetailsActions(
-                      meeting: selectedMeeting,
+                  selectedMeeting.canEdit || selectedMeeting.canCancel
+                  ? _MeetingDetailsActions(meeting: selectedMeeting)
+                  : null,
+              sourceAction:
+                  openedFromChat || selectedMeeting.requestSource != null
+                  ? _MeetingSourceAction(
+                      source: selectedMeeting.requestSource,
                       openedFromChat: openedFromChat,
                     )
                   : null,
@@ -623,51 +623,60 @@ class MeetingDetailsPage extends StatelessWidget {
 }
 
 class _MeetingDetailsActions extends StatelessWidget {
-  const _MeetingDetailsActions({
-    required this.meeting,
-    required this.openedFromChat,
-  });
+  const _MeetingDetailsActions({required this.meeting});
 
   final MeetingDetails meeting;
-  final bool openedFromChat;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.xs,
-      children: [
-        if (!meeting.canSendResponse || meeting.canEdit || meeting.canCancel)
-          Row(
-            children: [
-              if (!meeting.canSendResponse)
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: MeetingStatusChip(lifecycle: meeting.lifecycle),
-                  ),
-                )
-              else
-                const Spacer(),
-              if (meeting.canEdit) _MeetingEditButton(meeting: meeting),
-              if (meeting.canCancel)
-                _MeetingCancelMenu(
-                  key: ValueKey(meeting.key.value),
-                  meeting: meeting,
-                ),
-            ],
-          ),
-        if (openedFromChat || meeting.requestSource != null) ...[
-          ShadSeparator.horizontal(
-            thickness: context.borderSide.width,
-            color: context.borderSide.color,
-          ),
-          _MeetingSourceAction(
-            source: meeting.requestSource,
-            openedFromChat: openedFromChat,
-          ),
+    final l10n = context.l10n;
+    return BlocSelector<
+      MeetingBloc,
+      MeetingState,
+      ({bool canSend, bool cancelling})
+    >(
+      selector: (state) {
+        final action = state.actionFor(meeting.key.value);
+        return (
+          canSend: state.canSendFromAccount(meeting.key.deltaAccountId),
+          cancelling:
+              action?.kind == MeetingActionKind.cancellation &&
+              action?.status.isSending == true,
+        );
+      },
+      builder: (context, status) => Row(
+        spacing: context.spacing.s,
+        children: [
+          if (meeting.canEdit)
+            Flexible(
+              child: AxiButton.outline(
+                minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                semanticLabel: l10n.meetingEditAction,
+                tooltip: l10n.meetingEditAction,
+                onPressed: status.canSend
+                    ? () => showMeetingEditorPage(
+                        context,
+                        seed: MeetingEditorSeed.fromMeeting(details: meeting),
+                        locate: context.read,
+                      )
+                    : null,
+                child: Text(l10n.chatActionEdit),
+              ),
+            ),
+          if (meeting.canCancel)
+            Flexible(
+              flex: 2,
+              child: AxiButton.destructiveGhost(
+                minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                loading: status.cancelling,
+                onPressed: status.canSend && !status.cancelling
+                    ? () => showMeetingCancellationSheet(context, meeting)
+                    : null,
+                child: Text(l10n.meetingCancelAction),
+              ),
+            ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -723,10 +732,10 @@ class _MeetingSourceActionState extends State<_MeetingSourceAction> {
 
   @override
   Widget build(BuildContext context) {
-    return AxiListButton(
-      padding: EdgeInsetsDirectional.only(
-        start: context.sizing.menuItemIconSize + context.spacing.s,
-      ),
+    return AxiButton.link(
+      size: AxiButtonSize.sm,
+      minTapTargetHeight: context.sizing.compactControlTapTarget,
+      padding: EdgeInsetsDirectional.only(end: context.spacing.s),
       trailing: Icon(
         Icons.arrow_forward,
         size: context.sizing.menuItemIconSize,
@@ -837,73 +846,6 @@ class _MeetingDetailsHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MeetingEditButton extends StatelessWidget {
-  const _MeetingEditButton({required this.meeting});
-
-  final MeetingDetails meeting;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocSelector<MeetingBloc, MeetingState, bool>(
-      selector: (state) => state.canSendFromAccount(meeting.key.deltaAccountId),
-      builder: (context, canSendFromAccount) {
-        return AxiIconButton.ghost(
-          iconData: Icons.edit_outlined,
-          semanticLabel: context.l10n.meetingEditAction,
-          tooltip: context.l10n.meetingEditAction,
-          onPressed: canSendFromAccount
-              ? () => showMeetingEditorPage(
-                  context,
-                  seed: MeetingEditorSeed.fromMeeting(details: meeting),
-                  locate: context.read,
-                )
-              : null,
-        );
-      },
-    );
-  }
-}
-
-class _MeetingCancelMenu extends StatelessWidget {
-  const _MeetingCancelMenu({super.key, required this.meeting});
-
-  final MeetingDetails meeting;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return BlocSelector<MeetingBloc, MeetingState, ({bool canSend, bool busy})>(
-      selector: (state) {
-        final action = state.actionFor(meeting.key.value);
-        return (
-          canSend: state.canSendFromAccount(meeting.key.deltaAccountId),
-          busy:
-              action?.kind == MeetingActionKind.cancellation &&
-              action?.status.isSending == true,
-        );
-      },
-      builder: (context, status) => AxiMenuPopover(
-        actions: [
-          AxiMenuAction(
-            key: MeetingActionKind.cancellation,
-            label: l10n.meetingCancelAction,
-            destructive: true,
-            enabled: status.canSend && !status.busy,
-            onPressed: () => showMeetingCancellationSheet(context, meeting),
-          ),
-        ],
-        triggerBuilder: (toggle) => AxiIconButton.ghost(
-          iconData: Icons.more_horiz,
-          semanticLabel: l10n.commonMoreOptions,
-          tooltip: l10n.commonMoreOptions,
-          loading: status.busy,
-          onPressed: status.canSend && !status.busy ? toggle : null,
-        ),
       ),
     );
   }

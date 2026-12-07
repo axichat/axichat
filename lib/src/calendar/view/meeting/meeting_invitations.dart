@@ -63,6 +63,7 @@ class MeetingCard extends StatelessWidget {
     this.onResponse,
     this.onOpen,
     this.detailsActions,
+    this.sourceAction,
   });
 
   final MeetingDetails meetingDetails;
@@ -77,6 +78,7 @@ class MeetingCard extends StatelessWidget {
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final VoidCallback? onOpen;
   final Widget? detailsActions;
+  final Widget? sourceAction;
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +195,7 @@ class MeetingCard extends StatelessWidget {
       responding: responding,
       onResponse: onResponse,
       detailsActions: detailsActions,
+      sourceAction: sourceAction,
     );
   }
 }
@@ -422,6 +425,7 @@ class _MeetingDetailsContent extends StatelessWidget {
     required this.responding,
     required this.onResponse,
     required this.detailsActions,
+    required this.sourceAction,
   });
 
   final MeetingDetails details;
@@ -437,6 +441,7 @@ class _MeetingDetailsContent extends StatelessWidget {
   final bool responding;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final Widget? detailsActions;
+  final Widget? sourceAction;
 
   @override
   Widget build(BuildContext context) {
@@ -529,53 +534,60 @@ class _MeetingDetailsContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (range != null ||
+        if (!details.canSendResponse ||
+            range != null ||
             details.conferences.isNotEmpty ||
             location?.isNotEmpty == true ||
             meetingUrl?.isNotEmpty == true ||
             detailsActions != null) ...[
-          AxiModalSurface(
-            padding: EdgeInsets.all(context.spacing.m),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.m,
-              children: [
-                if (range != null)
-                  _MeetingScheduleSummary(
-                    range: range!,
-                    displayedStart: details.start!,
-                    displayedEnd: details.end,
-                    sourceStart: task == null
-                        ? null
-                        : const CalendarIcsCodec().schedulingTaskStart(
-                            task,
-                            model?.collection,
-                          ),
-                    collection: model?.collection,
-                    allDay: details.isAllDay,
-                    recurring: details.isRecurring,
-                    recurrence:
-                        model?.tasks.values.firstOrNull?.effectiveRecurrence ??
-                        model?.dayEvents.values.firstOrNull?.recurrence,
-                  ),
-                if (details.conferences.isNotEmpty ||
-                    location?.isNotEmpty == true ||
-                    meetingUrl?.isNotEmpty == true)
-                  _MeetingPlaceDetails(
-                    location: location,
-                    meetingUrl: meetingUrl,
-                    conferences: details.conferences,
-                  ),
-                ?detailsActions,
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.s,
+            children: [
+              if (!details.canSendResponse)
+                _MeetingSummaryLine(
+                  child: MeetingStatusChip(lifecycle: details.lifecycle),
+                ),
+              if (range != null)
+                _MeetingScheduleSummary(
+                  range: range!,
+                  displayedStart: details.start!,
+                  displayedEnd: details.end,
+                  sourceStart: task == null
+                      ? null
+                      : const CalendarIcsCodec().schedulingTaskStart(
+                          task,
+                          model?.collection,
+                        ),
+                  collection: model?.collection,
+                  allDay: details.isAllDay,
+                  recurring: details.isRecurring,
+                  recurrence:
+                      task?.effectiveRecurrence ??
+                      model?.dayEvents.values.firstOrNull?.recurrence,
+                ),
+              if (details.conferences.isNotEmpty ||
+                  location?.isNotEmpty == true ||
+                  meetingUrl?.isNotEmpty == true)
+                _MeetingPlaceDetails(
+                  location: location,
+                  meetingUrl: meetingUrl,
+                  conferences: details.conferences,
+                ),
+              if (detailsActions case final actions?)
+                _MeetingSummaryLine(child: actions),
+            ],
           ),
           SizedBox(height: context.spacing.l),
         ],
         if (!details.role.canManage) actions,
         _MeetingSection(
           title: context.l10n.meetingPeopleLabel,
-          child: _MeetingPeople(details: details, attendees: attendees),
+          child: _MeetingPeople(
+            details: details,
+            attendees: attendees,
+            sourceAction: sourceAction,
+          ),
         ),
         if (details.role.canManage) actions,
         if (description?.isNotEmpty == true)
@@ -907,10 +919,15 @@ class _MeetingConferenceLinkState extends State<MeetingConferenceLink> {
 }
 
 class _MeetingPeople extends StatefulWidget {
-  const _MeetingPeople({required this.details, required this.attendees});
+  const _MeetingPeople({
+    required this.details,
+    required this.attendees,
+    required this.sourceAction,
+  });
 
   final MeetingDetails details;
   final List<CalendarAttendee> attendees;
+  final Widget? sourceAction;
 
   @override
   State<_MeetingPeople> createState() => _MeetingPeopleState();
@@ -933,6 +950,13 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           organizer: widget.details.scheduling?.organizer,
           address: widget.details.organizerAddress,
         ),
+        if (widget.sourceAction case final sourceAction?)
+          _MeetingSummaryLine(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: sourceAction,
+            ),
+          ),
         if (!widget.details.role.canManage) ...[
           SizedBox(height: context.spacing.m),
           if (context.designMode.isRefined)
@@ -1075,6 +1099,14 @@ class _MeetingScheduleSummary extends StatelessWidget {
             source: source,
             collection: collection,
           );
+    final String? displayedZone = allDay || source == null || source.isFloating
+        ? null
+        : end != null && end.timeZoneName != displayedStart.timeZoneName
+        ? context.l10n.commonRangeLabel(
+            displayedStart.timeZoneName,
+            end.timeZoneName,
+          )
+        : displayedStart.timeZoneName;
     final recurrenceLabel = rule == null
         ? null
         : TaskShareFormatter.describeRecurrence(
@@ -1088,7 +1120,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            range,
+            displayedZone == null ? range : '$range $displayedZone',
             style: context.designMode.isRefined
                 ? context.textTheme.sectionTitle
                 : context.textTheme.label,
@@ -1100,48 +1132,34 @@ class _MeetingScheduleSummary extends StatelessWidget {
               style: context.textTheme.small,
             ),
           ],
-          if (!allDay && source != null) ...[
+          if (!allDay && source?.isFloating == true) ...[
             SizedBox(height: context.spacing.xxs),
-            if (source.isFloating)
-              Text(
-                context.l10n.meetingFloatingTimeLabel,
-                style: context.textTheme.small,
-              )
-            else ...[
-              Text(
-                context.l10n.commonRangeLabel(
-                  context.l10n.meetingDisplayedTimeZoneLabel,
-                  displayedStart.timeZoneName,
+            Text(
+              context.l10n.meetingFloatingTimeLabel,
+              style: context.textTheme.small,
+            ),
+          ],
+          if (!allDay &&
+              source != null &&
+              invitationStart != null &&
+              (end == null || invitationEnd != null) &&
+              (invitationStart.offset != displayedStart.timeZoneOffset ||
+                  (invitationEnd != null &&
+                      end != null &&
+                      invitationEnd.offset != end.timeZoneOffset))) ...[
+            SizedBox(height: context.spacing.xxs),
+            Text(
+              context.l10n.meetingInvitationTimeLabel(
+                _meetingRangeLabel(
+                  context,
+                  start: invitationStart.wallTime,
+                  end: invitationEnd?.wallTime,
+                  allDay: false,
                 ),
-                style: context.textTheme.small,
+                source.tzid ?? invitationStart.wallTime.timeZoneName,
               ),
-              if (invitationStart != null &&
-                  (end == null || invitationEnd != null) &&
-                  (invitationStart.offset != displayedStart.timeZoneOffset ||
-                      (invitationEnd != null &&
-                          end != null &&
-                          invitationEnd.offset != end.timeZoneOffset)))
-                Text(
-                  context.l10n.meetingInvitationTimeLabel(
-                    _meetingRangeLabel(
-                      context,
-                      start: invitationStart.wallTime,
-                      end: invitationEnd?.wallTime,
-                      allDay: false,
-                    ),
-                    source.tzid ?? invitationStart.wallTime.timeZoneName,
-                  ),
-                  style: context.textTheme.supporting,
-                )
-              else
-                Text(
-                  context.l10n.commonRangeLabel(
-                    context.l10n.meetingInvitationTimeZoneLabel,
-                    source.tzid ?? source.value.timeZoneName,
-                  ),
-                  style: context.textTheme.small,
-                ),
-            ],
+              style: context.textTheme.supporting,
+            ),
           ],
           if (recurring) ...[
             SizedBox(height: context.spacing.xxs),
@@ -1163,12 +1181,12 @@ class _MeetingScheduleSummary extends StatelessWidget {
 
 class _MeetingSummaryLine extends StatelessWidget {
   const _MeetingSummaryLine({
-    required this.iconData,
     required this.child,
+    this.iconData,
     this.foregroundColor,
   });
 
-  final IconData iconData;
+  final IconData? iconData;
   final Widget child;
   final Color? foregroundColor;
 
@@ -1176,11 +1194,14 @@ class _MeetingSummaryLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(
-          iconData,
-          size: context.sizing.menuItemIconSize,
-          color: foregroundColor ?? context.colorScheme.mutedForeground,
-        ),
+        if (iconData case final icon?)
+          Icon(
+            icon,
+            size: context.sizing.menuItemIconSize,
+            color: foregroundColor ?? context.colorScheme.mutedForeground,
+          )
+        else
+          SizedBox.square(dimension: context.sizing.menuItemIconSize),
         SizedBox(width: context.spacing.s),
         Expanded(child: AxiSelectionArea(child: child)),
       ],
@@ -1487,6 +1508,7 @@ class MeetingActionCard extends StatefulWidget {
     this.sourceMessage,
     this.onOpen,
     this.detailsActions,
+    this.sourceAction,
   });
 
   final MeetingDetails meetingDetails;
@@ -1497,6 +1519,7 @@ class MeetingActionCard extends StatefulWidget {
   final MeetingMessage? sourceMessage;
   final VoidCallback? onOpen;
   final Widget? detailsActions;
+  final Widget? sourceAction;
 
   @override
   State<MeetingActionCard> createState() => _MeetingActionCardState();
@@ -1560,6 +1583,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
                 )
               : null,
           detailsActions: widget.detailsActions,
+          sourceAction: widget.sourceAction,
           meetingDetails: widget.meetingDetails,
           compact: widget.compact,
           messageFooter: widget.messageFooter,
