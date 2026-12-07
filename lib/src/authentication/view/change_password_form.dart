@@ -118,7 +118,10 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     final settingsState = locate<SettingsCubit>().state;
     final usesStrictPasswordPolicy = settingsState.endpointConfig.isAxiImDomain;
     final passwordSnapshot = _newPasswordTextController.text;
-    if (usesStrictPasswordPolicy && _currentBreachCheckResult == null) {
+    final previousCheck = _currentBreachCheckResult;
+    if (usesStrictPasswordPolicy &&
+        (previousCheck == null ||
+            previousCheck == PasswordBreachCheckResult.unavailable)) {
       setState(() {
         _passwordSafetyCheckInProgress = true;
       });
@@ -195,6 +198,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
             ? passwordRisk
             : null;
         final spacing = context.spacing;
+        final alignment = context.designMode.isRefined
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.center;
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -203,175 +209,176 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                   ? context.sizing.authFormMaxWidth
                   : double.infinity,
             ),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: context.designMode.isRefined
-                    ? CrossAxisAlignment.stretch
-                    : CrossAxisAlignment.center,
-                children: [
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: alignment,
+              children: [
+                Padding(
+                  padding: context.designMode.isRefined
+                      ? EdgeInsets.symmetric(horizontal: spacing.s)
+                      : EdgeInsets.zero,
+                  child: Text(
+                    ChangePasswordForm.title(context.l10n),
+                    style: context.designMode.isRefined
+                        ? context.textTheme.authTitle
+                        : context.textTheme.h3,
+                  ),
+                ),
+                if (state is AuthenticationPasswordChangeSuccess)
                   Padding(
-                    padding: context.designMode.isRefined
-                        ? EdgeInsets.symmetric(horizontal: spacing.s)
-                        : EdgeInsets.zero,
+                    padding: EdgeInsets.all(spacing.s),
                     child: Text(
-                      ChangePasswordForm.title(context.l10n),
+                      state.message.resolve(context.l10n),
+                      textAlign: context.designMode.isRefined
+                          ? TextAlign.start
+                          : TextAlign.center,
                       style: context.designMode.isRefined
-                          ? context.textTheme.authTitle
-                          : context.textTheme.h3,
+                          ? context.textTheme.supporting
+                          : null,
+                    ),
+                  )
+                else
+                  SizedBox(height: spacing.l),
+                if (passwordWasSkipped)
+                  Padding(
+                    padding: EdgeInsets.all(spacing.s),
+                    child: Text(
+                      context.l10n.authDeviceOnlyPasswordManagedChangeHint,
+                      textAlign: context.designMode.isRefined
+                          ? TextAlign.start
+                          : TextAlign.center,
+                      style: context.designMode.isRefined
+                          ? context.textTheme.supporting
+                          : context.textTheme.small,
                     ),
                   ),
-                  if (state is AuthenticationPasswordChangeSuccess)
-                    Padding(
-                      padding: EdgeInsets.all(spacing.s),
-                      child: Text(
-                        state.message.resolve(context.l10n),
-                        textAlign: context.designMode.isRefined
-                            ? TextAlign.start
-                            : TextAlign.center,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.supporting
-                            : null,
-                      ),
-                    )
-                  else
-                    SizedBox(height: spacing.l),
-                  if (passwordWasSkipped)
-                    Padding(
-                      padding: EdgeInsets.all(spacing.s),
-                      child: Text(
-                        context.l10n.authDeviceOnlyPasswordManagedChangeHint,
-                        textAlign: context.designMode.isRefined
-                            ? TextAlign.start
-                            : TextAlign.center,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.supporting
-                            : context.textTheme.small,
+                if (state is AuthenticationPasswordChangeFailure)
+                  Padding(
+                    padding: EdgeInsets.all(spacing.s),
+                    child: Text(
+                      state.message.resolve(context.l10n),
+                      textAlign: context.designMode.isRefined
+                          ? TextAlign.start
+                          : TextAlign.center,
+                      style: context.textTheme.small.copyWith(
+                        color: context.colorScheme.destructive,
                       ),
                     ),
-                  if (state is AuthenticationPasswordChangeFailure)
-                    Padding(
-                      padding: EdgeInsets.all(spacing.s),
-                      child: Text(
-                        state.message.resolve(context.l10n),
-                        textAlign: context.designMode.isRefined
-                            ? TextAlign.start
-                            : TextAlign.center,
-                        style: context.textTheme.small.copyWith(
-                          color: context.colorScheme.destructive,
+                  ),
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: alignment,
+                    children: [
+                      if (!passwordWasSkipped)
+                        Padding(
+                          padding: context.designMode.isRefined
+                              ? EdgeInsets.fromLTRB(
+                                  spacing.s,
+                                  spacing.s,
+                                  spacing.s,
+                                  spacing.l,
+                                )
+                              : EdgeInsets.all(spacing.s),
+                          child: PasswordInput(
+                            autofocus: false,
+                            placeholder:
+                                context.l10n.authPasswordCurrentPlaceholder,
+                            readOnly: submitting,
+                            controller: _passwordTextController,
+                            maxLength: null,
+                            autofillHints: const [AutofillHints.password],
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.all(spacing.s),
+                        child: PasswordInput(
+                          autofocus: false,
+                          placeholder: context.l10n.authPasswordNewPlaceholder,
+                          readOnly: submitting,
+                          controller: _newPasswordTextController,
+                          autofillHints: const [AutofillHints.newPassword],
                         ),
                       ),
-                    ),
-                  if (!passwordWasSkipped)
-                    Padding(
-                      padding: context.designMode.isRefined
-                          ? EdgeInsets.fromLTRB(
-                              spacing.s,
-                              spacing.s,
-                              spacing.s,
-                              spacing.l,
-                            )
-                          : EdgeInsets.all(spacing.s),
-                      child: PasswordInput(
-                        autofocus: false,
-                        placeholder:
-                            context.l10n.authPasswordCurrentPlaceholder,
-                        readOnly: submitting,
-                        controller: _passwordTextController,
-                        maxLength: null,
-                        autofillHints: const [AutofillHints.password],
+                      Padding(
+                        padding: EdgeInsets.all(spacing.s),
+                        child: PasswordInput(
+                          placeholder:
+                              context.l10n.authPasswordConfirmNewPlaceholder,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _onPressed(context),
+                          readOnly: submitting,
+                          controller: _newPassword2TextController,
+                          autofillHints: const [AutofillHints.newPassword],
+                          validator: (value) {
+                            final newPassword = _newPasswordTextController.text;
+                            if (value != null &&
+                                newPassword.isNotEmpty &&
+                                value != newPassword) {
+                              return context.l10n.authPasswordsMismatch;
+                            }
+                            return null;
+                          },
+                        ),
                       ),
-                    ),
-                  Padding(
-                    padding: EdgeInsets.all(spacing.s),
-                    child: PasswordInput(
-                      autofocus: false,
-                      placeholder: context.l10n.authPasswordNewPlaceholder,
-                      readOnly: submitting,
-                      controller: _newPasswordTextController,
-                      autofillHints: const [AutofillHints.newPassword],
-                    ),
+                    ],
                   ),
-                  Padding(
-                    padding: EdgeInsets.all(spacing.s),
-                    child: PasswordInput(
-                      placeholder:
-                          context.l10n.authPasswordConfirmNewPlaceholder,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _onPressed(context),
-                      readOnly: submitting,
-                      controller: _newPassword2TextController,
-                      autofillHints: const [AutofillHints.newPassword],
-                      validator: (value) {
-                        final newPassword = _newPasswordTextController.text;
-                        if (value != null &&
-                            newPassword.isNotEmpty &&
-                            value != newPassword) {
-                          return context.l10n.authPasswordsMismatch;
+                ),
+                Padding(
+                  padding: EdgeInsets.all(spacing.s),
+                  child: AuthPasswordStrengthMeter(
+                    assessment: _newPasswordAssessment,
+                    showBreachWarning:
+                        visiblePasswordRisk == AuthPasswordRisk.breached,
+                    showSafetyUnavailableWarning:
+                        visiblePasswordRisk == AuthPasswordRisk.unavailable,
+                    animationDuration: baseAnimationDuration,
+                  ),
+                ),
+                Padding(
+                  padding:
+                      context.designMode.isRefined &&
+                          visiblePasswordRisk == null
+                      ? EdgeInsets.zero
+                      : EdgeInsets.all(spacing.s),
+                  child: AuthPasswordRiskNotice(
+                    focusNode: _passwordRiskFocusNode,
+                    risk: visiblePasswordRisk,
+                    allowed: _passwordRiskAcknowledged(visiblePasswordRisk),
+                    enabled: true,
+                    busy: submitting,
+                    showError: _showPasswordRiskError,
+                    animationDuration: baseAnimationDuration,
+                    resetTick: _passwordRiskResetTick,
+                    onChanged: (value) {
+                      setState(() {
+                        _acknowledgedPasswordRisk = value
+                            ? visiblePasswordRisk
+                            : null;
+                        if (value) {
+                          _showPasswordRiskError = false;
                         }
-                        return null;
-                      },
-                    ),
+                      });
+                    },
                   ),
-                  Padding(
-                    padding: EdgeInsets.all(spacing.s),
-                    child: AuthPasswordStrengthMeter(
-                      assessment: _newPasswordAssessment,
-                      showBreachWarning:
-                          visiblePasswordRisk == AuthPasswordRisk.breached,
-                      showSafetyUnavailableWarning:
-                          visiblePasswordRisk == AuthPasswordRisk.unavailable,
-                      animationDuration: baseAnimationDuration,
-                    ),
+                ),
+                SizedBox(
+                  height: context.designMode.isRefined ? spacing.l : spacing.s,
+                ),
+                Padding(
+                  padding: context.designMode.isRefined
+                      ? EdgeInsets.symmetric(horizontal: spacing.s)
+                      : EdgeInsets.zero,
+                  child: AxiButton.primary(
+                    widthBehavior: context.designMode.isRefined
+                        ? AxiButtonWidth.expand
+                        : AxiButtonWidth.fit,
+                    loading: submitting,
+                    onPressed: submitting ? null : () => _onPressed(context),
+                    child: Text(context.l10n.profileChangePassword),
                   ),
-                  Padding(
-                    padding:
-                        context.designMode.isRefined &&
-                            visiblePasswordRisk == null
-                        ? EdgeInsets.zero
-                        : EdgeInsets.all(spacing.s),
-                    child: AuthPasswordRiskNotice(
-                      focusNode: _passwordRiskFocusNode,
-                      risk: visiblePasswordRisk,
-                      allowed: _passwordRiskAcknowledged(visiblePasswordRisk),
-                      enabled: true,
-                      busy: submitting,
-                      showError: _showPasswordRiskError,
-                      animationDuration: baseAnimationDuration,
-                      resetTick: _passwordRiskResetTick,
-                      onChanged: (value) {
-                        setState(() {
-                          _acknowledgedPasswordRisk = value
-                              ? visiblePasswordRisk
-                              : null;
-                          if (value) {
-                            _showPasswordRiskError = false;
-                          }
-                        });
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    height: context.designMode.isRefined
-                        ? spacing.l
-                        : spacing.s,
-                  ),
-                  Padding(
-                    padding: context.designMode.isRefined
-                        ? EdgeInsets.symmetric(horizontal: spacing.s)
-                        : EdgeInsets.zero,
-                    child: AxiButton.primary(
-                      widthBehavior: context.designMode.isRefined
-                          ? AxiButtonWidth.expand
-                          : AxiButtonWidth.fit,
-                      loading: submitting,
-                      onPressed: submitting ? null : () => _onPressed(context),
-                      child: Text(context.l10n.profileChangePassword),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
