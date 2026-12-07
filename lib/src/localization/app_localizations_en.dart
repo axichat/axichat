@@ -4197,6 +4197,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarViewDay => 'Day';
 
   @override
+  String get calendarBackToDayView => 'Back to day view';
+
+  @override
   String get calendarViewWeek => 'Week';
 
   @override

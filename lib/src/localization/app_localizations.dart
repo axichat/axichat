@@ -7360,6 +7360,12 @@ abstract class AppLocalizations {
   /// **'Day'**
   String get calendarViewDay;
 
+  /// No description provided for @calendarBackToDayView.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to day view'**
+  String get calendarBackToDayView;
+
   /// No description provided for @calendarViewWeek.
   ///
   /// In en, this message translates to:

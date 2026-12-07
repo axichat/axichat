@@ -1678,6 +1678,7 @@
   "calendarNone": "None",
   "calendarViewLabel": "View",
   "calendarViewDay": "Day",
+  "calendarBackToDayView": "Back to day view",
   "calendarViewWeek": "Week",
   "calendarViewMonth": "Month",
   "calendarPreviousDate": "Previous date",

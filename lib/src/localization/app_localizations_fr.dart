@@ -4300,6 +4300,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarViewDay => 'Jour';
 
   @override
+  String get calendarBackToDayView => 'Retour à la vue journalière';
+
+  @override
   String get calendarViewWeek => 'Semaine';
 
   @override

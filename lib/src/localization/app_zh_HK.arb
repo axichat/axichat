@@ -1402,6 +1402,7 @@
   "calendarNone": "無",
   "calendarViewLabel": "檢視",
   "calendarViewDay": "日",
+  "calendarBackToDayView": "返回日檢視",
   "calendarViewWeek": "週",
   "calendarViewMonth": "月",
   "calendarPreviousDate": "前一日期",

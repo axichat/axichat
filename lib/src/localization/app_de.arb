@@ -1409,6 +1409,7 @@
   "calendarNone": "Keine",
   "calendarViewLabel": "Ansicht",
   "calendarViewDay": "Tag",
+  "calendarBackToDayView": "Zurück zur Tagesansicht",
   "calendarViewWeek": "Woche",
   "calendarViewMonth": "Monat",
   "calendarPreviousDate": "Vorheriges Datum",

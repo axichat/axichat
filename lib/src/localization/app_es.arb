@@ -1405,6 +1405,7 @@
   "calendarNone": "Ninguna",
   "calendarViewLabel": "Vista",
   "calendarViewDay": "Día",
+  "calendarBackToDayView": "Volver a la vista diaria",
   "calendarViewWeek": "Semana",
   "calendarViewMonth": "Mes",
   "calendarPreviousDate": "Fecha anterior",

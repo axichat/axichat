@@ -16,11 +16,13 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
     super.key,
     required this.state,
     required this.compactGrid,
+    required this.useMobileLayout,
     required this.onEvent,
   });
 
   final CalendarState state;
   final bool compactGrid;
+  final bool useMobileLayout;
   final ValueChanged<CalendarEvent> onEvent;
 
   @override
@@ -36,9 +38,10 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
       state: state,
       visibleEvents: visibleEvents,
       compactGrid: compactGrid,
+      useMobileLayout: useMobileLayout,
       onDateSelected: (DateTime date) =>
           onEvent(CalendarEvent.dateSelected(date: date)),
-      onDateActivated: (DateTime date) =>
+      onOpenDay: (DateTime date) =>
           onEvent(CalendarEvent.dayViewSelected(date: date)),
       onCreateEvent: (DateTime date) =>
           _openComposer(context, initialDate: date),

@@ -26,8 +26,9 @@ class CalendarMonthView extends StatefulWidget {
     required this.state,
     this.visibleEvents,
     required this.compactGrid,
+    required this.useMobileLayout,
     required this.onDateSelected,
-    required this.onDateActivated,
+    required this.onOpenDay,
     required this.onCreateEvent,
     required this.onEditEvent,
   });
@@ -35,8 +36,9 @@ class CalendarMonthView extends StatefulWidget {
   final CalendarState state;
   final List<DayEvent>? visibleEvents;
   final bool compactGrid;
+  final bool useMobileLayout;
   final ValueChanged<DateTime> onDateSelected;
-  final ValueChanged<DateTime> onDateActivated;
+  final ValueChanged<DateTime> onOpenDay;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
 
@@ -115,7 +117,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         key == LogicalKeyboardKey.numpadEnter ||
         key == LogicalKeyboardKey.space) {
       if (event is KeyDownEvent) {
-        widget.onDateActivated(date);
+        widget.onDateSelected(date);
       }
       return KeyEventResult.handled;
     }
@@ -250,24 +252,27 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                   ),
                 )
               else
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: AxiButton.secondary(
-                    onPressed: () => widget.onCreateEvent(_focusedDate),
-                    constrainChild: true,
-                    leading: const Icon(Icons.add),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: context.spacing.s,
-                      runSpacing: context.spacing.xs,
-                      children: [
-                        Text(context.l10n.calendarDayEventsAdd),
-                        Text(
-                          MaterialLocalizations.of(
-                            context,
-                          ).formatMediumDate(_focusedDate),
-                        ),
-                      ],
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: AxiButton.secondary(
+                      onPressed: () => widget.onCreateEvent(_focusedDate),
+                      constrainChild: true,
+                      leading: const Icon(Icons.add),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: context.spacing.s,
+                        runSpacing: context.spacing.xs,
+                        children: [
+                          Text(context.l10n.calendarDayEventsAdd),
+                          Text(
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatMediumDate(_focusedDate),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -286,11 +291,11 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                         focusedDate: _focusedDate,
                         onDateFocused: _focusDate,
                         onKeyEvent: _handleDateKey,
-                        onDateActivated: widget.onDateActivated,
+                        onDateSelected: widget.onDateSelected,
                         onEditEvent: widget.onEditEvent,
                       );
                     }
-                    return CalendarDateGridViewport(
+                    final calendarGrid = CalendarDateGridViewport(
                       dateStyle: context.textTheme.small.strong,
                       horizontalDatePadding:
                           context.spacing.s * 4 + context.borderSide.width,
@@ -315,7 +320,8 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                                         today: widget.state.displayNow,
                                         eventsByDate: eventsByDate,
                                         meetingsByDate: meetingsByDate,
-                                        onDateSelected: widget.onDateActivated,
+                                        onDateSelected: widget.onDateSelected,
+                                        onOpenDay: widget.onOpenDay,
                                         onEditEvent: widget.onEditEvent,
                                       ),
                                     )
@@ -326,9 +332,31 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                         ],
                       ),
                     );
+                    return widget.useMobileLayout
+                        ? Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.spacing.m,
+                            ),
+                            child: calendarGrid,
+                          )
+                        : calendarGrid;
                   },
                 ),
               ),
+              if (widget.useMobileLayout)
+                Padding(
+                  padding: EdgeInsets.all(context.spacing.m),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: AxiButton.outline(
+                      onPressed: () => widget.onOpenDay(monthAnchor),
+                      child: Text(
+                        context.l10n.calendarBackToDayView,
+                        style: context.textTheme.label.strong,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -450,7 +478,7 @@ class _CompactMonthOverview extends StatelessWidget {
     required this.focusedDate,
     required this.onDateFocused,
     required this.onKeyEvent,
-    required this.onDateActivated,
+    required this.onDateSelected,
     required this.onEditEvent,
   });
 
@@ -462,13 +490,14 @@ class _CompactMonthOverview extends StatelessWidget {
   final DateTime focusedDate;
   final ValueChanged<DateTime> onDateFocused;
   final KeyEventResult Function(DateTime, KeyEvent) onKeyEvent;
-  final ValueChanged<DateTime> onDateActivated;
+  final ValueChanged<DateTime> onDateSelected;
   final ValueChanged<DayEvent> onEditEvent;
 
   @override
   Widget build(BuildContext context) {
     final days = state.monthEventDays;
     return ListView(
+      padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
       children: [
         _WeekdayHeaderRow(colors: context.colorScheme, showDividers: false),
         for (final week in grid.weeks)
@@ -494,7 +523,7 @@ class _CompactMonthOverview extends StatelessWidget {
                         eventsByDate[date]?.length ?? 0,
                         meetingsByDate[date]?.length ?? 0,
                       ),
-                      onPressed: () => onDateActivated(date),
+                      onPressed: () => onDateSelected(date),
                       foregroundColor: date.month == state.selectedDate.month
                           ? context.colorScheme.foreground
                           : context.colorScheme.mutedForeground,
@@ -543,7 +572,7 @@ class _CompactMonthOverview extends StatelessWidget {
         ),
         if (days.isEmpty)
           Padding(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: EdgeInsets.symmetric(vertical: context.spacing.m),
             child: Text(
               context.l10n.calendarMonthEmpty,
               style: context.textTheme.muted,
@@ -551,11 +580,8 @@ class _CompactMonthOverview extends StatelessWidget {
           ),
         for (final day in days) ...[
           AxiListButton(
-            onPressed: () => onDateActivated(day.date),
-            trailing: Icon(
-              Icons.chevron_right,
-              size: context.sizing.menuItemIconSize,
-            ),
+            onPressed: () => onDateSelected(day.date),
+            selected: DateUtils.isSameDay(day.date, state.selectedDate),
             child: Text(
               MaterialLocalizations.of(context).formatFullDate(day.date),
               style: context.textTheme.sectionTitle,
@@ -704,6 +730,7 @@ class _MonthWeekRow extends StatelessWidget {
     required this.eventsByDate,
     required this.meetingsByDate,
     required this.onDateSelected,
+    required this.onOpenDay,
     required this.onEditEvent,
   });
 
@@ -718,6 +745,7 @@ class _MonthWeekRow extends StatelessWidget {
   final Map<DateTime, List<DayEvent>> eventsByDate;
   final Map<DateTime, List<MeetingOccurrence>> meetingsByDate;
   final ValueChanged<DateTime> onDateSelected;
+  final ValueChanged<DateTime> onOpenDay;
   final ValueChanged<DayEvent> onEditEvent;
 
   @override
@@ -743,6 +771,7 @@ class _MonthWeekRow extends StatelessWidget {
                     meetingsByDate[DateTime(day.year, day.month, day.day)] ??
                     const <MeetingOccurrence>[],
                 onSelected: onDateSelected,
+                onOpenDay: onOpenDay,
                 onEditEvent: onEditEvent,
               ),
             ),
@@ -770,6 +799,7 @@ class _MonthDayTile extends StatelessWidget {
     required this.events,
     required this.meetings,
     required this.onSelected,
+    required this.onOpenDay,
     required this.onEditEvent,
   });
 
@@ -784,6 +814,7 @@ class _MonthDayTile extends StatelessWidget {
   final List<DayEvent> events;
   final List<MeetingOccurrence> meetings;
   final ValueChanged<DateTime> onSelected;
+  final ValueChanged<DateTime> onOpenDay;
   final ValueChanged<DayEvent> onEditEvent;
 
   static const int _maxVisibleEvents = 5;
@@ -849,7 +880,6 @@ class _MonthDayTile extends StatelessWidget {
               events.length,
               meetings.length,
             ),
-            hint: context.l10n.calendarViewDay,
             button: true,
             selected: isSelected,
             focusable: true,
@@ -930,7 +960,7 @@ class _MonthDayTile extends StatelessWidget {
                           Padding(
                             padding: EdgeInsets.only(top: spacing.xs),
                             child: AxiListButton(
-                              onPressed: () => onSelected(date),
+                              onPressed: () => onOpenDay(date),
                               semanticLabel:
                                   context.l10n.calendarMonthViewAllEvents,
                               child: Text(

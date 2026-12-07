@@ -677,8 +677,8 @@ extension CalendarStateExtensions on CalendarState {
   >
   get monthEventDays {
     final first = DateTime(selectedDate.year, selectedDate.month);
-    final last = DateTime(selectedDate.year, selectedDate.month + 1, 0);
-    final events = dayEventsInRange(first, last);
+    final nextMonth = DateTime(selectedDate.year, selectedDate.month + 1);
+    final events = dayEventsInRange(first, nextMonth);
     final days =
         <
           ({
@@ -689,7 +689,7 @@ extension CalendarStateExtensions on CalendarState {
         >[];
     for (
       DateTime date = first;
-      !date.isAfter(last);
+      date.isBefore(nextMonth);
       date = DateTime(date.year, date.month, date.day + 1)
     ) {
       final dayEvents = events

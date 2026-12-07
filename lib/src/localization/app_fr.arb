@@ -1405,6 +1405,7 @@
   "calendarNone": "Aucune",
   "calendarViewLabel": "Vue",
   "calendarViewDay": "Jour",
+  "calendarBackToDayView": "Retour à la vue journalière",
   "calendarViewWeek": "Semaine",
   "calendarViewMonth": "Mois",
   "calendarPreviousDate": "Date précédente",

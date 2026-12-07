@@ -273,6 +273,7 @@ abstract class CalendarExperienceState<
             ? CalendarMonthHost<B>(
                 state: state,
                 compactGrid: usesCompactMonthGrid,
+                useMobileLayout: !usesDesktopLayout,
                 onEvent: (event) => context.read<B>().add(event),
               )
             : CalendarGridHost<B>(

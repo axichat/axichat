@@ -3971,6 +3971,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarViewDay => '日';
 
   @override
+  String get calendarBackToDayView => '返回日视图';
+
+  @override
   String get calendarViewWeek => '周';
 
   @override
@@ -14405,6 +14408,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarViewDay => '日';
+
+  @override
+  String get calendarBackToDayView => '返回日檢視';
 
   @override
   String get calendarViewWeek => '週';
