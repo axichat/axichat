@@ -819,6 +819,7 @@ class MaterialAxichat extends StatefulWidget {
 class _MaterialAxichatState extends State<MaterialAxichat> {
   static final Logger _exitLogger = Logger('AppExit');
   static const Duration _exitCleanupTimeout = Duration(seconds: 8);
+  static const ChatNeutrals _chatNeutrals = ChatNeutrals();
 
   bool _shareIntentAwaitingRoute = false;
   bool _notificationIntentHandling = false;
@@ -944,18 +945,17 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       },
       builder: (context, state) {
         final localeOverride = state.language.locale;
-        const chatNeutrals = ChatNeutrals();
         final lightTheme = AppTheme.build(
           shadColor: state.shadColor,
           brightness: Brightness.light,
           platform: defaultTargetPlatform,
-          neutrals: chatNeutrals,
+          neutrals: _chatNeutrals,
         );
         final darkTheme = AppTheme.build(
           shadColor: state.shadColor,
           brightness: Brightness.dark,
           platform: defaultTargetPlatform,
-          neutrals: chatNeutrals,
+          neutrals: _chatNeutrals,
         );
         final app = ShadApp.router(
           locale: localeOverride,
@@ -1002,7 +1002,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 : darkTheme;
             final chatTokens = AppTheme.tokens(
               brightness: theme.brightness,
-              neutrals: chatNeutrals,
+              neutrals: _chatNeutrals,
             );
             final materialColors = shadTheme.colorScheme;
             final globalRadius = shadTheme.radius;
@@ -1210,7 +1210,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               scheme: shadTheme.colorScheme,
               brightness: brightness,
             );
-            final overlayStyle = _systemUiOverlayStyleFor(Theme.of(context));
+            final overlayStyle = _systemUiOverlayStyleFor(
+              brightness: brightness,
+              backgroundColor: context.materialTheme.scaffoldBackgroundColor,
+            );
             final routedContent = MultiBlocListener(
               listeners: [
                 BlocListener<ConnectivityCubit, ConnectivityState>(
@@ -1586,6 +1589,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
   void _handleLifecycleResume() {
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
+    _restoreAndroidSystemUi();
     unawaited(context.read<HostedAccountService>().refresh());
     context.read<UpdateCubit>().refresh();
     fireAndForget(
@@ -1604,6 +1608,27 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     fireAndForget(
       _handleShareIntent,
       operationName: 'MaterialAxichat.handleShareIntentOnResume',
+    );
+  }
+
+  void _restoreAndroidSystemUi() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final mode = context.read<SettingsCubit>().state.themeMode;
+    final brightness = switch (mode) {
+      ThemeMode.system => View.of(
+        context,
+      ).platformDispatcher.platformBrightness,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+    };
+    unawaited(SystemChrome.restoreSystemUIOverlays());
+    SystemChrome.setSystemUIOverlayStyle(
+      _systemUiOverlayStyleFor(
+        brightness: brightness,
+        backgroundColor: brightness == Brightness.dark
+            ? _chatNeutrals.backgroundDark
+            : _chatNeutrals.backgroundLight,
+      ),
     );
   }
 
@@ -2485,8 +2510,11 @@ class AxiDragScrollBehavior extends MaterialScrollBehavior {
       : super.dragDevices;
 }
 
-SystemUiOverlayStyle _systemUiOverlayStyleFor(ThemeData theme) {
-  final isDark = theme.brightness == Brightness.dark;
+SystemUiOverlayStyle _systemUiOverlayStyleFor({
+  required Brightness brightness,
+  required Color backgroundColor,
+}) {
+  final isDark = brightness == Brightness.dark;
   final baseStyle = isDark
       ? SystemUiOverlayStyle.light
       : SystemUiOverlayStyle.dark;
@@ -2494,8 +2522,8 @@ SystemUiOverlayStyle _systemUiOverlayStyleFor(ThemeData theme) {
   return baseStyle.copyWith(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: iconBrightness,
-    statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-    systemNavigationBarColor: theme.scaffoldBackgroundColor,
+    statusBarBrightness: brightness,
+    systemNavigationBarColor: backgroundColor,
     systemNavigationBarIconBrightness: iconBrightness,
     systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarContrastEnforced: false,
