@@ -6,8 +6,6 @@ import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/password_safety.dart';
 import 'package:axichat/src/authentication/view/password_safety_widgets.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
-import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -106,23 +104,10 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     _passwordRiskResetTick++;
   }
 
-  bool _emailIsUnready(ConnectivityState state) =>
-      state.emailEnabled &&
-      (!state.hasActiveEmailSession ||
-          state.isNetworkUnavailable ||
-          state.emailState.status != EmailSyncStatus.ready);
-
   Future<void> _onPressed(BuildContext context) async {
     if (_passwordSafetyCheckInProgress ||
         context.read<AuthenticationCubit>().state
             is AuthenticationPasswordChangeInProgress) {
-      return;
-    }
-    if (context.explainDisabledEdit(
-      _emailIsUnready(context.read<ConnectivityCubit>().state)
-          ? context.l10n.authPasswordChangeEmailNotReady
-          : null,
-    )) {
       return;
     }
     final focusScope = FocusScope.of(context);
@@ -193,9 +178,6 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
 
   @override
   Widget build(BuildContext context) {
-    final emailUnready = context.select<ConnectivityCubit, bool>(
-      (cubit) => _emailIsUnready(cubit.state),
-    );
     return BlocBuilder<AuthenticationCubit, AuthenticationState>(
       builder: (context, state) {
         final loading = state is AuthenticationPasswordChangeInProgress;
@@ -384,12 +366,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                           ? AxiButtonWidth.expand
                           : AxiButtonWidth.fit,
                       loading: submitting,
-                      disabledReason: !submitting && emailUnready
-                          ? context.l10n.authPasswordChangeEmailNotReady
-                          : null,
-                      onPressed: submitting || emailUnready
-                          ? null
-                          : () => _onPressed(context),
+                      onPressed: submitting ? null : () => _onPressed(context),
                       child: Text(context.l10n.profileChangePassword),
                     ),
                   ),

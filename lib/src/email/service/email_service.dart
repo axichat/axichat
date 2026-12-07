@@ -5043,7 +5043,7 @@ class EmailService {
   }) async {
     final generation = _credentialSession.generation;
     final epoch = _xmppSessionEpochProvider?.call();
-    bool isReady() =>
+    bool isCurrent() =>
         generation == _credentialSession.generation &&
         epoch == _xmppSessionEpochProvider?.call() &&
         (_xmppSelfJidProvider == null ||
@@ -5051,12 +5051,17 @@ class EmailService {
         _activeCredentialScope == _scopeForJid(jid) &&
         sameNormalizedAddressValue(_activeAccount?.address, jid) &&
         hasActiveSession &&
-        _acceptsRuntimeWork &&
-        _transport.isIoRunning &&
-        _syncState.status == EmailSyncStatus.ready &&
-        _unfinishedSetup == null &&
-        _accountMutationRestore == null &&
         !_nativeCleanupPending;
+    bool isReady() {
+      if (!isCurrent()) return false;
+      if (_accountMutationRestore != null) {
+        throw const EmailServiceStoppingException();
+      }
+      return _acceptsRuntimeWork &&
+          _transport.isIoRunning &&
+          _unfinishedSetup == null;
+    }
+
     if (!isReady() ||
         !_provisioningQueue.isIdle ||
         !_externalAccountQueue.isIdle ||

@@ -107,6 +107,7 @@ enum AuthMessageKey {
   passwordMismatch,
   passwordChangeDisabled,
   passwordChangeEmailNotReady,
+  passwordChangeEmailRecoveryRequired,
   passwordChangeRejected,
   passwordChangeFailed,
   passwordChangeSuccess,
@@ -168,6 +169,8 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.passwordChangeDisabled => l10n.authPasswordChangeDisabled,
     AuthMessageKey.passwordChangeEmailNotReady =>
       l10n.authPasswordChangeEmailNotReady,
+    AuthMessageKey.passwordChangeEmailRecoveryRequired =>
+      l10n.emailSetupRecoveryRequired,
     AuthMessageKey.passwordChangeRejected => l10n.authPasswordChangeRejected,
     AuthMessageKey.passwordChangeFailed => l10n.authPasswordChangeFailed,
     AuthMessageKey.passwordChangeSuccess => l10n.authPasswordChangeSuccess,
@@ -5736,30 +5739,35 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     final email = _emailService;
-    final result = await email?.runPasswordChangeWhenReady(
-      jid: accountJid,
-      password: password,
-      submit: (refreshEmailPassword) {
-        if (state is! AuthenticationPasswordChangeInProgress ||
-            !identical(_emailService, email)) {
-          return Future.value(null);
-        }
-        return _submitPasswordChange(
-          username: normalizedUsername,
-          host: effectiveHost,
-          jid: accountJid,
-          oldPassword: effectiveOldPassword,
-          password: password,
-          password2: password2,
-          refreshEmailPassword: refreshEmailPassword,
-        );
-      },
-    );
-    if (result != null) return result;
+    var failure = AuthMessageKey.passwordChangeEmailNotReady;
+    try {
+      final result = await email?.runPasswordChangeWhenReady(
+        jid: accountJid,
+        password: password,
+        submit: (refreshEmailPassword) {
+          if (state is! AuthenticationPasswordChangeInProgress ||
+              !identical(_emailService, email)) {
+            return Future.value(null);
+          }
+          return _submitPasswordChange(
+            username: normalizedUsername,
+            host: effectiveHost,
+            jid: accountJid,
+            oldPassword: effectiveOldPassword,
+            password: password,
+            password2: password2,
+            refreshEmailPassword: refreshEmailPassword,
+          );
+        },
+      );
+      if (result != null) return result;
+    } on EmailServiceStoppingException {
+      failure = AuthMessageKey.passwordChangeEmailRecoveryRequired;
+    }
     if (state is AuthenticationPasswordChangeInProgress) {
       _emit(
         AuthenticationPasswordChangeFailure(
-          const AuthKeyMessage(AuthMessageKey.passwordChangeEmailNotReady),
+          AuthKeyMessage(failure),
           sessionAccess: _currentSessionAccess,
           savedLoginAvailability: _currentSavedLoginAvailability,
         ),
