@@ -822,6 +822,8 @@ class DraftFormState extends State<DraftForm> {
                           ? selectedMode
                           : deliveryModes.contains(_rememberedDeliveryMode)
                           ? _rememberedDeliveryMode
+                          : deliveryModes.contains(RecipientDeliveryMode.email)
+                          ? RecipientDeliveryMode.email
                           : deliveryModes.singleOrNull;
                       return DraftComposerView(
                         presentation: widget.minimumContentHeight == null

@@ -139,6 +139,7 @@ class _RecipientDeliverySection extends StatelessWidget {
   const _RecipientDeliverySection({
     required this.label,
     required this.count,
+    required this.labelInset,
     required this.canMove,
     required this.onMove,
     required this.children,
@@ -146,6 +147,7 @@ class _RecipientDeliverySection extends StatelessWidget {
 
   final String label;
   final int count;
+  final double labelInset;
   final bool Function(ComposerRecipient) canMove;
   final ValueChanged<ComposerRecipient> onMove;
   final List<Widget> children;
@@ -167,7 +169,10 @@ class _RecipientDeliverySection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: context.spacing.xs,
           children: [
-            Text('$label · $count', style: context.textTheme.metadata),
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: labelInset),
+              child: Text('$label · $count', style: context.textTheme.metadata),
+            ),
             Wrap(
               spacing: context.spacing.s,
               runSpacing: context.spacing.s,
@@ -790,14 +795,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                             ),
                           if (context.designMode.isRefined) ...[
                             if (recipients.isNotEmpty)
-                              SizedBox(
-                                width: showDeliveryModes
-                                    ? spacing.xxs
-                                    : spacing.s,
-                              ),
+                              SizedBox(width: spacing.xs),
                             Text(
-                              recipients.length.toString(),
-                              style: context.textTheme.metadata,
+                              '· ${recipients.length}',
+                              style: context.textTheme.secondaryControl,
                             ),
                           ],
                         ],
@@ -837,7 +838,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
               Expanded(
                 child: AxiAdaptiveRow(
                   spacing: showDeliveryModes ? spacing.xxs : 0,
-                  wrapWhenBothLong: true,
+                  wrapWhenBothLong:
+                      widget.presentation ==
+                      RecipientChipsBarPresentation.inlineComposer,
                   leading: headerToggle,
                   trailing: showDeliveryModes
                       ? Padding(
@@ -902,6 +905,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                               ])
                                 _RecipientDeliverySection(
                                   label: transport.protocolLabel(l10n),
+                                  labelInset:
+                                      widget.presentation ==
+                                              RecipientChipsBarPresentation
+                                                  .form &&
+                                          context.designMode.isRefined
+                                      ? recipientHeaderTextInset(context)
+                                      : 0,
                                   count: widget.recipients
                                       .where(
                                         (recipient) =>

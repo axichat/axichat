@@ -203,11 +203,6 @@ class DraftComposerView extends StatelessWidget {
           )
         : null;
     final onAutosaveChanged = this.onAutosaveChanged;
-    final subjectHeight = MediaQuery.textScalerOf(
-      context,
-    ).scale(context.sizing.inputHeight);
-    final includedRecipients = recipients.includedRecipients;
-    final emailRecipientCount = includedRecipients.emailRecipients.length;
 
     final prefix = Column(
       mainAxisSize: MainAxisSize.min,
@@ -258,23 +253,11 @@ class DraftComposerView extends StatelessWidget {
                   horizontalPadding: presentation.compact
                       ? spacing.s
                       : spacing.m,
-                  showEmailDeliveryInfo:
-                      presentation == DraftComposerPresentation.embedded,
+                  showEmailDeliveryInfo: true,
                   emailDeliveryInfoTapRegionGroup: tapRegionGroup,
                   tapRegionGroup: presentation.compact ? tapRegionGroup : null,
                   editingEnabled: enabled,
                 ),
-                if (presentation != DraftComposerPresentation.embedded &&
-                    emailRecipientCount > 1)
-                  Padding(
-                    padding: horizontalPadding.copyWith(top: spacing.xs),
-                    child: Text(
-                      emailRecipientCount == includedRecipients.length
-                          ? l10n.draftSeparateEmails
-                          : l10n.draftSeparateEmailsMixed,
-                      style: textTheme.muted,
-                    ),
-                  ),
                 if (showValidationMessages && field.hasError)
                   Padding(
                     padding: EdgeInsets.only(top: spacing.s),
@@ -300,8 +283,10 @@ class DraftComposerView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: SizedBox(
-                      height: subjectHeight,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: context.sizing.inputHeight,
+                      ),
                       child: Semantics(
                         label: l10n.draftSubjectSemantics,
                         textField: true,
@@ -343,7 +328,6 @@ class DraftComposerView extends StatelessWidget {
                   ),
                   SizedBox(width: spacing.s),
                   _DraftSendButton(
-                    size: subjectHeight,
                     readyToSend: readyToSend,
                     sending: sending,
                     disabledReason: disabledSendReason,
@@ -1004,7 +988,6 @@ class _DraftTaskDragGhost extends StatelessWidget {
 
 class _DraftSendButton extends StatelessWidget {
   const _DraftSendButton({
-    required this.size,
     required this.readyToSend,
     required this.sending,
     this.disabledReason,
@@ -1012,7 +995,6 @@ class _DraftSendButton extends StatelessWidget {
     required this.contextMenuActions,
   });
 
-  final double size;
   final bool readyToSend;
   final bool sending;
   final String? disabledReason;
@@ -1037,7 +1019,6 @@ class _DraftSendButton extends StatelessWidget {
         onPressed: readyToSend && !sending ? onPressed : null,
         loading: sending,
         iconColorOverride: iconColor,
-        size: size,
       ),
     );
   }
@@ -1180,7 +1161,6 @@ class _DraftComposerIconButton extends StatelessWidget {
     this.disabledReason,
     this.loading = false,
     this.iconColorOverride,
-    this.size,
   });
 
   final String tooltip;
@@ -1189,7 +1169,6 @@ class _DraftComposerIconButton extends StatelessWidget {
   final String? disabledReason;
   final bool loading;
   final Color? iconColorOverride;
-  final double? size;
 
   @override
   Widget build(BuildContext context) {
@@ -1211,8 +1190,8 @@ class _DraftComposerIconButton extends StatelessWidget {
       borderColor: context.borderSide.color,
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
-      buttonSize: size ?? sizing.iconButtonSize,
-      tapTargetSize: size ?? sizing.iconButtonTapTarget,
+      buttonSize: sizing.inputHeight,
+      tapTargetSize: sizing.iconButtonTapTarget,
       iconSize: sizing.iconButtonIconSize,
     );
   }
