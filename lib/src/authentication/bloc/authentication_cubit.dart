@@ -2446,6 +2446,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       mode: _EmailProvisioningMode.deferred,
       emailPassword: password,
       persistCredentials: rememberMe,
+      retryUnfinishedSetup: true,
       allowAutoLogout: allowAutoLogout,
       emailReconnectGeneration: emailReconnectGeneration,
     );
@@ -4050,6 +4051,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     provisioning.EmailProvisioningCredentials? emailCredentials,
     String? addressOverride,
     bool persistCredentials = true,
+    bool retryUnfinishedSetup = false,
     bool allowAutoLogout = true,
     int? emailReconnectGeneration,
   }) async {
@@ -4082,14 +4084,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final addressOverrideValue = addressOverride ?? emailCredentials?.email;
     try {
-      await emailService.ensureProvisioned(
-        databasePrefix: databasePrefix,
-        databasePassphrase: databasePassphrase,
-        jid: jid,
-        passwordOverride: provisioningPassword,
-        addressOverride: addressOverrideValue,
-        persistCredentials: persistCredentials,
-      );
+      if (!retryUnfinishedSetup ||
+          !await emailService.retryUnfinishedSetup(jid: jid)) {
+        await emailService.ensureProvisioned(
+          databasePrefix: databasePrefix,
+          databasePassphrase: databasePassphrase,
+          jid: jid,
+          passwordOverride: provisioningPassword,
+          addressOverride: addressOverrideValue,
+          persistCredentials: persistCredentials,
+        );
+      }
       if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
         return _ProvisioningStatus.blockedTransient;
       }

@@ -602,7 +602,6 @@ final class _EmailSetupRequest {
     required this.passwordOverride,
     required this.persistCredentials,
     this.addressOverride,
-    this.passwordChanged = false,
   });
 
   final String jid;
@@ -611,7 +610,6 @@ final class _EmailSetupRequest {
   final String? passwordOverride;
   final String? addressOverride;
   final bool persistCredentials;
-  final bool passwordChanged;
 }
 
 final class _EmailAccountBinding {
@@ -4331,6 +4329,24 @@ class EmailService {
     _deferredSetup = (scope: _scopeForJid(jid), completion: completion);
   }
 
+  Future<bool> retryUnfinishedSetup({required String jid}) {
+    final generation = _credentialSession.generation;
+    final epoch = _xmppSessionEpochProvider?.call();
+    return _provisioningQueue.run(() async {
+      final setup = _unfinishedSetup;
+      if (setup == null ||
+          generation != _credentialSession.generation ||
+          epoch != _xmppSessionEpochProvider?.call() ||
+          (_xmppSelfJidProvider != null &&
+              !sameNormalizedAddressValue(_xmppSelfJidProvider.call(), jid)) ||
+          !sameNormalizedAddressValue(setup.jid, jid)) {
+        return false;
+      }
+      await _provisionAccount(setup, generation);
+      return true;
+    });
+  }
+
   Future<EmailAccount> ensureProvisioned({
     required String databasePrefix,
     required String databasePassphrase,
@@ -4355,12 +4371,14 @@ class EmailService {
     _EmailSetupRequest request,
     int generation,
   ) async {
-    await _accountMutationRestore;
-    if (generation != _credentialSession.generation || _blocksRuntimeReentry) {
+    if (generation != _credentialSession.generation ||
+        _blocksRuntimeReentry ||
+        _accountMutationRestore != null) {
       throw const EmailServiceStoppingException();
     }
     final jid = request.jid;
     final wasRunning = isRunning;
+    final hadActiveSession = hasActiveSession;
     final previousAccount = activeAccount;
     final previousDeltaAccountId = principalDeltaAccountId;
     final traceId = _nextTraceId('email.ensureProvisioned');
@@ -4394,7 +4412,6 @@ class EmailService {
         passwordOverride: request.passwordOverride,
         addressOverride: request.addressOverride,
         persistCredentials: request.persistCredentials,
-        passwordChanged: request.passwordChanged,
         traceId: traceId,
         traceStopwatch: stopwatch,
       );
@@ -4425,6 +4442,7 @@ class EmailService {
       return account;
     } on EmailDeltaStorageRelocationException catch (error, stackTrace) {
       if (generation == _credentialSession.generation) {
+        if (!hadActiveSession) _unfinishedSetup = request;
         _updateSyncState(EmailSyncState.error(_l10n.emailInitializationError));
       }
       _log.warning(
@@ -4432,25 +4450,27 @@ class EmailService {
         error,
         stackTrace,
       );
-      if (generation == _credentialSession.generation) {
-        _unfinishedSetup = request;
-      }
       throw const EmailProvisioningConfigurationException();
     } on Exception catch (error, stackTrace) {
       final scope = _scopeForJid(jid);
+      final initializationFailure =
+          error is DeltaAllocationException ||
+          error is EmailDeltaWorkerRuntimeException;
       if (generation == _credentialSession.generation) {
-        _unfinishedSetup =
-            error is DeltaAllocationException ||
-                error is EmailProvisioningConfigurationException ||
-                (error is EmailProvisioningException && error.isRecoverable)
-            ? request
-            : null;
+        if (!hadActiveSession) {
+          _unfinishedSetup =
+              initializationFailure ||
+                  error is EmailProvisioningConfigurationException ||
+                  (error is EmailProvisioningException && error.isRecoverable)
+              ? request
+              : null;
+        }
         if (_isProvisioningRuntimeFailure(error)) {
           _recordProvisioningRuntimeFailure(scope);
         }
         _updateSyncState(
           EmailSyncState.error(
-            _isProvisioningRuntimeFailure(error)
+            initializationFailure || _isProvisioningRuntimeFailure(error)
                 ? _l10n.emailInitializationError
                 : _l10n.emailSyncMessageRefreshFailed,
           ),
@@ -4467,7 +4487,7 @@ class EmailService {
         },
       );
       _log.warning('Email provisioning failed.', error, stackTrace);
-      if (error is DeltaAllocationException) {
+      if (initializationFailure) {
         throw const EmailProvisioningInitializationException();
       }
       rethrow;
@@ -4483,7 +4503,6 @@ class EmailService {
     bool persistCredentials = true,
     required String traceId,
     required Stopwatch traceStopwatch,
-    required bool passwordChanged,
   }) async {
     final generation = _credentialSession.generation;
     final pendingCleanup = _pendingNativeCleanup;
@@ -4589,10 +4608,15 @@ class EmailService {
       }
     }
 
-    final deltaAccountId = await _ensureEmailAccountSession(
-      address: selectedAddress,
-      createIfMissing: true,
-    );
+    final deltaAccountId =
+        !needsInit &&
+            _activeCredentialScope == scope &&
+            sameNormalizedAddressValue(_activeAccount?.address, selectedAddress)
+        ? await _principalDeltaAccountId()
+        : await _ensureEmailAccountSession(
+            address: selectedAddress,
+            createIfMissing: true,
+          );
     final storedProvisioned =
         (await _credentialStore.read(key: provisionedKey)) ==
         _credentialTrueValue;
@@ -4607,12 +4631,11 @@ class EmailService {
     final hasFreshPasswordOverride =
         passwordOverride != null && passwordOverride.isNotEmpty;
     final shouldForceProvisioning =
-        passwordChanged ||
         credentialsMutated &&
-            !ephemerallyProvisioned &&
-            (shouldPersistCredentials ||
-                hasFreshPasswordOverride ||
-                !storedProvisioned);
+        !ephemerallyProvisioned &&
+        (shouldPersistCredentials ||
+            hasFreshPasswordOverride ||
+            !storedProvisioned);
     if (shouldForceProvisioning) {
       alreadyProvisioned = false;
       _credentialSession.clearEphemeralProvisioning(scope);
@@ -4628,8 +4651,6 @@ class EmailService {
         transportConfigured = await _transport.isConfigured(
           accountId: deltaAccountId,
         );
-      } on EmailDeltaWorkerRuntimeException {
-        throw const EmailProvisioningInitializationException();
       } on DeltaSafeException {
         throw const EmailProvisioningInitializationException();
       }
@@ -4721,7 +4742,7 @@ class EmailService {
     final pausedForProvisioning = needsProvisioning && _acceptsRuntimeWork;
     if (pausedForProvisioning) {
       final stopWatch = Stopwatch()..start();
-      await stop();
+      await _stopRuntime();
       _traceEmailOperation(
         'email.ensureProvisioned.stopForProvisioning',
         'end',
@@ -5019,51 +5040,35 @@ class EmailService {
   }) {
     final generation = _credentialSession.generation;
     return _provisioningQueue.run(() async {
-      await _accountMutationRestore;
-      final pending = _unfinishedSetup;
-      final scope = _scopeForJid(jid);
-      final active = hasActiveSession;
-      if (scope.isEmpty ||
-          generation != _credentialSession.generation ||
+      if (_accountMutationRestore != null || _blocksRuntimeReentry) {
+        return EmailPasswordRefreshResult.reconnectPending;
+      }
+      if (generation != _credentialSession.generation ||
           (_xmppSelfJidProvider != null &&
-              !sameNormalizedAddressValue(_xmppSelfJidProvider.call(), jid)) ||
-          (active
-              ? _activeCredentialScope != scope
-              : pending == null ||
-                    !sameNormalizedAddressValue(pending.jid, jid))) {
+              !sameNormalizedAddressValue(_xmppSelfJidProvider.call(), jid))) {
         throw const EmailProvisioningAccountUnavailableException();
       }
-      final prefix = active ? _databasePrefix : pending!.databasePrefix;
-      final passphrase = active
-          ? _databasePassphrase
-          : pending!.databasePassphrase;
-      if (prefix == null || passphrase == null) {
-        throw const EmailProvisioningInitializationException();
+      final pending = _unfinishedSetup;
+      if (!hasActiveSession &&
+          pending != null &&
+          sameNormalizedAddressValue(pending.jid, jid)) {
+        _unfinishedSetup = _EmailSetupRequest(
+          jid: jid,
+          databasePrefix: pending.databasePrefix,
+          databasePassphrase: pending.databasePassphrase,
+          passwordOverride: password,
+          addressOverride: pending.addressOverride,
+          persistCredentials: persistCredentials,
+        );
+        cacheSessionCredentials(address: jid, password: password);
+        return EmailPasswordRefreshResult.reconnectPending;
       }
-      final request = _EmailSetupRequest(
-        jid: jid,
-        databasePrefix: prefix,
-        databasePassphrase: passphrase,
-        passwordOverride: password,
-        persistCredentials: persistCredentials,
-        passwordChanged: true,
-      );
-      _unfinishedSetup = request;
-      cacheSessionCredentials(address: jid, password: password);
-      if (!active) {
-        await _provisionAccount(request, generation);
-        return EmailPasswordRefreshResult.confirmed;
-      }
-      final result = await _updateActivePassword(
+      return _updateActivePassword(
         jid: jid,
         password: password,
         persistCredentials: persistCredentials,
         generation: generation,
       );
-      if (result.isConfirmed && identical(_unfinishedSetup, request)) {
-        _unfinishedSetup = null;
-      }
-      return result;
     });
   }
 
@@ -8203,26 +8208,26 @@ class EmailService {
     if (!isCurrent() || scope.isEmpty) return false;
     final retryStop = _runtimePhase == _EmailRuntimePhase.stopFailed;
     try {
-      if (_deferredSetup?.scope == scope) await _deferredSetup?.completion;
-      await _provisioningQueue.pending;
+      final deferred = _deferredSetup;
+      if (deferred != null && deferred.scope == scope) {
+        await deferred.completion.timeout(_foregroundFetchTimeout);
+      }
+      await _provisioningQueue.pending.timeout(_foregroundFetchTimeout);
       await _reconnectRestartQueue.pending;
       await _stopFuture;
       if (!isCurrent()) return false;
+      if (_accountMutationRestore != null) {
+        _applyDeviceNetworkLostState(source: _EmailSyncSource.reconnectRestart);
+        return false;
+      }
       if (_runtimePhase == _EmailRuntimePhase.stopFailed) {
         if (!retryStop || _activeCredentialScope != scope) return false;
         await _stopRuntime();
         if (!isCurrent()) return false;
         await start();
       }
-      await _provisioningQueue.run(() async {
-        await _accountMutationRestore;
-        final setup = _unfinishedSetup;
-        if (isCurrent() &&
-            setup != null &&
-            sameNormalizedAddressValue(setup.jid, jid)) {
-          await _provisionAccount(setup, generation);
-        }
-      });
+      if (!isCurrent()) return false;
+      await retryUnfinishedSetup(jid: jid);
       if (!isCurrent() ||
           !await canReconnectConfiguredSession(jid: jid) ||
           !isCurrent())
