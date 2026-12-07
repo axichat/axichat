@@ -1018,6 +1018,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     final actions = menuActions.isNotEmpty && (widget.allowed || hasPath)
         ? AxiPopover(
             controller: _actionsController,
+            scrollableMenu: true,
             closeOnTapOutside: true,
             padding: EdgeInsets.zero,
             decoration: ShadDecoration.none,

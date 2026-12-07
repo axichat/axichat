@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
@@ -20,6 +21,7 @@ enum AxiPopoverDismissReason {
   detachedOwner,
   disposed,
   actionsUnavailable,
+  anchorScrolled,
 }
 
 class AxiPopoverController extends ShadPopoverController {
@@ -276,7 +278,8 @@ class AxiPopover extends StatefulWidget {
     this.useSameGroupIdForChild = true,
     this.preserveTextInputFocus = false,
     this.avoidKeyboard = false,
-  });
+    this.scrollableMenu = false,
+  }) : assert(!scrollableMenu || (anchor == null && !avoidKeyboard));
 
   final WidgetBuilder popover;
   final Widget child;
@@ -300,6 +303,8 @@ class AxiPopover extends StatefulWidget {
 
   final bool avoidKeyboard;
 
+  final bool scrollableMenu;
+
   @override
   State<AxiPopover> createState() => _AxiPopoverState();
 }
@@ -310,7 +315,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     vsync: this,
     value: widget.controller.isOpen ? 1 : 0,
   );
-  final _keyboardAwarePortal = OverlayPortalController();
+  final _layoutPortal = OverlayPortalController();
   final Object _surfaceGroupId = Object();
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
@@ -318,6 +323,9 @@ final class _AxiPopoverState extends State<AxiPopover>
   );
   final AxiSurfaceController _localSurfaceController = AxiSurfaceController();
   late final _AxiOutsideTouchTapGestureRecognizer _outsideTouchTapRecognizer;
+  ScrollPosition? _menuScrollPosition;
+
+  bool get _usesLayoutPortal => widget.avoidKeyboard || widget.scrollableMenu;
 
   @override
   bool get isAxiSurfaceOpen => widget.controller.isOpen;
@@ -333,8 +341,8 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   void initState() {
     super.initState();
-    _inputPopoverAnimation.addStatusListener(_syncKeyboardAwarePortal);
-    _syncKeyboardAwarePortal(_inputPopoverAnimation.status);
+    _inputPopoverAnimation.addStatusListener(_syncLayoutPortal);
+    _syncLayoutPortal(_inputPopoverAnimation.status);
     _outsideTouchTapRecognizer = _AxiOutsideTouchTapGestureRecognizer(
       debugOwner: this,
     )..onTap = _dismissFromOutside;
@@ -357,6 +365,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     widget.controller._ownerView = View.of(context);
     _outsideTouchTapRecognizer.gestureSettings =
         MediaQuery.maybeGestureSettingsOf(context);
+    _syncMenuScrollPosition();
     syncAxiSurfaceRegistration(notify: false);
   }
 
@@ -374,11 +383,19 @@ final class _AxiPopoverState extends State<AxiPopover>
     }
     if (oldWidget.controller != widget.controller ||
         oldWidget.preserveTextInputFocus != widget.preserveTextInputFocus ||
-        oldWidget.avoidKeyboard != widget.avoidKeyboard) {
+        oldWidget.avoidKeyboard != widget.avoidKeyboard ||
+        oldWidget.scrollableMenu != widget.scrollableMenu) {
       _inputPopoverAnimation.value = widget.controller.isOpen ? 1 : 0;
-      _syncKeyboardAwarePortal(_inputPopoverAnimation.status);
+      _syncLayoutPortal(_inputPopoverAnimation.status);
     }
+    _syncMenuScrollPosition();
     syncAxiSurfaceRegistration();
+  }
+
+  @override
+  void deactivate() {
+    _setMenuScrollPosition(null);
+    super.deactivate();
   }
 
   @override
@@ -393,25 +410,49 @@ final class _AxiPopoverState extends State<AxiPopover>
     _localSurfaceController.dispose();
   }
 
-  void _syncKeyboardAwarePortal(AnimationStatus status) {
-    if (widget.avoidKeyboard && status != AnimationStatus.dismissed) {
-      if (!_keyboardAwarePortal.isShowing) _keyboardAwarePortal.show();
-    } else if (_keyboardAwarePortal.isShowing) {
-      _keyboardAwarePortal.hide();
+  void _syncLayoutPortal(AnimationStatus status) {
+    if (_usesLayoutPortal && status != AnimationStatus.dismissed) {
+      if (!_layoutPortal.isShowing) _layoutPortal.show();
+    } else if (_layoutPortal.isShowing) {
+      _layoutPortal.hide();
     }
+  }
+
+  void _syncMenuScrollPosition() {
+    _setMenuScrollPosition(
+      widget.scrollableMenu && widget.controller.isOpen
+          ? Scrollable.maybeOf(context)?.position
+          : null,
+    );
+  }
+
+  void _setMenuScrollPosition(ScrollPosition? position) {
+    if (identical(_menuScrollPosition, position)) return;
+    _menuScrollPosition?.removeListener(_dismissScrolledMenu);
+    _menuScrollPosition = position;
+    position?.addListener(_dismissScrolledMenu);
+  }
+
+  void _dismissScrolledMenu() {
+    widget.controller.dismiss(
+      AxiPopoverDismissReason.anchorScrolled,
+      restoreFocus: false,
+    );
+    _inputPopoverAnimation.value = 0;
   }
 
   void _handleControllerChanged() {
     if (!mounted) {
       return;
     }
-    if (widget.preserveTextInputFocus || widget.avoidKeyboard) {
+    if (widget.preserveTextInputFocus || _usesLayoutPortal) {
       if (widget.controller.isOpen) {
         _inputPopoverAnimation.forward();
       } else {
         _inputPopoverAnimation.reverse();
       }
     }
+    _syncMenuScrollPosition();
     syncAxiSurfaceRegistration();
     setState(() {});
   }
@@ -505,6 +546,7 @@ final class _AxiPopoverState extends State<AxiPopover>
             child: AxiMenuDismissScope(
               autofocus: widget.controller._openedWithKeyboard,
               requestFocus: _shouldRequestFocus,
+              revealWithinMenu: widget.scrollableMenu,
               dismiss: widget.controller.hide,
               onTraverseOutside: widget.controller.traverseOutside,
               child: Builder(builder: widget.popover),
@@ -542,9 +584,59 @@ final class _AxiPopoverState extends State<AxiPopover>
       child: _AxiTapRegionGroups(groupIds: childGroupIds, child: widget.child),
     );
     final Widget popoverWidget;
-    if (widget.avoidKeyboard) {
+    if (widget.scrollableMenu) {
       popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
-        controller: _keyboardAwarePortal,
+        controller: _layoutPortal,
+        child: trigger,
+        overlayChildBuilder: (context, layout) => MediaQuery.fromView(
+          view: View.of(context),
+          child: Builder(
+            builder: (context) {
+              final media = MediaQuery.of(context);
+              final overlay = Overlay.of(context).context.findRenderObject();
+              if (overlay is! RenderBox || !overlay.attached) {
+                return const SizedBox.shrink();
+              }
+              final bounds = (media.padding + media.viewInsets)
+                  .deflateRect(Offset.zero & media.size)
+                  .shift(-overlay.localToGlobal(Offset.zero))
+                  .intersect(Offset.zero & layout.overlaySize)
+                  .deflate(context.spacing.s);
+              final anchor = MatrixUtils.transformRect(
+                layout.childPaintTransform,
+                Offset.zero & layout.childSize,
+              );
+              if (!bounds.isFinite ||
+                  bounds.isEmpty ||
+                  !anchor.isFinite ||
+                  anchor.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: bounds,
+                    child: CustomSingleChildLayout(
+                      delegate: _ScrollableMenuLayout(
+                        anchor: anchor.shift(-bounds.topLeft),
+                        gap: context.spacing.xs,
+                        textDirection: Directionality.of(context),
+                      ),
+                      child: AxiPopoverFade(
+                        animation: _inputPopoverAnimation,
+                        child: Builder(builder: resolvedPopoverBuilder),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    } else if (widget.avoidKeyboard) {
+      popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
+        controller: _layoutPortal,
         child: trigger,
         overlayChildBuilder: (context, layout) => MediaQuery.fromView(
           view: View.of(context),
@@ -650,6 +742,51 @@ final class _AxiPopoverState extends State<AxiPopover>
       },
     );
   }
+}
+
+class _ScrollableMenuLayout extends SingleChildLayoutDelegate {
+  const _ScrollableMenuLayout({
+    required this.anchor,
+    required this.gap,
+    required this.textDirection,
+  });
+
+  final Rect anchor;
+  final double gap;
+  final TextDirection textDirection;
+
+  double _heightBelow(double height) => height - anchor.bottom - gap;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final height = constraints.maxHeight;
+    return BoxConstraints.loose(
+      Size(
+        constraints.maxWidth,
+        math.max(_heightBelow(height), anchor.top - gap).clamp(0.0, height),
+      ),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final x = textDirection == TextDirection.ltr
+        ? anchor.right - childSize.width
+        : anchor.left;
+    final y = childSize.height <= _heightBelow(size.height)
+        ? anchor.bottom + gap
+        : anchor.top - gap - childSize.height;
+    return Offset(
+      x.clamp(0.0, size.width - childSize.width),
+      y.clamp(0.0, size.height - childSize.height),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_ScrollableMenuLayout oldDelegate) =>
+      anchor != oldDelegate.anchor ||
+      gap != oldDelegate.gap ||
+      textDirection != oldDelegate.textDirection;
 }
 
 class _AboveAnchorLayout extends SingleChildLayoutDelegate {

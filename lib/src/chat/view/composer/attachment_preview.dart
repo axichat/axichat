@@ -2893,7 +2893,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                   ),
                   SizedBox(height: spacing.s),
                   SizedBox(
-                    width: contentWidth,
+                    width: maxWidth,
                     child: _ImageAttachmentPreviewFooter(
                       metadata: metadata,
                       details: messageDetails,
@@ -3328,6 +3328,7 @@ class _FileAttachmentState extends State<_FileAttachment>
     }
     final menuButton = AxiPopover(
       controller: _actionsController,
+      scrollableMenu: widget.galleryTapMode,
       closeOnTapOutside: true,
       padding: EdgeInsets.zero,
       decoration: ShadDecoration.none,
@@ -3934,6 +3935,7 @@ class _GalleryImageMenuState extends State<_GalleryImageMenu> {
     final sizing = context.sizing;
     return AxiPopover(
       controller: _controller,
+      scrollableMenu: true,
       padding: EdgeInsets.zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],

@@ -75,12 +75,14 @@ class AxiMenuDismissScope extends InheritedWidget {
     this.onTraverseOutside,
     this.autofocus = true,
     this.requestFocus = true,
+    this.revealWithinMenu = false,
     required super.child,
   });
 
   final VoidCallback dismiss;
   final bool autofocus;
   final bool requestFocus;
+  final bool revealWithinMenu;
   final ValueChanged<bool>? onTraverseOutside;
 
   static AxiMenuDismissScope? maybeOf(BuildContext context) =>
@@ -90,6 +92,7 @@ class AxiMenuDismissScope extends InheritedWidget {
   bool updateShouldNotify(AxiMenuDismissScope oldWidget) =>
       autofocus != oldWidget.autofocus ||
       requestFocus != oldWidget.requestFocus ||
+      revealWithinMenu != oldWidget.revealWithinMenu ||
       dismiss != oldWidget.dismiss ||
       onTraverseOutside != oldWidget.onTraverseOutside;
 }
@@ -190,11 +193,19 @@ class _AxiMenuState extends State<AxiMenu> {
     super.dispose();
   }
 
+  Future<bool> _revealItemInMenu(Object key) async {
+    final item = _focusController.itemContext(key)?.findRenderObject();
+    if (item == null || !item.attached || !_scrollController.hasClients) {
+      return false;
+    }
+    await _scrollController.position.ensureVisible(item);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final autofocus =
-        !widget.isInline &&
-        (AxiMenuDismissScope.maybeOf(context)?.autofocus ?? true);
+    final dismissScope = AxiMenuDismissScope.maybeOf(context);
+    final autofocus = !widget.isInline && (dismissScope?.autofocus ?? true);
     final items = <Widget>[
       for (final action in widget.actions) ...[
         if (!widget.isInline && action.sectionLabel != null)
@@ -242,7 +253,10 @@ class _AxiMenuState extends State<AxiMenu> {
       ],
       onTraverseOutside: widget.isInline
           ? null
-          : AxiMenuDismissScope.maybeOf(context)?.onTraverseOutside,
+          : dismissScope?.onTraverseOutside,
+      revealItem: !widget.isInline && dismissScope?.revealWithinMenu == true
+          ? _revealItemInMenu
+          : null,
       child: widget.isInline
           ? Wrap(
               alignment: widget.inlineAlignment,
@@ -287,9 +301,7 @@ class _AxiMenuState extends State<AxiMenu> {
           borderColor: context.colorScheme.border,
           child: Focus(
             focusNode: _menuFocusNode,
-            autofocus:
-                !autofocus &&
-                (AxiMenuDismissScope.maybeOf(context)?.requestFocus ?? true),
+            autofocus: !autofocus && (dismissScope?.requestFocus ?? true),
             onKeyEvent: _enterMenu,
             onFocusChange: (focused) {
               if (!focused ||
@@ -301,7 +313,11 @@ class _AxiMenuState extends State<AxiMenu> {
                 widget.initialItemKey!,
               );
               if (itemContext != null) {
-                unawaited(Scrollable.ensureVisible(itemContext));
+                if (dismissScope?.revealWithinMenu == true) {
+                  unawaited(_revealItemInMenu(widget.initialItemKey!));
+                } else {
+                  unawaited(Scrollable.ensureVisible(itemContext));
+                }
               }
             },
             child: menu,
