@@ -57,6 +57,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   bool get emitRetractionsFromCompleteSnapshot => true;
   bool get receivesNotifications => true;
   bool get fetchInventoryFirst => false;
+  bool get verifyPagedHistoryWithInventory => false;
   bool get fetchMissingItems => false;
   bool get failOnUnparsedItems => false;
 
@@ -98,6 +99,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required bool older,
     required int epoch,
     bool restartIfExhausted = false,
+    Duration? readTimeout,
   }) async {
     if (older && restartIfExhausted && historyExhaustedFor(epoch)) {
       _historyPage = _PubSubPagePosition(epoch);
@@ -110,6 +112,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         previous,
         older: older,
         retryIds: pending.items.map(itemIdOf),
+        readTimeout: readTimeout,
       );
       if (refreshed.isSuccess && _historyPage?.epoch == epoch) {
         _unappliedPages[older] = refreshed;
@@ -120,7 +123,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         ? previous
         : _PubSubPagePosition(epoch);
     if (previous == null || previous.epoch != epoch) _historyPage = page;
-    final result = await _readPage(page, older: older);
+    final result = await _readPage(
+      page,
+      older: older,
+      readTimeout: readTimeout,
+    );
     if (result.isSuccess &&
         _historyPage?.epoch == epoch &&
         (older ||
@@ -140,6 +147,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     _PubSubPagePosition position, {
     required bool older,
     Iterable<String>? retryIds,
+    required Duration? readTimeout,
   }) async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
@@ -152,6 +160,26 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       _traceSync('read-page', 'manager-unavailable');
       return failed;
     }
+    final readTimer = readTimeout == null ? null : (Stopwatch()..start());
+    Duration remainingReadTime() {
+      if (readTimeout == null) return PubSubManager.itemRequestTimeout;
+      final remaining = readTimeout - readTimer!.elapsed;
+      return remaining.isNegative ? Duration.zero : remaining;
+    }
+
+    Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> readItem(String id) {
+      final timeout = remainingReadTime();
+      if (timeout == Duration.zero) {
+        return Future.value(moxlib.Result(mox.UnknownPubSubError()));
+      }
+      return pubsub
+          .getItem(host, nodeId, id, emitOperationEvents: false)
+          .timeout(
+            timeout,
+            onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+          );
+    }
+
     Future<bool> accept(mox.PubSubItem item) async {
       if (item.node != nodeId || !item.hasValidOwnerPublisher(host)) {
         _traceSync('validate-item', 'unexpected-node-or-publisher');
@@ -159,12 +187,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       }
       var payload = item.payload;
       if (payload == null) {
-        final read = await pubsub
-            .getItem(host, nodeId, item.id, emitOperationEvents: false)
-            .timeout(
-              PubSubManager.itemRequestTimeout,
-              onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
-            );
+        final read = await readItem(item.id);
         if (read.isType<mox.PubSubError>()) {
           _traceSync('read-payload', read.get<mox.PubSubError>().runtimeType);
           return false;
@@ -196,32 +219,40 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return true;
     }
 
-    Future<bool> readById(String id) async {
-      final read = await pubsub
-          .getItem(host, nodeId, id, emitOperationEvents: false)
-          .timeout(
-            PubSubManager.itemRequestTimeout,
-            onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
-          );
-      if (read.isType<mox.PubSubError>()) {
-        final error = read.get<mox.PubSubError>();
-        if (error is! mox.ItemNotFoundError &&
-            error is! mox.NoItemReturnedError) {
-          return false;
+    Future<bool> readByIds(Queue<String> ids, int limit) async {
+      while (limit > 0 && ids.isNotEmpty) {
+        final requested = ids
+            .take(limit)
+            .take(maxConcurrentItemRequests)
+            .toList();
+        final reads = await Future.wait(requested.map(readItem));
+        for (var index = 0; index < reads.length; index++) {
+          final read = reads[index];
+          if (read.isType<mox.PubSubError>()) {
+            final error = read.get<mox.PubSubError>();
+            if (error is! mox.ItemNotFoundError &&
+                error is! mox.NoItemReturnedError) {
+              _traceSync('read-item', error.runtimeType);
+              return false;
+            }
+          } else {
+            final item = read.get<mox.PubSubItem>();
+            if (item.id != requested[index] || !await accept(item)) {
+              return false;
+            }
+          }
+          ids.removeFirst();
         }
-      } else if (read.get<mox.PubSubItem>().id != id ||
-          !await accept(read.get<mox.PubSubItem>())) {
-        return false;
+        limit -= requested.length;
       }
       return true;
     }
 
     if (retryIds != null) {
-      for (final id in retryIds) {
-        if (!await readById(id)) {
-          imported.clear();
-          return failed;
-        }
+      final ids = Queue.of(retryIds);
+      if (!await readByIds(ids, ids.length)) {
+        imported.clear();
+        return failed;
       }
       return success;
     }
@@ -254,34 +285,99 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       }
       if (!await accept(items.single)) return failed;
       position.headId = items.single.id;
+      position.seenItemIds.add(items.single.id);
       remaining--;
       final paging = await pubsub.supportsItemPaging(host, position.epoch);
       SafeLogging.traceRefresh('recent $nodeId paging=$paging');
-      if (!paging) return success;
-      for (final backwards in [false, true]) {
-        final edge = await pubsub.readSingleItemPage(
-          host,
-          nodeId,
-          backwards: backwards,
-        );
-        if (edge.item?.id == items.single.id && edge.cursor != null) {
-          position.cursor = edge.cursor;
-          position.seenCursors.add(edge.cursor!);
-          position.backwards = backwards;
-          break;
+      if (paging) {
+        for (final backwards in [false, true]) {
+          final edge = await pubsub.readSingleItemPage(
+            host,
+            nodeId,
+            backwards: backwards,
+          );
+          if (edge.item?.id == items.single.id && edge.cursor != null) {
+            position.cursor = edge.cursor;
+            position.seenCursors.add(edge.cursor!);
+            position.backwards = backwards;
+            break;
+          }
         }
       }
-      if (position.cursor == null) return success;
+      if (position.cursor == null && !verifyPagedHistoryWithInventory) {
+        return success;
+      }
     }
-    if (position.cursor == null) {
+
+    while (remaining > 0 && position.cursor != null) {
+      final timeout = remainingReadTime();
+      if (timeout == Duration.zero) return failed;
+      final page = await pubsub
+          .readSingleItemPage(
+            host,
+            nodeId,
+            backwards: position.backwards,
+            cursor: position.cursor,
+          )
+          .timeout(
+            timeout,
+            onTimeout: () =>
+                (item: null, cursor: null, error: mox.UnknownPubSubError()),
+          );
+      final item = page.item;
+      final error = page.error;
+      if (error != null) {
+        _traceSync('read-page', error.runtimeType);
+        if (error is mox.ItemNotFoundError ||
+            error is mox.MalformedResponseError) {
+          position.cursor = null;
+          if (verifyPagedHistoryWithInventory) break;
+        }
+        return failed;
+      }
+      if (item == null) {
+        position.cursor = null;
+        if (verifyPagedHistoryWithInventory) break;
+        position.hasMore = false;
+        return success;
+      }
+      if ((verifyPagedHistoryWithInventory &&
+              position.seenItemIds.contains(item.id)) ||
+          !position.seenCursors.add(page.cursor!)) {
+        position.cursor = null;
+        if (verifyPagedHistoryWithInventory) break;
+        return failed;
+      }
+      if (!await accept(item)) {
+        position.seenCursors.remove(page.cursor);
+        return failed;
+      }
+      position.seenItemIds.add(item.id);
+      position.cursor = page.cursor;
+      remaining--;
+    }
+    if (remaining > 0 && position.cursor == null) {
       final ids = position.remainingIds;
       if (ids.isEmpty) {
-        final inventory = await pubsub.readIdentifierPage(
-          host,
-          node: nodeId,
-          after: position.inventoryCursor,
-          limit: remaining,
-        );
+        final timeout = remainingReadTime();
+        if (timeout == Duration.zero) return failed;
+        final inventory = await pubsub
+            .readIdentifierPage(
+              host,
+              node: nodeId,
+              after: position.inventoryCursor,
+              limit: verifyPagedHistoryWithInventory
+                  ? PubSubManager.itemInventoryPageSize
+                  : remaining,
+            )
+            .timeout(
+              timeout,
+              onTimeout: () => (
+                ids: const <String>[],
+                next: null,
+                error: mox.UnknownPubSubError(),
+              ),
+            );
         if (inventory.error case final error?) {
           _traceSync('read-inventory', error.runtimeType);
           return failed;
@@ -291,48 +387,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           return failed;
         }
         position.inventoryCursor = inventory.next;
-        ids.addAll(
-          inventory.ids.where(
-            (id) => id != position.headId && position.seenInventoryIds.add(id),
-          ),
-        );
+        ids.addAll(inventory.ids.where(position.seenItemIds.add));
       }
-      for (final id in ids.take(remaining).toList()) {
-        if (!await readById(id)) return failed;
-        ids.removeFirst();
-      }
+      if (!await readByIds(ids, remaining)) return failed;
       position.hasMore = ids.isNotEmpty || position.inventoryCursor != null;
-      return success;
-    }
-    while (remaining-- > 0) {
-      final page = await pubsub.readSingleItemPage(
-        host,
-        nodeId,
-        backwards: position.backwards,
-        cursor: position.cursor,
-      );
-      if (page.error != null) {
-        _traceSync('read-page', page.error.runtimeType);
-        if (page.error is mox.ItemNotFoundError ||
-            page.error is mox.MalformedResponseError) {
-          position.cursor = null;
-        }
-        return failed;
-      }
-      final item = page.item;
-      if (item == null) {
-        position.hasMore = false;
-        break;
-      }
-      if (!position.seenCursors.add(page.cursor!)) {
-        position.cursor = null;
-        return failed;
-      }
-      if (!await accept(item)) {
-        position.seenCursors.remove(page.cursor);
-        return failed;
-      }
-      position.cursor = page.cursor;
     }
     return success;
   }
@@ -1438,6 +1496,6 @@ final class _PubSubPagePosition {
   final remainingIds = Queue<String>();
   String? inventoryCursor;
   final seenInventoryCursors = <String>{};
-  final seenInventoryIds = <String>{};
+  final seenItemIds = <String>{};
   bool hasMore = true;
 }

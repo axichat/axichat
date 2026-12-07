@@ -45,7 +45,7 @@ class CapabilityDecision {
 class PubSubManager extends mox.PubSubManager {
   PubSubManager();
 
-  static const int _itemInventoryPageSize = 128;
+  static const int itemInventoryPageSize = 128;
   static const int _maxItemInventoryPages = 128;
   static const Duration itemRequestTimeout = Duration(seconds: 30);
   static const String _rsmXmlns = 'http://jabber.org/protocol/rsm';
@@ -256,7 +256,7 @@ class PubSubManager extends mox.PubSubManager {
         jid,
         node: node,
         after: after,
-        limit: terminalProbe ? 1 : _itemInventoryPageSize,
+        limit: terminalProbe ? 1 : itemInventoryPageSize,
       );
       if (result.error != null) {
         return (ids: ids, isComplete: false, error: result.error);
@@ -290,7 +290,7 @@ class PubSubManager extends mox.PubSubManager {
     mox.JID jid, {
     String? node,
     String? after,
-    int limit = _itemInventoryPageSize,
+    int limit = itemInventoryPageSize,
   }) async {
     final ids = <String>[];
     final mox.XMLNode? response;

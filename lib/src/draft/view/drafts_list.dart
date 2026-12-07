@@ -28,19 +28,22 @@ class DraftsList extends StatefulWidget {
   State<DraftsList> createState() => _DraftsListState();
 }
 
-enum _OlderDraftsStatus { idle, loading, checked, exhausted, failed }
+enum _OlderDraftsStatus { idle, loading, checked, exhausted }
 
 class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
   final Set<int> _deletingDraftIds = <int>{};
   final Set<int> _duplicatingDraftIds = <int>{};
 
-  _OlderDraftsStatus _olderStatus = _OlderDraftsStatus.idle;
+  _OlderDraftsStatus? _olderStatus;
 
-  Future<void> _loadOlder({required bool search}) async {
+  Future<void> _loadOlder({
+    required bool search,
+    required _OlderDraftsStatus previousStatus,
+  }) async {
     if (_olderStatus == _OlderDraftsStatus.loading) return;
     setState(() => _olderStatus = _OlderDraftsStatus.loading);
-    var status = _OlderDraftsStatus.failed;
+    var status = previousStatus;
     try {
       final result = await context.read<DraftCubit>().loadOlderDrafts(
         search: search,
@@ -49,8 +52,13 @@ class _DraftsListState extends State<DraftsList> {
       status = switch (result) {
         DraftHistoryLoadResult.checked => _OlderDraftsStatus.checked,
         DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
-        DraftHistoryLoadResult.failed => _OlderDraftsStatus.failed,
+        DraftHistoryLoadResult.failed => previousStatus,
       };
+      if (mounted && result == DraftHistoryLoadResult.failed) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.draftHistoryLoadFailed),
+        );
+      }
     } finally {
       if (mounted) setState(() => _olderStatus = status);
     }
@@ -226,13 +234,12 @@ class _DraftsListState extends State<DraftsList> {
               .watch<DraftCubit>()
               .canLoadDraftHistory;
           final status =
-              _olderStatus == _OlderDraftsStatus.idle &&
-                  canLoadHistory &&
-                  !context.watch<DraftCubit>().hasOlderDrafts
-              ? _OlderDraftsStatus.exhausted
-              : _olderStatus;
-          final historyUnavailable = switch (status) {
-            _OlderDraftsStatus.idle || _OlderDraftsStatus.loading => null,
+              _olderStatus ??
+              (canLoadHistory && !context.watch<DraftCubit>().hasOlderDrafts
+                  ? _OlderDraftsStatus.exhausted
+                  : _OlderDraftsStatus.idle);
+          final historyUnavailable = switch (_olderStatus) {
+            null || _OlderDraftsStatus.loading => null,
             _ when !ready => context.l10n.draftHistoryReconnect,
             _ when !canLoadHistory => context.l10n.draftHistoryUnavailable,
             _ => null,
@@ -242,7 +249,7 @@ class _DraftsListState extends State<DraftsList> {
             olderStatus: status,
             historyUnavailable: historyUnavailable,
             onOlder: ready && canLoadHistory
-                ? () => _loadOlder(search: searching)
+                ? () => _loadOlder(search: searching, previousStatus: status)
                 : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
             openingDraftIds: _openingDraftIds,
@@ -321,7 +328,9 @@ class _DraftsListBody extends StatelessWidget {
         ? spacing.xs
         : spacing.s;
     final showFooter =
-        onOlder != null || olderStatus != _OlderDraftsStatus.idle;
+        onOlder != null ||
+        historyUnavailable != null ||
+        olderStatus != _OlderDraftsStatus.idle;
     final sentIssues = syncIssues.where(
       (issue) => issue.value.kind == DraftReplicaKind.sent,
     );
@@ -498,7 +507,6 @@ class _OlderDraftsFooter extends StatelessWidget {
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
               child: Text(switch (status) {
                 _OlderDraftsStatus.loading => l10n.draftHistoryLoading,
-                _OlderDraftsStatus.failed => l10n.draftHistoryRetry,
                 _OlderDraftsStatus.checked =>
                   searching ? l10n.draftSearchOlder : l10n.draftHistoryLoadMore,
                 _OlderDraftsStatus.exhausted => l10n.draftHistoryCheckAgain,

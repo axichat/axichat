@@ -1617,6 +1617,9 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   bool get fetchInventoryFirst => true;
 
   @override
+  bool get verifyPagedHistoryWithInventory => true;
+
+  @override
   int get maxConcurrentItemRequests => 8;
 
   @override
