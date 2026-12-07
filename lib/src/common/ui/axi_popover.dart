@@ -256,6 +256,42 @@ final class _AxiTapRegionGroups extends StatelessWidget {
   }
 }
 
+class AxiMenuPopover extends StatefulWidget {
+  const AxiMenuPopover({
+    super.key,
+    required this.actions,
+    required this.triggerBuilder,
+  });
+
+  final List<AxiMenuAction> actions;
+  final Widget Function(VoidCallback toggle) triggerBuilder;
+
+  @override
+  State<AxiMenuPopover> createState() => _AxiMenuPopoverState();
+}
+
+class _AxiMenuPopoverState extends State<AxiMenuPopover> {
+  final _controller = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiPopover(
+      controller: _controller,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const [],
+      popover: (_) => AxiMenu(actions: widget.actions),
+      child: widget.triggerBuilder(_controller.toggle),
+    );
+  }
+}
+
 class AxiPopover extends StatefulWidget {
   const AxiPopover({
     super.key,

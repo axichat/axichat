@@ -869,28 +869,14 @@ class _MeetingEditButton extends StatelessWidget {
   }
 }
 
-class _MeetingCancelMenu extends StatefulWidget {
+class _MeetingCancelMenu extends StatelessWidget {
   const _MeetingCancelMenu({super.key, required this.meeting});
 
   final MeetingDetails meeting;
 
   @override
-  State<_MeetingCancelMenu> createState() => _MeetingCancelMenuState();
-}
-
-class _MeetingCancelMenuState extends State<_MeetingCancelMenu> {
-  final _menu = AxiPopoverController();
-
-  @override
-  void dispose() {
-    _menu.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final meeting = widget.meeting;
     return BlocSelector<MeetingBloc, MeetingState, ({bool canSend, bool busy})>(
       selector: (state) {
         final action = state.actionFor(meeting.key.value);
@@ -901,28 +887,22 @@ class _MeetingCancelMenuState extends State<_MeetingCancelMenu> {
               action?.status.isSending == true,
         );
       },
-      builder: (context, status) => AxiPopover(
-        controller: _menu,
-        padding: EdgeInsets.zero,
-        decoration: ShadDecoration.none,
-        shadows: const [],
-        popover: (_) => AxiMenu(
-          actions: [
-            AxiMenuAction(
-              key: MeetingActionKind.cancellation,
-              label: l10n.meetingCancelAction,
-              destructive: true,
-              enabled: status.canSend && !status.busy,
-              onPressed: () => showMeetingCancellationSheet(context, meeting),
-            ),
-          ],
-        ),
-        child: AxiIconButton.ghost(
+      builder: (context, status) => AxiMenuPopover(
+        actions: [
+          AxiMenuAction(
+            key: MeetingActionKind.cancellation,
+            label: l10n.meetingCancelAction,
+            destructive: true,
+            enabled: status.canSend && !status.busy,
+            onPressed: () => showMeetingCancellationSheet(context, meeting),
+          ),
+        ],
+        triggerBuilder: (toggle) => AxiIconButton.ghost(
           iconData: Icons.more_horiz,
           semanticLabel: l10n.commonMoreOptions,
           tooltip: l10n.commonMoreOptions,
           loading: status.busy,
-          onPressed: status.canSend && !status.busy ? _menu.toggle : null,
+          onPressed: status.canSend && !status.busy ? toggle : null,
         ),
       ),
     );
