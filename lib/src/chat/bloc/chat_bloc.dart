@@ -7986,6 +7986,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (requiresEmail) {
         final EmailService emailService = service!;
+        final sendSession = await emailService.beginComposerSend(
+          ExistingSendConversation(chat.chatId),
+        );
         var emailTextSent = false;
         var emailAttachmentsSent = !attachmentsViaEmail;
         Attachment? bundledEmailAttachment;
@@ -8042,6 +8045,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               return;
             }
             final result = await _sendFanOut(
+              sendSession: sendSession,
               recipients: unitRecipients,
               text: effectiveEmailBody,
               htmlBody: effectiveEmailHtmlBody,
@@ -8061,12 +8065,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           } else {
             final submission = quotedDraft != null
                 ? await emailService.sendReply(
+                    sendSession: sendSession,
                     chatId: chat.chatId,
                     body: trimmedText,
                     quotedMessage: quotedDraft,
                     subject: subject,
                   )
                 : await emailService.sendMessage(
+                    sendSession: sendSession,
                     chatId: chat.chatId,
                     body: emailBody,
                     subject: subject,
@@ -8095,6 +8101,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           if (hasQueuedEmailAttachments) {
             final attachmentsSent = shouldBundleEmailAttachments
                 ? await _sendBundledEmailAttachments(
+                    sendSession: sendSession,
                     attachments: queuedAttachments,
                     pendingAttachments: attachments,
                     bundledAttachment: bundledEmailAttachment!,
@@ -8109,6 +8116,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                     progress: sendProgress,
                   )
                 : await _sendQueuedAttachments(
+                    sendSession: sendSession,
                     attachments: queuedAttachments,
                     pendingAttachments: attachments,
                     chat: chat,
@@ -8228,9 +8236,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (requiresEmail) {
         emit(
           state.copyWith(
-            composerError: error is EmailServiceSubjectTooLongException
-                ? ChatMessageKey.messageEmailSubjectTooLong
-                : ChatMessageKey.chatComposerSendFailed,
+            composerError: switch (error) {
+              EmailServiceSubjectTooLongException() =>
+                ChatMessageKey.messageEmailSubjectTooLong,
+              EmailServiceExternalSendingUnavailableException() =>
+                ChatMessageKey.externalSendingUnavailable,
+              _ => ChatMessageKey.chatComposerSendFailed,
+            },
           ),
         );
       }
@@ -9786,6 +9798,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       failureMessage = ChatMessageKey.chatAttachmentSendFailed;
     } on EmailServiceExternalSendingUnavailableException {
       failureMessage = ChatMessageKey.externalSendingUnavailable;
+    } on EmailProvisioningAccountUnavailableException {
+      failureMessage = ChatMessageKey.chatComposerEmailUnavailable;
     } on EmailServiceStoppingException catch (error, stackTrace) {
       _log.safeWarning(_emailResendFailedLogMessage, error, stackTrace);
       failureMessage = ChatMessageKey.chatEmailResendFailedDetails;
@@ -10379,6 +10393,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
+    EmailSubmissionSession? sendSession,
     bool retainOnSuccess = false,
     String? htmlCaption,
   }) async {
@@ -10412,6 +10427,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                   : syntheticAttachmentReply.body,
             );
       final result = await _sendFanOut(
+        sendSession: sendSession,
         recipients: recipients,
         attachment: effectiveAttachment,
         htmlCaption: effectiveHtmlCaption,
@@ -10439,6 +10455,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     try {
       final submission = await service.sendAttachment(
+        sendSession: sendSession,
         chatId: chat.chatId,
         attachment: current.attachment,
         subject: subject,
@@ -10547,6 +10564,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
+    required EmailSubmissionSession sendSession,
     bool retainOnSuccess = false,
     String? captionForFirstAttachment,
     String? htmlCaptionForFirstAttachment,
@@ -10577,6 +10595,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             )
           : attachment;
       final result = await _sendEmailAttachment(
+        sendSession: sendSession,
         pending: pendingWithCaption,
         pendingAttachments: pendingAttachments,
         chat: chat,
@@ -10623,6 +10642,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
     required String? subject,
     required Message? quotedDraft,
+    required EmailSubmissionSession sendSession,
     bool retainOnSuccess = false,
     String? captionForBundle,
     String? htmlCaptionForBundle,
@@ -10661,6 +10681,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final effectiveHtmlCaption =
             syntheticAttachmentReply?.htmlBody ?? htmlCaptionForBundle;
         final result = await _sendFanOut(
+          sendSession: sendSession,
           recipients: unitRecipients,
           attachment: resolvedAttachment,
           htmlCaption: effectiveHtmlCaption,
@@ -10702,6 +10723,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       try {
         final submission = await service.sendAttachment(
+          sendSession: sendSession,
           chatId: chat.chatId,
           attachment: captionForBundle == null
               ? bundledAttachment
@@ -11959,6 +11981,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<_ChatEmailSendUnitResult> _sendFanOut({
     required List<ComposerRecipient> recipients,
+    EmailSubmissionSession? sendSession,
     String? text,
     String? htmlBody,
     Attachment? attachment,
@@ -11989,6 +12012,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     try {
       final report = await service.fanOutSend(
+        sendSession: sendSession,
         source: ExistingSendConversation(chat.chatId),
         targets: targets,
         body: text,
@@ -12423,6 +12447,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final chat = state.chat;
     final service = _emailService;
     if (chat == null || service == null) return false;
+    final sendSession = await service.beginComposerSend(
+      ExistingSendConversation(chat.chatId),
+    );
     final resolvedBody = message.plainText;
     final normalizedHtml = message.normalizedHtmlBody;
     final hasBody = resolvedBody.trim().isNotEmpty;
@@ -12435,6 +12462,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     shareContext ??= await service.shareContextForMessage(message);
     try {
       final resent = await service.resendMessages(
+        sendSession: sendSession,
         chatId: chat.chatId,
         messages: [message],
       );
@@ -12461,6 +12489,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 ? attachment.copyWith(caption: caption)
                 : attachment;
             final messageId = await service.sendAttachment(
+              sendSession: sendSession,
               chatId: chat.chatId,
               attachment: captionedAttachment,
               subject: message.subject ?? shareContext?.subject,
@@ -12482,6 +12511,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (hasBody || message.subject?.isNotEmpty == true) {
         final messageId = await service.sendMessage(
+          sendSession: sendSession,
           chatId: chat.chatId,
           body: resolvedBody,
           subject: message.subject ?? shareContext?.subject,
@@ -12494,6 +12524,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return _acceptEmailSubmission(messageId, emit);
       }
     } on EmailServiceExternalSendingUnavailableException {
+      rethrow;
+    } on EmailProvisioningAccountUnavailableException {
       rethrow;
     } on DeltaChatException catch (error, stackTrace) {
       _log.warning(_emailResendFailedLogMessage, error, stackTrace);

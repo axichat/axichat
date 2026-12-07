@@ -14,6 +14,7 @@ import 'package:axichat/src/email/models/email_submission_result.dart';
 import 'package:axichat/src/email/service/email_service.dart'
     show EmailServiceExternalSendingUnavailableException;
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
+import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
@@ -691,7 +692,7 @@ Map<String, bool> _boolMapValue(Object? value) {
 
 class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   final _submissionAuthorizers =
-      <int, Future<DateTime?> Function(int accountId)>{};
+      <int, Future<HostedSendingGrant?> Function(int accountId)>{};
   int _nextSubmissionAuthorizationId = 0;
 
   EmailDeltaWorkerRuntime({
@@ -1125,8 +1126,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
           return null;
         }
         final authorize = _submissionAuthorizers[requestId];
-        final deadline = await authorize?.call(accountId);
-        return deadline?.millisecondsSinceEpoch;
+        final grant = await authorize?.call(accountId);
+        if (grant == null ||
+            _logoutBlocked ||
+            _disposed ||
+            !identical(_peer, peer) ||
+            !identical(_submissionAuthorizers[requestId], authorize)) {
+          return null;
+        }
+        return {'expiresAt': grant.expiresAt?.millisecondsSinceEpoch};
       });
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
       peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (params) {
@@ -1391,7 +1399,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   Future<T> _withSubmissionAuthorization<T>(
-    Future<DateTime?> Function(int accountId)? authorize,
+    Future<HostedSendingGrant?> Function(int accountId)? authorize,
     Future<T> Function(int? requestId) submit,
   ) async {
     if (authorize == null) return submit(null);
@@ -1987,7 +1995,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
   }) => _withSubmissionAuthorization(
     authorizeSubmission,
     (requestId) => _invokeSubmission('sendText', {
@@ -2021,7 +2029,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
   }) => _withSubmissionAuthorization(
     authorizeSubmission,
     (requestId) => _invokeSubmission('sendAttachment', {
@@ -2057,7 +2065,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
   }) => _withSubmissionAuthorization(
     authorizeSubmission,
     (requestId) => _invokeSubmission('sendCalendarAttachment', {
@@ -2268,7 +2276,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<bool> resendMessages(
     List<int> messageIds, {
     int? accountId,
-    Future<DateTime?> Function(int accountId)? authorizeSubmission,
+    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
   }) => _withSubmissionAuthorization(
     authorizeSubmission,
     (requestId) => _invoke<bool>('resendMessages', {
@@ -2822,7 +2830,7 @@ final class _EmailDeltaWorkerServer {
     }
   }
 
-  Future<DateTime?> Function(int)? _submissionAuthorizer(
+  Future<HostedSendingGrant?> Function(int)? _submissionAuthorizer(
     Map<String, Object?> payload,
   ) {
     final requestId = payload['authorizationId'] as int?;
@@ -2830,9 +2838,9 @@ final class _EmailDeltaWorkerServer {
     return (accountId) async {
       final peer = _peer;
       if (_logoutCancellation != null || peer == null) return null;
-      final Object? deadline;
+      final Object? grant;
       try {
-        deadline = await peer
+        grant = await peer
             .sendRequest(_emailDeltaRpcAuthorizeSubmissionMethod, {
               'requestId': requestId,
               'accountId': accountId,
@@ -2845,8 +2853,14 @@ final class _EmailDeltaWorkerServer {
       } on StateError {
         return null;
       }
-      if (_logoutCancellation != null || deadline is! int) return null;
-      return DateTime.fromMillisecondsSinceEpoch(deadline, isUtc: true);
+      if (_logoutCancellation != null) return null;
+      return switch (grant) {
+        {'expiresAt': null} => const HostedSendingGrant.untilDenied(),
+        {'expiresAt': final int deadline} => HostedSendingGrant.expiring(
+          DateTime.fromMillisecondsSinceEpoch(deadline, isUtc: true),
+        ),
+        _ => null,
+      };
     };
   }
 

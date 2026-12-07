@@ -10999,7 +10999,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hostedAccessBillingUnavailable =>
-      'La facturación no está habilitada en este servidor. Los permisos ya confirmados se mantienen hasta su vencimiento.';
+      'El servidor de Axichat no puede comprobar el permiso de envío en este momento.';
 
   @override
   String get hostedAccessRateLimited =>
@@ -11007,7 +11007,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hostedAccessTemporaryFailure =>
-      'No se pudo comprobar el permiso de envío. Los permisos ya confirmados se mantienen hasta su vencimiento.';
+      'No se pudo comprobar el permiso de envío. Inténtalo de nuevo cuando haya conexión con Axichat.';
 
   @override
   String get hostedAccessSyncPending =>

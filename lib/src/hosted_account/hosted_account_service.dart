@@ -11,8 +11,11 @@ import 'package:axichat/src/common/hosted_endpoint_config.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:crypto/crypto.dart';
 import 'package:equatable/equatable.dart';
+import 'package:hive_ce/hive.dart' show HiveError;
 import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
+import 'package:hydrated_bloc/hydrated_bloc.dart' show Storage;
+import 'package:logging/logging.dart';
 
 enum HostedRefreshFailure {
   credentialsRequired,
@@ -47,10 +50,13 @@ final class HostedEntitlement extends Equatable {
 
   bool get isIncluded => accessPolicy == 'included';
 
+  bool get _isConfirmed => isIncluded || billingSynced;
+
   bool get billingSyncPending => !isIncluded && !billingSynced;
 
   bool allowsExternalSending(DateTime now) =>
-      externalSending && expiresAt != null && now.isBefore(expiresAt!);
+      externalSending &&
+      (isIncluded || (expiresAt != null && now.isBefore(expiresAt!)));
 
   factory HostedEntitlement.fromJson(Object? value) {
     if (value
@@ -126,6 +132,19 @@ final class HostedEntitlement extends Equatable {
   ];
 }
 
+final class HostedSendingGrant {
+  const HostedSendingGrant.untilDenied() : expiresAt = null;
+
+  const HostedSendingGrant.expiring(DateTime this.expiresAt);
+
+  final DateTime? expiresAt;
+
+  bool allowsSubmissionAt(DateTime now) {
+    final deadline = expiresAt;
+    return deadline == null || now.isBefore(deadline);
+  }
+}
+
 final class HostedAccountSnapshot extends Equatable {
   const HostedAccountSnapshot({
     this.accountJid,
@@ -164,20 +183,26 @@ class HostedAccountService {
   HostedAccountService({
     required http.Client httpClient,
     required CredentialStore credentialStore,
+    required Storage denialStorage,
     required this.environment,
     Duration requestTimeout = const Duration(seconds: 30),
     DateTime Function()? now,
   }) : _httpClient = httpClient,
        _credentialStore = credentialStore,
+       _denialStorage = denialStorage,
        _requestTimeout = requestTimeout,
        _now = now ?? DateTime.now;
 
   final http.Client _httpClient;
   final CredentialStore _credentialStore;
+  final Storage _denialStorage;
+  final _log = Logger('HostedAccountService');
+  final _confirmedDenials = <String, HostedEntitlement>{};
   final HostedEnvironment environment;
   final Duration _requestTimeout;
   final DateTime Function() _now;
   final AsyncQueue _grantStorage = AsyncQueue();
+  final AsyncQueue _denialWrites = AsyncQueue();
   final _changes = StreamController<HostedAccountSnapshot>.broadcast(
     sync: true,
   );
@@ -199,7 +224,7 @@ class HostedAccountService {
   Future<void>? _refresh;
   Future<void>? _restoring;
   Completer<void>? _abort;
-  Timer? _expiryTimer;
+  Timer? _accessTimer;
   Timer? _retryTimer;
 
   bool? externalSendingAllowedFor(String accountJid) {
@@ -210,12 +235,17 @@ class HostedAccountService {
     return snapshot.entitlement?.allowsExternalSending(_now().toUtc());
   }
 
-  DateTime? externalSendingDeadlineFor(String accountJid) {
+  HostedSendingGrant? externalSendingGrantFor(String accountJid) {
     if (externalSendingAllowedFor(accountJid) != true ||
         normalizedAccountJid(accountJid) != snapshot.accountJid) {
       return null;
     }
-    return snapshot.entitlement?.expiresAt;
+    final entitlement = snapshot.entitlement;
+    if (entitlement?.isIncluded == true) {
+      return const HostedSendingGrant.untilDenied();
+    }
+    final deadline = entitlement?.expiresAt;
+    return deadline == null ? null : HostedSendingGrant.expiring(deadline);
   }
 
   static String? normalizedAccountJid(String? value) {
@@ -236,6 +266,89 @@ class HostedAccountService {
       utf8.encode('${environment.apiBase}\u0000$accountJid'),
     );
     return CredentialStore.registerKey('hosted_entitlement_v1_$scope');
+  }
+
+  String _denialKey(RegisteredCredentialKey key) => '${key.value}.denied';
+
+  Future<void> _clearSavedDenial(
+    String principal,
+    RegisteredCredentialKey key,
+    HostedEntitlement? coveredDenial,
+  ) => _denialWrites.run(() async {
+    if (!identical(_confirmedDenials[principal], coveredDenial)) return;
+    try {
+      await _denialStorage.delete(_denialKey(key));
+      if (identical(_confirmedDenials[principal], coveredDenial)) {
+        _confirmedDenials.remove(principal);
+      }
+    } on IOException {
+      _log.warning('Could not clear the local sending denial.');
+    } on HiveError {
+      _log.warning('Could not clear the local sending denial.');
+    }
+  });
+
+  Future<HostedEntitlement?> _readDecision(String principal) async {
+    final pendingDenial = _confirmedDenials[principal];
+    if (pendingDenial != null) return pendingDenial;
+    final key = _grantKey(principal);
+    final denial = _denialStorage.read(_denialKey(key));
+    if (denial != null) {
+      final entitlement = HostedEntitlement.fromJson(denial);
+      if (entitlement.externalSending) {
+        throw const FormatException('Invalid saved denial.');
+      }
+      return entitlement;
+    }
+    final stored = await _grantStorage.run(
+      () => _credentialStore.read(key: key),
+    );
+    if (_confirmedDenials[principal] case final newerDenial?)
+      return newerDenial;
+    return stored == null
+        ? null
+        : HostedEntitlement.fromJson(jsonDecode(stored));
+  }
+
+  Future<void> _persistDecision(
+    String principal,
+    HostedEntitlement entitlement,
+  ) async {
+    final key = _grantKey(principal);
+    final decision = entitlement.toJson();
+    final earlierDenial = _confirmedDenials[principal];
+    Future<bool>? localDenial;
+    if (!entitlement.externalSending && entitlement._isConfirmed) {
+      _confirmedDenials[principal] = entitlement;
+      final denialKey = _denialKey(key);
+      localDenial = _denialWrites.run(() async {
+        try {
+          await _denialStorage.write(denialKey, decision);
+          return _denialStorage.read(denialKey) != null;
+        } on IOException {
+          _log.warning('Could not persist the local sending denial.');
+        } on HiveError {
+          _log.warning('Could not persist the local sending denial.');
+        }
+        return false;
+      });
+    }
+    final saved = await _grantStorage.run(() async {
+      final written = await _credentialStore.write(
+        key: key,
+        value: jsonEncode(decision),
+      );
+      if (written || entitlement.externalSending) return written;
+      return _credentialStore.delete(key: key);
+    });
+    if (saved && entitlement.externalSending && entitlement._isConfirmed) {
+      await _clearSavedDenial(principal, key, earlierDenial);
+    }
+    if (localDenial != null && !await localDenial && !saved) {
+      _log.warning(
+        'The confirmed sending denial could only be kept in memory.',
+      );
+    }
   }
 
   Future<void> activate({
@@ -290,22 +403,26 @@ class HostedAccountService {
   }) async {
     if (persistGrant) {
       try {
-        final stored = await _grantStorage
-            .run(() => _credentialStore.read(key: _grantKey(principal)))
-            .timeout(const Duration(seconds: 5));
+        final stored = await _readDecision(
+          principal,
+        ).timeout(const Duration(seconds: 5));
         if (generation != _generation) return;
         if (stored != null) {
           _publish(
             HostedAccountSnapshot(
               accountJid: principal,
-              entitlement: HostedEntitlement.fromJson(jsonDecode(stored)),
+              entitlement: stored,
               refreshing: true,
             ),
           );
-          _scheduleExpiry();
+          _scheduleAccessCheck();
         }
       } on FormatException {
       } on TimeoutException {
+      } on IOException {
+        _log.warning('Could not read the local sending decision.');
+      } on HiveError {
+        _log.warning('Could not read the local sending decision.');
       }
     } else {
       try {
@@ -320,9 +437,9 @@ class HostedAccountService {
   void deactivate() {
     _generation++;
     _abortRequest();
-    _expiryTimer?.cancel();
+    _accessTimer?.cancel();
     _retryTimer?.cancel();
-    _expiryTimer = null;
+    _accessTimer = null;
     _retryTimer = null;
     _refresh = null;
     _restoring = null;
@@ -337,9 +454,16 @@ class HostedAccountService {
       throw const FormatException('Invalid account identity.');
     }
     if (snapshot.accountJid == principal) deactivate();
+    final key = _grantKey(principal);
+    final earlierDenial = _confirmedDenials[principal];
     try {
       await _grantStorage
-          .run(() => _credentialStore.delete(key: _grantKey(principal)))
+          .run(() => _credentialStore.delete(key: key))
+          .then((deleted) async {
+            if (deleted) {
+              await _clearSavedDenial(principal, key, earlierDenial);
+            }
+          })
           .timeout(const Duration(seconds: 5));
     } on TimeoutException {
     }
@@ -365,7 +489,7 @@ class HostedAccountService {
         retryAt: snapshot.retryAt,
       ),
     );
-    _scheduleExpiry();
+    _scheduleAccessCheck();
     if (snapshot.retryAt case final retryAt? when retryAt.isAfter(_now())) {
       _scheduleRetry(retryAt.difference(_now()), _generation);
     }
@@ -506,24 +630,39 @@ class HostedAccountService {
           final entitlement = HostedEntitlement.fromJson(
             jsonDecode(response.body),
           );
+          final previous = snapshot.entitlement;
+          if (previous != null && !entitlement.isIncluded) {
+            if (!entitlement._isConfirmed &&
+                (previous.isIncluded ||
+                    (previous._isConfirmed && !previous.externalSending))) {
+              _failed(HostedRefreshFailure.temporary);
+              _scheduleRetry(const Duration(minutes: 1), generation);
+              return;
+            }
+            if (previous.isIncluded &&
+                previous.externalSending &&
+                entitlement.externalSending) {
+              _publish(
+                HostedAccountSnapshot(
+                  accountJid: accountJid,
+                  entitlement: previous,
+                ),
+              );
+              _scheduleRetry(const Duration(minutes: 1), generation);
+              return;
+            }
+          }
+          final persistence = _persistGrant
+              ? _persistDecision(accountJid, entitlement)
+              : null;
           _publish(
             HostedAccountSnapshot(
               accountJid: accountJid,
               entitlement: entitlement,
             ),
           );
-          _scheduleExpiry();
-          if (_persistGrant) {
-            await _grantStorage
-                .run(() async {
-                  if (generation != _generation) return;
-                  await _credentialStore.write(
-                    key: _grantKey(accountJid),
-                    value: jsonEncode(entitlement.toJson()),
-                  );
-                })
-                .timeout(const Duration(seconds: 5));
-          }
+          _scheduleAccessCheck();
+          await persistence?.timeout(const Duration(seconds: 5));
           if (generation == _generation && entitlement.billingSyncPending) {
             _scheduleRetry(const Duration(minutes: 1), generation);
           }
@@ -578,13 +717,25 @@ class HostedAccountService {
     );
   }
 
-  void _scheduleExpiry() {
-    _expiryTimer?.cancel();
-    final expiry = snapshot.entitlement?.expiresAt;
-    if (expiry == null || !expiry.isAfter(_now())) return;
+  void _scheduleAccessCheck() {
+    _accessTimer?.cancel();
+    final entitlement = snapshot.entitlement;
+    final deadline = entitlement?.expiresAt;
+    final now = _now();
+    if (entitlement == null ||
+        !entitlement.externalSending ||
+        deadline == null ||
+        !deadline.isAfter(now)) {
+      return;
+    }
     final generation = _generation;
-    _expiryTimer = Timer(expiry.difference(_now()), () {
-      if (generation == _generation) _publish(snapshot);
+    _accessTimer = Timer(deadline.difference(now), () {
+      if (generation != _generation) return;
+      if (entitlement.isIncluded) {
+        unawaited(refresh());
+      } else {
+        _publish(snapshot);
+      }
     });
   }
 

@@ -1611,6 +1611,7 @@ class DeltaContextHandle implements ffi.Finalizable {
     bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
+    Future<void> Function()? beforeSubmit,
   }) async {
     _ensureState(_opened, _deltaSendTextOperation);
     final deltaMessage = _bindings.dc_msg_new(_context, DeltaMessageType.text);
@@ -1639,6 +1640,10 @@ class DeltaContextHandle implements ffi.Finalizable {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       );
+      if (beforeSubmit != null) {
+        await beforeSubmit();
+        _ensureState(_opened, _deltaSendTextOperation);
+      }
       final msgId = _bindings.dc_send_msg(_context, chatId, deltaMessage);
       _ensurePositive(msgId, _deltaSendTextOperation, _lastError);
       return msgId;
@@ -1661,6 +1666,7 @@ class DeltaContextHandle implements ffi.Finalizable {
     bool allowAutomaticThreading = true,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
+    Future<void> Function()? beforeSubmit,
   }) async {
     _ensureState(_opened, _deltaSendAttachmentOperation);
     if (quotedMessageId != null && replyToRfc724Mid != null) {
@@ -1714,6 +1720,10 @@ class DeltaContextHandle implements ffi.Finalizable {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       );
+      if (beforeSubmit != null) {
+        await beforeSubmit();
+        _ensureState(_opened, _deltaSendAttachmentOperation);
+      }
       final msgId = _bindings.dc_send_msg(_context, chatId, message);
       _ensurePositive(msgId, _deltaSendFileOperation, _lastError);
       return msgId;
@@ -2772,12 +2782,19 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
   }
 
-  Future<bool> resendMessages(List<int> messageIds) async {
+  Future<bool> resendMessages(
+    List<int> messageIds, {
+    Future<void> Function()? beforeSubmit,
+  }) async {
     if (_supportsResend == false || messageIds.isEmpty) return false;
     final idsPointer = malloc<ffi.Uint32>(messageIds.length);
     try {
       for (var i = 0; i < messageIds.length; i++) {
         idsPointer[i] = messageIds[i];
+      }
+      if (beforeSubmit != null) {
+        await beforeSubmit();
+        _ensureState(_opened, 'resend messages');
       }
       final result = _bindings.dc_resend_msgs(
         _context,

@@ -1091,8 +1091,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else {
                   final externalSendingRestricted =
-                      isLinkedEmailChat && !state.emailChatSendingAvailable;
-                  if (externalSendingRestricted) {
+                      isLinkedEmailChat &&
+                      !state
+                          .emailSendingAvailability
+                          .permitsConversationOpening;
+                  if (isLinkedEmailChat && !state.emailChatSendingAvailable) {
                     composerOverlayBanner = _LinkedEmailComposerBanner(
                       linkedAccountJid: chatEntity!.accountJid!,
                       account: state.externalEmailAccount,

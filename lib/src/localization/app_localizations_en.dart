@@ -10812,7 +10812,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostedAccessBillingUnavailable =>
-      'Billing is not enabled on this server. Previously confirmed access is kept until its expiry.';
+      'The Axichat server can’t check sending access right now.';
 
   @override
   String get hostedAccessRateLimited =>
@@ -10820,7 +10820,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostedAccessTemporaryFailure =>
-      'Sending access could not be checked. Previously confirmed access is kept until its expiry.';
+      'Sending access could not be checked. Try again when connected to Axichat.';
 
   @override
   String get hostedAccessSyncPending =>

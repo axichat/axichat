@@ -10213,13 +10213,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostedAccessInvalidResponse => '账单响应无效，无法检查发送权限。请尝试再次刷新。';
 
   @override
-  String get hostedAccessBillingUnavailable => '此服务器未启用计费。此前确认的权限会保留至到期。';
+  String get hostedAccessBillingUnavailable => 'Axichat 服务器目前无法检查发送权限。';
 
   @override
   String get hostedAccessRateLimited => '权限检查次数过多。请稍后再刷新。';
 
   @override
-  String get hostedAccessTemporaryFailure => '无法检查发送权限。此前确认的权限会保留至到期。';
+  String get hostedAccessTemporaryFailure => '无法检查发送权限。连接到 Axichat 后请重试。';
 
   @override
   String get hostedAccessSyncPending => '计费服务商尚未完成此账户的更新。我们将稍后重新检查。';
@@ -20661,13 +20661,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get hostedAccessInvalidResponse => '帳單回應無效，無法檢查傳送權限。請嘗試再次重新整理。';
 
   @override
-  String get hostedAccessBillingUnavailable => '此伺服器未啟用計費。此前確認的權限會保留至到期。';
+  String get hostedAccessBillingUnavailable => 'Axichat 伺服器目前無法檢查傳送權限。';
 
   @override
   String get hostedAccessRateLimited => '權限檢查次數過多。請稍後再重新整理。';
 
   @override
-  String get hostedAccessTemporaryFailure => '無法檢查傳送權限。此前確認的權限會保留至到期。';
+  String get hostedAccessTemporaryFailure => '無法檢查傳送權限。連線至 Axichat 後請重試。';
 
   @override
   String get hostedAccessSyncPending => '計費服務商尚未完成此帳戶的更新。我們將稍後重新檢查。';

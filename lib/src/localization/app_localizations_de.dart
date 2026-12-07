@@ -11016,7 +11016,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get hostedAccessBillingUnavailable =>
-      'Die Abrechnung ist auf diesem Server nicht aktiviert. Bereits bestätigte Berechtigungen gelten bis zu ihrem Ablauf.';
+      'Der Axichat-Server kann die Sendeberechtigung gerade nicht prüfen.';
 
   @override
   String get hostedAccessRateLimited =>
@@ -11024,7 +11024,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get hostedAccessTemporaryFailure =>
-      'Die Sendeberechtigung konnte nicht geprüft werden. Bereits bestätigte Berechtigungen gelten bis zu ihrem Ablauf.';
+      'Die Sendeberechtigung konnte nicht geprüft werden. Versuche es erneut, sobald eine Verbindung zu Axichat besteht.';
 
   @override
   String get hostedAccessSyncPending =>

@@ -18502,7 +18502,7 @@ abstract class AppLocalizations {
   /// No description provided for @hostedAccessBillingUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Billing is not enabled on this server. Previously confirmed access is kept until its expiry.'**
+  /// **'The Axichat server can’t check sending access right now.'**
   String get hostedAccessBillingUnavailable;
 
   /// No description provided for @hostedAccessRateLimited.
@@ -18514,7 +18514,7 @@ abstract class AppLocalizations {
   /// No description provided for @hostedAccessTemporaryFailure.
   ///
   /// In en, this message translates to:
-  /// **'Sending access could not be checked. Previously confirmed access is kept until its expiry.'**
+  /// **'Sending access could not be checked. Try again when connected to Axichat.'**
   String get hostedAccessTemporaryFailure;
 
   /// No description provided for @hostedAccessSyncPending.

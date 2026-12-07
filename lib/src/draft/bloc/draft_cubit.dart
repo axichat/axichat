@@ -1131,6 +1131,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       if (!partition.isSendable) throw const DraftSendFailedException();
       xmppTargets = partition.xmpp;
       emailTargets = partition.email;
+      late final EmailSubmissionSession emailSession;
+      if (emailTargets.isNotEmpty) {
+        final emailService = _emailService;
+        if (emailService == null) throw const DraftSendFailedException();
+        emailSession = await emailService.beginComposerSend(source);
+      }
       final emailContent = emailTargets.isEmpty
           ? null
           : await _prepareEmailDraftContent(
@@ -1166,6 +1172,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         emailAttempted = true;
         final emailResult = await _sendEmailDraft(
           source: source,
+          sendSession: emailSession,
           targets: emailTargets,
           content: emailContent!,
           attachments: attachments,
@@ -1533,6 +1540,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<_DraftEmailSendResult> _sendEmailDraft({
     required ComposerSendSource source,
+    required EmailSubmissionSession sendSession,
     required List<EmailRecipientIntent> targets,
     required ({
       String? subject,
@@ -1574,6 +1582,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         allowAutomaticThreading: false,
         savedEmailReply: content.savedEmailReply,
         source: source,
+        sendSession: sendSession,
         targets: activeTargets,
         body: body,
         htmlBody: htmlBody,

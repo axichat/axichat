@@ -642,18 +642,23 @@ final class _EmailChatBinding {
   String get senderJid => account.senderJid;
 }
 
-final class _EmailSubmissionSession {
-  const _EmailSubmissionSession({
+final class EmailSubmissionSession {
+  const EmailSubmissionSession._({
     required this.principal,
     required this.generation,
     required this.epoch,
     required this.transport,
-  });
+    String? senderAddress,
+    HostedSendingGrant? grant,
+  }) : _senderAddress = senderAddress,
+       _grant = grant;
 
   final String? principal;
   final int generation;
   final int? epoch;
   final EmailDeltaRuntime transport;
+  final String? _senderAddress;
+  final HostedSendingGrant? _grant;
 }
 
 final class _EmailSubmissionRecord {
@@ -2972,7 +2977,13 @@ class EmailService {
         true;
   }
 
-  EmailSendingAvailability sendingAvailabilityForAddress(String address) {
+  EmailSendingAvailability sendingAvailabilityForAddress(String address) =>
+      _sendingAvailabilityForAddress(address, checkEntitlement: true);
+
+  EmailSendingAvailability _sendingAvailabilityForAddress(
+    String address, {
+    required bool checkEntitlement,
+  }) {
     final accountAddress = normalizedAddressValue(address);
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     if (accountAddress == null || principalAddress == null) {
@@ -2993,13 +3004,16 @@ class EmailService {
         !sameNormalizedAddressValue(principalJid, principalAddress)) {
       return EmailSendingAvailability.unavailable;
     }
-    if (HostedAccountService.isHostedAccount(principalJid) &&
-        _hostedAccountService?.externalSendingAllowedFor(principalJid) ==
-            null) {
-      return EmailSendingAvailability.eligibilityUnknown;
-    }
-    if (!externalEmailSendingAvailable) {
-      return EmailSendingAvailability.subscriptionRequired;
+    if (checkEntitlement &&
+        HostedAccountService.isHostedAccount(principalJid)) {
+      switch (_hostedAccountService?.externalSendingAllowedFor(principalJid)) {
+        case null:
+          return EmailSendingAvailability.eligibilityUnknown;
+        case false:
+          return EmailSendingAvailability.subscriptionRequired;
+        case true:
+          break;
+      }
     }
     return switch (account.status) {
       ExternalEmailAccountStatus.connected ||
@@ -5962,7 +5976,13 @@ class EmailService {
   Future<List<String>> availableEmailConversationAccounts() async {
     return List<String>.unmodifiable([
       for (final account in await emailConversationAccountChoices())
-        if (account.isAvailable) account.address,
+        if (switch (account.unavailableReason) {
+          null ||
+          ConversationAccountUnavailableReason.subscriptionRequired ||
+          ConversationAccountUnavailableReason.sendingAccessUnknown => true,
+          _ => false,
+        })
+          account.address,
     ]);
   }
 
@@ -6171,15 +6191,15 @@ class EmailService {
   String? get _submissionPrincipal =>
       HostedAccountService.normalizedAccountJid(_xmppSelfJidProvider?.call());
 
-  _EmailSubmissionSession _captureSubmissionSession() =>
-      _EmailSubmissionSession(
+  EmailSubmissionSession _captureSubmissionSession() =>
+      EmailSubmissionSession._(
         principal: _submissionPrincipal,
         generation: _credentialSession.generation,
         epoch: _xmppSessionEpochProvider?.call(),
         transport: _transport,
       );
 
-  bool _isCurrentSubmissionSession(_EmailSubmissionSession session) =>
+  bool _isCurrentSubmissionSession(EmailSubmissionSession session) =>
       !_nativeCleanupPending &&
       !_blocksRuntimeReentry &&
       session.principal == _submissionPrincipal &&
@@ -6187,14 +6207,79 @@ class EmailService {
       session.epoch == _xmppSessionEpochProvider?.call() &&
       identical(session.transport, _transport);
 
-  void _requireCurrentSubmissionSession(_EmailSubmissionSession session) {
+  void _requireCurrentSubmissionSession(EmailSubmissionSession session) {
     if (!_isCurrentSubmissionSession(session)) {
       throw const EmailServiceStoppingException();
     }
   }
 
-  Future<DateTime?> Function(int)? _externalSubmissionAuthorizer({
-    required _EmailSubmissionSession session,
+  Future<EmailSubmissionSession> beginComposerSend(
+    ComposerSendSource source,
+  ) async {
+    final session = _captureSubmissionSession();
+    if (kEnableDemoChats) return session;
+    final accountAddress = await _senderForSource(source);
+    return _approveSubmission(session, accountAddress);
+  }
+
+  Future<String> _senderForSource(ComposerSendSource source) async {
+    final String? address;
+    switch (source) {
+      case ChosenSendAccount(:final accountJid):
+        address = normalizedAddressValue(accountJid);
+      case ExistingSendConversation(:final chatId):
+        final db = await _databaseBuilder();
+        final chat = await db.getChat(chatId);
+        address = chat == null || chat.isDetachedArchive
+            ? null
+            : normalizedAddressValue(chat.accountJid);
+    }
+    if (address == null) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    return address;
+  }
+
+  EmailSubmissionSession _approveSubmission(
+    EmailSubmissionSession session,
+    String? senderAddress,
+  ) {
+    _requireCurrentSubmissionSession(session);
+    if (senderAddress == null ||
+        _sendingAvailabilityForAddress(
+              senderAddress,
+              checkEntitlement: false,
+            ) !=
+            EmailSendingAvailability.available) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    if (session._senderAddress case final approvedSender?) {
+      if (!sameNormalizedAddressValue(approvedSender, senderAddress)) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      return session;
+    }
+    final principal = _requiredPrincipalAddress();
+    HostedSendingGrant? grant;
+    if (HostedAccountService.isHostedAccount(principal) &&
+        !sameNormalizedAddressValue(principal, senderAddress)) {
+      grant = _hostedAccountService?.externalSendingGrantFor(principal);
+      if (grant == null) {
+        throw const EmailServiceExternalSendingUnavailableException();
+      }
+    }
+    return EmailSubmissionSession._(
+      principal: session.principal,
+      generation: session.generation,
+      epoch: session.epoch,
+      transport: session.transport,
+      senderAddress: senderAddress,
+      grant: grant,
+    );
+  }
+
+  Future<HostedSendingGrant?> Function(int)? _externalSubmissionAuthorizer({
+    required EmailSubmissionSession session,
     required String principalAddress,
     required String senderAddress,
     required int accountId,
@@ -6219,20 +6304,24 @@ class EmailService {
             session.transport.selfJidForAccount(accountId),
             senderAddress,
           ) ||
-          !canSendFromAddress(senderAddress)) {
+          _sendingAvailabilityForAddress(
+                senderAddress,
+                checkEntitlement: false,
+              ) !=
+              EmailSendingAvailability.available) {
         return null;
       }
-      return _hostedAccountService?.externalSendingDeadlineFor(principal);
+      return session._grant;
     };
   }
 
   Future<EmailSubmissionResult> _sendAndRecordEmail({
-    required _EmailSubmissionSession session,
+    required EmailSubmissionSession session,
     required int chatId,
     required Chat chat,
     required int accountId,
     required Future<EmailSubmissionResult> Function(
-      Future<DateTime?> Function(int)? authorizeSubmission,
+      Future<HostedSendingGrant?> Function(int)? authorizeSubmission,
     )
     send,
     String? quotingStanzaId,
@@ -6250,7 +6339,8 @@ class EmailService {
     final transport = session.transport;
     final principalAddress = _requiredPrincipalAddress();
     final senderAccountJid = MessageTransport.email.addressKey(chat.accountJid);
-    if (senderAccountJid == null || !canSendFromAddress(senderAccountJid)) {
+    if (senderAccountJid == null ||
+        !sameNormalizedAddressValue(session._senderAddress, senderAccountJid)) {
       return const EmailSubmissionNotSubmitted(
         EmailServiceExternalSendingUnavailableException(),
       );
@@ -6530,8 +6620,9 @@ class EmailService {
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
     Message? quotedMessage,
+    EmailSubmissionSession? sendSession,
   }) => _prepareSubmission(() async {
-    final submissionSession = _captureSubmissionSession();
+    final submissionSession = sendSession ?? _captureSubmissionSession();
     _validateOutgoingSubject(subject);
     if (quotedStanzaId != null && quotedMessage != null) {
       throw ArgumentError('An email send cannot carry two quote identities.');
@@ -6580,7 +6671,10 @@ class EmailService {
       replyToRfc724Mid = null;
     }
     return _sendEmailText(
-      submissionSession: submissionSession,
+      submissionSession: _approveSubmission(
+        submissionSession,
+        targetChat.accountJid,
+      ),
       targetChat: targetChat,
       body: body,
       subject: subject,
@@ -6594,7 +6688,7 @@ class EmailService {
   });
 
   Future<EmailSubmissionResult> _sendEmailText({
-    required _EmailSubmissionSession submissionSession,
+    required EmailSubmissionSession submissionSession,
     required Chat targetChat,
     required String body,
     String? subject,
@@ -6673,8 +6767,9 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
+    EmailSubmissionSession? sendSession,
   }) => _prepareSubmission(() async {
-    final submissionSession = _captureSubmissionSession();
+    final submissionSession = sendSession ?? _captureSubmissionSession();
     if (quotedDraft != null && quotedStanzaId != null) {
       throw ArgumentError(
         'An email attachment cannot carry two quote identities.',
@@ -6737,7 +6832,10 @@ class EmailService {
       replyToRfc724Mid = null;
     }
     return _sendEmailAttachment(
-      submissionSession: submissionSession,
+      submissionSession: _approveSubmission(
+        submissionSession,
+        targetChat.accountJid,
+      ),
       targetChat: targetChat,
       effectiveAttachment: effectiveAttachment,
       effectiveSubject: effectiveSubject,
@@ -6751,7 +6849,7 @@ class EmailService {
   });
 
   Future<EmailSubmissionResult> _sendEmailAttachment({
-    required _EmailSubmissionSession submissionSession,
+    required EmailSubmissionSession submissionSession,
     required Chat targetChat,
     required EmailAttachment effectiveAttachment,
     String? effectiveSubject,
@@ -6858,8 +6956,9 @@ class EmailService {
     Message? quotedMessage,
     CalendarMethod? calendarMethod,
     int? quotedDeltaMsgId,
+    EmailSubmissionSession? sendSession,
   }) async {
-    final submissionSession = _captureSubmissionSession();
+    final session = sendSession ?? _captureSubmissionSession();
     _validateOutgoingSubject(subject);
     if ([quotedStanzaId, quotedMessage, savedEmailReply].nonNulls.length > 1) {
       throw ArgumentError('A fan-out send cannot carry two quote identities.');
@@ -6911,33 +7010,12 @@ class EmailService {
       throw const FanOutEmptyMessageException();
     }
     await _ensureReady();
-    _requireCurrentSubmissionSession(submissionSession);
+    final sendingAccountAddress = await _senderForSource(source);
+    final submissionSession = _approveSubmission(
+      session,
+      sendingAccountAddress,
+    );
     final db = await _databaseBuilder();
-    final String? accountAddress;
-    switch (source) {
-      case ChosenSendAccount(:final accountJid):
-        accountAddress = normalizedAddressValue(accountJid);
-      case ExistingSendConversation(:final chatId):
-        final chat = await db.getChat(chatId);
-        if (chat == null || chat.isDetachedArchive) {
-          throw const EmailProvisioningAccountUnavailableException();
-        }
-        accountAddress = normalizedAddressValue(chat.accountJid);
-    }
-    if (accountAddress == null) {
-      throw const EmailProvisioningAccountUnavailableException();
-    }
-    switch (sendingAvailabilityForAddress(accountAddress)) {
-      case EmailSendingAvailability.available:
-        break;
-      case EmailSendingAvailability.subscriptionRequired:
-      case EmailSendingAvailability.eligibilityUnknown:
-        throw const EmailServiceExternalSendingUnavailableException();
-      case EmailSendingAvailability.authenticationRequired:
-      case EmailSendingAvailability.unavailable:
-        throw const EmailProvisioningAccountUnavailableException();
-    }
-    final String sendingAccountAddress = accountAddress;
     final Chat? quotedChat;
     final String? replyToRfc724Mid;
     if (quotedMessage == null) {
@@ -6974,7 +7052,7 @@ class EmailService {
     final submissionGeneration = _credentialSession.generation;
     final resolution = await _resolveFanOutTargets(
       targets,
-      accountAddress: accountAddress,
+      accountAddress: sendingAccountAddress,
     );
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
@@ -7063,7 +7141,7 @@ class EmailService {
               entry.peerJid,
             ) ||
             submissionGeneration != _credentialSession.generation ||
-            !canSendFromAddress(sendingAccountAddress)) {
+            !_isCurrentSubmissionSession(submissionSession)) {
           throw const EmailProvisioningAccountUnavailableException();
         }
         binding = resolvedBinding;
@@ -8296,8 +8374,9 @@ class EmailService {
       await retryUnfinishedSetup(jid: jid);
       if (!isCurrent() ||
           !await canReconnectConfiguredSession(jid: jid) ||
-          !isCurrent())
+          !isCurrent()) {
         return false;
+      }
       final wait = Stopwatch()..start();
       await _handleNetworkAvailable(
         _EmailReconnectRestartPolicy.foregroundResume,
@@ -14584,10 +14663,7 @@ class EmailService {
     return data == null ? null : EmailTrustedContactKey.fromData(data);
   }
 
-  Future<_EmailChatBinding> _bindEmailChat(
-    String chatId, {
-    bool forSubmission = true,
-  }) async {
+  Future<_EmailChatBinding> _bindEmailChat(String chatId) async {
     await _ensureReady();
     final String scope = _requireActiveScope();
     final Chat resolvedChat = await _trackAppDatabaseOperation(
@@ -14598,9 +14674,6 @@ class EmailService {
     );
     if (_blocksRuntimeReentry) {
       throw const EmailServiceStoppingException();
-    }
-    if (forSubmission && !await canSendInChat(resolvedChat.chatId)) {
-      throw const EmailServiceExternalSendingUnavailableException();
     }
     await _ensureAccountConfigured(scope: scope, account: account);
     final int deltaChatId = await _ensureDeltaChatIdForAccount(
@@ -17692,12 +17765,13 @@ class EmailService {
   Future<bool> resendMessages({
     required String chatId,
     required List<Message> messages,
+    EmailSubmissionSession? sendSession,
   }) async {
-    final submissionSession = _captureSubmissionSession();
-    final operationEpoch = submissionSession.epoch;
+    final session = sendSession ?? _captureSubmissionSession();
+    final operationEpoch = session.epoch;
     await _ensureReady();
-    _requireCurrentSubmissionSession(submissionSession);
-    final generation = submissionSession.generation;
+    _requireCurrentSubmissionSession(session);
+    final generation = session.generation;
     final principalAddress = _requiredPrincipalAddress();
     final chat = await _storedEmailOutboundChat(chatId: chatId);
     if (messages.any((message) => message.chatId != chat.chatId)) {
@@ -17705,9 +17779,7 @@ class EmailService {
         'Email retry messages must belong to the selected chat.',
       );
     }
-    if (!await canSendInChat(chat.chatId)) {
-      throw const EmailServiceExternalSendingUnavailableException();
-    }
+    final submissionSession = _approveSubmission(session, chat.accountJid);
     if (messages.isEmpty) return false;
     final account = await _accountBindingForChat(chat);
     final activeAccountIds = _usableDeltaAccountIds(
@@ -17753,9 +17825,6 @@ class EmailService {
       messageIds.add(messageId);
     }
     if (_blocksRuntimeReentry) throw const EmailServiceStoppingException();
-    if (!await canSendInChat(chat.chatId)) {
-      throw const EmailServiceExternalSendingUnavailableException();
-    }
     _requireCurrentSubmissionSession(submissionSession);
     final sent = await _transport.resendMessages(
       messageIds.toList(growable: false),
@@ -17784,7 +17853,7 @@ class EmailService {
   Future<bool> _resendStoredOutgoingEmail(
     Message message,
     Chat chat,
-    _EmailSubmissionSession submissionSession,
+    EmailSubmissionSession submissionSession,
   ) async {
     _validateOutgoingSubject(message.subject);
     final storedReply = message.storedEmailReply;
@@ -17878,8 +17947,9 @@ class EmailService {
     required Message quotedMessage,
     String? subject,
     String? htmlBody,
+    EmailSubmissionSession? sendSession,
   }) => _prepareSubmission(() async {
-    final submissionSession = _captureSubmissionSession();
+    final submissionSession = sendSession ?? _captureSubmissionSession();
     _validateOutgoingSubject(subject);
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
@@ -17913,6 +17983,7 @@ class EmailService {
       subject: syntheticReply.subject,
       htmlBody: syntheticReply.htmlBody,
       quotedMessage: storedQuotedMessage,
+      sendSession: submissionSession,
     );
   });
 
@@ -19215,7 +19286,7 @@ class EmailService {
     String? htmlBody,
     List<EmailAttachment> attachments = _emptyEmailAttachments,
   }) async {
-    final binding = await _bindEmailChat(chatId, forSubmission: false);
+    final binding = await _bindEmailChat(chatId);
     final deltaChatId = binding.deltaChatId;
     await _ensureReady();
     final normalizedSubject = _normalizeSubject(subject);

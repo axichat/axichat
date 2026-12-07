@@ -11049,7 +11049,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hostedAccessBillingUnavailable =>
-      'La facturation n’est pas activée sur ce serveur. Les droits déjà confirmés restent valables jusqu’à leur expiration.';
+      'Le serveur Axichat ne peut pas vérifier le droit d’envoi pour le moment.';
 
   @override
   String get hostedAccessRateLimited =>
@@ -11057,7 +11057,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hostedAccessTemporaryFailure =>
-      'Le droit d’envoi n’a pas pu être vérifié. Les droits déjà confirmés restent valables jusqu’à leur expiration.';
+      'Le droit d’envoi n’a pas pu être vérifié. Réessayez lorsque vous serez connecté à Axichat.';
 
   @override
   String get hostedAccessSyncPending =>

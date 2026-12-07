@@ -426,7 +426,7 @@ extension ChatStateResendLoading on ChatState {
       return false;
     }
     return message.isEmailBacked
-        ? emailChatSendingAvailable
+        ? emailSendingAvailability.permitsConversationOpening
         : currentChat.defaultTransport.isXmpp;
   }
 

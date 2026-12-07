@@ -219,6 +219,7 @@ class _AxichatState extends State<Axichat> {
           create: (context) => HostedAccountService(
             httpClient: context.read<http.Client>(),
             credentialStore: context.read<CredentialStore>(),
+            denialStorage: HydratedBloc.storage,
             environment: HostedEnvironment.current,
           ),
           dispose: (service) => unawaited(service.dispose()),
