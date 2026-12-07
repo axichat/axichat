@@ -3980,6 +3980,25 @@ class _CalendarWeekView extends StatelessWidget {
             final bool isWeekView =
                 gridState.widget.state.viewMode == CalendarView.week &&
                 (!compact || allowWeekViewInCompact);
+            final EdgeInsets controlsInset = EdgeInsets.fromLTRB(
+              compact ? context.spacing.s : context.spacing.m,
+              0,
+              compact ? context.spacing.s : context.spacing.m,
+              compact ? context.spacing.m : context.spacing.l,
+            );
+            final double controlsHeight = math.max(
+              context.sizing.buttonHeightRegular,
+              MediaQuery.textScalerOf(
+                context,
+              ).scale(context.sizing.buttonHeightRegular),
+            );
+            final double bottomScrollPadding =
+                math.max(
+                  controlsInset.bottom,
+                  MediaQuery.paddingOf(context).bottom,
+                ) +
+                controlsHeight +
+                context.spacing.s;
             final responsive = ResponsiveHelper.spec(context);
             final headerDates = isWeekView
                 ? weekDates
@@ -4265,6 +4284,11 @@ class _CalendarWeekView extends StatelessWidget {
                                           key: gridState._scrollableKey,
                                           controller:
                                               gridState._verticalController,
+                                          padding: isWeekView
+                                              ? null
+                                              : EdgeInsets.only(
+                                                  bottom: bottomScrollPadding,
+                                                ),
                                           child: _CalendarGridContent(
                                             gridState: gridState,
                                             isWeekView: isWeekView,
@@ -4343,22 +4367,19 @@ class _CalendarWeekView extends StatelessWidget {
                             left: 0,
                             child: CalendarHoverTitleBubble(),
                           ),
-                          Positioned(
+                          PositionedDirectional(
                             bottom: 0,
-                            right: 0,
+                            start: 0,
+                            end: 0,
                             child: SafeArea(
                               top: false,
-                              left: false,
-                              minimum: EdgeInsets.only(
-                                right: compact
-                                    ? context.spacing.s
-                                    : context.spacing.m,
-                                bottom: compact
-                                    ? context.spacing.m
-                                    : context.spacing.l,
-                              ),
-                              child: _CalendarZoomControls(
-                                gridState: gridState,
+                              minimum: controlsInset,
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: _CalendarGridControls(
+                                  gridState: gridState,
+                                  showMonth: !isWeekView,
+                                ),
                               ),
                             ),
                           ),
@@ -5899,19 +5920,42 @@ class DayEventBadge extends StatelessWidget {
   }
 }
 
-class _CalendarZoomControls extends StatelessWidget {
-  const _CalendarZoomControls({required this.gridState});
+class _CalendarGridControls extends StatelessWidget {
+  const _CalendarGridControls({
+    required this.gridState,
+    required this.showMonth,
+  });
 
   final _CalendarGridState gridState;
+  final bool showMonth;
 
   @override
   Widget build(BuildContext context) {
-    return AxiButton.outline(
-      onPressed: gridState._isZoomEnabled ? gridState.cycleZoom : null,
-      child: Text(
-        gridState.zoomLabel(context.l10n),
-        style: context.textTheme.label.strong,
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.s,
+      children: [
+        Flexible(
+          child: AxiButton.outline(
+            onPressed: gridState._isZoomEnabled ? gridState.cycleZoom : null,
+            child: Text(
+              gridState.zoomLabel(context.l10n),
+              style: context.textTheme.label.strong,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        if (showMonth)
+          AxiButton.outline(
+            onPressed: () => gridState.widget.onViewChanged(CalendarView.month),
+            child: Text(
+              context.l10n.calendarViewMonth,
+              style: context.textTheme.label.strong,
+              maxLines: 1,
+            ),
+          ),
+      ],
     );
   }
 }

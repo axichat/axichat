@@ -496,8 +496,10 @@ class _CompactMonthOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final days = state.monthEventDays;
-    return ListView(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+    final EdgeInsets contentInset = EdgeInsets.symmetric(
+      horizontal: context.spacing.m,
+    );
+    final dateRows = SliverList.list(
       children: [
         _WeekdayHeaderRow(colors: context.colorScheme, showDividers: false),
         for (final week in grid.weeks)
@@ -565,11 +567,10 @@ class _CompactMonthOverview extends StatelessWidget {
                 ),
             ],
           ),
-        Divider(
-          height: context.spacing.l,
-          color: context.borderSide.color,
-          thickness: context.borderSide.width,
-        ),
+      ],
+    );
+    final agendaRows = SliverList.list(
+      children: [
         if (days.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: context.spacing.m),
@@ -646,6 +647,21 @@ class _CompactMonthOverview extends StatelessWidget {
             ),
           SizedBox(height: context.spacing.m),
         ],
+      ],
+    );
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(padding: contentInset, sliver: dateRows),
+        SliverToBoxAdapter(
+          child: Divider(
+            height: context.spacing.l,
+            color: context.borderSide.color,
+            thickness: context.borderSide.width,
+            indent: 0,
+            endIndent: 0,
+          ),
+        ),
+        SliverPadding(padding: contentInset, sliver: agendaRows),
       ],
     );
   }
