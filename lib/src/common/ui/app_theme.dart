@@ -394,26 +394,30 @@ class AppTheme {
     final primary = theme.primaryButtonTheme;
     final hoverFill = primary.hoverBackgroundColor ?? patchedScheme.primary;
     final pressedFill = primary.pressedBackgroundColor ?? hoverFill;
+    final labelColor = patchedScheme.primaryForeground;
+
+    bool keepsLabelReadable(Color fill) =>
+        _primaryForeground(
+          preferred: labelColor,
+          fill: fill,
+          surfaces: patchedScheme,
+          base: baseScheme,
+          neutrals: neutrals,
+        ) ==
+        labelColor;
+
+    Color interactionFill(Color fill) {
+      if (keepsLabelReadable(fill)) return fill;
+      final tinted = Color.alphaBlend(fill, patchedScheme.foreground);
+      return keepsLabelReadable(tinted) ? tinted : patchedScheme.primary;
+    }
+
     return theme.copyWith(
       primaryButtonTheme: primary.copyWith(
-        hoverForegroundColor: _primaryForeground(
-          preferred:
-              primary.hoverForegroundColor ?? patchedScheme.primaryForeground,
-          fill: hoverFill,
-          surfaces: patchedScheme,
-          base: baseScheme,
-          neutrals: neutrals,
-        ),
-        pressedForegroundColor: _primaryForeground(
-          preferred:
-              primary.pressedForegroundColor ??
-              primary.hoverForegroundColor ??
-              patchedScheme.primaryForeground,
-          fill: pressedFill,
-          surfaces: patchedScheme,
-          base: baseScheme,
-          neutrals: neutrals,
-        ),
+        hoverBackgroundColor: interactionFill(hoverFill),
+        pressedBackgroundColor: interactionFill(pressedFill),
+        hoverForegroundColor: labelColor,
+        pressedForegroundColor: labelColor,
       ),
     );
   }

@@ -215,11 +215,6 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final bool loading = state is EmailContactImportInProgress;
         final bool busy = loading || _filePicker != null;
         final bool importEnabled = _selectedFile != null && !busy;
-        final String fileLabel =
-            _selectedFileName ?? l10n.emailContactsImportNoFile;
-        final TextStyle fileStyle = _selectedFileName == null
-            ? context.textTheme.muted
-            : context.textTheme.small;
         final TextStyle selectTextStyle = context.designMode.isRefined
             ? context.textTheme.fieldInput
             : context.textTheme.small;
@@ -279,30 +274,24 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                     Text(format.label(l10n), style: selectTextStyle),
               ),
               SizedBox(height: spacing.m),
-              Text(
-                l10n.emailContactsImportFileLabel,
-                style: context.designMode.isRefined
-                    ? context.textTheme.fieldLabel
-                    : context.textTheme.small,
-              ),
-              SizedBox(height: spacing.s),
               Wrap(
                 spacing: spacing.s,
                 runSpacing: spacing.s,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      fileLabel,
-                      style: fileStyle,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
                   AxiButton.outline(
                     onPressed: busy ? null : _pickFile,
                     child: Text(l10n.emailContactsImportChooseFile),
                   ),
+                  if (_selectedFileName case final String fileName)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        fileName,
+                        style: context.textTheme.small,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
               ),
               if (_fileError != null || failureReason != null) ...[

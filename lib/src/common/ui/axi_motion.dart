@@ -210,7 +210,7 @@ const AxiMotion axiMotion = AxiMotion(
   shimmerDuration: Duration(milliseconds: 1200),
   compactPaneSwipeScrimOpacityFactor: 0.15,
   statusPulseDuration: Duration(milliseconds: 800),
-  statusPulsePauseDuration: Duration(milliseconds: 3200),
+  statusPulsePauseDuration: Duration(milliseconds: 7200),
   statusPulseHaloOpacity: 0.64,
   statusPulseMaxScale: 1.7,
   pageHorizontalSlideOffset: Offset(1, 0),

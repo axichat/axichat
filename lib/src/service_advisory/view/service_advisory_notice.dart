@@ -250,8 +250,13 @@ class _ServiceStatusButtonState extends State<_ServiceStatusButton> {
 
   @override
   Widget build(BuildContext context) {
-    return AxiButton.outline(
+    return AxiButton.link(
       size: AxiButtonSize.sm,
+      padding: EdgeInsetsDirectional.only(
+        top: context.spacing.xs,
+        end: context.spacing.s,
+        bottom: context.spacing.xs,
+      ),
       onPressed: _opening ? null : _open,
       child: Text(context.l10n.serviceAdvisoryViewStatus),
     );

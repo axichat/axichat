@@ -228,12 +228,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
               border: Border(bottom: context.borderSide),
             ),
             child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                spacing.m,
-                spacing.m,
-                spacing.m,
-                spacing.s,
-              ),
+              padding: EdgeInsets.all(spacing.m),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -272,7 +267,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                           ],
                           child: _ChatSenderActions(onSelected: _actions.hide),
                         ),
-                        child: AxiIconButton.ghost(
+                        child: AxiIconButton.outline(
                           buttonSize: sizing.buttonHeightRegular,
                           iconData: LucideIcons.ellipsisVertical,
                           tooltip: l10n.commonMoreOptions,
@@ -287,7 +282,8 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                               : _actions.toggle,
                         ),
                       ),
-                      AxiIconButton.ghost(
+                      SizedBox(width: spacing.xs),
+                      AxiIconButton.outline(
                         buttonSize: sizing.buttonHeightRegular,
                         iconData: LucideIcons.x,
                         tooltip: l10n.commonDismiss,

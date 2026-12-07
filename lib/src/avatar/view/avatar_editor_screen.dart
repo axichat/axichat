@@ -873,39 +873,43 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final templates = widget.templates;
     if (templates.isEmpty) return const SizedBox.shrink();
     final previewWidth = sizing.buttonHeightLg * 2.5;
-    return ShadCard(
-      padding: EdgeInsets.all(spacing.m),
+    final horizontalInset = EdgeInsets.symmetric(horizontal: spacing.m);
+    return AxiModalSurface(
+      padding: EdgeInsets.symmetric(vertical: spacing.m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: spacing.s,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    widget.title,
-                    style: context.textTheme.muted.copyWith(
-                      color: colors.mutedForeground,
+          Padding(
+            padding: horizontalInset,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      widget.title,
+                      style: context.textTheme.muted.copyWith(
+                        color: colors.mutedForeground,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              AxiIconButton(
-                iconData: LucideIcons.chevronLeft,
-                semanticLabel: l10n.commonPrevious,
-                tooltip: l10n.commonPrevious,
-                onPressed: templates.length > 1 ? () => _navigate(-1) : null,
-              ),
-              SizedBox(width: spacing.xs),
-              AxiIconButton(
-                iconData: LucideIcons.chevronRight,
-                semanticLabel: l10n.commonNext,
-                tooltip: l10n.commonNext,
-                onPressed: templates.length > 1 ? () => _navigate(1) : null,
-              ),
-            ],
+                AxiIconButton(
+                  iconData: LucideIcons.chevronLeft,
+                  semanticLabel: l10n.commonPrevious,
+                  tooltip: l10n.commonPrevious,
+                  onPressed: templates.length > 1 ? () => _navigate(-1) : null,
+                ),
+                SizedBox(width: spacing.xs),
+                AxiIconButton(
+                  iconData: LucideIcons.chevronRight,
+                  semanticLabel: l10n.commonNext,
+                  tooltip: l10n.commonNext,
+                  onPressed: templates.length > 1 ? () => _navigate(1) : null,
+                ),
+              ],
+            ),
           ),
           AxiCollectionFocus(
             controller: _collection,
@@ -918,6 +922,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
                 : null,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: horizontalInset,
               child: Row(
                 spacing: spacing.s,
                 children: [
