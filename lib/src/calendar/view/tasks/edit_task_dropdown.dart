@@ -217,7 +217,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final ValueNotifier<int> _popoverBodyRevision = ValueNotifier<int>(
     _initialPopoverRevision,
   );
-  final AxiPopoverController _taskActionsController = AxiPopoverController();
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
   bool _taskUnavailable = false;
@@ -268,7 +267,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ..removeListener(_handleMetadataChanged)
       ..dispose();
     _contentScrollController.dispose();
-    _taskActionsController.dispose();
     _checklistController
       ..removeListener(_refresh)
       ..removeListener(_handleChecklistChanged)
@@ -640,7 +638,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             actions: [
               if (inlineActions.isNotEmpty)
                 _EditTaskActionsMenu(
-                  controller: _taskActionsController,
+                  key: ValueKey(widget.task.id),
                   actions: inlineActions,
                 ),
             ],
@@ -1838,9 +1836,8 @@ class _TaskPopoverSurface extends StatelessWidget {
 }
 
 class _EditTaskActionsMenu extends StatelessWidget {
-  const _EditTaskActionsMenu({required this.controller, required this.actions});
+  const _EditTaskActionsMenu({super.key, required this.actions});
 
-  final AxiPopoverController controller;
   final List<TaskContextAction> actions;
 
   @override
@@ -1849,39 +1846,25 @@ class _EditTaskActionsMenu extends StatelessWidget {
       listenable: Listenable.merge(
         actions.map((action) => action.enabledListenable).toList(),
       ),
-      builder: (context, _) {
-        final List<AxiMenuAction> menuActions = actions
-            .map(
-              (action) => AxiMenuAction(
-                key: action.key,
-                icon: action.icon,
-                label: action.label,
-                destructive: action.destructive,
-                enabled: action.enabled,
-                onPressed: !action.enabled
-                    ? null
-                    : () {
-                        controller.hide();
-                        action.onSelected();
-                      },
-              ),
-            )
-            .toList(growable: false);
-        return AxiPopover(
-          controller: controller,
-          closeOnTapOutside: true,
-          padding: EdgeInsets.zero,
-          decoration: ShadDecoration.none,
-          shadows: const <BoxShadow>[],
-          popover: (context) => AxiMenu(actions: menuActions),
-          child: AxiIconButton.outline(
-            iconData: Icons.more_vert,
-            semanticLabel: context.l10n.commonMoreOptions,
-            tooltip: context.l10n.commonMoreOptions,
-            onPressed: controller.toggle,
-          ),
-        );
-      },
+      builder: (context, _) => AxiMenuPopover(
+        actions: [
+          for (final action in actions)
+            AxiMenuAction(
+              key: action.key,
+              icon: action.icon,
+              label: action.label,
+              destructive: action.destructive,
+              enabled: action.enabled,
+              onPressed: action.onSelected,
+            ),
+        ],
+        triggerBuilder: (toggle) => AxiIconButton.outline(
+          iconData: Icons.more_vert,
+          semanticLabel: context.l10n.commonMoreOptions,
+          tooltip: context.l10n.commonMoreOptions,
+          onPressed: toggle,
+        ),
+      ),
     );
   }
 }

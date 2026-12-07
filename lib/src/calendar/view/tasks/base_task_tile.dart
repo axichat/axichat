@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -769,7 +770,7 @@ class _TaskTimeLabel extends StatelessWidget {
   }
 }
 
-class _TaskActionMenu extends StatelessWidget {
+class _TaskActionMenu extends StatefulWidget {
   const _TaskActionMenu({
     required this.taskId,
     required this.onEdit,
@@ -785,37 +786,76 @@ class _TaskActionMenu extends StatelessWidget {
   final double? iconSize;
 
   @override
+  State<_TaskActionMenu> createState() => _TaskActionMenuState();
+}
+
+class _TaskActionMenuState extends State<_TaskActionMenu> {
+  late final AxiPopoverController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AxiPopoverController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleEdit() {
+    if (widget.onEdit == null) {
+      return;
+    }
+    _controller.hide();
+    widget.onEdit!();
+  }
+
+  void _handleDelete() {
+    if (widget.onDelete == null) {
+      return;
+    }
+    _controller.hide();
+    widget.onDelete!();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final List<AxiMenuAction> actions = [
-      if (onEdit != null)
+      if (widget.onEdit != null)
         AxiMenuAction(
-          key: (taskId, 'edit'),
+          key: (widget.taskId, 'edit'),
           label: l10n.chatActionEdit,
-          icon: showIcons ? Icons.edit : null,
-          onPressed: onEdit,
+          icon: widget.showIcons ? Icons.edit : null,
+          onPressed: _handleEdit,
         ),
-      if (onDelete != null)
+      if (widget.onDelete != null)
         AxiMenuAction(
-          key: (taskId, 'delete'),
+          key: (widget.taskId, 'delete'),
           label: l10n.commonDelete,
-          icon: showIcons ? Icons.delete : null,
+          icon: widget.showIcons ? Icons.delete : null,
           destructive: true,
-          onPressed: onDelete,
+          onPressed: _handleDelete,
         ),
     ];
     if (actions.isEmpty) {
       return const SizedBox.shrink();
     }
-    return AxiMenuPopover(
-      key: ValueKey(taskId),
-      actions: actions,
-      triggerBuilder: (toggle) => AxiIconButton.ghost(
+    return AxiPopover(
+      controller: _controller,
+      closeOnTapOutside: true,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(actions: actions),
+      child: AxiIconButton.ghost(
         iconData: Icons.more_vert,
-        iconSize: iconSize,
+        iconSize: widget.iconSize,
         semanticLabel: l10n.calendarActions,
         tooltip: l10n.calendarActions,
-        onPressed: toggle,
+        onPressed: _controller.toggle,
       ),
     );
   }
