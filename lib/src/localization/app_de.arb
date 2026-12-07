@@ -902,6 +902,8 @@
   "calendarDayEventsTitle": "Tagestermine",
   "calendarDayEventsEmpty": "Keine Tagesereignisse fur dieses Datum",
   "calendarMonthEmpty": "Keine Ereignisse oder Besprechungen in diesem Monat",
+  "calendarMonthAgendaTitle": "Besprechungen und ganztägige Ereignisse",
+  "calendarMonthAgendaDescription": "Geplante Aufgaben findest du in der Tagesansicht.",
   "calendarDayEventsAdd": "Tagestermin hinzufügen",
   "accessibilityNewContactLabel": "Kontaktadresse",
   "accessibilityNewContactHint": "jemand@beispiel.de",

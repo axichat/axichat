@@ -1056,6 +1056,8 @@
   "calendarDayEventsTitle": "Day events",
   "calendarDayEventsEmpty": "No day-level events for this date",
   "calendarMonthEmpty": "No events or meetings this month",
+  "calendarMonthAgendaTitle": "Meetings and all-day events",
+  "calendarMonthAgendaDescription": "Open Day view for scheduled tasks.",
   "calendarDayEventsAdd": "Add day event",
   "accessibilityNewContactLabel": "Contact address",
   "accessibilityNewContactHint": "someone@example.com",

@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -331,8 +332,17 @@ class _AxiListButtonState extends State<AxiListButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final leading = widget.leading;
-
+        final Widget? leading = widget.leading;
+        final Widget? leadingContent = switch (leading) {
+          null => null,
+          _ when widget.loading => AxiProgressIndicator(
+            color: foreground,
+            iconSize: leading is Icon
+                ? leading.size ?? IconTheme.of(context).size
+                : null,
+          ),
+          _ => leading,
+        };
         final double gap = context.spacing.s;
         Widget content = ConstrainedBox(
           constraints: BoxConstraints(
@@ -357,22 +367,19 @@ class _AxiListButtonState extends State<AxiListButton> {
                     gap: gap,
                     duration: animationDuration,
                   ),
-                if (leading != null)
-                  widget.loading
-                      ? AxiProgressIndicator(
-                          color: foreground,
-                          iconSize: leading is Icon
-                              ? leading.size ?? IconTheme.of(context).size
-                              : null,
-                        )
-                      : leading,
-                if (leading != null) SizedBox(width: gap),
+                ButtonIconSlot(
+                  key: const ValueKey('axi-list-button-leading-icon-slot'),
+                  alignment: AlignmentDirectional.centerStart,
+                  padding: EdgeInsetsDirectional.only(end: gap),
+                  child: leadingContent,
+                ),
                 Expanded(child: widget.child),
-                if (widget.trailing != null)
-                  Padding(
-                    padding: EdgeInsets.only(left: gap),
-                    child: widget.trailing,
-                  ),
+                ButtonIconSlot(
+                  key: const ValueKey('axi-list-button-trailing-icon-slot'),
+                  alignment: AlignmentDirectional.centerEnd,
+                  padding: EdgeInsetsDirectional.only(start: gap),
+                  child: widget.trailing,
+                ),
               ],
             ),
           ),

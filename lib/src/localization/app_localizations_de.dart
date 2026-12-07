@@ -2868,6 +2868,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Keine Ereignisse oder Besprechungen in diesem Monat';
 
   @override
+  String get calendarMonthAgendaTitle =>
+      'Besprechungen und ganztägige Ereignisse';
+
+  @override
+  String get calendarMonthAgendaDescription =>
+      'Geplante Aufgaben findest du in der Tagesansicht.';
+
+  @override
   String get calendarDayEventsAdd => 'Tagestermin hinzufügen';
 
   @override

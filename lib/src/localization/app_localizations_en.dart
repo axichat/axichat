@@ -2800,6 +2800,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarMonthEmpty => 'No events or meetings this month';
 
   @override
+  String get calendarMonthAgendaTitle => 'Meetings and all-day events';
+
+  @override
+  String get calendarMonthAgendaDescription =>
+      'Open Day view for scheduled tasks.';
+
+  @override
   String get calendarDayEventsAdd => 'Add day event';
 
   @override

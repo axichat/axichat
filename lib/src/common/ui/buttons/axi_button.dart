@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -549,9 +550,19 @@ class _AxiButtonState extends State<AxiButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final leading = widget.leading;
-
+        final Widget? leading = widget.leading;
+        final Widget? leadingContent = switch (leading) {
+          null => null,
+          _ when widget.loading => AxiProgressIndicator(
+            color: foreground,
+            iconSize: leading is Icon
+                ? leading.size ?? IconTheme.of(context).size
+                : null,
+          ),
+          _ => leading,
+        };
         final double gap = widget.size.gap(context.spacing);
+        final double iconGap = widget.child == null ? 0 : gap;
         final List<Widget> rowChildren = <Widget>[
           if (leading == null)
             ButtonSpinnerSlot(
@@ -561,23 +572,22 @@ class _AxiButtonState extends State<AxiButton> {
               gap: gap,
               duration: animationDuration,
             ),
-          if (leading != null)
-            widget.loading
-                ? AxiProgressIndicator(
-                    color: foreground,
-                    iconSize: leading is Icon
-                        ? leading.size ?? IconTheme.of(context).size
-                        : null,
-                  )
-                : leading,
-          if (leading != null && widget.child != null) SizedBox(width: gap),
+          ButtonIconSlot(
+            key: const ValueKey('axi-button-leading-icon-slot'),
+            alignment: AlignmentDirectional.centerStart,
+            padding: EdgeInsetsDirectional.only(end: iconGap),
+            child: leadingContent,
+          ),
           if (widget.child != null)
             widget.constrainChild && widget.child is! Flexible
                 ? Flexible(child: widget.child!)
                 : widget.child!,
-          if (widget.trailing != null && widget.child != null)
-            SizedBox(width: gap),
-          if (widget.trailing != null) widget.trailing!,
+          ButtonIconSlot(
+            key: const ValueKey('axi-button-trailing-icon-slot'),
+            alignment: AlignmentDirectional.centerEnd,
+            padding: EdgeInsetsDirectional.only(start: iconGap),
+            child: widget.trailing,
+          ),
         ];
 
         Widget content = ConstrainedBox(

@@ -2632,6 +2632,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarMonthEmpty => '本月没有事件或会议';
 
   @override
+  String get calendarMonthAgendaTitle => '会议和全天事件';
+
+  @override
+  String get calendarMonthAgendaDescription => '请在日视图中查看已安排的任务。';
+
+  @override
   String get calendarDayEventsAdd => '添加日程事件';
 
   @override
@@ -13071,6 +13077,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarMonthEmpty => '本月沒有事件或會議';
+
+  @override
+  String get calendarMonthAgendaTitle => '會議和全日事件';
+
+  @override
+  String get calendarMonthAgendaDescription => '請在日檢視中查看已排程的任務。';
 
   @override
   String get calendarDayEventsAdd => '新增日程事件';

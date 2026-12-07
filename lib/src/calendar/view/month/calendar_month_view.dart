@@ -48,13 +48,42 @@ class CalendarMonthView extends StatefulWidget {
 
 class _CalendarMonthViewState extends State<CalendarMonthView> {
   final Map<DateTime, FocusNode> _dateFocusNodes = <DateTime, FocusNode>{};
+  final ScrollController _monthScroll = ScrollController(
+    keepScrollOffset: false,
+  );
+  final ScrollController _weekdayScroll = ScrollController(
+    keepScrollOffset: false,
+  );
+  final ScrollController _weekScroll = ScrollController(
+    keepScrollOffset: false,
+  );
   late DateTime _focusedDate;
 
   @override
   void initState() {
     super.initState();
+    _weekdayScroll.addListener(_syncWeekScroll);
+    _weekScroll.addListener(_syncWeekdayScroll);
     _focusedDate = DateUtils.dateOnly(widget.state.selectedDate);
     _synchronizeDateFocusNodes();
+  }
+
+  void _syncWeekScroll() => _syncHorizontalScroll(_weekdayScroll, _weekScroll);
+
+  void _syncWeekdayScroll() =>
+      _syncHorizontalScroll(_weekScroll, _weekdayScroll);
+
+  void _syncHorizontalScroll(ScrollController source, ScrollController target) {
+    if (!target.hasClients || !target.position.hasContentDimensions) {
+      return;
+    }
+    final double offset = source.offset.clamp(
+      target.position.minScrollExtent,
+      target.position.maxScrollExtent,
+    );
+    if (offset != target.offset) {
+      target.jumpTo(offset);
+    }
   }
 
   @override
@@ -154,6 +183,9 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
 
   @override
   void dispose() {
+    _monthScroll.dispose();
+    _weekdayScroll.dispose();
+    _weekScroll.dispose();
     for (final FocusNode node in _dateFocusNodes.values) {
       node.dispose();
     }
@@ -276,70 +308,102 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                     ),
                   ),
                 ),
+              Divider(
+                height: context.borderSide.width,
+                color: context.borderSide.color,
+                thickness: context.borderSide.width,
+                indent: 0,
+                endIndent: 0,
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    if (context.designMode.isRefined &&
-                        constraints.maxWidth <
-                            context.sizing.calendarMonthOverviewBreakpoint) {
-                      return _CompactMonthOverview(
-                        grid: grid,
-                        state: widget.state,
-                        eventsByDate: eventsByDate,
-                        meetingsByDate: meetingsByDate,
-                        focusNodes: _dateFocusNodes,
-                        focusedDate: _focusedDate,
-                        onDateFocused: _focusDate,
-                        onKeyEvent: _handleDateKey,
-                        onDateSelected: widget.onDateSelected,
-                        onEditEvent: widget.onEditEvent,
-                      );
-                    }
-                    final calendarGrid = CalendarDateGridViewport(
-                      dateStyle: context.textTheme.small.strong,
-                      horizontalDatePadding:
-                          context.spacing.s * 4 + context.borderSide.width,
-                      verticalDatePadding: context.spacing.xs * 2,
-                      columnGap: 0,
-                      child: Column(
-                        children: [
-                          _WeekdayHeaderRow(colors: colors),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                children: grid.weeks
-                                    .map(
-                                      (List<DateTime> week) => _MonthWeekRow(
-                                        week: week,
-                                        month: monthAnchor.month,
-                                        selectedDate: widget.state.selectedDate,
-                                        focusedDate: _focusedDate,
-                                        focusNodes: _dateFocusNodes,
-                                        onKeyEvent: _handleDateKey,
-                                        onDateFocused: _focusDate,
-                                        today: widget.state.displayNow,
-                                        eventsByDate: eventsByDate,
-                                        meetingsByDate: meetingsByDate,
-                                        onDateSelected: widget.onDateSelected,
-                                        onOpenDay: widget.onOpenDay,
-                                        onEditEvent: widget.onEditEvent,
-                                      ),
-                                    )
-                                    .toList(growable: false),
-                              ),
+                    final EdgeInsets contentInset = EdgeInsets.symmetric(
+                      horizontal: context.spacing.m,
+                    );
+                    return CustomScrollView(
+                      key: ValueKey(
+                        DateTime(monthAnchor.year, monthAnchor.month),
+                      ),
+                      controller: _monthScroll,
+                      slivers: [
+                        if (context.designMode.isRefined &&
+                            constraints.maxWidth <
+                                context.sizing.calendarMonthOverviewBreakpoint)
+                          SliverPadding(
+                            padding: contentInset,
+                            sliver: _CompactMonthGrid(
+                              grid: grid,
+                              state: widget.state,
+                              eventsByDate: eventsByDate,
+                              meetingsByDate: meetingsByDate,
+                              focusNodes: _dateFocusNodes,
+                              focusedDate: _focusedDate,
+                              onDateFocused: _focusDate,
+                              onKeyEvent: _handleDateKey,
+                              onDateSelected: widget.onDateSelected,
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: widget.useMobileLayout
+                                ? contentInset
+                                : EdgeInsets.zero,
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                PinnedHeaderSliver(
+                                  child: _MonthGridViewport(
+                                    controller: _weekdayScroll,
+                                    child: _WeekdayHeaderRow(colors: colors),
+                                  ),
+                                ),
+                                SliverToBoxAdapter(
+                                  child: _MonthGridViewport(
+                                    controller: _weekScroll,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (final week in grid.weeks)
+                                          _MonthWeekRow(
+                                            week: week,
+                                            month: monthAnchor.month,
+                                            selectedDate:
+                                                widget.state.selectedDate,
+                                            focusedDate: _focusedDate,
+                                            focusNodes: _dateFocusNodes,
+                                            onKeyEvent: _handleDateKey,
+                                            onDateFocused: _focusDate,
+                                            today: widget.state.displayNow,
+                                            eventsByDate: eventsByDate,
+                                            meetingsByDate: meetingsByDate,
+                                            onDateSelected:
+                                                widget.onDateSelected,
+                                            onOpenDay: widget.onOpenDay,
+                                            onEditEvent: widget.onEditEvent,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        SliverToBoxAdapter(
+                          child: Divider(
+                            height: context.spacing.l,
+                            color: context.borderSide.color,
+                            thickness: context.borderSide.width,
+                            indent: 0,
+                            endIndent: 0,
+                          ),
+                        ),
+                        _MonthAgenda(
+                          state: widget.state,
+                          onDateSelected: widget.onDateSelected,
+                          onEditEvent: widget.onEditEvent,
+                        ),
+                      ],
                     );
-                    return widget.useMobileLayout
-                        ? Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: context.spacing.m,
-                            ),
-                            child: calendarGrid,
-                          )
-                        : calendarGrid;
                   },
                 ),
               ),
@@ -468,8 +532,25 @@ class _MonthGrid {
   }
 }
 
-class _CompactMonthOverview extends StatelessWidget {
-  const _CompactMonthOverview({
+class _MonthGridViewport extends StatelessWidget {
+  const _MonthGridViewport({required this.controller, required this.child});
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CalendarDateGridViewport(
+    controller: controller,
+    dateStyle: context.textTheme.small.strong,
+    horizontalDatePadding: context.spacing.s * 4 + context.borderSide.width,
+    verticalDatePadding: context.spacing.xs * 2,
+    columnGap: 0,
+    child: child,
+  );
+}
+
+class _CompactMonthGrid extends StatelessWidget {
+  const _CompactMonthGrid({
     required this.grid,
     required this.state,
     required this.eventsByDate,
@@ -479,7 +560,6 @@ class _CompactMonthOverview extends StatelessWidget {
     required this.onDateFocused,
     required this.onKeyEvent,
     required this.onDateSelected,
-    required this.onEditEvent,
   });
 
   final _MonthGrid grid;
@@ -491,15 +571,10 @@ class _CompactMonthOverview extends StatelessWidget {
   final ValueChanged<DateTime> onDateFocused;
   final KeyEventResult Function(DateTime, KeyEvent) onKeyEvent;
   final ValueChanged<DateTime> onDateSelected;
-  final ValueChanged<DayEvent> onEditEvent;
 
   @override
   Widget build(BuildContext context) {
-    final days = state.monthEventDays;
-    final EdgeInsets contentInset = EdgeInsets.symmetric(
-      horizontal: context.spacing.m,
-    );
-    final dateRows = SliverList.list(
+    return SliverList.list(
       children: [
         _WeekdayHeaderRow(colors: context.colorScheme, showDividers: false),
         for (final week in grid.weeks)
@@ -569,11 +644,62 @@ class _CompactMonthOverview extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+class _MonthAgenda extends StatelessWidget {
+  const _MonthAgenda({
+    required this.state,
+    required this.onDateSelected,
+    required this.onEditEvent,
+  });
+
+  final CalendarState state;
+  final ValueChanged<DateTime> onDateSelected;
+  final ValueChanged<DayEvent> onEditEvent;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = state.monthEventDays;
+    final spacing = context.spacing;
+    final double rowContentInset = spacing.m - spacing.s;
+    final EdgeInsets rowPadding = EdgeInsets.symmetric(
+      horizontal: rowContentInset,
+      vertical: spacing.s,
+    );
     final agendaRows = SliverList.list(
       children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            rowContentInset,
+            0,
+            rowContentInset,
+            spacing.s,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: context.spacing.xs,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.calendarMonthAgendaTitle,
+                  style: context.textTheme.sectionTitle,
+                ),
+              ),
+              Text(
+                context.l10n.calendarMonthAgendaDescription,
+                style: context.textTheme.muted,
+              ),
+            ],
+          ),
+        ),
         if (days.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: context.spacing.m),
+            padding: EdgeInsets.symmetric(
+              horizontal: rowContentInset,
+              vertical: spacing.m,
+            ),
             child: Text(
               context.l10n.calendarMonthEmpty,
               style: context.textTheme.muted,
@@ -581,6 +707,7 @@ class _CompactMonthOverview extends StatelessWidget {
           ),
         for (final day in days) ...[
           AxiListButton(
+            padding: rowPadding,
             onPressed: () => onDateSelected(day.date),
             selected: DateUtils.isSameDay(day.date, state.selectedDate),
             child: Text(
@@ -590,6 +717,7 @@ class _CompactMonthOverview extends StatelessWidget {
           ),
           for (final event in day.events)
             AxiListButton(
+              padding: rowPadding,
               onPressed: () => onEditEvent(event),
               leading: Icon(
                 Icons.event_outlined,
@@ -614,6 +742,7 @@ class _CompactMonthOverview extends StatelessWidget {
             ),
           for (final meeting in day.meetings)
             AxiListButton(
+              padding: rowPadding,
               onPressed: () =>
                   showMeetingDetailsPage(context, meeting: meeting.details),
               leading: Icon(
@@ -649,20 +778,9 @@ class _CompactMonthOverview extends StatelessWidget {
         ],
       ],
     );
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(padding: contentInset, sliver: dateRows),
-        SliverToBoxAdapter(
-          child: Divider(
-            height: context.spacing.l,
-            color: context.borderSide.color,
-            thickness: context.borderSide.width,
-            indent: 0,
-            endIndent: 0,
-          ),
-        ),
-        SliverPadding(padding: contentInset, sliver: agendaRows),
-      ],
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      sliver: agendaRows,
     );
   }
 }

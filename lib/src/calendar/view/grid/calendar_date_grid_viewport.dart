@@ -15,6 +15,7 @@ class CalendarDateGridViewport extends StatelessWidget {
     required this.columnGap,
     required this.child,
     this.preferredColumnWidth,
+    this.controller,
   });
 
   final TextStyle dateStyle;
@@ -22,6 +23,7 @@ class CalendarDateGridViewport extends StatelessWidget {
   final double verticalDatePadding;
   final double columnGap;
   final double? preferredColumnWidth;
+  final ScrollController? controller;
   final Widget child;
 
   @override
@@ -29,6 +31,7 @@ class CalendarDateGridViewport extends StatelessWidget {
     builder: (context, constraints) => Align(
       alignment: AlignmentDirectional.topCenter,
       child: SingleChildScrollView(
+        controller: controller,
         scrollDirection: Axis.horizontal,
         child: _DateGridWidth(
           availableWidth: constraints.maxWidth,

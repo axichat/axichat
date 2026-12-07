@@ -898,6 +898,8 @@
   "calendarDayEventsTitle": "Eventos del día",
   "calendarDayEventsEmpty": "No hay eventos de dia para esta fecha",
   "calendarMonthEmpty": "No hay eventos ni reuniones este mes",
+  "calendarMonthAgendaTitle": "Reuniones y eventos de día completo",
+  "calendarMonthAgendaDescription": "Abre la vista diaria para ver las tareas programadas.",
   "calendarDayEventsAdd": "Agregar evento del día",
   "accessibilityNewContactLabel": "Dirección de contacto",
   "accessibilityNewContactHint": "alguien@ejemplo.com",

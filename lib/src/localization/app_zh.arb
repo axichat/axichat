@@ -902,6 +902,8 @@
   "calendarDayEventsTitle": "当天事件",
   "calendarDayEventsEmpty": "此日期没有当天事件",
   "calendarMonthEmpty": "本月没有事件或会议",
+  "calendarMonthAgendaTitle": "会议和全天事件",
+  "calendarMonthAgendaDescription": "请在日视图中查看已安排的任务。",
   "calendarDayEventsAdd": "添加日程事件",
   "accessibilityNewContactLabel": "联系地址",
   "accessibilityNewContactHint": "zhangsan@example.com",

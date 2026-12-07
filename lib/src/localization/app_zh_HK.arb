@@ -897,6 +897,8 @@
   "calendarDayEventsTitle": "當日事件",
   "calendarDayEventsEmpty": "此日期沒有當天事件",
   "calendarMonthEmpty": "本月沒有事件或會議",
+  "calendarMonthAgendaTitle": "會議和全日事件",
+  "calendarMonthAgendaDescription": "請在日檢視中查看已排程的任務。",
   "calendarDayEventsAdd": "新增日程事件",
   "accessibilityNewContactLabel": "聯絡地址",
   "accessibilityNewContactHint": "chan@example.com",

@@ -585,27 +585,16 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                 tooltip: l10n.calendarPreviousUnit(unitLabel),
                 onPressed: () => _jumpRelative(-1),
               ),
-            _NavigationButton(
-              label: l10n.calendarToday,
-              icon: null,
-              highlighted: !_isToday(widget.state.selectedDate),
-              tooltip:
-                  context.designMode.isRefined &&
-                      _isToday(widget.state.selectedDate)
-                  ? l10n.calendarAlreadyOnToday
-                  : l10n.calendarToday,
-              compact: useCompactViewControls,
-              showLabelInCompact: true,
-              onPressed: _isToday(widget.state.selectedDate)
+            _TodayButton(
+              onPressed:
+                  DateUtils.isSameDay(
+                    widget.state.selectedDate,
+                    widget.state.displayNow,
+                  )
                   ? null
                   : () => widget.onDateSelected(
                       DateUtils.dateOnly(widget.state.displayNow),
                     ),
-              unavailableReason:
-                  context.designMode.isRefined &&
-                      _isToday(widget.state.selectedDate)
-                  ? l10n.calendarAlreadyOnToday
-                  : null,
             ),
             if (showNavChevrons)
               _IconNavButton(
@@ -798,13 +787,6 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
       _viewToggleOverflowed = overflowed;
     });
   }
-
-  bool _isToday(DateTime date) {
-    final now = widget.state.displayNow;
-    return now.year == date.year &&
-        now.month == date.month &&
-        now.day == date.day;
-  }
 }
 
 class CalendarNavigationOverflowScope extends InheritedWidget {
@@ -830,39 +812,22 @@ class CalendarNavigationOverflowScope extends InheritedWidget {
   }
 }
 
-class _NavigationButton extends StatelessWidget {
-  const _NavigationButton({
-    required this.label,
-    required this.onPressed,
-    this.highlighted = false,
-    this.icon,
-    this.compact = false,
-    this.tooltip,
-    this.showLabelInCompact = false,
-    this.unavailableReason,
-  });
+class _TodayButton extends StatelessWidget {
+  const _TodayButton({required this.onPressed});
 
-  final String label;
   final VoidCallback? onPressed;
-  final bool highlighted;
-  final IconData? icon;
-  final bool compact;
-  final String? tooltip;
-  final bool showLabelInCompact;
-  final String? unavailableReason;
 
   @override
   Widget build(BuildContext context) {
-    final bool useCompactIconOnly = compact && !showLabelInCompact;
-    if (useCompactIconOnly) {
-      return _CompactNavButton(
-        icon: icon ?? Icons.help_outline,
-        tooltip: tooltip ?? label,
-        onPressed: onPressed,
-        highlighted: highlighted,
-        enabled: onPressed != null,
-      );
-    }
+    final l10n = context.l10n;
+    final bool canReturnToToday = onPressed != null;
+    final AxiButtonSize size = context.designMode.isRefined
+        ? AxiButtonSize.toolbar
+        : AxiButtonSize.regular;
+    final String? unavailableReason =
+        context.designMode.isRefined && !canReturnToToday
+        ? l10n.calendarAlreadyOnToday
+        : null;
     return ConstrainedBox(
       constraints: BoxConstraints(
         minWidth: context.sizing.iconButtonTapTarget,
@@ -872,30 +837,27 @@ class _NavigationButton extends StatelessWidget {
         heightFactor: 1,
         widthFactor: 1,
         child: AxiButton(
-          size: context.designMode.isRefined
-              ? AxiButtonSize.toolbar
-              : AxiButtonSize.regular,
-          variant: highlighted
+          size: size,
+          variant: canReturnToToday
               ? AxiButtonVariant.primary
               : AxiButtonVariant.outline,
-          semanticLabel: label,
-          tooltip: tooltip,
+          semanticLabel: l10n.calendarToday,
+          tooltip: unavailableReason ?? l10n.calendarToday,
           onPressed:
               onPressed ??
               (unavailableReason == null
                   ? null
                   : () => FeedbackSystem.showExplanation(
                       context,
-                      unavailableReason!,
+                      unavailableReason,
                     )),
           foregroundColor: unavailableReason == null
               ? null
               : context.colorScheme.mutedForeground,
-          constrainChild: true,
-          leading: icon == null
-              ? null
-              : Icon(icon, size: context.sizing.menuItemIconSize),
-          child: Text(label),
+          leading: canReturnToToday
+              ? Icon(Icons.arrow_back, size: context.sizing.menuItemIconSize)
+              : null,
+          child: Text(l10n.calendarToday),
         ),
       ),
     );

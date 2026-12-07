@@ -2871,6 +2871,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarMonthEmpty => 'Aucun événement ni réunion ce mois-ci';
 
   @override
+  String get calendarMonthAgendaTitle =>
+      'Réunions et événements sur toute la journée';
+
+  @override
+  String get calendarMonthAgendaDescription =>
+      'Ouvrez la vue journalière pour voir les tâches planifiées.';
+
+  @override
   String get calendarDayEventsAdd => 'Ajouter un événement du jour';
 
   @override

@@ -4942,6 +4942,18 @@ abstract class AppLocalizations {
   /// **'No events or meetings this month'**
   String get calendarMonthEmpty;
 
+  /// No description provided for @calendarMonthAgendaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings and all-day events'**
+  String get calendarMonthAgendaTitle;
+
+  /// No description provided for @calendarMonthAgendaDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Day view for scheduled tasks.'**
+  String get calendarMonthAgendaDescription;
+
   /// No description provided for @calendarDayEventsAdd.
   ///
   /// In en, this message translates to:
