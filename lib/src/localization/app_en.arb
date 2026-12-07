@@ -3867,6 +3867,7 @@
   "signupCleanupInProgress": "Cleaning up your previous signup attempt. We will retry the removal as soon as you are back online; try again once it finishes.",
   "signupFailedTryAgain": "Failed to register, try again later.",
   "authPasswordMismatch": "New passwords do not match.",
+  "authPasswordChangeEmailNotReady": "Connect email before changing your password.",
   "authPasswordChangeDisabled": "Password changes are disabled for this account.",
   "authPasswordChangeRejected": "Current password is incorrect, or the new password does not meet server requirements.",
   "authPasswordChangeFailed": "Unable to change password. Please try again later.",

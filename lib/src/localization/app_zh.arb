@@ -3552,6 +3552,7 @@
   "signupCleanupInProgress": "正在清理你之前的注册尝试。恢复联网后我们会重试删除；完成后请再试一次。",
   "signupFailedTryAgain": "注册失败，请稍后重试。",
   "authPasswordMismatch": "两次输入的新密码不一致。",
+  "authPasswordChangeEmailNotReady": "请先连接电子邮件，再更改密码。",
   "authPasswordChangeDisabled": "此账号已禁用密码修改。",
   "authPasswordChangeRejected": "当前密码不正确，或新密码不符合服务器要求。",
   "authPasswordChangeFailed": "无法修改密码。请稍后重试。",

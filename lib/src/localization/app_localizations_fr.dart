@@ -8500,6 +8500,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les nouveaux mots de passe ne correspondent pas.';
 
   @override
+  String get authPasswordChangeEmailNotReady =>
+      'Connectez votre messagerie avant de changer votre mot de passe.';
+
+  @override
   String get authPasswordChangeDisabled =>
       'Les changements de mot de passe sont désactivés pour ce compte.';
 

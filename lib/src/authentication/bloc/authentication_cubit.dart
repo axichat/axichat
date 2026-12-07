@@ -106,6 +106,7 @@ enum AuthMessageKey {
   signupFailedTryAgain,
   passwordMismatch,
   passwordChangeDisabled,
+  passwordChangeEmailNotReady,
   passwordChangeRejected,
   passwordChangeFailed,
   passwordChangeSuccess,
@@ -165,6 +166,8 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.signupFailedTryAgain => l10n.signupFailedTryAgain,
     AuthMessageKey.passwordMismatch => l10n.authPasswordMismatch,
     AuthMessageKey.passwordChangeDisabled => l10n.authPasswordChangeDisabled,
+    AuthMessageKey.passwordChangeEmailNotReady =>
+      l10n.authPasswordChangeEmailNotReady,
     AuthMessageKey.passwordChangeRejected => l10n.authPasswordChangeRejected,
     AuthMessageKey.passwordChangeFailed => l10n.authPasswordChangeFailed,
     AuthMessageKey.passwordChangeSuccess => l10n.authPasswordChangeSuccess,
@@ -5722,11 +5725,64 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       effectiveOldPassword = resolvedPassword;
     }
-    if (EndpointConfig(domain: effectiveHost).isAxiImDomain) {
-      final email = normalizedAddressValue(accountJid) ?? accountJid;
+    if (!endpointConfig.smtpEnabled) {
+      return _submitPasswordChange(
+        username: normalizedUsername,
+        host: effectiveHost,
+        jid: accountJid,
+        oldPassword: effectiveOldPassword,
+        password: password,
+        password2: password2,
+      );
+    }
+    final email = _emailService;
+    final result = await email?.runPasswordChangeWhenReady(
+      jid: accountJid,
+      password: password,
+      submit: (refreshEmailPassword) {
+        if (state is! AuthenticationPasswordChangeInProgress ||
+            !identical(_emailService, email)) {
+          return Future.value(null);
+        }
+        return _submitPasswordChange(
+          username: normalizedUsername,
+          host: effectiveHost,
+          jid: accountJid,
+          oldPassword: effectiveOldPassword,
+          password: password,
+          password2: password2,
+          refreshEmailPassword: refreshEmailPassword,
+        );
+      },
+    );
+    if (result != null) return result;
+    if (state is AuthenticationPasswordChangeInProgress) {
+      _emit(
+        AuthenticationPasswordChangeFailure(
+          const AuthKeyMessage(AuthMessageKey.passwordChangeEmailNotReady),
+          sessionAccess: _currentSessionAccess,
+          savedLoginAvailability: _currentSavedLoginAvailability,
+        ),
+      );
+    }
+    return false;
+  }
+
+  Future<bool> _submitPasswordChange({
+    required String username,
+    required String host,
+    required String jid,
+    required String oldPassword,
+    required String password,
+    required String password2,
+    Future<EmailPasswordRefreshResult> Function(bool persistCredentials)?
+    refreshEmailPassword,
+  }) async {
+    if (EndpointConfig(domain: host).isAxiImDomain) {
+      final email = normalizedAddressValue(jid) ?? jid;
       final hostedError = await _changeHostedAccountPassword(
         email: email,
-        oldPassword: effectiveOldPassword,
+        oldPassword: oldPassword,
         newPassword: password,
       );
       if (hostedError != null) {
@@ -5739,19 +5795,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
         return false;
       }
-      _hostedAccountService?.accountPasswordChanged(accountJid);
+      _hostedAccountService?.accountPasswordChanged(jid);
       const bool passwordIsPreHashed = false;
       final rememberMe = await loadRememberMeChoice();
       final refreshResult = await _updateStoredPasswords(
-        jid: accountJid,
+        jid: jid,
         newPassword: password,
         rememberMe: rememberMe,
         passwordPreHashed: passwordIsPreHashed,
+        refreshEmailPassword: refreshEmailPassword,
       );
       if (_hostedAccountService?.snapshot.accountJid ==
-              HostedAccountService.normalizedAccountJid(accountJid) &&
-          sameBareAddress(_xmppService.myJid, accountJid)) {
-        unawaited(_hostedAccountService?.refresh(accountJid: accountJid));
+              HostedAccountService.normalizedAccountJid(jid) &&
+          sameBareAddress(_xmppService.myJid, jid)) {
+        unawaited(_hostedAccountService?.refresh(accountJid: jid));
       }
       await _clearSkippedPasswordSecrets();
       _emit(
@@ -5766,10 +5823,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final shouldChangeXmppPassword = endpointConfig.xmppEnabled;
     final shouldChangeEmailPassword = endpointConfig.smtpEnabled;
     final emailAddress = shouldChangeEmailPassword
-        ? await _resolveEmailAddress(
-            username: normalizedUsername,
-            host: effectiveHost,
-          )
+        ? await _resolveEmailAddress(username: username, host: host)
         : null;
     try {
       if (!shouldChangeXmppPassword) {
@@ -5785,7 +5839,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
         final emailError = await _changeProvisionedEmailPassword(
           email: emailAddress,
-          oldPassword: effectiveOldPassword,
+          oldPassword: oldPassword,
           newPassword: password,
         );
         if (emailError != null) {
@@ -5801,10 +5855,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         const bool passwordIsPreHashed = false;
         final rememberMe = await loadRememberMeChoice();
         final refreshResult = await _updateStoredPasswords(
-          jid: accountJid,
+          jid: jid,
           newPassword: password,
           rememberMe: rememberMe,
           passwordPreHashed: passwordIsPreHashed,
+          refreshEmailPassword: refreshEmailPassword,
         );
         await _clearSkippedPasswordSecrets();
         _emit(
@@ -5821,26 +5876,26 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         primary: _buildChangePasswordUrl(),
         fallback: _buildChangePasswordLegacyUrl(),
         body: {
-          _registerBodyKeyUsername: normalizedUsername,
-          _registerBodyKeyHost: effectiveHost,
+          _registerBodyKeyUsername: username,
+          _registerBodyKeyHost: host,
           _registerBodyKeyPassword: password,
           _registerBodyKeyPassword2: password2,
-          _registerBodyKeyPasswordOld: effectiveOldPassword,
-          _registerBodyKeyPasswordOldLegacy: effectiveOldPassword,
+          _registerBodyKeyPasswordOld: oldPassword,
+          _registerBodyKeyPasswordOldLegacy: oldPassword,
         },
       );
       if (response.statusCode == 200) {
         if (shouldChangeEmailPassword && emailAddress != null) {
           final emailError = await _changeProvisionedEmailPassword(
             email: emailAddress,
-            oldPassword: effectiveOldPassword,
+            oldPassword: oldPassword,
             newPassword: password,
           );
           if (emailError != null) {
             final rollbackSucceeded = await _attemptXmppPasswordRollback(
-              username: normalizedUsername,
-              host: effectiveHost,
-              oldPassword: effectiveOldPassword,
+              username: username,
+              host: host,
+              oldPassword: oldPassword,
               newPassword: password,
             );
             _log.warning(
@@ -5860,10 +5915,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         const bool passwordIsPreHashed = false;
         final rememberMe = await loadRememberMeChoice();
         final refreshResult = await _updateStoredPasswords(
-          jid: accountJid,
+          jid: jid,
           newPassword: password,
           rememberMe: rememberMe,
           passwordPreHashed: passwordIsPreHashed,
+          refreshEmailPassword: refreshEmailPassword,
         );
         await _clearSkippedPasswordSecrets();
         _emit(
@@ -6343,6 +6399,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String newPassword,
     required bool rememberMe,
     required bool passwordPreHashed,
+    required Future<EmailPasswordRefreshResult> Function(
+      bool persistCredentials,
+    )?
+    refreshEmailPassword,
   }) async {
     var availability = SavedLoginAvailability.storageUnavailable;
     try {
@@ -6372,16 +6432,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ),
       );
     }
-    final emailService = _emailService;
-    if (emailService == null || !endpointConfig.smtpEnabled) {
+    if (refreshEmailPassword == null) {
       return EmailPasswordRefreshResult.confirmed;
     }
     try {
-      return await emailService.updatePassword(
-        jid: jid,
-        password: newPassword,
-        persistCredentials: rememberMe,
-      );
+      return await refreshEmailPassword(rememberMe);
     } on EmailServiceException catch (error, stackTrace) {
       _log.warning(
         'Failed to refresh email credentials after password change',

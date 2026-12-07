@@ -4,9 +4,11 @@
 import 'dart:async';
 
 final class AsyncQueue {
-  Future<void> _tail = Future<void>.value();
+  Future<void>? _tail;
 
-  Future<void> get pending => _tail;
+  Future<void> get pending => _tail ?? Future<void>.value();
+
+  bool get isIdle => _tail == null;
 
   Future<T> run<T>(Future<T> Function() action) async {
     final previous = _tail;
@@ -16,11 +18,12 @@ final class AsyncQueue {
       await previous;
       return await action();
     } finally {
+      if (identical(_tail, completer.future)) _tail = null;
       completer.complete();
     }
   }
 
   void reset() {
-    _tail = Future<void>.value();
+    _tail = null;
   }
 }

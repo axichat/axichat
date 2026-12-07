@@ -14232,6 +14232,12 @@ abstract class AppLocalizations {
   /// **'New passwords do not match.'**
   String get authPasswordMismatch;
 
+  /// No description provided for @authPasswordChangeEmailNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect email before changing your password.'**
+  String get authPasswordChangeEmailNotReady;
+
   /// No description provided for @authPasswordChangeDisabled.
   ///
   /// In en, this message translates to:

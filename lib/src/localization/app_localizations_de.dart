@@ -8477,6 +8477,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authPasswordMismatch => 'Neue Passwörter stimmen nicht überein.';
 
   @override
+  String get authPasswordChangeEmailNotReady =>
+      'Verbinde dein E-Mail-Konto, bevor du dein Passwort änderst.';
+
+  @override
   String get authPasswordChangeDisabled =>
       'Passwortänderungen sind für dieses Konto deaktiviert.';
 

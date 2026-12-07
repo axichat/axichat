@@ -3548,6 +3548,7 @@
   "signupCleanupInProgress": "Nettoyage de votre précédente tentative d’inscription en cours. Nous relancerons la suppression dès que vous serez de nouveau en ligne ; réessayez une fois terminé.",
   "signupFailedTryAgain": "Échec de l’inscription, réessayez plus tard.",
   "authPasswordMismatch": "Les nouveaux mots de passe ne correspondent pas.",
+  "authPasswordChangeEmailNotReady": "Connectez votre messagerie avant de changer votre mot de passe.",
   "authPasswordChangeDisabled": "Les changements de mot de passe sont désactivés pour ce compte.",
   "authPasswordChangeRejected": "Le mot de passe actuel est incorrect, ou le nouveau mot de passe ne respecte pas les exigences du serveur.",
   "authPasswordChangeFailed": "Impossible de changer le mot de passe. Veuillez réessayer plus tard.",

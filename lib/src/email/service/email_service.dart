@@ -5033,6 +5033,67 @@ class EmailService {
     }
   }
 
+  Future<bool?> runPasswordChangeWhenReady({
+    required String jid,
+    required String password,
+    required Future<bool?> Function(
+      Future<EmailPasswordRefreshResult> Function(bool persistCredentials),
+    )
+    submit,
+  }) async {
+    final generation = _credentialSession.generation;
+    final epoch = _xmppSessionEpochProvider?.call();
+    bool isReady() =>
+        generation == _credentialSession.generation &&
+        epoch == _xmppSessionEpochProvider?.call() &&
+        (_xmppSelfJidProvider == null ||
+            sameNormalizedAddressValue(_xmppSelfJidProvider.call(), jid)) &&
+        _activeCredentialScope == _scopeForJid(jid) &&
+        sameNormalizedAddressValue(_activeAccount?.address, jid) &&
+        hasActiveSession &&
+        _acceptsRuntimeWork &&
+        _transport.isIoRunning &&
+        _syncState.status == EmailSyncStatus.ready &&
+        _unfinishedSetup == null &&
+        _accountMutationRestore == null &&
+        !_nativeCleanupPending;
+    if (!isReady() ||
+        !_provisioningQueue.isIdle ||
+        !_externalAccountQueue.isIdle ||
+        !_reconnectRestartQueue.isIdle) {
+      return null;
+    }
+
+    return _provisioningQueue.run(
+      () => _externalAccountQueue.run(
+        () => _reconnectRestartQueue.run(() async {
+          if (!isReady()) return null;
+          final int? connectivity;
+          try {
+            connectivity = await _readTransportConnectivity(
+              source: _EmailSyncSource.unknown,
+            );
+          } on Exception {
+            return null;
+          }
+          if (connectivity == null ||
+              connectivity < _connectivityWorkingMin ||
+              !isReady()) {
+            return null;
+          }
+          return submit(
+            (persistCredentials) => _updateActivePassword(
+              jid: jid,
+              password: password,
+              persistCredentials: persistCredentials,
+              generation: generation,
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
   Future<EmailPasswordRefreshResult> updatePassword({
     required String jid,
     required String password,
@@ -5063,11 +5124,13 @@ class EmailService {
         cacheSessionCredentials(address: jid, password: password);
         return EmailPasswordRefreshResult.reconnectPending;
       }
-      return _updateActivePassword(
-        jid: jid,
-        password: password,
-        persistCredentials: persistCredentials,
-        generation: generation,
+      return _externalAccountQueue.run(
+        () => _updateActivePassword(
+          jid: jid,
+          password: password,
+          persistCredentials: persistCredentials,
+          generation: generation,
+        ),
       );
     });
   }
@@ -5077,88 +5140,86 @@ class EmailService {
     required String password,
     required bool persistCredentials,
     required int generation,
-  }) {
-    return _externalAccountQueue.run(() async {
-      await _ensureReady();
-      final scope = _scopeForJid(jid);
-      if (scope != _requireActiveScope() ||
-          generation != _credentialSession.generation) {
-        throw const EmailProvisioningAccountUnavailableException();
-      }
-      final address = _requiredPrincipalAddress();
-      final deltaAccountId = await _principalDeltaAccountId();
-      if (persistCredentials) {
-        await _credentialStore.write(
-          key: _passwordKeyForScope(scope),
-          value: password,
-        );
-      }
-      final connectionOverrides = _buildConnectionConfig(address);
-      final configureOverrides = _buildConfigureAccountOverrides(
-        address: address,
-        password: password,
+  }) async {
+    await _ensureReady();
+    final scope = _scopeForJid(jid);
+    if (scope != _requireActiveScope() ||
+        generation != _credentialSession.generation) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final address = _requiredPrincipalAddress();
+    final deltaAccountId = await _principalDeltaAccountId();
+    if (persistCredentials) {
+      await _credentialStore.write(
+        key: _passwordKeyForScope(scope),
+        value: password,
       );
-      var refreshResult = EmailPasswordRefreshResult.confirmed;
-      try {
-        await _runAccountMutation(() async {
-          _activateCredentialAccount(
-            scope: scope,
-            account: EmailAccount(address: address, password: password),
-          );
-          await _prepareAccountConfiguration(
-            _EmailAccountBinding(
-              address: address,
-              deltaAccountId: deltaAccountId,
-            ),
-          );
-          await _transport.configureAccount(
+    }
+    final connectionOverrides = _buildConnectionConfig(address);
+    final configureOverrides = _buildConfigureAccountOverrides(
+      address: address,
+      password: password,
+    );
+    var refreshResult = EmailPasswordRefreshResult.confirmed;
+    try {
+      await _runAccountMutation(() async {
+        _activateCredentialAccount(
+          scope: scope,
+          account: EmailAccount(address: address, password: password),
+        );
+        await _prepareAccountConfiguration(
+          _EmailAccountBinding(
             address: address,
-            password: password,
-            additional: configureOverrides,
-            accountId: deltaAccountId,
-          );
-        }, generation: generation);
-      } on DeltaConfigurationTimeoutException catch (error, stackTrace) {
-        refreshResult = EmailPasswordRefreshResult.reconnectPending;
-        _updateSyncState(
-          EmailSyncState.recovering(_l10n.emailSyncMessageSyncing),
-          source: _EmailSyncSource.passwordRefreshPending,
+            deltaAccountId: deltaAccountId,
+          ),
         );
-        _log.warning(
-          'Timed out refreshing live email credentials after password change; '
-          'email reconnect remains pending.',
-          error,
-          stackTrace,
-        );
-      }
-      if (!_externalAccountSessionIsCurrent(
-        scope: scope,
-        principalAddress: address,
-        generation: generation,
-      )) {
-        throw const EmailProvisioningAccountUnavailableException();
-      }
-      if (persistCredentials && refreshResult.isConfirmed) {
-        await _credentialStore.write(
-          key: _provisionedKeyForScope(scope),
-          value: _credentialTrueValue,
-        );
-      }
-      if (refreshResult.isConfirmed) {
-        _resetImapCapabilities();
-        await _refreshImapCapabilities(force: true);
-        await _hydrateAccountAddress(
+        await _transport.configureAccount(
           address: address,
-          deltaAccountId: deltaAccountId,
+          password: password,
+          additional: configureOverrides,
+          accountId: deltaAccountId,
         );
-      }
-      await _markConnectionOverridesApplied(
-        scope: scope,
-        persistCredentials: persistCredentials,
-        connectionOverrides: connectionOverrides,
+      }, generation: generation);
+    } on DeltaConfigurationTimeoutException catch (error, stackTrace) {
+      refreshResult = EmailPasswordRefreshResult.reconnectPending;
+      _updateSyncState(
+        EmailSyncState.recovering(_l10n.emailSyncMessageSyncing),
+        source: _EmailSyncSource.passwordRefreshPending,
       );
-      return refreshResult;
-    });
+      _log.warning(
+        'Timed out refreshing live email credentials after password change; '
+        'email reconnect remains pending.',
+        error,
+        stackTrace,
+      );
+    }
+    if (!_externalAccountSessionIsCurrent(
+      scope: scope,
+      principalAddress: address,
+      generation: generation,
+    )) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    if (persistCredentials && refreshResult.isConfirmed) {
+      await _credentialStore.write(
+        key: _provisionedKeyForScope(scope),
+        value: _credentialTrueValue,
+      );
+    }
+    if (refreshResult.isConfirmed) {
+      _resetImapCapabilities();
+      await _refreshImapCapabilities(force: true);
+      await _hydrateAccountAddress(
+        address: address,
+        deltaAccountId: deltaAccountId,
+      );
+    }
+    await _markConnectionOverridesApplied(
+      scope: scope,
+      persistCredentials: persistCredentials,
+      connectionOverrides: connectionOverrides,
+    );
+    return refreshResult;
   }
 
   Future<void> start() async {

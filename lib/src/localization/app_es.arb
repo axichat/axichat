@@ -3548,6 +3548,7 @@
   "signupCleanupInProgress": "Estamos limpiando tu intento de registro anterior. Reintentaremos la eliminación en cuanto vuelvas a estar en línea; vuelve a intentarlo cuando termine.",
   "signupFailedTryAgain": "No se pudo registrar, inténtalo de nuevo más tarde.",
   "authPasswordMismatch": "Las nuevas contraseñas no coinciden.",
+  "authPasswordChangeEmailNotReady": "Conecta el correo antes de cambiar tu contraseña.",
   "authPasswordChangeDisabled": "Los cambios de contraseña están deshabilitados para esta cuenta.",
   "authPasswordChangeRejected": "La contraseña actual es incorrecta o la nueva contraseña no cumple los requisitos del servidor.",
   "authPasswordChangeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo más tarde.",

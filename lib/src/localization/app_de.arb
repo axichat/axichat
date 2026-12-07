@@ -3552,6 +3552,7 @@
   "signupCleanupInProgress": "Dein vorheriger Registrierungsversuch wird bereinigt. Wir versuchen die Entfernung erneut, sobald du wieder online bist; versuche es erneut, wenn dies abgeschlossen ist.",
   "signupFailedTryAgain": "Registrierung fehlgeschlagen, versuche es später erneut.",
   "authPasswordMismatch": "Neue Passwörter stimmen nicht überein.",
+  "authPasswordChangeEmailNotReady": "Verbinde dein E-Mail-Konto, bevor du dein Passwort änderst.",
   "authPasswordChangeDisabled": "Passwortänderungen sind für dieses Konto deaktiviert.",
   "authPasswordChangeRejected": "Aktuelles Passwort ist falsch oder das neue Passwort erfüllt die Serveranforderungen nicht.",
   "authPasswordChangeFailed": "Passwort konnte nicht geändert werden. Bitte später erneut versuchen.",

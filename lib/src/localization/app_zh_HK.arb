@@ -3545,6 +3545,7 @@
   "signupCleanupInProgress": "正在清理你先前的註冊嘗試。你重新上線後我們會重試刪除；完成後請再試一次。",
   "signupFailedTryAgain": "註冊失敗，請稍後再試。",
   "authPasswordMismatch": "兩次輸入的新密碼不一致。",
+  "authPasswordChangeEmailNotReady": "請先連接電郵，再更改密碼。",
   "authPasswordChangeDisabled": "此帳號已停用密碼變更。",
   "authPasswordChangeRejected": "目前密碼不正確，或新密碼不符合伺服器要求。",
   "authPasswordChangeFailed": "無法變更密碼。請稍後再試。",

@@ -7897,6 +7897,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authPasswordMismatch => '两次输入的新密码不一致。';
 
   @override
+  String get authPasswordChangeEmailNotReady => '请先连接电子邮件，再更改密码。';
+
+  @override
   String get authPasswordChangeDisabled => '此账号已禁用密码修改。';
 
   @override
@@ -18335,6 +18338,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authPasswordMismatch => '兩次輸入的新密碼不一致。';
+
+  @override
+  String get authPasswordChangeEmailNotReady => '請先連接電郵，再更改密碼。';
 
   @override
   String get authPasswordChangeDisabled => '此帳號已停用密碼變更。';
