@@ -482,6 +482,7 @@ class _HomeFolderMessagesTab extends StatefulWidget {
 
 class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
   final _openingItems = <(String, String, String, String)>{};
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -718,6 +719,30 @@ class _FoldersTabState extends State<_FoldersTab> {
 class _FoldersOverviewPage extends StatelessWidget {
   const _FoldersOverviewPage();
 
+  Future<void> _refresh(BuildContext context) async {
+    try {
+      await context.read<FoldersCubit>().refreshFolders();
+    } on XmppException catch (error) {
+      if (!context.mounted) return;
+      final l10n = context.l10n;
+      final message = error is XmppDisconnectedException
+          ? l10n.connectivityStatusNotConnected
+          : l10n.chatsRefreshFailed;
+      final feedback = '${l10n.homeTabFolders} · $message';
+      final toaster = ShadToaster.maybeOf(context);
+      if (toaster != null) {
+        toaster.show(FeedbackToast.error(message: feedback));
+        return;
+      }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        AxiSnackBar(
+          content: Text(feedback),
+          duration: context.motion.longSnackBarDuration,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_HomeShellScope.maybeOf(context) == null) {
@@ -755,15 +780,19 @@ class _FoldersOverviewPage extends StatelessWidget {
         .toList(growable: false);
     return ColoredBox(
       color: context.colorScheme.background,
-      child: ListView(
-        key: const PageStorageKey('folders-scroll'),
-        padding: EdgeInsets.symmetric(vertical: spacing.s),
-        children: [
-          for (final row in messageCollectionRows) ...[
-            row,
-            SizedBox(height: spacing.xs),
+      child: _NexusPullToRefresh(
+        onRefresh: () => _refresh(context),
+        child: ListView(
+          key: const PageStorageKey('folders-scroll'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.symmetric(vertical: spacing.s),
+          children: [
+            for (final row in messageCollectionRows) ...[
+              row,
+              SizedBox(height: spacing.xs),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

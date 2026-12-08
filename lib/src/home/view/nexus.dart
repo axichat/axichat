@@ -575,7 +575,7 @@ class _NexusTabViews extends StatelessWidget {
             resizeToAvoidBottomInset: false,
             extendBodyBehindAppBar: true,
             body: navPlacement == NavPlacement.bottom && tab.id == HomeTab.chats
-                ? _NexusPullToRefresh(child: tab.body)
+                ? _NexusHomeRefresh(child: tab.body)
                 : tab.body,
             bottomNavigationBar: tab.id == HomeTab.folders
                 ? _FoldersActions(
@@ -650,16 +650,16 @@ class _NexusBottomArea extends StatelessWidget {
   }
 }
 
-class _NexusPullToRefresh extends StatefulWidget {
-  const _NexusPullToRefresh({required this.child});
+class _NexusHomeRefresh extends StatefulWidget {
+  const _NexusHomeRefresh({required this.child});
 
   final Widget child;
 
   @override
-  State<_NexusPullToRefresh> createState() => _NexusPullToRefreshState();
+  State<_NexusHomeRefresh> createState() => _NexusHomeRefreshState();
 }
 
-class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
+class _NexusHomeRefreshState extends State<_NexusHomeRefresh> {
   Completer<void>? _refreshCompleter;
 
   @override
@@ -692,6 +692,21 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
   }
 
   @override
+  Widget build(BuildContext context) => BlocListener<HomeBloc, HomeState>(
+    listenWhen: (previous, current) =>
+        previous.refreshStatus != current.refreshStatus,
+    listener: (context, state) => _handleRefreshStatusChanged(state),
+    child: _NexusPullToRefresh(onRefresh: _handleRefresh, child: widget.child),
+  );
+}
+
+class _NexusPullToRefresh extends StatelessWidget {
+  const _NexusPullToRefresh({required this.onRefresh, required this.child});
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
@@ -701,82 +716,74 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
     final refreshOffsetToArmed = spacing.xxl;
     final refreshRevealThreshold = context.motion.tapHoverAlpha;
     final refreshIndicatorPadding = spacing.m;
-    return BlocListener<HomeBloc, HomeState>(
-      listenWhen: (previous, current) =>
-          previous.refreshStatus != current.refreshStatus,
-      listener: (context, state) => _handleRefreshStatusChanged(state),
-      child: CustomRefreshIndicator(
-        onRefresh: _handleRefresh,
-        offsetToArmed: refreshOffsetToArmed,
-        triggerMode: IndicatorTriggerMode.anywhere,
-        notificationPredicate: (notification) =>
-            notification.metrics.axis == Axis.vertical,
-        leadingScrollIndicatorVisible: true,
-        builder: (context, child, controller) {
-          final clamped = controller.value.clamp(0.0, 1.0).toDouble();
-          final isLeadingPull =
-              controller.hasEdge && controller.edge!.isLeading;
-          final isActive =
-              controller.isLoading ||
-              (isLeadingPull && !controller.state.isIdle);
-          final isRevealed =
-              isActive && (controller.isLoading || clamped > 0.0);
-          final revealFactor = isRevealed
-              ? (controller.isLoading ? 1.0 : clamped)
-              : 0.0;
+    return CustomRefreshIndicator(
+      onRefresh: onRefresh,
+      offsetToArmed: refreshOffsetToArmed,
+      triggerMode: IndicatorTriggerMode.anywhere,
+      notificationPredicate: (notification) =>
+          notification.metrics.axis == Axis.vertical,
+      leadingScrollIndicatorVisible: true,
+      builder: (context, child, controller) {
+        final clamped = controller.value.clamp(0.0, 1.0).toDouble();
+        final isLeadingPull = controller.hasEdge && controller.edge!.isLeading;
+        final isActive =
+            controller.isLoading || (isLeadingPull && !controller.state.isIdle);
+        final isRevealed = isActive && (controller.isLoading || clamped > 0.0);
+        final revealFactor = isRevealed
+            ? (controller.isLoading ? 1.0 : clamped)
+            : 0.0;
 
-          final revealedExtent = refreshSpinnerExtent * revealFactor;
-          final isArmed = controller.state.isArmed;
-          final showIndicator =
-              isLeadingPull &&
-              (controller.isLoading || clamped > refreshRevealThreshold);
-          final indicatorContent = !showIndicator
-              ? const SizedBox.shrink()
-              : controller.isLoading
-              ? AxiProgressIndicator(
+        final revealedExtent = refreshSpinnerExtent * revealFactor;
+        final isArmed = controller.state.isArmed;
+        final showIndicator =
+            isLeadingPull &&
+            (controller.isLoading || clamped > refreshRevealThreshold);
+        final indicatorContent = !showIndicator
+            ? const SizedBox.shrink()
+            : controller.isLoading
+            ? AxiProgressIndicator(
+                color: context.colorScheme.primary,
+                diameter: refreshSpinnerDiameter,
+              )
+            : AnimatedRotation(
+                turns: isArmed ? 0.5 : 0.0,
+                duration: baseAnimationDuration,
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  LucideIcons.arrowDown,
+                  size: sizing.iconButtonIconSize,
                   color: context.colorScheme.primary,
-                  diameter: refreshSpinnerDiameter,
-                )
-              : AnimatedRotation(
-                  turns: isArmed ? 0.5 : 0.0,
-                  duration: baseAnimationDuration,
-                  curve: Curves.easeOutCubic,
-                  child: Icon(
-                    LucideIcons.arrowDown,
-                    size: sizing.iconButtonIconSize,
-                    color: context.colorScheme.primary,
-                  ),
-                );
+                ),
+              );
 
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  child: ClipRect(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      heightFactor: revealFactor,
-                      child: SizedBox(
-                        height: refreshSpinnerExtent,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: context.colorScheme.card,
-                            border: Border(bottom: context.borderSide),
-                          ),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                bottom: refreshIndicatorPadding,
-                              ),
-                              child: SizedBox.square(
-                                dimension: sizing.iconButtonIconSize,
-                                child: Center(child: indicatorContent),
-                              ),
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: revealFactor,
+                    child: SizedBox(
+                      height: refreshSpinnerExtent,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: context.colorScheme.card,
+                          border: Border(bottom: context.borderSide),
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: refreshIndicatorPadding,
+                            ),
+                            child: SizedBox.square(
+                              dimension: sizing.iconButtonIconSize,
+                              child: Center(child: indicatorContent),
                             ),
                           ),
                         ),
@@ -785,12 +792,12 @@ class _NexusPullToRefreshState extends State<_NexusPullToRefresh> {
                   ),
                 ),
               ),
-              Positioned.fill(top: revealedExtent, child: child),
-            ],
-          );
-        },
-        child: widget.child,
-      ),
+            ),
+            Positioned.fill(top: revealedExtent, child: child),
+          ],
+        );
+      },
+      child: child,
     );
   }
 }

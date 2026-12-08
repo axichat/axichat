@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -234,8 +235,12 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   int _itemGeneration = 0;
+  var _localItemsStatus = RequestStatus.loading;
   Future<void>? _remotePage;
   bool _remotePageFailed = false;
+  bool get _itemsFailed => _localItemsStatus.isFailure || _remotePageFailed;
+  bool get _itemsLoading =>
+      !_itemsFailed && (_localItemsStatus.isLoading || _remotePage != null);
   int _itemLimit = _itemPageSize;
   final _itemQueries =
       StreamController<({String query, SearchSortOrder sortOrder, int limit})>(
@@ -258,6 +263,13 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   void _handleCollections(List<MessageCollectionEntry> collections) {
     emit(state.copyWith(collections: collections));
+  }
+
+  Future<void> refreshFolders() => _xmppService.refreshMessageCollections();
+
+  void openItems() {
+    if (!_xmppService.protocolActionsReady || _remotePage != null) return;
+    unawaited(_loadRemoteItems(opening: true));
   }
 
   Stream<List<FolderMessageItem>> _watchItems(
@@ -290,6 +302,7 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   void _handleItems(List<FolderMessageItem> items) {
+    _localItemsStatus = RequestStatus.success;
     final hasMoreLocalItems = items.length > _itemLimit;
     emit(
       state.copyWith(
@@ -299,8 +312,8 @@ class FoldersCubit extends Cubit<FoldersState> {
             hasMoreLocalItems ||
             (_xmppService.protocolActionsReady &&
                 _xmppService.hasOlderCollectionItems),
-        itemsLoading: _remotePage != null,
-        itemsFailed: _remotePageFailed,
+        itemsLoading: _itemsLoading,
+        itemsFailed: _itemsFailed,
       ),
     );
   }
@@ -309,7 +322,10 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (error is! XmppException && error is! SqliteException) {
       Error.throwWithStackTrace(error, stackTrace);
     }
-    emit(state.copyWith(itemsLoading: false, itemsFailed: true));
+    _localItemsStatus = RequestStatus.failure;
+    emit(
+      state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
+    );
   }
 
   Future<void> loadMoreItems({bool allowServer = true}) async {
@@ -322,25 +338,7 @@ class FoldersCubit extends Cubit<FoldersState> {
           !_xmppService.hasOlderCollectionItems) {
         return;
       }
-      final generation = ++_itemGeneration;
-      _remotePageFailed = false;
-      emit(state.copyWith(itemsLoading: true, itemsFailed: false));
-      final page = _remotePage = _xmppService.syncMessageCollectionsSnapshot(
-        older: true,
-      );
-      try {
-        await page;
-        if (generation != _itemGeneration) return;
-        emit(state.copyWith(serverHistoryChecked: true));
-      } on XmppException catch (error, stack) {
-        if (generation == _itemGeneration) {
-          _remotePageFailed = true;
-          _handleItemsError(error, stack);
-        }
-        return;
-      } finally {
-        if (identical(_remotePage, page)) _remotePage = null;
-      }
+      if (!await _loadRemoteItems()) return;
     }
     final nextLimit = _itemLimit + _itemPageSize;
     if (nextLimit == _itemLimit) return;
@@ -348,16 +346,51 @@ class FoldersCubit extends Cubit<FoldersState> {
     _requestItems();
   }
 
+  Future<bool> _loadRemoteItems({bool opening = false}) async {
+    final generation = _itemGeneration;
+    _remotePageFailed = false;
+    final page = _remotePage = _xmppService.loadMessageCollectionPage(
+      collectionId,
+      opening: opening,
+    );
+    emit(
+      state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
+    );
+    try {
+      await page;
+    } on XmppException {
+      _remotePageFailed = true;
+    } finally {
+      if (identical(_remotePage, page)) _remotePage = null;
+    }
+    if (generation != _itemGeneration) return false;
+    emit(
+      state.copyWith(
+        itemsLoading: _itemsLoading,
+        itemsFailed: _itemsFailed,
+        serverHistoryChecked: !_remotePageFailed,
+        hasMoreItems:
+            state.hasMoreLocalItems || _xmppService.hasOlderCollectionItems,
+      ),
+    );
+    return !_itemsFailed;
+  }
+
   void retryItems() {
-    if (_remotePageFailed) {
-      unawaited(loadMoreItems());
+    if (_localItemsStatus.isFailure || !_remotePageFailed) {
+      _requestItems();
       return;
     }
-    _requestItems();
+    if (_remotePage == null && _xmppService.protocolActionsReady) {
+      unawaited(_loadRemoteItems());
+    }
   }
 
   void _requestItems() {
-    emit(state.copyWith(itemsLoading: true, itemsFailed: false));
+    _localItemsStatus = RequestStatus.loading;
+    emit(
+      state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
+    );
     _itemQueries.add((
       query: state.query,
       sortOrder: state.sortOrder,
@@ -385,8 +418,6 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (state.query == normalizedQuery && state.sortOrder == sortOrder) {
       return;
     }
-    _itemGeneration++;
-    _remotePage = null;
     _remotePageFailed = false;
     _itemLimit = _itemPageSize;
     emit(
@@ -533,10 +564,10 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   @override
   Future<void> close() async {
+    _itemGeneration++;
     _pagingChanges.removeListener(_pagingChanged);
     await _pagingSupport.cancel();
     _ruleGeneration++;
-    _itemGeneration++;
     await _rulesSubscription.cancel();
     await _ruleChatsSubscription.cancel();
     await _mailboxSubscription?.cancel();

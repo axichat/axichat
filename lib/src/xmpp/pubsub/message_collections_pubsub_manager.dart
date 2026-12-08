@@ -12,6 +12,7 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
@@ -338,9 +339,13 @@ final class MessageCollectionRecordSyncPayload
   @override
   String get itemId => itemIdFor(collectionId: collectionId);
 
+  static const _itemIdPrefix = 'collection:';
+
+  static bool isDefinitionId(String id) => id.startsWith(_itemIdPrefix);
+
   static String itemIdFor({required String collectionId}) {
     final digest = crypto.sha256.convert(utf8.encode(collectionId));
-    return 'collection:$digest';
+    return '$_itemIdPrefix$digest';
   }
 
   static MessageCollectionRecordSyncPayload? fromXml(
@@ -444,6 +449,43 @@ final class MessageCollectionsPubSubManager
   @override
   bool get emitRetractionsFromCompleteSnapshot => false;
 
+  @override
+  bool get treatMissingNodeAsEmptySnapshot => true;
+
+  @override
+  int get historyPageSize => 20;
+
+  @override
+  Future<bool> canReadExistingNode(
+    PubSubManager pubsub,
+    mox.JID host, {
+    required bool emitOperationEvents,
+  }) async =>
+      (await pubsub.readIdentifierPage(host, node: nodeId, limit: 1)).error ==
+      null;
+
+  @override
+  Future<
+    ({List<MessageCollectionSyncItem> items, bool isSuccess, bool isComplete})
+  >
+  fetchSnapshot() => readItemSnapshot(
+    emitOperationEvents: false,
+    parseItem: parsePayload,
+    clearCacheOnMissingNode: false,
+    includeItemId: MessageCollectionRecordSyncPayload.isDefinitionId,
+  );
+
+  Future<
+    ({List<MessageCollectionSyncItem> items, bool isSuccess, bool isComplete})
+  >
+  readMembershipPage(int stream) => readRecentPage(
+    older: true,
+    epoch: stream,
+    readTimeout: PubSubManager.itemRequestTimeout,
+    includeItemId: (id) =>
+        !MessageCollectionRecordSyncPayload.isDefinitionId(id),
+  );
+
   Future<bool> publishEntry(MessageCollectionSyncItem payload) =>
       publishItem(payload);
 
@@ -483,22 +525,34 @@ final class MessageCollectionsPubSubManager
     getAttributes().sendEvent(MessageCollectionSyncUpdatedEvent(payload));
   }
 
-  void cacheSnapshot(
-    Iterable<MessageCollectionSyncItem> items, {
-    required bool isComplete,
-  }) {
-    final previous = Map<String, MessageCollectionSyncItem>.of(cache);
-    if (isComplete) cache.clear();
+  @override
+  void handleNotificationCacheOverflow(MessageCollectionSyncItem payload) {
+    if (payload is MessageCollectionSyncPayload) invalidateHistory();
+    emitUpdatePayload(payload);
+  }
+
+  void cacheItems(Iterable<MessageCollectionSyncItem> items) {
     for (final item in items) {
-      final cached = previous[item.itemId];
-      cache[item.itemId] =
-          cached != null &&
-              (cached.updatedAt.isAfter(item.updatedAt) ||
-                  (cached.updatedAt == item.updatedAt && !cached.active))
-          ? cached
-          : item;
+      cache[item.itemId] = mergeRefreshedItem(item, cached: cache[item.itemId]);
     }
   }
+
+  @override
+  MessageCollectionSyncItem mergeIncomingNotification(
+    MessageCollectionSyncItem incoming, {
+    MessageCollectionSyncItem? cached,
+  }) => mergeRefreshedItem(incoming, cached: cached);
+
+  @override
+  MessageCollectionSyncItem mergeRefreshedItem(
+    MessageCollectionSyncItem incoming, {
+    MessageCollectionSyncItem? cached,
+  }) =>
+      cached != null &&
+          (cached.updatedAt.isAfter(incoming.updatedAt) ||
+              (cached.updatedAt == incoming.updatedAt && !cached.active))
+      ? cached
+      : incoming;
 
   @override
   void emitRetractionId(String itemId) {}
@@ -508,7 +562,7 @@ final class MessageCollectionsPubSubManager
     for (final id in itemIds) {
       final read = await readItem(id, emitOperationEvents: false);
       if (read.item case final item? when read.success) {
-        cacheSnapshot([item], isComplete: false);
+        cacheItems([item]);
         emitUpdatePayload(cache[item.itemId]!);
       }
     }

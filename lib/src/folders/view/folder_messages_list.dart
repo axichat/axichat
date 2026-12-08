@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class FolderMessagesList extends StatelessWidget {
+class FolderMessagesList extends StatefulWidget {
   const FolderMessagesList({
     super.key,
     required this.emptyLabel,
@@ -42,6 +42,17 @@ class FolderMessagesList extends StatelessWidget {
   final EmailRecipientFilter? recipientFilter;
   final EmailRecipientFilter? senderFilter;
   final Set<(String, String, String, String)> openingItems;
+
+  @override
+  State<FolderMessagesList> createState() => _FolderMessagesListState();
+}
+
+class _FolderMessagesListState extends State<FolderMessagesList> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<FoldersCubit>().openItems();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +83,9 @@ class FolderMessagesList extends StatelessWidget {
       child: BlocBuilder<FoldersCubit, FoldersState>(
         builder: (context, state) {
           final items = state.items;
-          final list = items == null && !state.itemsFailed
+          final list =
+              (items == null || (items.isEmpty && state.itemsLoading)) &&
+                  !state.itemsFailed
               ? Center(
                   child: AxiProgressIndicator(
                     color: context.colorScheme.foreground,
@@ -91,12 +104,17 @@ class FolderMessagesList extends StatelessWidget {
                           allowServer: false,
                         )
                       : null,
-                  emptyLabel: emptyLabel,
-                  empty: ExcludeSemantics(
-                    child: Center(
-                      child: Text(emptyLabel, style: context.textTheme.muted),
-                    ),
-                  ),
+                  emptyLabel: widget.emptyLabel,
+                  empty: state.hasMoreItems || state.itemsFailed
+                      ? const SizedBox.shrink()
+                      : ExcludeSemantics(
+                          child: Center(
+                            child: Text(
+                              widget.emptyLabel,
+                              style: context.textTheme.muted,
+                            ),
+                          ),
+                        ),
                   padding: EdgeInsets.only(
                     top: context.spacing.m,
                     bottom: context.spacing.xxl,
@@ -123,14 +141,14 @@ class FolderMessagesList extends StatelessWidget {
                     return _FolderMessageTile(
                       focusNode: focusNode,
                       item: item,
-                      showChatLabel: showChatLabel,
-                      showImportantMarker: showImportantMarker,
-                      collapseLongEmails: collapseLongEmails,
+                      showChatLabel: widget.showChatLabel,
+                      showImportantMarker: widget.showImportantMarker,
+                      collapseLongEmails: widget.collapseLongEmails,
                       timestampLabel: _folderTimestampLabel(
                         context,
                         item.markedAt.toLocal(),
                       ),
-                      opening: openingItems.contains(item.itemKey),
+                      opening: widget.openingItems.contains(item.itemKey),
                       removing: state.isFolderActionLoading(
                         FoldersActionLoading(
                           action: FoldersActionType.removeMembership,
@@ -139,20 +157,20 @@ class FolderMessagesList extends StatelessWidget {
                           messageReferenceId: item.messageReferenceId,
                         ),
                       ),
-                      onPressed: onPressed == null
+                      onPressed: widget.onPressed == null
                           ? null
-                          : () => onPressed!(item),
+                          : () => widget.onPressed!(item),
                       onRemovePressed: item.isContactRuleDerived
                           ? null
-                          : onRemovePressed,
+                          : widget.onRemovePressed,
                     );
                   },
                 );
-          if (!showRecipientFilter) return list;
+          if (!widget.showRecipientFilter) return list;
           return EmailRecipientSearch(
-            filter: recipientFilter,
-            sender: senderFilter,
-            showFilterButton: showRecipientFilterControl,
+            filter: widget.recipientFilter,
+            sender: widget.senderFilter,
+            showFilterButton: widget.showRecipientFilterControl,
             query: state.query,
             sort: state.sortOrder,
             collectionId: state.collectionId,
@@ -163,7 +181,7 @@ class FolderMessagesList extends StatelessWidget {
               if (timestamp == null) return;
               final reference = message.collectionReference(isGroupChat: false);
               if (reference == null) return;
-              onPressed?.call(
+              widget.onPressed?.call(
                 FolderMessageItem(
                   collectionId: state.collectionId,
                   chatId: result.chat.chatId,
