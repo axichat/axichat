@@ -1306,13 +1306,32 @@ class HomeShellBranchTransitionContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final navPlacement = EnvScope.of(context).navPlacement;
-    return AxiDirectionalIndexedStack(
-      index: navigationShell.currentIndex,
-      duration: navPlacement == NavPlacement.bottom
-          ? baseAnimationDuration
-          : Duration.zero,
-      animationEnabled: navPlacement == NavPlacement.bottom,
-      children: children,
+    final activeIndex = navigationShell.currentIndex;
+    final homeIsActive = activeIndex == _HomeShellState._homeBranchIndex;
+    return PopScope<void>(
+      canPop: homeIsActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !homeIsActive) {
+          navigationShell.goBranch(_HomeShellState._homeBranchIndex);
+        }
+      },
+      child: AxiDirectionalIndexedStack(
+        index: activeIndex,
+        duration: navPlacement == NavPlacement.bottom
+            ? baseAnimationDuration
+            : Duration.zero,
+        animationEnabled: navPlacement == NavPlacement.bottom,
+        children: [
+          for (var index = 0; index < children.length; index++)
+            NotificationListener<NavigationNotification>(
+              onNotification: (_) => index != activeIndex,
+              child: NavigatorPopHandler<void>(
+                enabled: index == activeIndex,
+                child: children[index],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -1892,8 +1911,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final StreamController<void> _shareIntentRequests = StreamController<void>();
   late final StreamSubscription<void> _shareIntentRequestSubscription;
   ShareIntentState? _presentedShareFailure;
-  LocalHistoryEntry? _openCalendarHistoryEntry;
-  ValueListenable<int>? _bottomNavIndexNotifier;
   final ValueNotifier<bool> _calendarCanHandleBack = ValueNotifier<bool>(false);
 
   @override
@@ -1905,7 +1922,6 @@ class _HomeScreenState extends State<HomeScreen> {
     AndroidMessagingRuntime.instance.activityAttached.addListener(
       _handleShareActivityChanged,
     );
-    _calendarCanHandleBack.addListener(_updateOpenCalendarHistoryEntry);
   }
 
   @override
@@ -1916,78 +1932,8 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_shareIntentRequestSubscription.cancel());
     unawaited(_shareIntentRequests.close());
     _shortcutFocusNode.dispose();
-    _clearOpenCalendarHistoryEntry();
-    _bottomNavIndexNotifier?.removeListener(_handleBottomNavIndexChanged);
-    _bottomNavIndexNotifier = null;
-    _calendarCanHandleBack.removeListener(_updateOpenCalendarHistoryEntry);
     _calendarCanHandleBack.dispose();
     super.dispose();
-  }
-
-  void _handleOpenCalendarHistoryRemoved() {
-    if (_openCalendarHistoryEntry == null) {
-      return;
-    }
-    _openCalendarHistoryEntry = null;
-    if (!mounted) {
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    final notifier = _bottomNavIndexNotifier;
-    if (notifier == null) {
-      return;
-    }
-    final index = notifier.value
-        .clamp(0, HomeDestination.values.length - 1)
-        .toInt();
-    if (HomeDestination.values[index].isCalendar) {
-      _HomeShellScope.maybeOf(context)?.setBottomNavIndex(0);
-    }
-  }
-
-  void _clearOpenCalendarHistoryEntry() {
-    final entry = _openCalendarHistoryEntry;
-    _openCalendarHistoryEntry = null;
-    entry?.remove();
-  }
-
-  void _updateOpenCalendarHistoryEntry() {
-    final route = ModalRoute.of(context);
-    if (route == null ||
-        !_isPrimaryCalendarActive ||
-        _calendarCanHandleBack.value) {
-      _clearOpenCalendarHistoryEntry();
-      return;
-    }
-    if (_openCalendarHistoryEntry != null) {
-      return;
-    }
-    final entry = LocalHistoryEntry(
-      onRemove: _handleOpenCalendarHistoryRemoved,
-    );
-    _openCalendarHistoryEntry = entry;
-    route.addLocalHistoryEntry(entry);
-  }
-
-  bool get _isPrimaryCalendarActive {
-    final notifier = _bottomNavIndexNotifier;
-    if (notifier == null) {
-      return false;
-    }
-    final int index = notifier.value
-        .clamp(0, HomeDestination.values.length - 1)
-        .toInt();
-    return HomeDestination.values[index].isCalendar;
-  }
-
-  void _handleBottomNavIndexChanged() {
-    if (!mounted) {
-      return;
-    }
-    if (!_isPrimaryCalendarActive && _calendarCanHandleBack.value) {
-      _calendarCanHandleBack.value = false;
-    }
-    _updateOpenCalendarHistoryEntry();
   }
 
   void _queueShareIntentHandling() {
@@ -2149,13 +2095,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final nextBottomNav = _HomeShellScope.maybeOf(context)?.bottomNavIndex;
-    if (_bottomNavIndexNotifier != nextBottomNav) {
-      _bottomNavIndexNotifier?.removeListener(_handleBottomNavIndexChanged);
-      _bottomNavIndexNotifier = nextBottomNav;
-      _bottomNavIndexNotifier?.addListener(_handleBottomNavIndexChanged);
-    }
-    _updateOpenCalendarHistoryEntry();
     _queueShareIntentHandling();
   }
 
@@ -2277,21 +2216,20 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
               (chatId: state.openJid, route: state.openChatRoute),
           builder: (context, selection) {
             final selectedBottomIndex = bottomNotifier.value;
-            final bool isPrimaryCalendar =
-                HomeDestination.values[selectedBottomIndex].isCalendar;
-            final nestedCalendarHandlesBack = isPrimaryCalendar
+            final destination = HomeDestination.values[selectedBottomIndex];
+            final nestedCalendarHandlesBack = destination.isCalendar
                 ? widget.calendarCanHandleBack.value
-                : selectedBottomIndex == HomeDestination.home.index &&
+                : destination == HomeDestination.home &&
                       selection.chatId != null &&
                       selection.route.isCalendar &&
                       widget.chatCalendarBackChatId.value == selection.chatId;
             final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
             final canPop =
                 !keyboardVisible &&
-                selectedBottomIndex != HomeDestination.drafts.index &&
-                (isPrimaryCalendar ||
-                    nestedCalendarHandlesBack ||
-                    (selection.chatId == null && activeIndex == 0));
+                (nestedCalendarHandlesBack ||
+                    (destination == HomeDestination.home &&
+                        selection.chatId == null &&
+                        activeIndex == 0));
             return PopScope(
               canPop: canPop,
               onPopInvokedWithResult: (didPop, _) {
@@ -2302,7 +2240,7 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
                   FocusManager.instance.primaryFocus?.unfocus();
                   return;
                 }
-                if (selectedBottomIndex == HomeDestination.drafts.index) {
+                if (destination != HomeDestination.home) {
                   shell.setBottomNavIndex(HomeDestination.home.index);
                   return;
                 }

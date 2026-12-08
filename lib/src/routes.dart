@@ -164,7 +164,7 @@ class AuthenticatedShellRoute extends ShellRouteData {
           enabled: context.select(
             (AuthenticationCubit cubit) => cubit.state.allowsForegroundAccess,
           ),
-          child: navigator,
+          child: NavigatorPopHandler<void>(child: navigator),
         ),
       );
 }
@@ -256,14 +256,8 @@ class MeetingsRoute extends TransitionGoRouteData
     if (!context.watch<CalendarStorageManager>().isAuthStorageReady) {
       return const Center(child: AxiProgressIndicator());
     }
-    return PopScope(
-      canPop: GoRouter.of(context).canPop(),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) const HomeRoute().go(context);
-      },
-      child: MeetingsPage(
-        showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
-      ),
+    return MeetingsPage(
+      showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
     );
   }
 }
