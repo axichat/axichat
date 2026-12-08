@@ -502,7 +502,7 @@ class _OlderDraftsFooter extends StatelessWidget {
           if (onLoad != null ||
               unavailable != null ||
               status == _OlderDraftsStatus.loading)
-            AxiButton.outline(
+            AxiButton.ghost(
               loading: status == _OlderDraftsStatus.loading,
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
               child: Text(switch (status) {

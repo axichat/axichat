@@ -259,7 +259,7 @@ class _FolderHistoryFooter extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.all(context.spacing.s),
     child: Center(
-      child: AxiButton.outline(
+      child: AxiButton.ghost(
         loading: loading,
         onPressed: loading || (exhausted && !failed)
             ? null
