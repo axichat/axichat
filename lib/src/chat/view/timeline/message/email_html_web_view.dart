@@ -1652,6 +1652,9 @@ html, body {
     if (!doc.head) {
       doc.documentElement.insertBefore(head, doc.body || doc.documentElement.firstChild);
     }
+    const canvasStyle = doc.createElement('style');
+    canvasStyle.textContent = '@layer { :where(html) { background-color: Canvas; } }';
+    head.prepend(canvasStyle);
     for (const viewport of doc.querySelectorAll('meta[name="viewport"]')) {
       viewport.remove();
     }
@@ -1854,6 +1857,7 @@ String _buildEmailWebViewThemeStyle({
   required Brightness brightness,
   required Color backgroundColor,
   required double baseFontSize,
+  EmailHtmlContentMode contentMode = EmailHtmlContentMode.safe,
   double textScaleFactor = 1,
   Color? textColor,
   Color? linkColor,
@@ -1863,6 +1867,12 @@ String _buildEmailWebViewThemeStyle({
       : brightness == Brightness.dark
       ? const Color(0xFFFFFFFF)
       : backgroundColor;
+  final backgroundStyle = switch (contentMode) {
+    EmailHtmlContentMode.originalPassive => '',
+    EmailHtmlContentMode.safe =>
+      'html, body { background-color: '
+          '${_emailWebViewCssColor(fallbackBackgroundColor)} !important; }',
+  };
   final baseFontSizeCss = _emailWebViewCssPixels(baseFontSize);
   final contentZoom = _emailWebViewCssPixels(
     defaultTargetPlatform == TargetPlatform.android ? 1 : textScaleFactor,
@@ -1919,8 +1929,8 @@ pre, code {
   return '''
 <meta name="viewport" content="$viewportContent">
 <style id="axichat-email-webview-theme">
+$backgroundStyle
 html, body {
-  background-color: ${_emailWebViewCssColor(fallbackBackgroundColor)} !important;
   box-sizing: border-box !important;
   height: auto !important;
   margin: 0 !important;
@@ -1970,13 +1980,15 @@ String buildEmailWebViewThemeStyleForTesting({
   required Brightness brightness,
   required Color backgroundColor,
   required double baseFontSize,
+  EmailHtmlContentMode contentMode = EmailHtmlContentMode.safe,
   double textScaleFactor = 1,
   Color? textColor,
   Color? linkColor,
-}) => buildEmailWebViewThemeStyle(
+}) => _buildEmailWebViewThemeStyle(
   brightness: brightness,
   backgroundColor: backgroundColor,
   baseFontSize: baseFontSize,
+  contentMode: contentMode,
   textScaleFactor: textScaleFactor,
   textColor: textColor,
   linkColor: linkColor,
@@ -4177,6 +4189,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       brightness: brightness,
       backgroundColor: widget.backgroundColor,
       baseFontSize: widget.baseFontSize,
+      contentMode: widget.contentMode,
       textScaleFactor: _textScaleFactor,
       textColor:
           widget.simplifyLayout &&
