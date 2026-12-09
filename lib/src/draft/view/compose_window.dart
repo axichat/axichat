@@ -22,8 +22,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class ComposeWindowOverlay extends StatelessWidget {
+class ComposeWindowOverlay extends StatefulWidget {
   const ComposeWindowOverlay({super.key});
+
+  static final hostKey = GlobalKey<ComposeWindowOverlayState>();
+
+  @override
+  State<ComposeWindowOverlay> createState() => ComposeWindowOverlayState();
+}
+
+class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
+  final _windows = <int, GlobalKey<_ComposeWindowShellState>>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncWindowKeys(context.read<ComposeWindowCubit>().state);
+  }
+
+  void _syncWindowKeys(ComposeWindowState state) {
+    final ids = state.windows.map((window) => window.id).toSet();
+    _windows.removeWhere((id, _) => !ids.contains(id));
+    for (final id in ids) {
+      _windows.putIfAbsent(id, GlobalKey<_ComposeWindowShellState>.new);
+    }
+  }
+
+  Future<bool> closeAll() async {
+    final cubit = context.read<ComposeWindowCubit>();
+    for (final entry in cubit.state.windows.reversed.toList()) {
+      final window = _windows[entry.id]?.currentState;
+      if (window == null || !await window._requestClose()) return false;
+      if (!mounted) return false;
+    }
+    return cubit.state.windows.isEmpty;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +69,8 @@ class ComposeWindowOverlay extends StatelessWidget {
           for (final draft in drafts) draft.id,
         });
       },
-      child: BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
+      child: BlocConsumer<ComposeWindowCubit, ComposeWindowState>(
+        listener: (context, state) => _syncWindowKeys(state),
         builder: (context, state) {
           if (state.windows.isEmpty) return const SizedBox.shrink();
           final mediaQuery = MediaQuery.of(context);
@@ -58,7 +92,7 @@ class ComposeWindowOverlay extends StatelessWidget {
                 children: [
                   for (var index = 0; index < state.windows.length; index++)
                     _ComposeWindowShell(
-                      key: ValueKey(state.windows[index].id),
+                      key: _windows[state.windows[index].id]!,
                       entry: state.windows[index],
                       index: index,
                       viewportSize: viewportSize,
@@ -350,16 +384,16 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     }
   }
 
-  Future<void> _requestClose() async {
+  Future<bool> _requestClose() async {
     final draftFormState = _draftFormKey.currentState;
     if (draftFormState == null) {
       if (!mounted) {
-        return;
+        return false;
       }
       context.read<ComposeWindowCubit>().closeWindow(widget.entry.id);
-      return;
+      return true;
     }
-    await draftFormState.handleCloseRequest();
+    return draftFormState.handleCloseRequest();
   }
 
   Future<void> _requestMinimize() async {
@@ -371,6 +405,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
       return;
     }
     final draftFormState = _draftFormKey.currentState;
+    final session = widget.entry.session;
     if (draftFormState == null) {
       return;
     }
@@ -380,7 +415,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     setState(() => _minimizing = true);
     try {
       final draftId = await draftFormState.persistForMinimize();
-      if (draftId != null && mounted) {
+      if (draftId != null && mounted && widget.entry.session == session) {
         context.read<ComposeWindowCubit>().minimize(widget.entry.id);
       }
     } on XmppException {
@@ -402,6 +437,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
 
   Future<void> _restoreMinimizedDraft() async {
     final draftId = widget.entry.draftId;
+    final session = widget.entry.session;
     if (draftId == null) {
       _showMinimizeFailure();
       return;
@@ -409,7 +445,11 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     setState(() => _minimizing = true);
     try {
       final result = await prepareResolvedDraftForEditing(context, draftId);
-      if (!mounted || !widget.entry.isMinimized) return;
+      if (!mounted ||
+          !widget.entry.isMinimized ||
+          widget.entry.session != session) {
+        return;
+      }
       if (result is! DraftReadyForEditing) {
         if (result == DraftNotOpened.deleted) {
           context.read<ComposeWindowCubit>().closeWindow(widget.entry.id);

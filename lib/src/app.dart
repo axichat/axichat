@@ -32,7 +32,6 @@ import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
-import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -630,7 +629,6 @@ class _AxichatState extends State<Axichat> {
                         );
                       },
                     ),
-                    BlocProvider(create: (context) => ComposeWindowCubit()),
                     if (widget._storageManager.guestStorage != null)
                       BlocProvider(
                         lazy: false,
@@ -2173,27 +2171,11 @@ class _ShortcutBindings extends StatelessWidget {
       return FocusRegionTraversal(child: child);
     }
     final env = EnvScope.of(context);
-    final routedChild = resolveCommandSurface(context) == CommandSurface.sheet
-        ? child
-        : Actions(
-            actions: {
-              ComposeIntent: CallbackAction<ComposeIntent>(
-                onInvoke: (_) {
-                  openComposeDraft(
-                    context,
-                    attachmentMetadataIds: const <String>[],
-                  );
-                  return null;
-                },
-              ),
-            },
-            child: child,
-          );
     final shortcuts = <ShortcutActivator, Intent>{
       composeShortcutActivator(env.platform): const ComposeIntent(),
     };
     return FocusRegionTraversal(
-      child: Shortcuts(shortcuts: shortcuts, child: routedChild),
+      child: Shortcuts(shortcuts: shortcuts, child: child),
     );
   }
 }
@@ -2203,6 +2185,7 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
   DesktopMenuRouterDelegate(this.router);
 
   final GoRouter router;
+  final GlobalKey _menuKey = GlobalKey();
 
   @override
   RouteMatchList get currentConfiguration =>
@@ -2239,6 +2222,7 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
           final updatePromptPresented =
               UpdatePromptNavigationScope.isPresentedOf(context);
           return DesktopMenuShell(
+            menuKey: _menuKey,
             actionsEnabled:
                 authenticatedOperationsAllowed && !updatePromptPresented,
             homeActionsAvailable:
@@ -2258,6 +2242,7 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
 class DesktopMenuShell extends StatelessWidget {
   const DesktopMenuShell({
     super.key,
+    this.menuKey,
     required this.actionsEnabled,
     required this.homeActionsAvailable,
     required this.onOpenSettings,
@@ -2265,6 +2250,7 @@ class DesktopMenuShell extends StatelessWidget {
   });
 
   final bool actionsEnabled;
+  final Key? menuKey;
   final bool homeActionsAvailable;
   final VoidCallback? onOpenSettings;
   final Widget child;
@@ -2286,6 +2272,7 @@ class DesktopMenuShell extends StatelessWidget {
         ? calendarShortcutActivator(env.platform)
         : null;
     return PlatformMenuBar(
+      key: menuKey,
       menus: <PlatformMenuItem>[
         PlatformMenu(
           label: l10n.appTitle,
@@ -2337,7 +2324,7 @@ class DesktopMenuShell extends StatelessWidget {
               ),
           ],
         ),
-        if (actionsEnabled)
+        if (actionsEnabled && homeActionsAvailable)
           PlatformMenu(
             label: l10n.desktopMenuFile,
             menus: <PlatformMenuItem>[

@@ -46,6 +46,7 @@ import 'package:axichat/src/contacts/view/contacts_list.dart';
 import 'package:axichat/src/demo/demo_calendar.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_button.dart';
 import 'package:axichat/src/draft/view/compose_window.dart';
@@ -1188,6 +1189,7 @@ class HomeRouteHost extends StatelessWidget {
     final locate = context.read;
     final shell = MultiBlocProvider(
       providers: [
+        BlocProvider(create: (context) => ComposeWindowCubit()),
         BlocProvider(
           create: (context) => FoldersCubit(
             xmppService: context.read<XmppService>(),
@@ -3186,10 +3188,12 @@ class _HomeActionLayer extends StatelessWidget {
           child: Stack(
             children: [
               child,
-              const Positioned.fill(
+              Positioned.fill(
                 child: Material(
                   type: MaterialType.transparency,
-                  child: ComposeWindowOverlay(),
+                  child: ComposeWindowOverlay(
+                    key: ComposeWindowOverlay.hostKey,
+                  ),
                 ),
               ),
               const AccessibilityActionMenu(),

@@ -1399,7 +1399,10 @@ class _MessageOperationOverlayHostState
                         ),
                       ),
                     ),
-                    child: const MessageOperationOverlays(),
+                    child: Overlay.wrap(
+                      clipBehavior: Clip.none,
+                      child: const MessageOperationOverlays(),
+                    ),
                   ),
                 ),
               ),

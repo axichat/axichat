@@ -4,8 +4,11 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
+import 'package:axichat/src/draft/view/compose_window.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -30,11 +33,27 @@ class LogoutButton extends StatelessWidget {
                   state is AuthenticationUnregisterInProgress
               ? null
               : () {
+                  final authentication = locate<AuthenticationCubit>();
+                  final windows = locate<ComposeWindowCubit>();
                   showFadeScaleDialog<void>(
                     context: context,
                     builder: (dialogContext) => BlocProvider.value(
-                      value: locate<AuthenticationCubit>(),
-                      child: const _LogoutDialog(),
+                      value: authentication,
+                      child: _LogoutDialog(
+                        onLogout: () async {
+                          if (windows.state.windows.isNotEmpty) {
+                            Navigator.of(dialogContext).pop();
+                            const HomeRoute().go(context);
+                            await WidgetsBinding.instance.endOfFrame;
+                            final host =
+                                ComposeWindowOverlay.hostKey.currentState;
+                            if (host == null || !await host.closeAll()) return;
+                          }
+                          await authentication.logout(
+                            severity: LogoutSeverity.normal,
+                          );
+                        },
+                      ),
                     ),
                   );
                 },
@@ -45,7 +64,9 @@ class LogoutButton extends StatelessWidget {
 }
 
 class _LogoutDialog extends StatelessWidget {
-  const _LogoutDialog();
+  const _LogoutDialog({required this.onLogout});
+
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -72,9 +93,7 @@ class _LogoutDialog extends StatelessWidget {
                   state is AuthenticationPasswordChangeInProgress ||
                   state is AuthenticationUnregisterInProgress
               ? null
-              : () => context.read<AuthenticationCubit>().logout(
-                  severity: LogoutSeverity.normal,
-                ),
+              : onLogout,
           loading: loading,
           canPop: !loading,
           showCloseButton: !loading,
