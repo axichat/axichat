@@ -1078,6 +1078,7 @@ class _ChatState extends State<_ChatSession> {
       <String, ({String messageId, double height})>{};
   final _bubbleRegionRegistry = _BubbleRegionRegistry();
   final _bubbleTopAnchorRegistry = _BubbleRegionRegistry();
+  final _meetingCardAnchorRegistry = _BubbleRegionRegistry();
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   final _messageListKey = GlobalKey();
   Set<String> _reportedReadThresholdMessageIds = const <String>{};
@@ -4960,29 +4961,40 @@ class _ChatState extends State<_ChatSession> {
       );
       for (final attachmentId in meetingEmail.calendarAttachmentIds) {
         final source = meetingEmail.attachmentSources[attachmentId]!;
-        addExtra(
-          MeetingSourceMessageCard(
-            chatId: source.chatId,
-            deltaAccountId: source.requiredDeltaAccountId,
-            sourceMessageId: source.stanzaID,
-            attachmentId: attachmentId,
-            fallback: const SizedBox.shrink(),
-            actionsEnabled: !widget.readOnly,
-            sourceText: hasBubbleText ? meetingNote ?? messageText : '',
-            onOpen: (meeting) => showMeetingDetailsPage(
-              context,
-              meeting: meeting,
-              openedFromChat: true,
-            ),
-            messageFooter:
-                attachmentId == meetingEmail.calendarAttachmentIds.last
-                ? _MeetingTimelineFooter(
-                    source: meetingEmail.source,
-                    details: surfaceDetails,
-                    detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                  )
-                : null,
+        final card = MeetingSourceMessageCard(
+          chatId: source.chatId,
+          deltaAccountId: source.requiredDeltaAccountId,
+          sourceMessageId: source.stanzaID,
+          attachmentId: attachmentId,
+          fallback: const SizedBox.shrink(),
+          actionsEnabled: !widget.readOnly,
+          sourceText: hasBubbleText ? meetingNote ?? messageText : '',
+          onOpen: (meeting) => showMeetingDetailsPage(
+            context,
+            meeting: meeting,
+            openedFromChat: true,
           ),
+          messageFooter: attachmentId == meetingEmail.calendarAttachmentIds.last
+              ? _MeetingTimelineFooter(
+                  source: meetingEmail.source,
+                  details: surfaceDetails,
+                  detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                )
+              : null,
+        );
+        addExtra(
+          meetingEmail.calendarAttachmentIds.any(
+                (otherId) =>
+                    otherId != attachmentId &&
+                    meetingEmail.attachmentSources[otherId]?.stanzaID ==
+                        source.stanzaID,
+              )
+              ? card
+              : _MessageBubbleRegion(
+                  messageId: source.stanzaID,
+                  registry: _meetingCardAnchorRegistry,
+                  child: card,
+                ),
           shape: shape,
         );
       }
@@ -8703,16 +8715,25 @@ class _ChatState extends State<_ChatSession> {
   Future<bool> _scrollMessageTopIntoView(
     String messageId, {
     required Duration duration,
+    String? meetingSourceMessageId,
     String? pendingWebViewAutoScrollMessageId,
     int? pendingWebViewAutoScrollRequestId,
     bool suppressWhenTopAnchorVisibleInUpperViewport = false,
     bool Function()? isCurrent,
   }) => _duringHistorySeek(() async {
-    final renderBox = await _waitForBubbleTopAnchor(
-      messageId,
-      pendingWebViewAutoScrollMessageId: pendingWebViewAutoScrollMessageId,
-      pendingWebViewAutoScrollRequestId: pendingWebViewAutoScrollRequestId,
-    );
+    final meetingCard = meetingSourceMessageId == null
+        ? null
+        : _meetingCardAnchorRegistry.renderBoxFor(meetingSourceMessageId);
+    final renderBox =
+        meetingCard != null && meetingCard.hasSize && !meetingCard.size.isEmpty
+        ? meetingCard
+        : await _waitForBubbleTopAnchor(
+            messageId,
+            pendingWebViewAutoScrollMessageId:
+                pendingWebViewAutoScrollMessageId,
+            pendingWebViewAutoScrollRequestId:
+                pendingWebViewAutoScrollRequestId,
+          );
     if (isCurrent?.call() == false ||
         renderBox == null ||
         !_scrollController.hasClients ||
@@ -8740,13 +8761,32 @@ class _ChatState extends State<_ChatSession> {
       }
     }
     final position = _scrollController.position;
-    await position.ensureVisible(
-      renderBox,
-      alignment: _visualTopAlignmentForScrollPosition(),
-      duration: duration,
-      curve: _bubbleFocusCurve,
-      alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-    );
+    Future<void> reveal(RenderBox target, Duration duration) =>
+        position.ensureVisible(
+          target,
+          alignment: _visualTopAlignmentForScrollPosition(),
+          duration: duration,
+          curve: _bubbleFocusCurve,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+        );
+    await reveal(renderBox, duration);
+    if (meetingSourceMessageId != null && renderBox == meetingCard) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted ||
+          isCurrent?.call() == false ||
+          !_scrollController.hasClients ||
+          _scrollController.position != position) {
+        return false;
+      }
+      final currentCard = _meetingCardAnchorRegistry.renderBoxFor(
+        meetingSourceMessageId,
+      );
+      if (currentCard != null &&
+          currentCard.hasSize &&
+          !currentCard.size.isEmpty) {
+        await reveal(currentCard, Duration.zero);
+      }
+    }
     return true;
   });
 
@@ -9224,6 +9264,7 @@ class _ChatState extends State<_ChatSession> {
     final positioned = await _scrollMessageTopIntoView(
       messageId,
       duration: _bubbleFocusDuration,
+      meetingSourceMessageId: requestedMessageId,
       isCurrent: isCurrent,
     );
     if (!mounted || !isCurrent()) return;
@@ -9367,6 +9408,7 @@ class _ChatState extends State<_ChatSession> {
     _xmppRecipientInputFocusNode.dispose();
     _bubbleRegionRegistry.clear();
     _bubbleTopAnchorRegistry.clear();
+    _meetingCardAnchorRegistry.clear();
     _clearChatRouteHistoryEntry();
     super.dispose();
   }
