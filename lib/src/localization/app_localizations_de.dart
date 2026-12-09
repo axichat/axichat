@@ -9337,6 +9337,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingStatusScheduled => 'Geplant';
 
   @override
+  String get meetingStatusPast => 'Vergangen';
+
+  @override
   String get meetingStatusNeedsAction => 'Antwort erforderlich';
 
   @override
@@ -9398,6 +9401,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingViewOriginalEmail => 'Original-E-Mail anzeigen';
+
+  @override
+  String get meetingOriginalEmailTitle => 'Original-E-Mail';
 
   @override
   String get meetingViewInChat => 'Im Chat anzeigen';

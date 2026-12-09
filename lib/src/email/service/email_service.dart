@@ -18703,6 +18703,61 @@ class EmailService {
     return _transport.getMessageRfc822Body(deltaId, accountId: accountId);
   }
 
+  Future<DeltaMessageRfc822Body?> readOriginalEmailBody(
+    Message message,
+    Iterable<Message> parts,
+  ) async {
+    if (!isRunning) return null;
+    final accounts = _usableDeltaAccountIds(await _transport.accountIds());
+    final original = await _resolveExactActiveStoredEmailMessage(
+      message,
+      activeAccountIds: accounts,
+    );
+    if (original == null ||
+        original.deltaAccountId != message.deltaAccountId ||
+        original.deltaChatId != message.deltaChatId ||
+        original.deltaMsgId != message.deltaMsgId) {
+      return null;
+    }
+
+    DeltaMessageRfc822Body? bodyWithoutEnvelope;
+    for (final part in [
+      original,
+      ...parts.where(
+        (part) =>
+            part.stanzaID != original.stanzaID &&
+            original.hasSameStoredEmailParts(part),
+      ),
+    ]) {
+      final stored = part == original
+          ? original
+          : await _resolveExactActiveStoredEmailMessage(
+              part,
+              activeAccountIds: accounts,
+            );
+      final deltaId = stored?.deltaMsgId;
+      if (stored == null ||
+          deltaId == null ||
+          deltaId != part.deltaMsgId ||
+          (stored != original && !original.hasSameStoredEmailParts(stored))) {
+        continue;
+      }
+      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
+        stored,
+        activeAccountIds: accounts,
+      );
+      if (accountId == null) continue;
+      final body = await _transport.getMessageRfc822Body(
+        deltaId,
+        accountId: accountId,
+      );
+      if (body == null || !body.isAvailable) continue;
+      if (body.isOriginalEnvelope) return body;
+      if (bodyWithoutEnvelope?.hasBody != true) bodyWithoutEnvelope = body;
+    }
+    return bodyWithoutEnvelope;
+  }
+
   Future<String?> getMessageSenderAddress(Message message) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {

@@ -160,16 +160,18 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     final requests = <MeetingDetails>[];
     final upcoming = <MeetingDetails>[];
     final history = <MeetingDetails>[];
+    final endedMeetingKeys = <String>{};
     final presentationStarts = <String, DateTime>{};
     DateTime? nextBoundary;
     for (final meeting in meetingPage) {
       if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
       final DateTime? boundary = meeting.historyBoundary;
-      final bool isHistory = _isMeetingHistory(
-        meeting.lifecycle,
-        now,
-        boundary,
-      );
+      final bool hasEnded = boundary != null && !boundary.isAfter(now);
+      if (hasEnded) endedMeetingKeys.add(meeting.key.value);
+      final bool isHistory =
+          hasEnded ||
+          meeting.lifecycle == MeetingLifecycle.cancelled ||
+          meeting.lifecycle == MeetingLifecycle.declined;
       if (isHistory) {
         history.add(meeting);
       } else if (meeting.role.canRespond &&
@@ -226,25 +228,13 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         requests: List<MeetingDetails>.unmodifiable(requests),
         upcoming: List<MeetingDetails>.unmodifiable(upcoming),
         history: List<MeetingDetails>.unmodifiable(history),
+        endedMeetingKeys: Set<String>.unmodifiable(endedMeetingKeys),
         presentationStarts: Map<String, DateTime>.unmodifiable(
           presentationStarts,
         ),
       ),
       nextBoundary: nextBoundary,
     );
-  }
-
-  bool _isMeetingHistory(
-    MeetingLifecycle lifecycle,
-    DateTime now,
-    DateTime? boundary,
-  ) {
-    if (lifecycle == MeetingLifecycle.cancelled ||
-        lifecycle == MeetingLifecycle.declined ||
-        lifecycle == MeetingLifecycle.invalid) {
-      return true;
-    }
-    return boundary != null && !boundary.isAfter(now);
   }
 
   int _compareMeetingStartAscending(

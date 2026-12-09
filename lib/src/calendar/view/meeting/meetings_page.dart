@@ -423,107 +423,129 @@ class _MeetingListEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? title = meeting.title?.trim();
-    return BlocSelector<MeetingBloc, MeetingState, DateTime?>(
-      selector: (state) => state.presentationStartFor(meeting),
-      builder: (context, start) => AxiListButton(
-        selected: selected,
-        onPressed: onPressed,
-        semanticLabel: [
-          title == null || title.isEmpty
-              ? context.l10n.meetingUntitledTitle
-              : title,
-          if (start != null)
-            TimeFormatter.formatFriendlyDateTime(context.l10n, start),
-          _meetingLifecycleLabel(context, meeting.lifecycle),
-          meeting.localAccountAddress,
-        ].join('\n'),
-        trailing: ResponsiveHelper.isExpanded(context)
-            ? null
-            : Icon(Icons.chevron_right, size: context.sizing.menuItemIconSize),
-        child: Table(
-          columnWidths: {
-            0: const IntrinsicColumnWidth(),
-            1: FixedColumnWidth(context.spacing.s),
-            2: const FlexColumnWidth(),
-          },
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          children: [
-            TableRow(
-              children: [
-                Icon(
-                  Icons.groups_outlined,
+    return BlocSelector<
+      MeetingBloc,
+      MeetingState,
+      ({DateTime? start, bool hasEnded})
+    >(
+      selector: (state) => (
+        start: state.presentationStartFor(meeting),
+        hasEnded: state.endedMeetingKeys.contains(meeting.key.value),
+      ),
+      builder: (context, presentation) {
+        final start = presentation.start;
+        final bool showLifecycle =
+            !presentation.hasEnded ||
+            meeting.lifecycle != MeetingLifecycle.scheduled;
+        final statusLabels = [
+          if (presentation.hasEnded) context.l10n.meetingStatusPast,
+          if (showLifecycle) meetingStatusLabel(context, meeting.lifecycle),
+        ];
+        return AxiListButton(
+          selected: selected,
+          onPressed: onPressed,
+          semanticLabel: [
+            title == null || title.isEmpty
+                ? context.l10n.meetingUntitledTitle
+                : title,
+            if (start != null)
+              TimeFormatter.formatFriendlyDateTime(context.l10n, start),
+            ...statusLabels,
+            meeting.localAccountAddress,
+          ].join('\n'),
+          trailing: ResponsiveHelper.isExpanded(context)
+              ? null
+              : Icon(
+                  Icons.chevron_right,
                   size: context.sizing.menuItemIconSize,
                 ),
-                const SizedBox.shrink(),
+          child: Table(
+            columnWidths: {
+              0: const IntrinsicColumnWidth(),
+              1: FixedColumnWidth(context.spacing.s),
+              2: const FlexColumnWidth(),
+            },
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(
+                children: [
+                  Icon(
+                    Icons.groups_outlined,
+                    size: context.sizing.menuItemIconSize,
+                  ),
+                  const SizedBox.shrink(),
 
-                Text(
-                  title == null || title.isEmpty
-                      ? context.l10n.meetingUntitledTitle
-                      : title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.sectionTitle
-                      : context.textTheme.label,
-                ),
-              ],
-            ),
-            TableRow(
-              children: [
-                const SizedBox.shrink(),
-                const SizedBox.shrink(),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(height: context.spacing.xxs),
-                    if (context.designMode.isRefined)
-                      Wrap(
-                        spacing: context.spacing.s,
-                        runSpacing: context.spacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (start != null)
-                            Text(
-                              TimeFormatter.formatFriendlyDateTime(
-                                context.l10n,
-                                start,
-                              ),
-                              style: context.textTheme.supporting,
-                            ),
-                          MeetingStatusChip(lifecycle: meeting.lifecycle),
-                        ],
-                      )
-                    else
-                      Text(
-                        start == null
-                            ? _meetingLifecycleLabel(context, meeting.lifecycle)
-                            : context.l10n.commonRangeLabel(
+                  Text(
+                    title == null || title.isEmpty
+                        ? context.l10n.meetingUntitledTitle
+                        : title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.sectionTitle
+                        : context.textTheme.label,
+                  ),
+                ],
+              ),
+              TableRow(
+                children: [
+                  const SizedBox.shrink(),
+                  const SizedBox.shrink(),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: context.spacing.xxs),
+                      if (context.designMode.isRefined || presentation.hasEnded)
+                        Wrap(
+                          spacing: context.spacing.s,
+                          runSpacing: context.spacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (start != null)
+                              Text(
                                 TimeFormatter.formatFriendlyDateTime(
                                   context.l10n,
                                   start,
                                 ),
-                                _meetingLifecycleLabel(
-                                  context,
-                                  meeting.lifecycle,
-                                ),
+                                style: context.textTheme.supporting,
                               ),
+                            if (presentation.hasEnded)
+                              Text(
+                                context.l10n.meetingStatusPast,
+                                style: context.textTheme.fieldLabel,
+                              ),
+                            if (showLifecycle)
+                              MeetingStatusChip(lifecycle: meeting.lifecycle),
+                          ],
+                        )
+                      else
+                        Text(
+                          [
+                            if (start != null)
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                start,
+                              ),
+                            ...statusLabels,
+                          ].join(context.l10n.commonListSeparator),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.small,
+                        ),
+                      Text(
+                        meeting.localAccountAddress,
+                        style: context.textTheme.accountLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.small,
                       ),
-                    Text(
-                      meeting.localAccountAddress,
-                      style: context.textTheme.accountLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -581,7 +603,7 @@ class MeetingDetailsPage extends StatelessWidget {
         final Widget content = ListView(
           padding: EdgeInsets.fromLTRB(
             context.spacing.m,
-            context.spacing.s,
+            context.spacing.m,
             context.spacing.m,
             context.spacing.m,
           ),
@@ -651,6 +673,10 @@ class _MeetingDetailsActions extends StatelessWidget {
             Flexible(
               child: AxiButton.outline(
                 minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                leading: Icon(
+                  Icons.edit_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
                 semanticLabel: l10n.meetingEditAction,
                 tooltip: l10n.meetingEditAction,
                 onPressed: status.canSend
@@ -849,20 +875,4 @@ class _MeetingDetailsHeader extends StatelessWidget {
       ),
     );
   }
-}
-
-String _meetingLifecycleLabel(
-  BuildContext context,
-  MeetingLifecycle lifecycle,
-) {
-  return switch (lifecycle) {
-    MeetingLifecycle.draft => context.l10n.meetingStatusDraft,
-    MeetingLifecycle.scheduled => context.l10n.meetingStatusScheduled,
-    MeetingLifecycle.needsAction => context.l10n.meetingStatusNeedsAction,
-    MeetingLifecycle.accepted => context.l10n.meetingStatusAccepted,
-    MeetingLifecycle.tentative => context.l10n.meetingStatusTentative,
-    MeetingLifecycle.declined => context.l10n.meetingStatusDeclined,
-    MeetingLifecycle.cancelled => context.l10n.meetingStatusCancelled,
-    MeetingLifecycle.invalid => context.l10n.meetingStatusInvalid,
-  };
 }

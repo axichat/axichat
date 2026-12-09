@@ -15690,6 +15690,12 @@ abstract class AppLocalizations {
   /// **'Scheduled'**
   String get meetingStatusScheduled;
 
+  /// No description provided for @meetingStatusPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get meetingStatusPast;
+
   /// No description provided for @meetingStatusNeedsAction.
   ///
   /// In en, this message translates to:
@@ -15785,6 +15791,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View original email'**
   String get meetingViewOriginalEmail;
+
+  /// No description provided for @meetingOriginalEmailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Original email'**
+  String get meetingOriginalEmailTitle;
 
   /// No description provided for @meetingViewInChat.
   ///

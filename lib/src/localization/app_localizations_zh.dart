@@ -8656,6 +8656,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingStatusScheduled => '已安排';
 
   @override
+  String get meetingStatusPast => '已结束';
+
+  @override
   String get meetingStatusNeedsAction => '需要回复';
 
   @override
@@ -8714,6 +8717,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingViewOriginalEmail => '查看原始邮件';
+
+  @override
+  String get meetingOriginalEmailTitle => '原始邮件';
 
   @override
   String get meetingViewInChat => '在聊天中查看';
@@ -19104,6 +19110,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingStatusScheduled => '已排程';
 
   @override
+  String get meetingStatusPast => '已結束';
+
+  @override
   String get meetingStatusNeedsAction => '需要回覆';
 
   @override
@@ -19162,6 +19171,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingViewOriginalEmail => '查看原始電郵';
+
+  @override
+  String get meetingOriginalEmailTitle => '原始電郵';
 
   @override
   String get meetingViewInChat => '在聊天中查看';

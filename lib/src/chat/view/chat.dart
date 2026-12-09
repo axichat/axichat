@@ -11,10 +11,11 @@ import 'package:async/async.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart' as flutter_widgets show ConnectionState;
+import 'package:delta_ffi/delta_safe.dart' show DeltaMessageRfc822Body;
 import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/email/view/external_email_accounts.dart';
-import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/chat/view/message_actions.dart';
 import 'package:axichat/src/verification/view/verification_selector.dart';
 import 'package:axichat/src/verification/bloc/verification_cubit.dart';
@@ -4976,7 +4977,7 @@ class _ChatState extends State<_ChatSession> {
           ),
           messageFooter: attachmentId == meetingEmail.calendarAttachmentIds.last
               ? _MeetingTimelineFooter(
-                  source: meetingEmail.source,
+                  email: meetingEmail,
                   details: surfaceDetails,
                   detailOpticalOffsetFactors: detailOpticalOffsetFactors,
                 )

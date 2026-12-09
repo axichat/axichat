@@ -42,7 +42,7 @@ class MeetingStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiStatusChip(
-      label: _meetingStatusLabel(context, lifecycle),
+      label: meetingStatusLabel(context, lifecycle),
       tone: _meetingStatusTone(lifecycle),
     );
   }
@@ -64,6 +64,7 @@ class MeetingCard extends StatelessWidget {
     this.onOpen,
     this.detailsActions,
     this.sourceAction,
+    this.hasEnded = false,
   });
 
   final MeetingDetails meetingDetails;
@@ -79,6 +80,7 @@ class MeetingCard extends StatelessWidget {
   final VoidCallback? onOpen;
   final Widget? detailsActions;
   final Widget? sourceAction;
+  final bool hasEnded;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +198,7 @@ class MeetingCard extends StatelessWidget {
       onResponse: onResponse,
       detailsActions: detailsActions,
       sourceAction: sourceAction,
+      hasEnded: hasEnded,
     );
   }
 }
@@ -426,6 +429,7 @@ class _MeetingDetailsContent extends StatelessWidget {
     required this.onResponse,
     required this.detailsActions,
     required this.sourceAction,
+    required this.hasEnded,
   });
 
   final MeetingDetails details;
@@ -442,6 +446,7 @@ class _MeetingDetailsContent extends StatelessWidget {
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final Widget? detailsActions;
   final Widget? sourceAction;
+  final bool hasEnded;
 
   @override
   Widget build(BuildContext context) {
@@ -531,56 +536,68 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
       ],
     );
+    final Widget? scheduleStatus = hasEnded || !details.canSendResponse
+        ? Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.xxs,
+            children: [
+              if (hasEnded)
+                Text(
+                  context.l10n.meetingStatusPast,
+                  style: context.textTheme.fieldLabel,
+                ),
+              if (!details.canSendResponse &&
+                  (!hasEnded ||
+                      details.lifecycle != MeetingLifecycle.scheduled))
+                MeetingStatusChip(lifecycle: details.lifecycle),
+            ],
+          )
+        : null;
+    final summary = <Widget>[
+      if (range != null)
+        _MeetingScheduleSummary(
+          range: range!,
+          status: scheduleStatus,
+          displayedStart: details.start!,
+          displayedEnd: details.end,
+          sourceStart: task == null
+              ? null
+              : const CalendarIcsCodec().schedulingTaskStart(
+                  task,
+                  model?.collection,
+                ),
+          collection: model?.collection,
+          allDay: details.isAllDay,
+          recurring: details.isRecurring,
+          recurrence:
+              task?.effectiveRecurrence ??
+              model?.dayEvents.values.firstOrNull?.recurrence,
+        )
+      else if (scheduleStatus != null)
+        _MeetingSummaryLine(child: scheduleStatus),
+      _MeetingPlaceDetails(
+        location: location,
+        meetingUrl: meetingUrl,
+        conferences: details.conferences,
+        showMissing: true,
+      ),
+      if (detailsActions case final actions?)
+        _MeetingSummaryLine(child: actions),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!details.canSendResponse ||
-            range != null ||
-            details.conferences.isNotEmpty ||
-            location?.isNotEmpty == true ||
-            meetingUrl?.isNotEmpty == true ||
-            detailsActions != null) ...[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: context.spacing.s,
-            children: [
-              if (!details.canSendResponse)
-                _MeetingSummaryLine(
-                  child: MeetingStatusChip(lifecycle: details.lifecycle),
-                ),
-              if (range != null)
-                _MeetingScheduleSummary(
-                  range: range!,
-                  displayedStart: details.start!,
-                  displayedEnd: details.end,
-                  sourceStart: task == null
-                      ? null
-                      : const CalendarIcsCodec().schedulingTaskStart(
-                          task,
-                          model?.collection,
-                        ),
-                  collection: model?.collection,
-                  allDay: details.isAllDay,
-                  recurring: details.isRecurring,
-                  recurrence:
-                      task?.effectiveRecurrence ??
-                      model?.dayEvents.values.firstOrNull?.recurrence,
-                ),
-              if (details.conferences.isNotEmpty ||
-                  location?.isNotEmpty == true ||
-                  meetingUrl?.isNotEmpty == true)
-                _MeetingPlaceDetails(
-                  location: location,
-                  meetingUrl: meetingUrl,
-                  conferences: details.conferences,
-                ),
-              if (detailsActions case final actions?)
-                _MeetingSummaryLine(child: actions),
-            ],
+        if (summary.isNotEmpty) ...[
+          AxiModalSurface(
+            padding: EdgeInsets.all(context.spacing.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.m,
+              children: summary,
+            ),
           ),
           SizedBox(height: context.spacing.l),
         ],
-        if (!details.role.canManage) actions,
         _MeetingSection(
           title: context.l10n.meetingPeopleLabel,
           child: _MeetingPeople(
@@ -589,19 +606,20 @@ class _MeetingDetailsContent extends StatelessWidget {
             sourceAction: sourceAction,
           ),
         ),
-        if (details.role.canManage) actions,
-        if (description?.isNotEmpty == true)
-          _MeetingSection(
-            title: context.l10n.meetingDescriptionFieldLabel,
-            child: AxiSelectionArea(
-              child: Text(
-                description!,
-                style: context.designMode.isRefined
-                    ? context.textTheme.fieldInput
-                    : context.textTheme.small,
-              ),
-            ),
+        _MeetingSection(
+          title: context.l10n.meetingDescriptionFieldLabel,
+          child: AxiSelectionArea(
+            child: description?.trim().isNotEmpty == true
+                ? Text(
+                    description!,
+                    style: context.designMode.isRefined
+                        ? context.textTheme.fieldInput
+                        : context.textTheme.small,
+                  )
+                : const _MeetingMissingDetail(),
           ),
+        ),
+        actions,
         if (details.lifecycle != MeetingLifecycle.invalid &&
             (details.role.canManage || details.role.canRespond))
           _MeetingSection(
@@ -643,7 +661,7 @@ class MeetingLocalReminders extends StatelessWidget {
           children: [
             if (!meeting.canEdit && !meeting.canSendResponse) ...[
               Text(
-                _meetingStatusLabel(context, meeting.lifecycle),
+                meetingStatusLabel(context, meeting.lifecycle),
                 style: context.textTheme.supporting,
               ),
               SizedBox(height: context.spacing.s),
@@ -732,101 +750,71 @@ class _MeetingPlaceDetails extends StatelessWidget {
     required this.location,
     required this.meetingUrl,
     required this.conferences,
+    this.showMissing = false,
   });
 
   final String? location;
   final String? meetingUrl;
   final List<CalendarConference> conferences;
+  final bool showMissing;
 
   @override
   Widget build(BuildContext context) {
-    if (context.designMode.isRefined) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (conferences.isNotEmpty) ...[
-            Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.m,
+      children: [
+        if (showMissing || location?.trim().isNotEmpty == true)
+          _MeetingSummaryLine(
+            iconData: Icons.location_on_outlined,
+            heading: Text(
+              context.l10n.meetingLocationFieldLabel,
+              style: context.textTheme.metadata,
+            ),
+            child: location?.trim().isNotEmpty == true
+                ? SelectableText(location!, style: context.textTheme.fieldInput)
+                : const _MeetingMissingDetail(),
+          ),
+        if (showMissing || conferences.isNotEmpty)
+          _MeetingSummaryLine(
+            iconData: Icons.videocam_outlined,
+            heading: Text(
               context.l10n.meetingConferenceLabel,
               style: context.textTheme.metadata,
             ),
-            SizedBox(height: context.spacing.s),
-            for (final conference in conferences)
-              Padding(
-                padding: EdgeInsets.only(bottom: context.spacing.m),
-                child: MeetingConferenceLink(conference: conference),
-              ),
-          ],
-          _MeetingSummaryLine(
-            iconData: Icons.location_on_outlined,
-            child: SelectableText(
-              location?.isNotEmpty == true
-                  ? location!
-                  : context.l10n.meetingLocationMissing,
-              style: location?.isNotEmpty == true
-                  ? context.textTheme.fieldInput
-                  : context.textTheme.supporting,
-            ),
+            child: conferences.isEmpty
+                ? const _MeetingMissingDetail()
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: context.spacing.s,
+                    children: [
+                      for (final conference in conferences)
+                        MeetingConferenceLink(conference: conference),
+                    ],
+                  ),
           ),
-          if (meetingUrl?.isNotEmpty == true) ...[
-            SizedBox(height: context.spacing.m),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AxiButton.ghost(
-                semanticLink: Uri.tryParse(meetingUrl!),
-                leading: Icon(
-                  Icons.open_in_new,
-                  size: context.sizing.menuItemIconSize,
-                ),
-                onPressed: () => openAxiLink(context, link: meetingUrl!),
-                child: Text(context.l10n.meetingEventPageLabel),
-              ),
-            ),
-            SizedBox(height: context.spacing.xs),
-            SelectableText(meetingUrl!, style: context.textTheme.supporting),
-          ],
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (location?.isNotEmpty == true)
-          _MeetingSummaryLine(
-            iconData: Icons.location_on_outlined,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.meetingLocationFieldLabel,
-                  style: (context.designMode.isRefined
-                      ? context.textTheme.fieldLabel
-                      : context.textTheme.small.strong),
-                ),
-                Text(location!, style: context.textTheme.small),
-              ],
-            ),
-          ),
-        if (location?.isNotEmpty == true && meetingUrl?.isNotEmpty == true)
-          SizedBox(height: context.spacing.s),
-        if (meetingUrl?.isNotEmpty == true)
+        if (showMissing || meetingUrl?.trim().isNotEmpty == true)
           _MeetingSummaryLine(
             iconData: Icons.link_outlined,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.meetingUrlFieldLabel,
-                  style: (context.designMode.isRefined
-                      ? context.textTheme.fieldLabel
-                      : context.textTheme.small.strong),
-                ),
-                AxiLink(text: meetingUrl!, link: meetingUrl!),
-              ],
+            heading: Text(
+              context.l10n.meetingEventPageLabel,
+              style: context.textTheme.metadata,
             ),
+            child: meetingUrl?.trim().isNotEmpty == true
+                ? AxiLink(text: meetingUrl!, link: meetingUrl!)
+                : const _MeetingMissingDetail(),
           ),
       ],
     );
   }
+}
+
+class _MeetingMissingDetail extends StatelessWidget {
+  const _MeetingMissingDetail();
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(context.l10n.calendarNone, style: context.textTheme.supporting);
 }
 
 class MeetingConferenceLink extends StatefulWidget {
@@ -962,19 +950,13 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           if (context.designMode.isRefined)
             _MeetingSummaryLine(
               iconData: Icons.alternate_email,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.meetingLocalAccountLabel,
-                    style: context.textTheme.metadata,
-                  ),
-                  SizedBox(height: context.spacing.xs),
-                  SelectableText(
-                    widget.details.localAccountAddress,
-                    style: context.textTheme.accountLabel,
-                  ),
-                ],
+              heading: Text(
+                context.l10n.meetingLocalAccountLabel,
+                style: context.textTheme.metadata,
+              ),
+              child: SelectableText(
+                widget.details.localAccountAddress,
+                style: context.textTheme.accountLabel,
               ),
             )
           else ...[
@@ -992,14 +974,20 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
             ),
           ],
         ],
-        if (widget.attendees.isNotEmpty) ...[
-          SizedBox(height: context.spacing.m),
+        SizedBox(height: context.spacing.m),
+        if (context.designMode.isRefined)
           Text(
             context.l10n.meetingAttendeesTitle,
-            style: (context.designMode.isRefined
-                ? context.textTheme.fieldLabel
-                : context.textTheme.small.strong),
+            style: context.textTheme.fieldLabelSecondary,
+          )
+        else
+          TaskSectionHeader(
+            title: context.l10n.meetingAttendeesTitle,
+            uppercase: false,
           ),
+        if (widget.attendees.isEmpty) ...[
+          SizedBox(height: context.spacing.s),
+          const _MeetingMissingDetail(),
         ],
         for (final CalendarAttendee attendee in widget.attendees.take(
           visibleCount,
@@ -1068,9 +1056,11 @@ class _MeetingScheduleSummary extends StatelessWidget {
     required this.allDay,
     required this.recurring,
     required this.recurrence,
+    this.status,
   });
 
   final String range;
+  final Widget? status;
   final DateTime displayedStart;
   final DateTime? displayedEnd;
   final CalendarDateTime? sourceStart;
@@ -1114,67 +1104,68 @@ class _MeetingScheduleSummary extends StatelessWidget {
             rule,
             DateTime.now(),
           );
-    return _MeetingSummaryLine(
-      iconData: Icons.event_outlined,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+    final supportingDetails = <Widget>[
+      if (allDay)
+        Text(context.l10n.meetingAllDayLabel, style: context.textTheme.small),
+      if (!allDay && source?.isFloating == true)
+        Text(
+          context.l10n.meetingFloatingTimeLabel,
+          style: context.textTheme.small,
+        ),
+      if (!allDay &&
+          source != null &&
+          invitationStart != null &&
+          (end == null || invitationEnd != null) &&
+          (invitationStart.offset != displayedStart.timeZoneOffset ||
+              (invitationEnd != null &&
+                  end != null &&
+                  invitationEnd.offset != end.timeZoneOffset)))
+        Text(
+          context.l10n.meetingInvitationTimeLabel(
+            _meetingRangeLabel(
+              context,
+              start: invitationStart.wallTime,
+              end: invitationEnd?.wallTime,
+              allDay: false,
+            ),
+            source.tzid ?? invitationStart.wallTime.timeZoneName,
+          ),
+          style: context.textTheme.supporting,
+        ),
+      if (recurring)
+        Text(
+          recurrenceLabel == null
+              ? context.l10n.calendarRepeatLabel
+              : context.l10n.commonRangeLabel(
+                  context.l10n.calendarRepeatLabel,
+                  recurrenceLabel.trim(),
+                ),
+          style: context.textTheme.small,
+        ),
+      ?status,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.xxs,
+      children: [
+        _MeetingSummaryLine(
+          iconData: Icons.event_outlined,
+          child: Text(
             displayedZone == null ? range : '$range $displayedZone',
             style: context.designMode.isRefined
                 ? context.textTheme.sectionTitle
                 : context.textTheme.label,
           ),
-          if (allDay) ...[
-            SizedBox(height: context.spacing.xxs),
-            Text(
-              context.l10n.meetingAllDayLabel,
-              style: context.textTheme.small,
+        ),
+        if (supportingDetails.isNotEmpty)
+          _MeetingSummaryLine(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: context.spacing.xxs,
+              children: supportingDetails,
             ),
-          ],
-          if (!allDay && source?.isFloating == true) ...[
-            SizedBox(height: context.spacing.xxs),
-            Text(
-              context.l10n.meetingFloatingTimeLabel,
-              style: context.textTheme.small,
-            ),
-          ],
-          if (!allDay &&
-              source != null &&
-              invitationStart != null &&
-              (end == null || invitationEnd != null) &&
-              (invitationStart.offset != displayedStart.timeZoneOffset ||
-                  (invitationEnd != null &&
-                      end != null &&
-                      invitationEnd.offset != end.timeZoneOffset))) ...[
-            SizedBox(height: context.spacing.xxs),
-            Text(
-              context.l10n.meetingInvitationTimeLabel(
-                _meetingRangeLabel(
-                  context,
-                  start: invitationStart.wallTime,
-                  end: invitationEnd?.wallTime,
-                  allDay: false,
-                ),
-                source.tzid ?? invitationStart.wallTime.timeZoneName,
-              ),
-              style: context.textTheme.supporting,
-            ),
-          ],
-          if (recurring) ...[
-            SizedBox(height: context.spacing.xxs),
-            Text(
-              recurrenceLabel == null
-                  ? context.l10n.calendarRepeatLabel
-                  : context.l10n.commonRangeLabel(
-                      context.l10n.calendarRepeatLabel,
-                      recurrenceLabel.trim(),
-                    ),
-              style: context.textTheme.small,
-            ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -1184,15 +1175,18 @@ class _MeetingSummaryLine extends StatelessWidget {
     required this.child,
     this.iconData,
     this.foregroundColor,
+    this.heading,
   });
 
   final IconData? iconData;
   final Widget child;
   final Color? foregroundColor;
+  final Widget? heading;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (iconData case final icon?)
           Icon(
@@ -1204,6 +1198,21 @@ class _MeetingSummaryLine extends StatelessWidget {
           SizedBox.square(dimension: context.sizing.menuItemIconSize),
         SizedBox(width: context.spacing.s),
         Expanded(child: AxiSelectionArea(child: child)),
+      ],
+    );
+    final heading = this.heading;
+    if (heading == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xxs,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: context.sizing.menuItemIconSize + context.spacing.s,
+          ),
+          child: heading,
+        ),
+        row,
       ],
     );
   }
@@ -1224,24 +1233,18 @@ class _MeetingOrganizerSummary extends StatelessWidget {
     if (context.designMode.isRefined) {
       return _MeetingSummaryLine(
         iconData: Icons.person_outlined,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        heading: Text(
+          context.l10n.meetingOrganizerTitle,
+          style: context.textTheme.metadata,
+        ),
+        child: Wrap(
+          spacing: context.spacing.s,
+          runSpacing: context.spacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              context.l10n.meetingOrganizerTitle,
-              style: context.textTheme.metadata,
-            ),
-            SizedBox(height: context.spacing.xs),
-            Wrap(
-              spacing: context.spacing.s,
-              runSpacing: context.spacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (name != null && name.trim().isNotEmpty)
-                  Text(name, style: context.textTheme.fieldLabel),
-                SelectableText(address, style: context.textTheme.accountLabel),
-              ],
-            ),
+            if (name != null && name.trim().isNotEmpty)
+              Text(name, style: context.textTheme.fieldLabel),
+            SelectableText(address, style: context.textTheme.accountLabel),
           ],
         ),
       );
@@ -1534,7 +1537,12 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
     return BlocSelector<
       MeetingBloc,
       MeetingState,
-      ({MeetingActionState? action, bool canSend, bool responseInFlight})
+      ({
+        MeetingActionState? action,
+        bool canSend,
+        bool responseInFlight,
+        bool hasEnded,
+      })
     >(
       selector: (state) {
         final action = state.actionFor(widget.meetingDetails.key.value);
@@ -1546,6 +1554,9 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseInFlight:
               action?.kind == MeetingActionKind.response &&
               action?.status.isSending == true,
+          hasEnded:
+              !widget.compact &&
+              state.endedMeetingKeys.contains(widget.meetingDetails.key.value),
         );
       },
       builder: (context, presentation) {
@@ -1584,6 +1595,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
               : null,
           detailsActions: widget.detailsActions,
           sourceAction: widget.sourceAction,
+          hasEnded: presentation.hasEnded,
           meetingDetails: widget.meetingDetails,
           compact: widget.compact,
           messageFooter: widget.messageFooter,
@@ -3037,7 +3049,7 @@ String _meetingResponseBody(
   };
 }
 
-String _meetingStatusLabel(BuildContext context, MeetingLifecycle lifecycle) {
+String meetingStatusLabel(BuildContext context, MeetingLifecycle lifecycle) {
   return switch (lifecycle) {
     MeetingLifecycle.draft => context.l10n.meetingStatusDraft,
     MeetingLifecycle.scheduled => context.l10n.meetingStatusScheduled,

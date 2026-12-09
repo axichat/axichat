@@ -175,6 +175,7 @@ final class MeetingState extends Equatable {
     this.requests = const <MeetingDetails>[],
     this.upcoming = const <MeetingDetails>[],
     this.history = const <MeetingDetails>[],
+    this.endedMeetingKeys = const <String>{},
     this.allMeetings = const <MeetingDetails>[],
     this.presentationStarts = const <String, DateTime>{},
     this.actionsByKey = const <String, MeetingActionState>{},
@@ -188,6 +189,7 @@ final class MeetingState extends Equatable {
   final List<MeetingDetails> requests;
   final List<MeetingDetails> upcoming;
   final List<MeetingDetails> history;
+  final Set<String> endedMeetingKeys;
   final List<MeetingDetails> allMeetings;
   final Map<String, DateTime> presentationStarts;
   final Map<String, MeetingActionState> actionsByKey;
@@ -301,6 +303,7 @@ final class MeetingState extends Equatable {
     List<MeetingDetails>? requests,
     List<MeetingDetails>? upcoming,
     List<MeetingDetails>? history,
+    Set<String>? endedMeetingKeys,
     List<MeetingDetails>? allMeetings,
     Map<String, DateTime>? presentationStarts,
     Map<String, MeetingActionState>? actionsByKey,
@@ -314,6 +317,7 @@ final class MeetingState extends Equatable {
       requests: requests ?? this.requests,
       upcoming: upcoming ?? this.upcoming,
       history: history ?? this.history,
+      endedMeetingKeys: endedMeetingKeys ?? this.endedMeetingKeys,
       allMeetings: allMeetings ?? this.allMeetings,
       presentationStarts: presentationStarts ?? this.presentationStarts,
       actionsByKey: actionsByKey ?? this.actionsByKey,
@@ -331,6 +335,7 @@ final class MeetingState extends Equatable {
     requests,
     upcoming,
     history,
+    endedMeetingKeys,
     allMeetings,
     presentationStarts,
     actionsByKey,

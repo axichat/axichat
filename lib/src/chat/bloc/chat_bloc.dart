@@ -43,7 +43,8 @@ import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
-import 'package:delta_ffi/delta_safe.dart' show DeltaSafeException;
+import 'package:delta_ffi/delta_safe.dart'
+    show DeltaMessageRfc822Body, DeltaSafeException;
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
@@ -11318,6 +11319,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       add(_ChatEmailFullMessageDownloaded(message.stanzaID));
     }
     return downloaded;
+  }
+
+  Future<DeltaMessageRfc822Body?> readOriginalMeetingEmail(
+    Message message,
+    Iterable<Message> parts,
+  ) async {
+    final service = _emailService;
+    final viewer = state.chat;
+    if (service == null || viewer == null || viewer.chatId != _selectedChatId) {
+      return null;
+    }
+    await _timelineActionOwner(viewer, message);
+    return service.readOriginalEmailBody(message, parts);
   }
 
   Future<bool> downloadInboundAttachment({

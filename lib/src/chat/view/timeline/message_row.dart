@@ -546,12 +546,12 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
 
 class _MeetingTimelineFooter extends StatelessWidget {
   const _MeetingTimelineFooter({
-    required this.source,
+    required this.email,
     required this.details,
     required this.detailOpticalOffsetFactors,
   });
 
-  final Message source;
+  final ChatTimelineMeetingEmail email;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
 
@@ -561,11 +561,18 @@ class _MeetingTimelineFooter extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AxiListButton(
-          onPressed: () => showEmailMessageReader(
-            context,
-            chatId: source.chatId,
-            stanzaId: source.stanzaID,
-          ),
+          onPressed: () async {
+            final body = context.read<ChatBloc>().readOriginalMeetingEmail(
+              email.source,
+              email.messages,
+            );
+            await showAdaptiveBottomSheet<void>(
+              context: context,
+              useRootNavigator: true,
+              isScrollControlled: true,
+              builder: (_) => _MeetingOriginalEmailSheet(body: body),
+            );
+          },
           trailing: Icon(
             Icons.chevron_right,
             size: context.sizing.menuItemIconSize,
@@ -583,6 +590,79 @@ class _MeetingTimelineFooter extends StatelessWidget {
       ],
     );
   }
+}
+
+class _MeetingOriginalEmailSheet extends StatelessWidget {
+  const _MeetingOriginalEmailSheet({required this.body});
+
+  final Future<DeltaMessageRfc822Body?> body;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight:
+          MediaQuery.sizeOf(context).height *
+          context.sizing.dialogMaxHeightFraction,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AxiModalHeader(
+          title: Text(context.l10n.meetingOriginalEmailTitle),
+          onClose: () => Navigator.of(context).pop(),
+        ),
+        SizedBox(height: context.spacing.m),
+        Expanded(
+          child: FutureBuilder<DeltaMessageRfc822Body?>(
+            future: body,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState !=
+                  flutter_widgets.ConnectionState.done) {
+                return const Center(child: AxiProgressIndicator());
+              }
+              final body = snapshot.data;
+              if (body == null) {
+                return Center(
+                  child: Text(
+                    snapshot.hasError
+                        ? context.l10n.emailHtmlPreparationFailed
+                        : context.l10n.emailReaderContentUnavailable,
+                    textAlign: TextAlign.center,
+                    style: context.textTheme.supporting,
+                  ),
+                );
+              }
+              final text = body.plainText;
+              final plainBody = text == null || text.isEmpty
+                  ? null
+                  : SelectableText(text, style: context.textTheme.p);
+              final html = body.htmlBody;
+              return SingleChildScrollView(
+                child: html?.trim().isNotEmpty == true
+                    ? EmailHtmlWebView.embedded(
+                        html: html!,
+                        allowRemoteImages: false,
+                        contentMode: EmailHtmlContentMode.originalPassive,
+                        backgroundColor: context.colorScheme.card,
+                        textColor: context.colorScheme.foreground,
+                        linkColor: context.colorScheme.foreground,
+                        baseFontSize: context.textTheme.p.fontSize!,
+                        minHeight: context.sizing.attachmentPreviewExtent,
+                        onLinkTap: (url) => openAxiLink(context, link: url),
+                        loadingFallback: plainBody,
+                      )
+                    : plainBody ??
+                          Text(
+                            context.l10n.emailSendConfirmEmptyBody,
+                            style: context.textTheme.supporting,
+                          ),
+              );
+            },
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ChatTimelineMessageExtrasView extends StatelessWidget {

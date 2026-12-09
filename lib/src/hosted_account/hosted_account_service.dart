@@ -303,8 +303,9 @@ class HostedAccountService {
     final stored = await _grantStorage.run(
       () => _credentialStore.read(key: key),
     );
-    if (_confirmedDenials[principal] case final newerDenial?)
+    if (_confirmedDenials[principal] case final newerDenial?) {
       return newerDenial;
+    }
     return stored == null
         ? null
         : HostedEntitlement.fromJson(jsonDecode(stored));
