@@ -136,6 +136,8 @@ Future<void> showEmailMessageReader(
             stanzaId: stanzaId,
             xmppService: locate<XmppService>(),
             emailService: locate<EmailService>(),
+            verifiedPartsOnly: original != null,
+            allowRemoteActivity: original?.allowRemoteActivity != false,
           ),
         ),
       ],
@@ -173,10 +175,17 @@ class EmailMessageReader extends StatefulWidget {
 }
 
 class _StoredEmailReaderBody extends StatelessWidget {
-  const _StoredEmailReaderBody({required this.view, required this.state});
+  const _StoredEmailReaderBody({
+    required this.view,
+    required this.state,
+    this.allowDownload = true,
+    this.showHtmlFrame = true,
+  });
 
   final EmailMessageView view;
   final EmailMessageReaderState state;
+  final bool allowDownload;
+  final bool showHtmlFrame;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -185,12 +194,12 @@ class _StoredEmailReaderBody extends StatelessWidget {
     children: [
       if (!view.hasReadableContent)
         Text(
-          view.needsContentDownload
+          allowDownload && view.needsContentDownload
               ? context.l10n.emailReaderDownloadRequired
               : context.l10n.emailReaderContentUnavailable,
           style: context.textTheme.muted,
         ),
-      if (view.needsContentDownload) ...[
+      if (allowDownload && view.needsContentDownload) ...[
         SizedBox(height: context.spacing.s),
         AxiButton.secondary(
           loading: state.pending.contains(EmailReaderOperation.download),
@@ -207,6 +216,7 @@ class _StoredEmailReaderBody extends StatelessWidget {
       if (view.hasReadableContent && view.html.isNotEmpty)
         AxiEmailHtmlPreview(
           html: view.html,
+          showFrame: showHtmlFrame,
           shouldLoadSafeRemoteImages: false,
           originalContentUnblocked: false,
           baseFontSize: context.textTheme.p.fontSize!,
@@ -243,6 +253,16 @@ class _OriginalEmailReaderBody extends StatefulWidget {
       _OriginalEmailReaderBodyState();
 }
 
+class _OriginalEmailLoading extends StatelessWidget {
+  const _OriginalEmailLoading();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: context.sizing.attachmentPreviewExtent,
+    child: const Center(child: AxiProgressIndicator()),
+  );
+}
+
 class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
   late Future<DeltaMessageRfc822Body?> _body;
   bool _imagesApproved = false;
@@ -256,22 +276,38 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
   @override
   void didUpdateWidget(covariant _OriginalEmailReaderBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.view.parts, widget.view.parts)) {
+    if (!listEquals(_mimeInputs(oldWidget.view), _mimeInputs(widget.view))) {
       _body = widget.readOriginal(widget.view);
     }
   }
+
+  List<Record> _mimeInputs(EmailMessageView view) => [
+    for (final part in view.parts)
+      (
+        part.chatId,
+        part.stanzaID,
+        part.senderJid,
+        part.originID,
+        part.deltaAccountId,
+        part.deltaChatId,
+        part.deltaMsgId,
+        part.emailPartRoot,
+        part.rfc822BodyStatus,
+        part.retracted,
+        part.body,
+        part.htmlBody,
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) => FutureBuilder<DeltaMessageRfc822Body?>(
     future: _body,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: AxiProgressIndicator());
+        return const _OriginalEmailLoading();
       }
       final body = snapshot.data;
-      if (body == null ||
-          !body.isOriginalEnvelope &&
-              (widget.view.body.isNotEmpty || widget.view.html.isNotEmpty)) {
+      if (body == null) {
         return widget.fallback;
       }
       final html = body.htmlBody?.trim();
@@ -297,6 +333,8 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
           return AxiEmailHtmlPreview(
             html: html,
             viewOriginal: true,
+            showFrame: false,
+            originalPlainText: body.plainText,
             shouldLoadSafeRemoteImages:
                 canShow &&
                 (_imagesApproved ||
@@ -665,9 +703,12 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                 SizedBox(height: context.spacing.m),
                 Flexible(
                   child: state.phase == EmailReaderPhase.loading
-                      ? const Center(child: AxiProgressIndicator())
+                      ? original == null
+                            ? const Center(child: AxiProgressIndicator())
+                            : const _OriginalEmailLoading()
                       : view == null || state.phase != EmailReaderPhase.ready
                       ? Center(
+                          heightFactor: original == null ? null : 1,
                           child: Text(
                             state.phase == EmailReaderPhase.deleted
                                 ? context.l10n.chatDeletionSuccess
@@ -676,17 +717,26 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                           ),
                         )
                       : original != null
-                      ? SingleChildScrollView(
-                          child: _OriginalEmailReaderBody(
-                            view: view,
-                            allowRemoteActivity: original.allowRemoteActivity,
-                            imagesApproved: original.imagesApproved,
-                            readOriginal: (view) => context
-                                .read<EmailMessageReaderCubit>()
-                                .readOriginalBody(view),
-                            fallback: _StoredEmailReaderBody(
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: context.sizing.attachmentPreviewExtent,
+                          ),
+                          child: SingleChildScrollView(
+                            child: _OriginalEmailReaderBody(
                               view: view,
-                              state: state,
+                              allowRemoteActivity: original.allowRemoteActivity,
+                              imagesApproved: original.imagesApproved,
+                              readOriginal: (view) => context
+                                  .read<EmailMessageReaderCubit>()
+                                  .readOriginalBody(view),
+                              fallback: _StoredEmailReaderBody(
+                                view: view,
+                                state: state,
+                                showHtmlFrame: false,
+                                allowDownload:
+                                    original.allowRemoteActivity &&
+                                    !view.chat.isDetachedArchive,
+                              ),
                             ),
                           ),
                         )

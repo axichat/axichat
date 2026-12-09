@@ -34,6 +34,8 @@ class AxiEmailHtmlPreview extends StatefulWidget {
     required this.baseFontSize,
     required this.onLinkTap,
     this.viewOriginal = false,
+    this.showFrame = true,
+    this.originalPlainText,
     this.onRemoteImagesApproved,
     this.onAlwaysLoadImages,
     this.onOriginalContentUnblocked,
@@ -45,6 +47,8 @@ class AxiEmailHtmlPreview extends StatefulWidget {
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
   final bool viewOriginal;
+  final bool showFrame;
+  final String? originalPlainText;
   final VoidCallback? onRemoteImagesApproved;
   final Future<bool> Function()? onAlwaysLoadImages;
   final Future<void> Function()? onOriginalContentUnblocked;
@@ -200,6 +204,27 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
         originalContentAction.isVisible ||
         (hasBlockedRemoteHtmlImages && onRemoteImagesApproved != null) ||
         onAlwaysLoadImages != null;
+    final preview = EmailHtmlWebView.embedded(
+      html: normalizedHtmlBody,
+      allowRemoteImages: allowRemoteImagesInWebView,
+      contentMode: emailHtmlContentMode,
+      backgroundColor: context.colorScheme.card,
+      textColor: context.colorScheme.foreground,
+      linkColor: context.colorScheme.foreground,
+      baseFontSize: widget.baseFontSize,
+      loadingFallback: isOriginalEmailContent
+          ? switch (widget.originalPlainText) {
+              final text? when text.trim().isNotEmpty => SelectableText(
+                text,
+                style: context.textTheme.p,
+              ),
+              _ => null,
+            }
+          : emailHtmlLoadingFallback,
+      simplifyLayout: !widget.viewOriginal,
+      minHeight: context.sizing.attachmentPreviewExtent,
+      onLinkTap: onLinkTap,
+    );
     return Column(
       spacing: spacing.m,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,35 +242,19 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 : null,
           ),
         if (hasCidHtmlImages) const _EmailHtmlCidNotice(),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: context.colorScheme.card,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(context.radii.squircle),
-              side: context.borderSide,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              EmailHtmlWebView.embedded(
-                html: normalizedHtmlBody,
-                allowRemoteImages: allowRemoteImagesInWebView,
-                contentMode: emailHtmlContentMode,
-                backgroundColor: context.colorScheme.card,
-                textColor: context.colorScheme.foreground,
-                linkColor: context.colorScheme.foreground,
-                baseFontSize: widget.baseFontSize,
-                loadingFallback: isOriginalEmailContent
-                    ? null
-                    : emailHtmlLoadingFallback,
-                simplifyLayout: !widget.viewOriginal,
-                minHeight: context.sizing.attachmentPreviewExtent,
-                onLinkTap: onLinkTap,
+        if (!widget.showFrame)
+          preview
+        else
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.colorScheme.card,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(context.radii.squircle),
+                side: context.borderSide,
               ),
-            ],
+            ),
+            child: preview,
           ),
-        ),
       ],
     );
   }

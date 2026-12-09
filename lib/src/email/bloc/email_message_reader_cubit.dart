@@ -25,6 +25,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     required this.stanzaId,
     required XmppService xmppService,
     required EmailService emailService,
+    this.verifiedPartsOnly = false,
+    this.allowRemoteActivity = true,
   }) : _xmppService = xmppService,
        _emailService = emailService,
        super(const EmailMessageReaderState()) {
@@ -35,6 +37,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
 
   final String chatId;
   final String stanzaId;
+  final bool verifiedPartsOnly;
+  final bool allowRemoteActivity;
   final XmppService _xmppService;
   final EmailService _emailService;
   final AsyncQueue _queue = AsyncQueue();
@@ -42,8 +46,9 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   final List<EmailReaderOperation> _pending = [];
   bool _requestedMimeSectionRefresh = false;
 
-  void _received(EmailMessageView? view) {
+  void _received(EmailMessageView? snapshot) {
     if (state.phase == EmailReaderPhase.deleted) return;
+    final view = verifiedPartsOnly ? snapshot?.withVerifiedParts() : snapshot;
     if (view != null &&
         (view.message.chatId != chatId ||
             view.message.stanzaID != stanzaId ||
@@ -58,7 +63,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         failure: state.failure,
       ),
     );
-    if (_requestedMimeSectionRefresh ||
+    if (!allowRemoteActivity ||
+        _requestedMimeSectionRefresh ||
         view == null ||
         (!view.needsLegacyMimeRepair &&
             (view.message.emailPartRoot == null ||
@@ -200,6 +206,10 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   });
 
   Future<void> download() => _run(EmailReaderOperation.download, (view) async {
+    if (!allowRemoteActivity ||
+        (verifiedPartsOnly && view.chat.isDetachedArchive)) {
+      return false;
+    }
     for (final part in view.partsNeedingContentDownload) {
       if (!await _emailService.requestEmailContentPreparation(
         part,

@@ -2904,6 +2904,29 @@ final class EmailMessageView {
   final Map<String, FileMetadataData> attachments;
   final Map<String, Message> attachmentMessages;
 
+  EmailMessageView withVerifiedParts() {
+    final verified = parts
+        .where(
+          (part) =>
+              part.stanzaID == message.stanzaID ||
+              message.hasSameStoredEmailParts(part),
+        )
+        .toList(growable: false);
+    final ids = verified.map((part) => part.stanzaID).toSet();
+    final files = Map.of(attachmentMessages)
+      ..removeWhere((_, part) => !ids.contains(part.stanzaID));
+    return EmailMessageView._(
+      chat: chat,
+      message: message,
+      partCandidates: _partCandidates,
+      parts: List.unmodifiable(verified),
+      attachments: Map.unmodifiable(
+        Map.of(attachments)..removeWhere((id, _) => !files.containsKey(id)),
+      ),
+      attachmentMessages: Map.unmodifiable(files),
+    );
+  }
+
   EmailMessageView withChatSettings(Chat updatedChat) => EmailMessageView._(
     chat: updatedChat,
     message: message,

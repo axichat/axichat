@@ -1666,14 +1666,21 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required String stanzaId,
   }) =>
       createSingleItemStream<EmailMessageView?, XmppDatabase>(
-        watchFunction: (db) async =>
-            db.watchEmailMessage(chatId: chatId, stanzaId: stanzaId),
-      ).asyncMap((view) async {
-        if (view == null) return null;
-        final chat = await applyStoredChatSettings(view.chat);
-        if (chat == null) return null;
-        return view.withChatSettings(chat);
-      });
+            watchFunction: (db) async =>
+                db.watchEmailMessage(chatId: chatId, stanzaId: stanzaId),
+          )
+          .combineLatest(
+            _chatSettingsStatesStream(),
+            (view, states) => view?.withChatSettings(
+              _applyStoredChatSettingsFrom(view.chat, states),
+            ),
+          )
+          .combineLatest(
+            _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
+            (view, policy) => view?.withChatSettings(
+              _resolveMessageRequest(view.chat, policy),
+            ),
+          );
 
   Stream<List<SpamListEntry>> spamEntriesStream() =>
       createSingleItemStream<List<SpamListEntry>, XmppDatabase>(

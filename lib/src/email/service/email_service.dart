@@ -18720,6 +18720,7 @@ class EmailService {
       return null;
     }
 
+    DeltaMessageRfc822Body? selectedHtml;
     DeltaMessageRfc822Body? bodyWithoutEnvelope;
     for (final part in [
       original,
@@ -18753,8 +18754,14 @@ class EmailService {
       );
       if (body == null || !body.hasBody) continue;
       if (body.isOriginalEnvelope) return body;
-      if (bodyWithoutEnvelope?.hasBody != true) bodyWithoutEnvelope = body;
+      if (stored.stanzaID == original.stanzaID &&
+          body.htmlBody?.trim().isNotEmpty == true) {
+        selectedHtml = body;
+      }
+      bodyWithoutEnvelope ??= body;
     }
+    if (selectedHtml != null) return selectedHtml;
+    if (view.body.isNotEmpty || view.html.isNotEmpty) return null;
     return bodyWithoutEnvelope;
   }
 
