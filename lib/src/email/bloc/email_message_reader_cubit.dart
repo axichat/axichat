@@ -136,6 +136,33 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         : group.replyMessage((part) => part.htmlBody);
   }
 
+  Future<DeltaMessageRfc822Body?> readOriginalBody(
+    EmailMessageView view,
+  ) async {
+    if (view.message.chatId != chatId || view.message.stanzaID != stanzaId) {
+      throw StateError('Email reader identity changed.');
+    }
+    try {
+      return await _emailService.readOriginalEmailBody(view);
+    } on EmailServiceException {
+      return null;
+    } on DeltaChatException {
+      return null;
+    } on DeltaSafeException {
+      return null;
+    } on EmailDeltaWorkerRuntimeException {
+      return null;
+    } on XmppException {
+      return null;
+    } on IOException {
+      return null;
+    } on FormatException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
   Future<({DraftForwardedBlock block, List<String> attachments})>
   prepareForward(EmailMessageView view) async {
     if (view.message.needsNativeForwardPreparation(view.chat) ||

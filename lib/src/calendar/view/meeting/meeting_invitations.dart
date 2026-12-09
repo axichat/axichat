@@ -584,7 +584,7 @@ class _MeetingDetailsContent extends StatelessWidget {
       if (detailsActions case final actions?)
         _MeetingSummaryLine(child: actions),
     ];
-    return Column(
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (summary.isNotEmpty) ...[
@@ -630,6 +630,11 @@ class _MeetingDetailsContent extends StatelessWidget {
             ),
           ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.hasBoundedHeight
+          ? SingleChildScrollView(primary: false, child: content)
+          : content,
     );
   }
 }

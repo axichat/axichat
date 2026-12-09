@@ -13,6 +13,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart' as html_widget;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+Future<bool> confirmOriginalEmailContent(BuildContext context) async {
+  final l10n = context.l10n;
+  return await confirm(
+        context,
+        title: l10n.chatEmailOriginalContentConfirmTitle,
+        message: l10n.chatEmailOriginalContentConfirmMessage,
+        confirmLabel: l10n.chatEmailViewOriginalButton,
+        destructiveConfirm: false,
+      ) ==
+      true;
+}
+
 class AxiEmailHtmlPreview extends StatefulWidget {
   const AxiEmailHtmlPreview({
     super.key,
@@ -21,6 +33,7 @@ class AxiEmailHtmlPreview extends StatefulWidget {
     required this.originalContentUnblocked,
     required this.baseFontSize,
     required this.onLinkTap,
+    this.viewOriginal = false,
     this.onRemoteImagesApproved,
     this.onAlwaysLoadImages,
     this.onOriginalContentUnblocked,
@@ -31,6 +44,7 @@ class AxiEmailHtmlPreview extends StatefulWidget {
   final bool originalContentUnblocked;
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
+  final bool viewOriginal;
   final VoidCallback? onRemoteImagesApproved;
   final Future<bool> Function()? onAlwaysLoadImages;
   final Future<void> Function()? onOriginalContentUnblocked;
@@ -148,7 +162,8 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     final hasBlockedHtmlContent = _hasBlockedHtmlContent;
     final hasCidHtmlImages = _hasCidHtmlImages;
     final emailHtmlContentMode =
-        hasBlockedHtmlContent && widget.originalContentUnblocked
+        widget.viewOriginal ||
+            hasBlockedHtmlContent && widget.originalContentUnblocked
         ? EmailHtmlContentMode.originalPassive
         : EmailHtmlContentMode.safe;
     final isOriginalEmailContent =
@@ -174,7 +189,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       onLinkTap: onLinkTap,
     );
     final spacing = context.spacing;
-    final originalContentAction = hasBlockedHtmlContent
+    final originalContentAction = hasBlockedHtmlContent && !widget.viewOriginal
         ? isOriginalEmailContent
               ? EmailOriginalContentAction.active
               : onOriginalContentUnblocked != null
@@ -224,7 +239,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 loadingFallback: isOriginalEmailContent
                     ? null
                     : emailHtmlLoadingFallback,
-                simplifyLayout: true,
+                simplifyLayout: !widget.viewOriginal,
                 minHeight: context.sizing.attachmentPreviewExtent,
                 onLinkTap: onLinkTap,
               ),

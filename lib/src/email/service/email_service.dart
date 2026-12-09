@@ -18704,10 +18704,10 @@ class EmailService {
   }
 
   Future<DeltaMessageRfc822Body?> readOriginalEmailBody(
-    Message message,
-    Iterable<Message> parts,
+    EmailMessageView view,
   ) async {
     if (!isRunning) return null;
+    final message = view.message;
     final accounts = _usableDeltaAccountIds(await _transport.accountIds());
     final original = await _resolveExactActiveStoredEmailMessage(
       message,
@@ -18723,7 +18723,7 @@ class EmailService {
     DeltaMessageRfc822Body? bodyWithoutEnvelope;
     for (final part in [
       original,
-      ...parts.where(
+      ...view.parts.where(
         (part) =>
             part.stanzaID != original.stanzaID &&
             original.hasSameStoredEmailParts(part),
@@ -18751,7 +18751,7 @@ class EmailService {
         deltaId,
         accountId: accountId,
       );
-      if (body == null || !body.isAvailable) continue;
+      if (body == null || !body.hasBody) continue;
       if (body.isOriginalEnvelope) return body;
       if (bodyWithoutEnvelope?.hasBody != true) bodyWithoutEnvelope = body;
     }
