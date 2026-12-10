@@ -11104,6 +11104,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get commonActionUnavailable => 'Esta acción no está disponible ahora.';
 
   @override
+  String get chatNavigationFailed =>
+      'No se pudo cambiar de chat. Inténtalo de nuevo.';
+
+  @override
   String get emailAddressedTo => 'Dirigido a';
 
   @override

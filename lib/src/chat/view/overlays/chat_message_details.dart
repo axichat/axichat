@@ -652,7 +652,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
     final l10n = context.l10n;
     final report = assessLinkSafety(raw: url, kind: LinkSafetyKind.message);
     if (report == null || !report.isSafe) {
-      _showSnackbar(context, l10n.chatInvalidLink(url.trim()));
+      AxiSnackBar.showMessage(context, l10n.chatInvalidLink(url.trim()));
       return;
     }
     final hostLabel = formatLinkSchemeHostLabel(report);
@@ -679,21 +679,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
       mode: LaunchMode.externalApplication,
     );
     if (!launched && context.mounted) {
-      _showSnackbar(context, l10n.chatUnableToOpenHost(report.displayHost));
-    }
-  }
-
-  void _showSnackbar(BuildContext context, String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        AxiSnackBar(
-          content: Text(message),
-          duration: context.motion.shortSnackBarDuration,
-        ),
+      AxiSnackBar.showMessage(
+        context,
+        l10n.chatUnableToOpenHost(report.displayHost),
       );
+    }
   }
 }
 
@@ -1162,18 +1152,10 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
             }
             if (!mounted || !context.mounted || !added) return;
             _controller.hide();
-            final messenger = ScaffoldMessenger.maybeOf(context);
-            if (messenger == null) return;
-            messenger
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                AxiSnackBar(
-                  duration: context.motion.shortSnackBarDuration,
-                  content: Text(
-                    context.l10n.chatMessageAddRecipientSuccess(recipientName),
-                  ),
-                ),
-              );
+            AxiSnackBar.showMessage(
+              context,
+              context.l10n.chatMessageAddRecipientSuccess(recipientName),
+            );
           },
         ),
       AxiMenuAction(

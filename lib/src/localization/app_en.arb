@@ -4832,6 +4832,7 @@
   "spamFilterSenderDescription": "Filters this sender for your main account in Axichat. Provider folders are unchanged.",
   "commonActionInProgress": "Please wait for the current action to finish.",
   "commonActionUnavailable": "This action is unavailable right now.",
+  "chatNavigationFailed": "Couldn’t change chats. Try again.",
   "emailAddressedTo": "Addressed to",
   "emailAddressedToValue": "Addressed to: {address}",
   "emailRecipientSearchPlaceholder": "Email address or +tag",

@@ -2053,7 +2053,17 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
+    final l10n = context.l10n;
     final showChats = widget.chats.length <= _inlineLimit || _expanded;
+    final names = <Chat, String>{
+      if (showChats)
+        for (final chat in widget.chats) chat: chat.localizedDisplayName(l10n),
+    };
+    final nameCounts = <String, int>{};
+    for (final name in names.values) {
+      nameCounts.update(name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final countLabel = l10n.settingsOverridesCount(widget.chats.length);
     return Padding(
       padding: widget.padding ?? EdgeInsets.only(top: spacing.xs),
       child: Column(
@@ -2062,18 +2072,21 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
         children: [
           if (widget.chats.length > _inlineLimit)
             AxiDisclosureButton(
-              label: context.l10n.settingsOverridesCount(widget.chats.length),
+              label: countLabel,
               expanded: _expanded,
               onPressed: () => setState(() => _expanded = !_expanded),
-            ),
-          if (showChats)
-            for (final chat in widget.chats)
-              AxiSelectionArea(
-                child: Text(
-                  _chatOverrideLabel(chat, context.l10n),
-                  style: context.textTheme.muted,
-                ),
+            )
+          else
+            Text(countLabel, style: context.textTheme.metadata),
+          for (final MapEntry(key: chat, value: name) in names.entries)
+            AxiSelectionArea(
+              child: Text(
+                nameCounts[name] == 1
+                    ? name
+                    : _distinguishOverrideChat(chat, name, names, l10n),
+                style: context.textTheme.metadata,
               ),
+            ),
         ],
       ),
     );
@@ -2280,15 +2293,28 @@ List<Chat> _chatOverridesFor(ChatSettingId settingId, List<Chat> chats) {
   return overrides;
 }
 
-String _chatOverrideLabel(Chat chat, AppLocalizations l10n) {
-  final displayName = chat.localizedDisplayName(l10n).trim();
-  final peer = chat.peerJid?.trim();
-  final account = chat.accountJid?.trim();
-  return [
-    if (displayName.isNotEmpty) displayName,
-    if (peer != null && peer.isNotEmpty && peer != displayName) peer,
-    if (account != null && account.isNotEmpty) l10n.chatsAccountLabel(account),
-  ].join(' · ');
+String _distinguishOverrideChat(
+  Chat chat,
+  String name,
+  Map<Chat, String> names,
+  AppLocalizations l10n,
+) {
+  final identity = chat.chatSettingsSyncIdentity;
+  if (identity == null) return name;
+  final peer = identity.addressKey;
+  if (peer != name &&
+      !names.entries.any(
+        (entry) =>
+            entry.key.chatId != chat.chatId &&
+            entry.value == name &&
+            entry.key.chatSettingsSyncIdentity?.addressKey == peer,
+      )) {
+    return '$name · $peer';
+  }
+  if (identity.accountJid case final account?) {
+    return '$name · ${l10n.chatsAccountLabel(account)}';
+  }
+  return name;
 }
 
 class _FeedbackFormCard extends StatefulWidget {

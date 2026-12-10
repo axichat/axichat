@@ -310,6 +310,7 @@ class FeedbackSystem {
 
     messenger.showSnackBar(
       AxiSnackBar(
+        showDismiss: false,
         content: Builder(
           builder: (context) => CalendarFeedbackSurface(
             feedback: feedback,

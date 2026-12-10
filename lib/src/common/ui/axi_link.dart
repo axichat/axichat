@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
@@ -68,7 +67,7 @@ Future<void> openAxiLink(
   final l10n = context.l10n;
   final report = assessLinkSafety(raw: link, kind: LinkSafetyKind.message);
   if (report == null || !report.isSafe) {
-    _showSnackbar(context, l10n.chatInvalidLink(link.trim()));
+    AxiSnackBar.showMessage(context, l10n.chatInvalidLink(link.trim()));
     return;
   }
   if (!confirmBeforeOpen) {
@@ -111,21 +110,11 @@ Future<void> _openLink(BuildContext context, LinkSafetyReport report) async {
     if (!context.mounted) return;
   }
   if (context.mounted) {
-    _showSnackbar(context, l10n.chatUnableToOpenHost(report.displayHost));
-  }
-}
-
-void _showSnackbar(BuildContext context, String message) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      AxiSnackBar(
-        content: Text(message),
-        duration: context.motion.shortSnackBarDuration,
-      ),
+    AxiSnackBar.showMessage(
+      context,
+      l10n.chatUnableToOpenHost(report.displayHost),
     );
+  }
 }
 
 class AxiLinkDetector extends StatelessWidget {

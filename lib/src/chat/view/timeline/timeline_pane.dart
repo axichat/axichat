@@ -147,7 +147,12 @@ class _ChatConversationPane extends StatelessWidget {
         pinnedPanel,
         if (searchPanel != null)
           Flexible(child: SingleChildScrollView(child: searchPanel!)),
-        Expanded(child: timelineViewport),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [timelineViewport, const AxiSnackBarViewport()],
+          ),
+        ),
         bottomPane,
       ],
     );

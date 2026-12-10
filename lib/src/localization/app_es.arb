@@ -4508,6 +4508,7 @@
   "spamFilterSenderDescription": "Filtra este remitente para tu cuenta principal en Axichat. No cambia las carpetas del proveedor.",
   "commonActionInProgress": "Espera a que termine la acción actual.",
   "commonActionUnavailable": "Esta acción no está disponible ahora.",
+  "chatNavigationFailed": "No se pudo cambiar de chat. Inténtalo de nuevo.",
   "emailAddressedTo": "Dirigido a",
   "emailAddressedToValue": "Dirigido a: {address}",
   "emailRecipientSearchPlaceholder": "Correo electrónico o +etiqueta",

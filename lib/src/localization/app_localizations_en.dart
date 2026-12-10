@@ -10918,6 +10918,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonActionUnavailable => 'This action is unavailable right now.';
 
   @override
+  String get chatNavigationFailed => 'Couldn’t change chats. Try again.';
+
+  @override
   String get emailAddressedTo => 'Addressed to';
 
   @override

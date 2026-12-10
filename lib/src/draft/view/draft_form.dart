@@ -20,7 +20,6 @@ import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
-import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
@@ -198,6 +197,7 @@ class DraftFormState extends State<DraftForm> {
   DateTime? _lastAutosaveAt;
   String? _autosaveError;
   bool _autosaveInFlight = false;
+  final _draftFeedback = AxiSnackBarController();
   ({Future<void> completion, Future<Draft?> persistedDraft})?
   _draftPersistenceOperation;
   Future<void>? _autosavePreferenceOperation;
@@ -371,6 +371,7 @@ class DraftFormState extends State<DraftForm> {
   @override
   void dispose() {
     _closeDraftEditor(_sendOwnerId);
+    _draftFeedback.dispose();
     final deleteDraftAttachmentMetadata = _deleteDraftAttachmentMetadata;
     final attachmentRelease = deleteDraftAttachmentMetadata == null
         ? null
@@ -924,6 +925,7 @@ class DraftFormState extends State<DraftForm> {
                             : null,
                         canDiscard: canDiscard,
                         canSave: canSave,
+                        saving: _savingDraft,
                         canDuplicate: canSave,
                         onDiscardPressed: _handleDiscard,
                         onSavePressed: _handleSaveDraft,
@@ -941,7 +943,10 @@ class DraftFormState extends State<DraftForm> {
                   ),
                 );
                 if (widget.minimumContentHeight != null) {
-                  return form;
+                  return AxiSnackBarScope(
+                    controller: _draftFeedback,
+                    child: form,
+                  );
                 }
                 return Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1223,11 +1228,17 @@ class DraftFormState extends State<DraftForm> {
         target: target,
         replacing: recipient,
       )) {
-        context.showDisabledActionFeedback(
-          reason: context.l10n.fanOutErrorTooManyRecipients(
-            composeRecipientLimit,
-          ),
+        final message = context.l10n.fanOutErrorTooManyRecipients(
+          composeRecipientLimit,
         );
+        if (widget.minimumContentHeight == null) {
+          AxiSnackBar.showMessage(context, message);
+        } else {
+          _draftFeedback.show(
+            message,
+            duration: context.motion.shortSnackBarDuration,
+          );
+        }
         return false;
       }
       setState(() {
@@ -1247,7 +1258,8 @@ class DraftFormState extends State<DraftForm> {
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
       .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
 
-  Future<ComposerSendSource?> _selectSendingAccount() async {
+  Future<({ComposerSendSource source, bool accountConfirmed})?>
+  _selectSendingAccount() async {
     try {
       final prepared = await prepareMessageSend(
         context,
@@ -1265,7 +1277,10 @@ class DraftFormState extends State<DraftForm> {
       );
       if (!mounted || prepared == null) return null;
       setState(() => _recipients = List.of(prepared.recipients));
-      return prepared.source;
+      return (
+        source: prepared.source,
+        accountConfirmed: prepared.accountConfirmed,
+      );
     } on XmppException {
       if (!mounted) return null;
     } on EmailProvisioningException {
@@ -1811,17 +1826,7 @@ class DraftFormState extends State<DraftForm> {
           saveEpoch != _saveEpoch) {
         return;
       }
-      final draft = await _saveDraft(reason: _DraftSaveReason.manual);
-      if (draft != null && mounted) {
-        ScaffoldMessenger.maybeOf(context)
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            AxiSnackBar(
-              content: Text(context.l10n.draftSaved),
-              duration: context.motion.shortSnackBarDuration,
-            ),
-          );
-      }
+      await _saveDraft(reason: _DraftSaveReason.manual);
     } on DraftAttachmentHydrationException {
       if (mounted) {
         _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
@@ -3056,9 +3061,9 @@ class DraftFormState extends State<DraftForm> {
     }
     final settingsState = context.read<SettingsCubit>().state;
     final endpointConfig = settingsState.endpointConfig;
-    final source = await _selectSendingAccount();
+    final selectedSender = await _selectSendingAccount();
     if (!mounted) return;
-    if (source == null) {
+    if (selectedSender == null) {
       setState(() {
         _pendingAttachments = _resetUploadingPendingAttachments();
       });
@@ -3089,7 +3094,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     final submittedSignature = _currentDraftSignature();
-    if (partition.email.isNotEmpty) {
+    if (partition.email.isNotEmpty && !selectedSender.accountConfirmed) {
       final shouldSend = await _confirmEmailSendIfNeeded(
         recipients: _visibleRecipientAddresses(),
         body: _outgoingPreviewText(),
@@ -3131,7 +3136,7 @@ class DraftFormState extends State<DraftForm> {
         causalToken: _baseCausalToken,
         recipientSelections: recipientSelections,
         recipients: includedRecipients,
-        source: source,
+        source: selectedSender.source,
         body: _outgoingIntroText(),
         ownerId: _sendOwnerId,
         subject: _subjectTextController.text,

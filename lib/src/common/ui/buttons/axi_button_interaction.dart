@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/localization/app_localizations.dart';
-import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,22 +10,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 extension AxiDisabledActionFeedback on BuildContext {
   void showDisabledActionFeedback({String? reason, bool busy = false}) {
-    final messenger = ScaffoldMessenger.maybeOf(this);
     final l10n = AppLocalizations.of(this);
-    final message =
-        reason ??
-        (busy ? l10n?.commonActionInProgress : l10n?.commonActionUnavailable);
+    final message = reason ?? (busy ? l10n?.commonActionInProgress : null);
     if (message == null) return;
-    if (AxiModalFeedback.showMessage(this, message)) return;
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        AxiSnackBar(
-          content: Text(message),
-          duration: motion.shortSnackBarDuration,
-        ),
-      );
+    AxiSnackBar.showMessage(this, message);
   }
 }
 

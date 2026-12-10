@@ -11123,6 +11123,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Diese Aktion ist derzeit nicht verfügbar.';
 
   @override
+  String get chatNavigationFailed =>
+      'Der Chat konnte nicht gewechselt werden. Versuche es erneut.';
+
+  @override
   String get emailAddressedTo => 'Adressiert an';
 
   @override

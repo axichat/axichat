@@ -11155,6 +11155,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cette action est indisponible pour le moment.';
 
   @override
+  String get chatNavigationFailed =>
+      'Impossible de changer de conversation. Réessayez.';
+
+  @override
   String get emailAddressedTo => 'Adressé à';
 
   @override

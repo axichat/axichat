@@ -4508,6 +4508,7 @@
   "spamFilterSenderDescription": "在 Axichat 中为你的主账户过滤此发件人，不会更改服务商文件夹。",
   "commonActionInProgress": "请等待当前操作完成。",
   "commonActionUnavailable": "此操作暂不可用。",
+  "chatNavigationFailed": "无法切换对话，请重试。",
   "emailAddressedTo": "收件地址",
   "emailAddressedToValue": "收件地址：{address}",
   "emailRecipientSearchPlaceholder": "电子邮件地址或 +标签",

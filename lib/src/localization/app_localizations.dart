@@ -18679,6 +18679,12 @@ abstract class AppLocalizations {
   /// **'This action is unavailable right now.'**
   String get commonActionUnavailable;
 
+  /// No description provided for @chatNavigationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t change chats. Try again.'**
+  String get chatNavigationFailed;
+
   /// No description provided for @emailAddressedTo.
   ///
   /// In en, this message translates to:

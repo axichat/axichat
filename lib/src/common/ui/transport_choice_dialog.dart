@@ -43,7 +43,13 @@ class PrincipalAccountActionNotice extends StatelessWidget {
       );
 }
 
-Future<({List<ComposerRecipient> recipients, ComposerSendSource source})?>
+Future<
+  ({
+    List<ComposerRecipient> recipients,
+    ComposerSendSource source,
+    bool accountConfirmed,
+  })?
+>
 prepareMessageSend(
   BuildContext context, {
   required List<ComposerRecipient> recipients,
@@ -84,7 +90,11 @@ prepareMessageSend(
   }
   final snapshot = List<ComposerRecipient>.unmodifiable(prepared);
   if (conversation != null) {
-    return (recipients: snapshot, source: conversation);
+    return (
+      recipients: snapshot,
+      source: conversation,
+      accountConfirmed: false,
+    );
   }
   final requiredAccounts = <String>{};
   for (final recipient in included) {
@@ -134,6 +144,7 @@ prepareMessageSend(
     return (
       recipients: snapshot,
       source: ChosenSendAccount(available.single.address),
+      accountConfirmed: false,
     );
   }
   final account = await showConversationAccountDialog(
@@ -145,7 +156,11 @@ prepareMessageSend(
     accounts: scoped,
   );
   if (!context.mounted || account == null) return null;
-  return (recipients: snapshot, source: ChosenSendAccount(account));
+  return (
+    recipients: snapshot,
+    source: ChosenSendAccount(account),
+    accountConfirmed: true,
+  );
 }
 
 Future<Contact?> composeTargetForProtocol(

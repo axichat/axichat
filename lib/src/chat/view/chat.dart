@@ -698,15 +698,22 @@ Future<bool> requestChatNavigation(
   Future<bool> Function() navigate,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final unavailable = context.l10n.commonActionUnavailable;
+  final l10n = context.l10n;
   final duration = context.motion.shortSnackBarDuration;
   try {
     return await navigate();
-  } on XmppException {
-    if (messenger != null && messenger.mounted) {
-      messenger.showSnackBar(
-        AxiSnackBar(content: Text(unavailable), duration: duration),
-      );
+  } on XmppException catch (error) {
+    final message = switch (error) {
+      XmppDisconnectedException() ||
+      XmppNetworkException() => l10n.authConnectionUnavailable,
+      _ => l10n.chatNavigationFailed,
+    };
+    if (context.mounted) {
+      AxiSnackBar.showMessage(context, message);
+    } else if (messenger != null && messenger.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(AxiSnackBar(content: Text(message), duration: duration));
     }
     return false;
   }
@@ -1079,7 +1086,7 @@ class _ChatState extends State<_ChatSession> {
   final _bubbleRegionRegistry = _BubbleRegionRegistry();
   final _bubbleTopAnchorRegistry = _BubbleRegionRegistry();
   final _meetingCardAnchorRegistry = _BubbleRegionRegistry();
-  final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+  final _chatFeedback = AxiSnackBarController();
   final _messageListKey = GlobalKey();
   Set<String> _reportedReadThresholdMessageIds = const <String>{};
   Set<String> _exactEmailMessageIds = const <String>{};
@@ -6092,22 +6099,16 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  void _showSnackbar(String message, {bool keepVisibleAcrossRoutes = false}) {
+  void _showSnackbar(String message) {
     if (!mounted) return;
-    final surroundingMessenger = ScaffoldMessenger.maybeOf(context);
-    final chatMessenger = _scaffoldMessengerKey.currentState;
-    final messenger = keepVisibleAcrossRoutes
-        ? surroundingMessenger ?? chatMessenger
-        : chatMessenger ?? surroundingMessenger;
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        AxiSnackBar(
-          content: Text(message),
-          duration: context.motion.shortSnackBarDuration,
-        ),
+    if (!_chatRoute.allowsChatInteraction) {
+      AxiSnackBar.showMessage(context, message);
+    } else {
+      _chatFeedback.show(
+        message,
+        duration: context.motion.shortSnackBarDuration,
       );
+    }
   }
 
   void _showInlineComposerError(String message) {
@@ -6643,7 +6644,6 @@ class _ChatState extends State<_ChatSession> {
       setState(() {
         _lastSavedInlineDraftSignature = attemptedSignature;
       });
-      _showSnackbar(l10n.draftSaved, keepVisibleAcrossRoutes: true);
       return true;
     } on XmppException {
       if (!mounted) {
@@ -9388,6 +9388,7 @@ class _ChatState extends State<_ChatSession> {
   @override
   void dispose() {
     widget.backController?._detach(_requestBack);
+    _chatFeedback.dispose();
     _historyFocusController.dispose();
     _cancelInlineAttachmentPreparation();
     unawaited(
@@ -9412,8 +9413,8 @@ class _ChatState extends State<_ChatSession> {
 
   @override
   Widget build(BuildContext context) {
-    return ScaffoldMessenger(
-      key: _scaffoldMessengerKey,
+    return AxiSnackBarScope(
+      controller: _chatRoute.allowsChatInteraction ? _chatFeedback : null,
       child: BlocBuilder<ChatSearchCubit, ChatSearchState>(
         builder: (context, searchState) {
           final searchFiltering =

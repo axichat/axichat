@@ -10308,6 +10308,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonActionUnavailable => '此操作暂不可用。';
 
   @override
+  String get chatNavigationFailed => '无法切换对话，请重试。';
+
+  @override
   String get emailAddressedTo => '收件地址';
 
   @override
@@ -20771,6 +20774,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get commonActionUnavailable => '此操作暫時無法使用。';
+
+  @override
+  String get chatNavigationFailed => '無法切換對話，請再試一次。';
 
   @override
   String get emailAddressedTo => '收件地址';

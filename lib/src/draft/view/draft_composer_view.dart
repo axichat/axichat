@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
@@ -92,6 +93,7 @@ class DraftComposerView extends StatelessWidget {
     this.onAutosaveChanged,
     required this.canDiscard,
     required this.canSave,
+    this.saving = false,
     this.canDuplicate = false,
     required this.onDiscardPressed,
     required this.onSavePressed,
@@ -174,6 +176,7 @@ class DraftComposerView extends StatelessWidget {
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
   final bool canSave;
+  final bool saving;
   final bool canDuplicate;
   final VoidCallback? onDiscardPressed;
   final VoidCallback? onSavePressed;
@@ -489,16 +492,9 @@ class DraftComposerView extends StatelessWidget {
                     AxiSwitch(
                       value: autosaveEnabled,
                       enabled: enabled && !autosaveSaving && !autosaveUpdating,
-                      label: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          autosaveSaving
-                              ? l10n.draftAutosaving
-                              : showAutosaveHint
-                              ? l10n.draftAutosaved
-                              : l10n.draftAutosave,
-                          style: textTheme.metadata,
-                        ),
+                      label: _DraftAutosaveLabel(
+                        saving: autosaveSaving,
+                        saved: showAutosaveHint,
                       ),
                       onChanged: onAutosaveChanged,
                     ),
@@ -506,7 +502,7 @@ class DraftComposerView extends StatelessWidget {
                 trailing: [
                   if (recipients.canSaveDraft)
                     AxiButton.outline(
-                      size: AxiButtonSize.toolbar,
+                      loading: saving,
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.commonSave),
                     ),
@@ -535,7 +531,10 @@ class DraftComposerView extends StatelessWidget {
         height: minimumContentHeight,
         child: AxiPinnedScrollView(
           fillViewport: true,
-          bodyViewportOverlay: const _DraftOperationViewport(),
+          bodyViewportOverlay: const Stack(
+            fit: StackFit.expand,
+            children: [_DraftOperationViewport(), AxiSnackBarViewport()],
+          ),
           header: const SizedBox.shrink(),
           body: editor,
           footer: suffix,
@@ -565,6 +564,50 @@ class DraftComposerView extends StatelessWidget {
         role: FocusRegionRole.editor,
         label: context.l10n.focusRegionComposer,
         child: content,
+      ),
+    );
+  }
+}
+
+class _DraftAutosaveLabel extends StatelessWidget {
+  const _DraftAutosaveLabel({required this.saving, required this.saved});
+
+  final bool saving;
+  final bool saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final style = context.textTheme.metadata;
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final labelWidths = [
+      for (final text in [
+        l10n.draftAutosave,
+        l10n.draftAutosaving,
+        l10n.draftAutosaved,
+      ])
+        TextPainter.computeMaxIntrinsicWidth(
+          text: TextSpan(text: text, style: style),
+          textDirection: direction,
+          textScaler: scaler,
+        ),
+    ];
+    final label = saving
+        ? l10n.draftAutosaving
+        : saved
+        ? l10n.draftAutosaved
+        : l10n.draftAutosave;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: labelWidths.reduce(math.max)),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          label,
+          style: style,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
   }
