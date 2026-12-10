@@ -159,6 +159,10 @@ final class EmailDeltaImexCancelledException extends EmailDeltaImexException {
 
 abstract interface class EmailDeltaRuntime implements ChatTransport {
   static const String senderDisplayNameConfigKey = 'displayname';
+  static const String bccSelfConfigKey = 'bcc_self';
+
+  static String bccSelfValue(String address, {required bool isPrincipal}) =>
+      isPrincipal && HostedAccountService.isHostedAccount(address) ? '1' : '0';
 
   static const Map<String, String> requiredCoreConfig = {
     'fetch_spam': '1',
@@ -166,7 +170,6 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     'mvbox_move': '0',
     'only_fetch_mvbox': '0',
     'sync_msgs': '0',
-    'bcc_self': '0',
     'stats_sending': '0',
   };
 
@@ -770,7 +773,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final elapsed = Stopwatch()..start();
     _log.fine('Email configuration: preparing settings.');
     final operation = () async {
-      final secured = {...additional, ...EmailDeltaRuntime.requiredCoreConfig};
+      final secured = {
+        ...additional,
+        ...EmailDeltaRuntime.requiredCoreConfig,
+        EmailDeltaRuntime.bccSelfConfigKey: EmailDeltaRuntime.bccSelfValue(
+          address,
+          isPrincipal: resolvedAccountId == _primaryAccountId,
+        ),
+      };
       for (final key in [
         _deltaConfigKeyMailSecurity,
         _deltaConfigKeySendSecurity,

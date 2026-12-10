@@ -5273,6 +5273,7 @@ class EmailService {
   }
 
   Future<List<int>> _openRuntimeAccountSessions() async {
+    final generation = _credentialSession.generation;
     final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
     final principalAccountId = principalDeltaAccountId;
     if (principalAccountId == null ||
@@ -5299,7 +5300,28 @@ class EmailService {
               !await _transport.isConfigured(accountId: accountId)) {
             return;
           }
-          await _validatedDeltaAccountAddress(accountId);
+          final address = await _validatedDeltaAccountAddress(accountId);
+          final bccSelf = EmailDeltaRuntime.bccSelfValue(
+            address,
+            isPrincipal:
+                accountId == principalAccountId &&
+                sameNormalizedAddressValue(activeAccount?.address, address),
+          );
+          final savedBccSelf = await _transport.getCoreConfig(
+            EmailDeltaRuntime.bccSelfConfigKey,
+            accountId: accountId,
+          );
+          if (savedBccSelf != bccSelf) {
+            if (_credentialSession.generation != generation ||
+                principalDeltaAccountId != principalAccountId) {
+              throw const EmailServiceStoppingException();
+            }
+            await _transport.setCoreConfig(
+              key: EmailDeltaRuntime.bccSelfConfigKey,
+              value: bccSelf,
+              accountId: accountId,
+            );
+          }
           openedAccountIds.add(accountId);
         },
       );
