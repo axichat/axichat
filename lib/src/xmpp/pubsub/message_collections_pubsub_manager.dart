@@ -11,15 +11,16 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
-import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:moxlib/moxlib.dart' as moxlib;
 
 const String messageCollectionsPubSubNode = 'urn:axi:message-collections';
-const String messageCollectionsNotifyFeature =
-    'urn:axi:message-collections+notify';
+const String folderCatalogNode = 'urn:axi:folders:1';
+const String messageCollectionsNotifyFeature = '$folderCatalogNode+notify';
 
 const String _entryTag = 'entry';
 const String _collectionTag = 'collection';
@@ -398,173 +399,279 @@ final class MessageCollectionRecordSyncPayload
 
 final class MessageCollectionSyncUpdatedEvent extends mox.XmppEvent {
   MessageCollectionSyncUpdatedEvent(this.payload);
-
   final MessageCollectionSyncItem payload;
 }
 
-final class MessageCollectionsPubSubManager
-    extends PepItemPubSubNodeManager<MessageCollectionSyncItem>
-    implements PubSubHubDelegate {
-  MessageCollectionsPubSubManager({String? maxItems})
-    : _maxItems = maxItems ?? _defaultMaxItems,
-      super(managerId);
-
-  static const String managerId = 'axi.message_collections';
-
-  final String _maxItems;
-
+abstract class _FolderNode<T extends MessageCollectionSyncItem>
+    extends PepItemPubSubNodeManager<T> {
+  _FolderNode(this.nodeId, this.maxItemsValue) : super(nodeId);
   @override
-  final SyncRateLimiter rateLimiter = SyncRateLimiter(
-    messageCollectionSyncRateLimit,
-  );
-
+  final String nodeId;
   @override
-  String get nodeId => messageCollectionsPubSubNode;
-
-  @override
-  String get maxItemsValue => _maxItems;
-
+  final String maxItemsValue;
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
   @override
   Duration get ensureNodeBackoff => _ensureNodeBackoff;
-
   @override
   String get bootstrapOperationName =>
       _messageCollectionsBootstrapOperationName;
-
   @override
   String get refreshOperationName => _messageCollectionsRefreshOperationName;
-
   @override
   XmppOperationKind? get operationKind => null;
-
+  @override
+  final rateLimiter = SyncRateLimiter(messageCollectionSyncRateLimit);
+  @override
+  List<mox.AccessModel> get candidateAccessModels => const [
+    mox.AccessModel.whitelist,
+  ];
+  @override
+  bool get allowReadableNodeFallback => false;
   @override
   bool get rebuildNodeOnPurge => false;
-
   @override
   bool get emitRetractionsOnClear => false;
-
   @override
   bool get emitRetractionsFromCompleteSnapshot => false;
-
   @override
   bool get treatMissingNodeAsEmptySnapshot => true;
-
   @override
   int get historyPageSize => 20;
-
   @override
-  Future<bool> canReadExistingNode(
-    PubSubManager pubsub,
-    mox.JID host, {
-    required bool emitOperationEvents,
-  }) async =>
-      (await pubsub.readIdentifierPage(host, node: nodeId, limit: 1)).error ==
-      null;
-
+  String itemIdOf(T payload) => payload.itemId;
   @override
-  Future<
-    ({List<MessageCollectionSyncItem> items, bool isSuccess, bool isComplete})
-  >
-  fetchSnapshot() => readItemSnapshot(
-    emitOperationEvents: false,
-    parseItem: parsePayload,
-    clearCacheOnMissingNode: false,
-    includeItemId: MessageCollectionRecordSyncPayload.isDefinitionId,
-  );
-
-  Future<
-    ({List<MessageCollectionSyncItem> items, bool isSuccess, bool isComplete})
-  >
-  readMembershipPage(int stream) => readRecentPage(
-    older: true,
-    epoch: stream,
-    readTimeout: PubSubManager.itemRequestTimeout,
-    includeItemId: (id) =>
-        !MessageCollectionRecordSyncPayload.isDefinitionId(id),
-  );
-
-  Future<bool> publishEntry(MessageCollectionSyncItem payload) =>
-      publishItem(payload);
-
-  Future<bool> retractEntry(String itemId) => retractItem(itemId);
-
+  void emitUpdatePayload(T payload) =>
+      getAttributes().sendEvent(MessageCollectionSyncUpdatedEvent(payload));
   @override
-  MessageCollectionSyncItem? parsePayload(
-    mox.XMLNode payload, {
-    String? itemId,
-  }) {
-    return switch (payload.tag) {
-      _entryTag => MessageCollectionSyncPayload.fromXml(
-        payload,
-        itemId: itemId,
-      ),
-      _collectionTag => MessageCollectionRecordSyncPayload.fromXml(
-        payload,
-        itemId: itemId,
-      ),
-      _ => null,
-    };
-  }
-
+  void handleNotificationCacheOverflow(T payload) => emitUpdatePayload(payload);
   @override
-  String itemIdOf(MessageCollectionSyncItem payload) => payload.itemId;
-
+  void emitRetractionId(String itemId) {}
   @override
-  mox.XMLNode payloadToXml(MessageCollectionSyncItem payload) {
-    return switch (payload) {
-      MessageCollectionSyncPayload() => payload.toXml(),
-      MessageCollectionRecordSyncPayload() => payload.toXml(),
-    };
-  }
-
+  T mergeIncomingNotification(T incoming, {T? cached}) =>
+      mergeRefreshedItem(incoming, cached: cached);
   @override
-  void emitUpdatePayload(MessageCollectionSyncItem payload) {
-    getAttributes().sendEvent(MessageCollectionSyncUpdatedEvent(payload));
-  }
-
-  @override
-  void handleNotificationCacheOverflow(MessageCollectionSyncItem payload) {
-    if (payload is MessageCollectionSyncPayload) invalidateHistory();
-    emitUpdatePayload(payload);
-  }
-
-  void cacheItems(Iterable<MessageCollectionSyncItem> items) {
-    for (final item in items) {
-      cache[item.itemId] = mergeRefreshedItem(item, cached: cache[item.itemId]);
-    }
-  }
-
-  @override
-  MessageCollectionSyncItem mergeIncomingNotification(
-    MessageCollectionSyncItem incoming, {
-    MessageCollectionSyncItem? cached,
-  }) => mergeRefreshedItem(incoming, cached: cached);
-
-  @override
-  MessageCollectionSyncItem mergeRefreshedItem(
-    MessageCollectionSyncItem incoming, {
-    MessageCollectionSyncItem? cached,
-  }) =>
+  T mergeRefreshedItem(T incoming, {T? cached}) =>
       cached != null &&
           (cached.updatedAt.isAfter(incoming.updatedAt) ||
               (cached.updatedAt == incoming.updatedAt && !cached.active))
       ? cached
       : incoming;
 
+  Future<T?> publishIfNewer(T candidate, bool Function() current) async {
+    if (!current()) return null;
+    await ensureNode();
+    if (!current()) return null;
+    final remote = await readItem(candidate.itemId, emitOperationEvents: false);
+    if (!remote.success || !current()) return null;
+    final stored = remote.item;
+    if (stored != null) {
+      final winner = mergeRefreshedItem(candidate, cached: stored);
+      if (identical(winner, stored) ||
+          payloadToXml(candidate).toXml() == payloadToXml(stored).toXml()) {
+        return stored;
+      }
+    }
+    return await publishConfirmedItem(candidate) ? candidate : null;
+  }
+
   @override
-  void emitRetractionId(String itemId) {}
+  mox.XMLNode payloadToXml(T payload);
 
   @override
   Future<void> handleItemRetractions(Iterable<String> itemIds) async {
     for (final id in itemIds) {
       final read = await readItem(id, emitOperationEvents: false);
       if (read.item case final item? when read.success) {
-        cacheItems([item]);
-        emitUpdatePayload(cache[item.itemId]!);
+        final merged = mergeRefreshedItem(item, cached: cache[id]);
+        cache[id] = merged;
+        emitUpdatePayload(merged);
       }
     }
+  }
+}
+
+final class FolderContentsNode
+    extends _FolderNode<MessageCollectionSyncPayload> {
+  FolderContentsNode(this.collectionId, String maxItems)
+    : super(nodeFor(collectionId), maxItems);
+  static String nodeFor(String id) =>
+      '$folderCatalogNode/${crypto.sha256.convert(utf8.encode(id))}';
+  final String collectionId;
+  @override
+  MessageCollectionSyncPayload? parsePayload(
+    mox.XMLNode payload, {
+    String? itemId,
+  }) {
+    final ref = MessageCollectionSyncPayload.fromXml(payload, itemId: itemId);
+    return ref?.collectionId == collectionId ? ref : null;
+  }
+
+  @override
+  mox.XMLNode payloadToXml(MessageCollectionSyncPayload payload) =>
+      payload.toXml();
+}
+
+final class MessageCollectionsPubSubManager
+    extends _FolderNode<MessageCollectionRecordSyncPayload> {
+  MessageCollectionsPubSubManager({String maxItems = _defaultMaxItems})
+    : super(folderCatalogNode, maxItems);
+  final _contents = <String, FolderContentsNode>{};
+  FolderContentsNode contents(String collectionId) {
+    final id = FolderContentsNode.nodeFor(collectionId);
+    return _contents.putIfAbsent(
+      id,
+      () =>
+          FolderContentsNode(collectionId, maxItemsValue)
+            ..register(getAttributes()),
+    );
+  }
+
+  FolderContentsNode? _eventContents(mox.XmppEvent event) =>
+      _contents[switch (event) {
+        mox.PubSubNotificationEvent(:final item) => item.node,
+        mox.PubSubItemsRetractedEvent(:final node) => node,
+        PubSubItemsRefreshedEvent(:final node) => node,
+        PubSubSubscriptionChangedEvent(:final node) => node,
+        mox.PubSubNodeDeletedEvent(:final node) => node,
+        mox.PubSubNodePurgedEvent(:final node) => node,
+        _ => null,
+      }];
+
+  @override
+  bool handlesPubSubEvent(mox.XmppEvent event) =>
+      super.handlesPubSubEvent(event) ||
+      _eventContents(event)?.handlesPubSubEvent(event) == true;
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    final node = _eventContents(event);
+    if (node == null) {
+      await super.onXmppEvent(event);
+    } else if (node.handlesPubSubEvent(event)) {
+      await node.onXmppEvent(event);
+    }
+  }
+
+  @override
+  MessageCollectionRecordSyncPayload? parsePayload(
+    mox.XMLNode payload, {
+    String? itemId,
+  }) => MessageCollectionRecordSyncPayload.fromXml(payload, itemId: itemId);
+  @override
+  mox.XMLNode payloadToXml(MessageCollectionRecordSyncPayload payload) =>
+      payload.toXml();
+
+  late final legacyImport = FolderLegacyImport(this);
+  @override
+  bool ignoreUnparsedPayload(mox.XMLNode payload, {String? itemId}) =>
+      FolderLegacyImport.isMarker(payload, itemId);
+}
+
+final class FolderLegacyImport {
+  FolderLegacyImport(this.catalog);
+  final MessageCollectionsPubSubManager catalog;
+  static final _legacyItemId = RegExp(r'^(collection:)?[0-9a-f]{64}$');
+  static const definitions = 'imported-definitions';
+  static const references = 'imported-references';
+  static bool isMarker(mox.XMLNode xml, String? id) =>
+      (id == definitions || id == references) &&
+      xml.tag == 'imported' &&
+      xml.attributes['xmlns'] == folderCatalogNode &&
+      xml.attributes['stage'] == id;
+
+  PubSubManager? get _pubsub =>
+      catalog.getAttributes().getManagerById<PubSubManager>(mox.pubsubManager);
+  mox.JID get _host =>
+      catalog.getAttributes().getConnectionSettings().jid.toBare();
+
+  Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> _readItem(
+    String node,
+    String id,
+  ) async {
+    final pubsub = _pubsub;
+    if (pubsub == null) return moxlib.Result(mox.UnknownPubSubError());
+    return pubsub
+        .getItem(_host, node, id, emitOperationEvents: false)
+        .timeout(
+          PubSubManager.itemRequestTimeout,
+          onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+        );
+  }
+
+  Future<bool?> complete(String stage) async {
+    final result = await _readItem(folderCatalogNode, stage);
+    if (result.isType<mox.PubSubError>()) {
+      final error = result.get<mox.PubSubError>();
+      return error is mox.ItemNotFoundError || error is mox.NoItemReturnedError
+          ? false
+          : null;
+    }
+    final item = result.get<mox.PubSubItem>();
+    return item.node == folderCatalogNode &&
+            item.id == stage &&
+            item.hasValidOwnerPublisher(_host) &&
+            item.payload != null &&
+            isMarker(item.payload!, stage)
+        ? true
+        : null;
+  }
+
+  Future<bool> finish(String stage) async {
+    final pubsub = _pubsub;
+    if (pubsub == null) return false;
+    return pubsub.publishControlItem(
+      _host,
+      folderCatalogNode,
+      stage,
+      mox.XMLNode.xmlns(
+        tag: 'imported',
+        xmlns: folderCatalogNode,
+        attributes: {'stage': stage},
+      ),
+      options: mox.PubSubPublishOptions(
+        accessModel: 'whitelist',
+        persistItems: true,
+        maxItems: catalog.maxItemsValue,
+      ),
+    );
+  }
+
+  Future<List<String>?> ids() async {
+    final pubsub = _pubsub;
+    if (pubsub == null) return null;
+    final result = await pubsub.getItemIds(_host, messageCollectionsPubSubNode);
+    if (result.error is mox.ItemNotFoundError && result.itemIds.isEmpty) {
+      return [];
+    }
+    return result.isComplete && result.error == null
+        ? result.itemIds.where(_legacyItemId.hasMatch).toList()
+        : null;
+  }
+
+  Future<({bool success, MessageCollectionSyncItem? item})> read(
+    String id,
+  ) async {
+    final result = await _readItem(messageCollectionsPubSubNode, id);
+    if (result.isType<mox.PubSubError>()) {
+      final error = result.get<mox.PubSubError>();
+      return (
+        success:
+            error is mox.ItemNotFoundError || error is mox.NoItemReturnedError,
+        item: null,
+      );
+    }
+    final item = result.get<mox.PubSubItem>();
+    final xml = item.payload;
+    if (xml == null ||
+        item.id != id ||
+        item.node != messageCollectionsPubSubNode ||
+        !item.hasValidOwnerPublisher(_host)) {
+      return (success: false, item: null);
+    }
+    final payload = MessageCollectionRecordSyncPayload.isDefinitionId(id)
+        ? MessageCollectionRecordSyncPayload.fromXml(xml, itemId: id)
+        : MessageCollectionSyncPayload.fromXml(xml, itemId: id);
+    return (success: payload != null, item: payload);
   }
 }

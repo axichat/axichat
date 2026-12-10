@@ -500,8 +500,27 @@ mixin ContactDirectoryStorage
     });
   }
 
-  Future<void> syncContactsSnapshot() =>
-      _syncContactsSnapshot(_bootstrapOperationEpoch);
+  ({int epoch, Future<void> future})? _contactSnapshot;
+  Future<void> syncContactsSnapshot() {
+    final epoch = _bootstrapOperationEpoch;
+    final pending = _contactSnapshot;
+    if (pending?.epoch == epoch) return pending!.future;
+    final future = _syncContactsSnapshot(epoch).whenComplete(() {
+      if (_contactSnapshot?.epoch == epoch) _contactSnapshot = null;
+    });
+    _contactSnapshot = (epoch: epoch, future: future);
+    return future;
+  }
+
+  @override
+  Future<void> restoreContactFolderRules({bool refresh = false}) async {
+    final manager = _contactsManager;
+    if (manager == null) return;
+    final epoch = _bootstrapOperationEpoch;
+    if (refresh) manager.invalidateCoverage();
+    if (!manager.coversStream(epoch)) await syncContactsSnapshot();
+    if (!manager.coversStream(epoch)) throw XmppSyncIncompleteException();
+  }
 
   Future<void> _syncContactsSnapshot(int epoch) async {
     try {

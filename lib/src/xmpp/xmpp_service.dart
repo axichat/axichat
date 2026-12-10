@@ -2265,7 +2265,7 @@ class XmppService extends XmppBase
       XmppOperationKind.pubSubFetch,
     ),
     _messageCollectionSyncSnapshotBootstrapOperationName => XmppPubSubOperation(
-      messageCollectionsPubSubNode,
+      folderCatalogNode,
       XmppOperationKind.pubSubFetch,
     ),
     'ReminderSyncService.sync' ||

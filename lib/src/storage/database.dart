@@ -1465,7 +1465,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<String>> getChatAccountJids();
 
-  Stream<List<String>> watchDirectChatIds();
+  Stream<List<String>> watchConversationChatIds();
 
   Future<List<Chat>> getAllChats();
   Stream<List<SpamListEntry>> watchSpamEntries();
@@ -3203,7 +3203,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     await transaction(() async {
       final existing = await getMessageCollection(normalizedCollectionId);
       if (existing != null &&
-          !normalizedUpdatedAt.isAfter(existing.updatedAt.toUtc())) {
+          (normalizedUpdatedAt.isBefore(existing.updatedAt.toUtc()) ||
+              (normalizedUpdatedAt == existing.updatedAt.toUtc() &&
+                  (!existing.active || active)))) {
         return;
       }
       await into(messageCollections).insertOnConflictUpdate(
@@ -11193,8 +11195,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
             existing.deltaAccountId != resolvedDeltaAccountId ||
             existing.deltaMsgId != resolvedDeltaMsgId;
         if (sameTimestamp &&
-            (!existing.active || existing.active == active) &&
-            !aliasChanged) {
+            ((!existing.active && active) ||
+                (existing.active == active && !aliasChanged))) {
           return;
         }
       }
@@ -12035,11 +12037,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<List<String>> getChatAccountJids() => _chatAccountJidsQuery().get();
 
   @override
-  Stream<List<String>> watchDirectChatIds() {
+  Stream<List<String>> watchConversationChatIds() {
     final query = selectOnly(chats)
       ..addColumns([chats.chatId])
       ..where(
-        chats.type.equals(ChatType.chat.index) &
+        chats.type.isIn([ChatType.chat.index, ChatType.groupChat.index]) &
             chats.provisional.equals(false) &
             chats.accountJid.isNotNull() &
             chats.peerJid.isNotNull(),

@@ -16,16 +16,18 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 final class RecipientFolderRulesSnapshot {
   RecipientFolderRulesSnapshot({
-    required this.principalJid,
+    required String principalJid,
     required Iterable<RecipientFolderRule> rules,
-    required Iterable<MessageCollectionRecordSyncPayload> collections,
-  }) : rules = List.unmodifiable(
-         rules.toList()..sort((a, b) => a.ruleId.compareTo(b.ruleId)),
-       ),
-       collections = List.unmodifiable(
-         collections.toList()
-           ..sort((a, b) => a.collectionId.compareTo(b.collectionId)),
-       );
+  }) : this._(principalJid, rules, const []);
+
+  RecipientFolderRulesSnapshot._(
+    this.principalJid,
+    Iterable<RecipientFolderRule> rules,
+    Iterable<MessageCollectionRecordSyncPayload> legacyDefinitions,
+  ) : rules = List.unmodifiable(
+        rules.toList()..sort((a, b) => a.ruleId.compareTo(b.ruleId)),
+      ),
+      legacyDefinitions = List.unmodifiable(legacyDefinitions);
 
   static const String itemId = 'current';
   static final _ruleIdShape = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
@@ -33,7 +35,7 @@ final class RecipientFolderRulesSnapshot {
   static bool isValidRuleId(String value) => _ruleIdShape.hasMatch(value);
   final String principalJid;
   final List<RecipientFolderRule> rules;
-  final List<MessageCollectionRecordSyncPayload> collections;
+  final List<MessageCollectionRecordSyncPayload> legacyDefinitions;
 
   static RecipientFolderRulesSnapshot? fromXml(
     mox.XMLNode node, {
@@ -50,7 +52,10 @@ final class RecipientFolderRulesSnapshot {
     final version = node.attributes['version'];
     if (node.tag != 'recipient-rules' ||
         node.attributes['xmlns'] != RecipientFolderRulesPubSubManager.node ||
-        (version != '1' && version != '2' && version != '3') ||
+        (version != '1' &&
+            version != '2' &&
+            version != '3' &&
+            version != '4') ||
         (itemId != null && itemId != RecipientFolderRulesSnapshot.itemId) ||
         !isWithinUtf8ByteLimit(node.toXml(), maxBytes: maxMessageHtmlBytes)) {
       return reject('invalid-envelope');
@@ -64,12 +69,15 @@ final class RecipientFolderRulesSnapshot {
     for (final child in node.children) {
       if (child.tag == 'recipient-rule' ||
           (version != '1' && child.tag == 'from-rule')) {
-        final rule = _readRule(child, allowCombined: version == '3');
+        final rule = _readRule(
+          child,
+          allowCombined: version == '3' || version == '4',
+        );
         if (rule == null || rules.containsKey(rule.ruleId)) {
           return reject('invalid-or-duplicate-rule');
         }
         rules[rule.ruleId] = rule;
-      } else if (child.tag == 'collection') {
+      } else if (version != '4' && child.tag == 'collection') {
         final collection = MessageCollectionRecordSyncPayload.fromXml(child);
         if (collection == null ||
             collections.containsKey(collection.collectionId)) {
@@ -84,14 +92,15 @@ final class RecipientFolderRulesSnapshot {
         .map((rule) => rule.collectionId)
         .where((id) => !SystemMessageCollection.isSystemId(id))
         .toSet();
-    if (requiredCollections.length != collections.length ||
-        !requiredCollections.every(collections.containsKey)) {
+    if (version != '4' &&
+        (requiredCollections.length != collections.length ||
+            !requiredCollections.every(collections.containsKey))) {
       return reject('inconsistent-rule-collections');
     }
-    return RecipientFolderRulesSnapshot(
-      principalJid: principal,
-      rules: rules.values,
-      collections: collections.values,
+    return RecipientFolderRulesSnapshot._(
+      principal,
+      rules.values,
+      collections.values,
     );
   }
 
@@ -156,14 +165,7 @@ final class RecipientFolderRulesSnapshot {
   mox.XMLNode toXml() => mox.XMLNode.xmlns(
     tag: 'recipient-rules',
     xmlns: RecipientFolderRulesPubSubManager.node,
-    attributes: {
-      'version': rules.any((rule) => rule.recipientAddress != null)
-          ? '3'
-          : rules.any((rule) => rule.matchFrom)
-          ? '2'
-          : '1',
-      'principal': principalJid,
-    },
+    attributes: {'version': '4', 'principal': principalJid},
     children: [
       for (final rule in rules)
         mox.XMLNode.xmlns(
@@ -181,7 +183,6 @@ final class RecipientFolderRulesSnapshot {
             'deleted': rule.deleted ? '1' : '0',
           },
         ),
-      for (final collection in collections) collection.toXml(),
     ],
   );
 }

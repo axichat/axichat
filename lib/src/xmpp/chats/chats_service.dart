@@ -2973,7 +2973,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (_bootstrapRunAborted(epoch)) return;
     var previous = <String>{};
     _conversationMetadataSubscription = db
-        .watchDirectChatIds()
+        .watchConversationChatIds()
         .asyncMap((chatIds) async {
           try {
             final current = chatIds.toSet();
@@ -2981,12 +2981,15 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             previous = current;
             for (final chatId in added) {
               if (_bootstrapRunAborted(epoch)) return;
+              final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+                (db) => db.getChat(chatId),
+              );
+              if (_bootstrapRunAborted(epoch)) return;
+              if (chat == null) continue;
+              await _applyPendingFolderReferences(chat);
+              if (chat.type != ChatType.chat) continue;
               await _runConversationMetadataOperation(() async {
                 if (_bootstrapRunAborted(epoch)) return;
-                final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-                  (db) => db.getChat(chatId),
-                );
-                if (chat == null) return;
                 final item = _conversationIndexItemForLocalChat(chat);
                 if (item == null) return;
                 final cached = item.isDirect
@@ -2995,7 +2998,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 if (cached != null) {
                   await _applyConversationIndexItems([cached]);
                 }
-                await _applyCachedMessageCollectionsForChat(chat);
                 await _enqueueConversationIndexSeed(chatId);
               });
               await _applyStoredConversationSettings(

@@ -91,11 +91,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       _historyPage?.hasMore == false &&
       !_unappliedPages.containsKey(true);
 
-  void invalidateHistory() {
-    _historyPage = null;
-    _unappliedPages.clear();
-  }
-
   void acknowledgePage(List<TPayload> items) {
     _unappliedPages.removeWhere((_, page) => identical(page.items, items));
   }
@@ -106,7 +101,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required int epoch,
     bool restartIfExhausted = false,
     Duration? readTimeout,
-    bool Function(String)? includeItemId,
   }) async {
     if (older && restartIfExhausted && historyExhaustedFor(epoch)) {
       _historyPage = _PubSubPagePosition(epoch);
@@ -134,7 +128,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       page,
       older: older,
       readTimeout: readTimeout,
-      includeItemId: includeItemId,
     );
     if (result.isSuccess &&
         _historyPage?.epoch == epoch &&
@@ -156,7 +149,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required bool older,
     Iterable<String>? retryIds,
     required Duration? readTimeout,
-    bool Function(String)? includeItemId,
   }) async {
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
@@ -388,6 +380,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
               ),
             );
         if (inventory.error case final error?) {
+          if (error is mox.ItemNotFoundError &&
+              position.inventoryCursor != null) {
+            position.inventoryCursor = null;
+            position.seenInventoryCursors.clear();
+            return failed;
+          }
           if (treatMissingNodeAsEmptySnapshot &&
               error is mox.ItemNotFoundError) {
             position.hasMore = false;
@@ -401,13 +399,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           return failed;
         }
         position.inventoryCursor = inventory.next;
-        ids.addAll(
-          inventory.ids.where(
-            (id) =>
-                position.seenItemIds.add(id) &&
-                (includeItemId?.call(id) ?? true),
-          ),
-        );
+        ids.addAll(inventory.ids.where(position.seenItemIds.add));
       }
       if (!await readByIds(ids, remaining)) return failed;
       position.hasMore = ids.isNotEmpty || position.inventoryCursor != null;
@@ -817,7 +809,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     bool clearCacheOnMissingNode = true,
     void Function(Set<String> rejectedIds)? onVerifiedInventory,
     Future<Map<String, TPayload>> Function(Set<String> ids)? recoverRejected,
-    bool Function(String)? includeItemId,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -839,7 +830,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       host,
       maxItems: fetchLimit,
       emitOperationEvents: emitOperationEvents,
-      includeItemId: includeItemId,
     );
     if (result.error != null && result.items.isEmpty) {
       if (result.nodeMissing && treatMissingNodeAsEmptySnapshot) {
@@ -916,10 +906,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     mox.JID host, {
     required int? maxItems,
     required bool emitOperationEvents,
-    required bool Function(String)? includeItemId,
   }) async {
     final items = <mox.PubSubItem>[];
-    if (!fetchInventoryFirst && includeItemId == null) {
+    if (!fetchInventoryFirst) {
       final request = pubsub.getItems(
         host,
         nodeId,
@@ -966,9 +955,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         .map((item) => item.id)
         .toSet();
     final missing = inventory.itemIds
-        .where(
-          (id) => !received.contains(id) && (includeItemId?.call(id) ?? true),
-        )
+        .where((id) => !received.contains(id))
         .toList();
     final groups = Queue<Set<String>>.of([
       for (var i = 0; i < missing.length; i += itemsPerRequest)

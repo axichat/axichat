@@ -161,7 +161,8 @@ final class XmppPubSubOperation {
 
   bool get isFolderSync =>
       node == 'urn:axi:recipient-folder-rules' ||
-      node == 'urn:axi:message-collections';
+      node == 'urn:axi:folders:1' ||
+      node.startsWith('urn:axi:folders:1/');
 
   String? featureLabel(AppLocalizations l10n) => switch (node) {
     mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,
@@ -171,8 +172,7 @@ final class XmppPubSubOperation {
     'urn:axi:reminders' => l10n.calendarRemindersTitle,
     'urn:axi:meeting_attendance' => l10n.homeRailCalendar,
     'urn:xmpp:mds:displayed:0' => l10n.chatCapabilityReadReceipts,
-    'urn:axi:recipient-folder-rules' ||
-    'urn:axi:message-collections' => l10n.homeTabFolders,
+    _ when isFolderSync => l10n.homeTabFolders,
     _ => null,
   };
 
