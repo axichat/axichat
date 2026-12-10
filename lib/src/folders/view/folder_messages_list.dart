@@ -319,28 +319,29 @@ class _FolderMessageTile extends StatelessWidget {
       isEmailMessage: isEmail,
       collapseLongEmails: collapseLongEmails,
     );
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.xs,
-      ),
+    final iconSize = context.sizing.iconButtonIconSize;
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: AxiListTile(
         focusNode: focusNode,
         skipTraversal: true,
+        paintSurface: false,
         busy: removing || opening,
         onTap: opening ? null : onPressed,
-        leading: opening
-            ? AxiProgressIndicator(iconSize: IconTheme.of(context).size)
-            : Icon(
+        titleWidget: Row(
+          spacing: spacing.s,
+          children: [
+            if (opening)
+              AxiProgressIndicator(iconSize: iconSize)
+            else
+              Icon(
                 showImportantMarker
                     ? LucideIcons.star
                     : isEmail
                     ? LucideIcons.mail
                     : LucideIcons.messageCircle,
+                size: iconSize,
               ),
-        titleWidget: Row(
-          spacing: spacing.s,
-          children: [
             Expanded(
               child: Text(
                 switch (subject) {
@@ -357,29 +358,36 @@ class _FolderMessageTile extends StatelessWidget {
             Text(timestampLabel, style: context.textTheme.metadata),
           ],
         ),
-        subtitleWidget: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: spacing.xxs,
-          children: [
-            if (showChatLabel &&
-                chatLabel != null &&
-                subject?.isNotEmpty == true)
-              Text(
-                chatLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.metadata,
-              ),
-            if (subject?.isNotEmpty == true ||
-                (showChatLabel && chatLabel?.isNotEmpty == true))
-              Text(
-                preview,
-                maxLines: collapseLongEmails && isEmail ? 2 : 3,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.supporting,
-              ),
-          ],
-        ),
+        subtitleWidget:
+            subject?.isNotEmpty == true ||
+                (showChatLabel && chatLabel?.isNotEmpty == true)
+            ? Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: iconSize + spacing.s,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: spacing.xxs,
+                  children: [
+                    if (showChatLabel &&
+                        chatLabel != null &&
+                        subject?.isNotEmpty == true)
+                      Text(
+                        chatLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.metadata,
+                      ),
+                    Text(
+                      preview,
+                      maxLines: collapseLongEmails && isEmail ? 2 : 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.supporting,
+                    ),
+                  ],
+                ),
+              )
+            : null,
         actions: [
           if (remove != null)
             AxiIconButton.ghost(

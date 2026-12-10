@@ -4363,6 +4363,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 older: older,
                 epoch: pageStream,
                 restartIfExhausted: restartHistory,
+                keepOlderPosition: recent,
                 readTimeout: readTimeout,
               ),
               succeeded: (read) => read.isSuccess,

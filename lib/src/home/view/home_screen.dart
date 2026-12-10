@@ -1648,7 +1648,16 @@ class _HomeShellState extends State<HomeShell> {
       HomeTabEntry(
         id: HomeTab.drafts,
         label: l10n.homeTabDrafts,
-        body: const DraftsList(key: PageStorageKey('Drafts')),
+        body: BlocSelector<ChatsCubit, ChatsState, String?>(
+          selector: (state) => state.accountFilterJid,
+          builder: (context, accountJid) => DraftsList(
+            key: const PageStorageKey('Drafts'),
+            accountJid: accountJid,
+            physics: EnvScope.of(context).isDesktopPlatform
+                ? null
+                : const AlwaysScrollableScrollPhysics(),
+          ),
+        ),
         fab: const DraftButton(),
         searchFilters: _draftsSearchFilters(l10n),
       ),

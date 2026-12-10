@@ -345,10 +345,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
             Expanded(
               child: AxiListButton(
                 onPressed: _available ? _restore : null,
-                leading: Icon(
-                  LucideIcons.pencilLine,
-                  size: sizing.iconButtonIconSize,
-                ),
                 trailing: attachmentCount > 0
                     ? AxiCountBadge(
                         count: attachmentCount,
@@ -359,18 +355,11 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
                     : null,
                 semanticLabel: l10n.draftRestore,
                 backgroundColor: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.muted,
-                    ),
-                  ],
+                child: Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.chatTitle,
                 ),
               ),
             ),

@@ -313,6 +313,26 @@ class _DraftsDestinationState extends State<DraftsDestination> {
     }
   }
 
+  Future<void> _refresh() async {
+    if (await context.read<DraftCubit>().refreshSavedDrafts() || !mounted) {
+      return;
+    }
+    final message = context.canEditSynced
+        ? context.l10n.chatsRefreshFailed
+        : context.l10n.connectivityStatusNotConnected;
+    final toaster = ShadToaster.maybeOf(context);
+    if (toaster != null) {
+      toaster.show(FeedbackToast.error(message: message));
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      AxiSnackBar(
+        content: Text(message),
+        duration: context.motion.longSnackBarDuration,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => BlocBuilder<HomeBloc, HomeState>(
     builder: (context, state) => Column(
@@ -321,7 +341,6 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           tabs: [widget.tab],
           searchState: state,
           navPlacement: widget.navPlacement,
-          showAccountFilter: false,
         ),
         _HomeSearchPanel(
           key: widget.searchKey,
@@ -330,7 +349,12 @@ class _DraftsDestinationState extends State<DraftsDestination> {
         ),
         Expanded(
           child: Scaffold(
-            body: widget.tab.body,
+            body: EnvScope.of(context).isDesktopPlatform
+                ? widget.tab.body
+                : _NexusPullToRefresh(
+                    onRefresh: _refresh,
+                    child: widget.tab.body,
+                  ),
             floatingActionButton: widget.tab.fab,
           ),
         ),
@@ -344,7 +368,6 @@ class _NexusHeader extends StatelessWidget {
     required this.tabs,
     required this.searchState,
     required this.navPlacement,
-    this.showAccountFilter = true,
     this.demoPhase = _HomeDemoPhase.idle,
     this.onTriggerDemoInteractivePhase,
   });
@@ -352,7 +375,6 @@ class _NexusHeader extends StatelessWidget {
   final List<HomeTabEntry> tabs;
   final HomeState searchState;
   final NavPlacement navPlacement;
-  final bool showAccountFilter;
   final _HomeDemoPhase demoPhase;
   final VoidCallback? onTriggerDemoInteractivePhase;
 
@@ -361,7 +383,6 @@ class _NexusHeader extends StatelessWidget {
     final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
     if (foldersSection == null) {
       return _NexusHeaderBody(
-        showAccountFilter: showAccountFilter,
         headerActions: _createNexusHeaderActions(
           context,
           tabs: tabs,
@@ -376,7 +397,6 @@ class _NexusHeader extends StatelessWidget {
       valueListenable: foldersSection,
       builder: (context, _, _) {
         return _NexusHeaderBody(
-          showAccountFilter: showAccountFilter,
           headerActions: _createNexusHeaderActions(
             context,
             tabs: tabs,
@@ -451,13 +471,9 @@ List<AppBarActionItem> _createNexusHeaderActions(
 }
 
 class _NexusHeaderBody extends StatelessWidget {
-  const _NexusHeaderBody({
-    required this.headerActions,
-    required this.showAccountFilter,
-  });
+  const _NexusHeaderBody({required this.headerActions});
 
   final List<AppBarActionItem> headerActions;
-  final bool showAccountFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -468,11 +484,10 @@ class _NexusHeaderBody extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (showAccountFilter)
-            Padding(
-              padding: EdgeInsetsDirectional.only(end: spacing.xs),
-              child: ChatsAccountFilterButton(locate: context.read),
-            ),
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: spacing.xs),
+            child: ChatsAccountFilterButton(locate: context.read),
+          ),
           AppBarActions(
             actions: headerActions,
             spacing: spacing.xs,

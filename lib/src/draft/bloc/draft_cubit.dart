@@ -57,14 +57,21 @@ class DraftSearchSnapshot extends Equatable {
     required this.query,
     required this.filterAttachmentsOnly,
     required this.sortOrder,
+    this.accountJid,
   });
 
   final String query;
   final bool filterAttachmentsOnly;
   final DraftSortOrder sortOrder;
+  final String? accountJid;
 
   @override
-  List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
+  List<Object?> get props => [
+    query,
+    filterAttachmentsOnly,
+    sortOrder,
+    accountJid,
+  ];
 }
 
 enum DraftSendFailureType {
@@ -281,19 +288,43 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       Set<(String, int)>.unmodifiable(_syncRetries.keys);
 
   List<DraftSyncIssueEntry> get _visibleSyncIssues {
+    if (_syncIssues.isEmpty && _syncRetries.isEmpty) return const [];
+    final draftsById = {
+      for (final draft in _items ?? const <Draft>[]) draft.id: draft,
+    };
     final issues =
         <String, DraftSyncIssueEntry>{
-          for (final retry in _syncRetries.values)
-            retry.issue.value.itemId: retry.issue,
-          for (final issue in _syncIssues) issue.value.itemId: issue,
-        }.values.toList()..sort((first, second) {
-          final byDate = second.value.createdAt.compareTo(
-            first.value.createdAt,
-          );
-          return byDate == 0
-              ? first.value.itemId.compareTo(second.value.itemId)
-              : byDate;
-        });
+            for (final retry in _syncRetries.values)
+              retry.issue.value.itemId: retry.issue,
+            for (final issue in _syncIssues) issue.value.itemId: issue,
+          }.values.where((issue) {
+            if (issue.editableDraftId case final draftId?) {
+              final draft = draftsById[draftId];
+              return draft != null &&
+                  draft.draftSyncId == issue.value.draftSyncId &&
+                  draft.draftHeadItemIds.singleOrNull == issue.value.itemId &&
+                  draft.draftCausalContext.counters[issue.value.actorId] ==
+                      issue.value.counter &&
+                  _matchesAccountFilter(draft.recipients.values);
+            }
+            if (searchingDrafts ||
+                (_searchSnapshot.filterAttachmentsOnly &&
+                    issue.value.document?.hasAttachments != true)) {
+              return false;
+            }
+            return _matchesAccountFilter(
+              issue.value.document?.authoritativeRecipients ??
+                  const <DraftRecipientData>[],
+            );
+          }).toList()
+          ..sort((first, second) {
+            final byDate = second.value.createdAt.compareTo(
+              first.value.createdAt,
+            );
+            return byDate == 0
+                ? first.value.itemId.compareTo(second.value.itemId)
+                : byDate;
+          });
     return List<DraftSyncIssueEntry>.unmodifiable(issues);
   }
 
@@ -547,11 +578,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return result;
   }
 
-  Future<void> refreshSavedDrafts() async {
-    if (_messageService.protocolActionsReady) {
+  Future<bool> refreshSavedDrafts() async =>
+      _messageService.protocolActionsReady &&
       await _messageService.syncDraftsSnapshot(recent: true);
-    }
-  }
 
   Future<Draft?> loadDraft(int id) => _serializeDraftMutation(
     draftId: id,
@@ -1965,7 +1994,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   List<Draft> _computeVisibleItems(List<Draft> items) {
     final snapshot = _searchSnapshot;
-    var visibleItems = List<Draft>.from(items);
+    var visibleItems = snapshot.accountJid == null
+        ? List<Draft>.of(items)
+        : items
+              .where((draft) => _matchesAccountFilter(draft.recipients.values))
+              .toList();
     if (snapshot.filterAttachmentsOnly) {
       visibleItems = visibleItems
           .where((draft) => draft.hasAttachments)
@@ -1980,6 +2013,28 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     }
     visibleItems.sort(snapshot.sortOrder.compare);
     return visibleItems;
+  }
+
+  bool _matchesAccountFilter(Iterable<DraftRecipientData> recipients) {
+    final selectedAccount = _searchSnapshot.accountJid;
+    if (selectedAccount == null) return true;
+    return recipients.any((recipient) {
+      final (transport, account) = switch (recipient.kind) {
+        DraftRecipientKind.xmpp => (
+          MessageTransport.xmpp,
+          recipient.accountJid,
+        ),
+        DraftRecipientKind.email => (
+          MessageTransport.email,
+          recipient.accountAddress,
+        ),
+        DraftRecipientKind.address || DraftRecipientKind.legacy => (null, null),
+      };
+      if (transport == null || account == null) return false;
+      final selectedKey = transport.addressKey(selectedAccount);
+      return selectedKey != null &&
+          transport.addressKey(account) == selectedKey;
+    });
   }
 
   List<Draft>? get _visibleItems {

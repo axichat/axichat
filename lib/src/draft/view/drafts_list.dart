@@ -22,7 +22,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftsList extends StatefulWidget {
-  const DraftsList({super.key});
+  const DraftsList({super.key, this.accountJid, this.physics});
+
+  final String? accountJid;
+  final ScrollPhysics? physics;
 
   @override
   State<DraftsList> createState() => _DraftsListState();
@@ -70,9 +73,36 @@ class _DraftsListState extends State<DraftsList> {
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
+  @override
+  void didUpdateWidget(DraftsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountJid != widget.accountJid) {
+      _syncSearchSnapshot(context.read<HomeBloc>().state);
+    }
+  }
+
   void _syncSearchSnapshot(HomeState state) => context
       .read<DraftCubit>()
-      .updateSearchSnapshot(state.draftSearchSnapshot);
+      .updateSearchSnapshot(state.draftSearchSnapshot(widget.accountJid));
+
+  Future<void> _retryDraftSync(DraftSyncIssueEntry issue) async {
+    try {
+      if (await context.read<DraftCubit>().retryDraftReplicaSync(issue)) return;
+    } on DraftSyncEditorOpenException {
+      if (mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.info(message: context.l10n.draftSyncCloseBeforeRetry),
+        );
+      }
+      return;
+    } on XmppException {
+    }
+    if (mounted) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.draftSyncRetryFailed));
+    }
+  }
 
   Future<void> _openDraft(int draftId) async {
     if (_openingDraftIds.contains(draftId) ||
@@ -226,7 +256,8 @@ class _DraftsListState extends State<DraftsList> {
           }
 
           final snapshot = context.select(
-            (HomeBloc bloc) => bloc.state.draftSearchSnapshot,
+            (HomeBloc bloc) =>
+                bloc.state.draftSearchSnapshot(widget.accountJid),
           );
           final searching = snapshot.query.isNotEmpty;
           final ready = context.canEditSynced;
@@ -248,6 +279,7 @@ class _DraftsListState extends State<DraftsList> {
             search: snapshot,
             olderStatus: status,
             historyUnavailable: historyUnavailable,
+            physics: widget.physics,
             onOlder: ready && canLoadHistory
                 ? () => _loadOlder(search: searching, previousStatus: status)
                 : null,
@@ -256,11 +288,12 @@ class _DraftsListState extends State<DraftsList> {
             deletingDraftIds: _deletingDraftIds,
             duplicatingDraftIds: _duplicatingDraftIds,
             sendingDraftIds: state.sendingDraftIds,
-            syncIssues: searching ? const [] : state.syncIssues,
+            syncIssues: state.syncIssues,
             retryingSyncItems: state.retryingSyncItems,
             onOpenDraft: _openDraft,
             onDeleteDraft: _deleteDraft,
             onDuplicateDraft: _duplicateDraft,
+            onRetryDraftSync: _retryDraftSync,
           );
         },
       ),
@@ -269,11 +302,12 @@ class _DraftsListState extends State<DraftsList> {
 }
 
 extension on HomeState {
-  DraftSearchSnapshot get draftSearchSnapshot {
+  DraftSearchSnapshot draftSearchSnapshot(String? accountJid) {
     final tabState = stateFor(HomeTab.drafts);
     return DraftSearchSnapshot(
       query: active ? tabState.query.trim().toLowerCase() : '',
       filterAttachmentsOnly: tabState.filterId == SearchFilterId.attachments,
+      accountJid: accountJid,
       sortOrder: switch (tabState.sort) {
         SearchSortOrder.oldestFirst => DraftSortOrder.oldestFirst,
         _ => DraftSortOrder.newestFirst,
@@ -287,6 +321,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.search,
     required this.olderStatus,
     required this.historyUnavailable,
+    required this.physics,
     required this.onOlder,
     required this.items,
     required this.openingDraftIds,
@@ -298,11 +333,13 @@ class _DraftsListBody extends StatelessWidget {
     required this.onOpenDraft,
     required this.onDeleteDraft,
     required this.onDuplicateDraft,
+    required this.onRetryDraftSync,
   });
 
   final DraftSearchSnapshot search;
   final _OlderDraftsStatus olderStatus;
   final String? historyUnavailable;
+  final ScrollPhysics? physics;
   final VoidCallback? onOlder;
   final List<Draft> items;
   final Set<int> openingDraftIds;
@@ -314,6 +351,7 @@ class _DraftsListBody extends StatelessWidget {
   final ValueChanged<int> onOpenDraft;
   final Future<void> Function(int) onDeleteDraft;
   final Future<void> Function(Draft) onDuplicateDraft;
+  final Future<void> Function(DraftSyncIssueEntry) onRetryDraftSync;
 
   @override
   Widget build(BuildContext context) {
@@ -331,34 +369,20 @@ class _DraftsListBody extends StatelessWidget {
         onOlder != null ||
         historyUnavailable != null ||
         olderStatus != _OlderDraftsStatus.idle;
-    final sentIssues = syncIssues.where(
-      (issue) => issue.value.kind == DraftReplicaKind.sent,
-    );
-    final listIssues = syncIssues
-        .where((issue) => issue.value.kind != DraftReplicaKind.sent)
-        .toList(growable: false);
+    final listIssues = <DraftSyncIssueEntry>[];
+    final issuesByDraftId = <int, DraftSyncIssueEntry>{};
+    for (final issue in syncIssues) {
+      if (issue.editableDraftId case final draftId?) {
+        issuesByDraftId[draftId] = issue;
+      } else {
+        listIssues.add(issue);
+      }
+    }
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
         scrollStorageKey: const PageStorageKey('drafts-scroll'),
-        header: sentIssues.isEmpty
-            ? null
-            : Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: spacing.s,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final issue in sentIssues)
-                      DraftSyncStatus(
-                        entry: issue,
-                        retrying: retryingSyncItems.contains(issue.revision),
-                      ),
-                  ],
-                ),
-              ),
+        physics: physics,
         footer: !showFooter
             ? null
             : Padding(
@@ -391,54 +415,20 @@ class _DraftsListBody extends StatelessWidget {
           ),
         ),
         itemBuilder: (context, index, focusNode) {
-          if (index < listIssues.length) {
-            final issue = listIssues[index];
-            return ListItemPadding(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: spacing.xs,
-              ),
-              child: Focus(
-                focusNode: focusNode,
-                child: ListenableBuilder(
-                  listenable: focusNode,
-                  builder: (context, child) => AxiModalSurface(
-                    borderColor: focusNode.hasPrimaryFocus
-                        ? context.colorScheme.ring
-                        : null,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.s,
-                      vertical: spacing.xs,
-                    ),
-                    child: child!,
-                  ),
-                  child: DraftSyncStatus(
-                    entry: issue,
-                    retrying: retryingSyncItems.contains(issue.revision),
-                    title: switch (issue.value.kind) {
-                      DraftReplicaKind.content => switch (issue
-                          .value
-                          .document
-                          ?.subject
-                          ?.trim()) {
-                        final subject? when subject.isNotEmpty => subject,
-                        _ => l10n.draftNoSubject,
-                      },
-                      DraftReplicaKind.sent => l10n.draftConflictSentVersion,
-                      DraftReplicaKind.discarded =>
-                        l10n.draftConflictDiscardedVersion,
-                    },
-                  ),
-                ),
-              ),
-            );
-          }
-          final item = items[index - listIssues.length];
+          final draft = index < listIssues.length
+              ? null
+              : items[index - listIssues.length];
+          final issue = draft == null
+              ? listIssues[index]
+              : issuesByDraftId[draft.id];
+          final retrying =
+              issue != null && retryingSyncItems.contains(issue.revision);
           final busy =
-              openingDraftIds.contains(item.id) ||
-              deletingDraftIds.contains(item.id) ||
-              duplicatingDraftIds.contains(item.id) ||
-              sendingDraftIds.contains(item.id);
+              draft != null &&
+              (openingDraftIds.contains(draft.id) ||
+                  deletingDraftIds.contains(draft.id) ||
+                  duplicatingDraftIds.contains(draft.id) ||
+                  sendingDraftIds.contains(draft.id));
           return ListItemPadding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
@@ -447,27 +437,45 @@ class _DraftsListBody extends StatelessWidget {
               spacing.xs,
             ),
             child: _DraftListTile(
-              draft: item,
+              draft: draft,
+              issue: issue,
               focusNode: focusNode,
               busy: busy,
-              onTap: busy ? null : () => onOpenDraft(item.id),
+              retrying: retrying,
+              onTap: busy || retrying || draft == null
+                  ? null
+                  : () => onOpenDraft(draft.id),
               actions: [
-                AxiMenuAction(
-                  key: (item.id, 'duplicate'),
-                  label: context.l10n.draftDuplicate,
-                  icon: LucideIcons.copy,
-                  enabled:
-                      !busy && !item.hasConflict && item.causalToken != null,
-                  onPressed: () => unawaited(onDuplicateDraft(item)),
-                ),
-                AxiMenuAction(
-                  key: (item.id, 'delete'),
-                  label: context.l10n.commonDelete,
-                  icon: LucideIcons.trash2,
-                  destructive: true,
-                  enabled: !busy,
-                  onPressed: () => unawaited(onDeleteDraft(item.id)),
-                ),
+                if (draft != null) ...[
+                  AxiMenuAction(
+                    key: (draft.id, 'duplicate'),
+                    label: l10n.draftDuplicate,
+                    icon: LucideIcons.copy,
+                    enabled:
+                        !busy &&
+                        !retrying &&
+                        !draft.hasConflict &&
+                        draft.causalToken != null,
+                    onPressed: () => unawaited(onDuplicateDraft(draft)),
+                  ),
+                  AxiMenuAction(
+                    key: (draft.id, 'delete'),
+                    label: l10n.commonDelete,
+                    icon: LucideIcons.trash2,
+                    destructive: true,
+                    enabled: !busy && !retrying,
+                    onPressed: () => unawaited(onDeleteDraft(draft.id)),
+                  ),
+                ],
+                if (issue != null && (issue.issue.canRetry || retrying))
+                  AxiMenuAction(
+                    key: issue.revision,
+                    label: l10n.commonRetry,
+                    icon: LucideIcons.refreshCw,
+                    enabled: !busy && !retrying && context.canEditSynced,
+                    loading: retrying,
+                    onPressed: () => unawaited(onRetryDraftSync(issue)),
+                  ),
               ],
             ),
           );
@@ -528,15 +536,19 @@ class _OlderDraftsFooter extends StatelessWidget {
 class _DraftListTile extends StatefulWidget {
   const _DraftListTile({
     required this.draft,
+    required this.issue,
     required this.focusNode,
     required this.busy,
+    required this.retrying,
     required this.onTap,
     required this.actions,
-  });
+  }) : assert(draft != null || issue != null);
 
-  final Draft draft;
+  final Draft? draft;
+  final DraftSyncIssueEntry? issue;
   final FocusNode focusNode;
   final bool busy;
+  final bool retrying;
   final VoidCallback? onTap;
   final List<AxiMenuAction> actions;
 
@@ -569,8 +581,20 @@ class _DraftListTileState extends State<_DraftListTile> {
     final colors = context.colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final draft = widget.draft;
+    final issue = widget.issue;
     final String title;
-    if (draft.recipients.jids.isNotEmpty) {
+    if (draft == null) {
+      title = switch (issue!.value.kind) {
+        DraftReplicaKind.content => switch (issue.value.document?.subject
+            ?.trim()) {
+          final subject? when subject.isNotEmpty => subject,
+          _ => context.l10n.draftNoSubject,
+        },
+        DraftReplicaKind.sent => context.l10n.draftConflictSentVersion,
+        DraftReplicaKind.discarded =>
+          context.l10n.draftConflictDiscardedVersion,
+      };
+    } else if (draft.recipients.jids.isNotEmpty) {
       title = draft.recipients.jids.join(', ');
     } else if (draft.subject?.trim().isNotEmpty == true ||
         draft.body?.trim().isNotEmpty == true ||
@@ -583,7 +607,9 @@ class _DraftListTileState extends State<_DraftListTile> {
     } else {
       title = context.l10n.draftEmptyTitle;
     }
-    final timestamp = widget.draft.draftUpdatedAt.toLocal();
+    final timestamp =
+        (draft == null ? issue!.value.createdAt : draft.draftUpdatedAt)
+            .toLocal();
     final now = DateTime.now();
     final material = MaterialLocalizations.of(context);
     final timestampLabel = DateUtils.isSameDay(timestamp, now)
@@ -607,7 +633,8 @@ class _DraftListTileState extends State<_DraftListTile> {
           : LucideIcons.ellipsisVertical,
       semanticLabel: actionLabel,
       tooltip: actionLabel,
-      onPressed: widget.busy
+      loading: widget.retrying,
+      onPressed: widget.busy || widget.retrying
           ? null
           : desktop
           ? _actionsController.toggle
@@ -622,7 +649,9 @@ class _DraftListTileState extends State<_DraftListTile> {
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
     );
-    final trailingInset = spacing.s + textScaler.scale(iconCutoutDepth);
+    final trailingInset = widget.actions.isEmpty
+        ? spacing.s
+        : spacing.s + textScaler.scale(iconCutoutDepth);
     return AxiActionContextMenuRegion(
       actions: widget.actions,
       longPressEnabled: false,
@@ -634,46 +663,50 @@ class _DraftListTileState extends State<_DraftListTile> {
           side: context.borderSide,
         ),
         cutouts: [
-          CutoutSpec(
-            edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
-            alignment: AlignmentDirectional.centerEnd.resolve(direction),
-            depth: iconCutoutDepth,
-            thickness: sizing.iconButtonSize + spacing.xxs * 2,
-            cornerRadius: context.radii.squircle,
-            child: desktop
-                ? AxiPopover(
-                    controller: _actionsController,
-                    closeOnTapOutside: true,
-                    padding: EdgeInsets.zero,
-                    decoration: ShadDecoration.none,
-                    shadows: const <BoxShadow>[],
-                    popover: (context) => AxiMenu(
-                      actions: [
-                        for (final action in widget.actions)
-                          AxiMenuAction(
-                            key: action.key,
-                            label: action.label,
-                            icon: action.icon,
-                            enabled: action.enabled,
-                            destructive: action.destructive,
-                            onPressed: () {
-                              _actionsController.hide();
-                              action.onPressed?.call();
-                            },
-                          ),
-                      ],
-                    ),
-                    child: more,
-                  )
-                : Semantics(expanded: _actionsExpanded, child: more),
-          ),
+          if (widget.actions.isNotEmpty)
+            CutoutSpec(
+              edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
+              alignment: AlignmentDirectional.centerEnd.resolve(direction),
+              depth: iconCutoutDepth,
+              thickness: sizing.iconButtonSize + spacing.xxs * 2,
+              cornerRadius: context.radii.squircle,
+              child: desktop
+                  ? AxiPopover(
+                      controller: _actionsController,
+                      closeOnTapOutside: true,
+                      padding: EdgeInsets.zero,
+                      decoration: ShadDecoration.none,
+                      shadows: const <BoxShadow>[],
+                      popover: (context) => AxiMenu(
+                        actions: [
+                          for (final action in widget.actions)
+                            AxiMenuAction(
+                              key: action.key,
+                              label: action.label,
+                              icon: action.icon,
+                              enabled: action.enabled,
+                              destructive: action.destructive,
+                              loading: action.loading,
+                              onPressed: () {
+                                _actionsController.hide();
+                                action.onPressed?.call();
+                              },
+                            ),
+                        ],
+                      ),
+                      child: more,
+                    )
+                  : Semantics(expanded: _actionsExpanded, child: more),
+            ),
         ],
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AxiListTile(
-              key: Key(draft.id.toString()),
+              key: draft == null
+                  ? ValueKey(issue!.revision)
+                  : Key(draft.id.toString()),
               focusNode: widget.focusNode,
               skipTraversal: true,
               busy: widget.busy,
@@ -693,7 +726,14 @@ class _DraftListTileState extends State<_DraftListTile> {
               ),
               minTileHeight: sizing.chatTileMinHeight,
               minVerticalPadding: spacing.xs,
-              subtitleWidget: _DraftPreview(draft: draft),
+              subtitleWidget: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (draft != null) _DraftPreview(draft: draft),
+                  if (issue != null) DraftSyncStatus(entry: issue),
+                ],
+              ),
             ),
             AxiAnimatedSize(
               duration: context.reduceOrnamentalMotion
@@ -701,7 +741,7 @@ class _DraftListTileState extends State<_DraftListTile> {
                   : baseAnimationDuration,
               curve: Curves.easeInOutCubic,
               alignment: AlignmentDirectional.topStart,
-              child: _actionsExpanded && !desktop
+              child: _actionsExpanded && !desktop && widget.actions.isNotEmpty
                   ? Padding(
                       padding: EdgeInsetsDirectional.only(
                         start: spacing.s,

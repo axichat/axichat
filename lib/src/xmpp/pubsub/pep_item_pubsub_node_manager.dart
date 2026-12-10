@@ -105,6 +105,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required bool older,
     required int epoch,
     bool restartIfExhausted = false,
+    bool keepOlderPosition = false,
     Duration? readTimeout,
     bool Function(String)? includeItemId,
   }) async {
@@ -141,8 +142,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         (older ||
             previous == null ||
             previous.epoch != epoch ||
-            previous.headId != page.headId ||
-            page.headId == null)) {
+            ((!keepOlderPosition ||
+                    (previous.seenItemIds.isEmpty &&
+                        previous.inventoryCursor == null)) &&
+                (previous.headId != page.headId || page.headId == null)))) {
       _historyPage = page;
     }
     if (_historyPage?.epoch == epoch && result.items.isNotEmpty) {
