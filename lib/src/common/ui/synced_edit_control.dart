@@ -52,8 +52,7 @@ extension SyncedEditFeedback on BuildContext {
   String? rosterContactOfflineReason(String? accountJid) {
     if (accountJid == null) return contactOfflineReason;
     final scope = dependOnInheritedWidgetOfExactType<SyncedEditScope>();
-    return scope?.notifier?.value == true &&
-            scope?.rosterReady?.call(accountJid) == true
+    return scope?.rosterReady?.call(accountJid) == true
         ? null
         : l10n.syncedContactOffline;
   }

@@ -11,6 +11,7 @@ class AxiInputDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.content,
+    this.leadingSection,
     this.callback,
     this.disabledReason,
     required this.callbackText,
@@ -26,6 +27,7 @@ class AxiInputDialog extends StatelessWidget {
 
   final Widget title;
   final Widget content;
+  final AxiModalSection? leadingSection;
   final void Function()? callback;
   final String callbackText;
   final String? disabledReason;
@@ -84,7 +86,7 @@ class AxiInputDialog extends StatelessWidget {
             showCloseButton: showCloseButton && canPop,
           ),
           footer: AxiDialogActions(children: actionButtons),
-          sections: [AxiModalSection.compact(child: content)],
+          sections: [?leadingSection, AxiModalSection.compact(child: content)],
         ),
       ),
     );

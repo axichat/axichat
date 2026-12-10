@@ -10,6 +10,7 @@ import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
@@ -245,10 +246,13 @@ class _ContactsListState extends State<ContactsList> {
   void _syncCriteria(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.contacts);
     final query = searchState.active ? tabState.query : '';
+    final accountJid = context.read<ChatsCubit>().state.accountFilterJid;
     context.read<ContactsCubit>().updateCriteria(
       query: query,
       filterId: tabState.filterId,
+      accountJid: accountJid,
     );
+    context.read<RosterCubit>().updateInviteAccount(accountJid);
   }
 
   @override
@@ -257,6 +261,12 @@ class _ContactsListState extends State<ContactsList> {
       listeners: [
         BlocListener<HomeBloc, HomeState>(
           listener: (context, searchState) => _syncCriteria(searchState),
+        ),
+        BlocListener<ChatsCubit, ChatsState>(
+          listenWhen: (previous, current) =>
+              previous.accountFilterJid != current.accountFilterJid,
+          listener: (context, _) =>
+              _syncCriteria(context.read<HomeBloc>().state),
         ),
         BlocListener<ContactsCubit, ContactsState>(
           listenWhen: (previous, current) =>
@@ -340,7 +350,7 @@ class _ContactsSortControlState extends State<ContactsSortControl> {
       String label(ContactsSortOrder value) => switch (value) {
         ContactsSortOrder.alphabetical => l10n.contactsSortAlphabetical,
         ContactsSortOrder.recentlyAdded => l10n.contactsSortRecentlyAdded,
-        ContactsSortOrder.recentlyTalkedTo => l10n.contactsSortRecentlyTalkedTo,
+        ContactsSortOrder.recentlyMessaged => l10n.contactsSortRecentlyMessaged,
       };
       final tooltip = l10n.commonLabeledValue(l10n.commonSort, label(sort));
       return AxiPopover(
@@ -372,7 +382,7 @@ class _ContactsSortControlState extends State<ContactsSortControl> {
             LucideIcons.arrowDownWideNarrow,
             size: context.sizing.menuItemIconSize,
           ),
-          child: Text(l10n.commonSort),
+          child: Text(label(sort)),
         ),
       );
     },
@@ -387,7 +397,7 @@ class ContactsRequestsButton extends StatelessWidget {
     final l10n = context.l10n;
     final locate = context.read;
     return BlocSelector<RosterCubit, RosterState, int?>(
-      selector: (state) => state.invites?.length,
+      selector: (state) => state.visibleInvites?.length,
       builder: (context, count) {
         Future<void> onPressed() async {
           await showAdaptiveBottomSheet<void>(
@@ -400,6 +410,7 @@ class ContactsRequestsButton extends StatelessWidget {
             builder: (context) => MultiBlocProvider(
               providers: [
                 BlocProvider.value(value: locate<RosterCubit>()),
+                BlocProvider.value(value: locate<ProfileCubit>()),
                 BlocProvider.value(value: locate<BlocklistCubit>()),
                 BlocProvider.value(value: locate<SettingsCubit>()),
               ],
@@ -525,7 +536,6 @@ class ContactsAddButton extends StatelessWidget {
     final locate = context.read;
     final l10n = context.l10n;
     return AxiDialogFab(
-      disabledReason: context.contactOfflineReason,
       tooltip: l10n.rosterAddTooltip,
       iconData: LucideIcons.userPlus,
       label: l10n.contactsNewLabel,
@@ -537,7 +547,9 @@ class ContactsAddButton extends StatelessWidget {
             BlocProvider.value(value: locate<SettingsCubit>()),
             BlocProvider.value(value: locate<ProfileCubit>()),
           ],
-          child: const _ContactsAddDialog(),
+          child: _ContactsAddDialog(
+            homeAccountJid: locate<ChatsCubit>().state.accountFilterJid,
+          ),
         );
       },
     );
@@ -784,13 +796,23 @@ class _ContactListTileContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          contact.displayName,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small.strong.copyWith(
-            color: context.colorScheme.foreground,
-          ),
-        ),
+        if (contact.rosterAccountJid case final account?)
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: context.spacing.s,
+            overflowSpacing: context.spacing.xxs,
+            children: [
+              _ContactTileName(name: contact.displayName),
+              Text(
+                context.l10n.contactsRosterAccount(account),
+                textAlign: TextAlign.end,
+                style: context.textTheme.metadata,
+              ),
+            ],
+          )
+        else
+          _ContactTileName(name: contact.displayName),
         if (secondaryValues.isNotEmpty)
           Text(
             secondaryValues.join(context.l10n.commonListSeparator),
@@ -804,37 +826,178 @@ class _ContactListTileContent extends StatelessWidget {
   }
 }
 
+class _ContactTileName extends StatelessWidget {
+  const _ContactTileName({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    name,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: context.textTheme.small.strong.copyWith(
+      color: context.colorScheme.foreground,
+    ),
+  );
+}
+
 class _ContactsAddDialog extends StatefulWidget {
-  const _ContactsAddDialog();
+  const _ContactsAddDialog({required this.homeAccountJid});
+
+  final String? homeAccountJid;
 
   @override
   State<_ContactsAddDialog> createState() => _ContactsAddDialogState();
 }
 
 class _ContactsAddDialogState extends State<_ContactsAddDialog> {
-  late final TextEditingController _addressController = TextEditingController();
-  late final FocusNode _addressFocusNode = FocusNode();
-  late final FocusNode _displayNameFocusNode = FocusNode();
+  final _recipientsKey = GlobalKey<RecipientChipsBarState>();
+  final _addressController = TextEditingController();
+  ComposerRecipient? _recipient;
   String _displayName = '';
-  String _submittedAddress = '';
+  List<ConversationAccountChoice>? _rosters;
+  String? _homeRosterAccount;
+  String? _rosterAccount;
   Future<void>? _submission;
-  bool _showAddressValidationError = false;
+  ContactFailureReason? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressController.addListener(_addressChanged);
+    _loadRosters();
+  }
 
   @override
   void dispose() {
-    _addressController.dispose();
-    _addressFocusNode.dispose();
-    _displayNameFocusNode.dispose();
+    _addressController
+      ..removeListener(_addressChanged)
+      ..dispose();
     super.dispose();
   }
 
+  void _addressChanged() => setState(() => _failure = null);
+
+  Future<void> _loadRosters() async {
+    try {
+      final rosters =
+          context.read<SettingsCubit>().state.endpointConfig.xmppEnabled
+          ? await context.read<ContactsCubit>().xmppRosterChoices()
+          : const <ConversationAccountChoice>[];
+      if (!mounted) return;
+      final homeAccount = widget.homeAccountJid;
+      final principal = normalizedBareAddressValue(
+        context.read<ProfileCubit>().state.jid,
+      );
+      setState(() {
+        _rosters = rosters;
+        if (homeAccount != null &&
+            principal != null &&
+            homeAccount != principal &&
+            rosters.any((roster) => roster.address == homeAccount)) {
+          _homeRosterAccount = homeAccount;
+          _rosterAccount = homeAccount;
+        }
+      });
+    } on XmppException {
+      if (!mounted) return;
+      setState(() {
+        _rosters = const [];
+        _failure = ContactFailureReason.rosterUnavailable;
+      });
+    }
+  }
+
+  Future<bool> _selectAddress(
+    String address,
+    MessageTransport transport,
+  ) async {
+    final rosters = _rosters;
+    if (rosters == null || _recipient != null || !address.isValidEmailAddress) {
+      return false;
+    }
+    final principal = normalizedBareAddressValue(
+      context.read<ProfileCubit>().state.jid,
+    );
+    if (principal == null) return false;
+
+    var rosterAccount = _rosterAccount;
+    if (transport.isXmpp && rosterAccount == null) {
+      final availableRosters = [
+        for (final roster in rosters)
+          if (context.rosterContactOfflineReason(roster.address) == null)
+            ConversationAccountChoice(address: roster.address),
+      ];
+      if (availableRosters.isEmpty) {
+        setState(() => _failure = ContactFailureReason.rosterUnavailable);
+        return false;
+      }
+      rosterAccount = await showConversationAccountDialog(
+        context,
+        accounts: availableRosters,
+        transport: MessageTransport.xmpp,
+        title: context.l10n.contactsSaveDestination,
+      );
+      if (!mounted || rosterAccount == null) return false;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true ||
+        normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) !=
+            principal) {
+      return false;
+    }
+    setState(() {
+      _recipient = ComposerRecipient(
+        target: Contact.address(
+          address: address,
+          displayName: address,
+          transport: transport,
+        ),
+      );
+      _rosterAccount = rosterAccount;
+      _failure = null;
+    });
+    return true;
+  }
+
+  void _removeRecipient(String key) {
+    if (_recipient?.key != key) return;
+    setState(() {
+      _recipient = null;
+      _rosterAccount = _homeRosterAccount;
+      _failure = null;
+    });
+  }
+
+  String? _saveOfflineReason(MessageTransport? transport) =>
+      switch (transport) {
+        MessageTransport.xmpp => context.rosterContactOfflineReason(
+          _rosterAccount,
+        ),
+        MessageTransport.email => context.contactOfflineReason,
+        null => null,
+      };
+
   Future<void> _submit() async {
-    if (_submission != null ||
-        context.explainDisabledEdit(context.contactOfflineReason)) {
+    if (_submission != null || _rosters == null) return;
+    if (_recipient == null) {
+      final selected = await _recipientsKey.currentState?.submitAddress();
+      if (!mounted || selected != true) return;
+    }
+    final target = _recipient?.target;
+    final address = target?.composeAddress;
+    final transport = target?.configuredTransport;
+    if (_submission != null || address == null || transport == null) return;
+    final rosterAccount = transport.isXmpp ? _rosterAccount : null;
+    if (transport.isXmpp && rosterAccount == null) return;
+    if (ModalRoute.of(context)?.isCurrent != true ||
+        context.explainDisabledEdit(_saveOfflineReason(transport))) {
       return;
     }
-    final operation = _addContact();
+
+    final operation = _saveContact(address, transport, rosterAccount);
     setState(() {
+      _failure = null;
       _submission = operation;
     });
     try {
@@ -844,211 +1007,147 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     }
   }
 
-  Future<void> _addContact() async {
-    final principal = normalizedBareAddressValue(
-      context.read<ProfileCubit>().state.jid,
+  Future<void> _saveContact(
+    String address,
+    MessageTransport transport,
+    String? rosterAccount,
+  ) async {
+    final result = await context.read<ContactsCubit>().addContact(
+      address: address,
+      displayName: _displayName,
+      transport: transport,
+      accountJid: rosterAccount,
     );
-    if (principal == null) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.conversationAccountUnavailable,
-        ),
-      );
-      return;
+    if (!mounted) return;
+    switch (result) {
+      case ContactActionSuccess():
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      case ContactActionFailure(:final reason):
+        setState(() => _failure = reason);
+      default:
+        break;
     }
-    final normalizedAddress = _normalizedContactAddress();
-    if (normalizedAddress == null) {
-      setState(() => _showAddressValidationError = true);
-      _addressFocusNode.requestFocus();
-      return;
-    }
-    bool isCurrent() =>
-        mounted &&
-        _normalizedContactAddress() == normalizedAddress &&
-        normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) ==
-            principal;
-    final resolvedTransport = await resolveAddressTransportChoice(
-      context,
-      address: normalizedAddress,
-      hintBehavior: AddressTransportHintBehavior.promptWithHint,
-      title: context.l10n.rosterAddTitle,
-      message: normalizedAddress,
-      isCurrent: isCurrent,
-    );
-    if (!mounted || resolvedTransport == null || !isCurrent()) return;
-    final title = _displayName.trim().isEmpty ? null : _displayName.trim();
-    setState(() => _submittedAddress = normalizedAddress);
-    await context.read<ContactsCubit>().addContact(
-      address: normalizedAddress,
-      displayName: title,
-      transport: resolvedTransport,
-    );
-  }
-
-  String? _normalizedContactAddress() {
-    final bare = validatedBareAddress(_addressController.text);
-    if (bare == null || bare.trim().isEmpty) {
-      return null;
-    }
-    final local = addressLocalPart(bare);
-    final domain = addressDomainPart(bare);
-    if (local == null || local.isEmpty || domain == null || domain.isEmpty) {
-      return null;
-    }
-    if (!bare.isValidEmailAddress) {
-      return null;
-    }
-    return normalizedAddressValue(bare);
-  }
-
-  void _handleAddressSubmitted(String _) {
-    if (_normalizedContactAddress() == null) {
-      setState(() => _showAddressValidationError = true);
-      _addressFocusNode.requestFocus();
-      return;
-    }
-    setState(() => _showAddressValidationError = false);
-    _displayNameFocusNode.requestFocus();
-  }
-
-  bool _matchesSubmittedAddress(String address) {
-    final submittedKey = contactDirectoryAddressKey(_submittedAddress);
-    return submittedKey.isNotEmpty &&
-        contactDirectoryAddressKey(address) == submittedKey;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final supportsEmail = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.state.endpointConfig.smtpEnabled,
-    );
-    final supportsXmpp = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.state.endpointConfig.xmppEnabled,
-    );
-    final endpointDomain = context.select<SettingsCubit, String>(
-      (cubit) => cubit.state.endpointConfig.domain,
-    );
-    return BlocListener<ContactsCubit, ContactsState>(
-      listenWhen: (previous, current) =>
-          previous.actionState != current.actionState,
-      listener: (context, state) {
-        final actionState = state.actionState;
-        if (actionState is ContactActionSuccess &&
-            actionState.action == ContactActionType.addContact &&
-            _matchesSubmittedAddress(actionState.address) &&
-            Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-      },
-      child: BlocBuilder<ContactsCubit, ContactsState>(
-        buildWhen: (previous, current) =>
-            previous.items != current.items ||
-            previous.actionState != current.actionState ||
-            previous.loadingActions != current.loadingActions,
-        builder: (context, contactsState) {
-          final contactsActionState = contactsState.actionState;
-          final loading = contactsState.loadingActions.any(
-            (action) =>
-                action.action == ContactActionType.addContact &&
-                _matchesSubmittedAddress(action.address),
-          );
-          final errorMessage = switch (contactsActionState) {
-            ContactActionFailure(:final reason, :final address)
-                when contactsActionState.action ==
-                        ContactActionType.addContact &&
-                    _matchesSubmittedAddress(address) =>
-              _contactFailureMessage(context, reason),
-            _ => null,
-          };
-          final normalizedAddress = _normalizedContactAddress();
-          final addressInvalid =
-              normalizedAddress == null &&
-              (_showAddressValidationError ||
-                  _addressController.text.trim().isNotEmpty);
-          final addressErrorMessage = addressInvalid
-              ? l10n.jidInputInvalid
-              : errorMessage;
-          return AxiInputDialog(
-            disabledReason:
-                context.contactOfflineReason ??
-                (addressInvalid ? l10n.jidInputInvalid : null),
-            title: Text(l10n.rosterAddTitle),
-            callbackText: l10n.rosterAddTitle,
-            loading: loading,
-            callback:
-                normalizedAddress == null ||
-                    loading ||
-                    _submission != null ||
-                    (!supportsEmail && !supportsXmpp)
+    final rosters = _rosters;
+    final recipient = _recipient;
+    final transport = recipient?.target.configuredTransport;
+    final rosterAccount = _rosterAccount;
+    final busy = _submission != null;
+    final input = _addressController.text.trim();
+    final inputInvalid = input.isNotEmpty && !input.isValidEmailAddress;
+    final offlineReason = _saveOfflineReason(transport);
+    final error = switch ((_failure, rosterAccount)) {
+      (ContactFailureReason.alreadyInRoster, final String account) =>
+        l10n.contactsAlreadyInRoster(account),
+      (final reason?, _) => _contactFailureMessage(context, reason),
+      _ => null,
+    };
+    return BlocSelector<
+      ContactsCubit,
+      ContactsState,
+      List<ContactDirectoryEntry>?
+    >(
+      selector: (state) => state.items,
+      builder: (context, items) => AxiInputDialog(
+        disabledReason:
+            offlineReason ?? (inputInvalid ? l10n.jidInputInvalid : null),
+        title: Text(l10n.rosterAddTitle),
+        callbackText: l10n.rosterAddTitle,
+        loading: busy,
+        callback:
+            busy ||
+                rosters == null ||
+                offlineReason != null ||
+                (recipient == null && !input.isValidEmailAddress)
+            ? null
+            : _submit,
+        leadingSection: AxiModalSection.edge(
+          child: RecipientChipsBar(
+            key: _recipientsKey,
+            headerLabel: l10n.contactsAddressLabel,
+            inputHint: l10n.accessibilityNewContactLabel,
+            inputController: _addressController,
+            inputError: inputInvalid ? l10n.jidInputInvalid : null,
+            maxRecipients: 1,
+            preferredTransport: rosterAccount == null
                 ? null
-                : _submit,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: context.designMode.isRefined
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                if (context.designMode.isRefined) ...[
-                  Text(
-                    l10n.contactsAddressLabel,
-                    style: context.textTheme.fieldLabel,
-                  ),
-                  SizedBox(height: spacing.xs),
-                ],
-                AddressAutocompleteField(
-                  variant: context.designMode.isRefined
-                      ? AxiInputVariant.outlined
-                      : AxiInputVariant.ghost,
-                  semanticsLabel: l10n.contactsAddressLabel,
-                  controller: _addressController,
-                  focusNode: _addressFocusNode,
-                  enabled: !loading,
-                  error: addressErrorMessage,
-                  placeholder: context.designMode.isRefined
-                      ? null
-                      : Text(l10n.accessibilityNewContactLabel),
-                  textInputAction: TextInputAction.next,
-                  onSubmitted: _handleAddressSubmitted,
-                  knownAddresses:
-                      (contactsState.items ?? const <ContactDirectoryEntry>[])
-                          .map((item) => item.address)
-                          .toList(growable: false),
-                  primaryDomain: endpointDomain,
-                  suggestionDomains: knownMessageTransportDomainHints(
-                    xmppDomainHints: {endpointDomain},
-                  ),
-                  onChanged: (value) {
-                    setState(() {
-                      _submittedAddress = '';
-                      _showAddressValidationError = false;
-                    });
-                  },
-                ),
-                SizedBox(
-                  height: context.designMode.isRefined ? spacing.m : spacing.s,
-                ),
-                AxiTextFormField(
-                  variant: context.designMode.isRefined
-                      ? AxiInputVariant.outlined
-                      : AxiInputVariant.ghost,
-                  label: context.designMode.isRefined
-                      ? l10n.contactsDisplayNameLabel
-                      : null,
-                  focusNode: _displayNameFocusNode,
-                  enabled: !loading,
-                  placeholder: context.designMode.isRefined
-                      ? null
-                      : Text(l10n.contactsDisplayNameLabel),
-                  textInputAction: TextInputAction.done,
-                  onChanged: (value) => setState(() => _displayName = value),
-                  onSubmitted: (_) => _submit(),
-                ),
-              ],
+                : MessageTransport.xmpp,
+            recipients: [?recipient],
+            availableChats: const [],
+            databaseSuggestionAddresses: [
+              for (final contact in items ?? const <ContactDirectoryEntry>[])
+                contact.address,
+            ],
+            latestStatuses: const {},
+            selfIdentity: const SelfAvatar(),
+            editingEnabled: !busy && rosters != null,
+            showSuggestionsWhenEmpty: false,
+            horizontalPadding: spacing.s,
+            includeBorders: false,
+            onAddressWithTransportAdded: _selectAddress,
+            onRecipientRemoved: _removeRecipient,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing.s,
+          children: [
+            AxiTextFormField(
+              variant: context.designMode.isRefined
+                  ? AxiInputVariant.outlined
+                  : AxiInputVariant.ghost,
+              label: context.designMode.isRefined
+                  ? l10n.contactsDisplayNameLabel
+                  : null,
+              enabled: !busy,
+              placeholder: context.designMode.isRefined
+                  ? null
+                  : Text(l10n.contactsDisplayNameLabel),
+              textInputAction: TextInputAction.done,
+              onChanged: (value) => _displayName = value,
+              onSubmitted: (_) => _submit(),
             ),
-          );
-        },
+            if (transport == MessageTransport.email ||
+                (rosters != null && rosterAccount != null))
+              Text(
+                l10n.contactsSaveDestination,
+                style: context.textTheme.fieldLabel,
+              ),
+            if (transport == MessageTransport.email)
+              Text(l10n.sessionCapabilityEmail, style: context.textTheme.small)
+            else if (rosters != null && rosterAccount != null)
+              AxiDropdown<String>(
+                value: rosterAccount,
+                semanticLabel: l10n.contactsSaveDestination,
+                widthBehavior: AxiButtonWidth.expand,
+                enabled: !busy,
+                options: [
+                  for (final roster in rosters)
+                    AxiDropdownOption(
+                      value: roster.address,
+                      label: l10n.contactsRosterAccount(roster.address),
+                      enabled:
+                          context.rosterContactOfflineReason(roster.address) ==
+                          null,
+                    ),
+                ],
+                onChanged: (account) => setState(() {
+                  _rosterAccount = account;
+                  _failure = null;
+                }),
+              ),
+            if (error != null)
+              Semantics(liveRegion: true, child: AxiErrorText(error)),
+          ],
+        ),
       ),
     );
   }
@@ -2409,6 +2508,9 @@ String _contactFailureMessage(
   final l10n = context.l10n;
   return switch (reason) {
     ContactFailureReason.invalidAddress => l10n.blocklistInvalidJid,
+    ContactFailureReason.rosterUnavailable =>
+      l10n.conversationAccountUnavailable,
+    ContactFailureReason.alreadyInRoster => l10n.senderSaved,
     ContactFailureReason.unavailable => l10n.contactsEmailUnavailableLabel,
     ContactFailureReason.addFailed ||
     ContactFailureReason.removeFailed ||
@@ -2562,8 +2664,6 @@ List<String> _contactSecondaryValues(
   return <String>[
     if (contact.displayName != contact.address) contact.address,
     if (contact.isEmailOnly) l10n.contactsEmailContactLabel,
-    if (contact.linkedAccountJid case final accountJid?)
-      l10n.contactsRosterAccount(accountJid),
   ];
 }
 

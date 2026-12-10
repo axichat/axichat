@@ -370,42 +370,80 @@ class XmppConnection extends mox.XmppConnection {
   }
 
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?>
-  requestRoster() async {
+  requestRoster({Future<void> Function(mox.RosterRequestResult)? apply}) async {
     final manager = getRosterManager();
     if (manager is! XmppRosterManager) return null;
-    return _fetchRoster(
-      manager.rosterVersioningAvailable()
-          ? await manager._stateManager.getRosterVersion()
-          : null,
+    final version = manager.rosterVersioningAvailable()
+        ? await manager._stateManager.getRosterVersion()
+        : null;
+    return _requestOrderedRoster(
+      manager,
+      version,
+      apply: apply ?? manager._stateManager.handleRosterFetch,
     );
   }
 
-  Future<List<mox.XmppRosterItem>> refreshLinkedRoster() async {
+  Future<List<mox.XmppRosterItem>> refreshLinkedRoster() =>
+      refreshServerRoster();
+
+  Future<List<mox.XmppRosterItem>> refreshServerRoster() async {
     final manager = getRosterManager();
     if (manager is! XmppRosterManager ||
-        manager._stateManager is! LinkedXmppRosterStateManager) {
+        await getConnectionState() != ConnectionState.connected) {
       throw XmppRosterException();
     }
-    final deadline = _RosterRenameDeadline(manager.renameTimeout);
-    final result = await _fetchRoster(
+    final result = await _requestOrderedRoster(
+      manager,
       null,
-      request: (iq) => manager._requestRenameIq(iq, deadline),
+      apply: manager._stateManager.handleRosterFetch,
     );
     if (result == null || !result.isType<mox.RosterRequestResult>()) {
       throw XmppRosterException();
     }
-    final response = result.get<mox.RosterRequestResult>();
-    await manager._stateManager.handleRosterFetch(response);
-    return response.items;
+    return result.get<mox.RosterRequestResult>().items;
+  }
+
+  Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?>
+  _requestOrderedRoster(
+    XmppRosterManager manager,
+    String? version, {
+    required Future<void> Function(mox.RosterRequestResult) apply,
+  }) {
+    final deadline = _RosterIqDeadline(manager.renameTimeout);
+    return _fetchRoster(
+      version,
+      request: (iq) => manager._requestRosterIq(
+        iq,
+        deadline,
+        receive: (response) async {
+          final result = _parseRosterResponse(response, version);
+          if (result != null && result.isType<mox.RosterRequestResult>()) {
+            await apply(result.get<mox.RosterRequestResult>());
+          }
+        },
+      ),
+    );
   }
 
   Future<void> writeLinkedRosterMembership({
     required String peerJid,
     required String? title,
-  }) async {
+  }) {
     final manager = getRosterManager();
     if (manager is! XmppRosterManager ||
         manager._stateManager is! LinkedXmppRosterStateManager) {
+      throw XmppRosterException();
+    }
+    return writeRosterMembership(peerJid: peerJid, title: title);
+  }
+
+  Future<void> writeRosterMembership({
+    required String peerJid,
+    required String? title,
+  }) async {
+    final manager = getRosterManager();
+    if (manager is! XmppRosterManager ||
+        await getConnectionState() != ConnectionState.connected) {
       throw XmppRosterException();
     }
     final iq = title == null
@@ -425,11 +463,34 @@ class XmppConnection extends mox.XmppConnection {
             ],
           )
         : XmppRosterManager._rosterSet(peerJid, title, const []);
-    final response = await manager._requestRenameIq(
+    final response = await manager._requestRosterIq(
       iq,
-      _RosterRenameDeadline(manager.renameTimeout),
+      _RosterIqDeadline(manager.renameTimeout),
     );
     if (response?.attributes['type'] != 'result') throw XmppRosterException();
+  }
+
+  Future<void> sendRosterSubscription(
+    String peerJid, {
+    required String type,
+  }) async {
+    if (await getConnectionState() != ConnectionState.connected) {
+      throw XmppRosterException();
+    }
+    await sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.presence(type: type, to: peerJid),
+        awaitable: false,
+        bypassQueue: true,
+        shouldEncrypt: false,
+        postSendExtensions: mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
+          const StreamManagementData(true, null),
+        ]),
+      ),
+    );
+    if (await getConnectionState() != ConnectionState.connected) {
+      throw XmppRosterException();
+    }
   }
 
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?> _fetchRoster(
@@ -449,6 +510,13 @@ class XmppConnection extends mox.XmppConnection {
     final response = request == null
         ? await sendStanza(mox.StanzaDetails(iq))
         : await request(iq);
+    return _parseRosterResponse(response, version);
+  }
+
+  moxlib.Result<mox.RosterRequestResult, mox.RosterError>? _parseRosterResponse(
+    mox.XMLNode? response,
+    String? version,
+  ) {
     if (response?.attributes['type'] != 'result') {
       return moxlib.Result(mox.UnknownError());
     }
@@ -480,10 +548,10 @@ class XmppConnection extends mox.XmppConnection {
       return false;
     }
     final owner = connectionSettings.jid.toBare();
-    final deadline = _RosterRenameDeadline(manager.renameTimeout);
+    final deadline = _RosterIqDeadline(manager.renameTimeout);
     final response = await _fetchRoster(
       null,
-      request: (iq) => manager._requestRenameIq(iq, deadline),
+      request: (iq) => manager._requestRosterIq(iq, deadline),
     );
     if (response == null ||
         !response.isType<mox.RosterRequestResult>() ||
@@ -501,7 +569,7 @@ class XmppConnection extends mox.XmppConnection {
         .firstOrNull;
     if (match == null) return false;
     if ((match.name ?? '') == name) return true;
-    final result = await manager._requestRenameIq(
+    final result = await manager._requestRosterIq(
       XmppRosterManager._rosterSet(match.jid, name, match.groups),
       deadline,
     );

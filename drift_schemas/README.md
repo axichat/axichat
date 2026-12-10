@@ -1,9 +1,11 @@
 # Database release migration
 
 The deployed baseline is v0.8.9 / schema 76. The next release has one schema
-version, 77, covering the final models in this worktree. Development-only
-versions are not upgrade inputs. Migration ownership is defined in root
-`AGENTS.md`; feature work does not add migration versions.
+version, 77, covering the final models in this worktree. An early v77 build
+still wrote principal-only invitations. Opening that specific two-column
+`invites` table applies the same account scoping as the v76 upgrade, inside
+a transaction. Subsequent opens leave account-scoped invitations alone.
+Migration ownership is defined in root `AGENTS.md`.
 
 `xmpp/` contains the active 76 → 77 exports. `xmpp_releases/` contains the
 immutable earlier public-release exports and their provenance. Historical
@@ -20,7 +22,9 @@ It resolves the merged notification preference for both the chat row and the
 Hive import, and awaits the account-scoped Hive write before SQL commits.
 Retry is idempotent and does not overwrite newer Hive values. The SQL migration,
 including Drift's schema-version write and final integrity checks, runs in one
-transaction. Ordinary opens do not run migration repair passes.
+transaction. Reopening v77 checks whether `invites.account_jid` exists.
+If the column is missing, the app validates the old columns and primary key
+before converting any rows. It rejects an unexpected layout without changing it.
 
 ### Contact names, message history and attachments in v77
 

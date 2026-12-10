@@ -9868,7 +9868,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get contactsSortRecentlyAdded => 'Añadidos recientemente';
 
   @override
-  String get contactsSortRecentlyTalkedTo => 'Conversaciones recientes';
+  String get contactsSortRecentlyMessaged => 'Mensajes recientes';
+
+  @override
+  String get contactsSaveDestination => 'Guardar en';
+
+  @override
+  String get contactsAutomaticDestination => 'Automático';
+
+  @override
+  String contactsAlreadyInRoster(String account) {
+    return 'Ya está en la lista de contactos XMPP de $account.';
+  }
 
   @override
   String contactsRosterAccount(String account) {

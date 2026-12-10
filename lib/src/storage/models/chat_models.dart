@@ -83,6 +83,8 @@ enum Subscription {
   bool get isFrom => this == from;
 
   bool get isBoth => this == both;
+
+  bool get grantsPresence => isFrom || isBoth;
 }
 
 enum Ask {
@@ -293,12 +295,19 @@ class Roster extends Table {
 
 @Freezed(toJson: false, fromJson: false)
 abstract class Invite with _$Invite implements Insertable<Invite> {
-  const factory Invite({required String jid, required String title}) = _Invite;
+  const factory Invite({
+    required String accountJid,
+    required String jid,
+    required String title,
+  }) = _Invite;
 
   const Invite._();
 
+  (String, String) get key => (accountJid, jid);
+
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) => {
+    'account_jid': Variable<String>(accountJid),
     'jid': Variable<String>(jid),
     'title': Variable<String>(title),
   };
@@ -306,12 +315,14 @@ abstract class Invite with _$Invite implements Insertable<Invite> {
 
 @UseRowClass(Invite)
 class Invites extends Table {
+  TextColumn get accountJid => text()();
+
   TextColumn get jid => text()();
 
   TextColumn get title => text()();
 
   @override
-  Set<Column<Object>>? get primaryKey => {jid};
+  Set<Column<Object>>? get primaryKey => {accountJid, jid};
 }
 
 enum ChatType { chat, groupChat, note }

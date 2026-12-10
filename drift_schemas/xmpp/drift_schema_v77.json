@@ -3882,6 +3882,16 @@
         "was_declared_in_moor": false,
         "columns": [
           {
+            "name": "account_jid",
+            "getter_name": "accountJid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "jid",
             "getter_name": "jid",
             "moor_type": "string",
@@ -3906,6 +3916,7 @@
         "without_rowid": false,
         "constraints": [],
         "explicit_pk": [
+          "account_jid",
           "jid"
         ]
       }
@@ -7492,7 +7503,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"invites\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, PRIMARY KEY (\"jid\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"invites\" (\"account_jid\" TEXT NOT NULL, \"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, PRIMARY KEY (\"account_jid\", \"jid\"));"
         }
       ]
     },

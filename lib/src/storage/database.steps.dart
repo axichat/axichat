@@ -747,8 +747,8 @@ final class Schema77 extends i0.VersionedSchema {
       entityName: 'invites',
       withoutRowId: false,
       isStrict: false,
-      tableConstraints: ['PRIMARY KEY(jid)'],
-      columns: [_column_10, _column_13],
+      tableConstraints: ['PRIMARY KEY(account_jid, jid)'],
+      columns: [_column_1, _column_10, _column_13],
       attachedDatabase: database,
     ),
     alias: null,
@@ -3697,6 +3697,8 @@ i1.GeneratedColumn<String> _column_198(String aliasedName) =>
 
 class Shape33 extends i0.VersionedTable {
   Shape33({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get accountJid =>
+      columnsByName['account_jid']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get jid =>
       columnsByName['jid']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get title =>

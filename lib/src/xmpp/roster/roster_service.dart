@@ -72,51 +72,43 @@ mixin RosterService
     manager.registerHandler<mox.SubscriptionRequestReceivedEvent>((
       event,
     ) async {
-      final requester = event.from.toBare().toString();
-      _rosterLog.info('Subscription request received');
-      await _dbOp<XmppDatabase>((db) async {
-        final item = await db.getRosterItem(requester);
-        if (item != null) {
-          _rosterLog.info('Accepting subscription request...');
-          try {
-            await _acceptSubscriptionRequest(item);
-          } on XmppRosterException catch (error, stackTrace) {
-            _rosterLog.severe(
-              'Failed to auto-accept subscription request',
-              error,
-              stackTrace,
-            );
-          }
-          return;
-        }
-        await db.saveInvite(
-          Invite(
-            jid: requester,
-            title: addressDisplayLabel(requester) ?? event.from.local,
-          ),
-        );
-      });
+      final accountJid = validatedBareAddress(myJid);
+      if (accountJid == null) return;
+      await _dbOp<XmppDatabase>(
+        (db) => db.saveRosterSubscriptionRequest(
+          accountJid: accountJid,
+          requesterJid: event.from.toBare().toString(),
+        ),
+        awaitDatabase: true,
+      );
     });
   }
 
   late final _rosterState = XmppRosterStateManager(owner: this);
 
   @override
-  List<mox.XmppManagerBase> get featureManagers => <mox.XmppManagerBase>[
-    ...super.featureManagers,
-    XmppRosterManager(_rosterState),
-  ];
+  List<mox.XmppManagerBase> get featureManagers {
+    final connection = _connection;
+    return <mox.XmppManagerBase>[
+      ...super.featureManagers,
+      XmppRosterManager(
+        _rosterState,
+        isCurrent: () => identical(connection, _connection),
+      ),
+    ];
+  }
 
   Future<void> requestRoster() async {
     final epoch = lifecycleEpoch;
     final connection = _connection;
-    final result = await connection.requestRoster();
-    if (epoch != lifecycleEpoch || !identical(connection, _connection)) return;
-    if (result != null && result.isType<mox.RosterRequestResult>()) {
-      await _rosterState.handleRosterFetch(
-        result.get<mox.RosterRequestResult>(),
-      );
-    }
+    await connection.requestRoster(
+      apply: (roster) async {
+        if (epoch != lifecycleEpoch || !identical(connection, _connection)) {
+          return;
+        }
+        await _rosterState.handleRosterFetch(roster);
+      },
+    );
   }
 
   Future<void> addToRoster({required String jid, String? title}) async {
@@ -296,70 +288,140 @@ mixin RosterService
     }
   }
 
-  Future<void> _acceptSubscriptionRequest(RosterItem item) async {
-    try {
-      final accepted = await _connection.acceptSubscriptionRequest(item.jid);
-      if (!accepted) {
+  final _rosterEdits = AsyncQueue();
+
+  bool isRosterEditable(String accountJid) {
+    final principal = validatedBareAddress(myJid);
+    if (principal == null || validatedBareAddress(accountJid) != accountJid) {
+      return false;
+    }
+    return _connectionForAccount(accountJid) != null &&
+        (accountJid != principal || protocolActionsReady);
+  }
+
+  Future<RosterContactAddResult> addRosterContact({
+    required String accountJid,
+    required String jid,
+    String? title,
+  }) {
+    final epoch = lifecycleEpoch;
+    return _runRosterEdit(() async {
+      final peer = validatedBareAddress(jid);
+      if (peer == null || sameBareAddress(peer, accountJid)) {
         throw XmppRosterException();
       }
+      final connection = _rosterEditConnection(accountJid, epoch);
+      final roster = await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      if (_rosterEntry(roster, peer) != null) {
+        return RosterContactAddResult.alreadyExists;
+      }
+      await connection.writeRosterMembership(
+        peerJid: peer,
+        title: title?.trim() ?? '',
+      );
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      final confirmed = await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      final item = _rosterEntry(confirmed, peer);
+      if (item == null) throw XmppRosterException();
+      await _requestRosterPresenceIfNeeded(connection, peer, item);
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      return RosterContactAddResult.added;
+    });
+  }
 
-      await _dbOp<XmppDatabase>((db) async {
-        final subscription = switch (item.subscription) {
-          Subscription.both => Subscription.both,
-          Subscription.to => Subscription.both,
-          Subscription.from => Subscription.from,
-          Subscription.none => Subscription.from,
-        };
+  Future<void> decideRosterInvitation(Invite invite, {required bool accept}) {
+    final epoch = lifecycleEpoch;
+    return _runRosterEdit(() async {
+      final account = invite.accountJid;
+      final peer = validatedBareAddress(invite.jid);
+      if (peer == null || peer != invite.jid || peer == account) {
+        throw XmppRosterException();
+      }
+      final connection = _rosterEditConnection(account, epoch);
+      await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(account, epoch, connection);
+      final pending = await _dbOpReturning<XmppDatabase, Invite?>(
+        (db) => db.getInvite(accountJid: account, jid: peer),
+      );
+      _requireCurrentRosterEdit(account, epoch, connection);
+      if (pending == null) return;
 
-        await db.updateRosterSubscription(
-          jid: item.jid,
-          subscription: subscription,
-        );
-        await db.updateRosterAsk(jid: item.jid, ask: null);
-        await db.deleteInvite(item.jid);
+      await connection.sendRosterSubscription(
+        peer,
+        type: accept ? 'subscribed' : 'unsubscribed',
+      );
+      _requireCurrentRosterEdit(account, epoch, connection);
+      if (accept) {
+        final confirmed = await connection.refreshServerRoster();
+        _requireCurrentRosterEdit(account, epoch, connection);
+        final item = _rosterEntry(confirmed, peer);
+        if (item == null ||
+            !Subscription.fromString(item.subscription).grantsPresence) {
+          throw XmppRosterException();
+        }
+        await _requestRosterPresenceIfNeeded(connection, peer, item);
+        _requireCurrentRosterEdit(account, epoch, connection);
+      }
+      await _dbOpReturning<XmppDatabase, void>(
+        (db) => db.deleteInvite(accountJid: account, jid: peer),
+      );
+    });
+  }
+
+  Future<T> _runRosterEdit<T>(Future<T> Function() action) =>
+      _rosterEdits.run(() async {
+        try {
+          return await action();
+        } on TimeoutException {
+          throw XmppRosterException();
+        } on SocketException {
+          throw XmppRosterException();
+        }
       });
 
-      final requested = await _connection.requestSubscription(item.jid);
-      if (!requested) {
-        _rosterLog.warning(
-          'Subscription request failed; roster remains ${item.subscription.name}.',
-        );
-        return;
-      }
+  XmppConnection _rosterEditConnection(String account, int epoch) {
+    if (epoch != lifecycleEpoch || !isRosterEditable(account)) {
+      throw XmppRosterException();
+    }
+    final connection = _connectionForAccount(account);
+    if (connection == null) throw XmppRosterException();
+    return connection;
+  }
 
-      await _dbOp<XmppDatabase>(
-        (db) => db.updateRosterAsk(jid: item.jid, ask: Ask.subscribe),
-      );
-    } catch (error, stackTrace) {
-      _rosterLog.severe(
-        'Failed to accept subscription request.',
-        error,
-        stackTrace,
-      );
+  void _requireCurrentRosterEdit(
+    String account,
+    int epoch,
+    XmppConnection connection,
+  ) {
+    if (!identical(_rosterEditConnection(account, epoch), connection)) {
       throw XmppRosterException();
     }
   }
 
-  Future<void> rejectSubscriptionRequest(String jid) async {
-    _rosterLog.info('Requesting to reject subscription...');
-    try {
-      final rejected = await _connection.rejectSubscriptionRequest(jid);
+  mox.XmppRosterItem? _rosterEntry(
+    List<mox.XmppRosterItem> roster,
+    String peer,
+  ) => roster.where((item) => sameBareAddress(item.jid, peer)).firstOrNull;
 
-      if (rejected) {
-        await _dbOp<XmppDatabase>((db) => db.deleteInvite(jid));
-        return;
-      }
-
-      throw XmppRosterException();
-    } catch (error, stackTrace) {
-      _rosterLog.severe('Failed to reject subscription.', error, stackTrace);
-      throw XmppRosterException();
+  Future<void> _requestRosterPresenceIfNeeded(
+    XmppConnection connection,
+    String peer,
+    mox.XmppRosterItem item,
+  ) async {
+    final subscription = Subscription.fromString(item.subscription);
+    if (subscription.isTo || subscription.isBoth || item.ask == 'subscribe') {
+      return;
     }
+    await connection.sendRosterSubscription(peer, type: 'subscribe');
   }
 }
 
-final class _RosterRenameDeadline implements mox.StanzaHandlerExtension {
-  _RosterRenameDeadline(this.limit);
+enum RosterContactAddResult { added, alreadyExists }
+
+final class _RosterIqDeadline implements mox.StanzaHandlerExtension {
+  _RosterIqDeadline(this.limit);
 
   final Duration limit;
   final Stopwatch _elapsed = Stopwatch()..start();
@@ -370,29 +432,38 @@ class XmppRosterManager extends mox.RosterManager {
   XmppRosterManager(
     this._stateManager, {
     this.renameTimeout = const Duration(seconds: 15),
+    this.isCurrent,
   }) : super(_stateManager);
 
   final Duration renameTimeout;
-  final _renameReplies = <String, Completer<mox.Stanza?>>{};
+  final bool Function()? isCurrent;
+  final _rosterReplies =
+      <
+        String,
+        ({
+          Completer<mox.Stanza?> reply,
+          Future<void> Function(mox.Stanza)? receive,
+        })
+      >{};
 
-  Future<mox.XMLNode?> _requestRenameIq(
+  Future<mox.XMLNode?> _requestRosterIq(
     mox.Stanza stanza,
-    _RosterRenameDeadline deadline,
-  ) async {
+    _RosterIqDeadline deadline, {
+    Future<void> Function(mox.Stanza)? receive,
+  }) async {
+    if (isCurrent?.call() == false) throw XmppAbortedException();
     final remaining = deadline.remaining;
-    if (remaining <= Duration.zero) throw TimeoutException('Roster rename');
+    if (remaining <= Duration.zero) throw TimeoutException('Roster IQ');
     final id = uuid.v4();
     final reply = Completer<mox.Stanza?>();
-    _renameReplies[id] = reply;
+    _rosterReplies[id] = (reply: reply, receive: receive);
     try {
       final sent = getAttributes().sendStanza(
         mox.StanzaDetails(
           stanza.copyWith(id: id),
           awaitable: false,
           shouldEncrypt: false,
-          postSendExtensions:
-              _stateManager is LinkedXmppRosterStateManager &&
-                  stanza.type == 'set'
+          postSendExtensions: stanza.type == 'set'
               ? mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
                   const StreamManagementData(true, null),
                 ])
@@ -407,11 +478,11 @@ class XmppRosterManager extends mox.RosterManager {
         reply.future,
       ], eagerError: true).timeout(remaining);
       if (deadline.remaining <= Duration.zero) {
-        throw TimeoutException('Roster rename');
+        throw TimeoutException('Roster IQ');
       }
       return result.last;
     } finally {
-      _renameReplies.remove(id);
+      _rosterReplies.remove(id);
       if (!reply.isCompleted) reply.complete(null);
     }
   }
@@ -423,10 +494,10 @@ class XmppRosterManager extends mox.RosterManager {
       stanzaTag: 'iq',
       priority: -0x80000000,
       callback: (stanza, state) async {
-        final deadline = state.extensions.get<_RosterRenameDeadline>();
+        final deadline = state.extensions.get<_RosterIqDeadline>();
         if (deadline != null &&
             (deadline.remaining <= Duration.zero ||
-                !_renameReplies.containsKey(stanza.id))) {
+                !_rosterReplies.containsKey(stanza.id))) {
           state.cancel = true;
         }
         return state;
@@ -439,12 +510,13 @@ class XmppRosterManager extends mox.RosterManager {
     if (event is mox.ConnectionStateChangedEvent &&
             event.state != mox.XmppConnectionState.connected ||
         event is mox.StreamNegotiationsDoneEvent) {
-      for (final reply in _renameReplies.values) {
-        if (!reply.isCompleted) reply.complete(null);
+      for (final pending in _rosterReplies.values) {
+        if (!pending.reply.isCompleted) pending.reply.complete(null);
       }
-      _renameReplies.clear();
+      _rosterReplies.clear();
     } else if (event is mox.StanzaSendingCancelledEvent) {
-      _renameReplies.remove(event.data.stanza.id)?.complete(null);
+      final reply = _rosterReplies.remove(event.data.stanza.id)?.reply;
+      if (reply != null && !reply.isCompleted) reply.complete(null);
     }
     await super.onXmppEvent(event);
   }
@@ -524,8 +596,8 @@ class XmppRosterManager extends mox.RosterManager {
     mox.StanzaHandlerData state,
   ) async {
     if (stanza.type == 'result' || stanza.type == 'error') {
-      final reply = _renameReplies[stanza.id];
-      if (reply == null) return state;
+      final pending = _rosterReplies[stanza.id];
+      if (pending == null) return state;
       final owner = getAttributes().getConnectionSettings().jid;
       if (stanza.from != null &&
               stanza.from != owner.toBare().toString() &&
@@ -534,13 +606,21 @@ class XmppRosterManager extends mox.RosterManager {
               parseJid(stanza.to)?.toBare() != owner.toBare()) {
         return state;
       }
-      _renameReplies.remove(stanza.id);
-      reply.complete(stanza);
+      try {
+        if (isCurrent?.call() == false) throw XmppAbortedException();
+        if (pending.receive case final receive?) await receive(stanza);
+        if (!pending.reply.isCompleted) pending.reply.complete(stanza);
+      } on XmppException catch (error, stackTrace) {
+        if (!pending.reply.isCompleted) {
+          pending.reply.completeError(error, stackTrace);
+        }
+      }
       return state..done = true;
     }
     if (stanza.type != 'set') return state;
     final query = stanza.firstTag('query', xmlns: mox.rosterXmlns);
     if (query == null) return state;
+    if (isCurrent?.call() == false) return state..done = true;
     final attrs = getAttributes();
     final from = stanza.attributes['from'] as String?;
     final selfJid = attrs.getConnectionSettings().jid.toBare();

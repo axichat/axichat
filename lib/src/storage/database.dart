@@ -1755,9 +1755,16 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Invite>> getInvites({required int start, required int end});
 
+  Future<void> saveRosterSubscriptionRequest({
+    required String accountJid,
+    required String requesterJid,
+  });
+
   Future<void> saveInvite(Invite invite);
 
-  Future<void> deleteInvite(String jid);
+  Future<Invite?> getInvite({required String accountJid, required String jid});
+
+  Future<void> deleteInvite({required String accountJid, required String jid});
 
   Stream<List<BlocklistData>> watchBlocklist({
     required int start,
@@ -2437,12 +2444,20 @@ class XmppDrift extends _$XmppDrift
   }) async {
     final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
     final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
-    await (delete(linkedXmppAccounts)..where(
-          (row) =>
-              row.principalJid.equals(normalizedPrincipalJid) &
-              row.accountJid.equals(normalizedAccountJid),
-        ))
-        .go();
+    await transaction(() async {
+      final deleted =
+          await (delete(linkedXmppAccounts)..where(
+                (row) =>
+                    row.principalJid.equals(normalizedPrincipalJid) &
+                    row.accountJid.equals(normalizedAccountJid),
+              ))
+              .go();
+      if (deleted > 0) {
+        await (delete(
+          invites,
+        )..where((row) => row.accountJid.equals(normalizedAccountJid))).go();
+      }
+    });
   }
 
   @override
@@ -12000,16 +12015,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     return chatsAccessor.watchAll();
   }
 
-  Selectable<String> _chatAccountJidsQuery() =>
-      (selectOnly(chats, distinct: true)
-            ..addColumns([chats.accountJid])
-            ..where(
-              chats.accountJid.isNotNull() &
-                  chats.accountJid.equals('').not() &
-                  chats.provisional.equals(false),
-            )
-            ..orderBy([OrderingTerm.asc(chats.accountJid)]))
-          .map((row) => row.read(chats.accountJid)!);
+  Selectable<String> _chatAccountJidsQuery() => customSelect(
+    """
+    SELECT account_jid FROM chats
+    WHERE account_jid IS NOT NULL AND account_jid <> '' AND provisional = 0
+    UNION SELECT account_jid FROM linked_xmpp_accounts WHERE principal_jid = ?
+    UNION SELECT ?
+    ORDER BY account_jid
+    """,
+    variables: [Variable(principalAccountJid), Variable(principalAccountJid)],
+    readsFrom: {chats, linkedXmppAccounts},
+  ).map((row) => row.read<String>('account_jid'));
 
   @override
   Stream<List<String>> watchChatAccountJids() =>
@@ -14954,6 +14970,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       updated.map((item) => item.peerJid).toList(),
       accountJid: accountJid,
     );
+    await _clearGrantedInvites(accountJid, [
+      for (final item in updated)
+        if (Subscription.fromString(item.subscription).grantsPresence)
+          item.peerJid,
+    ]);
   });
 
   @override
@@ -14969,7 +14990,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         item.jid,
       ], accountJid: principalAccountJid);
       await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
-      await invitesAccessor.deleteOne(item.jid);
+      await _clearPrincipalGrantedInvites([item]);
     });
   }
 
@@ -15008,7 +15029,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         item.jid,
       ], accountJid: principalAccountJid);
       await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
-      await invitesAccessor.deleteOne(item.jid);
+      await _clearPrincipalGrantedInvites([item]);
     });
   }
 
@@ -15068,9 +15089,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     });
     final jids = changed.map((item) => item.jid).toList(growable: false);
     await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-    for (final group in _chunked(jids, batchSize: 900)) {
-      await (delete(invites)..where((row) => row.jid.isIn(group))).go();
-    }
+    await _clearPrincipalGrantedInvites(changed);
     return mox.RosterUpdatedEvent(
       [for (final item in previous.values) item.jid],
       modified,
@@ -15105,9 +15124,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      for (final batch in _chunked(jids, batchSize: 900)) {
-        await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
-      }
+      await _clearPrincipalGrantedInvites(items);
     });
   }
 
@@ -15128,9 +15145,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      for (final batch in _chunked(jids, batchSize: 900)) {
-        await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
-      }
+      await _clearPrincipalGrantedInvites(items);
     });
   }
 
@@ -15142,7 +15157,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         item.jid,
       ], accountJid: principalAccountJid);
       await rosterAccessor.updateOne(await _storedRosterFiles(item));
-      await invitesAccessor.deleteOne(item.jid);
+      await _clearPrincipalGrantedInvites([item]);
     });
   }
 
@@ -15156,9 +15171,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
       await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      for (final batch in _chunked(jids, batchSize: 900)) {
-        await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
-      }
+      await _clearPrincipalGrantedInvites(items);
     });
   }
 
@@ -15238,7 +15251,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           subscription: const Value(Subscription.both),
         ),
       );
-      await invitesAccessor.deleteOne(jid);
+      await _clearGrantedInvites(principalAccountJid, [jid]);
     });
   }
 
@@ -15257,15 +15270,80 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Future<void> saveInvite(Invite invite) async {
-    _log.info('Saving invite');
-    await invitesAccessor.insertOne(invite);
+  Future<void> saveRosterSubscriptionRequest({
+    required String accountJid,
+    required String requesterJid,
+  }) async {
+    final peer = validatedBareAddress(requesterJid);
+    if (peer == null ||
+        sameBareAddress(peer, accountJid) ||
+        validatedBareAddress(accountJid) != accountJid) {
+      return;
+    }
+    final title = addressDisplayLabel(peer);
+    if (title == null) return;
+    await saveInvite(Invite(accountJid: accountJid, jid: peer, title: title));
   }
 
   @override
-  Future<void> deleteInvite(String jid) async {
-    _log.info('Deleting invite');
-    await invitesAccessor.deleteOne(jid);
+  Future<void> saveInvite(Invite invite) => transaction(() async {
+    final peer = _normalizeXmppAccountJid(invite.jid);
+    if (invite.accountJid == principalAccountJid) {
+      final item = await getRosterItem(peer);
+      if (item?.subscription.grantsPresence == true ||
+          await isJidBlocked(peer)) {
+        return;
+      }
+    } else {
+      final account = await getLinkedXmppAccount(
+        principalJid: principalAccountJid,
+        accountJid: invite.accountJid,
+      );
+      if (account?.enabled != true ||
+          await isLinkedXmppPeerBlocked(invite.accountJid, peer)) {
+        return;
+      }
+      final roster = await getLinkedXmppRoster(invite.accountJid);
+      final rosterItem = roster
+          .where((item) => sameBareAddress(item.peerJid, peer))
+          .firstOrNull;
+      if (rosterItem != null &&
+          Subscription.fromString(rosterItem.subscription).grantsPresence) {
+        return;
+      }
+    }
+    await invitesAccessor.insertOne(invite.copyWith(jid: peer));
+  });
+
+  @override
+  Future<Invite?> getInvite({
+    required String accountJid,
+    required String jid,
+  }) => invitesAccessor.selectOne((accountJid, _normalizeXmppAccountJid(jid)));
+
+  @override
+  Future<void> deleteInvite({
+    required String accountJid,
+    required String jid,
+  }) => invitesAccessor.deleteOne((accountJid, _normalizeXmppAccountJid(jid)));
+
+  Future<void> _clearPrincipalGrantedInvites(List<RosterItem> items) =>
+      _clearGrantedInvites(principalAccountJid, [
+        for (final item in items)
+          if (item.subscription.grantsPresence) item.jid,
+      ]);
+
+  Future<void> _clearGrantedInvites(
+    String accountJid,
+    List<String> jids,
+  ) async {
+    final peers = jids.map(_normalizeXmppAccountJid).toList(growable: false);
+    for (final group in _chunked(peers, batchSize: 900)) {
+      await (delete(invites)..where(
+            (row) => row.accountJid.equals(accountJid) & row.jid.isIn(group),
+          ))
+          .go();
+    }
   }
 
   @override
@@ -17107,6 +17185,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
             _trimmedContactValue(roster?.avatarPath) ??
             avatarPathsByAddress[address],
         subscription: roster?.subscription,
+        rosterAccountJid: roster == null ? null : principalAccountJid,
         addedAt:
             rosterAddedAt == null ||
                 (privateAddedAt != null &&
@@ -17122,6 +17201,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
       ContactDirectoryEntry(
         address: row.peerJid,
         linkedAccountJid: row.accountJid,
+        rosterAccountJid: row.accountJid,
         hasXmppRoster: true,
         hasEmailContact: false,
         emailNativeIds: const [],

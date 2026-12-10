@@ -246,6 +246,10 @@ final class _LinkedXmppSession {
           const <mox.XmppManagerBase>[];
       _throwIfStopped();
       final presenceManager = _LinkedXmppPresenceManager();
+      bool isCurrentRosterStream() =>
+          _phase != _LinkedXmppSessionPhase.stopped &&
+          identical(_connection, connection) &&
+          messageService.myJid == principalJid;
       await connection.registerManagers(<mox.XmppManagerBase>[
         _mamIngestionBarrier,
         mox.DiscoManager(const <mox.Identity>[
@@ -256,10 +260,9 @@ final class _LinkedXmppSession {
           LinkedXmppRosterStateManager(
             accountJid: account.accountJid,
             database: database,
-            isCurrent: () =>
-                identical(outboundConnection, connection) &&
-                messageService.myJid == principalJid,
+            isCurrent: isCurrentRosterStream,
           ),
+          isCurrent: isCurrentRosterStream,
         ),
         LinkedXmppBlockingManager(
           streamEpoch: () =>
@@ -418,6 +421,28 @@ final class _LinkedXmppSession {
       if (_phase == _LinkedXmppSessionPhase.stopped ||
           !identical(_eventIterator, iterator)) {
         return;
+      }
+      if (event is mox.SubscriptionRequestReceivedEvent) {
+        if (outboundConnection != null &&
+            messageService.myJid == principalJid) {
+          await database.saveRosterSubscriptionRequest(
+            accountJid: account.accountJid,
+            requesterJid: event.from.toBare().toString(),
+          );
+        }
+        continue;
+      }
+      if (event is mox.SubscriptionRevocationRequestEvent) {
+        final peer = validatedBareAddress(event.from.toBare().toString());
+        if (peer != null &&
+            outboundConnection != null &&
+            messageService.myJid == principalJid) {
+          await database.deleteInvite(
+            accountJid: account.accountJid,
+            jid: peer,
+          );
+        }
+        continue;
       }
       if (event is mox.MessageEvent) {
         await _ingestMessage(event);
@@ -588,15 +613,6 @@ final class _LinkedXmppSession {
       return;
     }
     _pingController?.setConnected(true);
-    fireAndForget(() async {
-      try {
-        await connection.refreshLinkedRoster();
-      } on XmppException {
-        return;
-      } on TimeoutException {
-        return;
-      }
-    }, operationName: 'LinkedXmppSession.refreshRoster');
     final legacyOmemo = connection.getManagerById<LegacyOmemoManager>(
       LegacyOmemoManager.managerId,
     );
@@ -612,7 +628,16 @@ final class _LinkedXmppSession {
     fireAndForget(() async {
       await _discoverArchive(connection, streamEpoch);
     }, operationName: 'LinkedXmppSession.archiveBootstrap');
-    await Future.wait<bool>(<Future<bool>>[
+    Future<void> refreshRoster() async {
+      try {
+        await connection.refreshLinkedRoster();
+      } on XmppException {
+      } on TimeoutException {
+      }
+    }
+
+    await Future.wait<void>([
+      if (!negotiation.resumed) refreshRoster(),
       _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
     ]);

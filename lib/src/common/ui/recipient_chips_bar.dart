@@ -41,6 +41,8 @@ class RecipientChipsBar extends StatefulWidget {
     this.selfJid,
     this.onRecipientAdded,
     this.onAddressWithTransportAdded,
+    this.preferredTransport,
+    this.maxRecipients,
     this.deliveryModes = const {},
     this.deliveryMode,
     this.onDeliveryModeChanged,
@@ -54,6 +56,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.suggestionAddresses = const <String>{},
     this.suggestionDomains = const <String>{},
     this.horizontalPadding = chipsBarHorizontalPadding,
+    this.includeBorders = true,
     this.showEmailDeliveryInfo = false,
     this.emailDeliveryInfoTapRegionGroup,
     this.headerLabel,
@@ -83,6 +86,8 @@ class RecipientChipsBar extends StatefulWidget {
   final FutureOr<bool> Function(String address)? onRecipientAdded;
   final FutureOr<bool> Function(String address, MessageTransport transport)?
   onAddressWithTransportAdded;
+  final MessageTransport? preferredTransport;
+  final int? maxRecipients;
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
   final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
@@ -97,6 +102,7 @@ class RecipientChipsBar extends StatefulWidget {
   final Set<String> suggestionAddresses;
   final Set<String> suggestionDomains;
   final double horizontalPadding;
+  final bool includeBorders;
   final bool showEmailDeliveryInfo;
   final Object? emailDeliveryInfoTapRegionGroup;
   final String? headerLabel;
@@ -114,7 +120,7 @@ class RecipientChipsBar extends StatefulWidget {
   final String? inputHint;
 
   @override
-  State<RecipientChipsBar> createState() => _RecipientChipsBarState();
+  RecipientChipsBarState createState() => RecipientChipsBarState();
 }
 
 class _RecipientEntry {
@@ -248,7 +254,7 @@ class _MovableRecipientChip extends StatelessWidget {
   }
 }
 
-class _RecipientChipsBarState extends State<RecipientChipsBar>
+class RecipientChipsBarState extends State<RecipientChipsBar>
     with SingleTickerProviderStateMixin {
   static const _maxRecipientSuggestions = 8;
   static const _collapsedVisibleCount = 4;
@@ -281,6 +287,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   Map<MessageTransport, List<Contact>> _deliverySuggestions = const {};
   Set<String> _knownDomains = const <String>{};
   Set<String> _knownAddresses = const <String>{};
+
+  bool get _hasRecipientCapacity => switch (widget.maxRecipients) {
+    final limit? => widget.recipients.length < limit,
+    null => true,
+  };
+
+  Future<bool> submitAddress() => _handleAutocompleteSubmit(_primaryEntry);
 
   RecipientDeliveryMode? get _visibleDeliveryMode {
     final mode = widget.deliveryMode;
@@ -825,10 +838,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       duration: _animationDuration,
       backgroundColor: barBackground,
       padding: EdgeInsets.zero,
-      borderSide: switch (widget.presentation) {
-        RecipientChipsBarPresentation.inlineComposer => BorderSide.none,
-        RecipientChipsBarPresentation.form => context.borderSide,
-      },
+      borderSide:
+          widget.includeBorders &&
+              widget.presentation == RecipientChipsBarPresentation.form
+          ? context.borderSide
+          : BorderSide.none,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -935,6 +949,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                           transport)
                                         chip,
                                     if (!widget.readOnly &&
+                                        _hasRecipientCapacity &&
                                         _allowsEntry(transport))
                                       fields[transport]!,
                                   ],
@@ -964,6 +979,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                                       disclosure != null)
                                     disclosure,
                                   if (!widget.readOnly &&
+                                      _hasRecipientCapacity &&
                                       !showGroups &&
                                       (!hasDeliverySelector ||
                                           (mode != null &&
@@ -1499,7 +1515,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   Future<bool> _handleAutocompleteSubmit(_RecipientEntry entry) async {
-    if (!widget.editingEnabled || widget.readOnly) return false;
+    if (!widget.editingEnabled || widget.readOnly || !_hasRecipientCapacity) {
+      return false;
+    }
     if (entry.controller.value.composing.isValid &&
         !entry.controller.value.composing.isCollapsed) {
       return false;
@@ -1634,6 +1652,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }) async {
     if (!widget.editingEnabled ||
         widget.readOnly ||
+        !_hasRecipientCapacity ||
         _pendingRecipientSubmission != null) {
       return false;
     }
@@ -1688,6 +1707,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       final method = await resolveAddressTransportChoice(
         context,
         address: address,
+        preferredTransport: widget.preferredTransport,
         hintBehavior: review
             ? AddressTransportHintBehavior.promptWithHint
             : AddressTransportHintBehavior.autoAcceptHint,

@@ -387,6 +387,7 @@ Future<MessageTransport?> resolveAddressTransportChoice(
   required String address,
   String? title,
   String? message,
+  MessageTransport? preferredTransport,
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
   bool Function()? isCurrent,
@@ -417,9 +418,13 @@ Future<MessageTransport?> resolveAddressTransportChoice(
     return null;
   }
   final domain = addressDomainPart(address);
-  if (options.automatic case final automatic?
-      when options.available.length == 1 ||
-          hintBehavior == AddressTransportHintBehavior.autoAcceptHint) {
+  final automatic = switch (preferredTransport) {
+    final preferred? when options.available.contains(preferred) => preferred,
+    _ => options.automatic,
+  };
+  if (automatic != null &&
+      (options.available.length == 1 ||
+          hintBehavior == AddressTransportHintBehavior.autoAcceptHint)) {
     return automatic;
   }
   final method = await showTransportChoiceDialog(
@@ -428,7 +433,7 @@ Future<MessageTransport?> resolveAddressTransportChoice(
     available: options.available,
     title: title,
     message: message,
-    defaultTransport: options.suggested,
+    defaultTransport: automatic ?? options.suggested,
     domainHint: options.known.isEmpty && domain != null
         ? context.read<ChatsCubit>().recipientDomainHint(domain)
         : null,

@@ -9164,7 +9164,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsSortRecentlyAdded => '最近添加';
 
   @override
-  String get contactsSortRecentlyTalkedTo => '最近联系';
+  String get contactsSortRecentlyMessaged => '最近发过消息';
+
+  @override
+  String get contactsSaveDestination => '保存到';
+
+  @override
+  String get contactsAutomaticDestination => '自动';
+
+  @override
+  String contactsAlreadyInRoster(String account) {
+    return '已在 $account 的 XMPP 联系人列表中。';
+  }
 
   @override
   String contactsRosterAccount(String account) {
@@ -19618,7 +19629,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get contactsSortRecentlyAdded => '最近新增';
 
   @override
-  String get contactsSortRecentlyTalkedTo => '最近聯絡';
+  String get contactsSortRecentlyMessaged => '最近傳過訊息';
+
+  @override
+  String get contactsSaveDestination => '儲存到';
+
+  @override
+  String get contactsAutomaticDestination => '自動';
+
+  @override
+  String contactsAlreadyInRoster(String account) {
+    return '已在 $account 的 XMPP 聯絡人名單中。';
+  }
 
   @override
   String contactsRosterAccount(String account) {

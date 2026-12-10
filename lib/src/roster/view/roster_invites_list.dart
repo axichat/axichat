@@ -4,12 +4,12 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
-import 'package:axichat/src/blocklist/view/block_menu_item.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -34,9 +34,10 @@ class RosterInvitesList extends StatelessWidget {
       body: Padding(
         padding: EdgeInsets.all(context.spacing.m),
         child: BlocBuilder<RosterCubit, RosterState>(
-          buildWhen: (previous, current) => previous.invites != current.invites,
+          buildWhen: (previous, current) =>
+              previous.visibleInvites != current.visibleInvites,
           builder: (context, state) {
-            final invites = state.invites;
+            final invites = state.visibleInvites;
             if (invites == null) {
               return Center(
                 child: AxiProgressIndicator(
@@ -64,7 +65,7 @@ class _RosterInvitesBody extends StatelessWidget {
     return AxiCollectionFocus(
       itemKeys: <Object>[
         for (final invite in invites)
-          for (final action in _RequestControl.values) (invite.jid, action),
+          for (final action in _RequestControl.values) (invite.key, action),
       ],
       child: invites.isEmpty
           ? Semantics(
@@ -80,7 +81,7 @@ class _RosterInvitesBody extends StatelessWidget {
                 children: [
                   for (final invite in invites)
                     Padding(
-                      key: ValueKey(invite.jid),
+                      key: ValueKey(invite.key),
                       padding: EdgeInsets.only(bottom: context.spacing.s),
                       child: _RosterInviteRow(invite: invite),
                     ),
@@ -118,7 +119,16 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
     return BlocBuilder<RosterCubit, RosterState>(
       builder: (context, state) {
         final invite = widget.invite;
-        final disabled = state.isRosterJidLoading(invite.jid);
+        final disabled = state.isRosterJidLoading(
+          invite.jid,
+          accountJid: invite.accountJid,
+        );
+        final offlineReason = context.rosterContactOfflineReason(
+          invite.accountJid,
+        );
+        final canReport = context.select<ProfileCubit, bool>(
+          (cubit) => cubit.state.jid == invite.accountJid,
+        );
         final actionState = state.actionState;
         return AxiModalSurface(
           padding: EdgeInsets.all(context.spacing.m),
@@ -143,6 +153,10 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                       children: [
                         Text(invite.title, style: context.textTheme.small),
                         Text(invite.jid, style: context.textTheme.muted),
+                        Text(
+                          l10n.contactsRosterAccount(invite.accountJid),
+                          style: context.textTheme.metadata,
+                        ),
                       ],
                     ),
                   ),
@@ -155,33 +169,34 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   AxiCollectionItem(
-                    itemKey: (invite.jid, _RequestControl.accept),
+                    itemKey: (invite.key, _RequestControl.accept),
                     builder: (context, focusNode) => AxiButton.secondary(
-                      key: ValueKey((invite.jid, 'accept')),
+                      key: ValueKey((invite.key, 'accept')),
                       size: AxiButtonSize.toolbar,
                       focusNode: focusNode,
                       skipTraversal: true,
                       semanticLabel: l10n.rosterAcceptRequestLabel(invite.jid),
                       loading: state.isRosterActionLoading(
                         RosterActionLoading(
-                          action: RosterActionType.add,
+                          action: RosterActionType.accept,
                           jid: invite.jid,
+                          accountJid: invite.accountJid,
                         ),
                       ),
-                      disabledReason: context.contactOfflineReason,
-                      onPressed: disabled || !context.canEditSynced
+                      disabledReason: offlineReason,
+                      onPressed: disabled || offlineReason != null
                           ? null
-                          : () => context.read<RosterCubit>().addContact(
-                              jid: invite.jid,
-                              title: invite.title,
+                          : () => context.read<RosterCubit>().decideInvite(
+                              invite,
+                              accept: true,
                             ),
                       child: Text(l10n.rosterAcceptRequest),
                     ),
                   ),
                   AxiCollectionItem(
-                    itemKey: (invite.jid, _RequestControl.reject),
+                    itemKey: (invite.key, _RequestControl.reject),
                     builder: (context, focusNode) => AxiButton.outline(
-                      key: ValueKey((invite.jid, 'reject')),
+                      key: ValueKey((invite.key, 'reject')),
                       size: AxiButtonSize.toolbar,
                       focusNode: focusNode,
                       skipTraversal: true,
@@ -190,9 +205,11 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                         RosterActionLoading(
                           action: RosterActionType.reject,
                           jid: invite.jid,
+                          accountJid: invite.accountJid,
                         ),
                       ),
-                      onPressed: disabled
+                      disabledReason: offlineReason,
+                      onPressed: disabled || offlineReason != null
                           ? null
                           : () async {
                               if (await confirm(
@@ -204,8 +221,9 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                                       ) ==
                                       true &&
                                   context.mounted) {
-                                await context.read<RosterCubit>().rejectContact(
-                                  jid: invite.jid,
+                                await context.read<RosterCubit>().decideInvite(
+                                  invite,
+                                  accept: false,
                                 );
                               }
                             },
@@ -216,24 +234,20 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                     controller: _menuController,
                     items: [
                       BlocProvider.value(
-                        key: ValueKey((invite.jid, 'block')),
                         value: locate<BlocklistCubit>(),
-                        child: BlockMenuItem(
-                          jid: invite.jid,
-                          transport: MessageTransport.xmpp,
-                        ),
+                        child: _RosterInviteBlockAction(invite: invite),
                       ),
-                      BlocProvider.value(
-                        key: ValueKey((invite.jid, 'report-spam')),
-                        value: locate<BlocklistCubit>(),
-                        child: ReportSpamMenuItem(
-                          jid: invite.jid,
-                          transport: MessageTransport.xmpp,
+                      if (canReport)
+                        BlocProvider.value(
+                          value: locate<BlocklistCubit>(),
+                          child: _RosterInviteBlockAction(
+                            invite: invite,
+                            reportReason: SpamReportReason.spam,
+                          ),
                         ),
-                      ),
                     ],
                     child: AxiCollectionItem(
-                      itemKey: (invite.jid, _RequestControl.menu),
+                      itemKey: (invite.key, _RequestControl.menu),
                       builder: (context, focusNode) => AxiIconButton.ghost(
                         focusNode: focusNode,
                         skipTraversal: true,
@@ -247,7 +261,8 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                 ],
               ),
               if (actionState is RosterActionFailure &&
-                  actionState.jid == invite.jid) ...[
+                  actionState.jid == invite.jid &&
+                  actionState.accountJid == invite.accountJid) ...[
                 SizedBox(height: context.spacing.s),
                 Semantics(
                   liveRegion: true,
@@ -260,6 +275,46 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                 ),
               ],
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _RosterInviteBlockAction extends StatelessWidget {
+  const _RosterInviteBlockAction({required this.invite, this.reportReason});
+
+  final Invite invite;
+  final SpamReportReason? reportReason;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<BlocklistCubit, BlocklistState, bool>(
+      selector: (state) => state is BlocklistLoading,
+      builder: (context, busy) {
+        final offlineReason = context.rosterContactOfflineReason(
+          invite.accountJid,
+        );
+        return AxiMenuItem(
+          action: AxiMenuAction(
+            key: (invite.key, reportReason),
+            label: reportReason == null
+                ? context.l10n.blocklistBlock
+                : context.l10n.chatReportSpam,
+            destructive: true,
+            disabledReason: offlineReason,
+            onPressed: busy || offlineReason != null
+                ? null
+                : () => context.read<BlocklistCubit>().blockRosterPeer(
+                    accountJid: invite.accountJid,
+                    peerJid: invite.jid,
+                    reportReason: reportReason,
+                  ),
+            leading: Icon(
+              reportReason == null ? LucideIcons.userX : LucideIcons.flag,
+              color: context.colorScheme.destructive,
+            ),
           ),
         );
       },

@@ -16,7 +16,7 @@ final class RosterViewCriteria extends Equatable {
   List<Object?> get props => [query, sort];
 }
 
-enum RosterActionType { add, remove, reject }
+enum RosterActionType { add, remove, accept, reject }
 
 enum RosterFailureReason { invalidJid, addFailed, removeFailed, rejectFailed }
 
@@ -32,23 +32,33 @@ final class RosterActionIdle extends RosterActionState {
 }
 
 final class RosterActionLoading extends RosterActionState {
-  const RosterActionLoading({required this.action, required this.jid});
+  const RosterActionLoading({
+    required this.action,
+    required this.jid,
+    this.accountJid,
+  });
 
   final RosterActionType action;
   final String jid;
+  final String? accountJid;
 
   @override
-  List<Object?> get props => [action, jid];
+  List<Object?> get props => [action, jid, accountJid];
 }
 
 final class RosterActionSuccess extends RosterActionState {
-  const RosterActionSuccess({required this.action, required this.jid});
+  const RosterActionSuccess({
+    required this.action,
+    required this.jid,
+    this.accountJid,
+  });
 
   final RosterActionType action;
   final String jid;
+  final String? accountJid;
 
   @override
-  List<Object?> get props => [action, jid];
+  List<Object?> get props => [action, jid, accountJid];
 }
 
 final class RosterActionFailure extends RosterActionState {
@@ -56,14 +66,16 @@ final class RosterActionFailure extends RosterActionState {
     required this.action,
     required this.jid,
     required this.reason,
+    this.accountJid,
   });
 
   final RosterActionType action;
   final String jid;
+  final String? accountJid;
   final RosterFailureReason reason;
 
   @override
-  List<Object?> get props => [action, jid, reason];
+  List<Object?> get props => [action, jid, accountJid, reason];
 }
 
 final class RosterState extends Equatable {
@@ -123,10 +135,12 @@ final class RosterState extends Equatable {
 }
 
 extension RosterStateActionLoading on RosterState {
-  bool isRosterJidLoading(String jid) {
+  bool isRosterJidLoading(String jid, {String? accountJid}) {
     final key = _rosterActionJidKey(jid);
     return loadingActions.any(
-      (action) => _rosterActionJidKey(action.jid) == key,
+      (action) =>
+          action.accountJid == accountJid &&
+          _rosterActionJidKey(action.jid) == key,
     );
   }
 
@@ -134,6 +148,7 @@ extension RosterStateActionLoading on RosterState {
     return loadingActions.any(
       (loading) =>
           loading.action == action.action &&
+          loading.accountJid == action.accountJid &&
           _rosterActionJidKey(loading.jid) == _rosterActionJidKey(action.jid),
     );
   }
@@ -167,7 +182,11 @@ extension RosterStateActionLoading on RosterState {
 
 extension on RosterActionLoading {
   RosterActionLoading get normalized {
-    return RosterActionLoading(action: action, jid: _rosterActionJidKey(jid));
+    return RosterActionLoading(
+      action: action,
+      jid: _rosterActionJidKey(jid),
+      accountJid: accountJid,
+    );
   }
 }
 

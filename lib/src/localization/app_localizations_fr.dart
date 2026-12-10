@@ -9909,7 +9909,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get contactsSortRecentlyAdded => 'Ajoutés récemment';
 
   @override
-  String get contactsSortRecentlyTalkedTo => 'Conversations récentes';
+  String get contactsSortRecentlyMessaged => 'Messages récents';
+
+  @override
+  String get contactsSaveDestination => 'Enregistrer dans';
+
+  @override
+  String get contactsAutomaticDestination => 'Automatique';
+
+  @override
+  String contactsAlreadyInRoster(String account) {
+    return 'Ce contact figure déjà dans la liste XMPP de $account.';
+  }
 
   @override
   String contactsRosterAccount(String account) {

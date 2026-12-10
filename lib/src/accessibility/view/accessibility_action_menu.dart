@@ -463,12 +463,12 @@ List<AccessibilityMenuSection> _inviteSectionsFor(
   final l10n = context.l10n;
   final items = <AccessibilityMenuItem>[];
   for (final invite in state.invites) {
-    final dismissId = 'invite-${invite.jid}';
+    final dismissId = 'invite-${invite.accountJid}/${invite.jid}';
     items.addAll([
       AccessibilityMenuItem(
-        id: 'invite-accept-${invite.jid}',
+        id: 'invite-accept-${invite.accountJid}/${invite.jid}',
         label: l10n.accessibilityAcceptInvite,
-        description: invite.jid,
+        description: l10n.commonLabeledValue(invite.jid, invite.accountJid),
         kind: AccessibilityMenuItemKind.inviteDecision,
         action: AccessibilityInviteDecisionAction(invite: invite, accept: true),
         icon: Icons.person_add_alt,
@@ -476,9 +476,9 @@ List<AccessibilityMenuSection> _inviteSectionsFor(
         dismissId: dismissId,
       ),
       AccessibilityMenuItem(
-        id: 'invite-reject-${invite.jid}',
+        id: 'invite-reject-${invite.accountJid}/${invite.jid}',
         label: l10n.accessibilityInviteDismissed,
-        description: invite.jid,
+        description: l10n.commonLabeledValue(invite.jid, invite.accountJid),
         kind: AccessibilityMenuItemKind.inviteDecision,
         action: AccessibilityInviteDecisionAction(
           invite: invite,

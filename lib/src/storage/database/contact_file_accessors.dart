@@ -174,13 +174,15 @@ class InvitesAccessor extends BaseAccessor<Invite, $InvitesTable>
   $InvitesTable get table => invites;
 
   @override
-  Future<Invite?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
+  Future<Invite?> selectOne((String, String) value) =>
+      (select(table)..where((row) => _matches(row, value))).getSingleOrNull();
 
   @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((item) => item.jid.equals(value))).go();
+  Future<void> deleteOne((String, String) value) =>
+      (delete(table)..where((row) => _matches(row, value))).go();
+
+  Expression<bool> _matches($InvitesTable row, (String, String) value) =>
+      row.accountJid.equals(value.$1) & row.jid.equals(value.$2);
 }
 
 @DriftAccessor(tables: [Contacts])

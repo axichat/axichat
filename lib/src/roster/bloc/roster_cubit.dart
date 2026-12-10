@@ -38,13 +38,24 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
   var _contactsCriteria = const RosterViewCriteria();
   var _invitesCriteria = const RosterViewCriteria();
 
-  int get inviteCount => _invites?.length ?? 0;
+  int get inviteCount => state.visibleInvites?.length ?? 0;
+
+  final _inviteActions = <Future<void>>{};
+
+  void updateInviteAccount(String? accountJid) {
+    if (accountJid == _inviteAccountJid) return;
+    _inviteAccountJid = accountJid;
+    _emitViewState();
+  }
+
+  String? _inviteAccountJid;
   var contacts = <String>{};
 
   @override
   Future<void> close() async {
     await _rosterSubscription.cancel();
     await _invitesSubscription.cancel();
+    await Future.wait(_inviteActions);
     return super.close();
   }
 
@@ -153,39 +164,53 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
     );
   }
 
-  Future<void> rejectContact({required String jid}) async {
+  Future<void> decideInvite(Invite invite, {required bool accept}) async {
+    final action = accept ? RosterActionType.accept : RosterActionType.reject;
     final loading = RosterActionLoading(
-      action: RosterActionType.reject,
-      jid: jid,
+      action: action,
+      jid: invite.jid,
+      accountJid: invite.accountJid,
     );
-    if (state.isRosterJidLoading(jid)) return;
-    emit(state.markRosterActionLoading(loading));
-    try {
-      await _rosterService.rejectSubscriptionRequest(jid);
-    } on XmppRosterException catch (_) {
-      emit(
-        state
-            .clearRosterActionLoading(loading)
-            .copyWith(
-              actionState: RosterActionFailure(
-                action: RosterActionType.reject,
-                jid: jid,
-                reason: RosterFailureReason.rejectFailed,
-              ),
-            ),
-      );
+    if (state.isRosterJidLoading(invite.jid, accountJid: invite.accountJid)) {
       return;
     }
-    emit(
-      state
-          .clearRosterActionLoading(loading)
-          .copyWith(
-            actionState: RosterActionSuccess(
-              action: RosterActionType.reject,
-              jid: jid,
-            ),
-          ),
-    );
+    emit(state.markRosterActionLoading(loading));
+    final operation = _finishInviteDecision(invite, loading, accept: accept);
+    _inviteActions.add(operation);
+    try {
+      await operation;
+    } finally {
+      _inviteActions.remove(operation);
+    }
+  }
+
+  Future<void> _finishInviteDecision(
+    Invite invite,
+    RosterActionLoading loading, {
+    required bool accept,
+  }) async {
+    RosterActionState? result;
+    try {
+      await _rosterService.decideRosterInvitation(invite, accept: accept);
+      result = RosterActionSuccess(
+        action: loading.action,
+        jid: invite.jid,
+        accountJid: invite.accountJid,
+      );
+    } on XmppException {
+      result = RosterActionFailure(
+        action: loading.action,
+        jid: invite.jid,
+        accountJid: invite.accountJid,
+        reason: accept
+            ? RosterFailureReason.addFailed
+            : RosterFailureReason.rejectFailed,
+      );
+    } finally {
+      emit(
+        state.clearRosterActionLoading(loading).copyWith(actionState: result),
+      );
+    }
   }
 
   void _handleRoster(List<RosterItem> items) {
@@ -252,6 +277,9 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
     RosterViewCriteria criteria,
   ) {
     Iterable<Invite> filtered = invites;
+    if (_inviteAccountJid case final accountJid?) {
+      filtered = filtered.where((invite) => invite.accountJid == accountJid);
+    }
     if (criteria.query.isNotEmpty) {
       filtered = filtered.where(
         (invite) => _matchesInviteQuery(invite, criteria),
@@ -276,6 +304,7 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
   bool _matchesInviteQuery(Invite invite, RosterViewCriteria criteria) {
     final query = criteria.query;
     return invite.title.toLowerCase().contains(query) ||
-        invite.jid.toLowerCase().contains(query);
+        invite.jid.toLowerCase().contains(query) ||
+        invite.accountJid.toLowerCase().contains(query);
   }
 }

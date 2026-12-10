@@ -3,21 +3,23 @@
 
 part of 'contacts_cubit.dart';
 
-enum ContactsSortOrder { alphabetical, recentlyAdded, recentlyTalkedTo }
+enum ContactsSortOrder { alphabetical, recentlyAdded, recentlyMessaged }
 
 final class ContactsViewCriteria extends Equatable {
   const ContactsViewCriteria({
     this.query = '',
     this.sort = ContactsSortOrder.alphabetical,
     this.filterId,
+    this.accountJid,
   });
 
   final String query;
   final ContactsSortOrder sort;
   final SearchFilterId? filterId;
+  final String? accountJid;
 
   @override
-  List<Object?> get props => [query, sort, filterId];
+  List<Object?> get props => [query, sort, filterId, accountJid];
 }
 
 enum ContactActionType {
@@ -39,6 +41,8 @@ enum ContactActionType {
 
 enum ContactFailureReason {
   invalidAddress,
+  alreadyInRoster,
+  rosterUnavailable,
   unavailable,
   addFailed,
   removeFailed,
@@ -130,7 +134,8 @@ final class ContactsState extends Equatable {
     final addressKey = contactDirectoryAddressKey(address);
     if (addressKey.isEmpty) return null;
     for (final contact in items ?? const <ContactDirectoryEntry>[]) {
-      if (contact.linkedAccountJid == null && contactDirectoryAddressKey(contact.address) == addressKey) {
+      if (contact.linkedAccountJid == null &&
+          contactDirectoryAddressKey(contact.address) == addressKey) {
         return contact.folderCollectionId;
       }
     }

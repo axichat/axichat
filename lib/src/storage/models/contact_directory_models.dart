@@ -46,6 +46,7 @@ class ContactDirectoryEntry extends Equatable {
     this.avatarPath,
     this.subscription,
     this.linkedAccountJid,
+    this.rosterAccountJid,
     this.addedAt,
     this.lastMessageAt,
   });
@@ -65,6 +66,7 @@ class ContactDirectoryEntry extends Equatable {
   final String? avatarPath;
   final Subscription? subscription;
   final String? linkedAccountJid;
+  final String? rosterAccountJid;
   final DateTime? addedAt;
   final DateTime? lastMessageAt;
 
@@ -144,6 +146,7 @@ class ContactDirectoryEntry extends Equatable {
     avatarPath: avatarPath,
     subscription: subscription,
     linkedAccountJid: linkedAccountJid,
+    rosterAccountJid: rosterAccountJid,
     addedAt: addedAt,
     lastMessageAt: lastMessageAt,
   );
@@ -165,6 +168,7 @@ class ContactDirectoryEntry extends Equatable {
     avatarPath,
     subscription,
     linkedAccountJid,
+    rosterAccountJid,
     addedAt,
     lastMessageAt,
   ];

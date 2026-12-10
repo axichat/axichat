@@ -16608,11 +16608,29 @@ abstract class AppLocalizations {
   /// **'Recently added'**
   String get contactsSortRecentlyAdded;
 
-  /// No description provided for @contactsSortRecentlyTalkedTo.
+  /// No description provided for @contactsSortRecentlyMessaged.
   ///
   /// In en, this message translates to:
-  /// **'Recently talked to'**
-  String get contactsSortRecentlyTalkedTo;
+  /// **'Recently messaged'**
+  String get contactsSortRecentlyMessaged;
+
+  /// No description provided for @contactsSaveDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to'**
+  String get contactsSaveDestination;
+
+  /// No description provided for @contactsAutomaticDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get contactsAutomaticDestination;
+
+  /// No description provided for @contactsAlreadyInRoster.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in the XMPP roster for {account}.'**
+  String contactsAlreadyInRoster(String account);
 
   /// No description provided for @contactsRosterAccount.
   ///

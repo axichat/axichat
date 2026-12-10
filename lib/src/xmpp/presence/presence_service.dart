@@ -129,10 +129,7 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _markSubscriptionApproved(String jid) async {
     await _dbOp<XmppDatabase>((db) async {
       final item = await db.getRosterItem(jid);
-      if (item == null) {
-        await db.deleteInvite(jid);
-        return;
-      }
+      if (item == null) return;
 
       final updatedSubscription = switch (item.subscription) {
         Subscription.both => Subscription.both,
@@ -146,12 +143,15 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
         subscription: updatedSubscription,
       );
       await db.updateRosterAsk(jid: jid, ask: null);
-      await db.deleteInvite(jid);
     });
   }
 
   Future<void> _markSubscriptionRevoked(String jid) async {
     await _dbOp<XmppDatabase>((db) async {
+      final accountJid = validatedBareAddress(myJid);
+      final peer = validatedBareAddress(jid);
+      if (accountJid == null || peer == null) return;
+      await db.deleteInvite(accountJid: accountJid, jid: peer);
       final item = await db.getRosterItem(jid);
       if (item == null) return;
 
@@ -167,7 +167,6 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
         subscription: updatedSubscription,
       );
       await db.updateRosterAsk(jid: jid, ask: null);
-      await db.deleteInvite(jid);
     });
   }
 
@@ -188,7 +187,6 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
         subscription: updatedSubscription,
       );
       await db.updateRosterAsk(jid: jid, ask: null);
-      await db.deleteInvite(jid);
     });
   }
 }

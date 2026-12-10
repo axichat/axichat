@@ -261,6 +261,29 @@ class BlocklistCubit extends Cubit<BlocklistState>
     );
   }
 
+  Future<void> blockRosterPeer({
+    required String accountJid,
+    required String peerJid,
+    SpamReportReason? reportReason,
+  }) async {
+    if (state is BlocklistLoading) return;
+    await _changeTargets(
+      operation: BlocklistOperation(
+        type: BlocklistOperationType.block,
+        address: peerJid,
+        targets: [
+          BlocklistTarget(
+            address: peerJid,
+            transport: MessageTransport.xmpp,
+            xmppAccountJid: accountJid,
+          ),
+        ],
+        reportReason: reportReason,
+      ),
+      expectedSessionEpoch: sessionEpoch,
+    );
+  }
+
   Future<void> setConversationBlocked({
     required String chatId,
     required bool blocked,

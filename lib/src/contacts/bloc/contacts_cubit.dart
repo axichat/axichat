@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -25,14 +26,23 @@ class ContactsCubit extends Cubit<ContactsState> {
     _contactsSubscription = _xmppService.contactDirectoryStream().listen(
       _handleContacts,
     );
+    _rosterAccountsSubscription = _xmppService
+        .contactRosterAccountsStream()
+        .listen((accounts) {
+          _rosterAccounts = accounts;
+          _emitViewState();
+        });
   }
 
   final XmppService _xmppService;
   EmailService? _emailService;
   late final StreamSubscription<List<ContactDirectoryEntry>>
   _contactsSubscription;
+  late final StreamSubscription<Set<String>> _rosterAccountsSubscription;
   List<ContactDirectoryEntry>? _items;
+  Set<String>? _rosterAccounts;
   var _criteria = const ContactsViewCriteria();
+  final _contactAdds = <Future<ContactActionState>>{};
 
   void updateEmailService(EmailService? emailService) {
     _emailService = emailService;
@@ -41,14 +51,21 @@ class ContactsCubit extends Cubit<ContactsState> {
   @override
   Future<void> close() async {
     await _contactsSubscription.cancel();
+    await _rosterAccountsSubscription.cancel();
+    await Future.wait(_contactAdds);
     return super.close();
   }
 
-  void updateCriteria({required String query, SearchFilterId? filterId}) {
+  void updateCriteria({
+    required String query,
+    SearchFilterId? filterId,
+    String? accountJid,
+  }) {
     final next = ContactsViewCriteria(
       query: query.trim().toLowerCase(),
       sort: _criteria.sort,
       filterId: filterId,
+      accountJid: accountJid,
     );
     if (next == _criteria) {
       return;
@@ -62,6 +79,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     _criteria = ContactsViewCriteria(
       query: _criteria.query,
       filterId: _criteria.filterId,
+      accountJid: _criteria.accountJid,
       sort: sort,
     );
     _emitViewState();
@@ -79,141 +97,111 @@ class ContactsCubit extends Cubit<ContactsState> {
     return chat.chatId;
   }
 
-  Future<void> addContact({
+  Future<List<ConversationAccountChoice>> xmppRosterChoices() =>
+      _xmppService.xmppConversationAccountChoices();
+
+  Future<ContactActionState?> addContact({
     required String address,
     String? displayName,
     required MessageTransport transport,
+    String? accountJid,
   }) async {
     final normalized = _normalizedContactAddress(address);
     if (normalized == null) {
-      emit(
-        state.copyWith(
-          actionState: ContactActionFailure(
-            action: ContactActionType.addContact,
-            address: address.trim(),
-            reason: ContactFailureReason.invalidAddress,
-          ),
-        ),
+      final failure = ContactActionFailure(
+        action: ContactActionType.addContact,
+        address: address.trim(),
+        reason: ContactFailureReason.invalidAddress,
       );
-      return;
+      emit(state.copyWith(actionState: failure));
+      return failure;
     }
     final loading = ContactActionLoading(
       action: ContactActionType.addContact,
       address: normalized,
+      accountJid: accountJid,
     );
-    if (state.isContactAddressLoading(normalized)) return;
+    if (state.isContactAddressLoading(normalized, accountJid: accountJid)) {
+      return null;
+    }
     emit(state.markContactActionLoading(loading));
-    final title = _trimmedText(displayName);
-    if (transport.isXmpp) {
-      try {
-        await _xmppService.addToRoster(jid: normalized, title: title);
-      } on XmppRosterException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.addFailed,
-                ),
-              ),
-        );
-        return;
-      }
-    } else {
-      final emailService = _emailService;
-      if (emailService == null) {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.unavailable,
-                ),
-              ),
-        );
-        return;
-      }
-      try {
-        await emailService.addContactAddress(
-          address: normalized,
-          displayName: title,
-        );
-      } on EmailServiceException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.addFailed,
-                ),
-              ),
-        );
-        return;
-      } on EmailProvisioningException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.addFailed,
-                ),
-              ),
-        );
-        return;
-      } on DeltaChatException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.addFailed,
-                ),
-              ),
-        );
-        return;
-      }
-    }
-    if (!transport.isXmpp && title != null) {
-      try {
-        await _xmppService.setContactDisplayNameOverride(
-          address: normalized,
-          displayName: title,
-        );
-      } on XmppException {
-        emit(
-          state
-              .clearContactActionLoading(loading)
-              .copyWith(
-                actionState: ContactActionFailure(
-                  action: ContactActionType.addContact,
-                  address: normalized,
-                  reason: ContactFailureReason.updateFailed,
-                ),
-              ),
-        );
-        return;
-      }
-    }
-    emit(
-      state
-          .clearContactActionLoading(loading)
-          .copyWith(
-            actionState: ContactActionSuccess(
-              action: ContactActionType.addContact,
-              address: normalized,
-            ),
-          ),
+    final operation = _saveContact(
+      loading: loading,
+      title: _trimmedText(displayName),
+      transport: transport,
     );
+    _contactAdds.add(operation);
+    try {
+      return await operation;
+    } finally {
+      _contactAdds.remove(operation);
+    }
+  }
+
+  Future<ContactActionState> _saveContact({
+    required ContactActionLoading loading,
+    required String? title,
+    required MessageTransport transport,
+  }) async {
+    final address = loading.address;
+    ContactActionState? result;
+    ContactActionFailure failure(ContactFailureReason reason) =>
+        ContactActionFailure(
+          reason: reason,
+          action: loading.action,
+          address: address,
+        );
+    try {
+      if (transport.isXmpp) {
+        final account = loading.accountJid;
+        if (account == null || !_xmppService.isRosterEditable(account)) {
+          return result = failure(ContactFailureReason.rosterUnavailable);
+        }
+        final added = await _xmppService.addRosterContact(
+          accountJid: account,
+          jid: address,
+          title: title,
+        );
+        if (added == RosterContactAddResult.alreadyExists) {
+          return result = failure(ContactFailureReason.alreadyInRoster);
+        }
+      } else {
+        final emailService = _emailService;
+        if (emailService == null) {
+          return result = failure(ContactFailureReason.unavailable);
+        }
+        await emailService.addContactAddress(
+          address: address,
+          displayName: title,
+        );
+        if (title != null) {
+          try {
+            await _xmppService.setContactDisplayNameOverride(
+              address: address,
+              displayName: title,
+            );
+          } on XmppException {
+            return result = failure(ContactFailureReason.updateFailed);
+          }
+        }
+      }
+      return result = ContactActionSuccess(
+        action: loading.action,
+        address: address,
+      );
+    } on XmppException {
+      return result = failure(ContactFailureReason.addFailed);
+    } on EmailServiceException {
+      return result = failure(ContactFailureReason.addFailed);
+    } on EmailProvisioningException {
+      return result = failure(ContactFailureReason.addFailed);
+    } on DeltaChatException {
+      return result = failure(ContactFailureReason.addFailed);
+    } finally {
+      emit(
+        state.clearContactActionLoading(loading).copyWith(actionState: result),
+      );
+    }
   }
 
   Future<void> removeContact(ContactDirectoryEntry contact) async {
@@ -993,6 +981,16 @@ class ContactsCubit extends Cubit<ContactsState> {
     Iterable<ContactDirectoryEntry> filtered = items.where(
       (item) => item.isSavedContact,
     );
+    final rosterAccounts = _rosterAccounts;
+    if (criteria.accountJid case final accountJid?
+        when rosterAccounts == null || rosterAccounts.contains(accountJid)) {
+      final principal = _xmppService.myJid;
+      filtered = filtered.where(
+        (item) => accountJid == principal
+            ? item.linkedAccountJid == null
+            : item.linkedAccountJid == accountJid,
+      );
+    }
     filtered = switch (criteria.filterId ?? SearchFilterId.all) {
       SearchFilterId.favorites => filtered.where((item) => item.favorited),
       SearchFilterId.xmpp => filtered.where((item) => item.hasXmppRoster),
@@ -1010,7 +1008,7 @@ class ContactsCubit extends Cubit<ContactsState> {
           a.addedAt,
           b.addedAt,
         ),
-        ContactsSortOrder.recentlyTalkedTo => _compareContactDates(
+        ContactsSortOrder.recentlyMessaged => _compareContactDates(
           a.lastMessageAt,
           b.lastMessageAt,
         ),

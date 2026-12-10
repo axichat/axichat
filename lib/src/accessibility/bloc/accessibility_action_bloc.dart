@@ -161,7 +161,9 @@ class AccessibilityActionBloc
 
   Set<String> _purgeDismissedHighlights(Set<String> dismissedHighlights) {
     final pruned = Set<String>.of(dismissedHighlights);
-    final validInviteIds = _invites.map((invite) => 'invite-${invite.jid}');
+    final validInviteIds = _invites.map(
+      (invite) => 'invite-${invite.accountJid}/${invite.jid}',
+    );
     pruned.removeWhere(
       (id) => id.startsWith('invite-') && !validInviteIds.contains(id),
     );
@@ -230,11 +232,7 @@ class AccessibilityActionBloc
   Future<void> decideInvite(Invite invite, {required bool accept}) async {
     final roster = _rosterService;
     if (roster == null) throw const FormatException('Roster is unavailable.');
-    if (accept) {
-      await roster.addToRoster(jid: invite.jid, title: invite.title);
-    } else {
-      await roster.rejectSubscriptionRequest(invite.jid);
-    }
+    await roster.decideRosterInvitation(invite, accept: accept);
   }
 
   void dismissHighlight(String highlightId) {

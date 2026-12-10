@@ -1455,6 +1455,61 @@ LIMIT 1
     await customStatement('DROP TABLE released_roster');
   }
 
+  Future<void> _repairEarlyV77Invites() async {
+    if (await _tableHasColumn('invites', 'account_jid')) return;
+
+    await _validateAdoptedTable(
+      tableName: 'invites',
+      expectedColumns: const [
+        (
+          name: 'jid',
+          type: 'TEXT',
+          notNull: true,
+          defaultValue: null,
+          primaryKeyOrder: 1,
+        ),
+        (
+          name: 'title',
+          type: 'TEXT',
+          notNull: true,
+          defaultValue: null,
+          primaryKeyOrder: 0,
+        ),
+      ],
+    );
+    await _migrateUnscopedInvites(
+      Migrator(this),
+      migrations.Schema77(database: this),
+    );
+  }
+
+  Future<void> _migrateUnscopedInvites(
+    Migrator m,
+    migrations.Schema77 schema,
+  ) async {
+    await customStatement('ALTER TABLE invites RENAME TO released_invites');
+    await m.createTable(schema.invites);
+    final requests = await customSelect(
+      'SELECT jid, title FROM released_invites ORDER BY jid',
+    ).get();
+    for (final request in requests) {
+      final storedJid = request.read<String>('jid');
+      final validated = validatedBareAddress(storedJid);
+      await customStatement(
+        'INSERT INTO invites (account_jid, jid, title) VALUES (?, ?, ?) '
+        'ON CONFLICT (account_jid, jid) DO UPDATE SET title = excluded.title '
+        'WHERE excluded.jid = ?',
+        [
+          principalAccountJid,
+          validated == null ? storedJid : _normalizeXmppAccountJid(validated),
+          request.read<String>('title'),
+          storedJid,
+        ],
+      );
+    }
+    await customStatement('DROP TABLE released_invites');
+  }
+
   Future<void> _migrateFrom76To77(
     Migrator m,
     migrations.Schema77 schema, {
@@ -1463,6 +1518,8 @@ LIMIT 1
     await _dropMessageSearchInfrastructure();
     await m.createTable(schema.emailBlockRetractions);
     await _canonicalizeReleasedRoster(m, schema);
+    await _migrateUnscopedInvites(m, schema);
+
     await customStatement(
       'UPDATE chats SET spam = 0, spam_updated_at = NULL WHERE spam = 1',
     );
@@ -1632,7 +1689,12 @@ LIMIT 1
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON');
         if (!details.wasCreated) {
-          await transaction(_canonicalizeBlocklistKeys);
+          await transaction(() async {
+            if (details.versionBefore == 77 && details.versionNow == 77) {
+              await _repairEarlyV77Invites();
+            }
+            await _canonicalizeBlocklistKeys();
+          });
         }
       },
     );

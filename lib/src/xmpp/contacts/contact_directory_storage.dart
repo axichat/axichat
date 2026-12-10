@@ -23,6 +23,22 @@ mixin ContactDirectoryStorage
     );
   }
 
+  Stream<Set<String>> contactRosterAccountsStream() =>
+      createSingleItemStream<Set<String>, XmppDatabase>(
+        watchFunction: (db) async {
+          final principal = myJid;
+          if (principal == null) throw XmppAbortedException();
+          return db
+              .watchLinkedXmppAccounts(principalJid: principal)
+              .map(
+                (accounts) => {
+                  principal,
+                  for (final account in accounts) account.accountJid,
+                },
+              );
+        },
+      );
+
   Future<List<ContactDirectoryEntry>> loadContactDirectorySnapshot() async {
     return await _dbOpReturning<XmppDatabase, List<ContactDirectoryEntry>>(
       (db) => db.getContactDirectoryEntries(),
@@ -34,8 +50,6 @@ mixin ContactDirectoryStorage
       watchFunction: (db) async => db.watchActiveContactFolderRules(),
     );
   }
-
-  final AsyncQueue _contactMembershipOperations = AsyncQueue();
 
   bool canManageChatContact(Chat chat) {
     if (validatedBareAddress(myJid) == null ||
@@ -52,7 +66,7 @@ mixin ContactDirectoryStorage
   }
 
   bool canEditRosterForAccount(String accountJid) =>
-      protocolActionsReady && _connectionForAccount(accountJid) != null;
+      isRosterEditable(accountJid);
 
   Future<Chat> loadLinkedRosterConversation({
     required String accountJid,
@@ -81,7 +95,7 @@ mixin ContactDirectoryStorage
     required String peerJid,
     required bool contact,
     String? title,
-  }) => _contactMembershipOperations.run(
+  }) => _rosterEdits.run(
     () => _editLinkedRosterContact(
       accountJid: accountJid,
       peerJid: peerJid,
@@ -94,7 +108,7 @@ mixin ContactDirectoryStorage
     required String accountJid,
     required String peerJid,
     required String title,
-  }) => _contactMembershipOperations.run(
+  }) => _rosterEdits.run(
     () => _editLinkedRosterContact(
       accountJid: accountJid,
       peerJid: peerJid,
@@ -166,7 +180,7 @@ mixin ContactDirectoryStorage
 
   Future<void> setChatContact({required String chatId, required bool contact}) {
     final operationEpoch = lifecycleEpoch;
-    return _contactMembershipOperations.run(() async {
+    return _rosterEdits.run(() async {
       _requireChatSettingsSession(operationEpoch);
       final chat = await applyStoredChatSettings(
         await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
@@ -215,9 +229,7 @@ mixin ContactDirectoryStorage
     final operationEpoch = lifecycleEpoch;
     final peerJid = validatedBareAddress(address);
     if (peerJid == null) throw XmppContactDirectoryException();
-    return _contactMembershipOperations.run(
-      () => _removeSavedContact(peerJid, operationEpoch),
-    );
+    return _rosterEdits.run(() => _removeSavedContact(peerJid, operationEpoch));
   }
 
   Future<void> _removeSavedContact(String peerJid, int operationEpoch) async {
