@@ -21,6 +21,13 @@ sealed class DraftState extends Equatable {
   final Set<int> sendingDraftIds;
   final Set<(String, int)> retryingSyncItems;
 
+  List<String> get accountJids => [
+    ...{
+      for (final draft in items ?? const <Draft>[])
+        for (final recipient in draft.recipients.values) ?recipient._accountKey,
+    },
+  ]..sort();
+
   bool isSendingOwner(String ownerId) => sendingOwnerIds.contains(ownerId);
 
   @override
@@ -32,6 +39,27 @@ sealed class DraftState extends Equatable {
     sendingDraftIds,
     retryingSyncItems,
   ];
+}
+
+extension on DraftRecipientData {
+  MessageTransport? get _accountTransport => switch (kind) {
+    DraftRecipientKind.xmpp => MessageTransport.xmpp,
+    DraftRecipientKind.email => MessageTransport.email,
+    DraftRecipientKind.address || DraftRecipientKind.legacy => null,
+  };
+
+  String? get _accountKey => switch (kind) {
+    DraftRecipientKind.xmpp => MessageTransport.xmpp.addressKey(accountJid),
+    DraftRecipientKind.email => MessageTransport.email.addressKey(
+      accountAddress,
+    ),
+    DraftRecipientKind.address || DraftRecipientKind.legacy => null,
+  };
+
+  bool _matchesAccount(String account) {
+    final selectedKey = _accountTransport?.addressKey(account);
+    return selectedKey != null && _accountKey == selectedKey;
+  }
 }
 
 final class DraftsAvailable extends DraftState {

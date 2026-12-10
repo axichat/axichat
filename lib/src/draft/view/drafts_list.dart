@@ -31,7 +31,7 @@ class DraftsList extends StatefulWidget {
   State<DraftsList> createState() => _DraftsListState();
 }
 
-enum _OlderDraftsStatus { idle, loading, checked, exhausted }
+enum _OlderDraftsStatus { idle, loading, exhausted }
 
 class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
@@ -40,20 +40,13 @@ class _DraftsListState extends State<DraftsList> {
 
   _OlderDraftsStatus? _olderStatus;
 
-  Future<void> _loadOlder({
-    required bool search,
-    required _OlderDraftsStatus previousStatus,
-  }) async {
+  Future<void> _loadOlder(_OlderDraftsStatus previousStatus) async {
     if (_olderStatus == _OlderDraftsStatus.loading) return;
     setState(() => _olderStatus = _OlderDraftsStatus.loading);
     var status = previousStatus;
     try {
-      final result = await context.read<DraftCubit>().loadOlderDrafts(
-        search: search,
-        active: () => mounted,
-      );
+      final result = await context.read<DraftCubit>().loadOlderDrafts();
       status = switch (result) {
-        DraftHistoryLoadResult.checked => _OlderDraftsStatus.checked,
         DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
         DraftHistoryLoadResult.failed => previousStatus,
       };
@@ -259,7 +252,6 @@ class _DraftsListState extends State<DraftsList> {
             (HomeBloc bloc) =>
                 bloc.state.draftSearchSnapshot(widget.accountJid),
           );
-          final searching = snapshot.query.isNotEmpty;
           final ready = context.canEditSynced;
           final canLoadHistory = context
               .watch<DraftCubit>()
@@ -280,9 +272,7 @@ class _DraftsListState extends State<DraftsList> {
             olderStatus: status,
             historyUnavailable: historyUnavailable,
             physics: widget.physics,
-            onOlder: ready && canLoadHistory
-                ? () => _loadOlder(search: searching, previousStatus: status)
-                : null,
+            onOlder: ready && canLoadHistory ? () => _loadOlder(status) : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
             openingDraftIds: _openingDraftIds,
             deletingDraftIds: _deletingDraftIds,
@@ -515,8 +505,6 @@ class _OlderDraftsFooter extends StatelessWidget {
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
               child: Text(switch (status) {
                 _OlderDraftsStatus.loading => l10n.draftHistoryLoading,
-                _OlderDraftsStatus.checked =>
-                  searching ? l10n.draftSearchOlder : l10n.draftHistoryLoadMore,
                 _OlderDraftsStatus.exhausted => l10n.draftHistoryCheckAgain,
                 _ => searching ? l10n.draftSearchOlder : l10n.draftLoadOlder,
               }),
@@ -624,6 +612,19 @@ class _DraftListTileState extends State<_DraftListTile> {
     final desktop = EnvScope.of(context).isDesktopPlatform;
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
+    final timestampPainter = TextPainter(
+      text: TextSpan(text: timestampLabel, style: context.textTheme.metadata),
+      textDirection: direction,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final timestampSize = timestampPainter.size;
+    timestampPainter.dispose();
+    final timestampCutoutDepth =
+        timestampSize.height / 2 + textScaler.scale(spacing.xs);
+    final timestampCutoutWidth =
+        timestampSize.width + textScaler.scale(spacing.xs * 2);
+    final cutoutScale = textScaler.scale(1);
     final actionLabel = _actionsExpanded && !desktop
         ? context.l10n.commonClose
         : context.l10n.commonMoreOptions;
@@ -698,6 +699,19 @@ class _DraftListTileState extends State<_DraftListTile> {
                     )
                   : Semantics(expanded: _actionsExpanded, child: more),
             ),
+          CutoutSpec(
+            edge: CutoutEdge.bottom,
+            alignment: const AlignmentDirectional(0.52, 1).resolve(direction),
+            minimumRightClearance: spacing.xs,
+            depth: timestampCutoutDepth / cutoutScale,
+            thickness: timestampCutoutWidth / cutoutScale,
+            interiorClearance: 0,
+            cornerRadius: context.radii.container - spacing.xxs,
+            child: DraftModifiedTime(
+              timestamp: timestamp,
+              compactLabel: timestampLabel,
+            ),
+          ),
         ],
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -717,12 +731,13 @@ class _DraftListTileState extends State<_DraftListTile> {
                 start: spacing.s,
                 end: trailingInset,
                 top: spacing.s,
-                bottom: spacing.s,
+                bottom: spacing.s + timestampCutoutDepth,
               ),
-              titleWidget: _DraftHeading(
-                title: title,
-                date: timestampLabel,
-                modifiedAt: timestamp,
+              titleWidget: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.chatTitle,
               ),
               minTileHeight: sizing.chatTileMinHeight,
               minVerticalPadding: spacing.xs,
@@ -746,7 +761,7 @@ class _DraftListTileState extends State<_DraftListTile> {
                       padding: EdgeInsetsDirectional.only(
                         start: spacing.s,
                         end: trailingInset,
-                        bottom: spacing.s,
+                        bottom: spacing.s + timestampCutoutDepth,
                       ),
                       child: AxiMenu.inline(actions: widget.actions),
                     )
@@ -757,56 +772,6 @@ class _DraftListTileState extends State<_DraftListTile> {
       ).withTapBounce(),
     );
   }
-}
-
-class _DraftHeading extends StatelessWidget {
-  const _DraftHeading({
-    required this.title,
-    required this.date,
-    required this.modifiedAt,
-  });
-
-  final String title;
-  final String date;
-  final DateTime modifiedAt;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final titleText = Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: context.textTheme.chatTitle,
-      );
-      final dateText = DraftModifiedTime(
-        timestamp: modifiedAt,
-        compactLabel: date,
-      );
-      final datePainter = TextPainter(
-        text: TextSpan(text: date, style: context.textTheme.metadata),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      final dateFits = datePainter.width <= constraints.maxWidth / 3;
-      datePainter.dispose();
-      if (!dateFits) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [titleText, dateText],
-        );
-      }
-      return Row(
-        spacing: context.spacing.s,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(child: titleText),
-          dateText,
-        ],
-      );
-    },
-  );
 }
 
 class _DraftPreview extends StatelessWidget {

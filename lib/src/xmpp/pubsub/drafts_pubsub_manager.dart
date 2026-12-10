@@ -1627,7 +1627,18 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
-  fetchSnapshot() async {
+  fetchSnapshot() => _fetchDraftSnapshot();
+
+  Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
+  readHistory({required bool emitOperationEvents}) => syncOperation.run(
+    visible: emitOperationEvents,
+    emit: getAttributes().sendEvent,
+    action: () => _fetchDraftSnapshot(readableHistoryOnly: true),
+    succeeded: (snapshot) => snapshot.isSuccess && snapshot.isComplete,
+  );
+
+  Future<({List<DraftSyncItem> items, bool isSuccess, bool isComplete})>
+  _fetchDraftSnapshot({bool readableHistoryOnly = false}) async {
     final snapshot = Object();
     final unsupported = <String>{};
     _activeSnapshot = snapshot;
@@ -1655,7 +1666,8 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     return (
       items: result.items,
       isSuccess: result.isSuccess,
-      isComplete: result.isComplete && unsupported.isEmpty,
+      isComplete:
+          result.isComplete && (readableHistoryOnly || unsupported.isEmpty),
     );
   }
 

@@ -298,6 +298,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               retry.issue.value.itemId: retry.issue,
             for (final issue in _syncIssues) issue.value.itemId: issue,
           }.values.where((issue) {
+            if (issue.value.kind != DraftReplicaKind.content) return true;
             if (issue.editableDraftId case final draftId?) {
               final draft = draftsById[draftId];
               return draft != null &&
@@ -307,7 +308,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                       issue.value.counter &&
                   _matchesAccountFilter(draft.recipients.values);
             }
-            if (searchingDrafts ||
+            if (_searchSnapshot.query.isNotEmpty ||
                 (_searchSnapshot.filterAttachmentsOnly &&
                     issue.value.document?.hasAttachments != true)) {
               return false;
@@ -328,7 +329,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return List<DraftSyncIssueEntry>.unmodifiable(issues);
   }
 
-  int _searchGeneration = 0;
   DraftSearchSnapshot _searchSnapshot = const DraftSearchSnapshot(
     query: '',
     filterAttachmentsOnly: false,
@@ -374,7 +374,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   @override
   Future<void> close() async {
-    _searchGeneration++;
     await Future.wait(
       _syncRetries.values.map((retry) async {
         try {
@@ -394,7 +393,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (_searchSnapshot == snapshot) {
       return;
     }
-    _searchGeneration++;
     _searchSnapshot = snapshot;
     final items = _items;
     if (items == null) return;
@@ -559,28 +557,18 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   bool get hasOlderDrafts => _messageService.hasOlderDrafts;
   bool get canLoadDraftHistory => _messageService.canLoadDraftHistory;
-  bool get searchingDrafts => _searchSnapshot.query.isNotEmpty;
 
-  Future<DraftHistoryLoadResult> loadOlderDrafts({
-    required bool search,
-    required bool Function() active,
-  }) async {
-    final generation = _searchGeneration;
-    var result = await _messageService.loadOlderDraftsPage();
-    while (result == DraftHistoryLoadResult.checked &&
-        search &&
-        generation == _searchGeneration &&
-        active() &&
-        searchingDrafts &&
-        hasOlderDrafts) {
-      result = await _messageService.loadOlderDraftsPage();
+  Future<DraftHistoryLoadResult> loadOlderDrafts() =>
+      _messageService.loadOlderDraftsPage();
+
+  Future<void> refreshSavedDrafts() async {
+    if (_messageService.protocolActionsReady) {
+      await _messageService.syncDraftsSnapshot(recent: true);
     }
-    return result;
   }
 
-  Future<bool> refreshSavedDrafts() async =>
-      _messageService.protocolActionsReady &&
-      await _messageService.syncDraftsSnapshot(recent: true);
+  Future<DraftRefreshResult> refreshDraftsFromServer() =>
+      _messageService.refreshDraftsFromServer();
 
   Future<Draft?> loadDraft(int id) => _serializeDraftMutation(
     draftId: id,
@@ -2018,23 +2006,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   bool _matchesAccountFilter(Iterable<DraftRecipientData> recipients) {
     final selectedAccount = _searchSnapshot.accountJid;
     if (selectedAccount == null) return true;
-    return recipients.any((recipient) {
-      final (transport, account) = switch (recipient.kind) {
-        DraftRecipientKind.xmpp => (
-          MessageTransport.xmpp,
-          recipient.accountJid,
-        ),
-        DraftRecipientKind.email => (
-          MessageTransport.email,
-          recipient.accountAddress,
-        ),
-        DraftRecipientKind.address || DraftRecipientKind.legacy => (null, null),
-      };
-      if (transport == null || account == null) return false;
-      final selectedKey = transport.addressKey(selectedAccount);
-      return selectedKey != null &&
-          transport.addressKey(account) == selectedKey;
-    });
+    return recipients.any(
+      (recipient) => recipient._matchesAccount(selectedAccount),
+    );
   }
 
   List<Draft>? get _visibleItems {

@@ -105,7 +105,6 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required bool older,
     required int epoch,
     bool restartIfExhausted = false,
-    bool keepOlderPosition = false,
     Duration? readTimeout,
     bool Function(String)? includeItemId,
   }) async {
@@ -142,10 +141,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         (older ||
             previous == null ||
             previous.epoch != epoch ||
-            ((!keepOlderPosition ||
-                    (previous.seenItemIds.isEmpty &&
-                        previous.inventoryCursor == null)) &&
-                (previous.headId != page.headId || page.headId == null)))) {
+            previous.headId != page.headId ||
+            page.headId == null)) {
       _historyPage = page;
     }
     if (_historyPage?.epoch == epoch && result.items.isNotEmpty) {
@@ -736,6 +733,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
 
   Future<({bool success, TPayload? item})> readLatestItem({
     required Duration timeout,
+    String? expectedItemId,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
@@ -748,13 +746,21 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           timeout,
           onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
         );
-    if (response.isType<mox.PubSubError>()) return failed;
+    if (response.isType<mox.PubSubError>()) {
+      final error = response.get<mox.PubSubError>();
+      _traceSync('read-latest', error.runtimeType);
+      if (treatMissingNodeAsEmptySnapshot && error.indicatesMissingNode) {
+        return (success: true, item: null);
+      }
+      return failed;
+    }
     final items = response.get<List<mox.PubSubItem>>();
     if (items.isEmpty) return (success: true, item: null);
     if (items.length != 1) return failed;
     final item = items.single;
     final payload = item.payload;
     if (item.id.trim().isEmpty ||
+        (expectedItemId != null && item.id != expectedItemId) ||
         item.node != nodeId ||
         !item.hasValidOwnerPublisher(host)) {
       return failed;

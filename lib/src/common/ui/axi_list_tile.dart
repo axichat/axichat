@@ -118,6 +118,11 @@ class _AxiListTileState extends State<AxiListTile> {
     widget.onPressedChange?.call(value);
   }
 
+  void _setFocused(bool value) {
+    setState(() => _focused = value);
+    widget.onFocusChange?.call(value);
+  }
+
   bool get _interactive =>
       widget.onTap != null || widget.onLongPress != null || widget.busy;
 
@@ -343,17 +348,24 @@ class _AxiListTileState extends State<AxiListTile> {
         autofocus: widget.autofocus,
         skipTraversal: widget.skipTraversal,
         selected: widget.selected,
-        onFocusChange: (value) {
-          setState(() => _focused = value);
-          widget.onFocusChange?.call(value);
-        },
+        onFocusChange: _setFocused,
+        child: child,
+      );
+    } else if (widget.focusNode case final focusNode?) {
+      child = Focus(
+        focusNode: focusNode,
+        autofocus: widget.autofocus,
+        skipTraversal: widget.skipTraversal,
+        onFocusChange: _setFocused,
         child: child,
       );
     }
     if (widget.menuItems != null) {
       child = AxiContextMenuRegion(items: widget.menuItems!, child: child);
     }
-    if (_interactive || widget.menuItems?.isNotEmpty == true) {
+    if (_interactive ||
+        widget.focusNode != null ||
+        widget.menuItems?.isNotEmpty == true) {
       child = SelectionContainer.disabled(child: child);
     }
     return child;

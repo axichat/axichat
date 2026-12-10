@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -172,9 +174,14 @@ IconData _chatsFilterIconData(SearchFilterId id) {
 }
 
 class ChatsAccountFilterButton extends StatefulWidget {
-  const ChatsAccountFilterButton({super.key, required this.locate});
+  const ChatsAccountFilterButton({
+    super.key,
+    required this.locate,
+    this.draftAccountJids = const [],
+  });
 
   final T Function<T>() locate;
+  final List<String> draftAccountJids;
 
   @override
   State<ChatsAccountFilterButton> createState() =>
@@ -183,6 +190,18 @@ class ChatsAccountFilterButton extends StatefulWidget {
 
 class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
   final AxiPopoverController _controller = AxiPopoverController();
+
+  void _selectAccount(String? accountJid) {
+    unawaited(
+      widget.draftAccountJids.isEmpty
+          ? widget.locate<ChatsCubit>().selectAccount(accountJid)
+          : widget.locate<ChatsCubit>().selectAccount(
+              accountJid,
+              draftAccountJids: widget.draftAccountJids,
+            ),
+    );
+    _controller.hide();
+  }
 
   @override
   void dispose() {
@@ -195,6 +214,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
     bloc: widget.locate<ChatsCubit>(),
     builder: (context, state) {
       final l10n = context.l10n;
+      final accountJids = {...state.accountJids, ...widget.draftAccountJids};
       final tooltip = state.accountFilterJid == null
           ? l10n.chatsFilterAccounts
           : l10n.commonLabeledValue(
@@ -204,6 +224,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
+        scrollableMenu: true,
         padding: EdgeInsets.zero,
         decoration: ShadDecoration.none,
         shadows: const <BoxShadow>[],
@@ -220,10 +241,8 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
               ? _ChatsAccountFilterMenu(
                   locate: widget.locate,
                   state: state,
-                  onSelected: (accountJid) {
-                    widget.locate<ChatsCubit>().selectAccount(accountJid);
-                    _controller.hide();
-                  },
+                  accountJids: accountJids,
+                  onSelected: _selectAccount,
                   onHistory: () {
                     _controller.hide();
                     showHistoryImport(context);
@@ -242,10 +261,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                       trailing: state.accountFilterJid == null
                           ? const Icon(LucideIcons.check)
                           : null,
-                      onPressed: () {
-                        widget.locate<ChatsCubit>().selectAccount(null);
-                        _controller.hide();
-                      },
+                      onPressed: () => _selectAccount(null),
                     ),
                     AxiMenuAction(
                       key: "import-history",
@@ -256,17 +272,14 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                         showHistoryImport(context);
                       },
                     ),
-                    for (final accountJid in state.accountJids)
+                    for (final accountJid in accountJids)
                       AxiMenuAction(
                         key: accountJid,
                         label: accountJid,
                         trailing: state.accountFilterJid == accountJid
                             ? const Icon(LucideIcons.check)
                             : null,
-                        onPressed: () {
-                          widget.locate<ChatsCubit>().selectAccount(accountJid);
-                          _controller.hide();
-                        },
+                        onPressed: () => _selectAccount(accountJid),
                       ),
                   ],
                 ),
@@ -309,6 +322,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
   const _ChatsAccountFilterMenu({
     required this.locate,
     required this.state,
+    required this.accountJids,
     required this.onSelected,
     required this.onManage,
     required this.onHistory,
@@ -316,6 +330,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
 
   final T Function<T>() locate;
   final ChatsState state;
+  final Set<String> accountJids;
   final ValueChanged<String?> onSelected;
   final ValueChanged<String> onManage;
   final VoidCallback onHistory;
@@ -327,6 +342,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
       if (!settings.endpointConfig.xmppEnabled || profile.jid.isEmpty) {
         return _ChatsAccountFilterActions(
           state: state,
+          accountJids: accountJids,
           onSelected: onSelected,
           onManage: onManage,
           onHistory: onHistory,
@@ -341,6 +357,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
         child: BlocBuilder<LinkedXmppAccountsCubit, LinkedXmppAccountsState>(
           builder: (context, linkedAccounts) => _ChatsAccountFilterActions(
             state: state,
+            accountJids: accountJids,
             linkedAccounts: linkedAccounts,
             onSelected: onSelected,
             onManage: onManage,
@@ -355,6 +372,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
 class _ChatsAccountFilterActions extends StatelessWidget {
   const _ChatsAccountFilterActions({
     required this.state,
+    required this.accountJids,
     required this.onSelected,
     required this.onManage,
     required this.onHistory,
@@ -362,6 +380,7 @@ class _ChatsAccountFilterActions extends StatelessWidget {
   });
 
   final ChatsState state;
+  final Set<String> accountJids;
   final ValueChanged<String?> onSelected;
   final ValueChanged<String> onManage;
   final VoidCallback onHistory;
@@ -400,7 +419,7 @@ class _ChatsAccountFilterActions extends StatelessWidget {
                       ),
                       onPressed: () => onSelected(null),
                     ),
-                    for (final accountJid in state.accountJids)
+                    for (final accountJid in accountJids)
                       AxiMenuAction(
                         key: accountJid,
                         label: accountJid,
