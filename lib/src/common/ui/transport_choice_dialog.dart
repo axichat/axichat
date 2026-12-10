@@ -47,7 +47,7 @@ Future<
   ({
     List<ComposerRecipient> recipients,
     ComposerSendSource source,
-    bool accountConfirmed,
+    EmailSendConfirmationDecision? emailConfirmation,
   })?
 >
 prepareMessageSend(
@@ -56,6 +56,7 @@ prepareMessageSend(
   ExistingSendConversation? conversation,
   String? suggestedAccount,
   bool confirmSourceAccount = false,
+  ({String body, List<String> attachmentNames})? emailPreview,
 }) async {
   final prepared = <ComposerRecipient>[
     for (final recipient in recipients)
@@ -93,7 +94,7 @@ prepareMessageSend(
     return (
       recipients: snapshot,
       source: conversation,
-      accountConfirmed: false,
+      emailConfirmation: null,
     );
   }
   final requiredAccounts = <String>{};
@@ -144,22 +145,29 @@ prepareMessageSend(
     return (
       recipients: snapshot,
       source: ChosenSendAccount(available.single.address),
-      accountConfirmed: false,
+      emailConfirmation: null,
     );
   }
-  final account = await showConversationAccountDialog(
+  final selection = await _showConversationAccountDialog(
     context,
     confirmSend: true,
     selectedAccount: suggestedAccount,
     preselectSingleAvailableAccount:
         !confirmSourceAccount || suggestedAccount == null,
     accounts: scoped,
+    review: emailPreview == null || !included.hasEmailRecipients
+        ? null
+        : (
+            recipients: included.visibleRecipientAddresses,
+            body: emailPreview.body,
+            attachmentNames: emailPreview.attachmentNames,
+          ),
   );
-  if (!context.mounted || account == null) return null;
+  if (!context.mounted || selection == null) return null;
   return (
     recipients: snapshot,
-    source: ChosenSendAccount(account),
-    accountConfirmed: true,
+    source: ChosenSendAccount(selection.account),
+    emailConfirmation: selection.emailConfirmation,
   );
 }
 
@@ -577,12 +585,39 @@ Future<String?> showConversationAccountDialog(
   String? title,
   bool confirmSend = false,
   bool preselectSingleAvailableAccount = true,
+}) async {
+  final selection = await _showConversationAccountDialog(
+    context,
+    accounts: accounts,
+    selectedAccount: selectedAccount,
+    transport: transport,
+    title: title,
+    confirmSend: confirmSend,
+    preselectSingleAvailableAccount: preselectSingleAvailableAccount,
+  );
+  return selection?.account;
+}
+
+Future<({String account, EmailSendConfirmationDecision? emailConfirmation})?>
+_showConversationAccountDialog(
+  BuildContext context, {
+  required List<ConversationAccountChoice> accounts,
+  String? selectedAccount,
+  MessageTransport? transport,
+  String? title,
+  required bool confirmSend,
+  required bool preselectSingleAvailableAccount,
+  ({List<String> recipients, String body, List<String> attachmentNames})?
+  review,
 }) {
   final available = accounts
       .where((account) => account.isAvailable)
       .toList(growable: false);
   if (!confirmSend && accounts.length == 1 && available.length == 1) {
-    return Future.value(available.single.address);
+    return Future.value((
+      account: available.single.address,
+      emailConfirmation: null,
+    ));
   }
   String? selected = available
       .where(
@@ -596,13 +631,18 @@ Future<String?> showConversationAccountDialog(
       preselectSingleAvailableAccount) {
     selected = available.single.address;
   }
+  final showReview = review != null && available.isNotEmpty;
+  var dontShowAgain = false;
   final locate = context.read;
-  return showFadeScaleDialog<String>(
+  return showFadeScaleDialog<
+    ({String account, EmailSendConfirmationDecision? emailConfirmation})
+  >(
     context: context,
     builder: (context) => BlocProvider.value(
       value: locate<ProfileCubit>(),
       child: StatefulBuilder(
         builder: (context, setSelection) {
+          final l10n = context.l10n;
           final options = Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -621,59 +661,94 @@ Future<String?> showConversationAccountDialog(
                   confirmSend: confirmSend,
                   onOpen: confirmSend
                       ? null
-                      : () => Navigator.of(context).pop(account.address),
+                      : () => Navigator.of(context).pop((
+                          account: account.address,
+                          emailConfirmation: null,
+                        )),
                 ),
             ],
           );
+          final accountRows = confirmSend && available.isNotEmpty
+              ? RadioGroup<String>(
+                  groupValue: selected,
+                  onChanged: (address) =>
+                      setSelection(() => selected = address),
+                  child: options,
+                )
+              : options;
           return AxiDialog(
             constraints: BoxConstraints(
-              maxWidth: context.sizing.accountMenuMaxWidth,
+              maxWidth: showReview
+                  ? context.sizing.dialogMaxWidth
+                  : context.sizing.accountMenuMaxWidth,
             ),
             insetPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.l,
             ),
-            edgeToEdgeBody: accounts.isNotEmpty,
+            edgeToEdgeBody: accounts.isNotEmpty && !showReview,
             title: Text(
               available.isEmpty
                   ? (confirmSend
-                        ? context.l10n.noSendingAccountForRecipients
-                        : context.l10n.conversationAccountUnavailable)
-                  : title ?? context.l10n.chatForwardedFromLabel,
+                        ? l10n.noSendingAccountForRecipients
+                        : l10n.conversationAccountUnavailable)
+                  : showReview
+                  ? l10n.emailSendConfirmTitle
+                  : title ?? l10n.chatForwardedFromLabel,
               style: context.modalHeaderTextStyle,
             ),
             actions: [
               AxiButton.outline(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text(context.l10n.commonCancel),
+                child: Text(l10n.commonCancel),
               ),
               if (confirmSend && available.isNotEmpty)
                 AxiButton.primary(
-                  onPressed: selected == null
-                      ? null
-                      : () => Navigator.of(context).pop(selected),
-                  child: Text(context.l10n.commonSend),
+                  onPressed: switch (selected) {
+                    final account? => () => Navigator.of(context).pop((
+                      account: account,
+                      emailConfirmation: showReview
+                          ? EmailSendConfirmationDecision(
+                              confirmed: true,
+                              dontShowAgain: dontShowAgain,
+                            )
+                          : null,
+                    )),
+                    null => null,
+                  },
+                  child: Text(l10n.commonSend),
                 ),
             ],
-            child: accounts.isEmpty
+            child: showReview
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: context.spacing.s,
+                    children: [
+                      Text(
+                        l10n.chatForwardedFromLabel,
+                        style: context.textTheme.small,
+                      ),
+                      accountRows,
+                      EmailSendReviewContent(
+                        recipients: review.recipients,
+                        body: review.body,
+                        attachmentNames: review.attachmentNames,
+                        onDontShowAgainChanged: (value) =>
+                            dontShowAgain = value,
+                      ),
+                    ],
+                  )
+                : accounts.isEmpty
                 ? (confirmSend
                       ? const SizedBox.shrink()
-                      : AxiErrorText(
-                          context.l10n.conversationAccountUnavailable,
-                        ))
+                      : AxiErrorText(l10n.conversationAccountUnavailable))
                 : Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: context.spacing.xs,
                       vertical: context.spacing.s,
                     ),
-                    child: confirmSend && available.isNotEmpty
-                        ? RadioGroup<String>(
-                            groupValue: selected,
-                            onChanged: (address) =>
-                                setSelection(() => selected = address),
-                            child: options,
-                          )
-                        : options,
+                    child: accountRows,
                   ),
           );
         },

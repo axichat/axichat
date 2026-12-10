@@ -1258,12 +1258,21 @@ class DraftFormState extends State<DraftForm> {
   List<DraftRecipientSelection> _savedRecipientSelections() => _recipients
       .draftRecipientSelections(authoritativeRecipients: _draftRecipientsByKey);
 
-  Future<({ComposerSendSource source, bool accountConfirmed})?>
-  _selectSendingAccount() async {
+  Future<
+    ({
+      ComposerSendSource source,
+      EmailSendConfirmationDecision? emailConfirmation,
+    })?
+  >
+  _selectSendingAccount({
+    required ({String body, List<String> attachmentNames})? emailPreview,
+  }) async {
+    final draftSignature = _currentDraftSignature();
     try {
       final prepared = await prepareMessageSend(
         context,
         recipients: _recipients,
+        emailPreview: emailPreview,
         confirmSourceAccount:
             widget.quoteTarget != null || _forwardedBlocks.isNotEmpty,
         suggestedAccount: widget.quoteTarget != null
@@ -1276,10 +1285,14 @@ class DraftFormState extends State<DraftForm> {
                   .singleOrNull,
       );
       if (!mounted || prepared == null) return null;
+      if (!_sameDraftSignature(draftSignature, _currentDraftSignature())) {
+        setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
+        return null;
+      }
       setState(() => _recipients = List.of(prepared.recipients));
       return (
         source: prepared.source,
-        accountConfirmed: prepared.accountConfirmed,
+        emailConfirmation: prepared.emailConfirmation,
       );
     } on XmppException {
       if (!mounted) return null;
@@ -2958,37 +2971,6 @@ class DraftFormState extends State<DraftForm> {
     }
   }
 
-  Future<bool> _confirmEmailSendIfNeeded({
-    required List<String> recipients,
-    required String body,
-    required List<String> attachmentNames,
-  }) async {
-    if (!context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
-      return true;
-    }
-    final decision = await confirmEmailSend(
-      context,
-      recipients: recipients,
-      body: body,
-      attachmentNames: attachmentNames,
-    );
-    if (!mounted || decision == null || !decision.confirmed) {
-      return false;
-    }
-    if (decision.dontShowAgain) {
-      final setConfirmation = context
-          .read<SettingsCubit>()
-          .setEmailSendConfirmation;
-      unawaited(
-        fireAndForget(
-          () => setConfirmation(false),
-          operationName: 'DraftForm.disableEmailSendConfirmation',
-        ),
-      );
-    }
-    return true;
-  }
-
   Future<void> _handleSendDraft() async {
     if (_recipientMove != null ||
         _preparingSend ||
@@ -3061,7 +3043,17 @@ class DraftFormState extends State<DraftForm> {
     }
     final settingsState = context.read<SettingsCubit>().state;
     final endpointConfig = settingsState.endpointConfig;
-    final selectedSender = await _selectSendingAccount();
+    late final emailPreview = (
+      body: _outgoingPreviewText(),
+      attachmentNames: _currentAttachments()
+          .map((attachment) => attachment.fileName)
+          .toList(growable: false),
+    );
+    final selectedSender = await _selectSendingAccount(
+      emailPreview: settingsState.emailSendConfirmationEnabled
+          ? emailPreview
+          : null,
+    );
     if (!mounted) return;
     if (selectedSender == null) {
       setState(() {
@@ -3094,15 +3086,17 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     final submittedSignature = _currentDraftSignature();
-    if (partition.email.isNotEmpty && !selectedSender.accountConfirmed) {
-      final shouldSend = await _confirmEmailSendIfNeeded(
+    var confirmation = selectedSender.emailConfirmation;
+    if (partition.email.isNotEmpty &&
+        confirmation == null &&
+        context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
+      confirmation = await confirmEmailSend(
+        context,
         recipients: _visibleRecipientAddresses(),
-        body: _outgoingPreviewText(),
-        attachmentNames: _currentAttachments()
-            .map((attachment) => attachment.fileName)
-            .toList(growable: false),
+        body: emailPreview.body,
+        attachmentNames: emailPreview.attachmentNames,
       );
-      if (!mounted || !shouldSend) {
+      if (!mounted || confirmation?.confirmed != true) {
         if (mounted) {
           setState(() {
             _pendingAttachments = _resetUploadingPendingAttachments();
@@ -3115,6 +3109,17 @@ class DraftFormState extends State<DraftForm> {
     if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
       setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
       return;
+    }
+    if (confirmation?.dontShowAgain == true) {
+      final setConfirmation = context
+          .read<SettingsCubit>()
+          .setEmailSendConfirmation;
+      unawaited(
+        fireAndForget(
+          () => setConfirmation(false),
+          operationName: 'DraftForm.disableEmailSendConfirmation',
+        ),
+      );
     }
     final submittedAttachments = List<PendingAttachment>.from(
       _pendingAttachments,

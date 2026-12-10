@@ -224,22 +224,6 @@ class _EmailSendConfirmationDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final recipientLines = widget.recipients
-        .map((recipient) => recipient.trim())
-        .where((recipient) => recipient.isNotEmpty)
-        .toList(growable: false);
-    final recipientsText = recipientLines.join('\n');
-    final bodyText = widget.body.trim().isEmpty
-        ? l10n.emailSendConfirmEmptyBody
-        : widget.body;
-    final attachmentLines = widget.attachmentNames
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty)
-        .toList(growable: false);
-    final attachmentsText = attachmentLines.isEmpty
-        ? l10n.draftNoAttachments
-        : attachmentLines.join('\n');
-    final maxPreviewHeight = context.sizing.emailSendPreviewMaxHeight;
     final pop = Navigator.of(context).pop;
     return AxiDialog(
       constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
@@ -279,33 +263,73 @@ class _EmailSendConfirmationDialogState
           Text(l10n.emailSendConfirmMessage, style: context.textTheme.small),
           if (widget.notice case final notice?)
             Text(notice, style: context.textTheme.small),
-          _EmailSendPreview(
-            label: l10n.emailSendConfirmRecipientsLabel,
-            value: recipientsText,
-            maxHeight: maxPreviewHeight,
+          EmailSendReviewContent(
+            recipients: widget.recipients,
+            body: widget.body,
+            attachmentNames: widget.attachmentNames,
+            onDontShowAgainChanged: widget.notice == null
+                ? (value) => _dontShowAgain = value
+                : null,
           ),
-          _EmailSendPreview(
-            label: l10n.emailSendConfirmBodyLabel,
-            value: bodyText,
-            maxHeight: maxPreviewHeight,
-          ),
-          _EmailSendPreview(
-            label: l10n.draftAttachmentsLabel,
-            value: attachmentsText,
-            maxHeight: maxPreviewHeight,
-          ),
-          if (widget.notice == null)
-            AxiCheckboxFormField(
-              initialValue: _dontShowAgain,
-              inputLabel: Text(l10n.emailSendConfirmDontShowAgain),
-              onChanged: (value) {
-                setState(() {
-                  _dontShowAgain = value;
-                });
-              },
-            ),
         ],
       ),
+    );
+  }
+}
+
+class EmailSendReviewContent extends StatelessWidget {
+  const EmailSendReviewContent({
+    super.key,
+    required this.recipients,
+    required this.body,
+    required this.attachmentNames,
+    this.onDontShowAgainChanged,
+  });
+
+  final List<String> recipients;
+  final String body;
+  final List<String> attachmentNames;
+  final ValueChanged<bool>? onDontShowAgainChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final maxPreviewHeight = context.sizing.emailSendPreviewMaxHeight;
+    final attachmentsText = attachmentNames
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .join('\n');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.s,
+      children: [
+        _EmailSendPreview(
+          label: l10n.emailSendConfirmRecipientsLabel,
+          value: recipients
+              .map((recipient) => recipient.trim())
+              .where((recipient) => recipient.isNotEmpty)
+              .join('\n'),
+          maxHeight: maxPreviewHeight,
+        ),
+        _EmailSendPreview(
+          label: l10n.emailSendConfirmBodyLabel,
+          value: body.trim().isEmpty ? l10n.emailSendConfirmEmptyBody : body,
+          maxHeight: maxPreviewHeight,
+        ),
+        _EmailSendPreview(
+          label: l10n.draftAttachmentsLabel,
+          value: attachmentsText.isEmpty
+              ? l10n.draftNoAttachments
+              : attachmentsText,
+          maxHeight: maxPreviewHeight,
+        ),
+        if (onDontShowAgainChanged case final onChanged?)
+          AxiCheckboxFormField(
+            inputLabel: Text(l10n.emailSendConfirmDontShowAgain),
+            onChanged: onChanged,
+          ),
+      ],
     );
   }
 }
