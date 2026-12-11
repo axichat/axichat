@@ -3751,6 +3751,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le nom que les destinataires peuvent voir dans le champ De. Cela ne modifie pas votre adresse e-mail.';
 
   @override
+  String get externalEmailSenderNameDefaultHint =>
+      'Laissez ce champ vide pour envoyer avec votre seule adresse e-mail.';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return 'Nom d’expéditeur enregistré : $displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => 'Adresse e-mail uniquement';
+
+  @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {
     return 'Préféré : $displayName';
   }

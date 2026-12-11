@@ -3745,6 +3745,18 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Name, den Empfänger im Von-Feld sehen können. Deine E-Mail-Adresse wird dadurch nicht geändert.';
 
   @override
+  String get externalEmailSenderNameDefaultHint =>
+      'Leer lassen, um nur die E-Mail-Adresse als Absender zu verwenden.';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return 'Gespeicherter Absendername: $displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => 'Nur E-Mail-Adresse';
+
+  @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {
     return 'Bevorzugt: $displayName';
   }

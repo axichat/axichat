@@ -3457,6 +3457,17 @@ class AppLocalizationsZh extends AppLocalizations {
       '收件人可在“发件人”字段中看到的姓名。这不会更改你的电子邮件地址。';
 
   @override
+  String get externalEmailSenderNameDefaultHint => '留空后，发件人仅显示电子邮件地址。';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return '已保存的发件人姓名：$displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => '仅显示电子邮件地址';
+
+  @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {
     return '首选：$displayName';
   }
@@ -13925,6 +13936,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get settingsEmailSenderDisplayNameDescription =>
       '收件人可在「寄件人」欄位中看到的名稱。這不會更改你的電郵地址。';
+
+  @override
+  String get externalEmailSenderNameDefaultHint => '留空後，寄件者只會顯示電郵地址。';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return '已儲存的寄件人名稱：$displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => '只顯示電郵地址';
 
   @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {

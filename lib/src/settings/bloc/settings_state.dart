@@ -375,6 +375,7 @@ extension SettingsStateSync on SettingsState {
     return mergeSyncedSettingsJson(<String, dynamic>{
       ...const SettingsState().syncedSettingsJson,
       GlobalSettingId.messageAlignment.jsonKey!: messageAlignment.name,
+      GlobalSettingId.emailSenderDisplayName.jsonKey!: emailSenderDisplayName,
       ...incoming,
     });
   }

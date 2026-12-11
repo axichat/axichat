@@ -6406,6 +6406,24 @@ abstract class AppLocalizations {
   /// **'The name recipients can see in the From field. This does not change your email address.'**
   String get settingsEmailSenderDisplayNameDescription;
 
+  /// No description provided for @externalEmailSenderNameDefaultHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to send with just your email address.'**
+  String get externalEmailSenderNameDefaultHint;
+
+  /// No description provided for @externalEmailSenderNameSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved sender name: {displayName}'**
+  String externalEmailSenderNameSaved(String displayName);
+
+  /// No description provided for @externalEmailSenderAddressOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address only'**
+  String get externalEmailSenderAddressOnly;
+
   /// No description provided for @settingsEmailSenderDisplayNameCurrent.
   ///
   /// In en, this message translates to:

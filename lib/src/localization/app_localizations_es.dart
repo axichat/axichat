@@ -3732,6 +3732,18 @@ class AppLocalizationsEs extends AppLocalizations {
       'El nombre que los destinatarios pueden ver en el campo De. Esto no cambia tu dirección de correo.';
 
   @override
+  String get externalEmailSenderNameDefaultHint =>
+      'Déjalo en blanco para enviar solo con tu dirección de correo electrónico.';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return 'Nombre de remitente guardado: $displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => 'Solo la dirección de correo';
+
+  @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {
     return 'Preferido: $displayName';
   }

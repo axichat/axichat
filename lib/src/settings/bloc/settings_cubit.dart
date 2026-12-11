@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
@@ -35,6 +36,10 @@ import 'package:logging/logging.dart';
 part 'settings_cubit.freezed.dart';
 part 'settings_cubit.g.dart';
 part 'settings_state.dart';
+
+final class _SenderNameSave {
+  ({String? name})? pending;
+}
 
 class SettingsCubit extends HydratedCubit<SettingsState> {
   SettingsCubit({
@@ -154,6 +159,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   final Map<GlobalSettingId, Future<void>> _pendingSettingsWrites = {};
   final Completer<void> _settingsWritesDetached = Completer<void>();
   StreamSubscription<void>? _emailReadySubscription;
+  final _emailSenderNameApplications = AsyncQueue();
+  _SenderNameSave? _senderNameSave;
   Timer? _feedbackPromptTimer;
   final RegisteredCredentialKey _storedLoginJidKey =
       CredentialStore.registerKey(_storedLoginJidKeyName);
@@ -186,13 +193,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _emailService = emailService;
     _emailReadySubscription = emailService.readyTransitionStream
         .asyncMap((_) async {
-          if (!await _applyEmailSenderDisplayName(
-            state.emailSenderDisplayName,
-          )) {
-            _setEmailSenderDisplayNameApplicationStatus(RequestStatus.failure);
-            return;
-          }
-          await _verifyEmailSenderDisplayNameApplication();
+          await _applyEmailSenderDisplayName(state.emailSenderDisplayName);
         })
         .listen(null);
   }
@@ -374,6 +375,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   Future<void> activateAccountSettings(String? accountJid) async {
     final activation = ++_accountActivation;
+    _senderNameSave = null;
     final requestedAccountJid = _normalizedAccountJid(accountJid);
     final principalJid = _normalizedAccountJid(_xmppService?.myJid);
     if (requestedAccountJid != null &&
@@ -493,11 +495,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _applySettingsSideEffects(nextState);
     _scheduleDonationCheckpoint();
-    await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
-    if (activation != _accountActivation ||
-        !sameBareAddress(_xmppService?.myJid, principalJid)) {
-      return;
-    }
     if (hadPendingDeviceSettingsMigration) {
       await _persistHydratedEnvelope();
     }
@@ -524,6 +521,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       } on XmppAbortedException {
         return;
       }
+    }
+    if (activation == _accountActivation &&
+        sameBareAddress(_xmppService?.myJid, principalJid)) {
+      await _applyEmailSenderDisplayName(state.emailSenderDisplayName);
     }
   }
 
@@ -673,35 +674,28 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'Expected a non-empty, single-line email sender name.',
       );
     }
-    if (_xmppService?.protocolActionsReady != true) return false;
-    await _emitLocalSettingsState(
-      state.copyWith(emailSenderDisplayName: normalized),
-      changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
-    );
-    if (state.emailSenderDisplayName != normalized ||
-        !await _applyEmailSenderDisplayName(normalized)) {
-      return false;
-    }
-    await _verifyEmailSenderDisplayNameApplication();
-    return true;
+    return _saveEmailSenderDisplayName(normalized);
   }
 
-  Future<bool> resetEmailSenderDisplayName() async {
-    if (_xmppService?.protocolActionsReady != true) return false;
-    await _emitLocalSettingsState(
-      state.copyWith(emailSenderDisplayName: null),
-      changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
+  Future<bool> resetEmailSenderDisplayName() =>
+      _saveEmailSenderDisplayName(null);
+
+  Future<bool> _saveEmailSenderDisplayName(String? displayName) async {
+    final service = _xmppService;
+    if (service == null) return false;
+    const setting = GlobalSettingId.emailSenderDisplayName;
+    return _publishSettingsSnapshot(
+      service: service,
+      patch: {setting.jsonKey!: displayName},
+      changedSettingIds: const {setting},
     );
-    if (state.emailSenderDisplayName != null ||
-        !await _applyEmailSenderDisplayName(null)) {
-      return false;
-    }
-    await _verifyEmailSenderDisplayNameApplication();
-    return true;
   }
 
   Future<void> verifyEmailSenderDisplayNameApplication() async {
-    await _verifyEmailSenderDisplayNameApplication();
+    await _applyEmailSenderDisplayName(
+      state.emailSenderDisplayName,
+      apply: false,
+    );
   }
 
   Future<void> setChatSendOnEnter(bool enabled) async {
@@ -1573,15 +1567,24 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (deviceSettingsMigrationCompleted) await _persistHydratedEnvelope();
   }
 
-  Future<void> _publishSettingsSnapshot({
+  Future<bool> _publishSettingsSnapshot({
     required XmppService service,
     required Map<String, dynamic> patch,
     required Set<GlobalSettingId> changedSettingIds,
   }) async {
-    if (changedSettingIds.any(state.isGlobalSettingLoading)) return;
+    if (changedSettingIds.any(state.isGlobalSettingLoading)) return false;
     final activation = _accountActivation;
     final jid = service.myJid;
-    if (jid == null || !service.protocolActionsReady) return;
+    if (jid == null || !service.protocolActionsReady) return false;
+    bool isCurrent() =>
+        activation == _accountActivation &&
+        !_settingsWritesDetached.isCompleted &&
+        sameBareAddress(service.myJid, jid);
+    final senderSave =
+        changedSettingIds.contains(GlobalSettingId.emailSenderDisplayName)
+        ? _SenderNameSave()
+        : null;
+    if (senderSave != null) _senderNameSave = senderSave;
     emit(state.markGlobalSettingsLoading(changedSettingIds));
     var saved = false;
     try {
@@ -1589,32 +1592,44 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         service.applySettingsSyncPatchAndWait(patch),
         _settingsWritesDetached.future.then((_) => false),
       ]);
+      if (!isCurrent()) return false;
+      if (saved) {
+        for (final key in patch.keys) {
+          _failedSettingValues.remove(key);
+        }
+        final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
+          ..removeWhere((key, _) => patch.containsKey(key));
+        final next = state
+            .replaceSyncedSettingsJson({...state.syncedSettingsJson, ...patch})
+            .copyWith(settingsSyncPendingPatch: legacy);
+        emit(next);
+        _persistVisibleState(next);
+        _applySettingsSideEffects(next);
+      }
+      if (senderSave == null) return saved;
+
+      final name = state.emailSenderDisplayName;
+      if (!saved && senderSave.pending != (name: name)) return false;
+      final applied = await _applyEmailSenderDisplayName(
+        name,
+        save: senderSave,
+      );
+      if (!isCurrent()) return false;
+      if (state.emailSenderDisplayName != name) {
+        _senderNameSave = null;
+        await _applyEmailSenderDisplayName(state.emailSenderDisplayName);
+        return false;
+      }
+      return saved && applied;
     } finally {
-      if (activation == _accountActivation &&
-          !_settingsWritesDetached.isCompleted &&
-          sameBareAddress(service.myJid, jid)) {
+      if (identical(_senderNameSave, senderSave)) _senderNameSave = null;
+      if (isCurrent()) {
         var next = state.clearGlobalSettingsLoading(changedSettingIds);
-        if (saved) {
-          for (final key in patch.keys) {
-            _failedSettingValues.remove(key);
-          }
-          final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
-            ..removeWhere((key, _) => patch.containsKey(key));
-          next = next
-              .replaceSyncedSettingsJson({
-                ...state.syncedSettingsJson,
-                ...patch,
-              })
-              .copyWith(settingsSyncPendingPatch: legacy);
-        } else {
+        if (!saved) {
           _failedSettingValues.addAll(patch);
           next = next.markGlobalSettingsFailed(changedSettingIds);
         }
         emit(next);
-        if (saved) {
-          _persistVisibleState(next);
-          _applySettingsSideEffects(next);
-        }
       }
     }
   }
@@ -1705,56 +1720,57 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(nextState);
     _persistVisibleState(nextState);
     _applySettingsSideEffects(nextState);
-    if (previousDisplayName != nextState.emailSenderDisplayName) {
-      final displayName = nextState.emailSenderDisplayName;
-      final applied = await _applyEmailSenderDisplayName(displayName);
-      if (!sameBareAddress(_xmppService?.myJid, principalJid) ||
-          state.emailSenderDisplayName != displayName) {
-        return;
-      }
-      if (!applied) {
-        _setEmailSenderDisplayNameApplicationStatus(RequestStatus.failure);
-        return;
-      }
-      await _verifyEmailSenderDisplayNameApplication();
+    if (previousDisplayName != nextState.emailSenderDisplayName ||
+        confirmed.contains(GlobalSettingId.emailSenderDisplayName)) {
+      await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
     }
   }
 
-  Future<bool> _applyEmailSenderDisplayName(String? displayName) async {
+  Future<bool> _applyEmailSenderDisplayName(
+    String? displayName, {
+    bool apply = true,
+    _SenderNameSave? save,
+  }) async {
+    final activeSave = _senderNameSave;
+    if (save == null && activeSave != null) {
+      if (apply) activeSave.pending = (name: displayName);
+      return false;
+    }
     final emailService = _emailService;
     final principalJid = _normalizedAccountJid(_xmppService?.myJid);
-    if (emailService == null || principalJid == null) {
-      return false;
-    }
-    if (!sameBareAddress(emailService.activeAccount?.address, principalJid)) {
-      return false;
-    }
-    return emailService.setSenderDisplayName(displayName);
-  }
+    if (emailService == null || principalJid == null) return false;
+    final activation = _accountActivation;
+    bool isCurrent() =>
+        identical(_senderNameSave, save) &&
+        !_settingsWritesDetached.isCompleted &&
+        activation == _accountActivation &&
+        _visibleAccountKey == _accountKeyForJid(principalJid) &&
+        identical(_emailService, emailService) &&
+        sameBareAddress(_xmppService?.myJid, principalJid) &&
+        sameBareAddress(emailService.activeAccount?.address, principalJid) &&
+        !state.settingsSyncPendingPatch.containsKey(
+          GlobalSettingId.emailSenderDisplayName.jsonKey,
+        ) &&
+        state.emailSenderDisplayName == displayName;
 
-  Future<void> _verifyEmailSenderDisplayNameApplication() async {
-    final emailService = _emailService;
-    if (emailService == null) {
-      return;
-    }
-    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
-    final displayName = state.emailSenderDisplayName;
-    final isApplied = await emailService.isSenderDisplayNameApplied(
-      displayName,
-    );
-    if (!sameBareAddress(_xmppService?.myJid, principalJid) ||
-        state.emailSenderDisplayName != displayName) {
-      return;
-    }
-    if (principalJid == null ||
-        !sameBareAddress(emailService.activeAccount?.address, principalJid)) {
-      _setEmailSenderDisplayNameApplicationStatus(RequestStatus.none);
-      return;
-    }
-    _setEmailSenderDisplayNameApplicationStatus(switch (isApplied) {
-      true => RequestStatus.success,
-      false => RequestStatus.failure,
-      null => RequestStatus.none,
+    return _emailSenderNameApplications.run(() async {
+      if (!isCurrent()) return false;
+      var verified = await emailService.isSenderDisplayNameApplied(displayName);
+      if (!isCurrent()) return false;
+      if (apply && verified != true) {
+        final applied = await emailService.setSenderDisplayName(displayName);
+        if (!isCurrent()) return false;
+        verified =
+            applied &&
+            await emailService.isSenderDisplayNameApplied(displayName) == true;
+      }
+      if (!isCurrent()) return false;
+      _setEmailSenderDisplayNameApplicationStatus(switch (verified) {
+        true => RequestStatus.success,
+        false => RequestStatus.failure,
+        null => RequestStatus.none,
+      });
+      return verified == true;
     });
   }
 

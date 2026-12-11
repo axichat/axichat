@@ -3381,15 +3381,9 @@ class EmailService {
   Future<String?> readExternalAccountSenderName(String address) async {
     final generation = _credentialSession.generation;
     try {
-      await _ensureExternalAccountManagementReady(generation: generation);
-      final binding = await _externalAccountBinding(address);
-      if (generation != _credentialSession.generation) {
-        throw ExternalEmailAccountFailure.unavailable;
-      }
+      final binding = await _externalSenderNameBinding(address, generation);
       final name = await _readSenderDisplayName(binding.deltaAccountId);
-      if (generation != _credentialSession.generation) {
-        throw ExternalEmailAccountFailure.unavailable;
-      }
+      _requireLocalSenderNameSession(generation);
       return name;
     } on SqliteException {
       throw ExternalEmailAccountFailure.storage;
@@ -3402,7 +3396,29 @@ class EmailService {
 
   Future<String?> _readSenderDisplayName(int accountId) async {
     final name = await _transport.getSenderDisplayName(accountId: accountId);
-    return name == '' ? null : name;
+    return sanitizeEmailSenderDisplayName(name);
+  }
+
+  void _requireLocalSenderNameSession(int generation) {
+    if (generation != _credentialSession.generation ||
+        !hasActiveSession ||
+        _nativeCleanupPending ||
+        _blocksRuntimeReentry) {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+  }
+
+  Future<_EmailAccountBinding> _externalSenderNameBinding(
+    String address,
+    int generation,
+  ) async {
+    _requireLocalSenderNameSession(generation);
+    final binding = await _externalAccountBinding(address);
+    if (!await _transport.isConfigured(accountId: binding.deltaAccountId)) {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+    _requireLocalSenderNameSession(generation);
+    return binding;
   }
 
   Future<void> updateExternalAccountSenderName({
@@ -3422,24 +3438,22 @@ class EmailService {
         throw ExternalEmailAccountFailure.invalidSettings;
       }
       try {
-        await _ensureExternalAccountManagementReady(generation: generation);
-        final binding = await _externalAccountBinding(normalizedAddress);
-        if (!await _transport.isConfigured(accountId: binding.deltaAccountId) ||
-            generation != _credentialSession.generation) {
-          throw ExternalEmailAccountFailure.unavailable;
-        }
+        final binding = await _externalSenderNameBinding(
+          normalizedAddress,
+          generation,
+        );
+        final accountId = binding.deltaAccountId;
+        _requireLocalSenderNameSession(generation);
         operation.check();
         await _transport.setCoreConfig(
           key: _senderDisplayNameConfigKey,
           value: name ?? '',
-          accountId: binding.deltaAccountId,
+          accountId: accountId,
         );
-        final saved = await _readSenderDisplayName(binding.deltaAccountId);
+        final saved = await _readSenderDisplayName(accountId);
+        _requireLocalSenderNameSession(generation);
         if (saved != name) {
           throw ExternalEmailAccountFailure.storage;
-        }
-        if (generation != _credentialSession.generation) {
-          throw ExternalEmailAccountFailure.unavailable;
         }
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
@@ -4190,16 +4204,21 @@ class EmailService {
     if (normalized == null) {
       return false;
     }
+    final generation = _credentialSession.generation;
+    final transport = _transport;
     try {
       await _guardDeltaOperation(
         operation: 'set email sender display name',
-        body: () => _transport.setCoreConfig(
+        body: () => transport.setCoreConfig(
           key: _senderDisplayNameConfigKey,
           value: normalized,
           accountId: deltaAccountId,
         ),
       );
-      return true;
+      return generation == _credentialSession.generation &&
+          identical(transport, _transport) &&
+          principalDeltaAccountId == deltaAccountId &&
+          sameNormalizedAddressValue(activeAccount?.address, account.address);
     } on EmailServiceStoppingException catch (error, stackTrace) {
       _log.fine(
         'Email sender display name was not applied.',
@@ -4242,16 +4261,17 @@ class EmailService {
     if (expectedDisplayName == null) {
       return null;
     }
+    final generation = _credentialSession.generation;
+    final transport = _transport;
     try {
       final appliedDisplayName = await _guardDeltaOperation(
         operation: 'read email sender display name',
-        body: () => _transport.getCoreConfig(
-          _senderDisplayNameConfigKey,
-          accountId: deltaAccountId,
-        ),
+        body: () => transport.getSenderDisplayName(accountId: deltaAccountId),
       );
       if (!hasActiveSession ||
           !isRunning ||
+          generation != _credentialSession.generation ||
+          !identical(transport, _transport) ||
           principalDeltaAccountId != deltaAccountId ||
           !sameNormalizedAddressValue(
             activeAccount?.address,

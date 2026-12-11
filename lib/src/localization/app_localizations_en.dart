@@ -3663,6 +3663,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'The name recipients can see in the From field. This does not change your email address.';
 
   @override
+  String get externalEmailSenderNameDefaultHint =>
+      'Leave blank to send with just your email address.';
+
+  @override
+  String externalEmailSenderNameSaved(String displayName) {
+    return 'Saved sender name: $displayName';
+  }
+
+  @override
+  String get externalEmailSenderAddressOnly => 'Email address only';
+
+  @override
   String settingsEmailSenderDisplayNameCurrent(String displayName) {
     return 'Preferred: $displayName';
   }

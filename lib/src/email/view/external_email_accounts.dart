@@ -953,7 +953,17 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   }
 }
 
-enum _SenderNameReadStatus { loading, readFailed, ready, saveUnconfirmed }
+enum _SenderNameReadStatus {
+  loading,
+  refreshing,
+  readFailed,
+  ready,
+  saveUnconfirmed,
+  reconciled;
+
+  bool get isReading => this == loading || this == refreshing;
+  bool get canSave => this == ready || this == reconciled;
+}
 
 class _LinkedEmailSenderNameDialog extends StatefulWidget {
   const _LinkedEmailSenderNameDialog({required this.address});
@@ -1007,9 +1017,11 @@ class _LinkedEmailSenderNameDialogState
           .readExternalEmailSenderName(widget.address);
       if (!mounted) return;
       setState(() {
+        _readStatus = _nameController == null
+            ? _SenderNameReadStatus.ready
+            : _SenderNameReadStatus.reconciled;
         _nameController ??= TextEditingController(text: name);
         _confirmedName = name;
-        _readStatus = _SenderNameReadStatus.ready;
       });
     } on ExternalEmailAccountFailure {
       if (!mounted) return;
@@ -1018,17 +1030,17 @@ class _LinkedEmailSenderNameDialogState
   }
 
   void _refreshName() {
-    if (_readStatus == _SenderNameReadStatus.loading || _submission != null) {
+    if (_readStatus.isReading || _submission != null) {
       return;
     }
-    setState(() => _readStatus = _SenderNameReadStatus.loading);
+    setState(() => _readStatus = _SenderNameReadStatus.refreshing);
     _readName();
   }
 
   Future<void> _save() async {
     final controller = _nameController;
     if (_submission != null ||
-        _readStatus != _SenderNameReadStatus.ready ||
+        !_readStatus.canSave ||
         controller == null ||
         _formKey.currentState?.validate() != true) {
       return;
@@ -1083,8 +1095,7 @@ class _LinkedEmailSenderNameDialogState
       },
       builder: (context, recoveryRequired) {
         final canDismiss = _submission == null || recoveryRequired;
-        final canEdit =
-            _submission == null && _readStatus == _SenderNameReadStatus.ready;
+        final canEdit = _submission == null && _readStatus.canSave;
         final feedback = recoveryRequired
             ? l10n.emailSetupRecoveryRequired
             : switch (_readStatus) {
@@ -1095,40 +1106,25 @@ class _LinkedEmailSenderNameDialogState
                 _ => null,
               };
         final controller = _nameController;
+        final refreshAction =
+            _readStatus == _SenderNameReadStatus.readFailed ||
+            _readStatus == _SenderNameReadStatus.saveUnconfirmed ||
+            _readStatus == _SenderNameReadStatus.refreshing;
         return AxiDialog(
           canPop: canDismiss,
           title: Text(l10n.settingsEmailSenderDisplayName),
-          description: Text(l10n.settingsEmailSenderDisplayNameDescription),
+          description: Text(widget.address),
           actions: [
-            AxiButton.outline(
-              onPressed: canDismiss
-                  ? () => closeSheetWithKeyboardDismiss(
-                      context,
-                      () => Navigator.of(context).maybePop(),
-                    )
-                  : null,
-              child: Text(l10n.commonCancel),
+            AxiButton.primary(
+              widthBehavior: AxiButtonWidth.expand,
+              loading:
+                  _readStatus.isReading ||
+                  (_submission != null && !recoveryRequired),
+              onPressed: refreshAction
+                  ? (_readStatus.isReading ? null : _refreshName)
+                  : (canEdit ? _save : null),
+              child: Text(refreshAction ? l10n.commonRefresh : l10n.commonSave),
             ),
-            if (controller != null)
-              AxiButton.outline(
-                onPressed: canEdit ? controller.clear : null,
-                child: Text(l10n.settingsEmailSenderDisplayNameReset),
-              ),
-            if (_readStatus == _SenderNameReadStatus.readFailed ||
-                _readStatus == _SenderNameReadStatus.saveUnconfirmed)
-              AxiButton.primary(
-                onPressed: _submission == null ? _refreshName : null,
-                child: Text(l10n.commonRefresh),
-              )
-            else
-              AxiButton.primary(
-                loading:
-                    !recoveryRequired &&
-                    (_submission != null ||
-                        _readStatus == _SenderNameReadStatus.loading),
-                onPressed: canEdit ? _save : null,
-                child: Text(l10n.commonSave),
-              ),
           ],
           child: Form(
             key: _formKey,
@@ -1137,25 +1133,49 @@ class _LinkedEmailSenderNameDialogState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.spacing.s,
               children: [
-                if (controller != null) ...[
-                  if (_readStatus == _SenderNameReadStatus.ready)
-                    Text(
-                      l10n.settingsEmailSenderDisplayNameCurrent(
-                        _confirmedName ?? widget.address,
-                      ),
-                    ),
+                if (controller != null)
                   AxiTextFormField(
                     controller: controller,
+                    variant: AxiInputVariant.outlined,
                     semanticsLabel: l10n.settingsEmailSenderDisplayName,
-                    placeholder: Text(widget.address),
+                    placeholder: Text(l10n.contactsDisplayNameLabel),
+                    description: Text(
+                      l10n.externalEmailSenderNameDefaultHint,
+                      style: context.textTheme.supporting,
+                    ),
                     keyboardType: TextInputType.name,
                     textInputAction: TextInputAction.done,
                     readOnly: !canEdit,
                     maxLines: 1,
                     validator: _validateName,
                     onSubmitted: (_) => _save(),
+                    trailing: canEdit
+                        ? ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: controller,
+                            builder: (context, value, _) {
+                              if (value.text.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return AxiIconButton.ghost(
+                                iconData: LucideIcons.x,
+                                semanticLabel: l10n.commonClear,
+                                tooltip: l10n.commonClear,
+                                onPressed: controller.clear,
+                              );
+                            },
+                          )
+                        : null,
                   ),
-                ],
+                if (_readStatus == _SenderNameReadStatus.reconciled)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.externalEmailSenderNameSaved(
+                        _confirmedName ?? l10n.externalEmailSenderAddressOnly,
+                      ),
+                      style: context.textTheme.supporting,
+                    ),
+                  ),
                 if (feedback != null)
                   Semantics(liveRegion: true, child: AxiErrorText(feedback)),
               ],
