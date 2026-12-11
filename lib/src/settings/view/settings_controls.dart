@@ -16,6 +16,7 @@ import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
@@ -2056,13 +2057,19 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
     final spacing = context.spacing;
     final l10n = context.l10n;
     final showChats = widget.chats.length <= _inlineLimit || _expanded;
-    final names = <Chat, String>{
-      if (showChats)
-        for (final chat in widget.chats) chat: chat.localizedDisplayName(l10n),
-    };
-    final nameCounts = <String, int>{};
-    for (final name in names.values) {
-      nameCounts.update(name, (count) => count + 1, ifAbsent: () => 1);
+    final labels = <({String text, String? account})>[];
+    final labelCounts = <String, int>{};
+    if (showChats) {
+      for (final chat in widget.chats) {
+        final identity = chat.chatSettingsSyncIdentity;
+        final text = sanitizeUnicodeControls(
+          identity == null
+              ? chat.localizedDisplayName(l10n)
+              : identity.addressKey,
+        ).value;
+        labels.add((text: text, account: identity?.accountJid));
+        labelCounts.update(text, (count) => count + 1, ifAbsent: () => 1);
+      }
     }
     final countLabel = l10n.settingsOverridesCount(widget.chats.length);
     return Padding(
@@ -2079,12 +2086,12 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
             )
           else
             Text(countLabel, style: context.textTheme.metadata),
-          for (final MapEntry(key: chat, value: name) in names.entries)
+          for (final (:text, :account) in labels)
             AxiSelectionArea(
               child: Text(
-                nameCounts[name] == 1
-                    ? name
-                    : _distinguishOverrideChat(chat, name, names, l10n),
+                account != null && labelCounts[text]! > 1
+                    ? '$text · ${l10n.chatsAccountLabel(sanitizeUnicodeControls(account).value)}'
+                    : text,
                 style: context.textTheme.metadata,
               ),
             ),
@@ -2292,30 +2299,6 @@ List<Chat> _chatOverridesFor(ChatSettingId settingId, List<Chat> chats) {
       })
       .toList(growable: false);
   return overrides;
-}
-
-String _distinguishOverrideChat(
-  Chat chat,
-  String name,
-  Map<Chat, String> names,
-  AppLocalizations l10n,
-) {
-  final identity = chat.chatSettingsSyncIdentity;
-  if (identity == null) return name;
-  final peer = identity.addressKey;
-  if (peer != name &&
-      !names.entries.any(
-        (entry) =>
-            entry.key.chatId != chat.chatId &&
-            entry.value == name &&
-            entry.key.chatSettingsSyncIdentity?.addressKey == peer,
-      )) {
-    return '$name · $peer';
-  }
-  if (identity.accountJid case final account?) {
-    return '$name · ${l10n.chatsAccountLabel(account)}';
-  }
-  return name;
 }
 
 class _FeedbackFormCard extends StatefulWidget {
