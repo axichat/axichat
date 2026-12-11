@@ -94,13 +94,24 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       final manager = _settingsManager;
       if (manager == null) return false;
       try {
-        await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
-        if (!ready()) return false;
-        final read = await manager.readItem(SettingsSyncPayload.currentItemId);
+        final read = await manager.readCurrentSettings();
         if (!read.success || !ready()) return false;
         _applySettingsServerItem(read.item, accountJid);
         if (read.item != null && _settingsSyncState!.confirmsPatch(patch)) {
           return true;
+        }
+        if (!manager.nodeSession.nodeReady) {
+          await manager
+              .ensureNode(emitOperationEvents: false)
+              .timeout(PubSubManager.itemRequestTimeout);
+          if (!ready()) return false;
+          final readAfterSetup = await manager.readCurrentSettings();
+          if (!readAfterSetup.success || !ready()) return false;
+          _applySettingsServerItem(readAfterSetup.item, accountJid);
+          if (readAfterSetup.item != null &&
+              _settingsSyncState!.confirmsPatch(patch)) {
+            return true;
+          }
         }
         final settings = {...?_settingsSyncState?.current, ...patch};
         final sourceId = await _ensureSettingsDeviceSourceId();
@@ -129,59 +140,103 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     });
   }
 
-  Future<bool> syncSettingsSnapshot() =>
-      _settingsSyncOperations.run(_syncSettingsSnapshot);
-
-  Future<bool> _syncSettingsSnapshot() async {
+  Future<bool> syncSettingsSnapshot() {
     final accountJid = normalizedBareAddressValue(myJid);
-    if (accountJid == null) {
-      return false;
-    }
+    if (accountJid == null || !protocolActionsReady) return Future.value(false);
+    final epoch = lifecycleEpoch;
+    final streamEpoch = _bootstrapOperationEpoch;
+    bool isCurrent() =>
+        protocolActionsReady &&
+        epoch == lifecycleEpoch &&
+        streamEpoch == _bootstrapOperationEpoch &&
+        sameBareAddress(myJid, accountJid);
+    if (!pubSubSupport.canUsePepNodes) return Future.value(true);
+    final manager = _settingsManager;
+    if (manager == null) return Future.value(true);
+    return manager.syncOperation.run(
+      visible: true,
+      emit: manager.getAttributes().sendEvent,
+      action: () async {
+        await _ensureSettingsSubscription(manager, isCurrent);
+        if (!isCurrent()) return false;
+        final read = await _settingsSyncOperations.run(
+          () => _reconcileSettingsSyncServerSnapshot(
+            manager,
+            accountJid: accountJid,
+            isCurrent: isCurrent,
+          ),
+        );
+        final subscriptionReady =
+            manager.nodeSession.nodeReady &&
+            manager.nodeSession.subscriptionReady;
+        SafeLogging.traceRefresh(
+          'settings sync subscriptionReady=$subscriptionReady readSuccess=$read',
+        );
+        return subscriptionReady && read && isCurrent();
+      },
+      succeeded: (success) => success,
+    );
+  }
+
+  Future<void> _ensureSettingsSubscription(
+    SettingsPubSubManager manager,
+    bool Function() isCurrent,
+  ) async {
     try {
-      if (!sameBareAddress(myJid, accountJid)) {
-        return false;
-      }
-      final support = await refreshPubSubSupport().timeout(
-        PubSubManager.itemRequestTimeout,
-      );
-      if (!sameBareAddress(myJid, accountJid)) {
-        return false;
-      }
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'settings sync',
-      );
-      if (!decision.isAllowed) {
-        return true;
-      }
-      final manager = _settingsManager;
-      if (manager == null) {
-        return true;
-      }
-      await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
-      await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
-      return await _reconcileSettingsSyncServerSnapshot(
-        manager,
-        accountJid: accountJid,
-      );
+      await manager
+          .ensureNode(emitOperationEvents: false)
+          .timeout(PubSubManager.itemRequestTimeout);
+      if (!isCurrent()) return;
+      await manager
+          .subscribe(emitOperationEvents: false)
+          .timeout(PubSubManager.itemRequestTimeout);
     } on XmppAbortedException {
-      return false;
+      return;
+    } on StanzaQueueOverflowException {
+      return;
     } on TimeoutException {
-      return false;
+      return;
     }
   }
 
   Future<bool> _reconcileSettingsSyncServerSnapshot(
     SettingsPubSubManager manager, {
     required String accountJid,
+    required bool Function() isCurrent,
   }) async {
-    if (!sameBareAddress(myJid, accountJid)) {
+    if (!isCurrent()) return false;
+    try {
+      final snapshot = await manager.readCurrentSettings();
+      SafeLogging.traceRefresh(
+        'settings snapshot success=${snapshot.success} itemPresent=${snapshot.item != null}',
+      );
+      if (!snapshot.success || !isCurrent()) return false;
+      _applySettingsServerItem(snapshot.item, accountJid);
+      return true;
+    } on XmppAbortedException {
+      return false;
+    } on StanzaQueueOverflowException {
       return false;
     }
-    final snapshot = await manager.readItem(SettingsSyncPayload.currentItemId);
-    if (!snapshot.success || !sameBareAddress(myJid, accountJid)) return false;
-    _applySettingsServerItem(snapshot.item, accountJid);
-    return true;
+  }
+
+  Future<void> _refreshSettingsAfterNotification() async {
+    final accountJid = myJid;
+    final manager = _settingsManager;
+    if (accountJid == null || manager == null) return;
+    final epoch = lifecycleEpoch;
+    final streamEpoch = _bootstrapOperationEpoch;
+    await _settingsSyncOperations.run(
+      () => _reconcileSettingsSyncServerSnapshot(
+        manager,
+        accountJid: accountJid,
+        isCurrent: () =>
+            protocolActionsReady &&
+            epoch == lifecycleEpoch &&
+            streamEpoch == _bootstrapOperationEpoch &&
+            sameBareAddress(myJid, accountJid),
+      ),
+    );
   }
 
   void _applySettingsServerItem(SettingsSyncPayload? item, String accountJid) {
@@ -272,30 +327,12 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       ),
     );
     manager
-      ..registerHandler<SettingsSyncUpdatedEvent>((_) async {
-        await _settingsSyncOperations.run(() async {
-          final settingsManager = _settingsManager;
-          final accountJid = myJid;
-          if (settingsManager != null && accountJid != null) {
-            await _reconcileSettingsSyncServerSnapshot(
-              settingsManager,
-              accountJid: accountJid,
-            );
-          }
-        });
-      })
-      ..registerHandler<SettingsSyncRetractedEvent>((_) async {
-        await _settingsSyncOperations.run(() async {
-          final settingsManager = _settingsManager;
-          final accountJid = myJid;
-          if (settingsManager != null && accountJid != null) {
-            await _reconcileSettingsSyncServerSnapshot(
-              settingsManager,
-              accountJid: accountJid,
-            );
-          }
-        });
-      });
+      ..registerHandler<SettingsSyncUpdatedEvent>(
+        (_) => _refreshSettingsAfterNotification(),
+      )
+      ..registerHandler<SettingsSyncRetractedEvent>(
+        (_) => _refreshSettingsAfterNotification(),
+      );
   }
 
   @override

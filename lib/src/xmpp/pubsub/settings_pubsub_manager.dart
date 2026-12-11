@@ -8,6 +8,7 @@ import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -255,6 +256,12 @@ final class SettingsPubSubManager
 
   Future<bool> publishSettings(SettingsSyncPayload payload) =>
       publishConfirmedItem(payload);
+
+  Future<({bool success, SettingsSyncPayload? item})> readCurrentSettings() =>
+      readLatestItem(
+        timeout: PubSubManager.itemRequestTimeout,
+        expectedItemId: SettingsSyncPayload.currentItemId,
+      );
 
   Future<bool> retractSettings() => retractItem(_settingsItemId);
 

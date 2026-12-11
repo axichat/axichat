@@ -6002,6 +6002,9 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   static const TlsProtocolVersion _minTlsProtocolVersion =
       TlsProtocolVersion.tls1_2;
   static const Duration _connectOperationTimeout = Duration(seconds: 20);
+  static final _partialXmlReference = RegExp(
+    r'&(?:[a-z]{0,4}|#(?:[0-9]{0,7}|x[0-9a-fA-F]{0,6}))$',
+  );
   static const String _xmlDoctypeToken = '<!doctype';
   static const String _xmlEntityToken = '<!entity';
   static const int _xmlTokenCarryLength =
@@ -6465,13 +6468,14 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
       _cancelSocketSubscription(priorSubscription);
     }
 
-    _socketSubscription = socket.listen(
-      (List<int> event) {
+    var pendingReference = '';
+    final incoming = utf8.decoder.bind(socket);
+    _socketSubscription = incoming.listen(
+      (data) {
         if (!identical(_socket, socket)) {
           return;
         }
         _recordIncomingTraffic();
-        final data = utf8.decode(event);
         if (_containsForbiddenXml(data)) {
           _log.warning(_xmlForbiddenLog);
           _addSocketEvent(
@@ -6517,7 +6521,11 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
           _dropSocket(expectClosure: false);
           return;
         }
-        _addSocketData(data);
+        final text = pendingReference + data;
+        final boundary =
+            _partialXmlReference.firstMatch(text)?.start ?? text.length;
+        pendingReference = text.substring(boundary);
+        if (boundary > 0) _addSocketData(text.substring(0, boundary));
       },
       onError: (Object error) {
         if (!identical(_socket, socket)) {
@@ -6525,6 +6533,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
         }
         _log.severe(error.toString());
         _addSocketEvent(mox.XmppSocketErrorEvent(error));
+        if (error is FormatException) _dropSocket(expectClosure: false);
       },
       onDone: () {
         if (!identical(_socket, socket)) {
