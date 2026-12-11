@@ -47,6 +47,7 @@ class _DraftsListState extends State<DraftsList> {
     try {
       final result = await context.read<DraftCubit>().loadOlderDrafts();
       status = switch (result) {
+        DraftHistoryLoadResult.more => _OlderDraftsStatus.idle,
         DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
         DraftHistoryLoadResult.failed => previousStatus,
       };

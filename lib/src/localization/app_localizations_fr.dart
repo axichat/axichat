@@ -1797,6 +1797,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger les anciens brouillons';
 
   @override
+  String get draftRefreshIncomplete =>
+      'Certaines mises à jour des brouillons ne sont pas encore chargées.';
+
+  @override
   String get draftHistoryReconnect =>
       'Reconnectez-vous pour charger les anciens brouillons.';
 

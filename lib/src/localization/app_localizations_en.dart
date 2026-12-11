@@ -1751,6 +1751,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftHistoryLoadFailed => 'Couldn’t load older drafts';
 
   @override
+  String get draftRefreshIncomplete => 'Some draft updates haven’t loaded yet.';
+
+  @override
   String get draftHistoryReconnect => 'Reconnect to load older drafts.';
 
   @override

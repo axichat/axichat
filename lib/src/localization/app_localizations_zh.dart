@@ -1630,6 +1630,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftHistoryLoadFailed => '无法加载较早的草稿';
 
   @override
+  String get draftRefreshIncomplete => '部分草稿更新尚未加载。';
+
+  @override
   String get draftHistoryReconnect => '重新连接以加载较早的草稿。';
 
   @override
@@ -12094,6 +12097,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftHistoryLoadFailed => '無法載入較早的草稿';
+
+  @override
+  String get draftRefreshIncomplete => '部分草稿更新尚未載入。';
 
   @override
   String get draftHistoryReconnect => '重新連線以載入較早的草稿。';

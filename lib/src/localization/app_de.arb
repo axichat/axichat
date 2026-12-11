@@ -545,6 +545,7 @@
   "draftHistoryPageChecked": "Ältere Entwürfe geprüft",
   "draftHistoryCheckAgain": "Keine weiteren Entwürfe gefunden",
   "draftHistoryLoadFailed": "Ältere Entwürfe konnten nicht geladen werden",
+  "draftRefreshIncomplete": "Einige Entwurfsaktualisierungen wurden noch nicht geladen.",
   "draftHistoryReconnect": "Stell die Verbindung wieder her, um ältere Entwürfe zu laden.",
   "draftHistoryUnavailable": "Für dieses Konto ist kein Entwurfsverlauf verfügbar.",
   "emailSubmissionUnknown": "Axichat konnte nicht bestätigen, ob diese E-Mail gesendet wurde. Erneutes Senden könnte ein Duplikat erzeugen.",

@@ -546,6 +546,7 @@
   "draftHistoryPageChecked": "Anciens brouillons vérifiés",
   "draftHistoryCheckAgain": "Aucun autre brouillon trouvé",
   "draftHistoryLoadFailed": "Impossible de charger les anciens brouillons",
+  "draftRefreshIncomplete": "Certaines mises à jour des brouillons ne sont pas encore chargées.",
   "draftHistoryReconnect": "Reconnectez-vous pour charger les anciens brouillons.",
   "draftHistoryUnavailable": "L’historique des brouillons est indisponible pour ce compte.",
   "emailSubmissionUnknown": "Axichat n’a pas pu confirmer si cet e-mail a été envoyé. Le renvoyer pourrait créer un doublon.",

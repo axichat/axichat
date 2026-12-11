@@ -318,6 +318,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
     if (!mounted) return;
     final message = switch (result) {
       DraftRefreshResult.refreshed => null,
+      DraftRefreshResult.incomplete => context.l10n.draftRefreshIncomplete,
       DraftRefreshResult.unavailable => context.l10n.draftHistoryUnavailable,
       DraftRefreshResult.offline => context.l10n.connectivityStatusNotConnected,
       DraftRefreshResult.failed => context.l10n.chatsRefreshFailed,

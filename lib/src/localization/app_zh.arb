@@ -545,6 +545,7 @@
   "draftHistoryPageChecked": "已检查较早的草稿",
   "draftHistoryCheckAgain": "未找到更多草稿",
   "draftHistoryLoadFailed": "无法加载较早的草稿",
+  "draftRefreshIncomplete": "部分草稿更新尚未加载。",
   "draftHistoryReconnect": "重新连接以加载较早的草稿。",
   "draftHistoryUnavailable": "此账号无法查看草稿历史。",
   "emailSubmissionUnknown": "Axichat 无法确认此邮件是否已发送。再次发送可能会产生重复邮件。",

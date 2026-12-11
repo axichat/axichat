@@ -1792,6 +1792,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ältere Entwürfe konnten nicht geladen werden';
 
   @override
+  String get draftRefreshIncomplete =>
+      'Einige Entwurfsaktualisierungen wurden noch nicht geladen.';
+
+  @override
   String get draftHistoryReconnect =>
       'Stell die Verbindung wieder her, um ältere Entwürfe zu laden.';
 

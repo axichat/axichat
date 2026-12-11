@@ -667,6 +667,7 @@
   "draftHistoryPageChecked": "Older drafts checked",
   "draftHistoryCheckAgain": "No more drafts found",
   "draftHistoryLoadFailed": "Couldn’t load older drafts",
+  "draftRefreshIncomplete": "Some draft updates haven’t loaded yet.",
   "draftHistoryReconnect": "Reconnect to load older drafts.",
   "draftHistoryUnavailable": "Draft history is unavailable for this account.",
   "emailSubmissionUnknown": "Axichat couldn’t confirm whether this email was sent. Sending it again could create a duplicate.",

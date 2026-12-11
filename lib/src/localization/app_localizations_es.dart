@@ -1785,6 +1785,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron cargar los borradores anteriores';
 
   @override
+  String get draftRefreshIncomplete =>
+      'Aún no se han cargado algunas actualizaciones de borradores.';
+
+  @override
   String get draftHistoryReconnect =>
       'Vuelve a conectarte para cargar borradores anteriores.';
 

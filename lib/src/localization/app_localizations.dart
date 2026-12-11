@@ -3085,6 +3085,12 @@ abstract class AppLocalizations {
   /// **'Couldn’t load older drafts'**
   String get draftHistoryLoadFailed;
 
+  /// No description provided for @draftRefreshIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some draft updates haven’t loaded yet.'**
+  String get draftRefreshIncomplete;
+
   /// No description provided for @draftHistoryReconnect.
   ///
   /// In en, this message translates to:

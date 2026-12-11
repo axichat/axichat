@@ -1577,6 +1577,13 @@ class PubSubManager extends mox.PubSubManager {
             error is! mox.NoItemReturnedError) {
           return error;
         }
+        final limit = int.tryParse(maxItems);
+        if (limit == null) return mox.PreconditionsNotMetError();
+        final count = await _readPrivateItemCount(host, node);
+        if (session != _privateSession || !stillCurrent() || count == null) {
+          return mox.UnknownPubSubError();
+        }
+        if (count >= limit) return PubSubNodeFullError();
       } else {
         final item = result.get<mox.PubSubItem>();
         if (!item.hasValidOwnerPublisher(host)) return mox.ItemForbiddenError();
@@ -1630,6 +1637,31 @@ class PubSubManager extends mox.PubSubManager {
     } finally {
       _privatePublications.remove(key);
     }
+  }
+
+  Future<int?> _readPrivateItemCount(mox.JID host, String node) async {
+    int? count;
+    final result = await _requestItems(
+      host,
+      node,
+      null,
+      privateRequest: true,
+      pageRequest: mox.XMLNode.xmlns(
+        tag: 'set',
+        xmlns: _rsmXmlns,
+        children: [mox.XMLNode(tag: 'max', text: '0')],
+      ),
+      onPage: (page) {
+        final rawCount = page?.firstTag('count')?.innerText();
+        if (rawCount != null) count = int.tryParse(rawCount);
+      },
+    );
+    if (!result.isType<List<mox.PubSubItem>>() ||
+        result.get<List<mox.PubSubItem>>().isNotEmpty ||
+        (count != null && count! < 0)) {
+      return null;
+    }
+    return count;
   }
 
   Future<String?> _resolveSendLastPublishedItemForNode({
@@ -1845,17 +1877,49 @@ class PubSubManager extends mox.PubSubManager {
     required bool backwards,
     String? cursor,
   }) async {
+    final page = await readItemPage(
+      host,
+      node,
+      backwards: backwards,
+      cursor: cursor,
+      limit: 1,
+    );
+    if (page.items.isNotEmpty && page.first == null) {
+      return (item: null, cursor: null, error: mox.MalformedResponseError());
+    }
+    return (
+      item: page.items.firstOrNull,
+      cursor: page.first,
+      error: page.error,
+    );
+  }
+
+  Future<
+    ({
+      List<mox.PubSubItem> items,
+      String? first,
+      String? last,
+      mox.PubSubError? error,
+    })
+  >
+  readItemPage(
+    mox.JID host,
+    String node, {
+    required bool backwards,
+    required int limit,
+    String? cursor,
+  }) async {
     mox.XMLNode? page;
     final result =
         await _requestItems(
           host,
           node,
-          null,
+          limit == 1 ? null : limit,
           pageRequest: mox.XMLNode.xmlns(
             tag: 'set',
             xmlns: _rsmXmlns,
             children: [
-              mox.XMLNode(tag: 'max', text: '1'),
+              mox.XMLNode(tag: 'max', text: '$limit'),
               if (backwards || cursor != null)
                 mox.XMLNode(
                   tag: backwards ? 'before' : 'after',
@@ -1869,22 +1933,34 @@ class PubSubManager extends mox.PubSubManager {
           onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
         );
     if (result.isType<mox.PubSubError>()) {
-      return (item: null, cursor: null, error: result.get<mox.PubSubError>());
+      return (
+        items: const <mox.PubSubItem>[],
+        first: null,
+        last: null,
+        error: result.get<mox.PubSubError>(),
+      );
     }
     final items = result.get<List<mox.PubSubItem>>();
     final first = page?.firstTag('first')?.innerText();
     final last = page?.firstTag('last')?.innerText();
-    if (items.isEmpty && first == null && last == null) {
-      return (item: null, cursor: null, error: null);
+    if (items.length > limit ||
+        (items.isEmpty && (first != null || last != null)) ||
+        (page != null &&
+            items.isNotEmpty &&
+            (first == null ||
+                first.isEmpty ||
+                last == null ||
+                last.isEmpty ||
+                (items.length == 1 && first != last) ||
+                (cursor != null && (first == cursor || last == cursor))))) {
+      return (
+        items: const <mox.PubSubItem>[],
+        first: null,
+        last: null,
+        error: mox.MalformedResponseError(),
+      );
     }
-    if (items.length != 1 ||
-        first == null ||
-        first.isEmpty ||
-        first != last ||
-        cursor == first) {
-      return (item: null, cursor: null, error: mox.MalformedResponseError());
-    }
-    return (item: items.single, cursor: first, error: null);
+    return (items: items, first: first, last: last, error: null);
   }
 
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _requestItems(
@@ -1894,37 +1970,38 @@ class PubSubManager extends mox.PubSubManager {
     Set<String>? itemIds,
     mox.XMLNode? pageRequest,
     void Function(mox.XMLNode?)? onPage,
+    bool privateRequest = false,
   }) async {
-    final response = await getAttributes().sendStanza(
-      mox.StanzaDetails(
-        mox.Stanza.iq(
-          type: _iqGet,
-          to: jid.toString(),
+    final stanza = mox.Stanza.iq(
+      type: _iqGet,
+      to: jid.toString(),
+      children: [
+        mox.XMLNode.xmlns(
+          tag: _pubsubTag,
+          xmlns: mox.pubsubXmlns,
           children: [
-            mox.XMLNode.xmlns(
-              tag: _pubsubTag,
-              xmlns: mox.pubsubXmlns,
+            mox.XMLNode(
+              tag: _itemsTag,
+              attributes: {
+                _nodeAttr: node,
+                if (maxItems != null) 'max_items': maxItems.toString(),
+              },
               children: [
-                mox.XMLNode(
-                  tag: _itemsTag,
-                  attributes: {
-                    _nodeAttr: node,
-                    if (maxItems != null) 'max_items': maxItems.toString(),
-                  },
-                  children: [
-                    if (itemIds != null)
-                      for (final id in itemIds)
-                        mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
-                  ],
-                ),
-                ?pageRequest,
+                if (itemIds != null)
+                  for (final id in itemIds)
+                    mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
               ],
             ),
+            ?pageRequest,
           ],
         ),
-        shouldEncrypt: false,
-      ),
+      ],
     );
+    final response = privateRequest
+        ? await _privateIq(jid, stanza)
+        : await getAttributes().sendStanza(
+            mox.StanzaDetails(stanza, shouldEncrypt: false),
+          );
     if (response == null) return moxlib.Result(mox.UnknownPubSubError());
     if (response.attributes['type'] != _iqResult) {
       return moxlib.Result(mox.getPubSubError(response));
@@ -2376,6 +2453,11 @@ final class _SubscribeAttempt {
   final result =
       Completer<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>>();
   Map<String?, mox.SubscriptionInfo>? events;
+}
+
+final class PubSubNodeFullError extends mox.PubSubError {
+  @override
+  String get message => 'The PubSub node is full.';
 }
 
 final class SubscriptionRetrievalUnsupported extends mox.PubSubError {
