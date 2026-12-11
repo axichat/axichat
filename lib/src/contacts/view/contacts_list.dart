@@ -1056,6 +1056,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     >(
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
+        primaryButtonWidth: AxiButtonWidth.expand,
         disabledReason:
             offlineReason ?? (inputInvalid ? l10n.jidInputInvalid : null),
         title: Text(l10n.rosterAddTitle),
@@ -2594,6 +2595,7 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       disabledReason: context.contactOfflineReason,
       title: Text(_contactDetailFieldLabel(l10n, widget.kind)),
       canPop: _save == null,

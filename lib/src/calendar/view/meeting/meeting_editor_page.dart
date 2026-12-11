@@ -2376,21 +2376,44 @@ class _MeetingEditorActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiSheetActions(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AxiButton.outline(
-          onPressed: onCancel,
-          child: Text(context.l10n.commonCancel),
-        ),
-        AxiButton.primary(
-          loading: loading,
-          tooltip: actionLabel,
-          onPressed: enabled ? onSend : null,
-          leading: Icon(
-            LucideIcons.send,
-            size: context.sizing.menuItemIconSize,
+        const AxiSheetSectionDivider(),
+        Align(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.dialogMaxWidth,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.m,
+                vertical: context.spacing.s,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                runSpacing: context.spacing.s,
+                children: [
+                  AxiButton.primary(
+                    widthBehavior: AxiButtonWidth.expand,
+                    loading: loading,
+                    tooltip: actionLabel,
+                    onPressed: enabled ? onSend : null,
+                    leading: Icon(
+                      LucideIcons.send,
+                      size: context.sizing.menuItemIconSize,
+                    ),
+                    child: Text(actionLabel),
+                  ),
+                  AxiButton.outline(
+                    onPressed: onCancel,
+                    child: Text(context.l10n.commonCancel),
+                  ),
+                ],
+              ),
+            ),
           ),
-          child: Text(actionLabel),
         ),
       ],
     );

@@ -120,50 +120,56 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
         }
       },
-      builder: (context, state) => AxiDialog(
-        title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
-        actions: [
-          if (state.usesHostedPolicy)
-            AxiButton.primary(
-              loading: state.sendingAccess.refreshing,
-              onPressed: state.sendingAccess.refreshing ? null : _refresh,
-              child: Text(context.l10n.hostedAccessRefresh),
+      builder: (context, state) {
+        final showPasswords =
+            state.sendingAccess.failure ==
+                HostedRefreshFailure.credentialsRequired ||
+            state.sendingAccess.failure == HostedRefreshFailure.authentication;
+        return AxiDialog(
+          title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
+          actions: [
+            if (state.usesHostedPolicy)
+              AxiButton.primary(
+                widthBehavior: showPasswords
+                    ? AxiButtonWidth.expand
+                    : AxiButtonWidth.fit,
+                loading: state.sendingAccess.refreshing,
+                onPressed: state.sendingAccess.refreshing ? null : _refresh,
+                child: Text(context.l10n.hostedAccessRefresh),
+              ),
+            AxiButton.secondary(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.commonClose),
             ),
-          AxiButton.secondary(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.commonClose),
-          ),
-        ],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(state.sendingAccess.statusLabel(context.l10n)),
-            if (state.sendingAccess.entitlement?.billingSyncPending ==
-                true) ...[
-              SizedBox(height: context.spacing.s),
-              Text(context.l10n.hostedAccessSyncPending),
-            ],
-            if (state.sendingAccess.failure ==
-                    HostedRefreshFailure.credentialsRequired ||
-                state.sendingAccess.failure ==
-                    HostedRefreshFailure.authentication) ...[
-              SizedBox(height: context.spacing.m),
-              PasswordInput(
-                controller: _password,
-                semanticsLabel: context.l10n.hostedAccessMailPassword,
-                enabled: !state.sendingAccess.refreshing,
-              ),
-              SizedBox(height: context.spacing.s),
-              PasswordInput(
-                controller: _xmppPassword,
-                semanticsLabel: context.l10n.hostedAccessXmppPassword,
-                enabled: !state.sendingAccess.refreshing,
-              ),
-            ],
           ],
-        ),
-      ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(state.sendingAccess.statusLabel(context.l10n)),
+              if (state.sendingAccess.entitlement?.billingSyncPending ==
+                  true) ...[
+                SizedBox(height: context.spacing.s),
+                Text(context.l10n.hostedAccessSyncPending),
+              ],
+              if (showPasswords) ...[
+                SizedBox(height: context.spacing.m),
+                PasswordInput(
+                  controller: _password,
+                  semanticsLabel: context.l10n.hostedAccessMailPassword,
+                  enabled: !state.sendingAccess.refreshing,
+                ),
+                SizedBox(height: context.spacing.s),
+                PasswordInput(
+                  controller: _xmppPassword,
+                  semanticsLabel: context.l10n.hostedAccessXmppPassword,
+                  enabled: !state.sendingAccess.refreshing,
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

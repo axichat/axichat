@@ -84,6 +84,11 @@ class _CalendarTextSelectionDialogState
       title: Text(l10n.chatChooseTextToAdd),
       description: Text(l10n.chatChooseTextToAddHint),
       actions: [
+        AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: _canSubmit ? _submit : null,
+          child: Text(l10n.chatActionAddToCalendar),
+        ),
         AxiModalDismissRegion(
           child: AxiButton(
             variant: AxiButtonVariant.ghost,
@@ -93,10 +98,6 @@ class _CalendarTextSelectionDialogState
             ),
             child: Text(l10n.commonCancel),
           ),
-        ),
-        AxiButton.primary(
-          onPressed: _canSubmit ? _submit : null,
-          child: Text(l10n.chatActionAddToCalendar),
         ),
       ],
       child: AxiTextInput(

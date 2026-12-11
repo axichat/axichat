@@ -98,6 +98,7 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
     final spacing = context.spacing;
     final reason = widget.synced ? context.contactOfflineReason : null;
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       disabledReason: reason,
       canPop: _submission == null,
       callback: _canSubmit && _submission == null ? _submit : null,

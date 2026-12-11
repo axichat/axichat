@@ -366,13 +366,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                   height: context.designMode.isRefined ? spacing.l : spacing.s,
                 ),
                 Padding(
-                  padding: context.designMode.isRefined
-                      ? EdgeInsets.symmetric(horizontal: spacing.s)
-                      : EdgeInsets.zero,
+                  padding: EdgeInsets.symmetric(horizontal: spacing.s),
                   child: AxiButton.primary(
-                    widthBehavior: context.designMode.isRefined
-                        ? AxiButtonWidth.expand
-                        : AxiButtonWidth.fit,
+                    widthBehavior: AxiButtonWidth.expand,
                     loading: submitting,
                     onPressed: submitting ? null : () => _onPressed(context),
                     child: Text(context.l10n.profileChangePassword),

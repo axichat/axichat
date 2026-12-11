@@ -196,6 +196,25 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           showCloseButton: !_working,
           onClose: () => Navigator.of(context).maybePop(),
         ),
+        footer: AxiSheetActions(
+          primaryAction: AxiButton.primary(
+            widthBehavior: AxiButtonWidth.expand,
+            busy: _working,
+            onPressed: _working ? null : _save,
+            child: Text(context.l10n.commonSave),
+          ),
+          children: [
+            AxiButton.secondary(
+              busy: _working,
+              onPressed: _working ? null : _reset,
+              child: Text(
+                widget.mode.isSignup
+                    ? context.l10n.commonCancel
+                    : context.l10n.authCustomServerReset,
+              ),
+            ),
+          ],
+        ),
         children: [
           if (widget.mode.isSignup) ...[
             SignupRegisterLink(
@@ -282,31 +301,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             placeholderStyle: placeholderStyle,
             controller: _emailProvisioningPublicTokenController,
           ),
-          SizedBox(height: spacing.m),
-          Row(
-            children: [
-              Expanded(
-                child: AxiButton.secondary(
-                  busy: _working,
-                  onPressed: _working ? null : _reset,
-                  child: Text(
-                    widget.mode.isSignup
-                        ? context.l10n.commonCancel
-                        : context.l10n.authCustomServerReset,
-                  ),
-                ),
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: AxiButton.primary(
-                  busy: _working,
-                  onPressed: _working ? null : _save,
-                  child: Text(context.l10n.commonSave),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: spacing.s),
         ],
       ),
     );

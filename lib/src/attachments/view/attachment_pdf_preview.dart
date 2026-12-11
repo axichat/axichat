@@ -415,9 +415,7 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
         AxiButton.primary(
           onPressed: widget.loading ? null : _submit,
           loading: widget.loading,
-          widthBehavior: context.designMode.isRefined
-              ? AxiButtonWidth.expand
-              : AxiButtonWidth.fit,
+          widthBehavior: AxiButtonWidth.expand,
           child: Text(l10n.attachmentPdfUnlock),
         ),
       ],

@@ -192,6 +192,13 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
         final bool canSubmit = value.text.trim().isNotEmpty;
         return AxiSheetActions(
           gap: context.spacing.s,
+          primaryAction: TaskPrimaryButton(
+            widthBehavior: AxiButtonWidth.expand,
+            label: widget.editSeries
+                ? l10n.calendarDayEventSaveSeries
+                : (isEditing ? l10n.commonSave : l10n.commonAdd),
+            onPressed: canSubmit ? _submit : null,
+          ),
           children: [
             if (isEditing) ...[
               TaskDestructiveButton(
@@ -213,12 +220,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   () => Navigator.of(context).pop(),
                 ),
               ),
-            ),
-            TaskPrimaryButton(
-              label: widget.editSeries
-                  ? l10n.calendarDayEventSaveSeries
-                  : (isEditing ? l10n.commonSave : l10n.commonAdd),
-              onPressed: canSubmit ? _submit : null,
             ),
           ],
         );

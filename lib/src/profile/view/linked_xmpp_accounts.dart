@@ -756,11 +756,8 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                   spacing: spacing.s,
                   runSpacing: spacing.s,
                   children: [
-                    AxiButton.outline(
-                      onPressed: widget.state.busy ? null : widget.onCancel,
-                      child: Text(context.l10n.commonCancel),
-                    ),
                     AxiButton.primary(
+                      widthBehavior: AxiButtonWidth.expand,
                       loading: widget.state.operationIsFor(
                         LinkedXmppAccountOperation.saving,
                         _operationAccountJid,
@@ -771,6 +768,10 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                             ? context.l10n.commonConnect
                             : context.l10n.commonSave,
                       ),
+                    ),
+                    AxiButton.outline(
+                      onPressed: widget.state.busy ? null : widget.onCancel,
+                      child: Text(context.l10n.commonCancel),
                     ),
                   ],
                 ),

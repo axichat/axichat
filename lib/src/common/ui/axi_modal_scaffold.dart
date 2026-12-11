@@ -438,26 +438,37 @@ class AxiModalSectionDivider extends StatelessWidget {
 class AxiModalActions extends StatelessWidget {
   const AxiModalActions({
     required this.children,
+    this.primaryAction,
     this.gap,
     this.includeTopDivider = true,
     super.key,
   });
 
   final List<Widget> children;
+  final Widget? primaryAction;
   final double? gap;
   final bool includeTopDivider;
 
   @override
   Widget build(BuildContext context) {
+    final actionLayout = _AxiModalActionsLayout(
+      gap: gap ?? context.spacing.s,
+      children: children,
+    );
     final Widget content = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.s + context.spacing.xs,
         vertical: context.spacing.s,
       ),
-      child: _AxiModalActionsLayout(
-        gap: gap ?? context.spacing.s,
-        children: children,
-      ),
+      child: switch (primaryAction) {
+        null => actionLayout,
+        final action => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.s,
+          children: [action, if (children.isNotEmpty) actionLayout],
+        ),
+      },
     );
     if (!includeTopDivider) {
       return content;
@@ -473,6 +484,7 @@ class AxiModalActions extends StatelessWidget {
 class AxiDialogActions extends AxiModalActions {
   const AxiDialogActions({
     required super.children,
+    super.primaryAction,
     super.gap,
     super.includeTopDivider,
     super.key,

@@ -1368,9 +1368,7 @@ class _SignupFormState extends State<SignupForm>
 
                           final continueButton = showNextButton
                               ? AxiButton.primary(
-                                  widthBehavior: context.designMode.isRefined
-                                      ? AxiButtonWidth.expand
-                                      : AxiButtonWidth.fit,
+                                  widthBehavior: AxiButtonWidth.expand,
                                   loading: isCheckingPwned,
                                   onPressed:
                                       !formEnabled ||
@@ -1399,9 +1397,7 @@ class _SignupFormState extends State<SignupForm>
 
                           final submitButton = showSubmitButton
                               ? AxiButton.primary(
-                                  widthBehavior: context.designMode.isRefined
-                                      ? AxiButtonWidth.expand
-                                      : AxiButtonWidth.fit,
+                                  widthBehavior: AxiButtonWidth.expand,
                                   loading: isBusy,
                                   onPressed:
                                       !formEnabled ||
@@ -1413,51 +1409,22 @@ class _SignupFormState extends State<SignupForm>
                                 )
                               : const SizedBox.shrink();
 
-                          if (context.designMode.isRefined) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (showNextButton) continueButton,
-                                if (showSubmitButton) submitButton,
-                                if (showBackButton ||
-                                    showSkipPasswordButton) ...[
-                                  SizedBox(height: spacing.fieldGap),
-                                  AxiSeparatedActions(
-                                    leading: [if (showBackButton) backButton],
-                                    trailing: [
-                                      if (showSkipPasswordButton)
-                                        skipPasswordButton,
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            );
-                          }
-                          if (showSkipPasswordButton) {
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Wrap(
-                                    spacing: spacing.s,
-                                    runSpacing: spacing.s,
-                                    children: [backButton, continueButton],
-                                  ),
-                                ),
-                                SizedBox(width: spacing.xl),
-                                skipPasswordButton,
-                              ],
-                            );
-                          }
-
-                          return Wrap(
-                            spacing: spacing.s,
-                            runSpacing: spacing.s,
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              backButton,
                               if (showNextButton) continueButton,
                               if (showSubmitButton) submitButton,
+                              if (showBackButton || showSkipPasswordButton) ...[
+                                SizedBox(height: spacing.fieldGap),
+                                AxiSeparatedActions(
+                                  leading: [if (showBackButton) backButton],
+                                  trailing: [
+                                    if (showSkipPasswordButton)
+                                      skipPasswordButton,
+                                  ],
+                                ),
+                              ],
                             ],
                           );
                         },

@@ -1640,16 +1640,17 @@ class _NicknameSheetState extends State<_NicknameSheet> {
     final l10n = context.l10n;
     final Widget actions = AxiDialogActions(
       children: [
+        AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: _submission == null ? _submit : null,
+          loading: _submission != null,
+          child: Text(l10n.mucUpdateNickname),
+        ),
         AxiButton.outline(
           onPressed: _submission != null
               ? null
               : () => closeSheetWithKeyboardDismiss(context, widget.onCancel),
           child: Text(l10n.commonCancel),
-        ),
-        AxiButton.primary(
-          onPressed: _submission == null ? _submit : null,
-          loading: _submission != null,
-          child: Text(l10n.mucUpdateNickname),
         ),
       ],
     );

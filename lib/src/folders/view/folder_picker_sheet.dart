@@ -684,6 +684,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
             actionState.action == FoldersActionType.createFolder &&
             actionState.reason == FoldersFailureReason.createFailed;
         return AxiInputDialog(
+          primaryButtonWidth: AxiButtonWidth.expand,
           title: Text(l10n.folderCreateTitle),
           callbackText: l10n.folderCreateAction,
           loading: submitting,

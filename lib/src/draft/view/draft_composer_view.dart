@@ -84,7 +84,6 @@ class DraftComposerView extends StatelessWidget {
     required this.showSendBlockerMessage,
     required this.sendBlockerMessage,
     required this.sendErrorMessage,
-    required this.showSendingStatus,
     required this.showAutosaveHint,
     this.autosaveEnabled = false,
     this.autosaveSaving = false,
@@ -167,7 +166,6 @@ class DraftComposerView extends StatelessWidget {
   final bool showSendBlockerMessage;
   final String? sendBlockerMessage;
   final String? sendErrorMessage;
-  final bool showSendingStatus;
   final bool showAutosaveHint;
   final bool autosaveEnabled;
   final bool autosaveSaving;
@@ -196,7 +194,6 @@ class DraftComposerView extends StatelessWidget {
       horizontal: presentation.compact ? spacing.s : spacing.m,
     );
     final sectionSpacing = presentation.compact ? spacing.s : spacing.m;
-    final smallGap = presentation.compact ? spacing.xs : spacing.s;
     final fieldPadding = presentation.compact || context.designMode.isRefined
         ? EdgeInsets.symmetric(
             horizontal: context.designMode.isRefined
@@ -444,22 +441,6 @@ class DraftComposerView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showSendingStatus)
-                Padding(
-                  padding: EdgeInsets.only(bottom: spacing.s),
-                  child: Row(
-                    children: [
-                      AxiProgressIndicator(color: colors.primary),
-                      SizedBox(width: smallGap),
-                      Expanded(
-                        child: Text(
-                          l10n.draftSendingStatus,
-                          style: textTheme.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               AxiSeparatedActions(
                 leading: [
                   AxiMore(

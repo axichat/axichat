@@ -914,7 +914,6 @@ class DraftFormState extends State<DraftForm> {
                         sendErrorMessage: sendBlocker == null
                             ? sendErrorMessage
                             : null,
-                        showSendingStatus: sendFlowActive,
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,

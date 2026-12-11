@@ -133,6 +133,7 @@ class AxiSheetSectionDivider extends AxiModalSectionDivider {
 class AxiSheetActions extends AxiModalActions {
   const AxiSheetActions({
     required super.children,
+    super.primaryAction,
     super.gap,
     super.includeTopDivider,
     super.key,

@@ -302,18 +302,10 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         ),
         onClose: busy ? null : () => Navigator.of(context).maybePop(),
       ),
-      footer: Row(
+      footer: AxiSheetActions(
         children: [
-          if (widget.rule != null)
-            AxiButton.destructiveGhost(
-              onPressed: busy || offlineReason != null
-                  ? null
-                  : () => unawaited(_delete()),
-              child: Text(l10n.commonDelete),
-            ),
-          const Spacer(),
-          AxiButton(
-            variant: AxiButtonVariant.primary,
+          AxiButton.primary(
+            widthBehavior: AxiButtonWidth.expand,
             loading: state.ruleSaving,
             disabledReason: offlineReason,
             onPressed:
@@ -326,6 +318,13 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
                 : () => unawaited(_save()),
             child: Text(l10n.commonSave),
           ),
+          if (widget.rule != null)
+            AxiButton.destructiveGhost(
+              onPressed: busy || offlineReason != null
+                  ? null
+                  : () => unawaited(_delete()),
+              child: Text(l10n.commonDelete),
+            ),
         ],
       ),
       children: [

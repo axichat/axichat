@@ -21,6 +21,7 @@ class AxiInputDialog extends StatelessWidget {
     this.showCloseButton = true,
     this.actions = const [],
     this.showPrimaryButton = true,
+    this.primaryButtonWidth = AxiButtonWidth.fit,
     this.autofocusCancel = false,
     this.maxWidth,
   });
@@ -37,6 +38,7 @@ class AxiInputDialog extends StatelessWidget {
   final bool showCloseButton;
   final List<Widget> actions;
   final bool showPrimaryButton;
+  final AxiButtonWidth primaryButtonWidth;
   final bool autofocusCancel;
   final double? maxWidth;
 
@@ -46,7 +48,17 @@ class AxiInputDialog extends StatelessWidget {
       horizontal: context.spacing.l,
       vertical: context.spacing.l,
     );
-    final List<Widget> actionButtons = <Widget>[
+    final primaryButton = showPrimaryButton
+        ? AxiButton.primary(
+            key: const ValueKey('input-dialog-primary'),
+            widthBehavior: primaryButtonWidth,
+            disabledReason: disabledReason,
+            onPressed: loading || disabledReason != null ? null : callback,
+            loading: loading,
+            child: Text(callbackText),
+          )
+        : null;
+    final List<Widget> secondaryActions = [
       AxiModalDismissRegion(
         enabled: canPop,
         child: AxiButton.outline(
@@ -62,15 +74,16 @@ class AxiInputDialog extends StatelessWidget {
         ),
       ),
       ...actions,
-      if (showPrimaryButton)
-        AxiButton.primary(
-          key: const ValueKey('input-dialog-primary'),
-          disabledReason: disabledReason,
-          onPressed: loading || disabledReason != null ? null : callback,
-          loading: loading,
-          child: Text(callbackText),
-        ),
     ];
+    final Widget footer = AxiDialogActions(
+      primaryAction: primaryButtonWidth == AxiButtonWidth.expand
+          ? primaryButton
+          : null,
+      children: [
+        ...secondaryActions,
+        if (primaryButtonWidth == AxiButtonWidth.fit) ?primaryButton,
+      ],
+    );
     final resolvedMaxWidth = maxWidth ?? context.sizing.dialogMaxWidth;
     final dialogChild = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: resolvedMaxWidth),
@@ -85,8 +98,11 @@ class AxiInputDialog extends StatelessWidget {
             ),
             showCloseButton: showCloseButton && canPop,
           ),
-          footer: AxiDialogActions(children: actionButtons),
-          sections: [?leadingSection, AxiModalSection.compact(child: content)],
+          footer: footer,
+          sections: [
+            ?leadingSection,
+            AxiModalSection.compact(child: content),
+          ],
         ),
       ),
     );

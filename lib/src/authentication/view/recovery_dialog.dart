@@ -503,6 +503,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     }
     final spacing = context.spacing;
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       title: Text(context.l10n.recoveryTitle),
       loading: _loading,
       callbackText: _primaryLabel,

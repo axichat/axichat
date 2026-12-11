@@ -453,9 +453,7 @@ class _LoginFormState extends State<LoginForm> {
                           child: AxiButton.primary(
                             key: loginSubmitKey,
                             size: AxiButtonSize.regular,
-                            widthBehavior: context.designMode.isRefined
-                                ? AxiButtonWidth.expand
-                                : AxiButtonWidth.fit,
+                            widthBehavior: AxiButtonWidth.expand,
                             loading: isBusy,
                             onPressed: formEnabled ? _onPressed : null,
                             child: Text(context.l10n.authLogin),

@@ -421,7 +421,6 @@ class _InlineExpandedDraftComposerSectionState
                   showSendBlockerMessage: false,
                   sendBlockerMessage: widget.sendBlocker,
                   sendErrorMessage: null,
-                  showSendingStatus: false,
                   showAutosaveHint: false,
                   canDiscard: canDiscard,
                   canSave: canSave,

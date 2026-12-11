@@ -450,12 +450,12 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
           SizedBox(
             height: context.designMode.isRefined ? spacing.l : spacing.s,
           ),
-          Align(
-            alignment: Alignment.center,
+          Padding(
+            padding: context.designMode.isRefined
+                ? EdgeInsets.zero
+                : EdgeInsets.symmetric(horizontal: spacing.s),
             child: AxiButton.primary(
-              widthBehavior: context.designMode.isRefined
-                  ? AxiButtonWidth.expand
-                  : AxiButtonWidth.fit,
+              widthBehavior: AxiButtonWidth.expand,
               loading: loading,
               onPressed: loading ? null : () async => await onSubmit(),
               child: Text(context.l10n.authVerifyPasswordAction),
@@ -552,6 +552,7 @@ class _RecoveryPasswordPromptDialogState
   @override
   Widget build(BuildContext context) {
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       title: Text(context.l10n.authPassword),
       callback: _submit,
       callbackText: context.l10n.authVerifyPasswordAction,
@@ -784,6 +785,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
     }
     final operation = _operation;
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       title: Text(context.l10n.recoveryEmailTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
@@ -1139,6 +1141,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
     }
     final operation = _operation;
     return AxiInputDialog(
+      primaryButtonWidth: AxiButtonWidth.expand,
       title: Text(context.l10n.recoveryTotpTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
