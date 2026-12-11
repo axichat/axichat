@@ -340,13 +340,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     ).exportSelectedMessages(chats: chats);
   }
 
-  Future<void> selectAccount(
-    String? accountJid, {
-    Iterable<String> draftAccountJids = const [],
-  }) async {
-    if (accountJid != null &&
-        !state.accountJids.contains(accountJid) &&
-        !draftAccountJids.contains(accountJid)) {
+  Future<void> selectAccount(String? accountJid) async {
+    if (accountJid != null && !state.accountJids.contains(accountJid)) {
       throw ArgumentError.value(accountJid, 'accountJid');
     }
     final derived = _deriveChatViews(

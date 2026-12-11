@@ -57,21 +57,14 @@ class DraftSearchSnapshot extends Equatable {
     required this.query,
     required this.filterAttachmentsOnly,
     required this.sortOrder,
-    this.accountJid,
   });
 
   final String query;
   final bool filterAttachmentsOnly;
   final DraftSortOrder sortOrder;
-  final String? accountJid;
 
   @override
-  List<Object?> get props => [
-    query,
-    filterAttachmentsOnly,
-    sortOrder,
-    accountJid,
-  ];
+  List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
 }
 
 enum DraftSendFailureType {
@@ -305,18 +298,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
                   draft.draftSyncId == issue.value.draftSyncId &&
                   draft.draftHeadItemIds.singleOrNull == issue.value.itemId &&
                   draft.draftCausalContext.counters[issue.value.actorId] ==
-                      issue.value.counter &&
-                  _matchesAccountFilter(draft.recipients.values);
+                      issue.value.counter;
             }
-            if (_searchSnapshot.query.isNotEmpty ||
-                (_searchSnapshot.filterAttachmentsOnly &&
-                    issue.value.document?.hasAttachments != true)) {
-              return false;
-            }
-            return _matchesAccountFilter(
-              issue.value.document?.authoritativeRecipients ??
-                  const <DraftRecipientData>[],
-            );
+            return _searchSnapshot.query.isEmpty &&
+                (!_searchSnapshot.filterAttachmentsOnly ||
+                    issue.value.document?.hasAttachments == true);
           }).toList()
           ..sort((first, second) {
             final byDate = second.value.createdAt.compareTo(
@@ -1982,11 +1968,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   List<Draft> _computeVisibleItems(List<Draft> items) {
     final snapshot = _searchSnapshot;
-    var visibleItems = snapshot.accountJid == null
-        ? List<Draft>.of(items)
-        : items
-              .where((draft) => _matchesAccountFilter(draft.recipients.values))
-              .toList();
+    var visibleItems = List<Draft>.of(items);
     if (snapshot.filterAttachmentsOnly) {
       visibleItems = visibleItems
           .where((draft) => draft.hasAttachments)
@@ -2001,14 +1983,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     }
     visibleItems.sort(snapshot.sortOrder.compare);
     return visibleItems;
-  }
-
-  bool _matchesAccountFilter(Iterable<DraftRecipientData> recipients) {
-    final selectedAccount = _searchSnapshot.accountJid;
-    if (selectedAccount == null) return true;
-    return recipients.any(
-      (recipient) => recipient._matchesAccount(selectedAccount),
-    );
   }
 
   List<Draft>? get _visibleItems {

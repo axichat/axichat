@@ -22,9 +22,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftsList extends StatefulWidget {
-  const DraftsList({super.key, this.accountJid, this.physics});
+  const DraftsList({super.key, this.physics});
 
-  final String? accountJid;
   final ScrollPhysics? physics;
 
   @override
@@ -67,17 +66,9 @@ class _DraftsListState extends State<DraftsList> {
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
-  @override
-  void didUpdateWidget(DraftsList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.accountJid != widget.accountJid) {
-      _syncSearchSnapshot(context.read<HomeBloc>().state);
-    }
-  }
-
   void _syncSearchSnapshot(HomeState state) => context
       .read<DraftCubit>()
-      .updateSearchSnapshot(state.draftSearchSnapshot(widget.accountJid));
+      .updateSearchSnapshot(state.draftSearchSnapshot);
 
   Future<void> _retryDraftSync(DraftSyncIssueEntry issue) async {
     try {
@@ -250,8 +241,7 @@ class _DraftsListState extends State<DraftsList> {
           }
 
           final snapshot = context.select(
-            (HomeBloc bloc) =>
-                bloc.state.draftSearchSnapshot(widget.accountJid),
+            (HomeBloc bloc) => bloc.state.draftSearchSnapshot,
           );
           final ready = context.canEditSynced;
           final canLoadHistory = context
@@ -293,12 +283,11 @@ class _DraftsListState extends State<DraftsList> {
 }
 
 extension on HomeState {
-  DraftSearchSnapshot draftSearchSnapshot(String? accountJid) {
+  DraftSearchSnapshot get draftSearchSnapshot {
     final tabState = stateFor(HomeTab.drafts);
     return DraftSearchSnapshot(
       query: active ? tabState.query.trim().toLowerCase() : '',
       filterAttachmentsOnly: tabState.filterId == SearchFilterId.attachments,
-      accountJid: accountJid,
       sortOrder: switch (tabState.sort) {
         SearchSortOrder.oldestFirst => DraftSortOrder.oldestFirst,
         _ => DraftSortOrder.newestFirst,

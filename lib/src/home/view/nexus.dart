@@ -345,7 +345,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           tabs: [widget.tab],
           searchState: state,
           navPlacement: widget.navPlacement,
-          accountFilter: const _DraftsAccountFilterButton(),
+          showAccountFilter: false,
         ),
         _HomeSearchPanel(
           key: widget.searchKey,
@@ -368,25 +368,12 @@ class _DraftsDestinationState extends State<DraftsDestination> {
   );
 }
 
-class _DraftsAccountFilterButton extends StatelessWidget {
-  const _DraftsAccountFilterButton();
-
-  @override
-  Widget build(BuildContext context) => BlocBuilder<DraftCubit, DraftState>(
-    buildWhen: (previous, current) => previous.items != current.items,
-    builder: (context, state) => ChatsAccountFilterButton(
-      locate: context.read,
-      draftAccountJids: state.accountJids,
-    ),
-  );
-}
-
 class _NexusHeader extends StatelessWidget {
   const _NexusHeader({
     required this.tabs,
     required this.searchState,
     required this.navPlacement,
-    this.accountFilter,
+    this.showAccountFilter = true,
     this.demoPhase = _HomeDemoPhase.idle,
     this.onTriggerDemoInteractivePhase,
   });
@@ -394,7 +381,7 @@ class _NexusHeader extends StatelessWidget {
   final List<HomeTabEntry> tabs;
   final HomeState searchState;
   final NavPlacement navPlacement;
-  final Widget? accountFilter;
+  final bool showAccountFilter;
   final _HomeDemoPhase demoPhase;
   final VoidCallback? onTriggerDemoInteractivePhase;
 
@@ -403,7 +390,7 @@ class _NexusHeader extends StatelessWidget {
     final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
     if (foldersSection == null) {
       return _NexusHeaderBody(
-        accountFilter: accountFilter,
+        showAccountFilter: showAccountFilter,
         headerActions: _createNexusHeaderActions(
           context,
           tabs: tabs,
@@ -418,7 +405,7 @@ class _NexusHeader extends StatelessWidget {
       valueListenable: foldersSection,
       builder: (context, _, _) {
         return _NexusHeaderBody(
-          accountFilter: accountFilter,
+          showAccountFilter: showAccountFilter,
           headerActions: _createNexusHeaderActions(
             context,
             tabs: tabs,
@@ -493,10 +480,13 @@ List<AppBarActionItem> _createNexusHeaderActions(
 }
 
 class _NexusHeaderBody extends StatelessWidget {
-  const _NexusHeaderBody({required this.headerActions, this.accountFilter});
+  const _NexusHeaderBody({
+    required this.headerActions,
+    required this.showAccountFilter,
+  });
 
   final List<AppBarActionItem> headerActions;
-  final Widget? accountFilter;
+  final bool showAccountFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -507,11 +497,11 @@ class _NexusHeaderBody extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: spacing.xs),
-            child:
-                accountFilter ?? ChatsAccountFilterButton(locate: context.read),
-          ),
+          if (showAccountFilter)
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: spacing.xs),
+              child: ChatsAccountFilterButton(locate: context.read),
+            ),
           AppBarActions(
             actions: headerActions,
             spacing: spacing.xs,
