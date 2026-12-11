@@ -9716,6 +9716,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactsAutomaticDestination => 'Automatic';
 
   @override
+  String get contactsRoomNotAllowed =>
+      'Group chats can’t be added as contacts.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'Already in the XMPP roster for $account.';
   }

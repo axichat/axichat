@@ -9,8 +9,8 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
@@ -855,6 +855,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   final _recipientsKey = GlobalKey<RecipientChipsBarState>();
   final _addressController = TextEditingController();
   ComposerRecipient? _recipient;
+  RecipientDeliveryMode? _selectedDeliveryMode;
   String _displayName = '';
   List<ConversationAccountChoice>? _rosters;
   String? _homeRosterAccount;
@@ -969,6 +970,22 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     });
   }
 
+  void _changeDeliveryMode(RecipientDeliveryMode mode) {
+    final address = _recipient?.target.composeAddress;
+    setState(() {
+      _selectedDeliveryMode = mode;
+      _recipient = null;
+      _rosterAccount = _homeRosterAccount;
+      _failure = null;
+    });
+    if (address != null) {
+      _addressController.value = TextEditingValue(
+        text: address,
+        selection: TextSelection.collapsed(offset: address.length),
+      );
+    }
+  }
+
   String? _saveOfflineReason(MessageTransport? transport) =>
       switch (transport) {
         MessageTransport.xmpp => context.rosterContactOfflineReason(
@@ -978,16 +995,19 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
         null => null,
       };
 
-  Future<void> _submit() async {
-    if (_submission != null || _rosters == null) return;
+  Future<void> _submit(MessageTransport? transport) async {
+    if (_submission != null || _rosters == null || transport == null) return;
     if (_recipient == null) {
       final selected = await _recipientsKey.currentState?.submitAddress();
       if (!mounted || selected != true) return;
     }
     final target = _recipient?.target;
     final address = target?.composeAddress;
-    final transport = target?.configuredTransport;
-    if (_submission != null || address == null || transport == null) return;
+    if (_submission != null ||
+        address == null ||
+        target?.configuredTransport != transport) {
+      return;
+    }
     final rosterAccount = transport.isXmpp ? _rosterAccount : null;
     if (transport.isXmpp && rosterAccount == null) return;
     if (ModalRoute.of(context)?.isCurrent != true ||
@@ -1037,12 +1057,29 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final spacing = context.spacing;
     final rosters = _rosters;
     final recipient = _recipient;
-    final transport = recipient?.target.configuredTransport;
+    final endpoint = context.watch<SettingsCubit>().state.endpointConfig;
+    final modes = {
+      if (endpoint.smtpEnabled) RecipientDeliveryMode.email,
+      if (endpoint.xmppEnabled) RecipientDeliveryMode.xmpp,
+    };
+    final preferredMode =
+        _selectedDeliveryMode ??
+        (_homeRosterAccount == null
+            ? RecipientDeliveryMode.email
+            : RecipientDeliveryMode.xmpp);
+    final mode = modes.contains(preferredMode)
+        ? preferredMode
+        : modes.firstOrNull;
+    final transport = mode?.transport;
     final rosterAccount = _rosterAccount;
     final busy = _submission != null;
     final input = _addressController.text.trim();
     final inputInvalid = input.isNotEmpty && !input.isValidEmailAddress;
-    final offlineReason = _saveOfflineReason(transport);
+    final offlineReason = _saveOfflineReason(
+      transport == MessageTransport.xmpp && rosterAccount == null
+          ? null
+          : transport,
+    );
     final error = switch ((_failure, rosterAccount)) {
       (ContactFailureReason.alreadyInRoster, final String account) =>
         l10n.contactsAlreadyInRoster(account),
@@ -1065,21 +1102,23 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
         callback:
             busy ||
                 rosters == null ||
+                transport == null ||
                 offlineReason != null ||
                 (recipient == null && !input.isValidEmailAddress)
             ? null
-            : _submit,
+            : () => _submit(transport),
         leadingSection: AxiModalSection.edge(
           child: RecipientChipsBar(
             key: _recipientsKey,
+            suggestionScope: RecipientSuggestionScope.contacts,
             headerLabel: l10n.contactsAddressLabel,
             inputHint: l10n.accessibilityNewContactLabel,
             inputController: _addressController,
             inputError: inputInvalid ? l10n.jidInputInvalid : null,
             maxRecipients: 1,
-            preferredTransport: rosterAccount == null
-                ? null
-                : MessageTransport.xmpp,
+            deliveryMode: mode,
+            deliveryModes: modes,
+            onDeliveryModeChanged: _changeDeliveryMode,
             recipients: [?recipient],
             availableChats: const [],
             databaseSuggestionAddresses: [
@@ -1114,17 +1153,15 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   : Text(l10n.contactsDisplayNameLabel),
               textInputAction: TextInputAction.done,
               onChanged: (value) => _displayName = value,
-              onSubmitted: (_) => _submit(),
+              onSubmitted: (_) => _submit(transport),
             ),
-            if (transport == MessageTransport.email ||
-                (rosters != null && rosterAccount != null))
+            if (transport == MessageTransport.xmpp &&
+                rosters != null &&
+                rosterAccount != null) ...[
               Text(
                 l10n.contactsSaveDestination,
                 style: context.textTheme.fieldLabel,
               ),
-            if (transport == MessageTransport.email)
-              Text(l10n.sessionCapabilityEmail, style: context.textTheme.small)
-            else if (rosters != null && rosterAccount != null)
               AxiDropdown<String>(
                 value: rosterAccount,
                 semanticLabel: l10n.contactsSaveDestination,
@@ -1145,6 +1182,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   _failure = null;
                 }),
               ),
+            ],
             if (error != null)
               Semantics(liveRegion: true, child: AxiErrorText(error)),
           ],
@@ -2509,6 +2547,7 @@ String _contactFailureMessage(
   final l10n = context.l10n;
   return switch (reason) {
     ContactFailureReason.invalidAddress => l10n.blocklistInvalidJid,
+    ContactFailureReason.room => l10n.contactsRoomNotAllowed,
     ContactFailureReason.rosterUnavailable =>
       l10n.conversationAccountUnavailable,
     ContactFailureReason.alreadyInRoster => l10n.senderSaved,

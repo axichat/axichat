@@ -162,8 +162,13 @@ class ContactsCubit extends Cubit<ContactsState> {
           jid: address,
           title: title,
         );
-        if (added == RosterContactAddResult.alreadyExists) {
-          return result = failure(ContactFailureReason.alreadyInRoster);
+        switch (added) {
+          case RosterContactAddResult.added:
+            break;
+          case RosterContactAddResult.alreadyExists:
+            return result = failure(ContactFailureReason.alreadyInRoster);
+          case RosterContactAddResult.room:
+            return result = failure(ContactFailureReason.room);
         }
       } else {
         final emailService = _emailService;

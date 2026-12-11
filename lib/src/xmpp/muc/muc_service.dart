@@ -133,7 +133,6 @@ const _messageTypeChat = 'chat';
 const _messageTypeGroupchat = 'groupchat';
 const _messageTypeNormal = 'normal';
 const _mucServiceHostStorageKeyName = 'muc_service_host';
-const _axiMucServiceHost = 'conference.axi.im';
 const _mucPrejoinRoomsStorageKeyName = 'muc_prejoin_rooms';
 const _mucRoomMemberSnapshotStorageKeyPrefix = 'muc_room_member_snapshot:';
 const _mucPendingInviteesStorageKeyPrefix = 'muc_pending_invitees:';
@@ -874,10 +873,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   String get mucServiceHost => _mucServiceHost ?? _defaultMucServiceHost;
 
   String get _defaultMucServiceHost =>
-      'conference.${_myJid?.domain ?? 'example.com'}';
+      xmppMucServiceHostForAccount(myJid) ?? 'conference.example.com';
 
   Set<String> get _supportedMucServiceHosts {
-    return {_defaultMucServiceHost.toLowerCase(), _axiMucServiceHost};
+    return {_defaultMucServiceHost, axiMucServiceHost};
   }
 
   String? _normalizeSupportedMucServiceHost(String? host) {
@@ -918,15 +917,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
   }
 
-  bool _isMucChatJid(String jid) {
-    try {
-      return _supportedMucServiceHosts.contains(
-        mox.JID.fromString(jid).domain.trim().toLowerCase(),
-      );
-    } on Exception {
-      return false;
-    }
-  }
+  bool _isMucChatJid(String jid) =>
+      isXmppMucServiceAddress(jid, accountJid: myJid);
 
   String _chatStateMessageType(String jid) {
     if (!_isMucChatJid(jid)) return _messageTypeChat;
@@ -3703,7 +3695,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     final hadInstantRoomConfiguredBeforeCreate = _instantRoomConfigured(key);
     final hadInstantRoomPendingBeforeCreate = _instantRoomPending(key);
     final recoveryKey = _roomCreationKey(accountJid, roomJid);
-    final usesHostedRoomDefaults = serviceHost == _axiMucServiceHost;
+    final usesHostedRoomDefaults = serviceHost == axiMucServiceHost;
 
     bool hasCurrentOwnerPresence() =>
         _roomHasCurrentSelfPresence(key) &&

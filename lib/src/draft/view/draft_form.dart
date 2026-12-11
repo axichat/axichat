@@ -1158,10 +1158,7 @@ class DraftFormState extends State<DraftForm> {
         ).length;
   }
 
-  Future<bool> _handleRecipientAdded(
-    String address,
-    MessageTransport transport,
-  ) async {
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     final target = Contact.address(address: address, transport: transport);
     if (_preparingSend ||
         _savingDraft ||
@@ -1169,9 +1166,7 @@ class DraftFormState extends State<DraftForm> {
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
-    if (!transport.acceptsRecipientAddress(address) ||
-        !await canAddRecipientAddress(context, address) ||
-        !mounted) {
+    if (!transport.acceptsRecipientAddress(address)) {
       return false;
     }
     return _applyRecipient(target);

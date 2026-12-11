@@ -25,6 +25,12 @@ enum RecipientDeliveryMode {
   String label(AppLocalizations l10n) =>
       transport?.protocolLabel(l10n) ?? l10n.recipientTransportsMixed;
 
+  static Set<RecipientDeliveryMode> availableFor(EndpointConfig endpoint) => {
+    if (endpoint.smtpEnabled) email,
+    if (endpoint.xmppEnabled) xmpp,
+    if (endpoint.smtpEnabled && endpoint.xmppEnabled) mixed,
+  };
+
   static RecipientDeliveryMode? forTransports(Set<MessageTransport> methods) =>
       switch (methods.length) {
         0 => null,

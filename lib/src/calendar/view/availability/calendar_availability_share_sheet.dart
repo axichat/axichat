@@ -89,29 +89,29 @@ Future<void> showCalendarAvailabilityShareSheet({
     );
     return;
   }
+  final screen = MultiBlocProvider(
+    providers: [
+      BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
+      BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
+      BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
+      BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
+      BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+      BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
+    ],
+    child: CalendarAvailabilityShareScreen(
+      model: model,
+      ownerJid: ownerJid,
+      availableChats: available,
+      initialChat: initialChat,
+      lockToChat: lockToChat,
+    ),
+  );
   final shared = await Navigator.of(modalContext).push<bool>(
     axiVerticalPageRoute<bool>(
       platform: defaultTargetPlatform,
       duration: baseAnimationDuration,
       opaque: !axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
-      builder: (routeContext) => MultiBlocProvider(
-        providers: [
-          BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
-          BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-          BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-          BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-          BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-          BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
-        ],
-        child: CalendarAvailabilityShareScreen(
-          model: model,
-          ownerJid: ownerJid,
-          availableChats: available,
-          initialChat: initialChat,
-          lockToChat: lockToChat,
-          locate: locate,
-        ),
-      ),
+      builder: (_) => screen,
     ),
   );
   if (shared != true || !context.mounted) {
@@ -135,7 +135,6 @@ class CalendarAvailabilityShareScreen extends StatefulWidget {
     required this.ownerJid,
     required this.availableChats,
     required this.lockToChat,
-    required this.locate,
     this.initialChat,
   });
 
@@ -143,7 +142,6 @@ class CalendarAvailabilityShareScreen extends StatefulWidget {
   final String ownerJid;
   final List<Chat> availableChats;
   final bool lockToChat;
-  final T Function<T>() locate;
   final Chat? initialChat;
 
   @override
@@ -165,6 +163,9 @@ class _CalendarAvailabilityShareScreenState
   final String _sendOwnerId = const Uuid().v4();
   final TextEditingController _recipientInput = TextEditingController();
   final FocusNode _recipientFocus = FocusNode();
+  final TextEditingController _xmppRecipientInput = TextEditingController();
+  final FocusNode _xmppRecipientFocus = FocusNode();
+  RecipientDeliveryMode _deliveryMode = RecipientDeliveryMode.xmpp;
   Future<void>? _sendRequest;
   String? _errorMessage;
   bool _showPendingInputError = false;
@@ -179,6 +180,7 @@ class _CalendarAvailabilityShareScreenState
   void initState() {
     super.initState();
     _recipientInput.addListener(_recipientInputChanged);
+    _xmppRecipientInput.addListener(_recipientInputChanged);
     final now = DateTime.now();
     final start = _normalizeRangeStart(now);
     _rangeStart = start;
@@ -222,11 +224,15 @@ class _CalendarAvailabilityShareScreenState
   void dispose() {
     _recipientInput.dispose();
     _recipientFocus.dispose();
+    _xmppRecipientInput.dispose();
+    _xmppRecipientFocus.dispose();
     super.dispose();
   }
 
   void _recipientInputChanged() {
-    if (_showPendingInputError && _recipientInput.text.trim().isEmpty) {
+    if (_showPendingInputError &&
+        _recipientInput.text.trim().isEmpty &&
+        _xmppRecipientInput.text.trim().isEmpty) {
       setState(() => _showPendingInputError = false);
     }
   }
@@ -234,6 +240,12 @@ class _CalendarAvailabilityShareScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final modes = RecipientDeliveryMode.availableFor(
+      context.watch<SettingsCubit>().state.endpointConfig,
+    );
+    final mode = modes.contains(_deliveryMode)
+        ? _deliveryMode
+        : modes.firstOrNull;
     final isSending =
         _sendRequest != null ||
         context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
@@ -266,14 +278,24 @@ class _CalendarAvailabilityShareScreenState
             availableChats: widget.availableChats,
             allowAddressTargets: !widget.lockToChat,
             isBusy: isSending,
-            locate: widget.locate,
             onRecipientAdded: _handleRecipientAdded,
             onRecipientRemoved: _handleRecipientRemoved,
+            onRecipientMoved: _handleRecipientMoved,
             onBack: _handleBackToEditor,
             onSend: _handleSendPressed,
             tapRegionGroup: _recipientTextInputTapRegionGroup,
             inputController: _recipientInput,
             inputFocusNode: _recipientFocus,
+            xmppInputController: _xmppRecipientInput,
+            xmppInputFocusNode: _xmppRecipientFocus,
+            deliveryModes: widget.lockToChat ? const {} : modes,
+            deliveryMode: widget.lockToChat
+                ? RecipientDeliveryMode.forTransports(
+                    _recipients.includedTransports,
+                  )
+                : mode,
+            onDeliveryModeChanged: (mode) =>
+                setState(() => _deliveryMode = mode),
             inputError: _showPendingInputError
                 ? l10n.composerPendingRecipientRequired
                 : null,
@@ -476,14 +498,7 @@ class _CalendarAvailabilityShareScreenState
     }
   }
 
-  Future<bool> _handleRecipientAdded(
-    String address,
-    MessageTransport transport,
-  ) async {
-    if (transport.isXmpp && !await canAddRecipientAddress(context, address)) {
-      return false;
-    }
-    if (!mounted) return false;
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     if (_sendRequest != null || _lockedChat != null) return false;
     final target = Contact.address(address: address, transport: transport);
     setState(() {
@@ -504,6 +519,17 @@ class _CalendarAvailabilityShareScreenState
     return true;
   }
 
+  Future<bool> _handleRecipientMoved(
+    ComposerRecipient recipient,
+    MessageTransport transport,
+  ) async {
+    final target = recipient.targetForTransport(transport);
+    final index = _recipients.indexOf(recipient);
+    if (target == null || index < 0 || _sendRequest != null) return false;
+    setState(() => _recipients[index] = recipient.withTarget(target));
+    return true;
+  }
+
   void _handleRecipientRemoved(String key) {
     if (_sendRequest != null) return;
     setState(() {
@@ -518,11 +544,14 @@ class _CalendarAvailabilityShareScreenState
         context.read<DraftCubit>().state.isSendingOwner(_sendOwnerId)) {
       return;
     }
-    if (_recipientInput.text.trim().isNotEmpty) {
+    final pendingFocus = _recipientInput.text.trim().isNotEmpty
+        ? _recipientFocus
+        : _xmppRecipientInput.text.trim().isNotEmpty
+        ? _xmppRecipientFocus
+        : null;
+    if (pendingFocus != null) {
       setState(() => _showPendingInputError = true);
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-        _recipientFocus,
-      );
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(pendingFocus);
       return;
     }
     setState(() => _errorMessage = null);
@@ -556,7 +585,9 @@ class _CalendarAvailabilityShareScreenState
     if (recipients.isEmpty) {
       _showError(context.l10n.calendarAvailabilityShareRecipientsRequired);
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-        _recipientFocus,
+        _xmppRecipientFocus.context != null
+            ? _xmppRecipientFocus
+            : _recipientFocus,
       );
       return;
     }
@@ -1118,14 +1149,19 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     required this.availableChats,
     required this.allowAddressTargets,
     required this.isBusy,
-    required this.locate,
     required this.onRecipientAdded,
     required this.onRecipientRemoved,
+    required this.onRecipientMoved,
     required this.onBack,
     required this.onSend,
     required this.tapRegionGroup,
     required this.inputController,
     required this.inputFocusNode,
+    required this.xmppInputController,
+    required this.xmppInputFocusNode,
+    required this.deliveryModes,
+    required this.deliveryMode,
+    required this.onDeliveryModeChanged,
     required this.inputError,
     required this.errorMessage,
   });
@@ -1135,15 +1171,21 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final List<Chat> availableChats;
   final bool allowAddressTargets;
   final bool isBusy;
-  final T Function<T>() locate;
-  final Future<bool> Function(String address, MessageTransport transport)
+  final bool Function(String address, MessageTransport transport)
   onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
+  final Future<bool> Function(ComposerRecipient, MessageTransport)
+  onRecipientMoved;
   final VoidCallback onBack;
   final VoidCallback onSend;
   final Object tapRegionGroup;
   final TextEditingController inputController;
   final FocusNode inputFocusNode;
+  final TextEditingController xmppInputController;
+  final FocusNode xmppInputFocusNode;
+  final Set<RecipientDeliveryMode> deliveryModes;
+  final RecipientDeliveryMode? deliveryMode;
+  final ValueChanged<RecipientDeliveryMode> onDeliveryModeChanged;
   final String? inputError;
   final String? errorMessage;
 
@@ -1154,7 +1196,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
         (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
             as List<RosterItem>?) ??
         const <RosterItem>[];
-    final chatsSelfJid = locate<ChatsCubit>().selfJid;
+    final chatsSelfJid = context.select((ChatsCubit cubit) => cubit.selfJid);
     final profileJid = context.watch<ProfileCubit>().state.jid;
     final resolvedProfileJid = profileJid.trim();
     final String? selfJid = resolvedProfileJid.isNotEmpty
@@ -1191,7 +1233,6 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
             ),
           ),
           BlocSelector<ChatsCubit, ChatsState, List<String>>(
-            bloc: locate<ChatsCubit>(),
             selector: (state) => state.recipientAddressSuggestions,
             builder: (context, recipientAddressSuggestions) =>
                 RecipientChipsBar(
@@ -1199,6 +1240,12 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
                   autofocus: false,
                   inputController: inputController,
                   inputFocusNode: inputFocusNode,
+                  xmppInputController: xmppInputController,
+                  xmppInputFocusNode: xmppInputFocusNode,
+                  deliveryModes: deliveryModes,
+                  deliveryMode: deliveryMode,
+                  onDeliveryModeChanged: onDeliveryModeChanged,
+                  onRecipientMoved: onRecipientMoved,
                   inputError: inputError,
                   editingEnabled: !isBusy,
                   recipients: recipients,

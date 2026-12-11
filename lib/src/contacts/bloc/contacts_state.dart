@@ -41,6 +41,7 @@ enum ContactActionType {
 
 enum ContactFailureReason {
   invalidAddress,
+  room,
   alreadyInRoster,
   rosterUnavailable,
   unavailable,

@@ -16650,6 +16650,12 @@ abstract class AppLocalizations {
   /// **'Automatic'**
   String get contactsAutomaticDestination;
 
+  /// No description provided for @contactsRoomNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Group chats can’t be added as contacts.'**
+  String get contactsRoomNotAllowed;
+
   /// No description provided for @contactsAlreadyInRoster.
   ///
   /// In en, this message translates to:

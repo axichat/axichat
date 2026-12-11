@@ -1527,6 +1527,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
       canPop: _submission == null,
       child: RecipientPickerSheet(
         title: Text(l10n.mucInviteUsers),
+        deliveryMode: RecipientDeliveryMode.xmpp,
         primaryLabel: l10n.commonSend,
         primaryIconData: LucideIcons.send,
         recipients: _recipients,

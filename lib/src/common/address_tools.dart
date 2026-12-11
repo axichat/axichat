@@ -265,6 +265,20 @@ String _emailDomainToAscii(String domain) {
   return ascii.endsWith('.') ? ascii.substring(0, ascii.length - 1) : ascii;
 }
 
+const axiMucServiceHost = 'conference.axi.im';
+
+String? xmppMucServiceHostForAccount(String? accountJid) {
+  final domain = parseJid(accountJid)?.domain.trim().toLowerCase();
+  return domain == null || domain.isEmpty ? null : 'conference.$domain';
+}
+
+bool isXmppMucServiceAddress(String? address, {String? accountJid}) {
+  final domain = parseJid(address)?.domain.trim().toLowerCase();
+  return domain != null &&
+      (domain == axiMucServiceHost ||
+          domain == xmppMucServiceHostForAccount(accountJid));
+}
+
 String? validatedMucRoomAddress(String? raw) {
   final parsed = parseJid(raw);
   if (parsed == null ||

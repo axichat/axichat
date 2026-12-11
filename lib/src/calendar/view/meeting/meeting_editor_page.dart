@@ -1722,6 +1722,7 @@ class _MeetingRecipientSources extends StatelessWidget {
               return RecipientChipsBar(
                 presentation: RecipientChipsBarPresentation.form,
                 suggestionScope: RecipientSuggestionScope.emailGuests,
+                deliveryMode: RecipientDeliveryMode.email,
                 inputController: inputController,
                 inputFocusNode: inputFocusNode,
                 inputError: inputError,

@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -39,6 +40,7 @@ class RecipientPickerSheet extends StatefulWidget {
     required this.onSubmit,
     this.primaryIconData,
     this.headerLabel,
+    this.deliveryMode,
     this.dismissLabel,
     this.initialRecipients = const <ComposerRecipient>[],
     this.recipients,
@@ -63,6 +65,7 @@ class RecipientPickerSheet extends StatefulWidget {
   final Widget title;
   final String primaryLabel;
   final String? headerLabel;
+  final RecipientDeliveryMode? deliveryMode;
   final String? dismissLabel;
   final IconData? primaryIconData;
   final VoidCallback onClose;
@@ -228,6 +231,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   presentation: RecipientChipsBarPresentation.form,
                   suggestionScope: widget.suggestionScope,
                   headerLabel: widget.headerLabel,
+                  deliveryMode: widget.deliveryMode,
                   autofocus: false,
                   inputController: _inputController,
                   inputFocusNode: _inputFocus,

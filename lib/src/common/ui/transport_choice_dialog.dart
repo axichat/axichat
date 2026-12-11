@@ -192,23 +192,30 @@ Future<Contact?> composeTargetForProtocol(
 
 Future<bool> canAddRecipientAddress(
   BuildContext context,
-  String address,
-) async {
+  String address, {
+  bool knownRoom = false,
+  String? roomError,
+  bool Function()? isCurrent,
+}) async {
   try {
-    final room = await context.read<ChatsCubit>().composeRoomForAddress(
-      address,
-    );
-    if (!context.mounted) return false;
-    if (room == null) return true;
-    ShadToaster.maybeOf(
+    final isRoom =
+        knownRoom ||
+        isXmppMucServiceAddress(
+          address,
+          accountJid: context.read<ChatsCubit>().selfJid,
+        ) ||
+        await context.read<ChatsCubit>().composeRoomForAddress(address) != null;
+    if (!context.mounted || isCurrent?.call() == false) return false;
+    if (!isRoom) return true;
+    AxiSnackBar.showMessage(
       context,
-    )?.show(FeedbackToast.info(message: context.l10n.recipientOpenGroupChat));
+      roomError ?? context.l10n.recipientOpenGroupChat,
+    );
   } on XmppException {
-    if (context.mounted) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.conversationAccountUnavailable,
-        ),
+    if (context.mounted && isCurrent?.call() != false) {
+      AxiSnackBar.showMessage(
+        context,
+        context.l10n.conversationAccountUnavailable,
       );
     }
   }

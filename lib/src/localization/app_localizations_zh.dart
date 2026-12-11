@@ -9187,6 +9187,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsAutomaticDestination => '自动';
 
   @override
+  String get contactsRoomNotAllowed => '群聊不能添加为联系人。';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return '已在 $account 的 XMPP 联系人列表中。';
   }
@@ -19667,6 +19670,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactsAutomaticDestination => '自動';
+
+  @override
+  String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人。';
 
   @override
   String contactsAlreadyInRoster(String account) {

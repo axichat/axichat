@@ -4043,6 +4043,7 @@
   "contactsSortRecentlyMessaged": "Kürzlich geschrieben",
   "contactsSaveDestination": "Speichern in",
   "contactsAutomaticDestination": "Automatisch",
+  "contactsRoomNotAllowed": "Gruppenchats können nicht als Kontakte hinzugefügt werden.",
   "contactsAlreadyInRoster": "Bereits in der XMPP-Kontaktliste für {account}.",
   "contactsRosterAccount": "Kontaktliste für {account}",
   "linkedXmppEnableAccount": "Aktivieren",

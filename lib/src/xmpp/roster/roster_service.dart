@@ -9,6 +9,7 @@ mixin RosterService
         BaseStreamService,
         MessageService,
         AvatarService,
+        MucService,
         ChatsService {
   final Map<
     ({XmppConnection connection, String jid}),
@@ -113,21 +114,32 @@ mixin RosterService
 
   Future<void> addToRoster({required String jid, String? title}) async {
     if (!protocolActionsReady) throw XmppRosterException();
-    final normalized = bareAddress(jid) ?? jid.trim();
-    if (normalized.isEmpty) {
+    final normalized = validatedBareAddress(jid);
+    final account = validatedBareAddress(myJid);
+    if (normalized == null || account == null) {
       throw XmppRosterException();
     }
+    final epoch = lifecycleEpoch;
+    final connection = _connection;
+    if (await _dbOpReturning<XmppDatabase, bool>(
+      (db) => _isRosterRoom(db, account, normalized),
+    )) {
+      throw XmppRosterException();
+    }
+    _requireCurrentRosterEdit(account, epoch, connection);
     final trimmedTitle = title?.trim();
     _rosterLog.info('Requesting to add roster entry...');
-    if (!await _connection.addToRoster(normalized, title: trimmedTitle)) {
+    if (!await connection.addToRoster(normalized, title: trimmedTitle)) {
       throw XmppRosterException();
     }
 
     _rosterLog.info('Requesting roster subscription...');
+    _requireCurrentRosterEdit(account, epoch, connection);
     Ask? ask;
-    final preApproved = await _connection.preApproveSubscription(normalized);
+    final preApproved = await connection.preApproveSubscription(normalized);
     if (!preApproved) {
-      final requested = await _connection.requestSubscription(normalized);
+      _requireCurrentRosterEdit(account, epoch, connection);
+      final requested = await connection.requestSubscription(normalized);
       if (!requested) {
         _rosterLog.severe('Failed to request roster subscription.');
         throw XmppRosterException();
@@ -311,6 +323,12 @@ mixin RosterService
         throw XmppRosterException();
       }
       final connection = _rosterEditConnection(accountJid, epoch);
+      if (await _dbOpReturning<XmppDatabase, bool>(
+        (db) => _isRosterRoom(db, accountJid, peer),
+      )) {
+        return RosterContactAddResult.room;
+      }
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
       final roster = await connection.refreshServerRoster();
       _requireCurrentRosterEdit(accountJid, epoch, connection);
       if (_rosterEntry(roster, peer) != null) {
@@ -330,6 +348,14 @@ mixin RosterService
       return RosterContactAddResult.added;
     });
   }
+
+  Future<bool> _isRosterRoom(
+    XmppDatabase db,
+    String accountJid,
+    String peerJid,
+  ) async =>
+      _isMucChatJid(peerJid) ||
+      await _xmppRoomInDb(db, accountJid: accountJid, peerJid: peerJid) != null;
 
   Future<void> decideRosterInvitation(Invite invite, {required bool accept}) {
     final epoch = lifecycleEpoch;
@@ -418,7 +444,7 @@ mixin RosterService
   }
 }
 
-enum RosterContactAddResult { added, alreadyExists }
+enum RosterContactAddResult { added, alreadyExists, room }
 
 final class _RosterIqDeadline implements mox.StanzaHandlerExtension {
   _RosterIqDeadline(this.limit);
@@ -708,7 +734,7 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
 
   final _log = Logger('XmppRosterStateManager');
 
-  final XmppBase owner;
+  final RosterService owner;
 
   static const keyPrefix = 'roster_state';
   static final versionStateKey = XmppStateStore.registerKey(
@@ -757,10 +783,19 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
     final epoch = owner.lifecycleEpoch;
     return _writes.run(() async {
       if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
+      final account = validatedBareAddress(owner.myJid);
+      if (account == null) throw XmppAbortedException();
       final event = await owner
-          ._dbOpReturning<XmppDatabase, mox.RosterUpdatedEvent>(
-            (db) => db.applyServerRoster(items, full: full),
-          );
+          ._dbOpReturning<XmppDatabase, mox.RosterUpdatedEvent>((db) async {
+            final roster = [
+              for (final item in items)
+                if (item.subscription == 'remove' ||
+                    !await owner._isRosterRoom(db, account, item.jid))
+                  item,
+            ];
+            if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
+            return db.applyServerRoster(roster, full: full);
+          });
       if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
       await owner._dbOpReturning<XmppStateStore, void>((ss) async {
         if (full || version != null && ss.read(key: versionStateKey) != null) {

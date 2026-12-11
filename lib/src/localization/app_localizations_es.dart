@@ -9893,6 +9893,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get contactsAutomaticDestination => 'Automático';
 
   @override
+  String get contactsRoomNotAllowed =>
+      'No se pueden añadir chats de grupo como contactos.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'Ya está en la lista de contactos XMPP de $account.';
   }

@@ -4316,6 +4316,7 @@
   "contactsSortRecentlyMessaged": "Recently messaged",
   "contactsSaveDestination": "Save to",
   "contactsAutomaticDestination": "Automatic",
+  "contactsRoomNotAllowed": "Group chats can’t be added as contacts.",
   "contactsAlreadyInRoster": "Already in the XMPP roster for {account}.",
   "contactsRosterAccount": "Roster for {account}",
   "linkedXmppEnableAccount": "Enable",

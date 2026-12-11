@@ -27,7 +27,17 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum RecipientChipsBarPresentation { inlineComposer, form }
 
-enum RecipientSuggestionScope { messaging, emailGuests, blocklist }
+enum RecipientSuggestionScope {
+  messaging,
+  contacts,
+  emailGuests,
+  blocklist;
+
+  bool get excludesRoomAddresses => switch (this) {
+    messaging || contacts => true,
+    emailGuests || blocklist => false,
+  };
+}
 
 class RecipientChipsBar extends StatefulWidget {
   const RecipientChipsBar({
@@ -41,7 +51,6 @@ class RecipientChipsBar extends StatefulWidget {
     this.selfJid,
     this.onRecipientAdded,
     this.onAddressWithTransportAdded,
-    this.preferredTransport,
     this.maxRecipients,
     this.deliveryModes = const {},
     this.deliveryMode,
@@ -86,7 +95,6 @@ class RecipientChipsBar extends StatefulWidget {
   final FutureOr<bool> Function(String address)? onRecipientAdded;
   final FutureOr<bool> Function(String address, MessageTransport transport)?
   onAddressWithTransportAdded;
-  final MessageTransport? preferredTransport;
   final int? maxRecipients;
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
@@ -307,10 +315,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   _RecipientEntry? _inputHiddenBy(MessageTransport? transport) =>
-      switch (transport) {
-        MessageTransport.email => _xmppEntry,
-        MessageTransport.xmpp => _primaryEntry,
-        null => null,
+      switch ((widget.suggestionScope, transport)) {
+        (RecipientSuggestionScope.contacts, _) || (_, null) => null,
+        (_, MessageTransport.email) => _xmppEntry,
+        (_, MessageTransport.xmpp) => _primaryEntry,
       };
 
   @override
@@ -512,7 +520,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final recipients = widget.recipients;
     final includedRecipients = recipients.includedRecipients;
     final emailRecipientCount = includedRecipients.emailRecipients.length;
-    final methods = recipients.includedTransports;
     final mode = _visibleDeliveryMode;
     final hasDeliverySelector = widget.onDeliveryModeChanged != null;
     final showDeliveryModes =
@@ -522,28 +529,14 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         (widget.deliveryModes.length > 1 ||
             (widget.deliveryModes.isNotEmpty &&
                 !widget.deliveryModes.contains(mode)));
-    final header =
+    final headerLabel =
         widget.headerLabel ??
-        (hasDeliverySelector
-            ? !showDeliveryModes && mode != null
-                  ? '${l10n.emailRecipientTo} · ${mode.label(l10n)}'
-                  : l10n.emailRecipientTo
-            : widget.onAddressWithTransportAdded == null
-            ? l10n.recipientsHeaderTitle
-            : methods.recipientsHeading(l10n));
-    final endpoint = context.select(
-      (SettingsCubit cubit) => cubit.state.endpointConfig,
-    );
-    final input = _primaryEntry.controller.text.trim();
-    final transportOptions =
-        !hasDeliverySelector &&
-            widget.onAddressWithTransportAdded != null &&
-            RecipientTransportOptions.isRecipientAddress(input) &&
-            !_isRoomNick(input) &&
-            !_isOwnAddress(input) &&
-            !_isWelcomeThreadAddress(input)
-        ? RecipientTransportOptions(input, endpoint, {})
-        : null;
+        (hasDeliverySelector || mode != null
+            ? l10n.emailRecipientTo
+            : l10n.recipientsHeaderTitle);
+    final header = !showDeliveryModes && mode != null
+        ? '$headerLabel · ${mode.label(l10n)}'
+        : headerLabel;
     final avatarPathsByJid = _avatarPathsByJid;
     final showGroups = mode == RecipientDeliveryMode.mixed;
     final Widget? disclosure =
@@ -570,10 +563,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             isEntering: _enteringChips.containsKey(recipient.key),
             isRemoving: _removingChips.containsKey(recipient.key),
             child: _RecipientChip(
-              showTransport:
-                  !hasDeliverySelector &&
-                  widget.onAddressWithTransportAdded != null &&
-                  methods.length > 1,
               recipient: recipient,
               avatarPathsByJid: avatarPathsByJid,
               selfIdentity: widget.selfIdentity,
@@ -653,7 +642,13 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
           (MessageTransport.email, _primaryEntry),
           (MessageTransport.xmpp, _xmppEntry),
         ] else if (mode?.transport case final transport?)
-          (transport, transport.isXmpp ? _xmppEntry : _primaryEntry),
+          (
+            transport,
+            transport.isXmpp &&
+                    widget.suggestionScope != RecipientSuggestionScope.contacts
+                ? _xmppEntry
+                : _primaryEntry,
+          ),
       ])
         transport: _AnimatedChipWrapper(
           key: GlobalObjectKey(entry),
@@ -671,28 +666,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             avatarPathsByJid: _avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
-            transportChoice:
-                transport == null &&
-                    transportOptions != null &&
-                    transportOptions.available.length > 1
-                ? RecipientTransportChoiceButton(
-                    onPressed:
-                        widget.editingEnabled &&
-                            _pendingRecipientSubmission == null
-                        ? () => _submitRecipientInput(
-                            entry,
-                            () => _handleRecipientAdded(
-                              entry,
-                              Contact.address(
-                                address: entry.controller.text.trim(),
-                              ),
-                              review: true,
-                            ),
-                          )
-                        : null,
-                  )
-                : null,
-            optionsBuilder: (raw) => transport == null
+            optionsBuilder: (raw) =>
+                transport == null ||
+                    widget.suggestionScope == RecipientSuggestionScope.contacts
                 ? _autocompleteOptions(
                     raw,
                     _availableAutocompleteChats,
@@ -986,12 +962,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                               widget.deliveryModes.contains(
                                                 mode,
                                               ))))
-                                    fields[mode?.transport]!,
+                                    fields[hasDeliverySelector
+                                        ? mode?.transport
+                                        : null]!,
                                 ],
                               ),
-                            if (_pendingRecipientSubmission != null &&
-                                (hasDeliverySelector ||
-                                    widget.onAddressWithTransportAdded == null))
+                            if (_pendingRecipientSubmission != null)
                               const AxiProgressIndicator(),
                             if (widget.inputError case final error?)
                               Semantics(
@@ -1151,8 +1127,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         .where(
           (chat) =>
               chat.hidden ||
-              (widget.suggestionScope == RecipientSuggestionScope.messaging &&
-                  chat.isXmppRoom),
+              (widget.suggestionScope.excludesRoomAddresses && chat.isXmppRoom),
         )
         .expand((chat) => chat.identityAddresses)
         .map(_normalizeAddress)
@@ -1179,6 +1154,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         ..addAll(widget.suggestionDomains);
       void addDomainFrom(String? address) {
         if (_isRoomNick(address)) return;
+        if (_isExcludedMucServiceAddress(address)) return;
         if (_isOwnAddress(address)) return;
         if (_isWelcomeThreadAddress(address)) return;
         final normalized = _normalizeAddress(address);
@@ -1211,6 +1187,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         final value = raw?.trim();
         if (value == null || value.isEmpty) return;
         if (_isRoomNick(value)) return;
+        if (_isExcludedMucServiceAddress(value)) return;
         if (_isOwnAddress(value)) return;
         if (_isWelcomeThreadAddress(value)) return;
         final normalized = _normalizeAddress(value);
@@ -1266,6 +1243,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       final address = transport.validatedAddress(raw);
       if (address == null ||
           _isRoomNick(raw) ||
+          _isExcludedMucServiceAddress(raw) ||
           _isOwnAddress(address) ||
           _isWelcomeThreadAddress(address) ||
           hiddenAddresses.contains(_normalizeAddress(address))) {
@@ -1387,10 +1365,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleManualEntry(_RecipientEntry entry, String value) async {
     final trimmed = value.trim();
+    if (_isRoomNick(trimmed)) return false;
     if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
-      if (_isRoomNick(trimmed)) {
-        return false;
-      }
       if (_isOwnAddress(trimmed)) {
         return false;
       }
@@ -1469,8 +1445,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     entry.lastInput = entry.controller.text;
     if (previousMode != _visibleDeliveryMode) {
       _syncRenderedRecipients();
-    } else if (widget.onAddressWithTransportAdded != null) {
-      setState(() {});
     }
     entry.revision += 1;
     if (_pendingRemovalKey != null && entry.controller.text.isNotEmpty) {
@@ -1640,6 +1614,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (widget.onDeliveryModeChanged == null || widget.deliveryMode == null) {
       return null;
     }
+    if (widget.suggestionScope == RecipientSuggestionScope.contacts) {
+      return widget.deliveryMode?.transport;
+    }
     return identical(entry, _xmppEntry)
         ? MessageTransport.xmpp
         : MessageTransport.email;
@@ -1647,15 +1624,20 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleRecipientAdded(
     _RecipientEntry entry,
-    Contact target, {
-    bool review = false,
-  }) async {
+    Contact target,
+  ) async {
     if (!widget.editingEnabled ||
         widget.readOnly ||
         !_hasRecipientCapacity ||
         _pendingRecipientSubmission != null) {
       return false;
     }
+    final revision = entry.revision;
+    bool isCurrent() =>
+        mounted &&
+        revision == entry.revision &&
+        !widget.readOnly &&
+        widget.editingEnabled;
     final submission = Future<bool>.sync(() async {
       if (isAxiImServerAnnouncementRecipientTarget(target)) return false;
       _clearPendingRemoval();
@@ -1663,6 +1645,24 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       if (_isRoomNick(raw)) return false;
       final address = target.composeAddress;
       if (address == null) return false;
+      if (widget.suggestionScope.excludesRoomAddresses &&
+          target.chat?.isXmppRoom != false &&
+          !await canAddRecipientAddress(
+            context,
+            address,
+            knownRoom:
+                target.chat?.isXmppRoom == true ||
+                widget.availableChats.any(
+                  (chat) =>
+                      chat.isXmppRoom &&
+                      sameNormalizedAddressValue(chat.peerJid, address),
+                ),
+            roomError: _roomRecipientError,
+            isCurrent: isCurrent,
+          )) {
+        return false;
+      }
+      if (!isCurrent()) return false;
       final add = widget.onAddressWithTransportAdded;
       if (add == null) {
         return _validateRecipient(target) &&
@@ -1671,50 +1671,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       if (_isOwnAddress(address) || _isWelcomeThreadAddress(address)) {
         return false;
       }
-      if (widget.onDeliveryModeChanged != null) {
-        final method = _entryTransport(entry);
-        if (method == null) return false;
-        if (target.chat?.isXmppRoom == true ||
-            (target.chat == null &&
-                widget.availableChats.any(
-                  (chat) =>
-                      chat.isXmppRoom &&
-                      sameNormalizedAddressValue(chat.peerJid, address),
-                ))) {
-          ShadToaster.maybeOf(context)?.show(
-            FeedbackToast.info(message: context.l10n.recipientOpenGroupChat),
-          );
-          return false;
-        }
-        if (!method.acceptsRecipientAddress(address)) {
-          ShadToaster.maybeOf(
-            context,
-          )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
-          return false;
-        }
-        return _validateRecipient(
-              Contact.address(address: address, transport: method),
-            ) &&
-            await add(address, method);
+      final method = _entryTransport(entry);
+      if (method == null || !_allowsEntry(method)) return false;
+      if (!method.acceptsRecipientAddress(address)) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+        return false;
       }
-
-      final revision = entry.revision;
-      bool isCurrent() =>
-          mounted &&
-          revision == entry.revision &&
-          !widget.readOnly &&
-          widget.editingEnabled;
-      final method = await resolveAddressTransportChoice(
-        context,
-        address: address,
-        preferredTransport: widget.preferredTransport,
-        hintBehavior: review
-            ? AddressTransportHintBehavior.promptWithHint
-            : AddressTransportHintBehavior.autoAcceptHint,
-        isCurrent: isCurrent,
-      );
-      if (!isCurrent() || method == null) return false;
-      return _validateRecipient(target.withTransport(method)) &&
+      return _validateRecipient(
+            Contact.address(address: address, transport: method),
+          ) &&
           await add(address, method);
     });
     setState(() {
@@ -1841,6 +1808,15 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   bool _isRoomNick(String? raw) => hasXmppRecipientResource(raw);
 
+  bool _isExcludedMucServiceAddress(String? address) =>
+      widget.suggestionScope.excludesRoomAddresses &&
+      isXmppMucServiceAddress(address, accountJid: widget.selfJid);
+
+  String get _roomRecipientError =>
+      widget.suggestionScope == RecipientSuggestionScope.contacts
+      ? context.l10n.contactsRoomNotAllowed
+      : context.l10n.recipientOpenGroupChat;
+
   FanOutRecipientState? _statusFor(ComposerRecipient recipient) {
     return widget.latestStatuses[recipient.recipientKey];
   }
@@ -1886,6 +1862,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
           normalizedKey.isEmpty ||
           seen.contains(normalizedKey) ||
           excludedKeys.contains(normalizedKey) ||
+          _isExcludedMucServiceAddress(target.composeAddress) ||
           isAxiImServerAnnouncementRecipientTarget(target)) {
         return false;
       }
@@ -1956,7 +1933,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Set<String> _excludedSuggestionKeys() {
     final keys = <String>{
-      if (widget.suggestionScope == RecipientSuggestionScope.messaging)
+      if (widget.suggestionScope.excludesRoomAddresses)
         for (final chat in widget.availableChats)
           if (chat.isXmppRoom) ?_chatSuggestionKey(chat),
     };
@@ -2202,7 +2179,6 @@ class _RecipientChip extends StatelessWidget {
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showAddress,
-    required this.showTransport,
     required this.onToggle,
     required this.onRemove,
     required this.draggable,
@@ -2214,7 +2190,6 @@ class _RecipientChip extends StatelessWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
-  final bool showTransport;
   final bool draggable;
   final VoidCallback? onToggle;
   final VoidCallback? onRemove;
@@ -2279,15 +2254,6 @@ class _RecipientChip extends StatelessWidget {
             ),
           ),
           SizedBox(width: spacing.xxs),
-          if (recipient.target.configuredTransport case final method?
-              when showTransport) ...[
-            Icon(
-              method.isEmail ? LucideIcons.mail : LucideIcons.messageCircle,
-              size: context.sizing.menuItemIconSize,
-              color: effectiveForeground,
-            ),
-            SizedBox(width: spacing.xxs),
-          ],
           Flexible(
             child: ExcludeSemantics(
               child: Text(
@@ -2798,7 +2764,6 @@ class _AnimatedChipWrapper extends StatelessWidget {
 class _RecipientAutocompleteField extends StatelessWidget {
   const _RecipientAutocompleteField({
     this.inputHint,
-    this.transportChoice,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2818,7 +2783,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
   });
 
   final String? inputHint;
-  final Widget? transportChoice;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -2841,7 +2805,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
     return AutofillGroup(
       child: _RecipientAutocompleteOverlay(
         inputHint: inputHint,
-        transportChoice: transportChoice,
         autofocus: autofocus,
         editingEnabled: editingEnabled,
         controller: controller,
@@ -2866,7 +2829,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
 class _RecipientAutocompleteOverlay extends StatefulWidget {
   const _RecipientAutocompleteOverlay({
     this.inputHint,
-    this.transportChoice,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2886,7 +2848,6 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   });
 
   final String? inputHint;
-  final Widget? transportChoice;
   final bool autofocus;
   final bool editingEnabled;
   final TextEditingController controller;
@@ -3078,8 +3039,7 @@ final class _RecipientAutocompleteOverlayState
         : 0.0;
     final horizontalPadding =
         (widget.fieldOuterPadding + widget.fieldInnerPadding) * 2 +
-        clearButtonWidth +
-        (widget.transportChoice != null ? context.sizing.iconButtonSize : 0);
+        clearButtonWidth;
     final minWidth =
         context.sizing.iconButtonTapTarget + horizontalPadding + spacing.xs;
     final maxWidth = math.max(
@@ -3270,34 +3230,22 @@ final class _RecipientAutocompleteOverlayState
                         autofillHints: const [AutofillHints.email],
                         decoration: InputDecoration(
                           suffixIcon:
-                              widget.transportChoice != null ||
-                                  context.designMode.isRefined &&
-                                      value.text.isNotEmpty
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ?widget.transportChoice,
-                                    if (context.designMode.isRefined &&
-                                        value.text.isNotEmpty)
-                                      AxiIconButton.ghost(
-                                        iconData: LucideIcons.x,
-                                        semanticLabel: context.l10n.commonClear,
-                                        tooltip: context.l10n.commonClear,
-                                        buttonSize: context
-                                            .sizing
-                                            .inputSuffixButtonSize,
-                                        tapTargetSize:
-                                            context.sizing.iconButtonSize,
-                                        iconSize:
-                                            context.sizing.inputSuffixIconSize,
-                                        onPressed: widget.editingEnabled
-                                            ? () {
-                                                widget.controller.clear();
-                                                widget.focusNode.requestFocus();
-                                              }
-                                            : null,
-                                      ),
-                                  ],
+                              context.designMode.isRefined &&
+                                  value.text.isNotEmpty
+                              ? AxiIconButton.ghost(
+                                  iconData: LucideIcons.x,
+                                  semanticLabel: context.l10n.commonClear,
+                                  tooltip: context.l10n.commonClear,
+                                  buttonSize:
+                                      context.sizing.inputSuffixButtonSize,
+                                  tapTargetSize: context.sizing.iconButtonSize,
+                                  iconSize: context.sizing.inputSuffixIconSize,
+                                  onPressed: widget.editingEnabled
+                                      ? () {
+                                          widget.controller.clear();
+                                          widget.focusNode.requestFocus();
+                                        }
+                                      : null,
                                 )
                               : null,
                           suffixIconConstraints: BoxConstraints(

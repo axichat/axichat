@@ -4043,6 +4043,7 @@
   "contactsSortRecentlyMessaged": "最近发过消息",
   "contactsSaveDestination": "保存到",
   "contactsAutomaticDestination": "自动",
+  "contactsRoomNotAllowed": "群聊不能添加为联系人。",
   "contactsAlreadyInRoster": "已在 {account} 的 XMPP 联系人列表中。",
   "contactsRosterAccount": "{account} 的联系人名单",
   "linkedXmppEnableAccount": "启用",

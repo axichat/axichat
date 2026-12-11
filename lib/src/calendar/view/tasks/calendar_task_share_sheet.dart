@@ -90,6 +90,9 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   final String _sendOwnerId = const Uuid().v4();
   final TextEditingController _recipientInput = TextEditingController();
   final FocusNode _recipientFocus = FocusNode();
+  final TextEditingController _xmppRecipientInput = TextEditingController();
+  final FocusNode _xmppRecipientFocus = FocusNode();
+  RecipientDeliveryMode _deliveryMode = RecipientDeliveryMode.xmpp;
   Future<void>? _sendRequest;
   String? _errorMessage;
   bool _showPendingInputError = false;
@@ -98,10 +101,13 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   void initState() {
     super.initState();
     _recipientInput.addListener(_recipientInputChanged);
+    _xmppRecipientInput.addListener(_recipientInputChanged);
   }
 
   void _recipientInputChanged() {
-    if (_showPendingInputError && _recipientInput.text.trim().isEmpty) {
+    if (_showPendingInputError &&
+        _recipientInput.text.trim().isEmpty &&
+        _xmppRecipientInput.text.trim().isEmpty) {
       setState(() => _showPendingInputError = false);
     }
   }
@@ -111,12 +117,20 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     _bodyController.dispose();
     _recipientInput.dispose();
     _recipientFocus.dispose();
+    _xmppRecipientInput.dispose();
+    _xmppRecipientFocus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final modes = RecipientDeliveryMode.availableFor(
+      context.watch<SettingsCubit>().state.endpointConfig,
+    );
+    final mode = modes.contains(_deliveryMode)
+        ? _deliveryMode
+        : modes.firstOrNull;
     final isSending =
         _sendRequest != null ||
         context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
@@ -180,6 +194,13 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
                     autofocus: false,
                     inputController: _recipientInput,
                     inputFocusNode: _recipientFocus,
+                    xmppInputController: _xmppRecipientInput,
+                    xmppInputFocusNode: _xmppRecipientFocus,
+                    deliveryModes: modes,
+                    deliveryMode: mode,
+                    onDeliveryModeChanged: (mode) =>
+                        setState(() => _deliveryMode = mode),
+                    onRecipientMoved: _handleRecipientMoved,
                     editingEnabled: !isSending,
                     inputError: _showPendingInputError
                         ? l10n.composerPendingRecipientRequired
@@ -229,15 +250,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     );
   }
 
-  Future<bool> _handleRecipientAdded(
-    String address,
-    MessageTransport transport,
-  ) async {
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     final target = Contact.address(address: address, transport: transport);
-    if (transport.isXmpp && !await canAddRecipientAddress(context, address)) {
-      return false;
-    }
-    if (!mounted) return false;
     if (_sendRequest != null) return false;
     if (_recipients.any((recipient) => recipient.key == target.key)) {
       return true;
@@ -246,6 +260,17 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       _recipients = List<ComposerRecipient>.from(_recipients)
         ..add(ComposerRecipient(target: target));
     });
+    return true;
+  }
+
+  Future<bool> _handleRecipientMoved(
+    ComposerRecipient recipient,
+    MessageTransport transport,
+  ) async {
+    final target = recipient.targetForTransport(transport);
+    final index = _recipients.indexOf(recipient);
+    if (target == null || index < 0 || _sendRequest != null) return false;
+    setState(() => _recipients[index] = recipient.withTarget(target));
     return true;
   }
 
@@ -263,11 +288,14 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         context.read<DraftCubit>().state.isSendingOwner(_sendOwnerId)) {
       return;
     }
-    if (_recipientInput.text.trim().isNotEmpty) {
+    final pendingFocus = _recipientInput.text.trim().isNotEmpty
+        ? _recipientFocus
+        : _xmppRecipientInput.text.trim().isNotEmpty
+        ? _xmppRecipientFocus
+        : null;
+    if (pendingFocus != null) {
       setState(() => _showPendingInputError = true);
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-        _recipientFocus,
-      );
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(pendingFocus);
       return;
     }
     setState(() => _errorMessage = null);
@@ -297,7 +325,9 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     if (includedRecipients.isEmpty) {
       _showError(context.l10n.calendarTaskShareMissingRecipient);
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-        _recipientFocus,
+        _xmppRecipientFocus.context != null
+            ? _xmppRecipientFocus
+            : _recipientFocus,
       );
       return;
     }

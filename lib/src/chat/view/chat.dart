@@ -1100,7 +1100,7 @@ class _ChatState extends State<_ChatSession> {
   Offset? _outsideTapStart;
   var _sendingAttachment = false;
   Future<void>? _inlineSendOperation;
-  Future<Contact?>? _recipientAdmission;
+  Future<bool>? _recipientAdmission;
   Future<void>? _conversationAccountSelection;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
@@ -1334,50 +1334,21 @@ class _ChatState extends State<_ChatSession> {
       );
   }
 
-  Future<bool> _handleRecipientAdded(
-    String address, [
-    MessageTransport? transport,
-  ]) async {
-    final target = Contact.address(address: address, transport: transport);
+  bool _handleRecipientAdded(String address, MessageTransport transport) {
     if (_inlineComposerEditingLocked) return false;
-    final revision = _inlineComposerRevision;
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null || chat.isXmppRoom) return false;
-    if (transport != null &&
-        !RecipientTransportOptions(
-          address,
-          context.read<SettingsCubit>().state.endpointConfig,
-          {transport},
-        ).available.contains(transport)) {
+    if (!RecipientTransportOptions(
+      address,
+      context.read<SettingsCubit>().state.endpointConfig,
+      {transport},
+    ).available.contains(transport)) {
       _showSnackbar(context.l10n.conversationAccountUnavailable);
       return false;
     }
-    final operation = transport == null
-        ? selectRecipientAddress(context, target)
-        : canAddRecipientAddress(
-            context,
-            address,
-          ).then((allowed) => allowed ? target : null);
-    setState(() {
-      _recipientAdmission = operation;
-    });
-    final Contact? recipient;
-    try {
-      recipient = await operation;
-    } finally {
-      if (mounted) {
-        setState(() => _recipientAdmission = null);
-      } else {
-        _recipientAdmission = null;
-      }
-    }
-    if (!mounted ||
-        recipient == null ||
-        revision != _inlineComposerRevision ||
-        context.read<ChatBloc>().state.chat?.chatId != chat.chatId) {
-      return false;
-    }
-    return _applyRecipient(recipient);
+    return _applyRecipient(
+      Contact.address(address: address, transport: transport),
+    );
   }
 
   Set<RecipientDeliveryMode> _deliveryModes(
@@ -1476,15 +1447,12 @@ class _ChatState extends State<_ChatSession> {
       return false;
     }
     final revision = _inlineComposerRevision;
-    final operation = canAddRecipientAddress(
-      context,
-      address,
-    ).then((allowed) => allowed ? target : null);
+    final operation = canAddRecipientAddress(context, address);
     setState(() {
       _recipientAdmission = operation;
     });
     try {
-      if (await operation == null ||
+      if (!await operation ||
           !mounted ||
           revision != _inlineComposerRevision ||
           _inlineSendDispatching) {
@@ -1588,9 +1556,37 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<bool> _handleRecipientAddedFromChat(chat_models.Chat chat) async {
-    final address = chat.defaultTransport.validatedAddress(chat.peerJid);
-    return address != null &&
-        await _handleRecipientAdded(address, chat.defaultTransport);
+    final transport = chat.defaultTransport;
+    final address = transport.validatedAddress(chat.peerJid);
+    final currentChat = context.read<ChatBloc>().state.chat;
+    if (address == null ||
+        currentChat == null ||
+        currentChat.isXmppRoom ||
+        _inlineComposerEditingLocked) {
+      return false;
+    }
+    final revision = _inlineComposerRevision;
+    final operation = canAddRecipientAddress(
+      context,
+      address,
+      knownRoom: chat.isXmppRoom,
+    );
+    setState(() => _recipientAdmission = operation);
+    final bool allowed;
+    try {
+      allowed = await operation;
+    } finally {
+      if (mounted && identical(_recipientAdmission, operation)) {
+        setState(() => _recipientAdmission = null);
+      }
+    }
+    if (!mounted ||
+        !allowed ||
+        revision != _inlineComposerRevision ||
+        context.read<ChatBloc>().state.chat?.chatId != currentChat.chatId) {
+      return false;
+    }
+    return _handleRecipientAdded(address, transport);
   }
 
   void _updateBottomSectionHeight(Size size) {
