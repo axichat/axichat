@@ -121,7 +121,10 @@ extension _MailboxImport on EmailService {
         historyImports.restoreProgress(
           _mailboxProgress(source, old, HistoryStage.paused),
         );
-        if (old.folder == null || old.validity == null) return;
+        if (id != principalDeltaAccountId &&
+            (old.folder == null || old.validity == null)) {
+          return;
+        }
       }
       if (old == null &&
           (await _readExistingHistoryImportJournal(
@@ -232,6 +235,16 @@ extension _MailboxImport on EmailService {
                 );
               }
             }
+            final savedImport = manual;
+            final pendingManualSnapshot =
+                background &&
+                    savedImport != null &&
+                    !savedImport.live &&
+                    savedImport.phase != MailboxHistoryPhase.idle &&
+                    savedImport.folder != null &&
+                    savedImport.validity == null
+                ? savedImport
+                : null;
             var loaded = starting && !background
                 ? manual
                 : await db.readMailboxHistory(
@@ -241,7 +254,13 @@ extension _MailboxImport on EmailService {
                   );
             if (starting && background && manual != null) {
               final saved = manual!;
-              if (loaded == null || loaded.folder != saved.folder) {
+              if (pendingManualSnapshot != null &&
+                  (loaded?.folder != saved.folder ||
+                      loaded?.validity == null)) {
+                return _mailboxProgress(source, saved, HistoryStage.paused);
+              }
+              if (saved.folder != null &&
+                  (loaded == null || loaded.folder != saved.folder)) {
                 loaded = saved.copyWith(
                   background: true,
                   live: true,
@@ -497,6 +516,13 @@ extension _MailboxImport on EmailService {
                   'folder': state.folder!,
                 });
                 if (snapshot['missingFolder'] == true) {
+                  if (pendingManualSnapshot != null) {
+                    return _mailboxProgress(
+                      source,
+                      pendingManualSnapshot,
+                      HistoryStage.paused,
+                    );
+                  }
                   next = state.copyWith(
                     folder: const Value(null),
                     validity: const Value(null),
