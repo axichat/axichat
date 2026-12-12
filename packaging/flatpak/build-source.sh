@@ -22,7 +22,6 @@ required_paths=(
   "${downloads_dir}/pdfium-linux-x64.tgz"
   "${inputs_dir}/pub-cache"
   "${inputs_dir}/third_party"
-  "${inputs_dir}/native-source/deltachat/.axichat-prepared"
   "${inputs_dir}/vendor/cargo"
   "${inputs_dir}/cargo-config.toml"
   "${inputs_dir}/pubspec_overrides.yaml"
@@ -38,11 +37,9 @@ done
 mkdir -p "${HOME}" "${CARGO_HOME}" "${repo_dir}/.cargo"
 
 ln -sfn "${inputs_dir}/third_party" "${repo_dir}/flatpak-third_party"
-ln -sfn "${inputs_dir}/vendor/cargo" "${repo_dir}/.cargo/flatpak-cargo-vendor"
+ln -sfn "${inputs_dir}/vendor/cargo" "${repo_dir}/flatpak-cargo-vendor"
 cp "${inputs_dir}/cargo-config.toml" "${repo_dir}/.cargo/config.toml"
 cp "${inputs_dir}/pubspec_overrides.yaml" "${repo_dir}/pubspec_overrides.yaml"
-mkdir -p "${repo_dir}/packages/delta_ffi/rust/.prepared"
-cp -R "${inputs_dir}/native-source/deltachat" "${repo_dir}/packages/delta_ffi/rust/.prepared/"
 
 python3 - "${repo_dir}/pubspec.yaml" "${downloads_dir}/sqlcipher-v4_10_0.c" \
   "${downloads_dir}/pdfium-linux-x64.tgz" <<'PYTHON'

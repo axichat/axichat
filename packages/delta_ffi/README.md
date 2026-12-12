@@ -24,21 +24,21 @@ The command converts `headers/deltachat.h` into `lib/src/bindings.dart`. Keep th
 - **Code asset not found**: make sure `dart run hooks build` runs before invoking `flutter run`; the asset is emitted to `.dart_tool/native_assets/`.
 - **ABI mismatch**: wipe `packages/delta_ffi/rust/target` when switching between macOS/Android builds so cargo rebuilds with the proper flags.
 
-Native sources are prepared in `rust/.prepared/deltachat` from the exact Git revision
-in `rust/Cargo.toml`. The build hook runs `tool/prepare_native.dart`; it never changes
-Cargo's shared checkout. Both core and FFI use this prepared workspace. The pinned
-FFI already includes `rlib`, which preparation verifies.
+## Delta source
 
-Before direct Cargo checks or builds, set `AXICHAT_DART_SDK` to Flutter’s bundled
-Dart SDK (`flutter/bin/cache/dart-sdk`), then from the repository root run:
+Cargo fetches Delta Core and its FFI from the same commit of
+[Axichat's Delta fork](https://gitlab.com/axichat/deltachat-core-rust).
+Publish native changes there, update all Git revisions in `rust/Cargo.toml` together,
+and commit the resulting `rust/Cargo.lock`. The Flutter hook builds with `--locked`.
+Flatpak includes the pinned sources through `cargo vendor`.
+
+To check the wrapper from the repository root, run
 
 ```sh
-flutter pub get
-"$AXICHAT_DART_SDK/bin/dartvm" --packages=.dart_tool/package_config.json packages/delta_ffi/tool/prepare_native.dart
 cargo check --locked --manifest-path packages/delta_ffi/rust/Cargo.toml
 ```
 
-The source patch emits authentication evidence after all candidates finish, carrying
+The fork emits authentication evidence after all candidates finish, carrying
 account, native session, attempt, protocol, and outcome. IMAP rejection requires a
 NO response with the `AUTHENTICATIONFAILED` response code; the pinned IMAP library
 retains that code at the start of its typed NO response detail. SMTP rejection requires
@@ -46,7 +46,3 @@ a typed 535 AUTH reply. Generic text and IO errors cannot invalidate credentials
 SMTP connection success alone is not authentication evidence because its library
 also accepts servers without AUTH. Successful IMAP authentication supplies that proof.
 Configuration waits for both protocol results, and cancellation drops both operations.
-
-Preparation and its Cargo build guard fingerprint the pinned revision, patch inputs,
-preparation script, manifests and lockfile. Flatpak bundles the prepared tree before
-vendoring; offline builds verify the same fingerprint and fail if inputs are stale.

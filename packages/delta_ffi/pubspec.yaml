@@ -7,7 +7,6 @@ environment:
   sdk: '>=3.13.0 <4.0.0'
 
 dependencies:
-  crypto: ^3.0.8
   ffi: ^2.2.0
   code_assets: ^2.2.0
   hooks: ^2.2.0

@@ -202,16 +202,15 @@ def main() -> None:
         if flag_count != 1:
             raise SystemExit("Latest build block has no Shorebird build flag.")
 
-    native_preparation = (
-        "      - $$flutter$$/bin/cache/dart-sdk/bin/dartvm "
-        "--packages=.dart_tool/package_config.json "
-        "packages/delta_ffi/tool/prepare_native.dart\n"
+    if "      - $$flutter$$/bin/flutter build apk " not in latest_block:
+        raise SystemExit("Missing F-Droid Flutter build command.")
+    old_script = "packages/delta_ffi/tool/prepare_native.dart"
+    latest_block = re.sub(
+        r"^      - .*(?:\n        .*)*\n?",
+        lambda item: "" if old_script in item[0] else item[0],
+        latest_block,
+        flags=re.MULTILINE,
     )
-    apk_build = "      - $$flutter$$/bin/flutter build apk "
-    if native_preparation not in latest_block:
-        if apk_build not in latest_block:
-            raise SystemExit("Missing F-Droid Flutter build command.")
-        latest_block = latest_block.replace(apk_build, native_preparation + apk_build, 1)
     if "--dart-define=AXICHAT_DISTRIBUTION=" not in latest_block:
         latest_block = latest_block.replace(
             "--dart-define=ENABLE_SHOREBIRD=false",

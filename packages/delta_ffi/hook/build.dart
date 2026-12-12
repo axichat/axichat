@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart' as hooks;
-import '../tool/prepare_native.dart' as native_source;
 
 Future<void> main(List<String> args) async {
   await hooks.build(args, (
@@ -14,8 +13,6 @@ Future<void> main(List<String> args) async {
     if (!config.buildCodeAssets) {
       return;
     }
-    stdout.writeln('[delta_ffi] Preparing native build.');
-    await native_source.prepareNative(Directory.fromUri(input.packageRoot));
 
     final codeConfig = config.code;
     final packageRoot = input.packageRoot;
@@ -35,6 +32,7 @@ Future<void> main(List<String> args) async {
 
     final buildArgs = [
       'build',
+      '--locked',
       if (isVerboseBuild) '-v' else '--quiet',
       '--manifest-path',
       crateDir.resolve('Cargo.toml').toFilePath(),
@@ -153,12 +151,7 @@ Future<void> main(List<String> args) async {
 }
 
 Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
-  final dependencies = <Uri>[
-    for (final file in await native_source.nativePreparationInputs(
-      Directory.fromUri(crateDir.resolve("../")),
-    ))
-      file.uri,
-  ];
+  final dependencies = <Uri>[];
   for (final uri in [
     crateDir.resolve('Cargo.toml'),
     crateDir.resolve('Cargo.lock'),
@@ -179,23 +172,7 @@ Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
       }
     }
   }
-  dependencies.add(crateDir.resolve('patches/'));
-  final prepared = Directory.fromUri(crateDir.resolve('.prepared/deltachat/'));
-  if (prepared.existsSync()) {
-    await for (final entry in prepared.list(
-      recursive: true,
-      followLinks: false,
-    )) {
-      if (entry is File &&
-          (entry.path.endsWith('.rs') ||
-              entry.path.endsWith('.toml') ||
-              entry.path.endsWith('Cargo.lock') ||
-              entry.path.endsWith('.axichat-prepared'))) {
-        dependencies.add(entry.uri);
-      }
-    }
-  }
-  return dependencies.toSet().toList();
+  return dependencies;
 }
 
 Future<void> _stripBundledLinuxReleaseArtifactIfNeeded({
