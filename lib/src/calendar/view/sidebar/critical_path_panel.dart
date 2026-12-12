@@ -1630,6 +1630,17 @@ Future<String?> promptCriticalPathName({
                 onClose: () => Navigator.of(dialogContext).maybePop(),
               ),
               footer: AxiSheetActions(
+                primaryAction: AxiButton.primary(
+                  widthBehavior: AxiButtonWidth.expand,
+                  onPressed: () {
+                    if (!(formKey.currentState?.validate() ?? false)) {
+                      focusNode.requestFocus();
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(controller.text.trim());
+                  },
+                  child: Text(context.l10n.commonSave),
+                ),
                 children: [
                   AxiButton.outline(
                     onPressed: () => closeSheetWithKeyboardDismiss(
@@ -1637,16 +1648,6 @@ Future<String?> promptCriticalPathName({
                       () => Navigator.of(dialogContext).maybePop(),
                     ),
                     child: Text(context.l10n.commonCancel),
-                  ),
-                  AxiButton.primary(
-                    onPressed: () {
-                      if (!(formKey.currentState?.validate() ?? false)) {
-                        focusNode.requestFocus();
-                        return;
-                      }
-                      Navigator.of(dialogContext).pop(controller.text.trim());
-                    },
-                    child: Text(context.l10n.commonSave),
                   ),
                 ],
               ),
@@ -1658,9 +1659,12 @@ Future<String?> promptCriticalPathName({
                     autofocus: false,
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.done,
-                    placeholder: Text(
-                      context.l10n.calendarCriticalPathNamePlaceholder,
-                    ),
+                    label: context.l10n.calendarCriticalPathNamePrompt,
+                    placeholder: context.designMode.isRefined
+                        ? null
+                        : Text(
+                            context.l10n.calendarCriticalPathNamePlaceholder,
+                          ),
                     validator: (value) {
                       final String trimmed = value.trim();
                       if (trimmed.isEmpty) {

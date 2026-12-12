@@ -235,6 +235,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                 MediaQuery.sizeOf(context).height *
                 sizing.dialogMaxHeightFraction;
             return AxiInputDialog(
+              primaryButtonWidth: AxiButtonWidth.expand,
               title: Text(l10n.chatsCreateChatRoomTitle),
               canPop: !loading,
               showCloseButton: !loading,

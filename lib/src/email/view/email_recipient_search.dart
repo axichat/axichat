@@ -386,6 +386,12 @@ class EmailRecipientResults extends StatelessWidget {
             onLoadMore: state.hasMore && !state.loading && !state.failed
                 ? onLoadMore
                 : null,
+            footer: state.loading && !state.failed
+                ? Padding(
+                    padding: EdgeInsets.all(context.spacing.m),
+                    child: const Center(child: AxiProgressIndicator()),
+                  )
+                : null,
             emptyLabel: context.l10n.chatSearchNoMatches,
             itemKeys: [
               for (final result in state.results)
@@ -423,24 +429,22 @@ class EmailRecipientResults extends StatelessWidget {
             },
           ),
         ),
-        if (state.loading || state.failed)
+        if (state.failed)
           Padding(
             padding: EdgeInsets.all(context.spacing.m),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (state.failed) ...[
-                  Text(
-                    context.l10n.chatSearchFailed,
-                    style: context.textTheme.muted,
-                  ),
-                  SizedBox(height: context.spacing.s),
-                  AxiButton.outline(
-                    onPressed: state.loading ? null : onRetry,
-                    child: Text(context.l10n.commonRetry),
-                  ),
-                ] else
-                  const AxiProgressIndicator(),
+                Text(
+                  context.l10n.chatSearchFailed,
+                  style: context.textTheme.muted,
+                ),
+                SizedBox(height: context.spacing.s),
+                AxiButton.outline(
+                  loading: state.loading,
+                  onPressed: state.loading ? null : onRetry,
+                  child: Text(context.l10n.commonRetry),
+                ),
               ],
             ),
           ),

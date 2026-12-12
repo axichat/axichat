@@ -488,6 +488,7 @@ class _CalendarAvailabilityShareScreenState
         context: context,
         useRootNavigator: _calendarUseRootNavigator,
         builder: (dialogContext) => AxiInputDialog(
+          primaryButtonWidth: AxiButtonWidth.expand,
           title: Text(context.l10n.calendarAvailabilitySharePresetNameTitle),
           callbackText: context.l10n.commonSave,
           callback: () => Navigator.of(dialogContext).pop(controller.text),

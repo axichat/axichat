@@ -91,16 +91,16 @@ class _CalendarCriticalPathCopyDecisionSheetState
     return AxiSheetScaffold.scroll(
       header: header,
       footer: AxiSheetActions(
-        children: [
-          AxiButton.primary(
-            onPressed: _handleConfirmPressed,
-            leading: Icon(
-              _criticalPathCopyConfirmIcon,
-              size: context.sizing.menuItemIconSize,
-            ),
-            child: Text(l10n.chatCriticalPathCopyConfirmLabel),
+        primaryAction: AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: _handleConfirmPressed,
+          leading: Icon(
+            _criticalPathCopyConfirmIcon,
+            size: context.sizing.menuItemIconSize,
           ),
-        ],
+          child: Text(l10n.chatCriticalPathCopyConfirmLabel),
+        ),
+        children: const [],
       ),
       children: [
         if (context.designMode.isRefined) ...[

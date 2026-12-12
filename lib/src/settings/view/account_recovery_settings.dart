@@ -896,7 +896,10 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
               autocorrect: false,
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
-              placeholder: Text(context.l10n.recoveryEmailPlaceholder),
+              label: context.l10n.recoveryEmailTitle,
+              placeholder: context.designMode.isRefined
+                  ? null
+                  : Text(context.l10n.recoveryEmailPlaceholder),
               validator: (text) => text.trim().isEmpty
                   ? context.l10n.recoveryEmailRequired
                   : null,

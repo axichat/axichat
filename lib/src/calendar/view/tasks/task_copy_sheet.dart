@@ -86,16 +86,16 @@ class _CalendarTaskCopyDecisionSheetState
     return AxiSheetScaffold.scroll(
       header: header,
       footer: AxiSheetActions(
-        children: [
-          AxiButton.primary(
-            onPressed: _handleConfirmPressed,
-            leading: Icon(
-              _taskCopyConfirmIcon,
-              size: context.sizing.menuItemIconSize,
-            ),
-            child: Text(l10n.chatTaskCopyConfirmLabel),
+        primaryAction: AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: _handleConfirmPressed,
+          leading: Icon(
+            _taskCopyConfirmIcon,
+            size: context.sizing.menuItemIconSize,
           ),
-        ],
+          child: Text(l10n.chatTaskCopyConfirmLabel),
+        ),
+        children: const [],
       ),
       children: [
         if (context.designMode.isRefined) ...[

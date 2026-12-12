@@ -397,14 +397,12 @@ class _AvailabilityEditorActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: AxiButton.primary(
-        onPressed: isBusy ? null : onPressed,
-        loading: isBusy,
-        leading: Icon(LucideIcons.check, size: context.sizing.menuItemIconSize),
-        child: Text(context.l10n.calendarAvailabilitySaveWindows),
-      ),
+    return AxiButton.primary(
+      widthBehavior: AxiButtonWidth.expand,
+      onPressed: isBusy ? null : onPressed,
+      loading: isBusy,
+      leading: Icon(LucideIcons.check, size: context.sizing.menuItemIconSize),
+      child: Text(context.l10n.calendarAvailabilitySaveWindows),
     );
   }
 }

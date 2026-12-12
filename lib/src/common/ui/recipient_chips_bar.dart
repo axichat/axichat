@@ -753,12 +753,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                     duration: _animationDuration,
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
-                    child: Icon(
-                      arrowIcon,
-                      key: ValueKey<bool>(_barCollapsed),
-                      size: context.sizing.menuItemIconSize,
-                      color: colors.mutedForeground,
-                    ),
+                    child: _pendingRecipientSubmission != null
+                        ? AxiProgressIndicator(
+                            iconSize: context.sizing.menuItemIconSize,
+                            color: colors.mutedForeground,
+                          )
+                        : Icon(
+                            arrowIcon,
+                            key: ValueKey<bool>(_barCollapsed),
+                            size: context.sizing.menuItemIconSize,
+                            color: colors.mutedForeground,
+                          ),
                   ),
                   SizedBox(width: spacing.xxs),
                   Flexible(
@@ -975,8 +980,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                         : null]!,
                                 ],
                               ),
-                            if (_pendingRecipientSubmission != null)
-                              const AxiProgressIndicator(),
                             if (widget.inputError case final error?)
                               Semantics(
                                 liveRegion: true,

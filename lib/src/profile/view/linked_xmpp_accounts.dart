@@ -902,14 +902,15 @@ class _LinkedXmppEnableControl extends StatelessWidget {
           onChanged: onChanged,
           enabled: onChanged != null,
         ),
-        if (pending)
-          Semantics(
-            label: context.l10n.accessibilityLoadingLabel,
-            child: SizedBox.square(
-              dimension: context.sizing.menuItemIconSize,
-              child: const AxiProgressIndicator(),
-            ),
-          ),
+        SizedBox.square(
+          dimension: context.sizing.menuItemIconSize,
+          child: pending
+              ? Semantics(
+                  label: context.l10n.accessibilityLoadingLabel,
+                  child: const AxiProgressIndicator(),
+                )
+              : null,
+        ),
       ],
     ),
   );

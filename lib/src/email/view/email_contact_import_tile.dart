@@ -220,6 +220,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final EmailContactImportFailureReason? failureReason =
             state is EmailContactImportFailure ? state.reason : null;
         return AxiInputDialog(
+          primaryButtonWidth: AxiButtonWidth.expand,
           disabledReason: context.contactOfflineReason,
           title: Text(l10n.emailContactsImportTitle),
           loading: loading,
@@ -282,15 +283,19 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                     onPressed: busy ? null : _pickFile,
                     child: Text(l10n.emailContactsImportChooseFile),
                   ),
-                  if (_selectedFileName case final String fileName)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        fileName,
-                        style: context.textTheme.small,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                  Semantics(
+                    liveRegion: true,
+                    label: _selectedFileName == null
+                        ? l10n.emailContactsImportNoFile
+                        : null,
+                    child: _selectedFileName == null
+                        ? const SizedBox.shrink()
+                        : Text(
+                            _selectedFileName!,
+                            style: context.textTheme.small,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                  ),
                 ],
               ),
               if (_fileError != null || failureReason != null) ...[
