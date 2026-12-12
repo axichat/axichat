@@ -3552,7 +3552,7 @@
   "authEmailSetupFailed": "Échec de la configuration e-mail. Veuillez réessayer.",
   "authEmailPasswordMissing": "Mot de passe e-mail enregistré manquant. Veuillez vous connecter manuellement.",
   "authEmailAuthFailed": "Échec de l’authentification e-mail. Veuillez vous reconnecter.",
-  "signupCleanupInProgress": "Nettoyage de votre précédente tentative d’inscription en cours. Nous relancerons la suppression dès que vous serez de nouveau en ligne ; réessayez une fois terminé.",
+  "signupContactAdmin": "Une erreur s’est produite lors de l’inscription. Veuillez contacter l’administrateur de votre serveur.",
   "signupFailedTryAgain": "Échec de l’inscription, réessayez plus tard.",
   "authPasswordMismatch": "Les nouveaux mots de passe ne correspondent pas.",
   "authPasswordChangeEmailNotReady": "Connectez votre messagerie avant de changer votre mot de passe.",

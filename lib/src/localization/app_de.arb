@@ -3556,7 +3556,7 @@
   "authEmailSetupFailed": "E-Mail-Einrichtung fehlgeschlagen. Bitte versuche es erneut.",
   "authEmailPasswordMissing": "Gespeichertes E-Mail-Passwort fehlt. Bitte melde dich manuell an.",
   "authEmailAuthFailed": "E-Mail-Authentifizierung fehlgeschlagen. Bitte melde dich erneut an.",
-  "signupCleanupInProgress": "Dein vorheriger Registrierungsversuch wird bereinigt. Wir versuchen die Entfernung erneut, sobald du wieder online bist; versuche es erneut, wenn dies abgeschlossen ist.",
+  "signupContactAdmin": "Bei der Registrierung ist ein Fehler aufgetreten. Bitte wende dich an deinen Serveradministrator.",
   "signupFailedTryAgain": "Registrierung fehlgeschlagen, versuche es später erneut.",
   "authPasswordMismatch": "Neue Passwörter stimmen nicht überein.",
   "authPasswordChangeEmailNotReady": "Verbinde dein E-Mail-Konto, bevor du dein Passwort änderst.",

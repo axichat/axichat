@@ -615,23 +615,14 @@ final class AuthenticationSessionFailure extends AuthenticationFailure {
 }
 
 final class AuthenticationSignupFailure extends AuthenticationState {
-  const AuthenticationSignupFailure(
-    this.message, {
-    this.isCleanupBlocked = false,
-    super.config,
-  });
+  const AuthenticationSignupFailure(this.message, {super.config});
 
   final AuthMessage message;
-  final bool isCleanupBlocked;
 
   @override
   AuthenticationSignupFailure copyWithConfig(EndpointConfig config) =>
-      AuthenticationSignupFailure(
-        message,
-        isCleanupBlocked: isCleanupBlocked,
-        config: config,
-      );
+      AuthenticationSignupFailure(message, config: config);
 
   @override
-  List<Object?> get props => [config, message, isCleanupBlocked];
+  List<Object?> get props => [config, message];
 }

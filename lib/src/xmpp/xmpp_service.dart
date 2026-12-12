@@ -1101,6 +1101,17 @@ class XmppService extends XmppBase
   String? get saltedPassword =>
       _hasInitializedConnection ? _connection.saltedPassword : null;
 
+  void updatePrincipalPassword({
+    required String jid,
+    required String password,
+  }) {
+    if (!hasConnectionSettings || !sameNormalizedAddressValue(myJid, jid)) {
+      return;
+    }
+    if (_connection.connectionSettings.jid.toBare() != _myJid?.toBare()) return;
+    _connection._replacePassword(password);
+  }
+
   Stream<bool> get mamSupportStream => _mamSupportController.stream;
 
   @override
@@ -1568,12 +1579,8 @@ class XmppService extends XmppBase
           _myJid = boundJid;
           if (_connection.hasConnectionSettings) {
             final settings = _connection.connectionSettings;
-            _connection.connectionSettings = XmppConnectionSettings(
-              jid: boundJid,
-              password: settings.password,
-              host: settings.host,
-              port: settings.port,
-              endpointSecurity: settings.endpointSecurity,
+            _connection.connectionSettings = settings._withResource(
+              event.resource,
             );
           }
         }
@@ -2583,7 +2590,6 @@ class XmppService extends XmppBase
   Future<void> Function()? beforeTerminalForegroundRelease;
   bool _automaticReconnectPaused = false;
   var _foregroundServiceNotificationSent = false;
-  var _connectionPasswordPreHashed = false;
   final Set<int> _timeoutErrorCodes = {60, 110, 10060};
   final int _staleConnectionTimeoutThreshold = 3;
   var _consecutiveConnectTimeouts = 0;
@@ -2798,34 +2804,37 @@ class XmppService extends XmppBase
     if (!_synchronousConnection.isCompleted) {
       _synchronousConnection.complete();
     }
-    _setConnection(await _connectionFactory());
+    final epoch = _lifecycleEpoch;
+    final connection = await _connectionFactory();
+    _ensureConnectionEpoch(epoch);
+    _setConnection(connection);
     checkCurrent?.call();
     _configureSocketCallbacks();
-    _myJid = targetJid;
-    if (!_stateStore.isCompleted) {
-      _stateStore.complete(
-        await _stateStoreFactory(databasePrefix, databasePassphrase),
-      );
-    }
-    if (!_database.isCompleted) {
-      _database.complete(
-        await _buildDatabase(databasePrefix, databasePassphrase),
-      );
-    }
-    await initializeMessageRequests();
-    _notifyDatabaseReloaded();
-    checkCurrent?.call();
-    await _initializeAvatarEncryption(databasePassphrase);
+    await _initDatabases(
+      databasePrefix,
+      databasePassphrase,
+      principal: targetJid,
+      epoch: epoch,
+      checkCurrent: checkCurrent,
+    );
+    _ensureConnectionEpoch(epoch);
     checkCurrent?.call();
     _demoOfflineMode = kEnableDemoChats && jid == kDemoSelfJid;
     if (password != null && password.isNotEmpty) {
-      _connectionPasswordPreHashed = preHashed;
       await _preparePrincipalReconnect(
-        XmppConnectionSettings(jid: targetJid.toBare(), password: password),
-        epoch: _lifecycleEpoch,
+        targetJid.toBare(),
+        epoch: epoch,
         checkCurrent: checkCurrent,
       );
+      _ensureConnectionEpoch(epoch);
+      checkCurrent?.call();
+      connection.connectionSettings = XmppConnectionSettings(
+        jid: targetJid.toBare(),
+        password: password,
+        passwordPreHashed: preHashed,
+      );
       await _attachMessageNotificationSubscription();
+      _ensureConnectionEpoch(epoch);
       scheduleForegroundNotificationSnapshotPublish();
     }
     _setConnectionState(ConnectionState.notConnected);
@@ -2834,23 +2843,21 @@ class XmppService extends XmppBase
   }
 
   Future<void> _preparePrincipalReconnect(
-    XmppConnectionSettings settings, {
+    mox.JID jid, {
     required int epoch,
     void Function()? checkCurrent,
   }) async {
     final connection = _connection;
-    await _attachOmemoActivityStream(settings.jid);
+    await _attachOmemoActivityStream(jid);
     _ensureConnectionEpoch(epoch);
-    await _initConnection(preHashed: _connectionPasswordPreHashed);
+    await _initConnection();
     _ensureConnectionEpoch(epoch);
     checkCurrent?.call();
     await _attachXmppEventStream();
     _ensureConnectionEpoch(epoch);
-    checkCurrent?.call();
     if (!identical(connection, _connection) || _reconnectBlocked) {
       throw XmppAbortedException();
     }
-    connection.connectionSettings = settings;
   }
 
   Future<String?> _establishConnection({
@@ -2871,7 +2878,6 @@ class XmppService extends XmppBase
       }
       throw XmppAbortedException();
     }
-    _connectionPasswordPreHashed = preHashed;
     final accountJid = mox.JID.fromString(jid);
     _setConnection(connection);
     _configureSocketCallbacks();
@@ -2883,28 +2889,24 @@ class XmppService extends XmppBase
     await _attachOmemoActivityStream(accountJid);
     _ensureConnectionEpoch(epoch);
 
-    if (!_stateStore.isCompleted) {
-      final store = await _stateStoreFactory(
+    try {
+      await _initDatabases(
         databasePrefix,
         databasePassphrase,
+        principal: accountJid,
+        epoch: epoch,
       );
-      if (epoch != _lifecycleEpoch) {
-        await store.close();
-        throw XmppAbortedException();
-      }
-      _stateStore.complete(store);
+    } on XmppAbortedException {
+      rethrow;
+    } on Exception catch (e) {
+      _xmppLogger.severe('Failed to create databases:', e);
+      throw XmppDatabaseCreationException(e);
     }
-
-    _myJid = accountJid;
-
-    _xmppLogger.info('Opening databases before connecting...');
-    await _initDatabases(databasePrefix, databasePassphrase, epoch: epoch);
+    _ensureConnectionEpoch(epoch);
+    await _seedDemoChatsIfNeeded();
     _ensureConnectionEpoch(epoch);
 
-    await _initConnection(
-      preHashed: preHashed,
-      forceFreshAuthentication: forceFreshAuthentication,
-    );
+    await _initConnection(forceFreshAuthentication: forceFreshAuthentication);
     _ensureConnectionEpoch(epoch);
 
     await _attachXmppEventStream();
@@ -2913,6 +2915,7 @@ class XmppService extends XmppBase
     connection.connectionSettings = XmppConnectionSettings(
       jid: accountJid.toBare(),
       password: password,
+      passwordPreHashed: preHashed,
     );
 
     _loginConnection = connection;
@@ -3083,30 +3086,31 @@ class XmppService extends XmppBase
 
   Future<void> _replaceConnectedSession({
     required XmppConnection nextConnection,
-    required mox.JID jid,
-    required String password,
+    required int epoch,
   }) async {
+    _ensureConnectionEpoch(epoch);
+    if (_reconnectBlocked || !hasConnectionSettings) {
+      throw XmppAbortedException();
+    }
+    final settings = _connection.connectionSettings._withResource(null);
+    final jid = settings.jid;
+    if (jid != _myJid?.toBare()) throw XmppAbortedException();
     _setConnection(nextConnection);
     _configureSocketCallbacks();
-    await _attachOmemoActivityStream(jid);
     _myJid = jid;
-    await _initConnection(preHashed: _connectionPasswordPreHashed);
-    await _attachXmppEventStream();
-    _connection.connectionSettings = XmppConnectionSettings(
-      jid: jid,
-      password: password,
-    );
-
     _connectInFlight = true;
     late final moxlib.Result<bool, mox.XmppError> result;
     try {
-      result = await _connection.connect(
+      nextConnection.connectionSettings = settings;
+      await _preparePrincipalReconnect(jid, epoch: epoch);
+      result = await nextConnection.connect(
         shouldReconnect: false,
         waitForConnection: true,
         waitUntilLogin: true,
       );
+      _ensureConnectionEpoch(epoch);
     } finally {
-      _connectInFlight = false;
+      if (epoch == _lifecycleEpoch) _connectInFlight = false;
     }
     if (result.isType<mox.XmppError>()) {
       final error = result.get<mox.XmppError>();
@@ -3262,10 +3266,7 @@ class XmppService extends XmppBase
     return false;
   }
 
-  Future<void> _initConnection({
-    bool preHashed = false,
-    bool forceFreshAuthentication = false,
-  }) async {
+  Future<void> _initConnection({bool forceFreshAuthentication = false}) async {
     final epoch = _lifecycleEpoch;
     final connection = _connection;
     _xmppLogger.info('Initializing connection object...');
@@ -3297,7 +3298,7 @@ class XmppService extends XmppBase
       mox.CSINegotiator(),
       mox.RosterFeatureNegotiator(),
       mox.PresenceNegotiator(),
-      SaslScramNegotiator(preHashed: preHashed),
+      SaslScramNegotiator(),
       mox.CarbonsNegotiator(),
       if (_enableStreamManagement) smNegotiator,
       AxiSasl2Negotiator(),
@@ -3354,76 +3355,48 @@ class XmppService extends XmppBase
     _ensureConnectionEpoch(epoch);
   }
 
-  Future<XmppDatabase> _buildDatabase(String prefix, String passphrase) async {
-    final principalAccountJid = _myJid?.toBare().toString();
-    if (principalAccountJid == null) {
-      throw StateError('Cannot open XMPP storage before account selection.');
-    }
-    if (kEnableDemoChats) {
-      final useSqlCipher = Platform.isAndroid;
-      if (!useSqlCipher) {
-        return XmppDrift.inMemory(principalAccountJid: principalAccountJid);
-      }
-      return _databaseFactory(prefix, passphrase, principalAccountJid);
-    }
-    return _databaseFactory(prefix, passphrase, principalAccountJid);
-  }
-
   Future<void> _initDatabases(
     String prefix,
     String passphrase, {
+    required mox.JID principal,
     required int epoch,
+    void Function()? checkCurrent,
   }) async {
-    await deferToError(
-      defer: (error) async {
-        if (epoch == _lifecycleEpoch) await _reset(error);
-      },
-      operation: () async {
-        try {
-          _ensureConnectionEpoch(epoch);
-          _xmppLogger.info('Opening databases...');
-          if (!_stateStore.isCompleted) {
-            final store = await _stateStoreFactory(prefix, passphrase);
-            if (epoch != _lifecycleEpoch) {
-              await store.close();
-              throw XmppAbortedException();
-            }
-            _stateStore.complete(store);
-          }
-          if (!_database.isCompleted) {
-            final database = await _buildDatabase(prefix, passphrase);
-            if (epoch != _lifecycleEpoch) {
-              await database.close();
-              throw XmppAbortedException();
-            }
-            _database.complete(database);
-          }
-          await initializeMessageRequests();
-          _notifyDatabaseReloaded();
-          await _initializeAvatarEncryption(passphrase);
-          _ensureConnectionEpoch(epoch);
-        } on XmppAbortedException {
-          rethrow;
-        } on Exception catch (e) {
-          _xmppLogger.severe('Failed to create databases:', e);
-          throw XmppDatabaseCreationException(e);
-        }
-      },
-    );
+    _xmppLogger.info('Opening databases...');
+    if (!_stateStore.isCompleted) {
+      final store = await _stateStoreFactory(prefix, passphrase);
+      if (epoch != _lifecycleEpoch) {
+        await store.close();
+        throw XmppAbortedException();
+      }
+      _stateStore.complete(store);
+    }
+    checkCurrent?.call();
+    _myJid = principal;
+    if (!_database.isCompleted) {
+      final database = await _databaseFactory(
+        prefix,
+        passphrase,
+        principal.toBare().toString(),
+      );
+      if (epoch != _lifecycleEpoch) {
+        await database.close();
+        throw XmppAbortedException();
+      }
+      _database.complete(database);
+    }
+    await initializeMessageRequests();
     _ensureConnectionEpoch(epoch);
-    await _seedDemoChatsIfNeeded();
+    _notifyDatabaseReloaded();
+    checkCurrent?.call();
+    await _initializeAvatarEncryption(passphrase);
   }
 
   Future<void> _seedDemoChatsIfNeeded() async {
-    if (_demoSeedAttempted || !kEnableDemoChats) return;
-    _demoSeedAttempted = true;
-    if (_myJid == null) {
-      try {
-        _myJid = mox.JID.fromString(kDemoSelfJid);
-      } on Exception catch (error, stackTrace) {
-        _xmppLogger.fine('Failed to apply demo JID', error, stackTrace);
-      }
+    if (_demoSeedAttempted || !kEnableDemoChats || myJid != kDemoSelfJid) {
+      return;
     }
+    _demoSeedAttempted = true;
     try {
       final scripts = DemoChats.scripts();
       await _dbOp<XmppDatabase>((db) async {
@@ -4832,9 +4805,7 @@ class XmppService extends XmppBase
       return false;
     }
 
-    final existingSettings = _connection.connectionSettings;
-    final existingJid = existingSettings.jid.toBare();
-    final existingPassword = existingSettings.password;
+    final epoch = _lifecycleEpoch;
 
     var warmupAcquired = false;
     try {
@@ -4863,6 +4834,7 @@ class XmppService extends XmppBase
     final XmppConnection oldConnection = _connection;
     XmppConnection? foregroundAttemptConnection;
     try {
+      if (epoch != _lifecycleEpoch || _reconnectBlocked) return false;
       _setConnectionState(
         ConnectionState.connecting,
         scheduleConnectingWatchdog: false,
@@ -4904,8 +4876,7 @@ class XmppService extends XmppBase
       foregroundAttemptConnection = nextConnection;
       await _replaceConnectedSession(
         nextConnection: nextConnection,
-        jid: existingJid,
-        password: existingPassword,
+        epoch: epoch,
       );
       _xmppLogger.info(
         'Foreground socket migration completed. '
@@ -4922,6 +4893,9 @@ class XmppService extends XmppBase
         await _disposeForegroundConnectionAttempt(foregroundAttemptConnection);
         foregroundAttemptConnection = null;
       }
+      if (epoch != _lifecycleEpoch || error is XmppAbortedException) {
+        return false;
+      }
       if (error is XmppAuthenticationException) {
         _xmppLogger.warning(
           'Foreground socket migration hit an authentication failure; '
@@ -4936,8 +4910,7 @@ class XmppService extends XmppBase
         final XmppConnection fallbackConnection = XmppConnection();
         await _replaceConnectedSession(
           nextConnection: fallbackConnection,
-          jid: existingJid,
-          password: existingPassword,
+          epoch: epoch,
         );
         _xmppLogger.info(
           'Foreground socket migration fell back to direct socket. '
@@ -4950,6 +4923,9 @@ class XmppService extends XmppBase
           fallbackError.runtimeType,
           fallbackStackTrace,
         );
+        if (epoch != _lifecycleEpoch || fallbackError is XmppAbortedException) {
+          return false;
+        }
         if (fallbackError is XmppAuthenticationException) {
           _setConnectionState(ConnectionState.error);
           return false;
@@ -4999,14 +4975,14 @@ class XmppService extends XmppBase
     }
 
     final oldConnection = _connection;
+    final epoch = _lifecycleEpoch;
     if (connectionState != ConnectionState.connected) {
-      final epoch = _lifecycleEpoch;
-      final settings = hasInMemoryReconnectContext
-          ? oldConnection.connectionSettings
-          : null;
       await _releaseForegroundConnection(oldConnection);
       _ensureConnectionEpoch(epoch);
       if (!identical(_connection, oldConnection)) return false;
+      final settings = hasInMemoryReconnectContext
+          ? oldConnection.connectionSettings
+          : null;
       final directConnection = XmppConnection();
       _setConnection(directConnection);
       _configureSocketCallbacks();
@@ -5014,15 +4990,22 @@ class XmppService extends XmppBase
       if (settings != null &&
           !_reconnectBlocked &&
           settings.jid.toBare() == _myJid?.toBare()) {
+        _connectInFlight = true;
         try {
+          directConnection.connectionSettings = settings;
+          await _preparePrincipalReconnect(settings.jid, epoch: epoch);
           await _attachMessageNotificationSubscription();
           _ensureConnectionEpoch(epoch);
-          await _preparePrincipalReconnect(settings, epoch: epoch);
         } on Exception {
           if (epoch == _lifecycleEpoch &&
               identical(_connection, directConnection) &&
               !_reconnectBlocked &&
               settings.jid.toBare() == _myJid?.toBare()) {
+            if (!identical(settings, directConnection.connectionSettings)) {
+              oldConnection._replacePassword(
+                directConnection.connectionSettings.password,
+              );
+            }
             _setConnection(oldConnection);
             _configureSocketCallbacks();
             await _attachOmemoActivityStream(settings.jid);
@@ -5032,6 +5015,8 @@ class XmppService extends XmppBase
             await _attachMessageNotificationSubscription();
           }
           rethrow;
+        } finally {
+          if (epoch == _lifecycleEpoch) _connectInFlight = false;
         }
       }
       return true;
@@ -5045,9 +5030,6 @@ class XmppService extends XmppBase
       return false;
     }
 
-    final existingSettings = oldConnection.connectionSettings;
-    final existingJid = existingSettings.jid.toBare();
-    final existingPassword = existingSettings.password;
     var foregroundReleased = false;
     try {
       _setConnectionState(
@@ -5066,8 +5048,7 @@ class XmppService extends XmppBase
       final nextConnection = XmppConnection();
       await _replaceConnectedSession(
         nextConnection: nextConnection,
-        jid: existingJid,
-        password: existingPassword,
+        epoch: epoch,
       );
       _xmppLogger.info(
         'Foreground socket disabled; XMPP reconnected on direct socket. '
@@ -5080,6 +5061,9 @@ class XmppService extends XmppBase
         error,
         stackTrace,
       );
+      if (epoch != _lifecycleEpoch || error is XmppAbortedException) {
+        return false;
+      }
       if (error is XmppAuthenticationException) {
         _setConnectionState(ConnectionState.error);
         return foregroundReleased;
@@ -7122,10 +7106,7 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
 }
 
 class SaslScramNegotiator extends mox.SaslScramNegotiator {
-  SaslScramNegotiator({this.preHashed = false})
-    : super(10, '', '', mox.ScramHashType.sha512);
-
-  final bool preHashed;
+  SaslScramNegotiator() : super(10, '', '', mox.ScramHashType.sha512);
 
   @override
   bool matchesFeature(List<mox.XMLNode> features) {
@@ -7141,9 +7122,15 @@ class SaslScramNegotiator extends mox.SaslScramNegotiator {
 
   @override
   Future<List<int>> calculateSaltedPassword(String salt, int iterations) async {
-    return _saltedPassword = preHashed
-        ? base64Decode(attributes.getConnectionSettings().password)
+    final settings =
+        attributes.getConnectionSettings() as XmppConnectionSettings;
+    final salted = settings.passwordPreHashed
+        ? base64Decode(settings.password)
         : await super.calculateSaltedPassword(salt, iterations);
+    if (identical(settings, attributes.getConnectionSettings())) {
+      _saltedPassword = salted;
+    }
+    return salted;
   }
 
   @override

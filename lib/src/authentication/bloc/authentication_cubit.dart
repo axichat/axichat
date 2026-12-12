@@ -102,7 +102,7 @@ enum AuthMessageKey {
   emailPasswordMissing,
   emailAuthFailed,
   signupCustomEndpointRequired,
-  signupCleanupInProgress,
+  signupContactAdmin,
   signupFailedTryAgain,
   passwordMismatch,
   passwordChangeDisabled,
@@ -122,6 +122,7 @@ enum AuthMessageKey {
   rateLimited,
   deviceOnlyPasswordUnavailable,
   demoModeFailed,
+  credentialStorageUnavailable,
   loginCredentialsStorageFailed,
   linkedXmppCredentialsStorageFailed,
 }
@@ -163,7 +164,7 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.emailAuthFailed => l10n.authEmailAuthFailed,
     AuthMessageKey.signupCustomEndpointRequired =>
       l10n.signupCustomEndpointRequired,
-    AuthMessageKey.signupCleanupInProgress => l10n.signupCleanupInProgress,
+    AuthMessageKey.signupContactAdmin => l10n.signupContactAdmin,
     AuthMessageKey.signupFailedTryAgain => l10n.signupFailedTryAgain,
     AuthMessageKey.passwordMismatch => l10n.authPasswordMismatch,
     AuthMessageKey.passwordChangeDisabled => l10n.authPasswordChangeDisabled,
@@ -187,6 +188,8 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.deviceOnlyPasswordUnavailable =>
       l10n.authDeviceOnlyPasswordUnavailable,
     AuthMessageKey.demoModeFailed => l10n.authDemoModeFailed,
+    AuthMessageKey.credentialStorageUnavailable =>
+      l10n.authCredentialStorageUnavailable,
     AuthMessageKey.loginCredentialsStorageFailed =>
       l10n.authLoginCredentialsStorageFailed,
     AuthMessageKey.linkedXmppCredentialsStorageFailed =>
@@ -220,8 +223,6 @@ enum _AuthenticationSessionEndReason {
       this == xmppAuthenticationFailure || this == emailAuthenticationFailure;
 }
 
-enum _UnregisterPhase { none, emailRemoved }
-
 enum _AccountDeletionOutcome {
   deleted,
   alreadyDeleted,
@@ -249,15 +250,11 @@ final class _AccountDeletionResult {
 final class _UnregisterCleanupContext {
   const _UnregisterCleanupContext({
     required this.jid,
-    required this.user,
-    required this.host,
     required this.databasePrefix,
     required this.databasePassphrase,
   });
 
   final String jid;
-  final String user;
-  final String host;
   final String? databasePrefix;
   final String? databasePassphrase;
 }
@@ -321,11 +318,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _ownedHttpClient = httpClient == null ? http.Client() : null;
     _httpClient = httpClient ?? _ownedHttpClient!;
     _injectedEmailProvisioningClient = emailProvisioningClient;
-    _emailProvisioningClient =
-        emailProvisioningClient ??
-        provisioning.EmailProvisioningClient.fromEnvironment(
-          httpClient: _emailProvisioningHttpClient,
-        );
     final initialConfig =
         initialState?.config ?? initialEndpointConfig ?? const EndpointConfig();
     _handleEndpointConfigUpdated(initialConfig);
@@ -365,7 +357,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         .asyncMap((connectionState) async {
           if (connectionState == ConnectionState.connected) {
             await _triggerEmailReconnect();
-            await _flushPendingAccountDeletions();
           }
           return connectionState;
         })
@@ -386,9 +377,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       Future<void>(() async {
         await _restorePasswordSkippedMode();
       });
-      Future<void>(() async {
-        await _purgeLegacySignupDraft();
-      });
+      unawaited(_purgeLegacySignupData());
     }
     if (kEnableDemoChats) unawaited(login());
   }
@@ -419,18 +408,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     'skipped_password_raw_v1',
   );
   final rememberMeChoiceKey = rememberMeChoiceCredentialKey();
-  final pendingSignupRollbacksKey = CredentialStore.registerKey(
-    'pending_signup_rollbacks',
-  );
-  final _completedSignupAccountsKey = CredentialStore.registerKey(
-    'completed_signup_accounts_v1',
-  );
-  final _legacySignupDraftStorageKey = CredentialStore.registerKey(
-    'signup_draft_v1',
-  );
-  final _legacySignupDraftClosedAtStorageKey = CredentialStore.registerKey(
-    'signup_draft_last_closed_at',
-  );
   final authTransactionStorageKey = CredentialStore.registerKey(
     'auth_transaction_v1',
   );
@@ -461,17 +438,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   StreamSubscription<List<String>>? _emailHistoryImportAccountsSubscription;
   StreamSubscription<EmailBlocklistSyncUpdate>? _addressBlockSyncSubscription;
   VoidCallback? _foregroundListener;
-  String? _blockedSignupCredentialKey;
-  String? _activeSignupCredentialKey;
   _AuthTransaction? _authTransaction;
   _AxiV1PasswordChangeRequest? _hostedPasswordChangeRequest;
   String? _hostedPasswordChangeIdempotencyKey;
   _AxiV1DeleteRequest? _hostedDeleteRequest;
   String? _hostedDeleteIdempotencyKey;
   var _passwordWasSkipped = false;
-
-  http.Client? get _emailProvisioningHttpClient =>
-      _ownedHttpClient == null ? _httpClient : null;
 
   bool get passwordWasSkipped => _passwordWasSkipped;
 
@@ -487,7 +459,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   int _emailReconnectGeneration = 0;
   int _failedLoginAttempts = 0;
   DateTime? _loginBackoffUntil;
-  final _CoalescingAsyncQueue _pendingDeletionQueue = _CoalescingAsyncQueue();
   final AsyncQueue _emailProvisioningRecoveryQueue = AsyncQueue();
   DateTime? _lastEmailProvisioningRecoveryAt;
   _AuthenticationAttempt? _activeAuthenticationAttempt;
@@ -562,10 +533,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       if (!identical(_activeAuthenticationAttempt, attempt)) return;
       final rejection = attempt.rejection;
       if (rejection != null) {
-        await _suppressStoredAutologinAfterAuthenticationFailure();
+        if (state case AuthenticationLogInInProgress(
+          usingStoredCredentials: true,
+        )) {
+          await _suppressStoredAutologin();
+        }
         if (state is AuthenticationInProgress ||
             state is AuthenticationFailure) {
-          _emit(AuthenticationFailure(rejection, config: endpointConfig));
+          _emitSubmissionFailure(
+            rejection,
+            config: endpointConfig,
+            fromSignup: switch (state) {
+              AuthenticationSignUpInProgress() ||
+              AuthenticationLogInInProgress(fromSignup: true) => true,
+              _ => false,
+            },
+          );
         }
       } else if (attempt.cancelled.isCompleted &&
           state is AuthenticationInProgress &&
@@ -894,7 +877,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   void _configureEndpointDependencies(EndpointConfig config) {
-    _rebuildEmailProvisioningClient(config);
+    _emailProvisioningClient = _provisioningClientFor(config);
     _emailService?.updateEndpointConfig(config);
   }
 
@@ -935,33 +918,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return Uri(scheme: 'https', host: domain, port: provisioningPort);
   }
 
-  void _rebuildEmailProvisioningClient(EndpointConfig config) {
-    if (_injectedEmailProvisioningClient != null) {
-      return;
-    }
-    final baseUrlOverride = _resolveEmailProvisioningBaseUrl(config);
-    final domain = config.domain.trim().toLowerCase();
-    final publicTokenOverride = EndpointConfig(domain: domain).isAxiImDomain
-        ? null
-        : config.emailProvisioningPublicToken ?? '';
-    provisioning.EmailProvisioningClient next;
-    try {
-      next = provisioning.EmailProvisioningClient.fromEnvironment(
-        baseUrlOverride: baseUrlOverride,
-        publicTokenOverride: publicTokenOverride,
-        httpClient: _emailProvisioningHttpClient,
+  provisioning.EmailProvisioningClient _provisioningClientFor(
+    EndpointConfig config,
+  ) =>
+      _injectedEmailProvisioningClient ??
+      provisioning.EmailProvisioningClient.fromEnvironment(
+        baseUrlOverride: _resolveEmailProvisioningBaseUrl(config),
+        publicTokenOverride: config.isAxiImDomain
+            ? null
+            : config.emailProvisioningPublicToken ?? '',
+        httpClient: _httpClient,
       );
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to apply email provisioning overrides.',
-        error,
-        stackTrace,
-      );
-      rethrow;
-    }
-    _emailProvisioningClient.close();
-    _emailProvisioningClient = next;
-  }
 
   String _resolveAuthApiScheme(EndpointConfig config) {
     const httpsScheme = 'https';
@@ -994,16 +961,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Uri _buildChangePasswordLegacyUrl() {
     const changePasswordLegacyPath = '/register/password/';
     return _buildBaseUrl().replace(path: changePasswordLegacyPath);
-  }
-
-  Uri _buildDeleteAccountUrl([EndpointConfig? config]) {
-    const deleteAccountPath = '/register/delete/';
-    return _buildBaseUrl(config).replace(path: deleteAccountPath);
-  }
-
-  Uri _buildDeleteAccountLegacyUrl([EndpointConfig? config]) {
-    const deleteAccountLegacyPath = '/register/unregister/';
-    return _buildBaseUrl(config).replace(path: deleteAccountLegacyPath);
   }
 
   String? _registerErrorDetail(http.Response response) {
@@ -1071,12 +1028,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         normalized == 'change password rejected: authentication failed.' ||
         normalized == 'change password unavailable.' ||
         normalized == 'change password failed: invalid response.' ||
-        normalized == 'account deletion rejected.' ||
-        normalized == 'delete account rejected: authentication failed.' ||
-        normalized == 'delete account forbidden.' ||
-        normalized == 'delete account unavailable.' ||
-        normalized == 'delete account failed: invalid response.' ||
-        normalized == 'email account deletion request failed.') {
+        normalized == 'account deletion rejected.') {
       return null;
     }
     return detail;
@@ -1097,12 +1049,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthMessage _signupFailureMessageForProvisioningError(
     provisioning.EmailProvisioningApiException error,
   ) {
-    if (_looksLikeConnectivityError(error)) {
-      return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
-    }
-    if (error is provisioning.EmailProvisioningApiUnavailableException) {
-      return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
-    }
     if (error
         is provisioning.EmailProvisioningApiInvalidConfigurationException) {
       return const AuthKeyMessage(AuthMessageKey.signupFailedTryAgain);
@@ -1376,37 +1322,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return stored.hasSameIdentity(expected);
   }
 
-  Future<bool> _clearLoginSecrets({String? jid}) async {
-    final accountJid = await _resolveLoginClearJid(jid);
-    var succeeded = await _credentialStore.delete(key: jidStorageKey);
-    if (!await _clearStoredPassword()) {
-      succeeded = false;
-    }
-    if (!await _clearSkippedPasswordSecrets()) {
-      succeeded = false;
-    }
-    if (accountJid != null) {
-      if (!await _clearDatabaseSecretsForJid(accountJid)) {
-        succeeded = false;
-      }
-    }
-    final storedJid = await _credentialStore.readResult(key: jidStorageKey);
-    return succeeded && storedJid is CredentialReadAbsent;
-  }
-
-  Future<String?> _resolveLoginClearJid(String? jid) async {
-    final trimmed = jid?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      return trimmed;
-    }
-    final stored = await _credentialStore.read(key: jidStorageKey);
-    final storedTrimmed = stored?.trim();
-    if (storedTrimmed == null || storedTrimmed.isEmpty) {
-      return null;
-    }
-    return storedTrimmed;
-  }
-
   Future<bool> _clearStoredPassword() async {
     var succeeded = true;
     if (!await _credentialStore.delete(key: passwordStorageKey)) {
@@ -1464,14 +1379,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<bool> _clearPendingLogoutBarrier() => _logoutBarrierStore.clear();
 
-  Future<void> _suppressStoredAutologinAfterAuthenticationFailure() async {
+  Future<void> _suppressStoredAutologin() async {
     if (await _clearStoredAutologinCredentials()) {
       return;
     }
     if (!await _persistPendingLogoutBarrier()) {
-      _log.warning(
-        'Failed to suppress stored login after authentication failure.',
-      );
+      _log.warning('Failed to suppress stored login.');
     }
   }
 
@@ -1668,42 +1581,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return fallback;
   }
 
-  Future<bool> _clearDatabaseSecretsForJid(String jid) async {
-    final normalizedJid = _normalizeJid(jid);
-    final prefixKeys = <RegisteredCredentialKey>{}
-      ..add(databasePrefixCredentialKey(jid))
-      ..add(databasePrefixCredentialKey(normalizedJid));
-    final prefixes = <String>{};
-    var succeeded = true;
-    for (final key in prefixKeys) {
-      final storedPrefix = await _credentialStore.readResult(key: key);
-      if (storedPrefix is CredentialReadFailure) {
-        succeeded = false;
-        continue;
-      }
-      final trimmedPrefix = switch (storedPrefix) {
-        CredentialReadValue(:final value) => value.trim(),
-        CredentialReadAbsent() => null,
-        CredentialReadFailure() => null,
-      };
-      if (trimmedPrefix != null && trimmedPrefix.isNotEmpty) {
-        prefixes.add(trimmedPrefix);
+  Future<bool> _clearDatabaseSecrets(_UnregisterCleanupContext account) async {
+    final prefix = account.databasePrefix;
+    final keys = {
+      if (prefix != null) databasePassphraseCredentialKey(prefix),
+      databasePrefixCredentialKey(account.jid),
+      databasePrefixCredentialKey(_normalizeJid(account.jid)),
+    };
+    for (final key in keys) {
+      if (!await _credentialStore.delete(key: key) ||
+          await _credentialStore.readResult(key: key)
+              is! CredentialReadAbsent) {
+        return false;
       }
     }
-    final keysToDelete = <RegisteredCredentialKey>{}..addAll(prefixKeys);
-    for (final prefix in prefixes) {
-      keysToDelete.add(databasePassphraseCredentialKey(prefix));
-    }
-    for (final key in keysToDelete) {
-      if (!await _credentialStore.delete(key: key)) {
-        succeeded = false;
-      }
-    }
-    final storedValues = await Future.wait<CredentialReadResult>([
-      for (final key in keysToDelete) _credentialStore.readResult(key: key),
-    ]);
-    return succeeded &&
-        storedValues.every((value) => value is CredentialReadAbsent);
+    return true;
   }
 
   Future<void> _clearStoredSmtpCredentials(
@@ -1750,17 +1642,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return pendingJid == _normalizeJid(jid);
   }
 
-  Future<void> _writePartialUnregisterJid(String jid) async {
-    await _credentialStore.write(
-      key: partialUnregisterJidKey,
-      value: _normalizeJid(jid),
-    );
-  }
-
-  Future<void> _clearPartialUnregisterJid() async {
-    await _credentialStore.delete(key: partialUnregisterJidKey);
-  }
-
   Future<String?> _readPartialUnregisterDatabasePrefix(String jid) async {
     if (!await _hasPartialUnregisterJid(jid)) {
       return null;
@@ -1774,35 +1655,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
-  Future<void> _writePartialUnregisterState({
-    required String jid,
-    String? databasePrefix,
-  }) async {
-    await _writePartialUnregisterJid(jid);
-    final validatedPrefix = _validatedDatabasePrefix(
-      databasePrefix,
-      logContext: 'storing pending unregister cleanup prefix',
-    );
-    if (validatedPrefix == null) {
-      await _credentialStore.delete(key: partialUnregisterDatabasePrefixKey);
-      return;
-    }
-    await _credentialStore.write(
-      key: partialUnregisterDatabasePrefixKey,
-      value: validatedPrefix,
-    );
-  }
-
-  Future<void> _clearPartialUnregisterState() async {
-    await _clearPartialUnregisterJid();
-    await _credentialStore.delete(key: partialUnregisterDatabasePrefixKey);
-  }
-
   Future<void> _clearPartialUnregisterJidIfMatches(String jid) async {
-    if (!await _hasPartialUnregisterJid(jid)) {
-      return;
-    }
-    await _clearPartialUnregisterState();
+    if (!await _hasPartialUnregisterJid(jid)) return;
+    await _credentialStore.delete(key: partialUnregisterJidKey);
+    await _credentialStore.delete(key: partialUnregisterDatabasePrefixKey);
   }
 
   Future<_StoredLoginCredentials> _readStoredLoginCredentials() async {
@@ -2439,10 +2295,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ? _nonEmptyPassword(sessionCredentials.password)
         : null;
     final password = _nonEmptyPassword(account?.password) ?? sessionPassword;
-    final rememberMe = await loadRememberMeChoice();
-    if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
-      return;
-    }
+    if (!state.allowsAuthenticatedOperations) return;
     await _ensureEmailProvisioned(
       databasePrefix: secrets.prefix!,
       databasePassphrase: secrets.passphrase!,
@@ -2451,7 +2304,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       allowOfflineOnRecoverable: true,
       mode: _EmailProvisioningMode.deferred,
       emailPassword: password,
-      persistCredentials: rememberMe,
+      persistCredentials:
+          _currentSavedLoginAvailability == SavedLoginAvailability.available,
       retryUnfinishedSetup: true,
       allowAutoLogout: allowAutoLogout,
       emailReconnectGeneration: emailReconnectGeneration,
@@ -2468,6 +2322,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<_DatabaseSecrets> _readDatabaseSecrets(
     String jid, {
     bool failOnReadError = false,
+    String? savedJid,
   }) async {
     Future<String?> readSecret(RegisteredCredentialKey key) async {
       if (!failOnReadError) {
@@ -2480,59 +2335,39 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       };
     }
 
-    var prefixKey = databasePrefixCredentialKey(jid);
-    var storedPrefix = await readSecret(prefixKey);
-
-    if ((storedPrefix == null || storedPrefix.isEmpty) &&
-        jid != _normalizeJid(jid)) {
-      final normalizedJid = _normalizeJid(jid);
-      final normalizedKey = databasePrefixCredentialKey(normalizedJid);
-      storedPrefix = await readSecret(normalizedKey);
-      if (storedPrefix != null && storedPrefix.isNotEmpty) {
-        prefixKey = normalizedKey;
+    final prefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
+    final canonical = await readSecret(prefixKey);
+    var storedPrefix = canonical;
+    for (final spelling in {
+      jid,
+      if (savedJid != null &&
+          validatedAccountAddress(savedJid) == savedJid &&
+          sameNormalizedAddressValue(savedJid, jid))
+        savedJid,
+    }) {
+      final key = databasePrefixCredentialKey(spelling);
+      if (key == prefixKey) continue;
+      final value = await readSecret(key);
+      if (value == null) continue;
+      if (storedPrefix != null && storedPrefix != value) {
+        if (!failOnReadError) return const _DatabaseSecrets();
+        throw const FormatException('Conflicting account database prefixes.');
       }
+      storedPrefix = value;
     }
-    final validatedPrefix = _validatedDatabasePrefix(
+    final prefix = _validatedDatabasePrefix(
       storedPrefix,
       logContext: 'reading stored database secrets',
     );
-
-    RegisteredCredentialKey? passphraseKey;
-    String? storedPassphrase;
-    if (validatedPrefix != null) {
-      passphraseKey = databasePassphraseCredentialKey(validatedPrefix);
-      storedPassphrase = await readSecret(passphraseKey);
+    if (failOnReadError && storedPrefix != null && prefix == null) {
+      throw const FormatException('Invalid account database prefix.');
     }
     return _DatabaseSecrets(
-      prefixKey: prefixKey,
-      prefix: validatedPrefix,
-      passphraseKey: passphraseKey,
-      passphrase: storedPassphrase,
-    );
-  }
-
-  Future<String?> _resolveUnregisterCleanupDatabasePrefix(
-    String jid, {
-    required bool allowActiveDatabasePrefixFallback,
-  }) async {
-    final databaseSecrets = await _readDatabaseSecrets(jid);
-    final storedPrefix = databaseSecrets.prefix;
-    if (storedPrefix != null) {
-      return storedPrefix;
-    }
-    final pendingPrefix = await _readPartialUnregisterDatabasePrefix(jid);
-    if (pendingPrefix != null) {
-      return pendingPrefix;
-    }
-    if (!allowActiveDatabasePrefixFallback) {
-      return null;
-    }
-    if (!sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      return null;
-    }
-    return _validatedDatabasePrefix(
-      _xmppService.activeDatabasePrefix,
-      logContext: 'preparing unregister cleanup',
+      prefix: prefix,
+      passphrase: prefix == null
+          ? null
+          : await readSecret(databasePassphraseCredentialKey(prefix)),
+      needsCanonicalPrefix: canonical == null,
     );
   }
 
@@ -2646,18 +2481,29 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _clearAuthTransaction(expected: committed);
   }
 
+  Future<void> _suppressStoredLoginFor(String jid) async {
+    switch (await _credentialStore.readResult(key: jidStorageKey)) {
+      case CredentialReadValue(:final value):
+        if (sameNormalizedAddressValue(value, jid)) {
+          await _suppressStoredAutologin();
+        }
+      case CredentialReadFailure():
+        await _persistPendingLogoutBarrierBestEffort();
+      case CredentialReadAbsent():
+        break;
+    }
+  }
+
   Future<void> _rollbackAuthTransaction({
     required bool clearCredentials,
-    String? jid,
+    required String jid,
     _AuthTransaction? transaction,
   }) async {
     final txn = transaction ?? _authTransaction ?? await _readAuthTransaction();
     if (txn == null) {
       if (clearCredentials) {
-        await _clearLoginSecrets(jid: jid);
-        if (jid != null) {
-          await _clearStoredSmtpCredentials(jid);
-        }
+        await _suppressStoredLoginFor(jid);
+        await _clearStoredSmtpCredentials(jid);
       }
       return;
     }
@@ -2691,7 +2537,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
     if (shouldClearCredentials) {
-      await _clearLoginSecrets(jid: txn.jid);
+      await _suppressStoredLoginFor(txn.jid);
     }
     await _clearAuthTransaction(expected: txn);
   }
@@ -2729,11 +2575,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _foregroundRuntimeController?.refreshAfterSessionEnd();
     await _credentialStore.close();
     await _emailService?.shutdown();
-    if (_injectedEmailProvisioningClient == null) {
-      _emailProvisioningClient.close();
-    }
     _ownedHttpClient?.close();
-    _pendingDeletionQueue.dispose();
     return super.close();
   }
 
@@ -3093,9 +2935,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         endpointConfigOverride: endpointConfigOverride,
       );
       if (!identical(_activeAuthenticationAttempt, attempt)) return;
-      if (state case AuthenticationLogInInProgress(
-        cancellation: LoginCancellation.requested,
-      )) {
+      final current = state;
+      if (terminalState is AuthenticationComplete ||
+          current is AuthenticationLogInInProgress &&
+              current.cancellation == LoginCancellation.requested) {
         attempt.throwIfCancelled();
       }
       if (terminalState != null) {
@@ -3195,7 +3038,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _lastEmailProvisioningError = null;
     final AuthenticationState previousState = state;
     final wasAuthenticated = previousState is AuthenticationComplete;
-    final fromSignup = _activeSignupCredentialKey != null;
+    final fromSignup = previousState is AuthenticationSignUpInProgress;
     final loginState = AuthenticationLogInInProgress(
       fromSignup: fromSignup,
       usingStoredCredentials: usingStoredCredentials,
@@ -3208,6 +3051,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         previousState is! AuthenticationLogInInProgress) {
       _emit(loginState, config: currentConfig);
     }
+    await _recoverAuthTransaction();
+    attempt.throwIfCancelled();
     final pendingLogout = _hasPendingLogoutBarrier();
     if (pendingLogout && usingStoredCredentials) {
       _log.info('Stored login blocked by pending logout barrier.');
@@ -3273,7 +3118,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (backoffMessage != null) {
       return AuthenticationFailure(backoffMessage, config: currentConfig);
     }
-    await _recoverAuthTransaction();
     final EndpointConfig config = currentConfig;
     final bool shouldSkipLogin =
         usingStoredCredentials &&
@@ -3332,6 +3176,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       storedSecrets = await _readDatabaseSecrets(
         accountJid,
         failOnReadError: true,
+        savedJid: storedLogin.jid,
+      );
+    } on FormatException {
+      return AuthenticationFailure(
+        const AuthKeyMessage(AuthMessageKey.missingDatabaseSecrets),
+        config: currentConfig,
       );
     } on PlatformException {
       _log.warning('Failed to read database secrets.');
@@ -3342,18 +3192,42 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final bool hasStoredDatabaseSecrets = storedSecrets.hasSecrets;
     if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
-    final bool hasStoredLoginForJid = storedLogin.matches(accountJid);
-    if (hasStoredLoginForJid && !hasStoredDatabaseSecrets) {
-      _log.warning(
-        'Stored login credentials found without database secrets; blocking auto-login.',
-      );
+    if (!hasStoredDatabaseSecrets &&
+        (usingStoredCredentials ||
+            storedSecrets.prefix != null ||
+            storedLogin.matches(accountJid))) {
       if (usingStoredCredentials) {
         await persistRememberMeChoice(false);
         await _xmppService.disconnect();
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.missingDatabaseSecrets),
-          config: currentConfig,
-        );
+      }
+      return AuthenticationFailure(
+        const AuthKeyMessage(AuthMessageKey.missingDatabaseSecrets),
+        config: currentConfig,
+      );
+    }
+
+    RegisteredCredentialKey? interruptedSignup;
+    if (!fromSignup && !isAxiImAccountAddress(accountJid)) {
+      final key = _signupVerificationKey(accountJid);
+      switch (await _credentialStore.readResult(key: key)) {
+        case CredentialReadAbsent():
+          break;
+        case CredentialReadFailure():
+          return AuthenticationFailure(
+            const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+            config: config,
+          );
+        case CredentialReadValue(:final value):
+          if (usingStoredCredentials ||
+              !xmppEnabled ||
+              !smtpEnabled ||
+              value != _signupServers(config)) {
+            return AuthenticationFailure(
+              const AuthKeyMessage(AuthMessageKey.signupContactAdmin),
+              config: config,
+            );
+          }
+          interruptedSignup = key;
       }
     }
 
@@ -3361,17 +3235,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ? null
         : provisioningPasswordCandidate;
     String? emailPassword = emailCredentials?.password ?? fallbackEmailPassword;
-    final String ensuredDatabasePrefix =
-        storedSecrets.prefix ?? generateRandomString(length: 8);
-    final RegisteredCredentialKey databasePrefixStorageKey =
-        storedSecrets.prefixKey;
-
-    final RegisteredCredentialKey databasePassphraseStorageKey =
-        storedSecrets.passphraseKey ??
-        databasePassphraseCredentialKey(ensuredDatabasePrefix);
-
-    final String ensuredDatabasePassphrase =
-        storedSecrets.passphrase ?? generateRandomString();
+    final String ensuredDatabasePrefix;
+    final String ensuredDatabasePassphrase;
+    if (hasStoredDatabaseSecrets) {
+      ensuredDatabasePrefix = storedSecrets.prefix!;
+      ensuredDatabasePassphrase = storedSecrets.passphrase!;
+    } else {
+      ensuredDatabasePrefix = generateRandomString(length: 8);
+      ensuredDatabasePassphrase = generateRandomString();
+    }
 
     String? effectivePassword = provisioningPasswordCandidate;
     await _startAuthTransaction(
@@ -3386,7 +3258,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       attempt.ownsPrincipalSession = true;
       attempt.startDeadline();
       final emailService = smtpEnabled ? _emailService : null;
-      if (!xmppEnabled && !restoreOffline && emailService == null) {
+      final requireMailAuthentication =
+          !restoreOffline && (!xmppEnabled || interruptedSignup != null);
+      if (requireMailAuthentication && emailService == null) {
         return AuthenticationFailure(
           const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
           config: currentConfig,
@@ -3405,7 +3279,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       final enforceEmailProvisioning =
           requireEmailProvisioned ||
-          _activeSignupCredentialKey != null ||
+          interruptedSignup != null ||
+          fromSignup ||
           (pendingLogout && !xmppEnabled) ||
           (!xmppEnabled && (!usingStoredCredentials || !restoreOffline));
       final emailProvisioningMode = enforceEmailProvisioning
@@ -3458,7 +3333,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           await _markXmppConnected();
         } on XmppAuthenticationException catch (_) {
           if (usingStoredCredentials && !wasAuthenticated) {
-            await _suppressStoredAutologinAfterAuthenticationFailure();
+            await _suppressStoredAutologin();
             if (smtpEnabled) {
               await _cancelPendingEmailProvisioning(
                 null,
@@ -3495,8 +3370,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               emailPassword: emailPassword,
               emailCredentials: emailCredentials,
               enforceEmailProvisioning: enforceEmailProvisioning,
-              databasePrefixStorageKey: databasePrefixStorageKey,
-              databasePassphraseStorageKey: databasePassphraseStorageKey,
               pendingAvatar: pendingAvatar,
             );
             if (resumeResult.result.isResumed) {
@@ -3516,6 +3389,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             config: currentConfig,
           );
         } on XmppAlreadyConnectedException catch (_) {
+          if (interruptedSignup != null) {
+            return AuthenticationFailure(
+              const AuthKeyMessage(AuthMessageKey.signupContactAdmin),
+              config: config,
+            );
+          }
           _log.fine('Re-auth attempted while already connected, proceeding.');
           await _markXmppConnected();
           final saltedPassword = _xmppService.saltedPassword;
@@ -3559,8 +3438,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               emailPassword: emailPassword,
               emailCredentials: emailCredentials,
               enforceEmailProvisioning: enforceEmailProvisioning,
-              databasePrefixStorageKey: databasePrefixStorageKey,
-              databasePassphraseStorageKey: databasePassphraseStorageKey,
               pendingAvatar: pendingAvatar,
             );
             if (resumeResult.result.isResumed) {
@@ -3598,9 +3475,51 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
 
       final allowOfflineEmail = !enforceEmailProvisioning;
-      if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
-      await _onLocalSessionReady?.call(accountJid, config);
-      if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
+      Future<AuthenticationState> finishLogin() async {
+        attempt.throwIfCancelled();
+        if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
+        if (storedSecrets.needsCanonicalPrefix &&
+            !await _persistDatabaseSecrets(
+              jid: accountJid,
+              prefix: ensuredDatabasePrefix,
+              newPassphrase: hasStoredDatabaseSecrets
+                  ? null
+                  : ensuredDatabasePassphrase,
+            )) {
+          return AuthenticationFailure(
+            const AuthKeyMessage(AuthMessageKey.genericError),
+            config: currentConfig,
+          );
+        }
+        await _onLocalSessionReady?.call(accountJid, config);
+        if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
+        attempt.throwIfCancelled();
+        if (!usingStoredCredentials) {
+          credentialDisposition = _CredentialDisposition.wipeLoginCredentials;
+          await _updateAuthTransactionCredentialClearance(true);
+        }
+        final completedState = await _finalizeAuthentication(
+          attempt: attempt,
+          sessionAccess: completionAccess,
+          usingStoredCredentials: usingStoredCredentials,
+          config: config,
+          jid: accountJid,
+          rememberMe: rememberMe,
+          fromSignup: fromSignup,
+          reportRememberMePersistenceFailure:
+              !usingStoredCredentials && !wasAuthenticated,
+          password: effectivePassword,
+          passwordPreHashed: passwordPreHashed,
+          passwordWasSkipped: effectivePasswordWasSkipped,
+          skippedPasswordRaw: skippedPasswordRaw,
+          pendingAvatar: pendingAvatar,
+          signupWelcomeTitle: signupWelcomeTitle,
+          signupWelcomeBody: signupWelcomeBody,
+        );
+        authenticationCommitted = true;
+        return completedState;
+      }
+
       if (emailProvisioningMode.isDeferred) {
         deferredEmailProvisioningCompleter = Completer<void>();
         _deferredEmailProvisioningCompleter =
@@ -3610,29 +3529,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           completion: deferredEmailProvisioningCompleter.future,
         );
         final emailReconnectGeneration = _emailReconnectGeneration;
-        final completedState = await _finalizeAuthentication(
-          attempt: attempt,
-          sessionAccess: completionAccess,
-          usingStoredCredentials: usingStoredCredentials,
-          config: config,
-          jid: accountJid,
-          rememberMe: rememberMe,
-          reportRememberMePersistenceFailure:
-              !usingStoredCredentials && !wasAuthenticated,
-          password: effectivePassword,
-          passwordPreHashed: passwordPreHashed,
-          passwordWasSkipped: effectivePasswordWasSkipped,
-          skippedPasswordRaw: skippedPasswordRaw,
-          databasePrefixStorageKey: databasePrefixStorageKey,
-          databasePrefix: ensuredDatabasePrefix,
-          databasePassphraseStorageKey: databasePassphraseStorageKey,
-          databasePassphrase: ensuredDatabasePassphrase,
-          pendingAvatar: pendingAvatar,
-          signupWelcomeTitle: signupWelcomeTitle,
-          signupWelcomeBody: signupWelcomeBody,
-          clearPendingLogoutBarrierOnSuccess: !usingStoredCredentials,
-        );
-        authenticationCommitted = true;
+        final completedState = await finishLogin();
+        if (completedState is! AuthenticationComplete) return completedState;
         Future<void>(() async {
           try {
             await _provisionEmailWithRetry(
@@ -3690,15 +3588,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           enforceProvisioning: enforceEmailProvisioning,
           emailPassword: emailPassword,
           emailCredentials: emailCredentials,
-          persistCredentials: rememberMe,
+          persistCredentials: usingStoredCredentials && rememberMe,
           allowOfflineOnRecoverable: allowOfflineEmail,
-          allowRetries: !hasStoredDatabaseSecrets,
+          allowRetries: interruptedSignup == null && !hasStoredDatabaseSecrets,
           mode: emailProvisioningMode,
           emailReconnectGeneration: emailReconnectGeneration,
         );
         if (!status.shouldAbort &&
-            !xmppEnabled &&
-            !restoreOffline &&
+            requireMailAuthentication &&
             emailService != null) {
           await emailService.authenticateCurrentSession(
             accountJid,
@@ -3721,7 +3618,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           config: currentConfig,
         );
       } on DeltaAuthException {
-        await _suppressStoredAutologinAfterAuthenticationFailure();
+        if (usingStoredCredentials) {
+          await _suppressStoredAutologin();
+        }
         return AuthenticationFailure(
           const AuthKeyMessage(AuthMessageKey.emailAuthFailed),
           config: currentConfig,
@@ -3733,7 +3632,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       }
       if (provisioningStatus.shouldAbort) {
-        if (provisioningStatus.shouldWipeCredentials) {
+        if (usingStoredCredentials &&
+            provisioningStatus.shouldWipeCredentials) {
           credentialDisposition = _CredentialDisposition.wipeLoginCredentials;
           await _updateAuthTransactionCredentialClearance(true);
         }
@@ -3755,30 +3655,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       }
 
-      final completedState = await _finalizeAuthentication(
-        attempt: attempt,
-        sessionAccess: completionAccess,
-        usingStoredCredentials: usingStoredCredentials,
-        config: config,
-        jid: accountJid,
-        rememberMe: rememberMe,
-        reportRememberMePersistenceFailure:
-            !usingStoredCredentials && !wasAuthenticated,
-        password: effectivePassword,
-        passwordPreHashed: passwordPreHashed,
-        passwordWasSkipped: effectivePasswordWasSkipped,
-        skippedPasswordRaw: skippedPasswordRaw,
-        databasePrefixStorageKey: databasePrefixStorageKey,
-        databasePrefix: ensuredDatabasePrefix,
-        databasePassphraseStorageKey: databasePassphraseStorageKey,
-        databasePassphrase: ensuredDatabasePassphrase,
-        pendingAvatar: pendingAvatar,
-        signupWelcomeTitle: signupWelcomeTitle,
-        signupWelcomeBody: signupWelcomeBody,
-        clearPendingLogoutBarrierOnSuccess: !usingStoredCredentials,
-      );
-      authenticationCommitted = true;
-      return completedState;
+      if (interruptedSignup != null) {
+        attempt.throwIfCancelled();
+        if (!sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
+          throw const BackgroundRestoreCancelled();
+        }
+        if (!await _credentialStore.delete(key: interruptedSignup)) {
+          return AuthenticationFailure(
+            const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+            config: config,
+          );
+        }
+      }
+      return await finishLogin();
     } finally {
       if (!authenticationCommitted) {
         await _rollbackAuthTransaction(
@@ -3908,8 +3797,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool rememberMe,
     required bool passwordWasSkipped,
     required bool enforceEmailProvisioning,
-    required RegisteredCredentialKey databasePrefixStorageKey,
-    required RegisteredCredentialKey databasePassphraseStorageKey,
     required bool passwordPreHashed,
     required String? skippedPasswordRaw,
     required AvatarUploadPayload? pendingAvatar,
@@ -3974,12 +3861,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         passwordPreHashed: passwordPreHashed,
         passwordWasSkipped: passwordWasSkipped,
         skippedPasswordRaw: skippedPasswordRaw,
-        databasePrefixStorageKey: databasePrefixStorageKey,
-        databasePrefix: databasePrefix,
-        databasePassphraseStorageKey: databasePassphraseStorageKey,
-        databasePassphrase: databasePassphrase,
         pendingAvatar: pendingAvatar,
-        clearPendingLogoutBarrierOnSuccess: false,
       ),
       result: _ResumeResult.resumed,
     );
@@ -4222,17 +4104,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
+    bool fromSignup = false,
     required bool reportRememberMePersistenceFailure,
     required String? password,
     required bool passwordPreHashed,
     required bool passwordWasSkipped,
     required String? skippedPasswordRaw,
-    required RegisteredCredentialKey databasePrefixStorageKey,
-    required String databasePrefix,
-    required RegisteredCredentialKey databasePassphraseStorageKey,
-    required String databasePassphrase,
     required AvatarUploadPayload? pendingAvatar,
-    required bool clearPendingLogoutBarrierOnSuccess,
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
   }) async {
@@ -4241,24 +4119,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         when login.canCancel) {
       _emit(login.withCancellation(LoginCancellation.unavailable));
     }
-    final loginSecretsPersisted =
-        usingStoredCredentials ||
-        await _persistLoginSecrets(
-          config: config,
-          jid: jid,
-          rememberMe: rememberMe,
-          verifyCorePersistence:
-              reportRememberMePersistenceFailure ||
-              clearPendingLogoutBarrierOnSuccess,
-          password: password,
-          passwordPreHashed: passwordPreHashed,
-          passwordWasSkipped: passwordWasSkipped,
-          skippedPasswordRaw: skippedPasswordRaw,
-          databasePrefixStorageKey: databasePrefixStorageKey,
-          databasePrefix: databasePrefix,
-          databasePassphraseStorageKey: databasePassphraseStorageKey,
-          databasePassphrase: databasePassphrase,
-        );
     final linkedXmppCredentialsAvailable =
         await _linkedXmppAccountService
             ?.configurePrincipalCredentialPersistence(
@@ -4266,13 +4126,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               persistCredentials: rememberMe,
             ) ??
         true;
-    if (_activeSignupCredentialKey != null && pendingAvatar != null) {
+    if (fromSignup && pendingAvatar != null) {
       await _xmppService.cacheSelfAvatarDraft(
         pendingAvatar,
         waitForPublish: false,
       );
     }
-    final bool fromSignup = _activeSignupCredentialKey != null;
     final resolvedWelcomeTitle =
         signupWelcomeTitle ?? _xmppService.localizations.authSignupWelcomeTitle;
     final resolvedWelcomeBody =
@@ -4286,44 +4145,50 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         body: resolvedWelcomeBody,
       );
     }
+    attempt.throwIfCancelled();
+    if (!sameNormalizedAddressValue(_xmppService.myJid, jid)) {
+      throw const BackgroundRestoreCancelled();
+    }
+    final loginSecretsPersisted =
+        usingStoredCredentials ||
+        await _persistLoginSecrets(
+          config: config,
+          jid: jid,
+          rememberMe: rememberMe,
+          password: password,
+          passwordPreHashed: passwordPreHashed,
+          passwordWasSkipped: passwordWasSkipped,
+          skippedPasswordRaw: skippedPasswordRaw,
+        );
+    if (!loginSecretsPersisted && !_hasPendingLogoutBarrier()) {
+      await _persistPendingLogoutBarrierBestEffort();
+    }
     final AuthMessage? notice = !linkedXmppCredentialsAvailable
         ? const AuthKeyMessage(
             AuthMessageKey.linkedXmppCredentialsStorageFailed,
           )
-        : rememberMe &&
-              reportRememberMePersistenceFailure &&
-              !loginSecretsPersisted
-        ? const AuthKeyMessage(AuthMessageKey.loginCredentialsStorageFailed)
+        : !loginSecretsPersisted && reportRememberMePersistenceFailure
+        ? AuthKeyMessage(
+            rememberMe
+                ? AuthMessageKey.loginCredentialsStorageFailed
+                : AuthMessageKey.credentialStorageUnavailable,
+          )
         : null;
-    await _clearLegacyCompletedAuthenticationRecord();
+    attempt.throwIfCancelled();
     await _completeAuthTransaction();
-    if (fromSignup) {
-      final username = addressLocalPart(jid);
-      final host = addressDomainPart(jid);
-      if (username != null && host != null) {
-        await _removePendingAccountDeletion(username: username, host: host);
-      }
-    }
-    if (clearPendingLogoutBarrierOnSuccess) {
-      if (!loginSecretsPersisted) {
-        _log.warning(
-          'Leaving logout barrier in place because credential '
-          'finalization did not succeed.',
-        );
-      } else {
-        try {
-          if (!await _clearPendingLogoutBarrier()) {
-            _log.warning(
-              'Failed to clear logout barrier after fresh authentication.',
-            );
-          }
-        } on FileSystemException catch (error, stackTrace) {
+    if (!usingStoredCredentials && loginSecretsPersisted) {
+      try {
+        if (!await _clearPendingLogoutBarrier()) {
           _log.warning(
-            'Logout barrier storage failed after fresh authentication.',
-            error,
-            stackTrace,
+            'Failed to clear logout barrier after fresh authentication.',
           );
         }
+      } on FileSystemException catch (error, stackTrace) {
+        _log.warning(
+          'Logout barrier storage failed after fresh authentication.',
+          error,
+          stackTrace,
+        );
       }
     }
     return _completedPrincipalState(
@@ -4333,11 +4198,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       config: config,
       fromSignup: fromSignup,
       notice: notice,
-      savedLoginAvailability: !rememberMe
-          ? SavedLoginAvailability.rememberMeOff
-          : loginSecretsPersisted
+      savedLoginAvailability: !loginSecretsPersisted
+          ? SavedLoginAvailability.storageUnavailable
+          : rememberMe
           ? SavedLoginAvailability.available
-          : SavedLoginAvailability.storageUnavailable,
+          : SavedLoginAvailability.rememberMeOff,
     );
   }
 
@@ -4468,22 +4333,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
-    required bool verifyCorePersistence,
     required String? password,
     required bool passwordPreHashed,
     required bool passwordWasSkipped,
     required String? skippedPasswordRaw,
-    required RegisteredCredentialKey databasePrefixStorageKey,
-    required String databasePrefix,
-    required RegisteredCredentialKey databasePassphraseStorageKey,
-    required String databasePassphrase,
   }) async {
     if (!rememberMe) {
       var finalized = await _credentialStore.write(
         key: rememberMeChoiceKey,
         value: false.toString(),
       );
-      if (!await _clearLoginSecrets(jid: jid)) {
+      if (!await _clearStoredAutologinCredentials()) {
         finalized = false;
       }
       if (config.smtpEnabled) {
@@ -4500,23 +4360,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           rememberMeResult is CredentialReadValue &&
           rememberMeResult.value == false.toString();
     }
-    await _credentialStore.write(
-      key: rememberMeChoiceKey,
-      value: true.toString(),
-    );
-    await _persistDatabaseSecrets(
-      jid: jid,
-      databasePrefixStorageKey: databasePrefixStorageKey,
-      databasePrefix: databasePrefix,
-      databasePassphraseStorageKey: databasePassphraseStorageKey,
-      databasePassphrase: databasePassphrase,
-    );
+    if (!await _credentialStore.write(key: jidStorageKey, value: jid) ||
+        await _credentialStore.read(key: jidStorageKey) != jid) {
+      return false;
+    }
     var loginSecretsPersisted = true;
     if (config.smtpEnabled &&
         await _emailService?.persistSessionCredentials(jid: jid) != true) {
       loginSecretsPersisted = false;
     }
-    await _credentialStore.write(key: jidStorageKey, value: jid);
     await _persistPasswordCredentials(
       password: password,
       passwordPreHashed: passwordPreHashed,
@@ -4525,21 +4377,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       passwordWasSkipped: passwordWasSkipped,
       rawPassword: skippedPasswordRaw,
     );
-    if (!verifyCorePersistence) {
-      return loginSecretsPersisted;
-    }
+    await persistRememberMeChoice(true);
     final storedValuesMatch = await _storedCoreLoginSecretsMatch(
       jid: jid,
       password: password,
       passwordPreHashed: passwordPreHashed,
       passwordWasSkipped: passwordWasSkipped,
       skippedPasswordRaw: skippedPasswordRaw,
-      databasePrefixStorageKey: databasePrefixStorageKey,
-      databasePrefix: databasePrefix,
-      databasePassphraseStorageKey: databasePassphraseStorageKey,
-      databasePassphrase: databasePassphrase,
     );
     if (!storedValuesMatch) {
+      await _suppressStoredLoginFor(jid);
       loginSecretsPersisted = false;
     }
     if (!loginSecretsPersisted) {
@@ -4548,28 +4395,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return loginSecretsPersisted;
   }
 
-  Future<void> _persistDatabaseSecrets({
+  Future<bool> _persistDatabaseSecrets({
     required String jid,
-    required RegisteredCredentialKey databasePrefixStorageKey,
-    required String databasePrefix,
-    required RegisteredCredentialKey databasePassphraseStorageKey,
-    required String databasePassphrase,
+    required String prefix,
+    required String? newPassphrase,
   }) async {
-    await _credentialStore.write(
-      key: databasePassphraseStorageKey,
-      value: databasePassphrase,
-    );
-    await _credentialStore.write(
-      key: databasePrefixStorageKey,
-      value: databasePrefix,
-    );
-    final normalizedPrefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
-    if (normalizedPrefixKey != databasePrefixStorageKey) {
-      await _credentialStore.write(
-        key: normalizedPrefixKey,
-        value: databasePrefix,
-      );
+    Future<bool> store(RegisteredCredentialKey key, String value) async {
+      if (!await _credentialStore.write(key: key, value: value)) return false;
+      return await _credentialStore.read(key: key) == value;
     }
+
+    if (newPassphrase != null &&
+        !await store(databasePassphraseCredentialKey(prefix), newPassphrase)) {
+      return false;
+    }
+    return store(databasePrefixCredentialKey(_normalizeJid(jid)), prefix);
   }
 
   Future<void> _persistPasswordCredentials({
@@ -4593,23 +4433,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool passwordPreHashed,
     required bool passwordWasSkipped,
     required String? skippedPasswordRaw,
-    required RegisteredCredentialKey databasePrefixStorageKey,
-    required String databasePrefix,
-    required RegisteredCredentialKey databasePassphraseStorageKey,
-    required String databasePassphrase,
   }) async {
     if (password == null || password.isEmpty) {
       return false;
     }
-    final normalizedPrefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
     final storedValues = await Future.wait<String?>([
       _credentialStore.read(key: rememberMeChoiceKey),
       _credentialStore.read(key: jidStorageKey),
       _credentialStore.read(key: passwordStorageKey),
       _credentialStore.read(key: passwordPreHashedStorageKey),
-      _credentialStore.read(key: databasePrefixStorageKey),
-      _credentialStore.read(key: normalizedPrefixKey),
-      _credentialStore.read(key: databasePassphraseStorageKey),
       _credentialStore.read(key: passwordSkippedStorageKey),
       _credentialStore.read(key: skippedPasswordRawStorageKey),
     ]);
@@ -4618,9 +4450,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       jid,
       password,
       passwordPreHashed.toString(),
-      databasePrefix,
-      databasePrefix,
-      databasePassphrase,
       passwordWasSkipped ? true.toString() : null,
       passwordWasSkipped ? skippedPasswordRaw : null,
     ];
@@ -4796,6 +4625,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return;
     }
+    if (config.smtpEnabled && _emailService == null) {
+      _emitSubmissionFailure(
+        const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
+        config: config,
+        fromSignup: true,
+      );
+      return;
+    }
     if (state.allowsAuthenticatedOperations) {
       await _endAuthenticationSession(
         reason: _AuthenticationSessionEndReason.automaticLogout,
@@ -4816,25 +4653,32 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
     _emit(const AuthenticationSignUpInProgress(), config: config);
     final host = config.domain;
-    final cleanupComplete = await _ensureAccountDeletionCleanupComplete(
-      username: username,
-      host: host,
-    );
-    if (!cleanupComplete) {
-      _emit(
-        const AuthenticationSignupFailure(
-          AuthKeyMessage(AuthMessageKey.signupCleanupInProgress),
-          isCleanupBlocked: true,
-        ),
+    final jid = '$username@$host';
+    attempt.bindPrincipal(jid);
+    final key = _signupVerificationKey(jid);
+    final previous = await _credentialStore.readResult(key: key);
+    const contactAdmin = AuthKeyMessage(AuthMessageKey.signupContactAdmin);
+    if (previous is CredentialReadValue &&
+        (!config.smtpEnabled || previous.value != _signupServers(config))) {
+      _emit(const AuthenticationSignupFailure(contactAdmin), config: config);
+      return;
+    }
+    if (previous is CredentialReadFailure ||
+        config.smtpEnabled &&
+            previous is CredentialReadAbsent &&
+            !await _credentialStore.write(
+              key: key,
+              value: _signupServers(config),
+            )) {
+      _emitSubmissionFailure(
+        const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
         config: config,
+        fromSignup: true,
       );
       return;
     }
-    var signupComplete = false;
-    var xmppRegistrationSucceeded = false;
     AuthenticationState? terminalState;
     provisioning.EmailProvisioningCredentials? emailProvisioningCredentials;
-    attempt.bindPrincipal('$username@${config.domain}');
     attempt.throwIfCancelled();
     try {
       const captchaIdKey = 'id';
@@ -4855,34 +4699,67 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             },
           )
           .timeout(_authRequestTimeout);
-      if (!(response.statusCode == 200 || response.statusCode == 201)) {
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final rejected = _registrationRejected(response.statusCode);
+        if (config.smtpEnabled &&
+            rejected &&
+            previous is CredentialReadAbsent) {
+          await _credentialStore.delete(key: key);
+        }
         _emit(
           AuthenticationSignupFailure(
-            _signupFailureMessageForResponse(response),
+            config.smtpEnabled && !rejected
+                ? contactAdmin
+                : _signupFailureMessageForResponse(response),
           ),
           config: config,
         );
         return;
       }
-      _activeSignupCredentialKey = _normalizeSignupKey(username, host);
-      xmppRegistrationSucceeded = true;
-      await _stageSignupRollback(
-        username: username,
-        host: host,
-        password: password,
-        rememberMe: rememberMe,
-      );
-      attempt.throwIfCancelled();
-      if (_emailService != null && config.smtpEnabled) {
-        emailProvisioningCredentials = await _emailProvisioningClient
-            .createAccount(localpart: username, password: password);
-        await _recordEmailProvisioning(
+      if (config.smtpEnabled) {
+        Future<bool> undoRegistration() => _undoXmppRegistration(
           username: username,
-          host: host,
+          config: config,
           password: password,
-          credentials: emailProvisioningCredentials,
-          rememberMe: rememberMe,
         );
+
+        if (attempt.cancelled.isCompleted) {
+          await undoRegistration();
+          throw const BackgroundRestoreCancelled();
+        }
+        try {
+          emailProvisioningCredentials = await _provisioningClientFor(
+            config,
+          ).createAccount(localpart: username, password: password);
+        } on provisioning.EmailProvisioningApiException catch (error) {
+          _emit(
+            AuthenticationSignupFailure(
+              _mailboxRegistrationRejected(error) && await undoRegistration()
+                  ? _signupFailureMessageForProvisioningError(error)
+                  : contactAdmin,
+            ),
+            config: config,
+          );
+          return;
+        }
+        if (!sameNormalizedAddressValue(
+          emailProvisioningCredentials.email,
+          jid,
+        )) {
+          _emit(
+            const AuthenticationSignupFailure(contactAdmin),
+            config: config,
+          );
+          return;
+        }
+        if (!await _credentialStore.delete(key: key)) {
+          _emitSubmissionFailure(
+            const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+            config: config,
+            fromSignup: true,
+          );
+          return;
+        }
       }
       attempt.throwIfCancelled();
       terminalState = await _performLogin(
@@ -4898,127 +4775,31 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         signupWelcomeBody: welcomeBody,
         endpointConfigOverride: config,
       );
-      signupComplete = terminalState is AuthenticationComplete;
+      if (terminalState case AuthenticationFailure(:final message)) {
+        terminalState = AuthenticationSignupFailure(message);
+      }
       terminalState ??= const AuthenticationSignupFailure(
         AuthKeyMessage(AuthMessageKey.signupFailedTryAgain),
       );
     } on BackgroundRestoreCancelled {
       rethrow;
-    } on provisioning.EmailProvisioningApiException catch (error, stackTrace) {
-      _log.warning(
-        'Email provisioning failed after signup registration',
-        error,
-        stackTrace,
-      );
-      terminalState = AuthenticationSignupFailure(
-        _signupFailureMessageForProvisioningError(error),
-      );
     } on Exception catch (error, stackTrace) {
       _log.warning('Signup failed', error, stackTrace);
       terminalState = AuthenticationSignupFailure(
-        AuthKeyMessage(
-          _looksLikeConnectivityError(error)
-              ? AuthMessageKey.connectionUnavailable
-              : AuthMessageKey.signupFailedTryAgain,
-        ),
+        config.smtpEnabled && emailProvisioningCredentials == null
+            ? contactAdmin
+            : AuthKeyMessage(
+                _looksLikeConnectivityError(error)
+                    ? AuthMessageKey.connectionUnavailable
+                    : AuthMessageKey.signupFailedTryAgain,
+              ),
       );
-    } finally {
-      _activeSignupCredentialKey = null;
-      if (xmppRegistrationSucceeded &&
-          (!signupComplete || _lastEmailProvisioningError != null)) {
-        await _rollbackSignup(
-          username: username,
-          host: host,
-          password: password,
-          provisionedEmail: emailProvisioningCredentials?.email,
-          provisionedEmailPassword: emailProvisioningCredentials?.password,
-          rememberMe: rememberMe,
-        );
-      }
     }
+    if (terminalState is AuthenticationComplete) attempt.throwIfCancelled();
     _emit(terminalState, config: config);
     if (terminalState is AuthenticationComplete) {
       unawaited(_triggerEmailReconnect());
     }
-  }
-
-  Future<void> _stageSignupRollback({
-    required String username,
-    required String host,
-    required String password,
-    required bool rememberMe,
-  }) async {
-    const rollbackStageSkippedLog =
-        'Skipping rollback staging for previously authenticated account.';
-    final normalizedKey = _normalizeSignupKey(username, host);
-    if (await _hasCompletedAuthentication(normalizedKey)) {
-      _log.info(rollbackStageSkippedLog);
-      return;
-    }
-    final entry = _PendingAccountDeletion.fromSignup(
-      username: username,
-      host: host,
-      password: password,
-      rememberMe: rememberMe,
-    );
-    await _upsertPendingAccountDeletion(entry);
-  }
-
-  Future<void> _recordEmailProvisioning({
-    required String username,
-    required String host,
-    required String password,
-    required provisioning.EmailProvisioningCredentials credentials,
-    required bool rememberMe,
-  }) async {
-    final normalizedEmail = credentials.email.trim();
-    if (normalizedEmail.isEmpty) {
-      _log.warning('Skipping email rollback staging due to blank email.');
-      return;
-    }
-    final entry = _PendingAccountDeletion.fromSignup(
-      username: username,
-      host: host,
-      password: password,
-      email: normalizedEmail,
-      emailPassword: credentials.password,
-      rememberMe: rememberMe,
-    );
-    await _upsertPendingAccountDeletion(entry);
-  }
-
-  Future<void> _rollbackSignup({
-    required String username,
-    required String host,
-    required String password,
-    required String? provisionedEmail,
-    required String? provisionedEmailPassword,
-    required bool rememberMe,
-  }) async {
-    const rollbackSkippedLog =
-        'Skipping rollback for previously authenticated account.';
-    final normalizedKey = _normalizeSignupKey(username, host);
-    if (await _hasCompletedAuthentication(normalizedKey)) {
-      _log.info(rollbackSkippedLog);
-      await _removePendingAccountDeletion(username: username, host: host);
-      return;
-    }
-    final deletion = _PendingAccountDeletion.fromSignup(
-      username: username,
-      host: host,
-      password: password,
-      email: provisionedEmail,
-      emailPassword: provisionedEmailPassword,
-      rememberMe: rememberMe,
-    );
-    final succeeded = await _performAccountDeletion(deletion);
-    if (!succeeded) {
-      await _enqueuePendingAccountDeletion(deletion);
-      _lastEmailProvisioningError = null;
-      return;
-    }
-    await _removePendingAccountDeletion(username: username, host: host);
-    _lastEmailProvisioningError = null;
   }
 
   Future<PasswordBreachCheckResult> checkPasswordBreach({
@@ -5264,7 +5045,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     var durableCleanupSucceeded = true;
     try {
       if (reason.isFailure) {
-        await _suppressStoredAutologinAfterAuthenticationFailure();
+        await _suppressStoredAutologin();
       }
       if (severity == LogoutSeverity.normal) {
         final explicitLogoutServiceShutdown =
@@ -5389,27 +5170,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _foregroundRuntimeController?.refreshAfterSessionEnd();
   }
 
-  Future<bool> _disconnectPrincipalServicesForDelete({
-    required String jid,
-    required bool clearEmail,
-  }) async {
-    Future<bool> runRequiredStep(
-      String step,
-      Future<void> Function() run,
-    ) async {
-      try {
-        await run();
-        return true;
-      } on Exception catch (error, stackTrace) {
-        _log.warning(
-          'Failed to complete account local data cleanup step: $step.',
-          error,
-          stackTrace,
-        );
-        return false;
-      }
-    }
-
+  Future<bool> _disconnectPrincipalServicesForDelete(String jid) async {
     _hostedAccountService?.deactivate();
     _invalidateEmailReconnectGeneration();
     await _runAccountLocalCleanupStep(
@@ -5418,12 +5179,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
     var emailShutdownSucceeded = true;
     if (endpointConfig.smtpEnabled && _emailService != null) {
-      emailShutdownSucceeded = await runRequiredStep(
+      emailShutdownSucceeded = await _runAccountLocalCleanupStep(
         'email shutdown for account delete',
-        () => _emailService!.shutdown(jid: jid, clearCredentials: clearEmail),
+        () => _emailService!.shutdown(jid: jid, clearCredentials: true),
       );
     }
-    final xmppDisconnectSucceeded = await runRequiredStep(
+    final xmppDisconnectSucceeded = await _runAccountLocalCleanupStep(
       'XMPP disconnect for account delete',
       _xmppService.disconnect,
     );
@@ -5488,40 +5249,35 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<_UnregisterCleanupContext> _resolveUnregisterCleanupContext({
-    required String jid,
-    required String user,
-    required String host,
-    required bool allowActiveDatabasePrefixFallback,
-  }) async {
-    final databaseSecrets = await _readDatabaseSecrets(jid);
-    var cleanupDatabasePrefix = databaseSecrets.prefix;
-    var cleanupDatabasePassphrase = databaseSecrets.passphrase;
-    cleanupDatabasePrefix ??= await _readPartialUnregisterDatabasePrefix(jid);
-    if (cleanupDatabasePrefix == null &&
-        allowActiveDatabasePrefixFallback &&
-        sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      cleanupDatabasePrefix = _validatedDatabasePrefix(
+  Future<_UnregisterCleanupContext?> _resolveUnregisterCleanupContext(
+    String jid,
+  ) async {
+    final _DatabaseSecrets stored;
+    try {
+      stored = await _readDatabaseSecrets(jid, failOnReadError: true);
+    } on PlatformException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+    final prefixes = {
+      ?stored.prefix,
+      ?await _readPartialUnregisterDatabasePrefix(jid),
+      ?_validatedDatabasePrefix(
         _xmppService.activeDatabasePrefix,
         logContext: 'preparing unregister cleanup',
-      );
-    }
-    if (cleanupDatabasePassphrase == null && cleanupDatabasePrefix != null) {
-      final passphraseKey = databasePassphraseCredentialKey(
-        cleanupDatabasePrefix,
-      );
-      final storedPassphrase = await _credentialStore.read(key: passphraseKey);
-      final trimmedPassphrase = storedPassphrase?.trim();
-      if (trimmedPassphrase != null && trimmedPassphrase.isNotEmpty) {
-        cleanupDatabasePassphrase = storedPassphrase;
-      }
-    }
+      ),
+    };
+    if (prefixes.length > 1) return null;
+    final prefix = prefixes.singleOrNull;
     return _UnregisterCleanupContext(
       jid: jid,
-      user: user,
-      host: host,
-      databasePrefix: cleanupDatabasePrefix,
-      databasePassphrase: cleanupDatabasePassphrase,
+      databasePrefix: prefix,
+      databasePassphrase: prefix == null || stored.prefix != null
+          ? stored.passphrase
+          : await _credentialStore.read(
+              key: databasePassphraseCredentialKey(prefix),
+            ),
     );
   }
 
@@ -5556,10 +5312,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       failCleanup();
       return;
     }
-    if (!await _disconnectPrincipalServicesForDelete(
-      jid: cleanupContext.jid,
-      clearEmail: true,
-    )) {
+    if (!await _disconnectPrincipalServicesForDelete(cleanupContext.jid)) {
       failCleanup();
       return;
     }
@@ -5571,72 +5324,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       failCleanup();
       return;
     }
-    await _clearLoginSecrets(jid: cleanupContext.jid);
-    await _clearPartialUnregisterJidIfMatches(cleanupContext.jid);
-    _emailService?.clearSessionCredentials();
-    await _clearLegacyCompletedAuthenticationRecord();
-    _emit(const AuthenticationNone());
-  }
-
-  Future<void> _finishUnregister({
-    required String jid,
-    required String user,
-    required String host,
-  }) async {
-    final cleanupContext = await _resolveUnregisterCleanupContext(
-      jid: jid,
-      user: user,
-      host: host,
-      allowActiveDatabasePrefixFallback: true,
-    );
-    await _finishAccountLocalDataCleanup(cleanupContext: cleanupContext);
-  }
-
-  Future<void> _stabilizeAfterEmailDelete(String jid) async {
-    final cleanupDatabasePrefix = await _resolveUnregisterCleanupDatabasePrefix(
-      jid,
-      allowActiveDatabasePrefixFallback: true,
-    );
-    await _writePartialUnregisterState(
-      jid: jid,
-      databasePrefix: cleanupDatabasePrefix,
-    );
-    await _runAccountLocalCleanupStep(
-      'linked XMPP account shutdown after partial account delete',
-      () async => await _linkedXmppAccountService?.deactivate(),
-    );
-    await _disconnectPrincipalServicesForDelete(jid: jid, clearEmail: true);
-    await _clearStoredSmtpCredentials(jid);
-    _emailService?.clearSessionCredentials();
-  }
-
-  Future<void> _failUnregister({
-    required AuthMessage message,
-    required _UnregisterPhase phase,
-    required String jid,
-  }) async {
-    if (phase == _UnregisterPhase.emailRemoved) {
-      try {
-        await _stabilizeAfterEmailDelete(jid);
-      } on Exception catch (error, stackTrace) {
-        _log.warning(
-          'Failed to stabilize auth after partial unregister',
-          error,
-          stackTrace,
-        );
-      }
-    }
-    if (!sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      _emit(AuthenticationSessionFailure(message));
+    await _suppressStoredAutologin();
+    if (!await _clearDatabaseSecrets(cleanupContext)) {
+      failCleanup();
       return;
     }
-    _emit(
-      AuthenticationUnregisterFailure(
-        message,
-        sessionAccess: _currentSessionAccess,
-        savedLoginAvailability: _currentSavedLoginAvailability,
-      ),
-    );
+    await _clearPartialUnregisterJidIfMatches(cleanupContext.jid);
+    _emailService?.clearSessionCredentials();
+    _emit(const AuthenticationNone());
   }
 
   String? _validatedDatabasePrefix(
@@ -5699,8 +5394,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
     final normalizedUsername = username.trim();
     final configuredHost = endpointConfig.domain.trim();
-    final effectiveHost = configuredHost.isEmpty ? host.trim() : configuredHost;
-    if (normalizedUsername.isEmpty || effectiveHost.isEmpty) {
+    final accountJid = normalizedAddressValue(
+      validatedAccountAddress('$normalizedUsername@$configuredHost'),
+    );
+    if (accountJid == null ||
+        host.trim().toLowerCase() != configuredHost.toLowerCase() ||
+        !sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
       _emit(
         AuthenticationPasswordChangeFailure(
           AuthKeyMessage(AuthMessageKey.passwordChangeFailed),
@@ -5710,7 +5409,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return false;
     }
-    final accountJid = '$normalizedUsername@$effectiveHost';
     var effectiveOldPassword = oldPassword;
     if (passwordWasSkipped) {
       final resolvedPassword = await _resolveDeviceOnlyPassword(
@@ -5731,7 +5429,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!endpointConfig.smtpEnabled) {
       return _submitPasswordChange(
         username: normalizedUsername,
-        host: effectiveHost,
+        host: configuredHost,
         jid: accountJid,
         oldPassword: effectiveOldPassword,
         password: password,
@@ -5751,7 +5449,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           }
           return _submitPasswordChange(
             username: normalizedUsername,
-            host: effectiveHost,
+            host: configuredHost,
             jid: accountJid,
             oldPassword: effectiveOldPassword,
             password: password,
@@ -5787,9 +5485,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     refreshEmailPassword,
   }) async {
     if (EndpointConfig(domain: host).isAxiImDomain) {
-      final email = normalizedAddressValue(jid) ?? jid;
       final hostedError = await _changeHostedAccountPassword(
-        email: email,
+        email: jid,
         oldPassword: oldPassword,
         newPassword: password,
       );
@@ -5804,13 +5501,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return false;
       }
       _hostedAccountService?.accountPasswordChanged(jid);
-      const bool passwordIsPreHashed = false;
-      final rememberMe = await loadRememberMeChoice();
       final refreshResult = await _updateStoredPasswords(
         jid: jid,
         newPassword: password,
-        rememberMe: rememberMe,
-        passwordPreHashed: passwordIsPreHashed,
         refreshEmailPassword: refreshEmailPassword,
       );
       if (_hostedAccountService?.snapshot.accountJid ==
@@ -5860,13 +5553,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           );
           return false;
         }
-        const bool passwordIsPreHashed = false;
-        final rememberMe = await loadRememberMeChoice();
         final refreshResult = await _updateStoredPasswords(
           jid: jid,
           newPassword: password,
-          rememberMe: rememberMe,
-          passwordPreHashed: passwordIsPreHashed,
           refreshEmailPassword: refreshEmailPassword,
         );
         await _clearSkippedPasswordSecrets();
@@ -5920,13 +5609,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             return false;
           }
         }
-        const bool passwordIsPreHashed = false;
-        final rememberMe = await loadRememberMeChoice();
         final refreshResult = await _updateStoredPasswords(
           jid: jid,
           newPassword: password,
-          rememberMe: rememberMe,
-          passwordPreHashed: passwordIsPreHashed,
           refreshEmailPassword: refreshEmailPassword,
         );
         await _clearSkippedPasswordSecrets();
@@ -6091,23 +5776,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<http.Response> _requestAccountDeletion({
-    required String username,
-    required String host,
-    required String password,
-    EndpointConfig? config,
-  }) async {
-    return _postRegisterForm(
-      primary: _buildDeleteAccountUrl(config),
-      fallback: _buildDeleteAccountLegacyUrl(config),
-      body: {
-        _registerBodyKeyUsername: username,
-        _registerBodyKeyHost: host,
-        _registerBodyKeyPassword: password,
-      },
-    );
-  }
-
   String _idempotencyKeyForHostedDelete(_AxiV1DeleteRequest request) {
     final existingRequest = _hostedDeleteRequest;
     final existingKey = _hostedDeleteIdempotencyKey;
@@ -6213,172 +5881,77 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         savedLoginAvailability: _currentSavedLoginAvailability,
       ),
     );
-    final normalizedUsername = username.trim();
-    final configuredHost = config.domain.trim();
-    final effectiveHost = configuredHost.isEmpty ? host.trim() : configuredHost;
-    if (normalizedUsername.isEmpty || effectiveHost.isEmpty) {
+    final jid = validatedAccountAddress(
+      '${username.trim()}@${config.domain.trim()}',
+    );
+    final email = normalizedAddressValue(jid);
+    if (jid == null ||
+        email == null ||
+        host.trim().toLowerCase() != config.domain.trim().toLowerCase() ||
+        !sameNormalizedAddressValue(_xmppService.myJid, jid)) {
       _emit(
         AuthenticationUnregisterFailure(
+          const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          sessionAccess: _currentSessionAccess,
+          savedLoginAvailability: _currentSavedLoginAvailability,
+        ),
+      );
+      return;
+    }
+    bool stillDeletingAccount() {
+      if (state is! AuthenticationUnregisterInProgress) return false;
+      if (sameNormalizedAddressValue(_xmppService.myJid, jid)) return true;
+      _emit(
+        const AuthenticationSessionFailure(
           AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
-          sessionAccess: _currentSessionAccess,
-          savedLoginAvailability: _currentSavedLoginAvailability,
         ),
       );
-      return;
+      return false;
     }
-    final accountJid = '$normalizedUsername@$effectiveHost';
-    final shouldDeleteEmailAccount = config.smtpEnabled;
-    final shouldDeleteXmppAccount = config.xmppEnabled;
-    final emailAlreadyDeleted = await _hasPartialUnregisterJid(accountJid);
-    var effectivePassword = password;
-    if (passwordWasSkipped) {
-      final resolvedPassword = await _resolveDeviceOnlyPassword(
-        jid: accountJid,
-      );
-      if (resolvedPassword == null) {
-        _emit(
-          AuthenticationUnregisterFailure(
-            AuthKeyMessage(AuthMessageKey.deviceOnlyPasswordUnavailable),
-            sessionAccess: _currentSessionAccess,
-            savedLoginAvailability: _currentSavedLoginAvailability,
-          ),
-        );
-        return;
-      }
-      effectivePassword = resolvedPassword;
-    }
-    if (EndpointConfig(domain: effectiveHost).isAxiImDomain) {
-      final email = normalizedAddressValue(accountJid) ?? accountJid;
-      final hostedDeletionResult = await _deleteHostedAccount(
-        email: email,
-        password: effectivePassword,
-      );
-      if (!hostedDeletionResult.outcome.shouldRunLocalCleanup) {
-        _emit(
-          AuthenticationUnregisterFailure(
-            hostedDeletionResult.message ??
-                const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
-            sessionAccess: _currentSessionAccess,
-            savedLoginAvailability: _currentSavedLoginAvailability,
-          ),
-        );
-        return;
-      }
-      await _finishUnregister(
-        jid: accountJid,
-        user: normalizedUsername,
-        host: effectiveHost,
-      );
-      return;
-    }
-    if (!shouldDeleteEmailAccount && !shouldDeleteXmppAccount) {
+
+    final effectivePassword = passwordWasSkipped
+        ? await _resolveDeviceOnlyPassword(jid: jid)
+        : password;
+    if (!stillDeletingAccount()) return;
+    if (effectivePassword == null) {
       _emit(
         AuthenticationUnregisterFailure(
-          AuthKeyMessage(AuthMessageKey.accountDeletionDisabled),
+          const AuthKeyMessage(AuthMessageKey.deviceOnlyPasswordUnavailable),
           sessionAccess: _currentSessionAccess,
           savedLoginAvailability: _currentSavedLoginAvailability,
         ),
       );
       return;
     }
-    var phase = emailAlreadyDeleted
-        ? _UnregisterPhase.emailRemoved
-        : _UnregisterPhase.none;
-    try {
-      if (shouldDeleteEmailAccount && !emailAlreadyDeleted) {
-        final email = await _resolveEmailAddress(
-          username: normalizedUsername,
-          host: effectiveHost,
-        );
-        final emailDeletionError = await _deleteProvisionedEmailAccount(
-          email: email ?? '$normalizedUsername@$effectiveHost',
-          password: effectivePassword,
-          logContext: 'during unregister',
-        );
-        if (emailDeletionError != null) {
-          _emit(
-            AuthenticationUnregisterFailure(
-              emailDeletionError,
-              sessionAccess: _currentSessionAccess,
-              savedLoginAvailability: _currentSavedLoginAvailability,
-            ),
-          );
-          return;
-        }
-        phase = _UnregisterPhase.emailRemoved;
-      }
-
-      if (!shouldDeleteXmppAccount) {
-        await _finishUnregister(
-          jid: accountJid,
-          user: normalizedUsername,
-          host: effectiveHost,
-        );
-        return;
-      }
-
-      final response = await _requestAccountDeletion(
-        username: normalizedUsername,
-        host: effectiveHost,
-        password: effectivePassword,
-        config: config,
-      );
-      if (response.statusCode == 200) {
-        await _finishUnregister(
-          jid: accountJid,
-          user: normalizedUsername,
-          host: effectiveHost,
-        );
-        return;
-      }
-      if (response.statusCode == 404) {
-        final detail = _registerErrorDetail(response);
-        if (detail != null && _detailMentionsNotFound(detail)) {
-          await _finishUnregister(
-            jid: accountJid,
-            user: normalizedUsername,
-            host: effectiveHost,
-          );
-          return;
-        }
-        await _failUnregister(
-          message: detail == null
-              ? const AuthKeyMessage(AuthMessageKey.accountDeletionFailed)
-              : AuthRawMessage(detail),
-          phase: phase,
-          jid: accountJid,
-        );
-        return;
-      }
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        await _failUnregister(
-          message: const AuthKeyMessage(AuthMessageKey.passwordIncorrect),
-          phase: phase,
-          jid: accountJid,
-        );
-        return;
-      }
-      final detail = _registerErrorDetail(response);
-      await _failUnregister(
-        message: detail == null
-            ? const AuthKeyMessage(AuthMessageKey.accountDeletionFailed)
-            : AuthRawMessage(detail),
-        phase: phase,
-        jid: accountJid,
-      );
-      _log.warning('Account deletion failed (${response.statusCode}).');
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Failed to delete account', error, stackTrace);
-      await _failUnregister(
-        message: AuthKeyMessage(
-          _looksLikeConnectivityError(error)
-              ? AuthMessageKey.connectionUnavailable
-              : AuthMessageKey.accountDeletionFailed,
+    final cleanup = await _resolveUnregisterCleanupContext(jid);
+    if (!stillDeletingAccount()) return;
+    if (cleanup == null) {
+      _emit(
+        AuthenticationUnregisterFailure(
+          const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          sessionAccess: _currentSessionAccess,
+          savedLoginAvailability: _currentSavedLoginAvailability,
         ),
-        phase: phase,
-        jid: accountJid,
       );
+      return;
     }
+    final result = await _deleteHostedAccount(
+      email: email,
+      password: effectivePassword,
+    );
+    if (!stillDeletingAccount()) return;
+    if (!result.outcome.shouldRunLocalCleanup) {
+      _emit(
+        AuthenticationUnregisterFailure(
+          result.message ??
+              const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          sessionAccess: _currentSessionAccess,
+          savedLoginAvailability: _currentSavedLoginAvailability,
+        ),
+      );
+      return;
+    }
+    await _finishAccountLocalDataCleanup(cleanupContext: cleanup);
   }
 
   Future<String?> _resolveEmailAddress({
@@ -6405,27 +5978,31 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<EmailPasswordRefreshResult> _updateStoredPasswords({
     required String jid,
     required String newPassword,
-    required bool rememberMe,
-    required bool passwordPreHashed,
     required Future<EmailPasswordRefreshResult> Function(
       bool persistCredentials,
     )?
     refreshEmailPassword,
   }) async {
-    var availability = SavedLoginAvailability.storageUnavailable;
+    if (endpointConfig.xmppEnabled) {
+      _xmppService.updatePrincipalPassword(jid: jid, password: newPassword);
+    }
+    var availability = _currentSavedLoginAvailability;
+    final rememberMe = availability == SavedLoginAvailability.available;
     try {
       if (!rememberMe) {
-        await _clearStoredPassword();
-        availability = SavedLoginAvailability.rememberMeOff;
+        if (!await _clearStoredPassword()) {
+          availability = SavedLoginAvailability.storageUnavailable;
+        }
       } else {
+        availability = SavedLoginAvailability.storageUnavailable;
         await _persistPasswordCredentials(
           password: newPassword,
-          passwordPreHashed: passwordPreHashed,
+          passwordPreHashed: false,
         );
         final stored = await _readStoredLoginCredentials();
         if (stored.matches(jid) &&
             stored.password == newPassword &&
-            stored.passwordPreHashed == passwordPreHashed) {
+            stored.passwordPreHashed == false) {
           availability = SavedLoginAvailability.available;
         }
       }
@@ -6469,341 +6046,77 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<void> _enqueuePendingAccountDeletion(
-    _PendingAccountDeletion deletion,
-  ) async {
-    await _upsertPendingAccountDeletion(deletion);
-  }
+  RegisteredCredentialKey _signupVerificationKey(String jid) =>
+      CredentialStore.registerKey('verify_signup_${_normalizeJid(jid)}');
 
-  Future<AuthMessage?> _deleteProvisionedEmailAccount({
-    required String email,
+  String _signupServers(EndpointConfig config) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            _buildBaseUrl(config).toString(),
+            _resolveEmailProvisioningBaseUrl(config)?.toString(),
+            config.imapHost,
+            config.imapPort,
+            config.smtpHost,
+            config.smtpPort,
+          ]),
+        ),
+      )
+      .toString();
+
+  bool _registrationRejected(int? status) =>
+      status != null && status >= 400 && status < 500 && status != 408;
+
+  bool _mailboxRegistrationRejected(
+    provisioning.EmailProvisioningApiException error,
+  ) =>
+      error is provisioning.EmailProvisioningApiAlreadyExistsException ||
+      error is provisioning.EmailProvisioningApiUnauthorizedException ||
+      error is provisioning.EmailProvisioningApiInvalidConfigurationException ||
+      _registrationRejected(error.statusCode);
+
+  Future<bool> _undoXmppRegistration({
+    required String username,
+    required EndpointConfig config,
     required String password,
-    required String logContext,
   }) async {
-    final normalizedEmail = email.trim();
-    if (normalizedEmail.isEmpty) {
-      return null;
-    }
+    final jid = _normalizeSignupKey(username, config.domain);
+    final local = await _credentialStore.readResult(
+      key: databasePrefixCredentialKey(jid),
+    );
+    if (local is! CredentialReadAbsent) return false;
     try {
-      await _emailProvisioningClient.deleteAccount(
-        email: normalizedEmail,
-        password: password,
+      final response = await _postRegisterForm(
+        primary: _buildBaseUrl(config).replace(path: '/register/delete/'),
+        body: {
+          _registerBodyKeyUsername: username,
+          _registerBodyKeyHost: config.domain,
+          _registerBodyKeyPassword: password,
+        },
       );
-      return null;
-    } on provisioning.EmailProvisioningApiException catch (error, stackTrace) {
-      _log.warning(
-        'Email account deletion failed $logContext',
-        error,
-        stackTrace,
-      );
-      if (error is provisioning.EmailProvisioningApiNotFoundException) {
-        return null;
-      }
-      if (error
-          is provisioning.EmailProvisioningApiAuthenticationFailedException) {
-        return const AuthKeyMessage(AuthMessageKey.passwordIncorrect);
-      }
-      if (_looksLikeConnectivityError(error)) {
-        return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
-      }
-      if (error is provisioning.EmailProvisioningApiUnavailableException) {
-        return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
-      }
-      if (error
-          is provisioning.EmailProvisioningApiInvalidConfigurationException) {
-        return const AuthKeyMessage(AuthMessageKey.accountDeletionFailed);
-      }
-      final detail = _userVisibleProvisioningErrorDetail(error.debugMessage);
-      if (detail != null) {
-        return AuthRawMessage(detail);
-      }
-      return const AuthKeyMessage(AuthMessageKey.accountDeletionFailed);
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Email account deletion failed $logContext',
-        error,
-        stackTrace,
-      );
-      return const AuthKeyMessage(AuthMessageKey.accountDeletionFailed);
-    }
-  }
-
-  Future<bool> _deleteProvisionedEmailAccountIfAvailable(
-    _PendingAccountDeletion deletion,
-  ) async {
-    final email = deletion.email?.trim();
-    if (email == null || email.isEmpty) {
-      return true;
-    }
-    final deletionError = await _deleteProvisionedEmailAccount(
-      email: email,
-      password: deletion.emailPassword ?? deletion.password,
-      logContext: 'during rollback',
-    );
-    return deletionError == null;
-  }
-
-  Future<void> _flushPendingAccountDeletions() async {
-    await _pendingDeletionQueue.enqueue(_processPendingAccountDeletions);
-  }
-
-  Future<void> _processPendingAccountDeletions() async {
-    try {
-      const rollbackSkippedLog =
-          'Skipping rollback for previously authenticated account.';
-      final pending = await _readPendingAccountDeletions();
-      if (pending.isEmpty) {
-        return;
-      }
-      final remaining = <_PendingAccountDeletion>[];
-      for (final request in pending) {
-        final activeKey = _activeSignupCredentialKey;
-        if (activeKey != null && request.matchesKey(activeKey)) {
-          remaining.add(request);
-          continue;
-        }
-        final normalizedKey = _normalizeSignupKey(
-          request.username,
-          request.host,
-        );
-        if (await _hasCompletedAuthentication(normalizedKey)) {
-          _log.fine(rollbackSkippedLog);
-          continue;
-        }
-        final succeeded = await _performAccountDeletion(request);
-        if (!succeeded) {
-          remaining.add(request);
-        }
-      }
-      await _writePendingAccountDeletions(remaining);
-      _handleSignupCleanupResolution(remaining);
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to flush pending signup rollbacks',
-        error,
-        stackTrace,
-      );
-    }
-  }
-
-  Future<bool> _ensureAccountDeletionCleanupComplete({
-    required String username,
-    required String host,
-  }) async {
-    await _flushPendingAccountDeletions();
-    final pending = await _readPendingAccountDeletions();
-    final filtered = <_PendingAccountDeletion>[];
-    for (final entry in pending) {
-      final normalizedEntryKey = _normalizeSignupKey(
-        entry.username,
-        entry.host,
-      );
-      if (await _hasCompletedAuthentication(normalizedEntryKey)) {
-        continue;
-      }
-      filtered.add(entry);
-    }
-    if (filtered.length != pending.length) {
-      await _writePendingAccountDeletions(filtered);
-    }
-    final cleanupPending = filtered.any(
-      (entry) => entry.matchesCredentials(username, host),
-    );
-    final normalizedKey = _normalizeSignupKey(username, host);
-    if (cleanupPending) {
-      _blockedSignupCredentialKey = normalizedKey;
-      const signupCleanupBlockedLog =
-          'Signup blocked because cleanup is still pending.';
-      _log.warning(signupCleanupBlockedLog);
-    } else if (_blockedSignupCredentialKey == normalizedKey) {
-      _blockedSignupCredentialKey = null;
-    }
-    return !cleanupPending;
-  }
-
-  Future<bool> _performAccountDeletion(_PendingAccountDeletion deletion) async {
-    final normalizedKey = _normalizeSignupKey(deletion.username, deletion.host);
-    if (await _hasCompletedAuthentication(normalizedKey)) {
-      const rollbackRequestSkippedLog =
-          'Skipping rollback request for previously authenticated account.';
-      _log.fine(rollbackRequestSkippedLog);
-      return true;
-    }
-    final emailDeleted = await _deleteProvisionedEmailAccountIfAvailable(
-      deletion,
-    );
-    if (!emailDeleted) {
+      if (response.statusCode != 200) return false;
+      return await _credentialStore.delete(key: _signupVerificationKey(jid));
+    } on http.ClientException {
       return false;
-    }
-    http.Response response;
-    try {
-      response = await _requestAccountDeletion(
-        username: deletion.username,
-        host: deletion.host,
-        password: deletion.password,
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to delete account during rollback',
-        error,
-        stackTrace,
-      );
+    } on TimeoutException {
       return false;
-    }
-    if (response.statusCode == 200) {
-      return true;
-    }
-    if (response.statusCode == 404) {
-      return true;
-    }
-    _log.warning('Signup rollback delete failed (${response.statusCode}).');
-    return false;
-  }
-
-  Future<List<_PendingAccountDeletion>> _readPendingAccountDeletions() async {
-    final serialized = await _credentialStore.read(
-      key: pendingSignupRollbacksKey,
-    );
-    if (serialized == null || serialized.isEmpty) {
-      return [];
-    }
-    try {
-      final decoded = jsonDecode(serialized) as List<dynamic>;
-      final entries = decoded
-          .whereType<Map<String, dynamic>>()
-          .map(_PendingAccountDeletion.fromJson)
-          .toList();
-      final now = DateTime.now();
-      final validEntries = entries
-          .where((entry) => !entry.isExpired(now))
-          .toList(growable: false);
-      if (validEntries.length != entries.length) {
-        await _writePendingAccountDeletions(validEntries);
-      }
-      return validEntries;
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to decode pending signup rollbacks',
-        error,
-        stackTrace,
-      );
-      await _credentialStore.delete(key: pendingSignupRollbacksKey);
-      return [];
-    }
-  }
-
-  Future<void> _writePendingAccountDeletions(
-    List<_PendingAccountDeletion> entries,
-  ) async {
-    if (entries.isEmpty) {
-      await _credentialStore.delete(key: pendingSignupRollbacksKey);
-      return;
-    }
-    final serialized = jsonEncode(
-      entries.map((entry) => entry.toJson()).toList(),
-    );
-    await _credentialStore.write(
-      key: pendingSignupRollbacksKey,
-      value: serialized,
-    );
-  }
-
-  Future<void> _upsertPendingAccountDeletion(
-    _PendingAccountDeletion deletion,
-  ) async {
-    final pending = await _readPendingAccountDeletions();
-    _PendingAccountDeletion? existing;
-    final filtered = <_PendingAccountDeletion>[];
-    for (final entry in pending) {
-      if (entry.matches(deletion) && existing == null) {
-        existing = entry;
-        continue;
-      }
-      if (!entry.matches(deletion)) {
-        filtered.add(entry);
-      }
-    }
-    final normalized = existing == null
-        ? deletion
-        : deletion.copyWith(
-            createdAt: existing.createdAt,
-            expiresAt: existing.expiresAt,
-          );
-    filtered.add(normalized);
-    await _writePendingAccountDeletions(filtered);
-  }
-
-  Future<void> _removePendingAccountDeletion({
-    required String username,
-    required String host,
-  }) async {
-    final pending = await _readPendingAccountDeletions();
-    if (pending.isEmpty) {
-      return;
-    }
-    final normalizedKey = _normalizeSignupKey(username, host);
-    final filtered = pending
-        .where((entry) => !entry.matchesKey(normalizedKey))
-        .toList(growable: false);
-    if (filtered.length == pending.length) {
-      return;
-    }
-    await _writePendingAccountDeletions(filtered);
-  }
-
-  Future<void> _clearLegacyCompletedAuthenticationRecord() async {
-    try {
-      await _credentialStore.delete(key: _completedSignupAccountsKey);
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to clear legacy completed authentication record',
-        error,
-        stackTrace,
-      );
-    }
-  }
-
-  Future<bool> _hasCompletedAuthentication(String normalizedKey) async {
-    try {
-      final secrets = await _readDatabaseSecrets(normalizedKey);
-      return secrets.hasSecrets;
-    } on Exception catch (error, stackTrace) {
-      const databaseSecretsCheckFailedLog =
-          'Failed to check database secrets for pending signup cleanup.';
-      _log.warning(databaseSecretsCheckFailedLog, error, stackTrace);
+    } on IOException {
       return false;
     }
   }
 
-  Future<void> _purgeLegacySignupDraft() async {
-    try {
-      await _credentialStore.delete(key: _legacySignupDraftStorageKey);
-      await _credentialStore.delete(key: _legacySignupDraftClosedAtStorageKey);
-    } on Exception catch (error, stackTrace) {
-      _log.finer(
-        'Failed to clear legacy signup draft artifacts',
-        error,
-        stackTrace,
-      );
-    }
-  }
-
-  void _handleSignupCleanupResolution(List<_PendingAccountDeletion> remaining) {
-    final blockedKey = _blockedSignupCredentialKey;
-    if (blockedKey == null) {
-      return;
-    }
-    final stillPending = remaining.any(
-      (entry) => _normalizeSignupKey(entry.username, entry.host) == blockedKey,
-    );
-    if (stillPending) {
-      return;
-    }
-    _blockedSignupCredentialKey = null;
-    final stateSnapshot = state;
-    if (stateSnapshot is AuthenticationSignupFailure &&
-        stateSnapshot.isCleanupBlocked) {
-      _emit(const AuthenticationNone());
+  Future<void> _purgeLegacySignupData() async {
+    for (final key in const [
+      'pending_signup_rollbacks',
+      'completed_signup_accounts_v1',
+      'signup_draft_v1',
+      'signup_draft_last_closed_at',
+    ]) {
+      if (!await _credentialStore.delete(
+        key: CredentialStore.registerKey(key),
+      )) {
+        _log.warning('Failed to remove legacy signup data.');
+      }
     }
   }
 
@@ -6881,23 +6194,21 @@ class _StoredLoginCredentials {
   bool get hasPreHashedFlag => passwordPreHashed != null;
 
   bool matches(String candidateJid) =>
-      hasUsableCredentials && jid == candidateJid;
+      hasUsableCredentials && sameNormalizedAddressValue(jid, candidateJid);
 }
 
 class _DatabaseSecrets {
   const _DatabaseSecrets({
-    required this.prefixKey,
     this.prefix,
-    this.passphraseKey,
     this.passphrase,
+    this.needsCanonicalPrefix = false,
   });
 
-  final RegisteredCredentialKey prefixKey;
-  final RegisteredCredentialKey? passphraseKey;
   final String? prefix;
   final String? passphrase;
+  final bool needsCanonicalPrefix;
 
-  bool get hasSecrets => prefix != null && passphrase != null;
+  bool get hasSecrets => prefix != null && passphrase?.isNotEmpty == true;
 }
 
 class _AxiV1PasswordChangeRequest extends Equatable {
@@ -7009,204 +6320,6 @@ class _AuthTransaction {
         smtpProvisioned == other.smtpProvisioned &&
         committed == other.committed &&
         clearCredentialsOnFailure == other.clearCredentialsOnFailure;
-  }
-}
-
-class _PendingAccountDeletion {
-  static const String _usernameJsonKey = 'username';
-  static const String _hostJsonKey = 'host';
-  static const String _passwordJsonKey = 'password';
-  static const String _createdAtJsonKey = 'createdAt';
-  static const String _expiresAtJsonKey = 'expiresAt';
-  static const String _emailJsonKey = 'email';
-  static const String _emailPasswordJsonKey = 'emailPassword';
-
-  _PendingAccountDeletion({
-    required String username,
-    required String host,
-    required this.password,
-    this.email,
-    this.emailPassword,
-    required this.createdAt,
-    required this.expiresAt,
-  }) : username = username.trim().toLowerCase(),
-       host = host.trim().toLowerCase();
-
-  factory _PendingAccountDeletion.fromSignup({
-    required String username,
-    required String host,
-    required String password,
-    String? email,
-    String? emailPassword,
-    required bool rememberMe,
-  }) {
-    final now = DateTime.now();
-    const rememberedMaxAge = Duration(days: 7);
-    const ephemeralMaxAge = Duration(hours: 24);
-    final normalizedEmail = email?.trim();
-    final expiry = now.add(rememberMe ? rememberedMaxAge : ephemeralMaxAge);
-    return _PendingAccountDeletion(
-      username: username,
-      host: host,
-      password: password,
-      email: normalizedEmail == null || normalizedEmail.isEmpty
-          ? null
-          : normalizedEmail,
-      emailPassword: normalizedEmail == null || normalizedEmail.isEmpty
-          ? null
-          : emailPassword == null || emailPassword.isEmpty
-          ? password
-          : emailPassword,
-      createdAt: now.toIso8601String(),
-      expiresAt: expiry.toIso8601String(),
-    );
-  }
-
-  factory _PendingAccountDeletion.fromJson(Map<String, dynamic> json) {
-    const fallbackHost = EndpointConfig.defaultDomain;
-    final rawEmail = json[_emailJsonKey] as String? ?? '';
-    final rawEmailPassword = json[_emailPasswordJsonKey] as String?;
-    final normalizedEmail = rawEmail.trim();
-    final rawCreatedAt = json[_createdAtJsonKey] as String?;
-    final createdAt = (rawCreatedAt?.trim().isNotEmpty ?? false)
-        ? rawCreatedAt!.trim()
-        : DateTime.now().toIso8601String();
-    final expiryIso = _resolveExpiry(
-      createdAt: createdAt,
-      expiresAt: json[_expiresAtJsonKey] as String?,
-    );
-    return _PendingAccountDeletion(
-      username: (json[_usernameJsonKey] as String? ?? '').trim(),
-      host: (json[_hostJsonKey] as String? ?? fallbackHost).trim(),
-      password: json[_passwordJsonKey] as String? ?? '',
-      email: normalizedEmail.isEmpty ? null : normalizedEmail,
-      emailPassword: normalizedEmail.isEmpty
-          ? null
-          : rawEmailPassword?.isNotEmpty ?? false
-          ? rawEmailPassword
-          : json[_passwordJsonKey] as String? ?? '',
-      createdAt: createdAt,
-      expiresAt: expiryIso,
-    );
-  }
-
-  final String username;
-  final String host;
-  final String password;
-  final String? email;
-  final String? emailPassword;
-  final String createdAt;
-  final String expiresAt;
-
-  Map<String, dynamic> toJson() => {
-    _usernameJsonKey: username,
-    _hostJsonKey: host,
-    _passwordJsonKey: password,
-    _createdAtJsonKey: createdAt,
-    _expiresAtJsonKey: expiresAt,
-    if (email != null) _emailJsonKey: email,
-    if (email != null && emailPassword != null)
-      _emailPasswordJsonKey: emailPassword,
-  };
-
-  _PendingAccountDeletion copyWith({
-    String? password,
-    String? email,
-    String? emailPassword,
-    String? createdAt,
-    String? expiresAt,
-  }) {
-    return _PendingAccountDeletion(
-      username: username,
-      host: host,
-      password: password ?? this.password,
-      email: email ?? this.email,
-      emailPassword: emailPassword ?? this.emailPassword,
-      createdAt: createdAt ?? this.createdAt,
-      expiresAt: expiresAt ?? this.expiresAt,
-    );
-  }
-
-  bool isExpired(DateTime now) {
-    final expiresAtTimestamp = DateTime.tryParse(expiresAt);
-    if (expiresAtTimestamp == null) {
-      return true;
-    }
-    return !expiresAtTimestamp.isAfter(now);
-  }
-
-  bool matches(_PendingAccountDeletion other) =>
-      matchesCredentials(other.username, other.host);
-
-  bool matchesCredentials(String username, String host) =>
-      this.username == username.trim().toLowerCase() &&
-      this.host == host.trim().toLowerCase();
-
-  bool matchesKey(String key) => '$username@$host' == key.trim().toLowerCase();
-
-  static String _resolveExpiry({
-    required String createdAt,
-    required String? expiresAt,
-  }) {
-    const legacyMaxAge = Duration(days: 7);
-    final trimmedExpiry = expiresAt?.trim();
-    if (trimmedExpiry != null && trimmedExpiry.isNotEmpty) {
-      return trimmedExpiry;
-    }
-    final createdAtTimestamp = DateTime.tryParse(createdAt);
-    final base = createdAtTimestamp ?? DateTime.now();
-    return base.add(legacyMaxAge).toIso8601String();
-  }
-}
-
-final class _CoalescingAsyncQueue {
-  bool _running = false;
-  bool _queued = false;
-  bool _completerShared = false;
-  Completer<void>? _completer;
-
-  Future<void> enqueue(Future<void> Function() operation) async {
-    if (_running) {
-      _queued = true;
-      final completer = _completer;
-      if (completer != null) {
-        _completerShared = true;
-        return completer.future;
-      }
-      final fallback = Completer<void>();
-      _completer = fallback;
-      _completerShared = true;
-      return fallback.future;
-    }
-
-    _running = true;
-    final completer = Completer<void>();
-    _completer = completer;
-    try {
-      do {
-        _queued = false;
-        await operation();
-      } while (_queued);
-      if (!completer.isCompleted) {
-        completer.complete();
-      }
-    } catch (error, stackTrace) {
-      if (_completerShared && !completer.isCompleted) {
-        completer.completeError(error, stackTrace);
-      }
-      rethrow;
-    } finally {
-      _running = false;
-      _completerShared = false;
-      _completer = null;
-    }
-  }
-
-  void dispose() {
-    final completer = _completer;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete();
-    }
   }
 }
 

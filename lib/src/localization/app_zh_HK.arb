@@ -3549,7 +3549,7 @@
   "authEmailSetupFailed": "電郵設定失敗。請再試一次。",
   "authEmailPasswordMissing": "缺少已儲存的電郵密碼。請手動登入。",
   "authEmailAuthFailed": "電郵驗證失敗。請重新登入。",
-  "signupCleanupInProgress": "正在清理你先前的註冊嘗試。你重新上線後我們會重試刪除；完成後請再試一次。",
+  "signupContactAdmin": "註冊時發生問題。請聯絡你的伺服器管理員。",
   "signupFailedTryAgain": "註冊失敗，請稍後再試。",
   "authPasswordMismatch": "兩次輸入的新密碼不一致。",
   "authPasswordChangeEmailNotReady": "請先連接電郵，再更改密碼。",

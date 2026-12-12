@@ -3871,7 +3871,7 @@
   "authEmailSetupFailed": "Email setup failed. Please try again.",
   "authEmailPasswordMissing": "Stored email password missing. Please log in manually.",
   "authEmailAuthFailed": "Email authentication failed. Please log in again.",
-  "signupCleanupInProgress": "Cleaning up your previous signup attempt. We will retry the removal as soon as you are back online; try again once it finishes.",
+  "signupContactAdmin": "Something went wrong during registration. Please contact your server administrator.",
   "signupFailedTryAgain": "Failed to register, try again later.",
   "authPasswordMismatch": "New passwords do not match.",
   "authPasswordChangeEmailNotReady": "Connect email before changing your password.",

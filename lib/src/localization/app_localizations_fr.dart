@@ -8512,8 +8512,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Échec de l’authentification e-mail. Veuillez vous reconnecter.';
 
   @override
-  String get signupCleanupInProgress =>
-      'Nettoyage de votre précédente tentative d’inscription en cours. Nous relancerons la suppression dès que vous serez de nouveau en ligne ; réessayez une fois terminé.';
+  String get signupContactAdmin =>
+      'Une erreur s’est produite lors de l’inscription. Veuillez contacter l’administrateur de votre serveur.';
 
   @override
   String get signupFailedTryAgain =>

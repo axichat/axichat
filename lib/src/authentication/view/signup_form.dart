@@ -621,8 +621,6 @@ class _SignupFormState extends State<SignupForm>
             final loading = _isLoadingForState(state);
             final isBusy = widget.busy || loading;
             final formEnabled = widget.enabled && !isBusy;
-            final cleanupBlocked =
-                state is AuthenticationSignupFailure && state.isCleanupBlocked;
             final spacing = context.spacing;
             final sizing = context.sizing;
             final horizontalPadding = EdgeInsets.symmetric(
@@ -1400,9 +1398,7 @@ class _SignupFormState extends State<SignupForm>
                                   widthBehavior: AxiButtonWidth.expand,
                                   loading: isBusy,
                                   onPressed:
-                                      !formEnabled ||
-                                          cleanupBlocked ||
-                                          avatarState.processing
+                                      !formEnabled || avatarState.processing
                                       ? null
                                       : () => _onPressed(context),
                                   child: Text(context.l10n.authSignUp),

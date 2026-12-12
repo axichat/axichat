@@ -14247,11 +14247,11 @@ abstract class AppLocalizations {
   /// **'Email authentication failed. Please log in again.'**
   String get authEmailAuthFailed;
 
-  /// No description provided for @signupCleanupInProgress.
+  /// No description provided for @signupContactAdmin.
   ///
   /// In en, this message translates to:
-  /// **'Cleaning up your previous signup attempt. We will retry the removal as soon as you are back online; try again once it finishes.'**
-  String get signupCleanupInProgress;
+  /// **'Something went wrong during registration. Please contact your server administrator.'**
+  String get signupContactAdmin;
 
   /// No description provided for @signupFailedTryAgain.
   ///

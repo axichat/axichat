@@ -8490,8 +8490,8 @@ class AppLocalizationsDe extends AppLocalizations {
       'E-Mail-Authentifizierung fehlgeschlagen. Bitte melde dich erneut an.';
 
   @override
-  String get signupCleanupInProgress =>
-      'Dein vorheriger Registrierungsversuch wird bereinigt. Wir versuchen die Entfernung erneut, sobald du wieder online bist; versuche es erneut, wenn dies abgeschlossen ist.';
+  String get signupContactAdmin =>
+      'Bei der Registrierung ist ein Fehler aufgetreten. Bitte wende dich an deinen Serveradministrator.';
 
   @override
   String get signupFailedTryAgain =>

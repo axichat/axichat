@@ -8481,8 +8481,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'La autenticación de correo falló. Inicia sesión de nuevo.';
 
   @override
-  String get signupCleanupInProgress =>
-      'Estamos limpiando tu intento de registro anterior. Reintentaremos la eliminación en cuanto vuelvas a estar en línea; vuelve a intentarlo cuando termine.';
+  String get signupContactAdmin =>
+      'Se produjo un error durante el registro. Contacta con el administrador de tu servidor.';
 
   @override
   String get signupFailedTryAgain =>

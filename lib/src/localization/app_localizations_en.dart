@@ -8346,8 +8346,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Email authentication failed. Please log in again.';
 
   @override
-  String get signupCleanupInProgress =>
-      'Cleaning up your previous signup attempt. We will retry the removal as soon as you are back online; try again once it finishes.';
+  String get signupContactAdmin =>
+      'Something went wrong during registration. Please contact your server administrator.';
 
   @override
   String get signupFailedTryAgain => 'Failed to register, try again later.';

@@ -82,6 +82,19 @@ class XmppConnection extends mox.XmppConnection {
     super.connectionSettings = connectionSettings;
   }
 
+  void _replacePassword(String password) {
+    final settings = connectionSettings;
+    connectionSettings = XmppConnectionSettings._(
+      jid: settings.jid,
+      password: password,
+      passwordPreHashed: false,
+      host: settings.host,
+      port: settings.port,
+      endpointSecurity: settings.endpointSecurity,
+    );
+    getNegotiator<SaslScramNegotiator>()?._saltedPassword = null;
+  }
+
   @override
   void sendRawXML(mox.XMLNode node) {
     super.sendRawXML(_sanitizeXmlNodeForMoxWire(node));
@@ -700,6 +713,7 @@ class XmppConnectionSettings extends mox.ConnectionSettings {
   factory XmppConnectionSettings({
     required mox.JID jid,
     required String password,
+    bool passwordPreHashed = false,
     String? host,
     int? port,
     XmppEndpointSecurity? endpointSecurity,
@@ -710,6 +724,7 @@ class XmppConnectionSettings extends mox.ConnectionSettings {
     return XmppConnectionSettings._(
       jid: jid,
       password: password,
+      passwordPreHashed: passwordPreHashed,
       host: staging == null ? host : staging.host,
       port: staging == null ? port : staging.port,
       endpointSecurity: staging == null
@@ -723,12 +738,26 @@ class XmppConnectionSettings extends mox.ConnectionSettings {
   XmppConnectionSettings._({
     required super.jid,
     required super.password,
+    required this.passwordPreHashed,
     super.host,
     super.port,
     this.endpointSecurity,
   });
 
+  final bool passwordPreHashed;
   final XmppEndpointSecurity? endpointSecurity;
+
+  XmppConnectionSettings _withResource(String? resource) =>
+      XmppConnectionSettings._(
+        jid: resource == null
+            ? jid.toBare()
+            : jid.toBare().withResource(resource),
+        password: password,
+        passwordPreHashed: passwordPreHashed,
+        host: host,
+        port: port,
+        endpointSecurity: endpointSecurity,
+      );
 }
 
 enum ReconnectTrigger {

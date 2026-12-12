@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:axichat/main.dart';
@@ -32,6 +33,7 @@ import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
+import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -109,7 +111,6 @@ class _AxichatState extends State<Axichat> {
         notificationService: widget._notificationService,
       );
   late final XmppService _xmppService;
-  String? _pendingAuthCalendarAccountJid;
 
   @override
   void initState() {
@@ -124,7 +125,6 @@ class _AxichatState extends State<Axichat> {
           buildStateStore: (prefix, passphrase) async {
             final Logger logger = Logger('XmppStateStore');
             final hiveDirectory = await prepareAppStorageSubdirectory(prefix);
-            final storageRootDirectory = await prepareAppStorageDirectory();
             Hive.init(hiveDirectory.path);
             if (!Hive.isAdapterRegistered(1)) {
               Hive.registerAdapter(PresenceAdapter());
@@ -134,24 +134,19 @@ class _AxichatState extends State<Axichat> {
               encryptionCipher: HiveAesCipher(utf8.encode(passphrase)),
               logger: logger,
             );
-            final accountJid =
-                _pendingAuthCalendarAccountJid ?? _xmppService.myJid;
-            if (accountJid == null || accountJid.trim().isEmpty) {
-              throw StateError(
-                'Authenticated calendar storage requires an account address.',
-              );
-            }
-            await widget._storageManager.ensureAuthStorage(
-              accountAddress: accountJid,
-              passphrase: passphrase,
-              storageRootPath: storageRootDirectory.path,
-            );
-            if (accountJid == _pendingAuthCalendarAccountJid) {
-              _pendingAuthCalendarAccountJid = null;
-            }
             return XmppStateStore();
           },
           buildDatabase: (prefix, passphrase, principalAccountJid) async {
+            await widget._storageManager.ensureAuthStorage(
+              accountAddress: principalAccountJid,
+              passphrase: passphrase,
+              storageRootPath: (await prepareAppStorageDirectory()).path,
+            );
+            if (kEnableDemoChats && !Platform.isAndroid) {
+              return XmppDrift.inMemory(
+                principalAccountJid: principalAccountJid,
+              );
+            }
             return XmppDrift(
               file: await dbFileFor(prefix),
               passphrase: passphrase,
@@ -507,7 +502,6 @@ class _AxichatState extends State<Axichat> {
                           }
                         },
                         beforeXmppConnect: (accountJid) async {
-                          _pendingAuthCalendarAccountJid = accountJid;
                           final settingsCubit = context.read<SettingsCubit>();
                           await context
                               .read<ForegroundRuntimeController>()

@@ -3552,7 +3552,7 @@
   "authEmailSetupFailed": "La configuración de correo falló. Inténtalo de nuevo.",
   "authEmailPasswordMissing": "Falta la contraseña de correo guardada. Inicia sesión manualmente.",
   "authEmailAuthFailed": "La autenticación de correo falló. Inicia sesión de nuevo.",
-  "signupCleanupInProgress": "Estamos limpiando tu intento de registro anterior. Reintentaremos la eliminación en cuanto vuelvas a estar en línea; vuelve a intentarlo cuando termine.",
+  "signupContactAdmin": "Se produjo un error durante el registro. Contacta con el administrador de tu servidor.",
   "signupFailedTryAgain": "No se pudo registrar, inténtalo de nuevo más tarde.",
   "authPasswordMismatch": "Las nuevas contraseñas no coinciden.",
   "authPasswordChangeEmailNotReady": "Conecta el correo antes de cambiar tu contraseña.",

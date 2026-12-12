@@ -42,6 +42,8 @@ class _UnregisterFormState extends State<UnregisterForm> {
     final passwordWasSkipped = context
         .read<AuthenticationCubit>()
         .passwordWasSkipped;
+    final username = context.read<ProfileCubit>().state.username;
+    final host = context.read<SettingsCubit>().state.endpointConfig.domain;
     final approved = await confirm(
       context,
       title: context.l10n.authUnregisterConfirmTitle,
@@ -54,12 +56,14 @@ class _UnregisterFormState extends State<UnregisterForm> {
     );
     if (!context.mounted || approved != true) return;
     await context.read<AuthenticationCubit>().unregister(
-      username: context.read<ProfileCubit>().state.username,
-      host: context.read<SettingsCubit>().state.endpointConfig.domain,
+      username: username,
+      host: host,
       password: passwordWasSkipped ? '' : _passwordTextController.value.text,
     );
-    if (!context.mounted) return;
-    _passwordTextController.clear();
+    if (context.mounted &&
+        context.read<AuthenticationCubit>().state is AuthenticationNone) {
+      _passwordTextController.clear();
+    }
   }
 
   @override

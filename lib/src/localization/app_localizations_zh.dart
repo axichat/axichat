@@ -7908,7 +7908,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authEmailAuthFailed => '邮件身份验证失败。请重新登录。';
 
   @override
-  String get signupCleanupInProgress => '正在清理你之前的注册尝试。恢复联网后我们会重试删除；完成后请再试一次。';
+  String get signupContactAdmin => '注册时出现问题。请联系你的服务器管理员。';
 
   @override
   String get signupFailedTryAgain => '注册失败，请稍后重试。';
@@ -18394,7 +18394,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authEmailAuthFailed => '電郵驗證失敗。請重新登入。';
 
   @override
-  String get signupCleanupInProgress => '正在清理你先前的註冊嘗試。你重新上線後我們會重試刪除；完成後請再試一次。';
+  String get signupContactAdmin => '註冊時發生問題。請聯絡你的伺服器管理員。';
 
   @override
   String get signupFailedTryAgain => '註冊失敗，請稍後再試。';
