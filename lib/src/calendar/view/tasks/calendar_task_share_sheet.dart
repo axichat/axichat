@@ -94,6 +94,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   final FocusNode _xmppRecipientFocus = FocusNode();
   RecipientDeliveryMode _deliveryMode = RecipientDeliveryMode.xmpp;
   Future<void>? _sendRequest;
+  Future<Contact?>? _recipientMove;
   String? _errorMessage;
   bool _showPendingInputError = false;
 
@@ -173,7 +174,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
           children: [
             _TaskShareActionRow(
               isBusy: isSending,
-              onPressed: _handleSharePressed,
+              onPressed: _recipientMove == null ? _handleSharePressed : null,
               label: l10n.commonShare,
             ),
           ],
@@ -186,40 +187,35 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
               ),
             ),
           AxiSheetSection.edge(
-            child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
-              selector: (state) => state.recipientAddressSuggestions,
-              builder: (context, recipientAddressSuggestions) =>
-                  RecipientChipsBar(
-                    presentation: RecipientChipsBarPresentation.form,
-                    autofocus: false,
-                    inputController: _recipientInput,
-                    inputFocusNode: _recipientFocus,
-                    xmppInputController: _xmppRecipientInput,
-                    xmppInputFocusNode: _xmppRecipientFocus,
-                    deliveryModes: modes,
-                    deliveryMode: mode,
-                    onDeliveryModeChanged: (mode) =>
-                        setState(() => _deliveryMode = mode),
-                    onRecipientMoved: _handleRecipientMoved,
-                    editingEnabled: !isSending,
-                    inputError: _showPendingInputError
-                        ? l10n.composerPendingRecipientRequired
-                        : null,
-                    recipients: _recipients,
-                    availableChats: widget.availableChats,
-                    rosterItems: rosterItems,
-                    databaseSuggestionAddresses: recipientAddressSuggestions,
-                    selfJid: chatsSelfJid,
-                    selfIdentity: selfIdentity,
-                    latestStatuses: const {},
-                    collapsedByDefault: false,
-                    allowAddressTargets: true,
-                    showSuggestionsWhenEmpty: true,
-                    horizontalPadding: 0,
-                    tapRegionGroup: _recipientTextInputTapRegionGroup,
-                    onAddressWithTransportAdded: _handleRecipientAdded,
-                    onRecipientRemoved: _handleRecipientRemoved,
-                  ),
+            child: RecipientChipsBar(
+              presentation: RecipientChipsBarPresentation.form,
+              autofocus: false,
+              inputController: _recipientInput,
+              inputFocusNode: _recipientFocus,
+              xmppInputController: _xmppRecipientInput,
+              xmppInputFocusNode: _xmppRecipientFocus,
+              deliveryModes: modes,
+              deliveryMode: mode,
+              onDeliveryModeChanged: (mode) =>
+                  setState(() => _deliveryMode = mode),
+              onRecipientMoved: _handleRecipientMoved,
+              editingEnabled: !isSending,
+              inputError: _showPendingInputError
+                  ? l10n.composerPendingRecipientRequired
+                  : null,
+              recipients: _recipients,
+              availableChats: widget.availableChats,
+              rosterItems: rosterItems,
+              selfJid: chatsSelfJid,
+              selfIdentity: selfIdentity,
+              latestStatuses: const {},
+              collapsedByDefault: false,
+              allowAddressTargets: true,
+              showSuggestionsWhenEmpty: true,
+              horizontalPadding: 0,
+              tapRegionGroup: _recipientTextInputTapRegionGroup,
+              onAddressWithTransportAdded: _handleRecipientAdded,
+              onRecipientRemoved: _handleRecipientRemoved,
             ),
           ),
           AxiSheetSection(
@@ -267,11 +263,23 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     ComposerRecipient recipient,
     MessageTransport transport,
   ) async {
-    final target = recipient.targetForTransport(transport);
-    final index = _recipients.indexOf(recipient);
-    if (target == null || index < 0 || _sendRequest != null) return false;
-    setState(() => _recipients[index] = recipient.withTarget(target));
-    return true;
+    if (_sendRequest != null || _recipientMove != null) return false;
+    final move = resolveRecipientMove(context, recipient, transport);
+    setState(() {
+      _recipientMove = move;
+    });
+    try {
+      final target = await move;
+      if (target == null || !mounted) return false;
+      final index = _recipients.indexWhere(
+        (item) => identical(item, recipient),
+      );
+      if (index < 0) return false;
+      setState(() => _recipients[index] = recipient.withTarget(target));
+      return true;
+    } finally {
+      if (mounted) setState(() => _recipientMove = null);
+    }
   }
 
   void _handleRecipientRemoved(String key) {
@@ -284,7 +292,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   }
 
   Future<void> _handleSharePressed() async {
-    if (_sendRequest != null ||
+    if (_recipientMove != null ||
+        _sendRequest != null ||
         context.read<DraftCubit>().state.isSendingOwner(_sendOwnerId)) {
       return;
     }
@@ -452,7 +461,7 @@ class _TaskShareActionRow extends StatelessWidget {
   });
 
   final bool isBusy;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String label;
 
   @override

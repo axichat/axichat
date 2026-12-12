@@ -1570,11 +1570,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
             );
             return null;
           }
-          final address = _mucInviteAddressForTarget(target);
-          return address != null &&
-                  await canAddRecipientAddress(context, address)
-              ? target
-              : null;
+          return _mucInviteAddressForTarget(target) == null ? null : target;
         },
         onSubmit: _submit,
       ),

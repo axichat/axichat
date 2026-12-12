@@ -1101,7 +1101,7 @@ class _ChatState extends State<_ChatSession> {
   Offset? _outsideTapStart;
   var _sendingAttachment = false;
   Future<void>? _inlineSendOperation;
-  Future<bool>? _recipientAdmission;
+  Future<void>? _recipientAdmission;
   Future<void>? _conversationAccountSelection;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
@@ -1438,22 +1438,19 @@ class _ChatState extends State<_ChatSession> {
     ComposerRecipient recipient,
     MessageTransport transport,
   ) async {
-    final target = recipient.targetForTransport(transport);
-    final address = target?.composeAddress;
     if (_inlineComposerEditingLocked ||
         recipient.pinned ||
-        !recipient.available ||
-        target == null ||
-        address == null) {
+        !recipient.available) {
       return false;
     }
     final revision = _inlineComposerRevision;
-    final operation = canAddRecipientAddress(context, address);
+    final operation = resolveRecipientMove(context, recipient, transport);
     setState(() {
       _recipientAdmission = operation;
     });
     try {
-      if (!await operation ||
+      final target = await operation;
+      if (target == null ||
           !mounted ||
           revision != _inlineComposerRevision ||
           _inlineSendDispatching) {
@@ -1570,9 +1567,12 @@ class _ChatState extends State<_ChatSession> {
     final operation = canAddRecipientAddress(
       context,
       address,
+      transport: transport,
       knownRoom: chat.isXmppRoom,
     );
-    setState(() => _recipientAdmission = operation);
+    setState(() {
+      _recipientAdmission = operation;
+    });
     final bool allowed;
     try {
       allowed = await operation;

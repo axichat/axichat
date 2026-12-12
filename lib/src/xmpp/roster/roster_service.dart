@@ -9,7 +9,6 @@ mixin RosterService
         BaseStreamService,
         MessageService,
         AvatarService,
-        MucService,
         ChatsService {
   final Map<
     ({XmppConnection connection, String jid}),
@@ -27,7 +26,7 @@ mixin RosterService
 
   Future<List<RosterItem>> loadRosterSnapshot() async {
     return _dbOpReturning<XmppDatabase, List<RosterItem>>(
-      (db) => db.getRoster(),
+      (db) => db.getRosterContacts(),
     );
   }
 
@@ -36,7 +35,7 @@ mixin RosterService
     int end = basePageItemLimit,
   }) => createPaginatedStream<RosterItem, XmppDatabase>(
     watchFunction: (db) async => db.watchRoster(start: start, end: end),
-    getFunction: (db) => db.getRoster(),
+    getFunction: (db) => db.getRosterContacts(),
   );
 
   Stream<List<Invite>> invitesStream({
@@ -121,9 +120,7 @@ mixin RosterService
     }
     final epoch = lifecycleEpoch;
     final connection = _connection;
-    if (await _dbOpReturning<XmppDatabase, bool>(
-      (db) => _isRosterRoom(db, account, normalized),
-    )) {
+    if (await isRosterRoom(accountJid: account, peerJid: normalized)) {
       throw XmppRosterException();
     }
     _requireCurrentRosterEdit(account, epoch, connection);
@@ -318,14 +315,12 @@ mixin RosterService
   }) {
     final epoch = lifecycleEpoch;
     return _runRosterEdit(() async {
-      final peer = validatedBareAddress(jid);
+      final peer = validatedAccountAddress(jid);
       if (peer == null || sameBareAddress(peer, accountJid)) {
         throw XmppRosterException();
       }
       final connection = _rosterEditConnection(accountJid, epoch);
-      if (await _dbOpReturning<XmppDatabase, bool>(
-        (db) => _isRosterRoom(db, accountJid, peer),
-      )) {
+      if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
         return RosterContactAddResult.room;
       }
       _requireCurrentRosterEdit(accountJid, epoch, connection);
@@ -349,12 +344,19 @@ mixin RosterService
     });
   }
 
+  Future<bool> isRosterRoom({
+    required String accountJid,
+    required String peerJid,
+  }) => _dbOpReturning<XmppDatabase, bool>(
+    (db) => _isRosterRoom(db, accountJid: accountJid, peerJid: peerJid),
+  );
+
   Future<bool> _isRosterRoom(
-    XmppDatabase db,
-    String accountJid,
-    String peerJid,
-  ) async =>
-      _isMucChatJid(peerJid) ||
+    XmppDatabase db, {
+    required String accountJid,
+    required String peerJid,
+  }) async =>
+      isXmppMucServiceAddress(peerJid, accountJid: accountJid) ||
       await _xmppRoomInDb(db, accountJid: accountJid, peerJid: peerJid) != null;
 
   Future<void> decideRosterInvitation(Invite invite, {required bool accept}) {
@@ -734,7 +736,7 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
 
   final _log = Logger('XmppRosterStateManager');
 
-  final RosterService owner;
+  final XmppBase owner;
 
   static const keyPrefix = 'roster_state';
   static final versionStateKey = XmppStateStore.registerKey(
@@ -783,19 +785,13 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
     final epoch = owner.lifecycleEpoch;
     return _writes.run(() async {
       if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
-      final account = validatedBareAddress(owner.myJid);
-      if (account == null) throw XmppAbortedException();
+      if (validatedBareAddress(owner.myJid) == null) {
+        throw XmppAbortedException();
+      }
       final event = await owner
-          ._dbOpReturning<XmppDatabase, mox.RosterUpdatedEvent>((db) async {
-            final roster = [
-              for (final item in items)
-                if (item.subscription == 'remove' ||
-                    !await owner._isRosterRoom(db, account, item.jid))
-                  item,
-            ];
-            if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
-            return db.applyServerRoster(roster, full: full);
-          });
+          ._dbOpReturning<XmppDatabase, mox.RosterUpdatedEvent>(
+            (db) => db.applyServerRoster(items, full: full),
+          );
       if (epoch != owner.lifecycleEpoch) throw XmppAbortedException();
       await owner._dbOpReturning<XmppStateStore, void>((ss) async {
         if (full || version != null && ss.read(key: versionStateKey) != null) {

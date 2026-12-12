@@ -39,6 +39,22 @@ enum RecipientSuggestionScope {
   };
 }
 
+Future<Contact?> resolveRecipientMove(
+  BuildContext context,
+  ComposerRecipient recipient,
+  MessageTransport transport,
+) async {
+  final target = recipient.targetForTransport(transport);
+  final address = target?.composeAddress;
+  if (target == null || address == null) {
+    context.showDisabledActionFeedback(reason: context.l10n.jidInputInvalid);
+    return null;
+  }
+  return await canAddRecipientAddress(context, address, transport: transport)
+      ? target
+      : null;
+}
+
 class RecipientChipsBar extends StatefulWidget {
   const RecipientChipsBar({
     super.key,
@@ -273,7 +289,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
   late final _RecipientEntry _xmppEntry;
   final FocusNode _headerFocusNode = FocusNode();
   final FocusNode _disclosureFocusNode = FocusNode();
-  List<String> _databaseSuggestionAddresses = const [];
   bool _expanded = false;
   late bool _barCollapsed;
   bool _headerFocused = false;
@@ -345,7 +360,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     _lastAvailableChats = List<Chat>.from(widget.availableChats);
     _lastRecipients = List<ComposerRecipient>.from(widget.recipients);
     _avatarPathsByJid = _computeAvatarPaths();
-    _databaseSuggestionAddresses = widget.databaseSuggestionAddresses;
     _ownNormalizedJid = _normalizeAddress(widget.selfJid);
     final pools = _computeSuggestionPools();
     _availableAutocompleteChats = pools.availableChats;
@@ -476,12 +490,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         oldWidget.inputError != widget.inputError) {
       _barCollapsed = false;
       _animateCollapse(false);
-    }
-    if (!listEquals(
-      oldWidget.databaseSuggestionAddresses,
-      widget.databaseSuggestionAddresses,
-    )) {
-      _databaseSuggestionAddresses = widget.databaseSuggestionAddresses;
     }
     if (oldWidget.selfJid != widget.selfJid) {
       _updateOwnJid(widget.selfJid);
@@ -1042,10 +1050,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     MessageTransport transport,
   ) async {
     if (!_canMoveRecipient(recipient, transport)) return;
-    if (recipient.targetForTransport(transport) == null) {
-      context.showDisabledActionFeedback(reason: context.l10n.jidInputInvalid);
-      return;
-    }
     final pending = widget.onRecipientMoved!(recipient, transport);
     setState(() {
       _pendingRecipientSubmission = pending;
@@ -1122,7 +1126,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     Map<MessageTransport, List<Contact>> deliverySuggestions,
   })
   _computeSuggestionPools() {
-    final allowAddressTargets = widget.allowAddressTargets;
+    final usesDeliverySuggestions =
+        widget.onDeliveryModeChanged != null &&
+        widget.suggestionScope != RecipientSuggestionScope.contacts;
     final hiddenAddresses = widget.availableChats
         .where(
           (chat) =>
@@ -1146,12 +1152,18 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final recipients = widget.recipients;
     final Set<String> nextDomains;
     final Set<String> nextAddresses;
-    if (!allowAddressTargets) {
+    if (!widget.allowAddressTargets || usesDeliverySuggestions) {
       nextDomains = const <String>{};
       nextAddresses = const <String>{};
     } else {
-      final domains = knownMessageTransportDomainHints()
-        ..addAll(widget.suggestionDomains);
+      final domains = <String>{
+        ...switch (widget.deliveryMode) {
+          RecipientDeliveryMode.email => defaultAddressAutocompleteDomains,
+          RecipientDeliveryMode.xmpp => xmppAddressDomainHints,
+          _ => knownMessageTransportDomainHints(),
+        },
+        ...widget.suggestionDomains,
+      };
       void addDomainFrom(String? address) {
         if (_isRoomNick(address)) return;
         if (_isExcludedMucServiceAddress(address)) return;
@@ -1168,7 +1180,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       for (final suggestion in widget.suggestionAddresses) {
         addDomainFrom(suggestion);
       }
-      for (final suggestion in _databaseSuggestionAddresses) {
+      for (final suggestion in widget.databaseSuggestionAddresses) {
         addDomainFrom(suggestion);
       }
       for (final chat in availableChats) {
@@ -1200,7 +1212,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       for (final suggestion in widget.suggestionAddresses) {
         addAddress(suggestion);
       }
-      for (final suggestion in _databaseSuggestionAddresses) {
+      for (final suggestion in widget.databaseSuggestionAddresses) {
         addAddress(suggestion);
       }
       for (final chat in availableChats) {
@@ -1220,7 +1232,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       availableChats: availableChats,
       domains: nextDomains,
       addresses: nextAddresses,
-      deliverySuggestions: widget.onDeliveryModeChanged == null
+      deliverySuggestions: !usesDeliverySuggestions
           ? const {}
           : {
               for (final transport in MessageTransport.values)
@@ -1243,7 +1255,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       final address = transport.validatedAddress(raw);
       if (address == null ||
           _isRoomNick(raw) ||
-          _isExcludedMucServiceAddress(raw) ||
+          _isExcludedMucServiceAddress(raw, transport: transport) ||
           _isOwnAddress(address) ||
           _isWelcomeThreadAddress(address) ||
           hiddenAddresses.contains(_normalizeAddress(address))) {
@@ -1365,8 +1377,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleManualEntry(_RecipientEntry entry, String value) async {
     final trimmed = value.trim();
-    if (_isRoomNick(trimmed)) return false;
     if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
+      if (_isRoomNick(trimmed)) return false;
       if (_isOwnAddress(trimmed)) {
         return false;
       }
@@ -1641,15 +1653,35 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final submission = Future<bool>.sync(() async {
       if (isAxiImServerAnnouncementRecipientTarget(target)) return false;
       _clearPendingRemoval();
+      final method = _entryTransport(entry);
+      final add = widget.onAddressWithTransportAdded;
       final raw = target.chat == null ? target.address : target.composeAddress;
       if (_isRoomNick(raw)) return false;
       final address = target.composeAddress;
       if (address == null) return false;
+      if (add != null) {
+        if (method == null ||
+            !_allowsEntry(method) ||
+            _isOwnAddress(address) ||
+            _isWelcomeThreadAddress(address)) {
+          return false;
+        }
+        if (!method.acceptsRecipientAddress(address)) {
+          ShadToaster.maybeOf(
+            context,
+          )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+          return false;
+        }
+      }
+      final transport = method ?? widget.deliveryMode?.transport;
       if (widget.suggestionScope.excludesRoomAddresses &&
+          !(widget.suggestionScope == RecipientSuggestionScope.contacts &&
+              transport == MessageTransport.xmpp) &&
           target.chat?.isXmppRoom != false &&
           !await canAddRecipientAddress(
             context,
             address,
+            transport: transport,
             knownRoom:
                 target.chat?.isXmppRoom == true ||
                 widget.availableChats.any(
@@ -1663,20 +1695,13 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         return false;
       }
       if (!isCurrent()) return false;
-      final add = widget.onAddressWithTransportAdded;
       if (add == null) {
         return _validateRecipient(target) &&
             await widget.onRecipientAdded!(address);
       }
-      if (_isOwnAddress(address) || _isWelcomeThreadAddress(address)) {
-        return false;
-      }
-      final method = _entryTransport(entry);
-      if (method == null || !_allowsEntry(method)) return false;
-      if (!method.acceptsRecipientAddress(address)) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+      if (method == null ||
+          method != _entryTransport(entry) ||
+          !_allowsEntry(method)) {
         return false;
       }
       return _validateRecipient(
@@ -1808,8 +1833,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   bool _isRoomNick(String? raw) => hasXmppRecipientResource(raw);
 
-  bool _isExcludedMucServiceAddress(String? address) =>
+  bool _isExcludedMucServiceAddress(
+    String? address, {
+    MessageTransport? transport,
+  }) =>
       widget.suggestionScope.excludesRoomAddresses &&
+      (transport ?? widget.deliveryMode?.transport) != MessageTransport.email &&
       isXmppMucServiceAddress(address, accountJid: widget.selfJid);
 
   String get _roomRecipientError =>

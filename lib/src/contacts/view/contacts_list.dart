@@ -10,7 +10,6 @@ import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
@@ -915,7 +914,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     MessageTransport transport,
   ) async {
     final rosters = _rosters;
-    if (rosters == null || _recipient != null || !address.isValidEmailAddress) {
+    if (rosters == null || _recipient != null) {
       return false;
     }
     final principal = normalizedBareAddressValue(
@@ -923,6 +922,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     );
     if (principal == null) return false;
 
+    final input = _addressController.text;
     var rosterAccount = _rosterAccount;
     if (transport.isXmpp && rosterAccount == null) {
       final availableRosters = [
@@ -942,7 +942,14 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       );
       if (!mounted || rosterAccount == null) return false;
     }
-    if (ModalRoute.of(context)?.isCurrent != true ||
+    if (transport.isXmpp &&
+        (rosterAccount == null ||
+            !await _checkRosterAddress(rosterAccount, address))) {
+      return false;
+    }
+    if (!mounted ||
+        _addressController.text != input ||
+        ModalRoute.of(context)?.isCurrent != true ||
         normalizedBareAddressValue(context.read<ProfileCubit>().state.jid) !=
             principal) {
       return false;
@@ -959,6 +966,43 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       _failure = null;
     });
     return true;
+  }
+
+  Future<bool> _checkRosterAddress(String account, String address) async {
+    try {
+      final room = await context.read<ContactsCubit>().isRosterRoom(
+        account,
+        address,
+      );
+      if (!mounted) return false;
+      if (!room) return true;
+      setState(() => _failure = ContactFailureReason.room);
+    } on XmppException {
+      if (mounted) {
+        setState(() => _failure = ContactFailureReason.rosterUnavailable);
+      }
+    }
+    return false;
+  }
+
+  Future<void> _changeRoster(String account) async {
+    final address = _recipient?.target.composeAddress;
+    if (_submission != null || account == _rosterAccount) return;
+    if (address != null) {
+      final check = _checkRosterAddress(account, address);
+      setState(() {
+        _submission = check;
+      });
+      try {
+        if (!await check || !mounted) return;
+      } finally {
+        if (mounted) setState(() => _submission = null);
+      }
+    }
+    setState(() {
+      _rosterAccount = account;
+      _failure = null;
+    });
   }
 
   void _removeRecipient(String key) {
@@ -1074,7 +1118,10 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final rosterAccount = _rosterAccount;
     final busy = _submission != null;
     final input = _addressController.text.trim();
-    final inputInvalid = input.isNotEmpty && !input.isValidEmailAddress;
+    final inputValid = transport?.acceptsRecipientAddress(input) == true;
+    final inputError = input.isNotEmpty && !inputValid
+        ? l10n.jidInputInvalid
+        : null;
     final offlineReason = _saveOfflineReason(
       transport == MessageTransport.xmpp && rosterAccount == null
           ? null
@@ -1094,8 +1141,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
         primaryButtonWidth: AxiButtonWidth.expand,
-        disabledReason:
-            offlineReason ?? (inputInvalid ? l10n.jidInputInvalid : null),
+        disabledReason: offlineReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
         callbackText: l10n.rosterAddTitle,
         loading: busy,
@@ -1104,7 +1150,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                 rosters == null ||
                 transport == null ||
                 offlineReason != null ||
-                (recipient == null && !input.isValidEmailAddress)
+                (recipient == null && !inputValid)
             ? null
             : () => _submit(transport),
         leadingSection: AxiModalSection.edge(
@@ -1114,7 +1160,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             headerLabel: l10n.contactsAddressLabel,
             inputHint: l10n.accessibilityNewContactLabel,
             inputController: _addressController,
-            inputError: inputInvalid ? l10n.jidInputInvalid : null,
+            inputError: inputError,
             maxRecipients: 1,
             deliveryMode: mode,
             deliveryModes: modes,
@@ -1123,7 +1169,8 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             availableChats: const [],
             databaseSuggestionAddresses: [
               for (final contact in items ?? const <ContactDirectoryEntry>[])
-                contact.address,
+                if (contact.supportsContactTransport(transport))
+                  contact.address,
             ],
             latestStatuses: const {},
             selfIdentity: const SelfAvatar(),
@@ -1177,10 +1224,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                           null,
                     ),
                 ],
-                onChanged: (account) => setState(() {
-                  _rosterAccount = account;
-                  _failure = null;
-                }),
+                onChanged: _changeRoster,
               ),
             ],
             if (error != null)

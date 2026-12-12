@@ -167,6 +167,7 @@ class _CalendarAvailabilityShareScreenState
   final FocusNode _xmppRecipientFocus = FocusNode();
   RecipientDeliveryMode _deliveryMode = RecipientDeliveryMode.xmpp;
   Future<void>? _sendRequest;
+  Future<Contact?>? _recipientMove;
   String? _errorMessage;
   bool _showPendingInputError = false;
   bool _hasCustomDraft = false;
@@ -282,7 +283,7 @@ class _CalendarAvailabilityShareScreenState
             onRecipientRemoved: _handleRecipientRemoved,
             onRecipientMoved: _handleRecipientMoved,
             onBack: _handleBackToEditor,
-            onSend: _handleSendPressed,
+            onSend: _recipientMove == null ? _handleSendPressed : null,
             tapRegionGroup: _recipientTextInputTapRegionGroup,
             inputController: _recipientInput,
             inputFocusNode: _recipientFocus,
@@ -523,11 +524,23 @@ class _CalendarAvailabilityShareScreenState
     ComposerRecipient recipient,
     MessageTransport transport,
   ) async {
-    final target = recipient.targetForTransport(transport);
-    final index = _recipients.indexOf(recipient);
-    if (target == null || index < 0 || _sendRequest != null) return false;
-    setState(() => _recipients[index] = recipient.withTarget(target));
-    return true;
+    if (_sendRequest != null || _recipientMove != null) return false;
+    final move = resolveRecipientMove(context, recipient, transport);
+    setState(() {
+      _recipientMove = move;
+    });
+    try {
+      final target = await move;
+      if (target == null || !mounted) return false;
+      final index = _recipients.indexWhere(
+        (item) => identical(item, recipient),
+      );
+      if (index < 0) return false;
+      setState(() => _recipients[index] = recipient.withTarget(target));
+      return true;
+    } finally {
+      if (mounted) setState(() => _recipientMove = null);
+    }
   }
 
   void _handleRecipientRemoved(String key) {
@@ -540,7 +553,8 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<void> _handleSendPressed() async {
-    if (_sendRequest != null ||
+    if (_recipientMove != null ||
+        _sendRequest != null ||
         context.read<DraftCubit>().state.isSendingOwner(_sendOwnerId)) {
       return;
     }
@@ -1177,7 +1191,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final Future<bool> Function(ComposerRecipient, MessageTransport)
   onRecipientMoved;
   final VoidCallback onBack;
-  final VoidCallback onSend;
+  final VoidCallback? onSend;
   final Object tapRegionGroup;
   final TextEditingController inputController;
   final FocusNode inputFocusNode;
@@ -1232,37 +1246,32 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
               ],
             ),
           ),
-          BlocSelector<ChatsCubit, ChatsState, List<String>>(
-            selector: (state) => state.recipientAddressSuggestions,
-            builder: (context, recipientAddressSuggestions) =>
-                RecipientChipsBar(
-                  presentation: RecipientChipsBarPresentation.form,
-                  autofocus: false,
-                  inputController: inputController,
-                  inputFocusNode: inputFocusNode,
-                  xmppInputController: xmppInputController,
-                  xmppInputFocusNode: xmppInputFocusNode,
-                  deliveryModes: deliveryModes,
-                  deliveryMode: deliveryMode,
-                  onDeliveryModeChanged: onDeliveryModeChanged,
-                  onRecipientMoved: onRecipientMoved,
-                  inputError: inputError,
-                  editingEnabled: !isBusy,
-                  recipients: recipients,
-                  availableChats: availableChats,
-                  rosterItems: rosterItems,
-                  databaseSuggestionAddresses: recipientAddressSuggestions,
-                  selfJid: chatsSelfJid,
-                  selfIdentity: selfIdentity,
-                  latestStatuses: const {},
-                  collapsedByDefault: false,
-                  readOnly: !allowAddressTargets,
-                  showSuggestionsWhenEmpty: true,
-                  horizontalPadding: 0,
-                  tapRegionGroup: tapRegionGroup,
-                  onAddressWithTransportAdded: onRecipientAdded,
-                  onRecipientRemoved: onRecipientRemoved,
-                ),
+          RecipientChipsBar(
+            presentation: RecipientChipsBarPresentation.form,
+            autofocus: false,
+            inputController: inputController,
+            inputFocusNode: inputFocusNode,
+            xmppInputController: xmppInputController,
+            xmppInputFocusNode: xmppInputFocusNode,
+            deliveryModes: deliveryModes,
+            deliveryMode: deliveryMode,
+            onDeliveryModeChanged: onDeliveryModeChanged,
+            onRecipientMoved: onRecipientMoved,
+            inputError: inputError,
+            editingEnabled: !isBusy,
+            recipients: recipients,
+            availableChats: availableChats,
+            rosterItems: rosterItems,
+            selfJid: chatsSelfJid,
+            selfIdentity: selfIdentity,
+            latestStatuses: const {},
+            collapsedByDefault: false,
+            readOnly: !allowAddressTargets,
+            showSuggestionsWhenEmpty: true,
+            horizontalPadding: 0,
+            tapRegionGroup: tapRegionGroup,
+            onAddressWithTransportAdded: onRecipientAdded,
+            onRecipientRemoved: onRecipientRemoved,
           ),
           if (errorMessage != null)
             Padding(
@@ -1510,7 +1519,7 @@ class _AvailabilityActionRow extends StatelessWidget {
   final bool isBusy;
   final String label;
   final VoidCallback onBack;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

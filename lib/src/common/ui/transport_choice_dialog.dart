@@ -185,7 +185,8 @@ Future<Contact?> composeTargetForProtocol(
   }
   if (!method.isXmpp || target.chat != null) return target;
   final address = target.composeAddress;
-  return address != null && await canAddRecipientAddress(context, address)
+  return address != null &&
+          await canAddRecipientAddress(context, address, transport: method)
       ? target
       : null;
 }
@@ -193,6 +194,7 @@ Future<Contact?> composeTargetForProtocol(
 Future<bool> canAddRecipientAddress(
   BuildContext context,
   String address, {
+  required MessageTransport? transport,
   bool knownRoom = false,
   String? roomError,
   bool Function()? isCurrent,
@@ -200,10 +202,11 @@ Future<bool> canAddRecipientAddress(
   try {
     final isRoom =
         knownRoom ||
-        isXmppMucServiceAddress(
-          address,
-          accountJid: context.read<ChatsCubit>().selfJid,
-        ) ||
+        transport == MessageTransport.xmpp &&
+            isXmppMucServiceAddress(
+              address,
+              accountJid: context.read<ChatsCubit>().selfJid,
+            ) ||
         await context.read<ChatsCubit>().composeRoomForAddress(address) != null;
     if (!context.mounted || isCurrent?.call() == false) return false;
     if (!isRoom) return true;

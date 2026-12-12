@@ -157,7 +157,7 @@ class DraftFormState extends State<DraftForm> {
   late Map<ComposerRecipientKey, DraftRecipientData> _draftRecipientsByKey;
   RecipientDeliveryMode? _selectedDeliveryMode;
   RecipientDeliveryMode? _rememberedDeliveryMode;
-  Future<bool>? _recipientMove;
+  Future<Contact?>? _recipientMove;
   late List<PendingAttachment> _pendingAttachments;
   final _loadingForwardIds = <String>{};
   late List<DraftForwardedBlock> _forwardedBlocks;
@@ -1183,24 +1183,21 @@ class DraftFormState extends State<DraftForm> {
     ComposerRecipient recipient,
     MessageTransport transport,
   ) async {
-    final target = recipient.targetForTransport(transport);
-    final address = target?.composeAddress;
     if (_recipientMove != null ||
         _preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         recipient.pinned ||
-        !recipient.available ||
-        target == null ||
-        address == null) {
+        !recipient.available) {
       return false;
     }
-    final operation = canAddRecipientAddress(context, address);
+    final operation = resolveRecipientMove(context, recipient, transport);
     setState(() {
       _recipientMove = operation;
     });
     try {
-      if (!await operation ||
+      final target = await operation;
+      if (target == null ||
           !mounted ||
           _preparingSend ||
           _savingDraft ||

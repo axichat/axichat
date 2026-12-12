@@ -100,13 +100,18 @@ class ContactsCubit extends Cubit<ContactsState> {
   Future<List<ConversationAccountChoice>> xmppRosterChoices() =>
       _xmppService.xmppConversationAccountChoices();
 
+  Future<bool> isRosterRoom(String accountJid, String peerJid) =>
+      _xmppService.isRosterRoom(accountJid: accountJid, peerJid: peerJid);
+
   Future<ContactActionState?> addContact({
     required String address,
     String? displayName,
     required MessageTransport transport,
     String? accountJid,
   }) async {
-    final normalized = _normalizedContactAddress(address);
+    final normalized = transport.acceptsRecipientAddress(address)
+        ? transport.addressKey(address)
+        : null;
     if (normalized == null) {
       final failure = ContactActionFailure(
         action: ContactActionType.addContact,
@@ -1068,6 +1073,15 @@ String? _trimmedText(String? value) {
     return null;
   }
   return trimmed;
+}
+
+extension ContactTransportSuggestions on ContactDirectoryEntry {
+  bool supportsContactTransport(MessageTransport? transport) =>
+      switch (transport) {
+        MessageTransport.email => hasEmailContact || address.isAxiJid,
+        MessageTransport.xmpp => hasXmppRoster || address.isAxiJid,
+        null => false,
+      };
 }
 
 String? _normalizedContactAddress(String address) {
