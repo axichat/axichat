@@ -69,7 +69,6 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
 
   Future<bool> addAccount({
     required String accountJid,
-    String? correctingAccountJid,
     required String password,
     required bool rememberPassword,
     String? hostOverride,
@@ -79,7 +78,6 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     operation: LinkedXmppAccountOperation.saving,
     accountJid: accountJid,
     run: () => _service.addAccount(
-      correctingAccountJid: correctingAccountJid,
       principalJid: state.principalJid,
       accountJid: accountJid,
       password: password,

@@ -215,7 +215,8 @@ class CalendarTransferService {
     } on FileSystemException {
       try {
         await file.delete();
-      } on FileSystemException {}
+      } on FileSystemException {
+      }
       rethrow;
     }
   }

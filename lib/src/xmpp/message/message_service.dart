@@ -808,16 +808,6 @@ bool _hasInvalidArchiveOrigin(mox.MessageEvent event, String? accountJid) {
   return fromBare != normalizedAccount && toBare != normalizedAccount;
 }
 
-bool _isDefaultDomainSystemMessage(Message message) {
-  final defaultDomain = EndpointConfig.defaultDomain.toLowerCase();
-  final sender = normalizedBareAddressValue(message.senderJid);
-  if (sender != defaultDomain) {
-    return false;
-  }
-  final chat = normalizedBareAddressValue(message.chatId);
-  return chat == defaultDomain;
-}
-
 bool _hasInvalidAxiImServerAnnouncementOrigin(
   mox.MessageEvent event,
   String? accountJid,
@@ -844,9 +834,7 @@ bool _isArchivedOrOfflineMessage(mox.MessageEvent event) {
 }
 
 Message _normalizeDefaultDomainSystemMessage(Message message) {
-  if (!_isDefaultDomainSystemMessage(message)) {
-    return message;
-  }
+  if (!isAxiImServerAnnouncementJid(message.senderJid)) return message;
   final trimmedBody = message.body?.trim();
   final normalizedBody = trimmedBody == null || trimmedBody.isEmpty
       ? null
@@ -2403,7 +2391,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     milliseconds: 500,
   );
   bool _mdsDisplayedSnapshotInFlight = false;
-  final Map<String, MdsDisplayedPayload> _pendingMdsDisplayedByChat =
+  final Map<String, MdsDisplayedPayload> _pendingMdsDisplayedByPeer =
       <String, MdsDisplayedPayload>{};
   final Set<({String chatId, String messageId, String? body})>
   _pendingLinkMediaResolutionKeys =
@@ -5020,9 +5008,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!snapshot.isSuccess) {
         return;
       }
-      final remoteByChat = <String, MdsDisplayedPayload>{};
+      final remoteByPeer = <String, MdsDisplayedPayload>{};
       for (final payload in snapshot.items) {
-        if (isInternalArchiveStorageJid(payload.chatId)) {
+        if (isInternalArchiveStorageJid(payload.itemId)) {
           await manager.retractDisplayed(payload.itemId);
           continue;
         }
@@ -5030,18 +5018,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (normalizedPayload == null) {
           continue;
         }
-        remoteByChat[normalizedPayload.chatId] = normalizedPayload;
+        remoteByPeer[normalizedPayload.itemId] = normalizedPayload;
         await _applyMdsDisplayedPayload(normalizedPayload);
       }
       if (snapshot.isComplete) {
         manager.cache.clear();
       }
-      for (final payload in remoteByChat.values) {
+      for (final payload in remoteByPeer.values) {
         manager.cache[payload.itemId] = payload;
       }
       if (snapshot.isComplete) {
         await _repairMdsDisplayedSnapshot(
-          remoteByChat: remoteByChat,
+          remoteByPeer: remoteByPeer,
           manager: manager,
         );
         if (stream == _bootstrapOperationEpoch) {
@@ -7032,9 +7020,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     message = message.copyWith(
       timestamp: message.timestamp ?? DateTime.timestamp(),
     );
-    if (isPrincipalAccount) {
+    final isServerThread =
+        isPrincipalAccount && chat.isAxiImServerAnnouncementThread;
+    if (isServerThread) {
       message = _normalizeDefaultDomainSystemMessage(message);
-    } else {
+    } else if (!isPrincipalAccount) {
       final senderJid = normalizedBareAddressValue(message.senderJid);
       if (senderJid == null) {
         return LinkedXmppIngestionOutcome.protocolOnly;
@@ -7068,8 +7058,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         body: resolvedMetadata.xmppAttachmentCaption(message.body),
       );
     }
-    final axiWelcomeDuplicateKey = isPrincipalAccount
-        ? _axiWelcomeDuplicateKeyForEvent(message, event)
+    final axiWelcomeDuplicateKey =
+        isServerThread && _isArchivedOrOfflineMessage(event)
+        ? _axiWelcomeDuplicateKey(message)
         : null;
     final stableScope = message.chatId;
 
@@ -7475,7 +7466,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     await _applyPendingOutboundMessageStatusesForChat(message.chatId);
     if (isPrincipalAccount) {
-      await _applyPendingMdsDisplayedForChat(message.chatId);
+      await _applyPendingMdsDisplayedForChat(chat);
       await _applyPendingSelfDisplayedMarkersForChat(message.chatId);
       await _applyPendingInboundReactionsForMessage(message);
       await _applyPendingInboundPinMutationsForMessage(message);
@@ -8144,25 +8135,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   String? _axiWelcomeDuplicateKey(Message message) {
-    if (!_isDefaultDomainSystemMessage(message)) {
-      return null;
-    }
+    if (!isAxiImServerAnnouncementJid(message.senderJid)) return null;
     final body = message.body?.trim();
     final timestamp = message.timestamp?.toUtc();
     if (body == null || body.isEmpty || timestamp == null) {
       return null;
     }
     return '${timestamp.toIso8601String()}|$body';
-  }
-
-  String? _axiWelcomeDuplicateKeyForEvent(
-    Message message,
-    mox.MessageEvent event,
-  ) {
-    if (!_isArchivedOrOfflineMessage(event)) {
-      return null;
-    }
-    return _axiWelcomeDuplicateKey(message);
   }
 
   bool _axiWelcomeDuplicateKeySeen(String key) {
@@ -8207,19 +8186,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String stableScope,
     String? stableKey,
-    String? axiWelcomeDuplicateKey,
+    required String? axiWelcomeDuplicateKey,
   }) async {
-    final resolvedAxiWelcomeDuplicateKey =
-        axiWelcomeDuplicateKey ??
-        _axiWelcomeDuplicateKeyForEvent(message, event);
     if (event.encryptionError == null) {
       if (stableKey != null && _stableKeySeen(stableScope, stableKey)) {
         return true;
       }
-      if (resolvedAxiWelcomeDuplicateKey != null) {
-        if (_axiWelcomeDuplicateKeySeen(resolvedAxiWelcomeDuplicateKey)) {
-          return true;
-        }
+      if (axiWelcomeDuplicateKey != null &&
+          _axiWelcomeDuplicateKeySeen(axiWelcomeDuplicateKey)) {
+        return true;
       }
     }
     final existing = await _dbOpReturning<XmppDatabase, Message?>(
@@ -8228,13 +8203,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (existing != null) {
       return true;
     }
-    if (resolvedAxiWelcomeDuplicateKey == null) {
+    if (axiWelcomeDuplicateKey == null) {
       return false;
     }
-    return _hasStoredAxiWelcomeDuplicate(
-      message,
-      resolvedAxiWelcomeDuplicateKey,
-    );
+    return _hasStoredAxiWelcomeDuplicate(message, axiWelcomeDuplicateKey);
   }
 
   Future<Iterable<Message>> _storedRoomMessageMatches(
@@ -8580,8 +8552,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final chat = await _dbOpReturning<XmppDatabase, Chat?>(
         (db) => db.getChat(updatedMessage.chatId),
       );
-      if (sameBareAddress(chat?.accountJid, myJid)) {
-        await _applyPendingMdsDisplayedForChat(updatedMessage.chatId);
+      if (chat != null && sameBareAddress(chat.accountJid, myJid)) {
+        await _applyPendingMdsDisplayedForChat(chat);
         await _applyPendingInboundReactionsForMessage(updatedMessage);
         await _applyPendingInboundPinMutationsForMessage(updatedMessage);
       }
@@ -10190,10 +10162,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _ensurePendingPinSyncLoaded();
       await _normalizeActivePinnedMessageAliasesForChat(normalizedChat);
       try {
-        await _ensureSharedPinArchiveBootstrapped(
-          chatId: normalizedChat,
-          chat: chat,
-        );
+        await _ensureSharedPinArchiveBootstrapped(chat);
       } on XmppAbortedException {
         _log.fine(_pinArchiveBootstrapAbortedLog);
       } on Exception catch (error, stackTrace) {
@@ -10408,12 +10377,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (epoch != lifecycleEpoch) throw XmppAbortedException();
         continue;
       }
-      final peer = validatedBareAddress(item.chatId)?.toLowerCase();
+      final peer = normalizedAddressValue(item.chatId);
       if (peer == null) throw XmppSyncIncompleteException();
       final mailbox = item.emailAccountJid;
       final account = mailbox == null
           ? principal
-          : validatedBareAddress(mailbox)?.toLowerCase();
+          : MessageCollectionSyncPayload.normalizeMailbox(mailbox);
       if (account == null || (mailbox != null && account == principal)) {
         continue;
       }
@@ -10470,7 +10439,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppDatabase db,
     String localChatId,
     MessageCollectionSyncPayload payload,
-  ) async {
+  ) => db.transaction(() async {
     await db.applyMessageCollectionMembershipMutation(
       collectionId: payload.collectionId,
       chatId: localChatId,
@@ -10494,7 +10463,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       deltaAccountId: null,
       deltaMsgId: null,
     );
-  }
+  });
 
   static final _pendingFolderReferencesKey = XmppStateStore.registerKey(
     'pending_folder_references',
@@ -10579,21 +10548,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.getChat(entry.chatId),
     );
     final principalJid = validatedBareAddress(myJid)?.toLowerCase();
-    final accountJid = validatedBareAddress(chat?.accountJid)?.toLowerCase();
-    final wireChatJid = validatedBareAddress(chat?.peerJid)?.toLowerCase();
-    if (chat == null ||
-        principalJid == null ||
-        accountJid == null ||
+    if (chat == null || principalJid == null || chat.isDetachedArchive) {
+      return null;
+    }
+    final isEmail = _isEmailMessageCollectionEntry(chat, entry);
+    final accountJid = isEmail
+        ? MessageCollectionSyncPayload.normalizeMailbox(chat.accountJid)
+        : validatedAccountAddress(chat.accountJid)?.toLowerCase();
+    final wireChatJid = isEmail
+        ? MessageCollectionSyncPayload.normalizeMailbox(chat.peerJid)
+        : validatedBareAddress(chat.peerJid)?.toLowerCase();
+    if (accountJid == null ||
         wireChatJid == null ||
         isInternalArchiveStorageJid(wireChatJid)) {
       return null;
     }
-    final emailReference = _wireMessageCollectionEmailReference(
-      entry.messageReferenceId,
-    );
-    final isEmail = _isEmailMessageCollectionEntry(chat, entry);
     final wireReference = isEmail
-        ? emailReference
+        ? MessageCollectionSyncPayload.normalizeEmailReference(
+            entry.messageReferenceId,
+          )
         : _wireMessageCollectionReferenceForEntry(entry);
     if (!isEmail && accountJid != principalJid) {
       return null;
@@ -10617,12 +10590,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       emailAccountJid: accountJid == principalJid ? null : accountJid,
       messageReferenceId: wireReference,
       messageStanzaId: !isEmail
-          ? _wireMessageCollectionXmppReference(entry.messageStanzaId)
+          ? MessageCollectionSyncPayload.normalizeXmppReference(
+              entry.messageStanzaId,
+            )
           : null,
       messageOriginId: isEmail ? wireReference : null,
       messageMucStanzaId: isEmail
           ? null
-          : _wireMessageCollectionXmppReference(entry.messageMucStanzaId),
+          : MessageCollectionSyncPayload.normalizeXmppReference(
+              entry.messageMucStanzaId,
+            ),
       updatedAt: entry.addedAt.toUtc(),
       active: entry.active,
       sourceId: await _ensureMessageCollectionSyncSourceId(),
@@ -10633,7 +10610,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Chat chat,
     MessageCollectionMembershipEntry entry,
   ) {
-    final emailReference = _wireMessageCollectionEmailReference(
+    final emailReference = MessageCollectionSyncPayload.normalizeEmailReference(
       entry.messageReferenceId,
     );
     return chat.defaultTransport.isEmail ||
@@ -10648,43 +10625,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   String? _wireMessageCollectionReferenceForEntry(
     MessageCollectionMembershipEntry entry,
   ) {
-    if (entry.deltaMsgId != null || entry.deltaAccountId != null) {
-      return _wireMessageCollectionEmailReference(entry.messageReferenceId);
-    }
     final reference = entry.messageReferenceId.trim();
     final mucStanzaId = entry.messageMucStanzaId?.trim();
     if (mucStanzaId != null &&
         mucStanzaId.isNotEmpty &&
         reference == mucStanzaId) {
-      return _wireMessageCollectionXmppReference(mucStanzaId);
+      return MessageCollectionSyncPayload.normalizeXmppReference(mucStanzaId);
     }
     final stanzaId = entry.messageStanzaId?.trim();
     if (stanzaId == null || stanzaId.isEmpty) {
       if (reference == entry.messageOriginId?.trim()) {
         return null;
       }
-      return _wireMessageCollectionXmppReference(reference);
+      return MessageCollectionSyncPayload.normalizeXmppReference(reference);
     }
-    return _wireMessageCollectionXmppReference(stanzaId);
-  }
-
-  String? _wireMessageCollectionXmppReference(String? value) {
-    final normalized = normalizeWireMessageReferenceValue(value);
-    if (normalized == null || isLegacyWireMessageReferenceValue(normalized)) {
-      return null;
-    }
-    return normalized;
-  }
-
-  String? _wireMessageCollectionEmailReference(String? value) {
-    final genuine = genuineEmailMessageId(value);
-    final normalized = normalizeWireMessageReferenceValue(genuine);
-    if (normalized == null ||
-        !normalized.contains('@') ||
-        isLegacyWireMessageReferenceValue(normalized)) {
-      return null;
-    }
-    return normalized;
+    return MessageCollectionSyncPayload.normalizeXmppReference(stanzaId);
   }
 
   Future<List<MessageCollectionMembershipEntry>>
@@ -11170,7 +11125,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _applyMdsDisplayedPayload(event.payload);
       })
       ..registerHandler<MdsDisplayedRetractedEvent>((event) async {
-        _pendingMdsDisplayedByChat.remove(event.chatId.trim());
+        _pendingMdsDisplayedByPeer.remove(
+          MessageTransport.xmpp.addressKey(event.chatId),
+        );
       })
       ..registerHandler<InboundGroupchatMucStanzaIdEvent>((event) async {
         await _hydrateInboundGroupchatMucStanzaId(event);
@@ -14940,7 +14897,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _repairMdsDisplayedSnapshot({
-    required Map<String, MdsDisplayedPayload> remoteByChat,
+    required Map<String, MdsDisplayedPayload> remoteByPeer,
     required MdsDisplayedPubSubManager manager,
   }) async {
     final accountJid = myJid;
@@ -14962,10 +14919,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             XmppDatabase,
             ({MdsDisplayedPayload payload, Message message})?
           >((db) async {
-            final frontier = await _localMdsPublishFrontierForChat(
-              db,
-              chat.chatId,
-            );
+            final frontier = await _localMdsPublishFrontierForChat(db, chat);
             if (frontier == null ||
                 await _isStoredMdsCursorStrictlyAheadOfLocalFrontier(
                   db,
@@ -14978,7 +14932,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (local == null) {
         continue;
       }
-      var remote = remoteByChat[local.payload.chatId];
+      var remote = remoteByPeer[local.payload.itemId];
       if (remote == null) {
         final check = await manager.readItem(local.payload.itemId);
         if (myJid != accountJid || !check.success) continue;
@@ -14993,19 +14947,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final published = await manager.publishDisplayed(local.payload);
       if (published) {
-        await _saveMdsDisplayedCursor(
-          payload: local.payload,
-          messageId: local.message.stanzaID,
-        );
+        await _saveMdsDisplayedCursor(local);
       }
     }
   }
 
-  Future<void> _publishMdsDisplayedForChat(
-    String chatId, {
-    MdsDisplayedPubSubManager? managerOverride,
-    bool managerReady = false,
-  }) async {
+  Future<void> _publishMdsDisplayedForChat(String chatId) async {
     try {
       final normalizedChatId = chatId.trim();
       final accountJid = myJid;
@@ -15027,10 +14974,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 !chat.ownsXmppAccount(accountJid)) {
               return null;
             }
-            final frontier = await _localMdsPublishFrontierForChat(
-              db,
-              normalizedChatId,
-            );
+            final frontier = await _localMdsPublishFrontierForChat(db, chat);
             if (frontier == null ||
                 await _isStoredMdsCursorAtOrAheadOfLocalFrontier(
                   db,
@@ -15043,15 +14987,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (local == null) {
         return;
       }
-      final manager = managerOverride ?? _mdsDisplayedManager;
+      final manager = _mdsDisplayedManager;
       if (manager == null) {
         return;
       }
-      if (!managerReady) {
-        await manager.ensureNode();
-        await manager.subscribe();
-      }
-      final remote = manager.cache[local.payload.chatId];
+      await manager.ensureNode();
+      await manager.subscribe();
+      final remote = manager.cache[local.payload.itemId];
       if (remote != null &&
           !await _isLocalMdsDisplayedCursorNewerThanRemote(
             remote: remote,
@@ -15063,127 +15005,122 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!published) {
         return;
       }
-      await _saveMdsDisplayedCursor(
-        payload: local.payload,
-        messageId: local.message.stanzaID,
-      );
+      await _saveMdsDisplayedCursor(local);
     } on XmppAbortedException {
       return;
     }
   }
 
-  Future<bool> _applyMdsDisplayedPayload(
-    MdsDisplayedPayload payload, {
-    bool allowQueue = true,
-  }) async {
+  Future<void> _applyMdsDisplayedPayload(MdsDisplayedPayload payload) async {
     final accountJid = myJid;
-    if (accountJid == null) {
-      return false;
-    }
-    if (isInternalArchiveStorageJid(payload.chatId)) {
+    if (accountJid == null) return;
+    if (isInternalArchiveStorageJid(payload.itemId)) {
       await _mdsDisplayedManager?.retractDisplayed(payload.itemId);
-      return false;
+      return;
     }
     final normalized = _normalizedMdsDisplayedPayload(payload);
-    if (normalized == null) {
-      return false;
-    }
+    if (normalized == null) return;
+    final peerJid = normalized.itemId;
     final result =
-        await _dbOpReturning<XmppDatabase, ({bool resolved, int updatedRows})>((
-          db,
-        ) async {
-          final chat = await db.getChat(normalized.chatId);
+        await _dbOpReturning<
+          XmppDatabase,
+          ({bool resolved, String? updatedChatId})
+        >((db) async {
+          final chat = await db.getAccountChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+          );
           if (chat == null) {
-            return (resolved: false, updatedRows: 0);
+            return (resolved: false, updatedChatId: null);
           }
-          if (chat.type != ChatType.chat || !chat.ownsXmppAccount(accountJid)) {
-            return (resolved: true, updatedRows: 0);
-          }
-          final peerJid = normalizedBareAddressValue(chat.peerJid);
-          if (peerJid == null) {
-            return (resolved: true, updatedRows: 0);
+          if (chat.type != ChatType.chat ||
+              chat.isDetachedArchive ||
+              !chat.ownsXmppAccount(accountJid)) {
+            return (resolved: true, updatedChatId: null);
           }
           final target = await db.getMessageByServerStanzaId(
-            chatId: normalized.chatId,
+            chatId: chat.chatId,
             serverStanzaId: normalized.serverStanzaId,
             serverStanzaBy: normalized.serverStanzaBy,
           );
           if (target == null) {
-            return (resolved: false, updatedRows: 0);
+            return (resolved: false, updatedChatId: null);
           }
-          final local = await _effectiveMdsDisplayedCursorForChat(
-            db,
-            normalized.chatId,
-          );
+          final local = await _effectiveMdsDisplayedCursorForChat(db, chat);
           if (local != null) {
             final comparison = await db.compareChatMessageTimelineOrder(
-              chatId: normalized.chatId,
+              chatId: chat.chatId,
               leftMessageId: target.stanzaID,
-              rightMessageId: local.message.stanzaID,
+              rightMessageId: local.stanzaID,
             );
             if (comparison == null || comparison <= 0) {
-              return (resolved: true, updatedRows: 0);
+              return (resolved: true, updatedChatId: null);
             }
           }
           final updatedRows = await db.markMessagesStatusThrough(
             messageId: target.stanzaID,
-            chatId: normalized.chatId,
+            chatId: chat.chatId,
             senderJid: peerJid,
             displayed: true,
             includeEmailBacked: false,
           );
           await db.upsertMdsDisplayedCursor(
-            chatId: normalized.chatId,
+            chatId: chat.chatId,
             serverStanzaId: normalized.serverStanzaId,
             serverStanzaBy: normalized.serverStanzaBy,
             messageStanzaId: target.stanzaID,
           );
-          return (resolved: true, updatedRows: updatedRows);
+          return (
+            resolved: true,
+            updatedChatId: updatedRows > 0 ? chat.chatId : null,
+          );
         });
     if (!result.resolved) {
-      if (allowQueue) {
-        _pendingMdsDisplayedByChat[normalized.chatId] = normalized;
-      }
-      return false;
+      _pendingMdsDisplayedByPeer[peerJid] = normalized;
+      return;
     }
-    _pendingMdsDisplayedByChat.remove(normalized.chatId);
-    if (result.updatedRows > 0) {
-      await _updateUnreadCountForChat(normalized.chatId);
+    _pendingMdsDisplayedByPeer.remove(peerJid);
+    if (result.updatedChatId case final chatId?) {
+      await _updateUnreadCountForChat(chatId);
     }
-    return true;
   }
 
-  Future<void> _applyPendingMdsDisplayedForChat(String chatId) async {
-    final normalizedChatId = chatId.trim();
-    if (normalizedChatId.isEmpty) {
+  Future<void> _applyPendingMdsDisplayedForChat(Chat chat) async {
+    if (_pendingMdsDisplayedByPeer.isEmpty ||
+        chat.type != ChatType.chat ||
+        chat.isDetachedArchive) {
       return;
     }
-    final pending = _pendingMdsDisplayedByChat[normalizedChatId];
-    if (pending == null) {
-      return;
-    }
+    final peerJid = MessageTransport.xmpp.addressKey(chat.peerJid);
+    if (peerJid == null) return;
+    final pending = _pendingMdsDisplayedByPeer[peerJid];
+    if (pending == null) return;
     final account = myJid;
-    if (!protocolActionsReady || account == null) return;
+    if (!protocolActionsReady ||
+        account == null ||
+        !chat.ownsXmppAccount(account)) {
+      return;
+    }
     final target = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByServerStanzaId(
-        chatId: normalizedChatId,
+        chatId: chat.chatId,
         serverStanzaId: pending.serverStanzaId,
         serverStanzaBy: pending.serverStanzaBy,
       ),
     );
     if (target == null ||
         myJid != account ||
-        !identical(_pendingMdsDisplayedByChat[normalizedChatId], pending)) {
+        !identical(_pendingMdsDisplayedByPeer[peerJid], pending)) {
       return;
     }
     final read = await _mdsDisplayedManager?.readItem(pending.itemId);
     if (myJid != account ||
         read == null ||
         !read.success ||
-        !identical(_pendingMdsDisplayedByChat[normalizedChatId], pending)) {
+        !identical(_pendingMdsDisplayedByPeer[peerJid], pending)) {
       return;
     }
-    _pendingMdsDisplayedByChat.remove(normalizedChatId);
+    _pendingMdsDisplayedByPeer.remove(peerJid);
     if (read.item case final current?) await _applyMdsDisplayedPayload(current);
   }
 
@@ -15195,18 +15132,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (normalizedRemote == null) {
       return true;
     }
+    if (normalizedRemote.itemId != local.payload.itemId) return false;
     final result = await _dbOpReturning<XmppDatabase, bool>((db) async {
       final remoteTarget = await db.getMessageByServerStanzaId(
-        chatId: normalizedRemote.chatId,
+        chatId: local.message.chatId,
         serverStanzaId: normalizedRemote.serverStanzaId,
         serverStanzaBy: normalizedRemote.serverStanzaBy,
       );
       if (remoteTarget == null) {
-        _pendingMdsDisplayedByChat[normalizedRemote.chatId] = normalizedRemote;
+        _pendingMdsDisplayedByPeer[normalizedRemote.itemId] = normalizedRemote;
         return false;
       }
       final comparison = await db.compareChatMessageTimelineOrder(
-        chatId: normalizedRemote.chatId,
+        chatId: local.message.chatId,
         leftMessageId: local.message.stanzaID,
         rightMessageId: remoteTarget.stanzaID,
       );
@@ -15215,20 +15153,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return result;
   }
 
-  Future<void> _saveMdsDisplayedCursor({
-    required MdsDisplayedPayload payload,
-    required String messageId,
-  }) async {
-    final normalized = _normalizedMdsDisplayedPayload(payload);
+  Future<void> _saveMdsDisplayedCursor(
+    ({MdsDisplayedPayload payload, Message message}) local,
+  ) async {
+    final normalized = _normalizedMdsDisplayedPayload(local.payload);
     if (normalized == null) {
       return;
     }
     await _dbOp<XmppDatabase>(
       (db) => db.upsertMdsDisplayedCursor(
-        chatId: normalized.chatId,
+        chatId: local.message.chatId,
         serverStanzaId: normalized.serverStanzaId,
         serverStanzaBy: normalized.serverStanzaBy,
-        messageStanzaId: messageId,
+        messageStanzaId: local.message.stanzaID,
       ),
     );
   }
@@ -15253,96 +15190,66 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppDatabase db,
     ({MdsDisplayedPayload payload, Message message}) local,
   ) async {
-    final stored = await db.getMdsDisplayedCursor(local.payload.chatId);
-    if (stored == null) {
-      return -1;
-    }
-    final storedPayload = _payloadForStoredMdsCursor(stored);
-    if (storedPayload == null) {
-      return -1;
-    }
+    final stored = await _storedMdsDisplayedMessage(db, local.message.chatId);
+    if (stored == null) return -1;
     return db.compareChatMessageTimelineOrder(
-      chatId: local.payload.chatId,
-      leftMessageId: stored.message.stanzaID,
+      chatId: local.message.chatId,
+      leftMessageId: stored.stanzaID,
       rightMessageId: local.message.stanzaID,
     );
   }
 
   Future<({MdsDisplayedPayload payload, Message message})?>
-  _localMdsPublishFrontierForChat(XmppDatabase db, String chatId) async {
-    final normalizedChatId = chatId.trim();
-    if (normalizedChatId.isEmpty) {
-      return null;
-    }
+  _localMdsPublishFrontierForChat(XmppDatabase db, Chat chat) async {
     final accountJid = myJid;
-    if (accountJid == null) {
-      return null;
-    }
-    final chat = await db.getChat(normalizedChatId);
-    if (chat == null ||
+    if (accountJid == null ||
         chat.type != ChatType.chat ||
         !chat.ownsXmppAccount(accountJid)) {
       return null;
     }
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    if (peerJid == null) {
-      return null;
-    }
+    final peerJid = MessageTransport.xmpp.addressKey(chat.peerJid);
+    if (peerJid == null) return null;
     final inbound = await db.getLatestDisplayedInboundMdsFrontier(
-      chatId: normalizedChatId,
+      chatId: chat.chatId,
       senderJid: peerJid,
     );
-    final inboundPayload = inbound == null
-        ? null
-        : _mdsDisplayedPayloadForMessage(normalizedChatId, inbound);
-    if (inbound == null || inboundPayload == null) {
-      return null;
-    }
-    return (payload: inboundPayload, message: inbound);
+    if (inbound == null) return null;
+    final payload = _mdsDisplayedPayloadForMessage(peerJid, inbound);
+    if (payload == null) return null;
+    return (payload: payload, message: inbound);
   }
 
-  Future<({MdsDisplayedPayload payload, Message message})?>
-  _effectiveMdsDisplayedCursorForChat(XmppDatabase db, String chatId) async {
-    final normalizedChatId = chatId.trim();
-    if (normalizedChatId.isEmpty) {
-      return null;
-    }
-    final stored = await db.getMdsDisplayedCursor(normalizedChatId);
-    final storedPayload = stored == null
-        ? null
-        : _payloadForStoredMdsCursor(stored);
-    final inbound = await _localMdsPublishFrontierForChat(db, normalizedChatId);
-    if (stored != null && storedPayload != null && inbound != null) {
-      final comparison = await db.compareChatMessageTimelineOrder(
-        chatId: normalizedChatId,
-        leftMessageId: stored.message.stanzaID,
-        rightMessageId: inbound.message.stanzaID,
-      );
-      if (comparison == null || comparison >= 0) {
-        return (payload: storedPayload, message: stored.message);
-      }
-      return inbound;
-    }
-    if (stored != null && storedPayload != null) {
-      return (payload: storedPayload, message: stored.message);
-    }
-    if (inbound != null) {
-      return inbound;
-    }
-    return null;
+  Future<Message?> _effectiveMdsDisplayedCursorForChat(
+    XmppDatabase db,
+    Chat chat,
+  ) async {
+    final stored = await _storedMdsDisplayedMessage(db, chat.chatId);
+    final inbound = await _localMdsPublishFrontierForChat(db, chat);
+    if (stored == null) return inbound?.message;
+    if (inbound == null) return stored;
+    final comparison = await db.compareChatMessageTimelineOrder(
+      chatId: chat.chatId,
+      leftMessageId: stored.stanzaID,
+      rightMessageId: inbound.message.stanzaID,
+    );
+    return comparison == null || comparison >= 0 ? stored : inbound.message;
   }
 
-  MdsDisplayedPayload? _payloadForStoredMdsCursor(MdsDisplayedCursor stored) =>
-      _normalizedMdsDisplayedPayload(
-        MdsDisplayedPayload(
-          chatId: stored.chatId,
-          serverStanzaId: stored.serverStanzaId,
-          serverStanzaBy: stored.serverStanzaBy,
-        ),
-      );
+  Future<Message?> _storedMdsDisplayedMessage(
+    XmppDatabase db,
+    String chatId,
+  ) async {
+    final stored = await db.getMdsDisplayedCursor(chatId);
+    if (stored == null ||
+        stored.serverStanzaId.trim().isEmpty ||
+        !sameBareAddress(stored.serverStanzaBy, myJid)) {
+      return null;
+    }
+    return stored.message;
+  }
 
   MdsDisplayedPayload? _mdsDisplayedPayloadForMessage(
-    String chatId,
+    String peerJid,
     Message message,
   ) {
     final serverStanzaId = message.serverStanzaId?.trim();
@@ -15355,7 +15262,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return _normalizedMdsDisplayedPayload(
       MdsDisplayedPayload(
-        chatId: chatId,
+        chatId: peerJid,
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaBy,
       ),
@@ -15369,20 +15276,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (accountJid == null || accountJid.isEmpty) {
       return null;
     }
-    if (isInternalArchiveStorageJid(payload.chatId)) {
+    if (isInternalArchiveStorageJid(payload.itemId)) {
       return null;
     }
-    final normalizedChatId = normalizedBareAddressValue(payload.chatId);
-    final serverStanzaBy = normalizedBareAddressValue(payload.serverStanzaBy);
+    final peerJid = MessageTransport.xmpp.addressKey(payload.itemId);
+    final serverStanzaBy = MessageTransport.xmpp.addressKey(
+      payload.serverStanzaBy,
+    );
     final serverStanzaId = payload.serverStanzaId.trim();
-    if (normalizedChatId == null ||
+    if (peerJid == null ||
         serverStanzaId.isEmpty ||
         serverStanzaBy == null ||
         !sameNormalizedAddressValue(serverStanzaBy, accountJid)) {
       return null;
     }
     return MdsDisplayedPayload(
-      chatId: normalizedChatId,
+      chatId: peerJid,
       serverStanzaId: serverStanzaId,
       serverStanzaBy: serverStanzaBy,
     );
@@ -17912,7 +17821,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _capabilityRequests.clear();
     _capabilityCacheLoaded = false;
     _pendingOutboundMessageStatusesByChat.clear();
-    _pendingMdsDisplayedByChat.clear();
+    _pendingMdsDisplayedByPeer.clear();
     _pendingSelfDisplayedMarkersByChat.clear();
     _pendingReadMarkersByChat.clear();
     _pendingInboundAcknowledgementsByTarget.clear();
@@ -20610,20 +20519,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return to;
   }
 
-  Future<void> _ensureSharedPinArchiveBootstrapped({
-    required String chatId,
-    required Chat? chat,
-  }) async {
-    if (await _sharedPinArchiveBootstrapComplete(chatId)) {
+  Future<void> _ensureSharedPinArchiveBootstrapped(Chat chat) async {
+    final peerJid = _mamPeerJid(chat);
+    if (peerJid == null ||
+        await _sharedPinArchiveBootstrapComplete(chat.chatId)) {
       return;
     }
-    if (chat == null) return;
-    final chatType = chat.type;
-    final isMuc = chatType == ChatType.groupChat;
-    if (!await _canFetchArchiveForChat(chatId: chatId, chatType: chatType)) {
+    if (!await _canFetchArchiveForChat(chatId: peerJid, chatType: chat.type)) {
       return;
     }
-    final syncSession = _pinSyncSession(chatId);
+    final isMuc = chat.type == ChatType.groupChat;
+    final syncSession = _pinSyncSession(chat.chatId);
     if (!syncSession.markArchiveBootstrapInFlight()) {
       return;
     }
@@ -20633,12 +20539,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       while (true) {
         final result = before.isEmpty
             ? await fetchLatestFromArchive(
-                jid: chatId,
+                jid: peerJid,
                 pageSize: _sharedPinBootstrapPageSize,
                 isMuc: isMuc,
               )
             : await fetchBeforeFromArchive(
-                jid: chatId,
+                jid: peerJid,
                 before: before,
                 pageSize: _sharedPinBootstrapPageSize,
                 isMuc: isMuc,
@@ -20654,7 +20560,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         before = nextBefore;
       }
       if (completed) {
-        await _markSharedPinArchiveBootstrapComplete(chatId);
+        await _markSharedPinArchiveBootstrapComplete(chat.chatId);
       }
     } finally {
       syncSession.archiveBootstrapInFlight = false;

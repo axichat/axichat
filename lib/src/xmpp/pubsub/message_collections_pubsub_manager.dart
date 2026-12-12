@@ -5,7 +5,6 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
@@ -119,15 +118,9 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     final collectionId = _normalizeCollectionId(
       node.attributes[_collectionIdAttr]?.toString(),
     );
-    final chatId = _normalizeChatJid(node.attributes[_chatJidAttr]?.toString());
     final rawEmailAccount = node.attributes[_emailAccountAttr]?.toString();
-    final emailAccountJid = rawEmailAccount == null
-        ? null
-        : _normalizeChatJid(rawEmailAccount)?.toLowerCase();
-    if (rawEmailAccount != null &&
-        (emailAccountJid == null || !emailAccountJid.isValidEmailAddress)) {
-      return null;
-    }
+    final emailAccountJid = normalizeMailbox(rawEmailAccount);
+    if (rawEmailAccount != null && emailAccountJid == null) return null;
     final rawMessageReferenceId = node.attributes[_messageReferenceIdAttr]
         ?.toString();
     final rawMessageStanzaId = node.attributes[_messageStanzaIdAttr]
@@ -136,8 +129,8 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
         ?.toString();
     final rawMessageMucStanzaId = node.attributes[_messageMucStanzaIdAttr]
         ?.toString();
-    final messageStanzaId = _parseXmppReference(rawMessageStanzaId);
-    final messageMucStanzaId = _parseXmppReference(rawMessageMucStanzaId);
+    final messageStanzaId = normalizeXmppReference(rawMessageStanzaId);
+    final messageMucStanzaId = normalizeXmppReference(rawMessageMucStanzaId);
     final messageOriginId = _parseOriginReference(
       rawMessageOriginId,
       hasXmppAlias: messageStanzaId != null || messageMucStanzaId != null,
@@ -153,19 +146,21 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
         ? null
         : DateTime.tryParse(rawUpdatedAt)?.toUtc();
     if (collectionId == null ||
-        chatId == null ||
         messageReferenceId == null ||
         parsedUpdatedAt == null) {
       return null;
     }
-    if (emailAccountJid != null &&
-        (messageStanzaId != null ||
-            messageMucStanzaId != null ||
-            _parseEmailMessageReference(messageReferenceId) !=
-                messageReferenceId ||
-            messageOriginId != messageReferenceId)) {
-      return null;
-    }
+    final isEmail =
+        messageStanzaId == null &&
+        messageMucStanzaId == null &&
+        messageOriginId == messageReferenceId &&
+        normalizeEmailReference(messageReferenceId) == messageReferenceId;
+    if (emailAccountJid != null && !isEmail) return null;
+    final peer = node.attributes[_chatJidAttr]?.toString();
+    final chatId = isEmail
+        ? normalizeMailbox(peer)
+        : peer?.validatedBareJid(maxBytes: syncAddressMaxBytes);
+    if (chatId == null) return null;
     final active = _parseBoolAttr(node.attributes[_activeAttr]) ?? true;
     final sourceId = _normalizeSourceId(
       node.attributes[_sourceIdAttr]?.toString(),
@@ -212,12 +207,12 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       return messageOriginId;
     }
     if (messageStanzaId == null && messageMucStanzaId == null) {
-      final emailReference = _parseEmailMessageReference(normalized);
+      final emailReference = normalizeEmailReference(normalized);
       if (emailReference != null) {
         return emailReference;
       }
     }
-    return _parseXmppReference(normalized);
+    return normalizeXmppReference(normalized);
   }
 
   static String? _parseOriginReference(
@@ -231,15 +226,15 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       return null;
     }
     if (!hasXmppAlias) {
-      final emailReference = _parseEmailMessageReference(normalized);
+      final emailReference = normalizeEmailReference(normalized);
       if (emailReference != null) {
         return emailReference;
       }
     }
-    return _parseXmppReference(normalized);
+    return normalizeXmppReference(normalized);
   }
 
-  static String? _parseXmppReference(String? value) {
+  static String? normalizeXmppReference(String? value) {
     final normalized = normalizeWireMessageReferenceValue(value);
     if (normalized == null || _isLegacyReferenceValue(normalized)) {
       return null;
@@ -247,7 +242,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     return normalized;
   }
 
-  static String? _parseEmailMessageReference(String? value) {
+  static String? normalizeEmailReference(String? value) {
     final genuine = genuineEmailMessageId(value);
     final normalized = normalizeWireMessageReferenceValue(genuine);
     if (normalized == null ||
@@ -262,8 +257,8 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       isLegacyWireMessageReferenceValue(value);
 
   mox.XMLNode toXml() {
-    final stanzaId = _parseXmppReference(messageStanzaId);
-    final mucStanzaId = _parseXmppReference(messageMucStanzaId);
+    final stanzaId = normalizeXmppReference(messageStanzaId);
+    final mucStanzaId = normalizeXmppReference(messageMucStanzaId);
     final originId = _parseOriginReference(
       messageOriginId,
       hasXmppAlias: stanzaId != null || mucStanzaId != null,
@@ -297,8 +292,13 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     return normalized;
   }
 
-  static String? _normalizeChatJid(String? value) =>
-      value?.validatedBareJid(maxBytes: syncAddressMaxBytes);
+  static String? normalizeMailbox(String? value) {
+    if (value == null ||
+        !isWithinUtf8ByteLimit(value, maxBytes: syncAddressMaxBytes)) {
+      return null;
+    }
+    return validatedEmailAddress(value)?.toLowerCase();
+  }
 
   static bool? _parseBoolAttr(Object? value) {
     final normalized = value?.toString().trim().toLowerCase();

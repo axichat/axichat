@@ -5047,21 +5047,13 @@ class _ChatState extends State<_ChatSession> {
   }
 
   String? _resolvedDirectChatDisplayName({
-    required chat_models.Chat? chat,
-    required ChatsState? chatsState,
+    required chat_models.Chat chat,
+    required List<chat_models.Chat> items,
   }) {
-    final currentDisplayName = chat?.localizedDisplayName(context.l10n).trim();
-    if (currentDisplayName != null && currentDisplayName.isNotEmpty) {
-      return currentDisplayName;
-    }
-    final chatId = chat?.chatId ?? chatsState?.openJid;
-    if (chatId == null || chatId.isEmpty) {
-      return null;
-    }
-    for (final item in chatsState?.items ?? const <chat_models.Chat>[]) {
-      if (item.chatId != chatId) {
-        continue;
-      }
+    final currentDisplayName = chat.localizedDisplayName(context.l10n).trim();
+    if (currentDisplayName.isNotEmpty) return currentDisplayName;
+    for (final item in items) {
+      if (item.chatId != chat.chatId) continue;
       final displayName = item.localizedDisplayName(context.l10n).trim();
       if (displayName.isNotEmpty) {
         return displayName;
@@ -8065,14 +8057,8 @@ class _ChatState extends State<_ChatSession> {
     for (final chat in chatItems) {
       final path = (chat.avatarPath ?? chat.contactAvatarPath)?.trim();
       if (path == null || path.isEmpty) continue;
-      final normalizedJid = normalizedAddressValue(chat.chatId);
-      if (normalizedJid != null && normalizedJid.isNotEmpty) {
-        chatAvatarPathsByJid[normalizedJid] = path;
-      }
-      final normalizedRemoteJid = normalizedAddressValue(chat.peerJid);
-      if (normalizedRemoteJid != null && normalizedRemoteJid.isNotEmpty) {
-        chatAvatarPathsByJid[normalizedRemoteJid] = path;
-      }
+      final peer = normalizedAddressValue(chat.peerJid);
+      if (peer != null) chatAvatarPathsByJid[peer] = path;
     }
     final normalizedSelfJids = <String>{};
     if (normalizedXmppSelfJid != null) {
@@ -9740,15 +9726,14 @@ class _ChatState extends State<_ChatSession> {
             ],
             child: BlocBuilder<ChatBloc, ChatState>(
               builder: (context, state) {
-                ProfileState? profileState() =>
-                    context.watch<ProfileCubit>().state;
-                ChatsState? chatsState() => context.watch<ChatsCubit>().state;
-                final chatsCubitState = chatsState();
                 final readOnly = widget.readOnly;
                 final chatEntity = state.chat;
                 if (chatEntity == null) {
                   return const _ChatLoadingView();
                 }
+                final profile = context.watch<ProfileCubit>().state;
+                final chats = context.watch<ChatsCubit>().state;
+                final chatItems = chats.items ?? const <chat_models.Chat>[];
                 final currentUserId = normalizedBareAddressValue(
                   chatEntity.accountJid,
                 );
@@ -9762,7 +9747,7 @@ class _ChatState extends State<_ChatSession> {
                 final resolvedDirectChatDisplayName =
                     _resolvedDirectChatDisplayName(
                       chat: chatEntity,
-                      chatsState: chatsCubitState,
+                      items: chatItems,
                     );
                 final isWelcomeChat = chatEntity.isAxichatWelcomeThread;
                 final List<BlocklistEntry> blocklistEntries =
@@ -9784,14 +9769,9 @@ class _ChatState extends State<_ChatSession> {
                 final jid = chatEntity.chatId;
                 final isDefaultEmail = chatEntity.defaultTransport.isEmail;
                 final isGroupChat = chatEntity.type == ChatType.groupChat;
-                final String? trimmedProfileJid = profileState()?.jid.trim();
-                final String? selfXmppJid =
-                    trimmedProfileJid?.isNotEmpty == true
-                    ? trimmedProfileJid
-                    : null;
+                final selfXmppJid = validatedAccountAddress(profile.jid);
                 final isLinkedChat =
                     selfXmppJid != null && chatEntity.isLinkedChat(selfXmppJid);
-                final String accountJidForPins = currentUserId;
                 final String? normalizedXmppSelfJid = normalizedAddressKey(
                   selfXmppJid,
                 );
@@ -9811,8 +9791,7 @@ class _ChatState extends State<_ChatSession> {
                               normalizedPeerJid == normalizedEmailSelfJid
                         : normalizedChatAccountJid != null &&
                               normalizedPeerJid == normalizedChatAccountJid);
-                final String? selfAvatarPath = profileState()?.avatarPath
-                    ?.trim();
+                final selfAvatarPath = profile.avatarPath?.trim();
                 final myOccupantJid = state.roomState?.myOccupantJid;
                 final myOccupant = state.roomState?.selfOccupant;
                 final selfNick = (myOccupant?.nick ?? chatEntity.myNickname)
@@ -9862,8 +9841,6 @@ class _ChatState extends State<_ChatSession> {
                     (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
                         as List<RosterItem>?) ??
                     const <RosterItem>[];
-                final chatItems =
-                    chatsState()?.items ?? const <chat_models.Chat>[];
                 _ensureAvatarPathCaches(
                   rosterItems: rosterItems,
                   chatItems: chatItems,
@@ -9910,13 +9887,11 @@ class _ChatState extends State<_ChatSession> {
                     storage != null &&
                     chatEntity.type != ChatType.note &&
                     chatEntity.type != ChatType.groupChat;
-                final availableChats =
-                    (chatsState()?.items ?? const <chat_models.Chat>[])
-                        .where((chat) => chat.chatId != chatEntity.chatId)
-                        .toList();
-                final openStack = chatsState()?.openStack ?? const <String>[];
-                final forwardStack =
-                    chatsState()?.forwardStack ?? const <String>[];
+                final availableChats = chatItems
+                    .where((chat) => chat.chatId != chatEntity.chatId)
+                    .toList();
+                final openStack = chats.openStack;
+                final forwardStack = chats.forwardStack;
 
                 final selfUserId = isGroupChat && myOccupantJid != null
                     ? myOccupantJid
@@ -9925,8 +9900,7 @@ class _ChatState extends State<_ChatSession> {
                   id: selfUserId,
                   firstName:
                       (isGroupChat ? myOccupant?.nick : null) ??
-                      profileState()?.username ??
-                      '',
+                      profile.username,
                 );
                 final bool canShowSettings = !readOnly;
                 final bool isSettingsRoute =
@@ -9934,7 +9908,8 @@ class _ChatState extends State<_ChatSession> {
                 final isEmailBacked = chatEntity.defaultTransport.isEmail;
                 final canManagePins =
                     !isEmailBacked &&
-                    !isLinkedChat &&
+                    selfXmppJid != null &&
+                    chatEntity.ownsXmppAccount(selfXmppJid) &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
                         : chatEntity.encryptionProtocol !=
@@ -10036,7 +10011,7 @@ class _ChatState extends State<_ChatSession> {
                   resolvedEmailSelfJid: resolvedEmailSelfJid,
                   resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
                   availabilityActorId: availabilityActorId,
-                  accountJidForPins: accountJidForPins,
+                  accountJidForPins: currentUserId,
                   attachmentsBlockedForChat: attachmentsBlockedForChat,
                   searchFiltering: searchFiltering,
                   searchResults: searchResults,

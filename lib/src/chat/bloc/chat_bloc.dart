@@ -2110,20 +2110,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chat.archived ||
       chat.isDetachedArchive;
 
-  String? _resolvePinnedMessagesChatJid(Chat chat) {
-    if (chat.defaultTransport.isEmail || _isLinkedXmppChat(chat)) {
+  String? _pinnedMessagesChatId(Chat chat) {
+    final principalJid = _chatsService.myJid;
+    if (chat.defaultTransport.isEmail ||
+        principalJid == null ||
+        !chat.ownsXmppAccount(principalJid) ||
+        (!_readsStoredPinnedMessages(chat) &&
+            normalizedBareAddressValue(chat.peerJid) == null)) {
       return null;
     }
-    return normalizedBareAddressValue(
-      _readsStoredPinnedMessages(chat) ? chat.chatId : chat.peerJid,
-    );
+    return chat.chatId;
   }
 
   Future<void> _subscribeToPinnedMessages(Chat chat) async {
     if (_isClosing || isClosed) {
       return;
     }
-    final sourceKey = _resolvePinnedMessagesChatJid(chat);
+    final sourceKey = _pinnedMessagesChatId(chat);
     if (_pinnedMessagesSourceKey != sourceKey) {
       _clearLastSeenPinnedMessageCache();
     }
@@ -2191,16 +2194,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _syncPinnedMessagesForChat(Chat chat) async {
-    if (!sessionMode.allowsRemoteActivity ||
-        chat.archived ||
-        chat.isDetachedArchive) {
+    if (_readsStoredPinnedMessages(chat) || chat.isAxichatWelcomeThread) {
       return;
     }
-    final chatId = normalizedBareAddressValue(chat.peerJid);
+    final chatId = _pinnedMessagesChatId(chat);
     if (chatId == null) {
-      return;
-    }
-    if (chat.isAxichatWelcomeThread) {
       return;
     }
     try {
@@ -2305,7 +2303,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   void _restageUnresolvedUnreadBoundarySeed() {
     final pendingUnreadBoundaryCount = _pendingUnreadBoundaryCount;
-    final chatId = state.chat?.chatId ?? _selectedChatId;
+    final chatId = _selectedChatId;
     if (pendingUnreadBoundaryCount == null ||
         pendingUnreadBoundaryCount <= _emptyMessageCount ||
         _sessionUnreadBoundaryResolved ||
@@ -2409,8 +2407,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         state.chat?.isEmailBacked != chat.isEmailBacked;
     final previousPinnedSourceKey = state.chat == null
         ? null
-        : _resolvePinnedMessagesChatJid(state.chat!);
-    final nextPinnedSourceKey = _resolvePinnedMessagesChatJid(chat);
+        : _pinnedMessagesChatId(state.chat!);
+    final nextPinnedSourceKey = _pinnedMessagesChatId(chat);
     final typingContextChanged =
         chatWasUninitialized ||
         transportChanged ||
@@ -3726,7 +3724,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (emailService == null) {
       return false;
     }
-    final chatId = state.chat?.chatId ?? _selectedChatId;
+    final chatId = _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
       return false;
     }
@@ -3853,7 +3851,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   void _clearVisibleEmailContentMessagesForCurrentChat() {
-    final chatId = state.chat?.chatId ?? _selectedChatId;
+    final chatId = _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
       return;
     }
@@ -4384,7 +4382,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   bool _messageBelongsToCurrentChat(Message message) {
-    final chatId = state.chat?.chatId ?? _selectedChatId;
+    final chatId = _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
       return false;
     }
@@ -6022,7 +6020,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Chat chat,
     required String messageReferenceId,
   }) {
-    final sourceKey = _resolvePinnedMessagesChatJid(chat);
+    final sourceKey = _pinnedMessagesChatId(chat);
     if (sourceKey == null) {
       return false;
     }
@@ -6034,7 +6032,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (item.messageStanzaId.trim() != messageId) {
         continue;
       }
-      if (sameNormalizedAddressValue(item.chatId, sourceKey)) {
+      if (item.chatId == sourceKey) {
         return true;
       }
     }
@@ -6093,7 +6091,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _refreshPinnedMessagesFromDatabase(Chat chat) async {
-    final sourceKey = _resolvePinnedMessagesChatJid(chat);
+    final sourceKey = _pinnedMessagesChatId(chat);
     _pinnedMessagesSourceKey ??= sourceKey;
     if (!_isCurrentPinnedMessagesSource(sourceKey)) {
       return;

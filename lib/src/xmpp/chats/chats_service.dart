@@ -978,11 +978,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
     manager
       ..registerHandler<InboundChatStateEvent>((event) async {
-        _trackTypingParticipant(
-          chatId: event.chatId,
-          participantId: event.participantId,
-          state: event.state,
-        );
+        _typingSessionFor(
+          event.chatId,
+          create: true,
+        )!.track(participantId: event.participantId, state: event.state);
       })
       ..registerHandler<ConversationIndexItemUpdatedEvent>((event) async {
         await applyConversationIndexItems([event.item]);
@@ -1786,22 +1785,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   void clearTypingParticipants(String jid) {
     _typingSessionFor(jid)?.clear();
-  }
-
-  void _trackTypingParticipant({
-    required String chatId,
-    required String participantId,
-    required mox.ChatState state,
-  }) {
-    final myBare = _myJid?.toBare().toString();
-    final senderBare = _safeBareJid(participantId);
-    if (senderBare != null && senderBare == myBare) {
-      return;
-    }
-    _typingSessionFor(
-      chatId,
-      create: true,
-    )!.track(participantId: participantId, state: state);
   }
 
   void _disposeTypingParticipantsIfIdle(String jid) {

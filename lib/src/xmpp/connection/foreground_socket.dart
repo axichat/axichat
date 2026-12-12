@@ -288,9 +288,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
         'Foreground service release waiting for pending start: '
         'clientId=$clientId',
       );
-      try {
-        await pendingStart;
-      } on Exception {}
+      await _waitForStartupBeforeStop(pendingStart);
       if (_totalUsage != 0) {
         _log.info(
           'Foreground service release retained lease after pending start: '
@@ -313,11 +311,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   Future<bool> stopIfRunning() async {
     final pendingStart = _startFuture;
     if (pendingStart != null) {
-      try {
-        await pendingStart;
-      } on Exception {
-        // Continue with cleanup; explicit teardown owns the final state.
-      }
+      await _waitForStartupBeforeStop(pendingStart);
     }
     final running = await _isRunningService();
     if (!running) {
@@ -346,6 +340,13 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       _usageCounts.remove(clientId);
     } else {
       _usageCounts[clientId] = current - 1;
+    }
+  }
+
+  Future<void> _waitForStartupBeforeStop(Future<void> startup) async {
+    try {
+      await startup;
+    } on Exception {
     }
   }
 

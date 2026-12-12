@@ -332,12 +332,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   LinkedXmppAccountFailure? _failure;
   late LinkedXmppEndpointSecurity _endpointSecurity;
 
-  bool get _creatingAccount =>
-      widget.account == null ||
-      !sameBareAddress(widget.account!.accountJid, _jidController.text);
-
-  bool get _canCorrectAddress =>
-      widget.account?.authenticatedAt == null || _creatingAccount;
+  bool get _creatingAccount => widget.account == null;
 
   bool get _requiresPassword =>
       _creatingAccount ||
@@ -463,7 +458,6 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     try {
       final success = _creatingAccount
           ? await context.read<LinkedXmppAccountsCubit>().addAccount(
-              correctingAccountJid: widget.account?.accountJid,
               accountJid: _operationAccountJid,
               password: _passwordController.text,
               rememberPassword: _rememberPassword,
@@ -566,11 +560,10 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                           focusNode: _jidFocusNode,
                           semanticsLabel:
                               context.l10n.linkedXmppAccountJidLabel,
-                          readOnly: !_canCorrectAddress || widget.state.busy,
+                          readOnly: !_creatingAccount || widget.state.busy,
                           textInputAction: TextInputAction.next,
                           onSubmitted: (_) =>
                               FocusScope.of(context).nextFocus(),
-                          onChanged: (_) => setState(() {}),
                           validator: _validateJid,
                           autofillHints: const [AutofillHints.username],
                           requireEmailAddress: false,
@@ -587,20 +580,14 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                           semanticsLabel:
                               context.l10n.linkedXmppAccountJidLabel,
                           autofocus: false,
-                          readOnly: !_canCorrectAddress || widget.state.busy,
+                          readOnly: !_creatingAccount || widget.state.busy,
                           autocorrect: false,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
-                          onChanged: (_) => setState(() {}),
                           validator: _validateJid,
                           autofillHints: const <String>[AutofillHints.username],
                         ),
                 ),
-                if (_canCorrectAddress && widget.account != null)
-                  Text(
-                    context.l10n.historyCorrectAccountAddress,
-                    style: context.textTheme.muted,
-                  ),
                 _LinkedXmppFieldLabel(
                   label: context.l10n.authPassword,
                   child: PasswordInput(

@@ -11070,6 +11070,13 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return query.getSingleOrNull();
   }
 
+  (int?, int?) _collectionDeltaIdentity(int? accountId, int? messageId) {
+    if ((accountId == null) != (messageId == null)) {
+      throw const FormatException('Incomplete Delta collection identity.');
+    }
+    return (accountId, messageId);
+  }
+
   @override
   Future<void> applyMessageCollectionMembershipMutation({
     required String collectionId,
@@ -11099,6 +11106,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       return trimmed;
     }
 
+    final supplied = _collectionDeltaIdentity(deltaAccountId, deltaMsgId);
     final normalizedAddedAt = addedAt.toUtc();
     await transaction(() async {
       final existing = await getMessageCollectionMembership(
@@ -11106,10 +11114,12 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         chatId: normalizedChatJid,
         messageReferenceId: normalizedReferenceId,
       );
-      final resolvedDeltaMsgId = deltaMsgId ?? existing?.deltaMsgId;
-      final resolvedDeltaAccountId = resolvedDeltaMsgId == null
-          ? null
-          : (deltaMsgId == null ? existing?.deltaAccountId : deltaAccountId);
+      final (resolvedDeltaAccountId, resolvedDeltaMsgId) = deltaMsgId == null
+          ? _collectionDeltaIdentity(
+              existing?.deltaAccountId,
+              existing?.deltaMsgId,
+            )
+          : supplied;
       if (existing != null) {
         final existingAddedAt = existing.addedAt.toUtc();
         if (existingAddedAt.isAfter(normalizedAddedAt)) {
@@ -11170,6 +11180,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         canonical.isEmpty) {
       return;
     }
+    final supplied = _collectionDeltaIdentity(deltaAccountId, deltaMsgId);
     String? normalizeValue(String? value) {
       final trimmed = value?.trim();
       if (trimmed == null || trimmed.isEmpty) {
@@ -11244,21 +11255,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         latest.messageMucStanzaId,
         for (final entry in existing) entry.messageMucStanzaId,
       ]);
-      final resolvedDeltaMsgId = deltaMsgId ?? latest.deltaMsgId;
-      int? resolvedDeltaAccountId;
-      if (resolvedDeltaMsgId != null) {
-        resolvedDeltaAccountId = deltaAccountId ?? latest.deltaAccountId;
-        if (resolvedDeltaAccountId == null) {
-          for (final entry in existing) {
-            final candidate = entry.deltaAccountId;
-            if (candidate == null) {
-              continue;
-            }
-            resolvedDeltaAccountId = candidate;
-            break;
-          }
-        }
-      }
+      final (resolvedDeltaAccountId, resolvedDeltaMsgId) = deltaMsgId == null
+          ? _collectionDeltaIdentity(latest.deltaAccountId, latest.deltaMsgId)
+          : supplied;
 
       await (delete(messageCollectionMemberships)
             ..where((tbl) => tbl.collectionId.equals(normalizedCollectionId))

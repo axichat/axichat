@@ -510,7 +510,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
         item,
         isFolderCurrent: isFolderCurrent,
       );
-      if (!opened && isFolderCurrent()) {
+      if (!opened && mounted && route?.isCurrent == true) {
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.info(
             message: context.l10n.chatHistoryTargetUnavailable,
