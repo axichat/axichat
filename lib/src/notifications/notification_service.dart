@@ -1097,9 +1097,11 @@ class NotificationService {
       conversationTitle,
       fallback: title,
     );
-    final resolvedSenderName = _resolveMessageNotificationLabel(
-      senderName,
-      fallback: title,
+    final resolvedSenderName = notificationSenderLabel(
+      name: _resolveMessageNotificationLabel(senderName, fallback: title),
+      sender: senderKey,
+      isEmail: channel == MessageNotificationChannel.email,
+      isGroupConversation: isGroupConversation,
     );
     final resolvedSenderKey = _resolveMessageNotificationSenderKey(
       senderKey,
@@ -1108,7 +1110,9 @@ class NotificationService {
     final notificationDetails = _messageNotificationDetails(
       packageInfo: packageInfo,
       showPreview: showPreview,
-      conversationTitle: resolvedConversationTitle,
+      conversationTitle: isGroupConversation
+          ? resolvedConversationTitle
+          : resolvedSenderName,
       isGroupConversation: isGroupConversation,
       messages: _buildMessageNotificationHistory(
         threadKey: stableKey,

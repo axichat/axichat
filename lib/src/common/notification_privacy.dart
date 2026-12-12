@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:flutter/foundation.dart';
 
 const int _notificationPreviewMaxLength = 160;
@@ -53,6 +55,27 @@ bool resolveNotificationPreviewEnabled({
     return false;
   }
   return previewOverride ?? globalPreviewsEnabled;
+}
+
+String notificationSenderLabel({
+  required String name,
+  required String? sender,
+  required bool isEmail,
+  required bool isGroupConversation,
+}) {
+  if (isGroupConversation && !isEmail) return name;
+  final address = isEmail
+      ? validatedEmailAddress(sender)
+      : validatedBareAddress(sender);
+  if (address == null) return name;
+  final safeAddress = sanitizeUnicodeControls(address).value;
+  final label = sanitizeUnicodeControls(name).value.trim();
+  if (label.isEmpty ||
+      label == addressAutocompleteParts(address)?.localPart ||
+      sameNormalizedAddressValue(label, safeAddress)) {
+    return safeAddress;
+  }
+  return '$label ($safeAddress)';
 }
 
 String? sanitizeNotificationPreview(String? body) {

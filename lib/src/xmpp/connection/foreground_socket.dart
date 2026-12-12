@@ -1473,16 +1473,21 @@ final class ForegroundSocketNotificationResolver {
       policy?.title,
       fallback: candidate.conversationTitle,
     );
-    final senderName = _notificationLabel(
-      candidate.senderName,
-      fallback: conversationTitle,
-    );
+    final isGroupConversation =
+        policy?.isGroupConversation ?? candidate.isGroupConversation;
     final presentation = _resolvePresentation(
       strings: snapshot.strings,
       conversationTitle: conversationTitle,
-      senderName: senderName,
-      isGroupConversation:
-          policy?.isGroupConversation ?? candidate.isGroupConversation,
+      senderName: notificationSenderLabel(
+        name: _notificationLabel(
+          candidate.senderName,
+          fallback: conversationTitle,
+        ),
+        sender: candidate.senderJid,
+        isEmail: false,
+        isGroupConversation: isGroupConversation,
+      ),
+      isGroupConversation: isGroupConversation,
       sanitizedBody: sanitizedBody,
     );
     final dedupeKeys = candidate.dedupeKeys;
