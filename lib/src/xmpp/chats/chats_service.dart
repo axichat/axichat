@@ -844,85 +844,72 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     const welcomeStanzaId = 'signup-welcome.axichat';
     final accountJid = normalizedBareAddressValue(myJid);
     if (accountJid == null) return;
-    Message? insertedMessage;
     try {
       final db = await database;
-      final existingMessage = await db.getMessageByStanzaID(
-        welcomeStanzaId,
-        chatId: _signupWelcomeChatJid,
-      );
-      var existingChat = await db.getChat(_signupWelcomeChatJid);
-      if (existingMessage == null) {
-        if (existingChat == null && !allowInsert) {
-          return;
-        }
-        if (allowInsert) {
-          insertedMessage = Message(
-            stanzaID: welcomeStanzaId,
-            senderJid: _signupWelcomeChatJid,
-            chatId: _signupWelcomeChatJid,
-            body: body,
-            timestamp: DateTime.timestamp(),
-            acked: true,
-            received: true,
-            displayed: true,
+      await db.transaction(() async {
+        final chat = await db.getStoredChat(_signupWelcomeChatJid);
+        final message = await db.getMessageByStanzaID(
+          welcomeStanzaId,
+          chatId: _signupWelcomeChatJid,
+        );
+        if (chat == null) {
+          if (!allowInsert || message != null) return;
+          final timestamp = DateTime.timestamp();
+          await db.createChat(
+            Chat(
+              chatId: _signupWelcomeChatJid,
+              accountJid: accountJid,
+              peerJid: _signupWelcomeChatJid,
+              title: title,
+              type: ChatType.chat,
+              lastChangeTimestamp: timestamp,
+              contactDisplayName: title,
+              contactJid: _signupWelcomeChatJid,
+            ),
           );
-          await db.saveMessage(insertedMessage);
-        }
-      } else if (existingMessage.body != body ||
-          existingMessage.htmlBody != null ||
-          existingMessage.senderJid != _signupWelcomeChatJid ||
-          existingMessage.chatId != _signupWelcomeChatJid ||
-          !existingMessage.displayed) {
-        await db.updateMessage(
-          existingMessage.copyWith(
-            senderJid: _signupWelcomeChatJid,
-            chatId: _signupWelcomeChatJid,
-            body: body,
-            htmlBody: null,
-            acked: true,
-            received: true,
-            displayed: true,
-          ),
-        );
-      }
-      existingChat ??= await db.getChat(_signupWelcomeChatJid);
-      if (existingChat == null) {
-        if (!allowInsert) {
+          await db.saveMessage(
+            Message(
+              stanzaID: welcomeStanzaId,
+              senderJid: _signupWelcomeChatJid,
+              chatId: _signupWelcomeChatJid,
+              body: body,
+              timestamp: timestamp,
+              acked: true,
+              received: true,
+              displayed: true,
+            ),
+            selfJid: accountJid,
+          );
           return;
         }
-        final chatTimestamp =
-            insertedMessage?.timestamp ??
-            existingMessage?.timestamp ??
-            DateTime.timestamp();
-        await db.createChat(
-          Chat(
-            chatId: _signupWelcomeChatJid,
-            title: title,
-            type: ChatType.chat,
-            lastChangeTimestamp: chatTimestamp,
-            contactDisplayName: title,
-            contactJid: _signupWelcomeChatJid,
-            accountJid: accountJid,
-            peerJid: _signupWelcomeChatJid,
-          ),
-        );
-        return;
-      }
-      if (existingChat.title != title ||
-          existingChat.contactDisplayName != title ||
-          existingChat.contactJid != _signupWelcomeChatJid ||
-          existingChat.encryptionProtocol != EncryptionProtocol.none) {
-        await db.updateChat(
-          chatId: existingChat.chatId,
-          changes: ChatsCompanion(
-            title: Value(title),
-            contactDisplayName: Value(title),
-            contactJid: const Value(_signupWelcomeChatJid),
-            encryptionProtocol: const Value(EncryptionProtocol.none),
-          ),
-        );
-      }
+        if (chat.accountJid != accountJid ||
+            !chat.isAxichatWelcomeThread ||
+            !chat.transport.isXmpp ||
+            chat.type != ChatType.chat ||
+            message == null ||
+            message.senderJid != _signupWelcomeChatJid ||
+            message.isEmailBacked ||
+            message.retracted) {
+          return;
+        }
+        if (message.body != body || message.htmlBody != null) {
+          await db.updateMessage(message.copyWith(body: body, htmlBody: null));
+        }
+        if (chat.title != title ||
+            chat.contactDisplayName != title ||
+            chat.contactJid != _signupWelcomeChatJid ||
+            chat.encryptionProtocol != EncryptionProtocol.none) {
+          await db.updateChat(
+            chatId: chat.chatId,
+            changes: ChatsCompanion(
+              title: Value(title),
+              contactDisplayName: Value(title),
+              contactJid: const Value(_signupWelcomeChatJid),
+              encryptionProtocol: const Value(EncryptionProtocol.none),
+            ),
+          );
+        }
+      });
     } on Exception catch (error, stackTrace) {
       _chatsLog.warning(
         'Failed to sync signup welcome chat',

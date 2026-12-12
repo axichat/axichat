@@ -4540,6 +4540,9 @@ class DeltaEventConsumer {
       chatId,
       accountId: deltaAccountId,
     );
+    if (existingMapping?.isDetachedArchive == true) {
+      throw const ChatIdentityConflict();
+    }
     final remote = await _loadDeltaCoreChat(chatId);
     if (_isDeltaCoreSystemChat(chatId: chatId, remote: remote)) {
       throw StateError('Delta chat $chatId has no supported direct peer.');

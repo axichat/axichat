@@ -7414,10 +7414,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             chatType: resolvedChatType,
             selfJid: accountJid,
             correctionTargetId: correctionTargetId,
-            newDirectXmppChatEncryptionProtocol:
-                resolvedChatType == ChatType.chat
-                ? EncryptionProtocol.defaultDirectXmpp
-                : null,
           );
           if (retryOfStanzaId != null) {
             final original = await db.getMessageByStanzaID(

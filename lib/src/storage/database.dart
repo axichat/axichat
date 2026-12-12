@@ -771,7 +771,6 @@ abstract interface class XmppDatabase implements Database {
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
-    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
     String? correctionTargetId,
   });
 
@@ -2231,18 +2230,6 @@ class XmppDrift extends _$XmppDrift
 
   String? _normalizeBlocklistJid(String jid) =>
       normalizedBlockJid(jid)?.toString();
-
-  String _chatTitleForIdentifier(String identifier) {
-    final trimmed = identifier.trim();
-    if (trimmed.isEmpty) {
-      return identifier;
-    }
-    try {
-      return addressDisplayLabel(trimmed) ?? mox.JID.fromString(trimmed).local;
-    } catch (_) {
-      return trimmed;
-    }
-  }
 
   @override
   int get schemaVersion => 77;
@@ -7120,17 +7107,8 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
-    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
     String? correctionTargetId,
   }) => transaction(() async {
-    if (chatType != ChatType.chat &&
-        newDirectXmppChatEncryptionProtocol != null) {
-      throw ArgumentError.value(
-        newDirectXmppChatEncryptionProtocol,
-        'newDirectXmppChatEncryptionProtocol',
-        'Only a direct chat can receive an initial XMPP encryption policy.',
-      );
-    }
     if (message.retracted) message = message.retractedCopy;
     message.requireValidDeltaLocator();
     _log.fine('Persisting message');
@@ -7151,11 +7129,14 @@ ${_timelineOrderSql(messages, newestFirst: false)}
       fileMetadataId: normalizedMetadataId,
     );
     final currentChat = await getStoredChat(message.chatId);
+    if (currentChat == null) {
+      throw const FormatException('Message has no canonical owning chat.');
+    }
     final bool updatesChatActivity =
         !isInternalSync &&
         !_messageExcludedFromChatSummary(message) &&
-        (!message.providerSpam || currentChat?.spam == true);
-    if (currentChat != null && correctionTargetId != null) {
+        (!message.providerSpam || currentChat.spam);
+    if (correctionTargetId != null) {
       if (message.isEmailBacked) {
         throw const FormatException(
           'Email message has an XMPP correction target.',
@@ -7178,23 +7159,18 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         );
       }
     }
-    if (currentChat != null &&
-        await isMessageDeleted(message, chat: currentChat)) {
+    if (await isMessageDeleted(message, chat: currentChat)) {
       return const MessageSaveResult(
         change: MessageSaveChange.ignored,
         unreadDelta: 0,
       );
     }
-    if (currentChat == null && !isAxichatWelcomeThreadJid(message.chatId)) {
-      throw const FormatException('Message has no canonical owning chat.');
-    }
-    final currentUnreadCount = currentChat?.unreadCount ?? 0;
     final existingMessage = await messagesAccessor.selectOne((
       chatId: message.chatId,
       stanzaId: messageId,
     ));
     if (existingMessage != null &&
-        currentChat?.type == ChatType.groupChat &&
+        currentChat.type == ChatType.groupChat &&
         !message.isEmailBacked &&
         !existingMessage.canMergeRoomMessage(message)) {
       return const MessageSaveResult(
@@ -7202,9 +7178,8 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         unreadDelta: 0,
       );
     }
-    final Message? existingDeltaMessage;
     if (existingMessage == null && message.deltaMsgId != null) {
-      existingDeltaMessage = await getMessageByDeltaId(
+      final existingDeltaMessage = await getMessageByDeltaId(
         message.deltaMsgId!,
         deltaAccountId: message.deltaAccountId,
       );
@@ -7217,285 +7192,231 @@ ${_timelineOrderSql(messages, newestFirst: false)}
           unreadDelta: 0,
         );
       }
-    } else {
-      existingDeltaMessage = null;
     }
-    final isAxiImServerAnnouncement =
-        currentChat?.isAxiImServerAnnouncementThread == true;
-    final bool isSelfMessage = message.isFromAccount(selfJid);
-    final bool shouldNormalizeSelfChatTitle =
-        currentChat?.isSelfChat == true &&
-        currentChat?.title != ChatLabelExtension.defaultSelfTitle;
     final int unreadIncrement = existingMessage == null
         ? await _unreadIncrementForIncomingMessage(
             message: message,
             updatesChatActivity: updatesChatActivity,
             selfJid: selfJid,
-            isSelfMessage: isSelfMessage,
           )
         : 0;
-    final bool usesEmailUnreadCounter =
-        currentChat?.defaultTransport.isEmail == true;
     final messageTimestamp =
         existingMessage?.timestamp ?? message.timestamp ?? DateTime.timestamp();
-    final DateTime? existingLastChangeTimestamp =
-        currentChat?.lastChangeTimestamp;
-    final DateTime resolvedLastChangeTimestamp = updatesChatActivity
-        ? messageTimestamp
-        : (existingLastChangeTimestamp ?? Chat.emptyActivityTimestamp);
-    final chatTitle =
-        currentChat?.title ?? _chatTitleForIdentifier(message.chatId);
-    return transaction(() async {
-      Future<MessageSaveResult> result(MessageSaveChange change) async {
-        final row =
-            await (selectOnly(chats)
-                  ..addColumns([chats.unreadCount])
-                  ..where(chats.chatId.equals(message.chatId)))
-                .getSingle();
-        return MessageSaveResult(
-          change: change,
-          unreadDelta: row.read(chats.unreadCount)! - currentUnreadCount,
-        );
-      }
-
-      await into(chats).insert(
-        ChatsCompanion.insert(
-          chatId: message.chatId,
-          title: chatTitle,
-          type: chatType,
-          transport: Value(
-            message.isEmailBacked
-                ? MessageTransport.email
-                : MessageTransport.xmpp,
-          ),
-          unreadCount: Value(unreadIncrement),
-          lastChangeTimestamp: resolvedLastChangeTimestamp,
-          encryptionProtocol: Value(
-            newDirectXmppChatEncryptionProtocol ?? EncryptionProtocol.none,
-          ),
-          favorited: Value(isAxiImServerAnnouncement),
-          contactJid: Value(
-            chatType == ChatType.groupChat ? null : currentChat?.peerJid,
-          ),
-          accountJid: Value(currentChat?.accountJid),
-          peerJid: Value(currentChat?.peerJid),
-        ),
-        onConflict: DoUpdate.withExcluded(
-          (old, excluded) => ChatsCompanion.custom(
-            type: excluded.type,
-            provisional: updatesChatActivity
-                ? const Constant(false)
-                : old.provisional,
-            unreadCount: (old.unreadCount + Constant(unreadIncrement)).iif(
-              Constant(usesEmailUnreadCounter),
-              const Constant(0).iif(
-                old.open.isValue(true),
-                old.unreadCount + Constant(unreadIncrement),
-              ),
-            ),
-            lastChangeTimestamp:
-                updatesChatActivity &&
-                    currentChat != null &&
-                    messageTimestamp.isAfter(currentChat.lastChangeTimestamp)
-                ? excluded.lastChangeTimestamp
-                : old.lastChangeTimestamp,
-          ),
-        ),
-      );
-      if (chatType == ChatType.groupChat &&
-          currentChat != null &&
-          currentChat.defaultTransport.isXmpp &&
-          !currentChat.isXmppRoom) {
-        await _markRosterRoom(currentChat);
-      }
-      var trust = message.trust;
-      var trusted = message.trusted;
-      final deviceID = message.deviceID;
-      if (trust == null && trusted == null && deviceID != null) {
-        final trustData = await omemoTrustsAccessor.selectOne(
-          OmemoTrust(jid: message.senderJid, device: deviceID),
-        );
-        trust = trustData?.state;
-        trusted = trustData?.trusted;
-      }
-      final messageToSave = message.copyWith(
-        timestamp: messageTimestamp,
-        fileMetadataID: normalizedMetadataId,
-        trust: trust,
-        trusted: trusted,
-      );
-      await messagesAccessor.insertOne(messageToSave);
-      if (shouldNormalizeSelfChatTitle) {
+    final unreadCount =
+        currentChat.open && !currentChat.defaultTransport.isEmail
+        ? 0
+        : currentChat.unreadCount + unreadIncrement;
+    final updated =
         await (update(
           chats,
-        )..where((tbl) => tbl.chatId.equals(message.chatId))).write(
-          ChatsCompanion(title: Value(ChatLabelExtension.defaultSelfTitle)),
+        )..where((row) => row.chatId.equals(currentChat.chatId))).write(
+          ChatsCompanion(
+            type: Value(chatType),
+            provisional: updatesChatActivity
+                ? const Value(false)
+                : const Value.absent(),
+            unreadCount: Value(unreadCount),
+            lastChangeTimestamp:
+                updatesChatActivity &&
+                    messageTimestamp.isAfter(currentChat.lastChangeTimestamp)
+                ? Value(messageTimestamp)
+                : const Value.absent(),
+            title:
+                currentChat.isSelfChat &&
+                    currentChat.title != ChatLabelExtension.defaultSelfTitle
+                ? Value(ChatLabelExtension.defaultSelfTitle)
+                : const Value.absent(),
+            favorited:
+                currentChat.isAxiImServerAnnouncementThread &&
+                    !currentChat.favorited
+                ? const Value(true)
+                : const Value.absent(),
+          ),
         );
-      }
-      if (isAxiImServerAnnouncement && currentChat?.favorited == false) {
-        await (update(chats)..where((tbl) => tbl.chatId.equals(message.chatId)))
-            .write(const ChatsCompanion(favorited: Value(true)));
-      }
-      final persisted = await messagesAccessor.selectOne((
-        chatId: message.chatId,
-        stanzaId: messageId,
-      ));
-      if (persisted == null) {
-        if (messageToSave.deltaMsgId != null) {
-          final locatorOwner = await getMessageByDeltaId(
-            messageToSave.deltaMsgId!,
-            deltaAccountId: messageToSave.deltaAccountId,
+    if (updated != 1) {
+      throw const FormatException('Message has no canonical owning chat.');
+    }
+    if (chatType == ChatType.groupChat &&
+        currentChat.defaultTransport.isXmpp &&
+        !currentChat.isXmppRoom) {
+      await _markRosterRoom(currentChat);
+    }
+    var trust = message.trust;
+    var trusted = message.trusted;
+    final deviceID = message.deviceID;
+    if (trust == null && trusted == null && deviceID != null) {
+      final trustData = await omemoTrustsAccessor.selectOne(
+        OmemoTrust(jid: message.senderJid, device: deviceID),
+      );
+      trust = trustData?.state;
+      trusted = trustData?.trusted;
+    }
+    final messageToSave = message.copyWith(
+      timestamp: messageTimestamp,
+      fileMetadataID: normalizedMetadataId,
+      trust: trust,
+      trusted: trusted,
+    );
+    await messagesAccessor.insertOne(messageToSave);
+
+    MessageSaveResult result(MessageSaveChange change) => MessageSaveResult(
+      change: change,
+      unreadDelta: unreadCount - currentChat.unreadCount,
+    );
+
+    final persisted = await messagesAccessor.selectOne((
+      chatId: message.chatId,
+      stanzaId: messageId,
+    ));
+    if (persisted == null) {
+      if (messageToSave.deltaMsgId != null) {
+        final locatorOwner = await getMessageByDeltaId(
+          messageToSave.deltaMsgId!,
+          deltaAccountId: messageToSave.deltaAccountId,
+        );
+        if (locatorOwner != null) {
+          _log.fine(
+            'Message insert ignored because the Delta locator is claimed.',
           );
-          if (locatorOwner != null) {
-            _log.fine(
-              'Message insert ignored because the Delta locator is claimed.',
-            );
-            return result(MessageSaveChange.ignored);
-          }
+          return result(MessageSaveChange.ignored);
         }
-        _log.warning('Message insert ignored; retrying with upsert');
-        await into(messages).insertOnConflictUpdate(messageToSave);
-        return result(MessageSaveChange.upserted);
       }
+      _log.warning('Message insert ignored; retrying with upsert');
+      await into(messages).insertOnConflictUpdate(messageToSave);
+      return result(MessageSaveChange.upserted);
+    }
 
-      if (persisted.retracted) {
-        return result(MessageSaveChange.unchanged);
-      }
+    if (persisted.retracted) {
+      return result(MessageSaveChange.unchanged);
+    }
 
-      final persistedMessageId = persisted.stanzaID;
-      final incomingMetadataId = messageToSave.fileMetadataID;
-      final hasIncomingMetadataId = incomingMetadataId != null;
-      if (incomingMetadataId != null) {
-        await addMessageAttachment(
-          messageId: persistedMessageId,
-          fileMetadataId: incomingMetadataId,
-          chatId: message.chatId,
-        );
-      }
+    final persistedMessageId = persisted.stanzaID;
+    final incomingMetadataId = messageToSave.fileMetadataID;
+    final hasIncomingMetadataId = incomingMetadataId != null;
+    if (incomingMetadataId != null) {
+      await addMessageAttachment(
+        messageId: persistedMessageId,
+        fileMetadataId: incomingMetadataId,
+        chatId: message.chatId,
+      );
+    }
 
-      final incomingBody = messageToSave.body?.trim();
-      final hasIncomingBody = incomingBody?.isNotEmpty == true;
-      final persistedBody = persisted.body?.trim();
-      final hasPersistedBody = persistedBody?.isNotEmpty == true;
+    final incomingBody = messageToSave.body?.trim();
+    final hasIncomingBody = incomingBody?.isNotEmpty == true;
+    final persistedBody = persisted.body?.trim();
+    final hasPersistedBody = persistedBody?.isNotEmpty == true;
 
-      final incomingHtml = messageToSave.htmlBody?.trim();
-      final hasIncomingHtml = incomingHtml?.isNotEmpty == true;
-      final persistedHtml = persisted.htmlBody?.trim();
-      final hasPersistedHtml = persistedHtml?.isNotEmpty == true;
+    final incomingHtml = messageToSave.htmlBody?.trim();
+    final hasIncomingHtml = incomingHtml?.isNotEmpty == true;
+    final persistedHtml = persisted.htmlBody?.trim();
+    final hasPersistedHtml = persistedHtml?.isNotEmpty == true;
 
-      final persistedMetadataId = persisted.fileMetadataID?.trim();
-      final hasPersistedMetadataId = persistedMetadataId?.isNotEmpty == true;
-      final incomingMucStanzaId = messageToSave.mucStanzaId?.trim();
-      final hasIncomingMucStanzaId = incomingMucStanzaId?.isNotEmpty == true;
-      final persistedMucStanzaId = persisted.mucStanzaId?.trim();
-      final hasPersistedMucStanzaId = persistedMucStanzaId?.isNotEmpty == true;
-      final incomingServerStanzaId = messageToSave.serverStanzaId?.trim();
-      final hasIncomingServerStanzaId =
-          incomingServerStanzaId?.isNotEmpty == true;
-      final persistedServerStanzaId = persisted.serverStanzaId?.trim();
-      final hasPersistedServerStanzaId =
-          persistedServerStanzaId?.isNotEmpty == true;
-      final incomingServerStanzaBy = messageToSave.serverStanzaBy?.trim();
-      final hasIncomingServerStanzaBy =
-          incomingServerStanzaBy?.isNotEmpty == true;
-      final persistedServerStanzaBy = persisted.serverStanzaBy?.trim();
-      final hasPersistedServerStanzaBy =
-          persistedServerStanzaBy?.isNotEmpty == true;
-      final incomingSenderRealJid = messageToSave.effectiveSenderRealJid;
-      final persistedSenderRealJid = persisted.effectiveSenderRealJid;
-      final hasIncomingSenderRealJid =
-          incomingSenderRealJid?.isNotEmpty == true;
-      final hasPersistedSenderRealJid =
-          persistedSenderRealJid?.isNotEmpty == true;
-      final incomingOccupantID = messageToSave.occupantID?.trim();
-      final hasIncomingOccupantID = incomingOccupantID?.isNotEmpty == true;
-      final persistedOccupantID = persisted.occupantID?.trim();
-      final hasPersistedOccupantID = persistedOccupantID?.isNotEmpty == true;
+    final persistedMetadataId = persisted.fileMetadataID?.trim();
+    final hasPersistedMetadataId = persistedMetadataId?.isNotEmpty == true;
+    final incomingMucStanzaId = messageToSave.mucStanzaId?.trim();
+    final hasIncomingMucStanzaId = incomingMucStanzaId?.isNotEmpty == true;
+    final persistedMucStanzaId = persisted.mucStanzaId?.trim();
+    final hasPersistedMucStanzaId = persistedMucStanzaId?.isNotEmpty == true;
+    final incomingServerStanzaId = messageToSave.serverStanzaId?.trim();
+    final hasIncomingServerStanzaId =
+        incomingServerStanzaId?.isNotEmpty == true;
+    final persistedServerStanzaId = persisted.serverStanzaId?.trim();
+    final hasPersistedServerStanzaId =
+        persistedServerStanzaId?.isNotEmpty == true;
+    final incomingServerStanzaBy = messageToSave.serverStanzaBy?.trim();
+    final hasIncomingServerStanzaBy =
+        incomingServerStanzaBy?.isNotEmpty == true;
+    final persistedServerStanzaBy = persisted.serverStanzaBy?.trim();
+    final hasPersistedServerStanzaBy =
+        persistedServerStanzaBy?.isNotEmpty == true;
+    final incomingSenderRealJid = messageToSave.effectiveSenderRealJid;
+    final persistedSenderRealJid = persisted.effectiveSenderRealJid;
+    final hasIncomingSenderRealJid = incomingSenderRealJid?.isNotEmpty == true;
+    final hasPersistedSenderRealJid =
+        persistedSenderRealJid?.isNotEmpty == true;
+    final incomingOccupantID = messageToSave.occupantID?.trim();
+    final hasIncomingOccupantID = incomingOccupantID?.isNotEmpty == true;
+    final persistedOccupantID = persisted.occupantID?.trim();
+    final hasPersistedOccupantID = persistedOccupantID?.isNotEmpty == true;
 
-      final shouldMergeBody = hasIncomingBody && !hasPersistedBody;
-      final shouldMergeHtml = hasIncomingHtml && !hasPersistedHtml;
-      final shouldMergeMetadataId =
-          hasIncomingMetadataId && !hasPersistedMetadataId;
-      final shouldMergeMucStanzaId =
-          hasIncomingMucStanzaId && !hasPersistedMucStanzaId;
-      final shouldMergeServerStanzaId =
-          hasIncomingServerStanzaId && !hasPersistedServerStanzaId;
-      final shouldMergeServerStanzaBy =
-          hasIncomingServerStanzaBy && !hasPersistedServerStanzaBy;
-      final shouldMergeSenderRealJid =
-          hasIncomingSenderRealJid && !hasPersistedSenderRealJid;
-      final shouldMergeOccupantID =
-          hasIncomingOccupantID && !hasPersistedOccupantID;
-      if (!shouldMergeBody &&
-          !shouldMergeHtml &&
-          !shouldMergeMetadataId &&
-          !shouldMergeMucStanzaId &&
-          !shouldMergeServerStanzaId &&
-          !shouldMergeServerStanzaBy &&
-          !shouldMergeSenderRealJid &&
-          !shouldMergeOccupantID) {
-        return result(
-          existingMessage == null
-              ? MessageSaveChange.inserted
-              : MessageSaveChange.unchanged,
-        );
-      }
-
-      await (update(messages)..where(
-            (tbl) =>
-                (tbl.chatId.equals(message.chatId) &
-                tbl.stanzaID.equals(messageId)),
-          ))
-          .write(
-            MessagesCompanion(
-              body: shouldMergeBody
-                  ? Value(messageToSave.body)
-                  : const Value.absent(),
-              htmlBody: shouldMergeHtml
-                  ? Value(messageToSave.htmlBody)
-                  : const Value.absent(),
-              fileMetadataID: shouldMergeMetadataId
-                  ? Value(incomingMetadataId)
-                  : const Value.absent(),
-              mucStanzaId: shouldMergeMucStanzaId
-                  ? Value(incomingMucStanzaId)
-                  : const Value.absent(),
-              serverStanzaId: shouldMergeServerStanzaId
-                  ? Value(incomingServerStanzaId)
-                  : const Value.absent(),
-              serverStanzaBy: shouldMergeServerStanzaBy
-                  ? Value(incomingServerStanzaBy)
-                  : const Value.absent(),
-              senderRealJid: shouldMergeSenderRealJid
-                  ? Value(incomingSenderRealJid)
-                  : const Value.absent(),
-              occupantID: shouldMergeOccupantID
-                  ? Value(incomingOccupantID)
-                  : const Value.absent(),
-            ),
-          );
+    final shouldMergeBody = hasIncomingBody && !hasPersistedBody;
+    final shouldMergeHtml = hasIncomingHtml && !hasPersistedHtml;
+    final shouldMergeMetadataId =
+        hasIncomingMetadataId && !hasPersistedMetadataId;
+    final shouldMergeMucStanzaId =
+        hasIncomingMucStanzaId && !hasPersistedMucStanzaId;
+    final shouldMergeServerStanzaId =
+        hasIncomingServerStanzaId && !hasPersistedServerStanzaId;
+    final shouldMergeServerStanzaBy =
+        hasIncomingServerStanzaBy && !hasPersistedServerStanzaBy;
+    final shouldMergeSenderRealJid =
+        hasIncomingSenderRealJid && !hasPersistedSenderRealJid;
+    final shouldMergeOccupantID =
+        hasIncomingOccupantID && !hasPersistedOccupantID;
+    if (!shouldMergeBody &&
+        !shouldMergeHtml &&
+        !shouldMergeMetadataId &&
+        !shouldMergeMucStanzaId &&
+        !shouldMergeServerStanzaId &&
+        !shouldMergeServerStanzaBy &&
+        !shouldMergeSenderRealJid &&
+        !shouldMergeOccupantID) {
       return result(
         existingMessage == null
             ? MessageSaveChange.inserted
-            : MessageSaveChange.merged,
+            : MessageSaveChange.unchanged,
       );
-    });
-  });
+    }
 
-  bool _messageCountsTowardUnread({required Message message}) {
-    return message.hasUnreadContent;
-  }
+    await (update(messages)..where(
+          (tbl) =>
+              (tbl.chatId.equals(message.chatId) &
+              tbl.stanzaID.equals(messageId)),
+        ))
+        .write(
+          MessagesCompanion(
+            body: shouldMergeBody
+                ? Value(messageToSave.body)
+                : const Value.absent(),
+            htmlBody: shouldMergeHtml
+                ? Value(messageToSave.htmlBody)
+                : const Value.absent(),
+            fileMetadataID: shouldMergeMetadataId
+                ? Value(incomingMetadataId)
+                : const Value.absent(),
+            mucStanzaId: shouldMergeMucStanzaId
+                ? Value(incomingMucStanzaId)
+                : const Value.absent(),
+            serverStanzaId: shouldMergeServerStanzaId
+                ? Value(incomingServerStanzaId)
+                : const Value.absent(),
+            serverStanzaBy: shouldMergeServerStanzaBy
+                ? Value(incomingServerStanzaBy)
+                : const Value.absent(),
+            senderRealJid: shouldMergeSenderRealJid
+                ? Value(incomingSenderRealJid)
+                : const Value.absent(),
+            occupantID: shouldMergeOccupantID
+                ? Value(incomingOccupantID)
+                : const Value.absent(),
+          ),
+        );
+    return result(
+      existingMessage == null
+          ? MessageSaveChange.inserted
+          : MessageSaveChange.merged,
+    );
+  });
 
   Future<int> _unreadIncrementForIncomingMessage({
     required Message message,
     required bool updatesChatActivity,
     required String? selfJid,
-    required bool isSelfMessage,
   }) async {
     if (!updatesChatActivity ||
-        !_messageCountsTowardUnread(message: message) ||
+        !message.hasUnreadContent ||
         message.displayed ||
-        isSelfMessage) {
+        message.isFromAccount(selfJid)) {
       return 0;
     }
     final originId = message.originID?.trim();
@@ -7516,7 +7437,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         continue;
       }
       if (sibling.displayed ||
-          !_messageCountsTowardUnread(message: sibling) ||
+          !sibling.hasUnreadContent ||
           sibling.isFromAccount(selfJid)) {
         continue;
       }
@@ -12646,17 +12567,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       return null;
     }
     final candidate = await getStoredChat(peerJid);
-    if (candidate == null || candidate.type != ChatType.chat) {
+    if (candidate == null || candidate.isDetachedArchive) {
       return null;
     }
-    if (candidate.accountJid != null || candidate.peerJid != null) {
-      return null;
-    }
-    final explicitPeer = transport.isEmail
-        ? normalizedAddressValue(candidate.emailAddress)
-        : normalizedBareAddressValue(candidate.contactJid);
-    if (explicitPeer == null ||
-        !sameNormalizedAddressValue(explicitPeer, peerJid)) {
+    final identity = _legacyEmailIdentity(candidate);
+    if (identity == null ||
+        identity.accountJid != accountJid ||
+        identity.peerJid != peerJid) {
       return null;
     }
     await (update(
@@ -12754,12 +12671,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           await _markRosterRoom(updated);
         }
       }
-      await _transitionChatArchive(
+      final result = await _transitionChatArchive(
         chat: updated,
         archived: changes.archived.present
             ? changes.archived.value
             : updated.archived,
       );
+      if (result == null) throw const ChatIdentityConflict();
     });
   }
 

@@ -89,9 +89,33 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
     return archivedChat;
   }
 
-  Future<Chat> _restoreChatArchive(Chat archivedChat) async {
-    final sourceJid = archivedChat.archiveSourceChatId;
-    if (sourceJid == null || sourceJid.trim().isEmpty) {
+  ({String accountJid, String peerJid})? _legacyEmailIdentity(Chat chat) {
+    if (!chat.transport.isEmail ||
+        chat.type != ChatType.chat ||
+        chat.accountJid != null ||
+        chat.peerJid != null) {
+      return null;
+    }
+    final account = MessageTransport.email.addressKey(chat.emailFromAddress);
+    final peer = MessageTransport.email.addressKey(chat.emailAddress);
+    if (account == null ||
+        account.isDeltaPlaceholderJid ||
+        peer == null ||
+        peer.isDeltaPlaceholderJid ||
+        chat.contactJid != null &&
+            MessageTransport.email.addressKey(chat.contactJid) != peer) {
+      return null;
+    }
+    return (accountJid: account, peerJid: peer);
+  }
+
+  Future<Chat?> _restoreChatArchive(Chat archivedChat) async {
+    final sourceId = archivedChat.archiveSourceChatId;
+    if (sourceId == null || sourceId.trim().isEmpty) {
+      if (archivedChat.transport.isEmail &&
+          archivedChat.type == ChatType.chat) {
+        return null;
+      }
       await (update(
         chats,
       )..where((row) => row.chatId.equals(archivedChat.chatId))).write(
@@ -102,35 +126,59 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
       );
       return archivedChat.copyWith(archived: false, archiveSourceChatId: null);
     }
-    if (sourceJid == archivedChat.chatId) {
+    if (sourceId == archivedChat.chatId) {
       throw StateError('An archived chat cannot restore into itself.');
     }
 
-    final liveChat = await chatsAccessor.selectOne(sourceJid);
+    final Chat? liveChat;
+    if (archivedChat.transport.isEmail && archivedChat.type == ChatType.chat) {
+      final identity = _legacyEmailIdentity(archivedChat);
+      if (identity == null) return null;
+      archivedChat = archivedChat.copyWith(
+        accountJid: identity.accountJid,
+        peerJid: identity.peerJid,
+      );
+      liveChat = await chatsAccessor.selectAccountChat(
+        accountJid: identity.accountJid,
+        peerJid: identity.peerJid,
+        includeListDetails: false,
+      );
+      if (liveChat == null && await getStoredChat(sourceId) != null) {
+        return null;
+      }
+    } else {
+      liveChat = await chatsAccessor.selectOne(sourceId);
+    }
+    final String targetId;
     if (liveChat == null) {
+      targetId = sourceId;
       await into(chats).insert(
         archivedChat.copyWith(
-          chatId: sourceJid,
+          chatId: targetId,
           archived: false,
           archiveSourceChatId: null,
         ),
       );
     } else {
-      if (liveChat.archiveSourceChatId != null) {
+      targetId = liveChat.chatId;
+      if (liveChat.isDetachedArchive) {
         throw StateError('Archive restore target is another detached archive.');
       }
       if (liveChat.accountJid != null) {
-        final target = _canonicalChatIdentity(liveChat);
-        if (!archivedChat.transport.isEmail ||
-            archivedChat.type != ChatType.chat ||
-            !target.transport.isXmpp ||
-            target.type != ChatType.chat ||
-            target.accountJid != principalAccountJid) {
-          throw StateError(
-            'Archive restore target is not a principal direct chat.',
-          );
+        if (archivedChat.accountJid == null) {
+          throw StateError('Archive restore target has a different owner.');
         }
-        if (!target.isEmailBacked &&
+        final target = _canonicalChatIdentity(liveChat);
+        if (target.type != ChatType.chat ||
+            target.emailFromAddress != null &&
+                MessageTransport.email.addressKey(target.emailFromAddress) !=
+                    archivedChat.accountJid ||
+            target.emailAddress != null &&
+                MessageTransport.email.addressKey(target.emailAddress) !=
+                    archivedChat.peerJid) {
+          return null;
+        }
+        if (target.deltaChatId == null &&
             await countEmailChatAccounts(target.chatId) == 0) {
           await (update(
             chats,
@@ -154,20 +202,20 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
 
     await _moveChatOwnedRows(
       fromJid: archivedChat.chatId,
-      toJid: sourceJid,
+      toJid: targetId,
       moveDraftReferences: true,
     );
     if (liveChat != null) {
       await _writeMergedChatDerivedState(
         source: archivedChat,
         target: liveChat,
-        targetJid: sourceJid,
+        targetJid: targetId,
       );
     }
     await (delete(
       chats,
     )..where((row) => row.chatId.equals(archivedChat.chatId))).go();
-    final restored = await chatsAccessor.selectOne(sourceJid);
+    final restored = await chatsAccessor.selectOne(targetId);
     if (restored == null) {
       throw StateError('Archive restore did not create a live chat.');
     }
@@ -198,6 +246,9 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
         archived: Value(archived),
         archiveSourceChatId: const Value(null),
         open: archived ? const Value(false) : const Value.absent(),
+        provisional: target.provisional && !source.provisional
+            ? const Value(false)
+            : const Value.absent(),
         unreadCount: Value(target.unreadCount + source.unreadCount),
         lastChangeTimestamp: Value(lastChange),
       ),
