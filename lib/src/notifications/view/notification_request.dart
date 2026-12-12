@@ -13,6 +13,7 @@ import 'package:axichat/src/notifications/view/notification_dialog.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum NotificationRequestDisplayMode {
   platformOnly,
@@ -211,46 +212,45 @@ class _NotificationPermissionRequest extends StatelessWidget {
         children: [
           Semantics(
             liveRegion: true,
-            child: AxiListTile(
-              paintSurface: false,
-              tapBounce: false,
-              contentPadding: EdgeInsets.symmetric(
+            child: AxiListButton(
+              padding: EdgeInsets.symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
-              title: l10n.settingsSectionNotifications,
-              subtitle: state.hasNotificationDisplayPermission == true
-                  ? l10n.notificationsPermissionEnabled
-                  : state.hasNotificationDisplayPermission == false
-                  ? l10n.notificationsPermissionDisabled
-                  : null,
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
-            child: Wrap(
-              spacing: context.spacing.s,
-              runSpacing: context.spacing.s,
-              children: [
-                AxiButton.outline(
-                  constrainChild: true,
-                  busy: state.isBusy,
-                  onPressed: state.isBusy
-                      ? null
-                      : () => state.hasNotificationDisplayPermission == true
-                            ? context
-                                  .read<NotificationRequestCubit>()
-                                  .openNotificationSettings()
-                            : context
-                                  .read<NotificationRequestCubit>()
-                                  .requestPermissions(),
-                  child: Text(
+              busy: state.isBusy,
+              onPressed: state.isBusy
+                  ? null
+                  : () => state.hasNotificationDisplayPermission == true
+                        ? context
+                              .read<NotificationRequestCubit>()
+                              .openNotificationSettings()
+                        : context
+                              .read<NotificationRequestCubit>()
+                              .requestPermissions(),
+              trailing: Icon(
+                state.hasNotificationDisplayPermission == true
+                    ? LucideIcons.externalLink
+                    : LucideIcons.chevronRight,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
                     state.hasNotificationDisplayPermission == true
                         ? l10n.notificationsPermissionSettings
                         : l10n.notificationsPermissionEnable,
+                    style: context.textTheme.small.strong,
                   ),
-                ),
-              ],
+                  if (state.hasNotificationDisplayPermission != null)
+                    Text(
+                      state.hasNotificationDisplayPermission == true
+                          ? l10n.notificationsPermissionEnabled
+                          : l10n.notificationsPermissionDisabled,
+                      style: context.textTheme.supporting,
+                    ),
+                ],
+              ),
             ),
           ),
           if (state.permissionRequestFailed)

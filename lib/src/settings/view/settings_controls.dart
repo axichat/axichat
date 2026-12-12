@@ -486,80 +486,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                 ),
               ),
             ),
-            _SettingsControlRow(
-              title: context.l10n.settingsThemeMode,
-              state: state,
-              settingId: GlobalSettingId.themeMode,
-              chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<ThemeMode>(
-                  value: state.themeMode,
-                  maxWidth: sizing.menuMaxWidth,
-                  busy: state.isGlobalSettingLoading(GlobalSettingId.themeMode),
-                  onChanged: (themeMode) =>
-                      context.read<SettingsCubit>().updateThemeMode(themeMode),
-                  options: ThemeMode.values
-                      .map(
-                        (themeMode) => AxiDropdownOption<ThemeMode>(
-                          value: themeMode,
-                          label: themeMode.label(context.l10n),
-                          child: Text(
-                            themeMode.label(context.l10n),
-                            style: context.textTheme.small,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder: (BuildContext context, mode) => Text(
-                    mode.label(context.l10n),
-                    style: context.textTheme.small,
-                  ),
-                ),
-              ),
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsColorScheme,
-              state: state,
-              settingId: GlobalSettingId.colorScheme,
-              chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<ShadColor>(
-                  value: state.shadColor,
-                  maxWidth: sizing.menuMaxWidth,
-                  busy: state.isGlobalSettingLoading(
-                    GlobalSettingId.colorScheme,
-                  ),
-                  onChanged: (colorScheme) => context
-                      .read<SettingsCubit>()
-                      .updateColorScheme(colorScheme),
-                  options: ShadColor.values
-                      .map(
-                        (colorScheme) => AxiDropdownOption<ShadColor>(
-                          value: colorScheme,
-                          label: context.l10n.settingsPaletteName(
-                            colorScheme.name,
-                          ),
-                          child: Text(
-                            context.l10n.settingsPaletteName(colorScheme.name),
-                            style: context.textTheme.small,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder: (BuildContext context, ShadColor value) =>
-                      Text(
-                        context.l10n.settingsPaletteName(value.name),
-                        style: context.textTheme.small,
-                      ),
-                ),
-              ),
-            ),
+            ThemeAndColorSettings(state: state),
             _SettingsControlRow(
               title: context.l10n.settingsMessageTextSize,
               state: state,
@@ -3313,6 +3240,96 @@ extension ProfileExportKindLabels on ProfileExportKind {
     ProfileExportKind.emailMessages => l10n.profileExportEmailMessagesLabel,
     ProfileExportKind.emailContacts => l10n.profileExportEmailContactsLabel,
   };
+}
+
+class ThemeAndColorSettings extends StatelessWidget {
+  const ThemeAndColorSettings({super.key, required this.state});
+
+  final SettingsState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final sizing = context.sizing;
+    final spacing = context.spacing;
+    final compactTilePadding = EdgeInsets.symmetric(
+      horizontal: spacing.m,
+      vertical: spacing.s,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SettingsControlRow(
+          title: context.l10n.settingsThemeMode,
+          state: state,
+          settingId: GlobalSettingId.themeMode,
+          chats: const [],
+          minTileHeight: sizing.listButtonHeight,
+          contentPadding: compactTilePadding,
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+            child: AxiDropdown<ThemeMode>(
+              value: state.themeMode,
+              maxWidth: sizing.menuMaxWidth,
+              busy: state.isGlobalSettingLoading(GlobalSettingId.themeMode),
+              onChanged: (themeMode) =>
+                  context.read<SettingsCubit>().updateThemeMode(themeMode),
+              options: ThemeMode.values
+                  .map(
+                    (themeMode) => AxiDropdownOption<ThemeMode>(
+                      value: themeMode,
+                      label: themeMode.label(context.l10n),
+                      child: Text(
+                        themeMode.label(context.l10n),
+                        style: context.textTheme.small,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              selectedBuilder: (BuildContext context, mode) => Text(
+                mode.label(context.l10n),
+                style: context.textTheme.small,
+              ),
+            ),
+          ),
+        ),
+        _SettingsControlRow(
+          title: context.l10n.settingsColorScheme,
+          state: state,
+          settingId: GlobalSettingId.colorScheme,
+          chats: const [],
+          minTileHeight: sizing.listButtonHeight,
+          contentPadding: compactTilePadding,
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+            child: AxiDropdown<ShadColor>(
+              value: state.shadColor,
+              maxWidth: sizing.menuMaxWidth,
+              busy: state.isGlobalSettingLoading(GlobalSettingId.colorScheme),
+              onChanged: (colorScheme) =>
+                  context.read<SettingsCubit>().updateColorScheme(colorScheme),
+              options: ShadColor.values
+                  .map(
+                    (colorScheme) => AxiDropdownOption<ShadColor>(
+                      value: colorScheme,
+                      label: context.l10n.settingsPaletteName(colorScheme.name),
+                      child: Text(
+                        context.l10n.settingsPaletteName(colorScheme.name),
+                        style: context.textTheme.small,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              selectedBuilder: (BuildContext context, ShadColor value) => Text(
+                context.l10n.settingsPaletteName(value.name),
+                style: context.textTheme.small,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class OfflineAccessSetting extends StatelessWidget {

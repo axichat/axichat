@@ -12,6 +12,7 @@ import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/notification_request.dart';
+import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/settings_controls.dart';
@@ -264,6 +265,7 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                         ),
                       ),
                       const AxiModalEdgeDivider(),
+                      const MessageOperationOverlayObstruction(),
                     ],
                   ),
                   footer: Padding(
@@ -304,6 +306,10 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                             OfflineAccessSetting(enabled: !_saving),
                             if (widget.showNotifications)
                               const NotificationRequest(),
+                            BlocBuilder<SettingsCubit, SettingsState>(
+                              builder: (context, state) =>
+                                  ThemeAndColorSettings(state: state),
+                            ),
                             if (widget.showRecoveryPrompt)
                               Padding(
                                 padding: EdgeInsets.fromLTRB(
