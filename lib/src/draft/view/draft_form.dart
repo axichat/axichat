@@ -767,10 +767,7 @@ class DraftFormState extends State<DraftForm> {
                               hasAttachments ||
                               hasForwardedBlocks);
                       final sendBlocker =
-                          activeRecipients.any(
-                            (recipient) =>
-                                recipient.target.chat?.isXmppRoom == true,
-                          )
+                          activeRecipients.any((recipient) => recipient.isRoom)
                           ? l10n.recipientOpenGroupChat
                           : activeRecipients.any(
                               (recipient) =>
@@ -789,8 +786,7 @@ class DraftFormState extends State<DraftForm> {
                           (_showValidationMessages ||
                               activeRecipients.any(
                                 (recipient) =>
-                                    !recipient.available ||
-                                    recipient.target.chat?.isXmppRoom == true,
+                                    !recipient.available || recipient.isRoom,
                               )) &&
                           sendBlocker != null &&
                           sendBlocker != l10n.draftNoRecipients;

@@ -207,7 +207,7 @@ Future<bool> canAddRecipientAddress(
               address,
               accountJid: context.read<ChatsCubit>().selfJid,
             ) ||
-        await context.read<ChatsCubit>().composeRoomForAddress(address) != null;
+        await context.read<ChatsCubit>().isComposeRoomAddress(address);
     if (!context.mounted || isCurrent?.call() == false) return false;
     if (!isRoom) return true;
     AxiSnackBar.showMessage(

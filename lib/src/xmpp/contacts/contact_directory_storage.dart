@@ -58,7 +58,7 @@ mixin ContactDirectoryStorage
         chat.isAxichatWelcomeThread ||
         chat.isAxiImServerAnnouncementThread ||
         validatedBareAddress(chat.accountJid) == null ||
-        validatedBareAddress(chat.peerJid) == null ||
+        validatedRosterAddress(chat.peerJid) == null ||
         chat.accountJid == chat.peerJid) {
       return false;
     }
@@ -74,7 +74,7 @@ mixin ContactDirectoryStorage
   }) async {
     final principalJid = validatedBareAddress(myJid);
     final account = validatedBareAddress(accountJid);
-    final peer = validatedAccountAddress(peerJid);
+    final peer = validatedRosterAddress(peerJid);
     if (principalJid == null ||
         account == null ||
         peer == null ||
@@ -83,8 +83,10 @@ mixin ContactDirectoryStorage
     }
     return _dbOpReturning<XmppDatabase, Chat>((db) async {
       final roster = await db.getLinkedXmppRoster(account);
-      if (!roster.any((item) => item.peerJid == peer) ||
-          await _isRosterRoom(db, accountJid: account, peerJid: peer)) {
+      final key = RosterItem.addressKeyFor(peer);
+      if (!roster.any(
+        (item) => !item.isRoom && RosterItem.addressKeyFor(item.peerJid) == key,
+      )) {
         throw XmppContactDirectoryException();
       }
       return db.ensureXmppChat(accountJid: account, peerJid: peer);
@@ -125,7 +127,9 @@ mixin ContactDirectoryStorage
   }) async {
     final epoch = lifecycleEpoch;
     _requireContactConnection(epoch);
-    final peer = validatedAccountAddress(peerJid);
+    final peer = contact == true
+        ? validatedAccountAddress(peerJid)
+        : validatedRosterAddress(peerJid);
     final connection = _connectionForAccount(accountJid);
     if (sameBareAddress(accountJid, myJid) ||
         peer == null ||
@@ -143,12 +147,10 @@ mixin ContactDirectoryStorage
     mox.XmppRosterItem? entry(List<mox.XmppRosterItem> roster) =>
         roster.where((item) => sameBareAddress(peer, item.jid)).firstOrNull;
     try {
-      if (contact == true) {
-        if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
-          throw XmppContactDirectoryException();
-        }
-        requireCurrent();
+      if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
+        throw XmppContactDirectoryException();
       }
+      requireCurrent();
       final current = entry(await connection.refreshLinkedRoster());
       requireCurrent();
       if (contact case final expected?) {
@@ -196,7 +198,7 @@ mixin ContactDirectoryStorage
       if (chat == null || !canManageChatContact(chat)) {
         throw XmppContactDirectoryException();
       }
-      final peerJid = validatedBareAddress(chat.peerJid);
+      final peerJid = validatedRosterAddress(chat.peerJid);
       if (peerJid == null) throw XmppContactDirectoryException();
       if (chat.defaultTransport.isXmpp &&
           !sameBareAddress(chat.accountJid, myJid)) {
@@ -222,7 +224,7 @@ mixin ContactDirectoryStorage
         return;
       }
       final rosterItem = await _dbOpReturning<XmppDatabase, RosterItem?>(
-        (db) => db.getRosterItem(peerJid),
+        (db) => db.getRosterContact(peerJid),
       );
       _requireChatSettingsSession(operationEpoch);
       if (rosterItem != null && !sameBareAddress(chat.accountJid, myJid)) {
@@ -234,7 +236,7 @@ mixin ContactDirectoryStorage
 
   Future<void> removeSavedContact({required String address}) {
     final operationEpoch = lifecycleEpoch;
-    final peerJid = validatedBareAddress(address);
+    final peerJid = validatedRosterAddress(address);
     if (peerJid == null) throw XmppContactDirectoryException();
     return _rosterEdits.run(() => _removeSavedContact(peerJid, operationEpoch));
   }
@@ -264,7 +266,7 @@ mixin ContactDirectoryStorage
       _requireContactConnection(operationEpoch);
     }
     final rosterItem = await _dbOpReturning<XmppDatabase, RosterItem?>(
-      (db) => db.getRosterItem(peerJid),
+      (db) => db.getRosterContact(peerJid),
     );
     _requireContactConnection(operationEpoch);
     if (rosterItem != null) {
@@ -320,7 +322,7 @@ mixin ContactDirectoryStorage
         if (chat.defaultTransport.isXmpp &&
             !sameBareAddress(chat.accountJid, myJid)) {
           final accountJid = validatedBareAddress(chat.accountJid);
-          final peerJid = validatedBareAddress(chat.peerJid);
+          final peerJid = validatedRosterAddress(chat.peerJid);
           if (accountJid == null || peerJid == null) {
             throw XmppContactDirectoryException();
           }
@@ -430,7 +432,9 @@ mixin ContactDirectoryStorage
 
     requireConnection();
     final key = contactDirectoryAddressKey(address);
-    if (key.isEmpty) throw XmppContactDirectoryException();
+    if (key.isEmpty || validatedRosterAddress(address) == null) {
+      throw XmppContactDirectoryException();
+    }
     await _contactSyncOperations.run(() async {
       requireConnection();
       final manager = _contactsManager;

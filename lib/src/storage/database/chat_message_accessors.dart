@@ -97,16 +97,27 @@ mixin _RosterChatProjection on _$XmppDrift {
       chat.archiveSourceChatId.isNull() &
       chat.peerJid.equalsExp(chat.accountJid).not();
 
+  Expression<bool> _rosterContactMatchesPeer($ChatsTable chat) =>
+      roster.isRoom.equals(false) & roster.addressKey.equalsExp(chat.peerJid);
+
   Expression<bool> _rosterMatchesChat($ChatsTable chat) =>
-      _principalRosterChat(chat) & roster.addressKey.equalsExp(chat.peerJid);
+      _principalRosterChat(chat) & _rosterContactMatchesPeer(chat);
 
   Join _joinChatRoster($ChatsTable chat) =>
       leftOuterJoin(roster, _rosterMatchesChat(chat));
 
+  Expression<bool> _linkedRosterPeerMatches(Expression<String> peer) {
+    final stored = linkedXmppRosterEntries.peerJid;
+    return stored.length.equalsExp(peer.length) &
+        FunctionCallExpression<bool>('moor_contains', [stored, peer]) &
+        FunctionCallExpression<bool>('moor_contains', [peer, stored]);
+  }
+
   Expression<bool> _linkedRosterMatchesChat($ChatsTable chat) =>
+      linkedXmppRosterEntries.isRoom.equals(false) &
       linkedXmppRosterEntries.principalJid.equals(principalAccountJid) &
       linkedXmppRosterEntries.accountJid.equalsExp(chat.accountJid) &
-      linkedXmppRosterEntries.peerJid.equalsExp(chat.peerJid) &
+      _linkedRosterPeerMatches(chat.peerJid) &
       chat.type.equals(ChatType.chat.index) &
       chat.transport.equals(MessageTransport.xmpp.index) &
       chat.archiveSourceChatId.isNull();
@@ -569,9 +580,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           selectOnly(roster)
             ..addColumns([const Constant(1)])
             ..where(
-              attachedDatabase._rosterMatchesChat(table) |
-                  (table.transport.equals(MessageTransport.email.index) &
-                      roster.addressKey.equalsExp(table.peerJid)),
+              attachedDatabase._rosterContactMatchesPeer(table) &
+                  (attachedDatabase._principalRosterChat(table) |
+                      table.transport.equals(MessageTransport.email.index)),
             ),
         ) |
         existsQuery(

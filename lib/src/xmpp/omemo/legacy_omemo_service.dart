@@ -41,7 +41,8 @@ mixin OmemoService on XmppBase, MucService {
     if (principalJid == null) return false;
     if (accountJid == peerJid) return true;
     final db = await owner.database;
-    if (accountJid == principalJid && await db.getRosterItem(peerJid) != null) {
+    if (accountJid == principalJid &&
+        await db.getRosterContact(peerJid) != null) {
       return true;
     }
     return db.hasSentXmppMessage(accountJid: accountJid, peerJid: peerJid);

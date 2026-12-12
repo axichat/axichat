@@ -341,7 +341,8 @@ final class DraftRecipientData {
   bool get isUnresolvedAddressForTransport => switch (kind) {
     DraftRecipientKind.address || DraftRecipientKind.legacy =>
       transport != null && transport!.addressKey(displayAddress) == null,
-    _ => false,
+    DraftRecipientKind.xmpp => validatedRosterAddress(peerJid) == null,
+    DraftRecipientKind.email => false,
   };
 
   String get displayAddress => switch (kind) {
@@ -663,7 +664,7 @@ final class DraftRecipientSelection {
   final DraftRecipientData? portableRecipient;
 }
 
-enum DraftRecipientAvailability { available, unavailable }
+enum DraftRecipientAvailability { available, unavailable, room }
 
 final class ResolvedDraftRecipient {
   const ResolvedDraftRecipient({

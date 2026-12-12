@@ -413,21 +413,26 @@ class ComposerRecipient extends Equatable {
     ComposerRecipientKey? recipientKey,
     this.included = true,
     this.pinned = false,
-    this.available = true,
-  }) : recipientKey = recipientKey ?? ComposerRecipientKey(target.key);
+    bool available = true,
+    this.isRosterRoom = false,
+  }) : available = available && !isRosterRoom,
+       recipientKey = recipientKey ?? ComposerRecipientKey(target.key);
 
   final Contact target;
   final ComposerRecipientKey recipientKey;
   final bool included;
   final bool pinned;
   final bool available;
+  final bool isRosterRoom;
+
+  bool get isRoom => isRosterRoom || target.chatType == ChatType.groupChat;
 
   String get key => recipientKey.value;
 
   Contact? targetForTransport(MessageTransport transport) {
     final address = target.composeAddress;
     if (address == null ||
-        target.chat?.isXmppRoom == true ||
+        isRoom ||
         hasXmppRecipientResource(target.address) ||
         !transport.acceptsRecipientAddress(address)) {
       return null;
@@ -531,6 +536,7 @@ class ComposerRecipient extends Equatable {
     included: included ?? this.included,
     pinned: pinned ?? this.pinned,
     available: available ?? this.available,
+    isRosterRoom: isRosterRoom,
   );
 
   @override
@@ -540,6 +546,7 @@ class ComposerRecipient extends Equatable {
     included,
     pinned,
     available,
+    isRosterRoom,
   ];
 }
 
@@ -573,8 +580,10 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
               transport: recipient.transport,
             ),
       recipientKey: composerRecipientKey,
+      isRosterRoom: availability == DraftRecipientAvailability.room,
       available:
           storedChat?.isXmppRoom != true &&
+          !recipient.isUnresolvedAddressForTransport &&
           !hasXmppRecipientResource(address) &&
           destination != null &&
           !destination.isDeltaPlaceholderJid,
@@ -644,7 +653,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
 
   bool get canSaveDraft => includedRecipients.every(
     (recipient) =>
-        recipient.target.chatType != ChatType.groupChat &&
+        !recipient.isRoom &&
         !hasXmppRecipientResource(recipient.target.address),
   );
 

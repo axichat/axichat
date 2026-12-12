@@ -192,6 +192,12 @@ String? validatedBareAddress(String? raw, {int? maxBytes}) {
   return parsed.toBare().toString();
 }
 
+String? validatedRosterAddress(String? raw) {
+  final jid = parseJid(raw);
+  if (jid == null || jid.domain.isEmpty || jid.resource.isNotEmpty) return null;
+  return jid.toString();
+}
+
 String? validatedAccountAddress(String? raw) {
   final parsed = parseJid(raw);
   if (parsed == null ||

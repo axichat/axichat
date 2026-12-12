@@ -1952,7 +1952,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
     List<String> rosterJids;
     try {
       rosterJids = await _dbOpReturning<XmppDatabase, List<String>>(
-        (db) async => (await db.getRoster()).map((item) => item.jid).toList(),
+        (db) async =>
+            (await db.getRosterContacts()).map((item) => item.jid).toList(),
       );
     } on XmppAbortedException {
       return;

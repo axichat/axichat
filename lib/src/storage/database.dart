@@ -1698,6 +1698,13 @@ abstract interface class XmppDatabase implements Database {
 
   Future<RosterItem?> getRosterItem(String jid);
 
+  Future<RosterItem?> getRosterContact(String jid);
+
+  Future<bool> hasRosterRoom({
+    required String accountJid,
+    required String peerJid,
+  });
+
   Future<List<LinkedXmppRosterEntry>> getLinkedXmppRoster(String accountJid);
 
   Future<void> applyLinkedXmppRoster(
@@ -7295,6 +7302,12 @@ ${_timelineOrderSql(messages, newestFirst: false)}
           ),
         ),
       );
+      if (chatType == ChatType.groupChat &&
+          currentChat != null &&
+          currentChat.defaultTransport.isXmpp &&
+          !currentChat.isXmppRoom) {
+        await _markRosterRoom(currentChat);
+      }
       var trust = message.trust;
       var trusted = message.trusted;
       final deviceID = message.deviceID;
@@ -12153,8 +12166,23 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             chats.transport.equalsValue(MessageTransport.xmpp) &
             chats.peerJid.isNotNull(),
       );
+    final rosterRooms = selectOnly(roster)
+      ..addColumns([roster.addressKey])
+      ..where(roster.isRoom.equals(true));
+    final linkedRooms = selectOnly(linkedXmppRosterEntries)
+      ..addColumns([const Constant(1)])
+      ..where(
+        linkedXmppRosterEntries.principalJid.equals(principalAccountJid) &
+            linkedXmppRosterEntries.isRoom.equals(true) &
+            _linkedRosterPeerMatches(recipientAddresses.address),
+      );
     final query = select(recipientAddresses)
-      ..where((row) => row.address.lower().isNotInQuery(roomPeers))
+      ..where(
+        (row) =>
+            row.address.lower().isNotInQuery(roomPeers) &
+            row.address.lower().isNotInQuery(rosterRooms) &
+            notExistsQuery(linkedRooms),
+      )
       ..orderBy([
         (tbl) =>
             OrderingTerm(expression: tbl.lastSeen, mode: OrderingMode.desc),
@@ -12504,6 +12532,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       if (inserted == null) {
         return;
       }
+      if (inserted.isXmppRoom) await _markRosterRoom(inserted);
       await _transitionChatArchive(chat: inserted, archived: desiredArchived);
     });
   }
@@ -12721,6 +12750,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             await (update(chats)..where((table) => table.chatId.equals(chatId)))
                 .writeReturning(fields);
         updated = _canonicalChatIdentity(rows.single);
+        if (updated.isXmppRoom && !persisted.isXmppRoom) {
+          await _markRosterRoom(updated);
+        }
       }
       await _transitionChatArchive(
         chat: updated,
@@ -12768,7 +12800,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   Future<void> repairMixedChatTransports() async {
-    final rosterItems = await rosterAccessor.selectAll();
+    final rosterItems = await getRosterContacts();
     if (rosterItems.isEmpty) {
       return;
     }
@@ -14887,44 +14919,81 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     return chatsAccessor.deleteOne(jid);
   }
 
-  JoinedSelectStatement<HasResultSet, dynamic> _rosterRoomPeers(
-    Expression<String> account,
-  ) => selectOnly(chats)
-    ..addColumns([chats.peerJid])
-    ..where(
-      chats.accountJid.equalsExp(account) &
-          chats.type.equalsValue(ChatType.groupChat) &
-          chats.transport.equalsValue(MessageTransport.xmpp) &
-          chats.peerJid.isNotNull(),
-    );
+  Future<void> _markRosterRoom(Chat room) async {
+    final account = room.accountJid;
+    final peer = room.peerJid;
+    if (account == null || peer == null) return;
+    final key = RosterItem.addressKeyFor(peer);
+    if (account == principalAccountJid) {
+      await (update(roster)..where((row) => row.addressKey.equals(key))).write(
+        const RosterCompanion(isRoom: Value(true)),
+      );
+    } else {
+      await (update(linkedXmppRosterEntries)..where(
+            (row) =>
+                row.principalJid.equals(principalAccountJid) &
+                row.accountJid.equals(account) &
+                _linkedRosterPeerMatches(Variable(key)),
+          ))
+          .write(const LinkedXmppRosterEntriesCompanion(isRoom: Value(true)));
+    }
+  }
 
-  Future<Set<String>> _storedRoomPeers(String accountJid) async =>
-      (await _rosterRoomPeers(
-        Variable(accountJid),
-      ).map((row) => row.read(chats.peerJid)!).get()).toSet();
+  @override
+  Future<bool> hasRosterRoom({
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    final peer = validatedRosterAddress(peerJid);
+    if (peer == null) return false;
+    if (accountJid == principalAccountJid) {
+      return (await getRosterItem(peer))?.isRoom == true;
+    }
+    return await (select(linkedXmppRosterEntries)..where(
+              (row) =>
+                  row.principalJid.equals(principalAccountJid) &
+                  row.accountJid.equals(accountJid) &
+                  row.isRoom.equals(true) &
+                  _linkedRosterPeerMatches(Variable(peer)),
+            ))
+            .getSingleOrNull() !=
+        null;
+  }
+
+  Future<bool Function(String)> _rosterRoomLookup(String accountJid) async {
+    final rooms = selectOnly(chats)
+      ..addColumns([chats.peerJid])
+      ..where(
+        chats.accountJid.equals(accountJid) &
+            chats.type.equalsValue(ChatType.groupChat) &
+            chats.transport.equalsValue(MessageTransport.xmpp) &
+            chats.peerJid.isNotNull(),
+      );
+    final peers = (await rooms.map((row) => row.read(chats.peerJid)!).get())
+        .toSet();
+    return (peer) =>
+        peers.contains(RosterItem.addressKeyFor(peer)) ||
+        isXmppMucServiceAddress(peer, accountJid: accountJid);
+  }
 
   SimpleSelectStatement<$RosterTable, RosterItem> _rosterContacts() =>
-      select(roster)..where(
-        (row) => row.addressKey.isNotInQuery(
-          _rosterRoomPeers(Variable(principalAccountJid)),
-        ),
-      );
+      select(roster)..where((row) => row.isRoom.equals(false));
 
-  List<RosterItem> _excludeRoomHosts(List<RosterItem> items) => [
-    for (final item in items)
-      if (!isXmppMucServiceAddress(item.jid, accountJid: principalAccountJid))
-        item,
-  ];
+  @override
+  Future<RosterItem?> getRosterContact(String jid) =>
+      (_rosterContacts()..where(
+            (row) => row.addressKey.equals(RosterItem.addressKeyFor(jid)),
+          ))
+          .getSingleOrNull();
 
   @override
   Stream<List<RosterItem>> watchRoster({
     required int start,
     required int end,
-  }) => _rosterContacts().watch().map(_excludeRoomHosts).distinct(listEquals);
+  }) => _rosterContacts().watch().distinct(listEquals);
 
   @override
-  Future<List<RosterItem>> getRosterContacts() async =>
-      _excludeRoomHosts(await _rosterContacts().get());
+  Future<List<RosterItem>> getRosterContacts() => _rosterContacts().get();
 
   @override
   Future<List<RosterItem>> getRoster() async {
@@ -14960,27 +15029,38 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return;
     }
     final previous = {
-      for (final row in await getLinkedXmppRoster(accountJid)) row.peerJid: row,
+      for (final row in await getLinkedXmppRoster(accountJid))
+        RosterItem.addressKeyFor(row.peerJid): row,
     };
-    final obsolete = <String>{if (full) ...previous.keys};
-    final updated = <LinkedXmppRosterEntry>[];
+    final obsolete = <String>{
+      if (full)
+        for (final row in previous.values) row.peerJid,
+    };
+    final isRoom = await _rosterRoomLookup(accountJid);
+    final updated = <String, LinkedXmppRosterEntry>{};
     for (final item in items) {
-      final address = validatedBareAddress(item.jid);
-      if (address == null || address == accountJid) continue;
+      final peer = validatedRosterAddress(item.jid);
+      if (peer == null) continue;
+      final key = RosterItem.addressKeyFor(peer);
+      if (sameNormalizedAddressValue(key, accountJid)) continue;
+      final existing = previous[key];
+      if (existing != null && existing.peerJid != peer) {
+        obsolete.add(existing.peerJid);
+      }
       if (item.subscription == 'remove') {
-        obsolete.add(address);
+        updated.remove(key);
+        obsolete.add(peer);
         continue;
       }
-      obsolete.remove(address);
-      updated.add(
-        LinkedXmppRosterEntry(
-          principalJid: principalAccountJid,
-          accountJid: accountJid,
-          peerJid: address,
-          title: item.name?.trim() ?? '',
-          subscription: item.subscription,
-          addedAt: previous[address]?.addedAt ?? DateTime.timestamp(),
-        ),
+      obsolete.remove(peer);
+      updated[key] = LinkedXmppRosterEntry(
+        principalJid: principalAccountJid,
+        accountJid: accountJid,
+        peerJid: peer,
+        title: item.name?.trim() ?? '',
+        subscription: item.subscription,
+        addedAt: existing?.addedAt ?? DateTime.timestamp(),
+        isRoom: existing?.isRoom == true || isRoom(peer),
       );
     }
     await batch((batch) {
@@ -14993,7 +15073,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
               row.peerJid.isIn(block),
         );
       }
-      for (final item in updated) {
+      for (final item in updated.values) {
         batch.insert(
           linkedXmppRosterEntries,
           item,
@@ -15001,35 +15081,23 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         );
       }
     });
-    final rooms = await _storedRoomPeers(accountJid);
     await _markDirectChatsXmppCapable([
-      for (final item in updated)
-        if (!rooms.contains(RosterItem.addressKeyFor(item.peerJid)) &&
-            !isXmppMucServiceAddress(item.peerJid, accountJid: accountJid))
-          item.peerJid,
+      for (final item in updated.values)
+        if (!item.isRoom) item.peerJid,
     ], accountJid: accountJid);
     await _clearGrantedInvites(accountJid, [
-      for (final item in updated)
+      for (final item in updated.values)
         if (Subscription.fromString(item.subscription).grantsPresence)
           item.peerJid,
     ]);
   });
 
-  @override
-  Future<void> saveRosterItem(RosterItem item) async {
-    _log.info('Saving roster item');
-    await transaction(() async {
-      await ensureXmppChat(
-        accountJid: principalAccountJid,
-        peerJid: item.jid,
-        lastChangeTimestamp: Chat.emptyActivityTimestamp,
-      );
-      await _markDirectChatsXmppCapable([
-        item.jid,
-      ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
-      await _clearPrincipalGrantedInvites([item]);
-    });
+  Future<void> _openRosterContactChat(RosterItem item) async {
+    await ensureXmppChat(
+      accountJid: principalAccountJid,
+      peerJid: item.jid,
+      lastChangeTimestamp: Chat.emptyActivityTimestamp,
+    );
   }
 
   Future<void> _ensureRosterContactChat(RosterItem item) async {
@@ -15059,19 +15127,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Future<void> saveRosterItemOnly(RosterItem item) async {
-    _log.info('Saving contact and conversation');
-    await transaction(() async {
-      await _ensureRosterContactChat(item);
-      await _markDirectChatsXmppCapable([
-        item.jid,
-      ], accountJid: principalAccountJid);
-      await rosterAccessor.insertOrUpdateOne(await _storedRosterFiles(item));
-      await _clearPrincipalGrantedInvites([item]);
-    });
-  }
-
-  @override
   Future<mox.RosterUpdatedEvent> applyServerRoster(
     List<mox.XmppRosterItem> items, {
     required bool full,
@@ -15093,7 +15148,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final modified = <mox.XmppRosterItem>[];
     final changed = <RosterItem>[];
     final directPeers = <String>[];
-    final rooms = await _storedRoomPeers(principalAccountJid);
+    final isRoom = await _rosterRoomLookup(principalAccountJid);
     for (final item in items) {
       if (item.subscription == 'remove') continue;
       final key = RosterItem.addressKeyFor(item.jid);
@@ -15103,14 +15158,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       } else {
         modified.add(item);
       }
-      final next = RosterItem.fromMox(
-        item,
-      ).copyWith(addedAt: old == null ? DateTime.timestamp() : old.addedAt);
+      final next = RosterItem.fromMox(item).copyWith(
+        addedAt: old == null ? DateTime.timestamp() : old.addedAt,
+        isRoom: old?.isRoom == true || isRoom(item.jid),
+      );
       changed.add(next);
-      if (rooms.contains(key) ||
-          isXmppMucServiceAddress(next.jid, accountJid: principalAccountJid)) {
-        continue;
-      }
+      if (next.isRoom) continue;
       await _ensureRosterContactChat(next);
       directPeers.add(next.jid);
     }
@@ -15122,6 +15175,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           onConflict: DoUpdate(
             (_) => RosterCompanion(
               jid: Value(item.jid),
+              isRoom: Value(item.isRoom),
               title: Value(item.title),
               subscription: Value(item.subscription),
               ask: Value(item.ask),
@@ -15160,66 +15214,75 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       });
 
   @override
-  Future<void> saveRosterItemsOnly(List<RosterItem> items) async {
+  Future<void> saveRosterItem(RosterItem item) => _writeRosterItems(
+    [item],
+    ensureContact: _openRosterContactChat,
+    writeSingle: rosterAccessor.insertOrUpdateOne,
+  );
+
+  @override
+  Future<void> saveRosterItemOnly(RosterItem item) => _writeRosterItems(
+    [item],
+    ensureContact: _ensureRosterContactChat,
+    writeSingle: rosterAccessor.insertOrUpdateOne,
+  );
+
+  @override
+  Future<void> saveRosterItemsOnly(List<RosterItem> items) =>
+      _writeRosterItems(items, ensureContact: _ensureRosterContactChat);
+
+  @override
+  Future<void> saveRosterItems(List<RosterItem> items) =>
+      _writeRosterItems(items, ensureContact: _openRosterContactChat);
+
+  @override
+  Future<void> updateRosterItem(RosterItem item) =>
+      _writeRosterItems([item], writeSingle: rosterAccessor.updateOne);
+
+  @override
+  Future<void> updateRosterItems(List<RosterItem> items) =>
+      _writeRosterItems(items);
+
+  Future<void> _writeRosterItems(
+    List<RosterItem> items, {
+    Future<void> Function(RosterItem)? ensureContact,
+    Future<void> Function(RosterItem)? writeSingle,
+  }) async {
     if (items.isEmpty) return;
     await transaction(() async {
+      final isRoom = await _rosterRoomLookup(principalAccountJid);
+      final existingRooms =
+          await (selectOnly(roster)
+                ..addColumns([roster.addressKey])
+                ..where(roster.isRoom.equals(true)))
+              .map((row) => row.read(roster.addressKey)!)
+              .get();
+      final cachedRooms = existingRooms.toSet();
+      final stored = <RosterItem>[];
+      final direct = <String>[];
       for (final item in items) {
-        await _ensureRosterContactChat(item);
+        final room =
+            item.isRoom ||
+            isRoom(item.jid) ||
+            cachedRooms.contains(RosterItem.addressKeyFor(item.jid));
+        if (!room) {
+          await ensureContact?.call(item);
+          direct.add(item.jid);
+        }
+        stored.add(await _storedRosterFiles(item.copyWith(isRoom: room)));
       }
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
-      await batch((batch) {
-        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
-      });
-      final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      await _clearPrincipalGrantedInvites(items);
-    });
-  }
-
-  @override
-  Future<void> saveRosterItems(List<RosterItem> items) async {
-    if (items.isEmpty) return;
-    await transaction(() async {
-      for (final item in items) {
-        await ensureXmppChat(
-          accountJid: principalAccountJid,
-          peerJid: item.jid,
-          lastChangeTimestamp: Chat.emptyActivityTimestamp,
-        );
+      if (writeSingle != null) {
+        await writeSingle(stored.single);
+      } else {
+        await batch((batch) {
+          batch.insertAll(roster, stored, mode: InsertMode.insertOrReplace);
+        });
       }
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
-      await batch((batch) {
-        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
-      });
-      final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      await _clearPrincipalGrantedInvites(items);
-    });
-  }
-
-  @override
-  Future<void> updateRosterItem(RosterItem item) async {
-    _log.info('Updating roster item');
-    await transaction(() async {
-      await _markDirectChatsXmppCapable([
-        item.jid,
-      ], accountJid: principalAccountJid);
-      await rosterAccessor.updateOne(await _storedRosterFiles(item));
-      await _clearPrincipalGrantedInvites([item]);
-    });
-  }
-
-  @override
-  Future<void> updateRosterItems(List<RosterItem> items) async {
-    if (items.isEmpty) return;
-    await transaction(() async {
-      final storedItems = await Future.wait(items.map(_storedRosterFiles));
-      await batch((batch) {
-        batch.insertAll(roster, storedItems, mode: InsertMode.insertOrReplace);
-      });
-      final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
-      await _clearPrincipalGrantedInvites(items);
+      await _markDirectChatsXmppCapable(
+        direct,
+        accountJid: principalAccountJid,
+      );
+      await _clearPrincipalGrantedInvites(stored);
     });
   }
 
@@ -15738,9 +15801,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         await (select(linkedXmppRosterEntries)..where(
               (row) =>
                   row.principalJid.equals(principalAccountJid) &
-                  row.peerJid.lower().isNotInQuery(
-                    _rosterRoomPeers(row.accountJid),
-                  ),
+                  row.isRoom.equals(false),
             ))
             .get();
     return _mergeContactDirectoryEntries(
@@ -17251,9 +17312,6 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     );
   }
   for (final row in linkedRoster) {
-    if (isXmppMucServiceAddress(row.peerJid, accountJid: row.accountJid)) {
-      continue;
-    }
     items.add(
       ContactDirectoryEntry(
         address: row.peerJid,
@@ -17266,7 +17324,11 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
         subscription: Subscription.fromString(row.subscription),
         addedAt: row.addedAt,
         lastMessageAt:
-            activity[(row.accountJid, row.peerJid, MessageTransport.xmpp)],
+            activity[(
+              row.accountJid,
+              RosterItem.addressKeyFor(row.peerJid),
+              MessageTransport.xmpp,
+            )],
       ),
     );
   }

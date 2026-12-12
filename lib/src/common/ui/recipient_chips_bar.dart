@@ -1204,7 +1204,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         if (_isWelcomeThreadAddress(value)) return;
         final normalized = _normalizeAddress(value);
         if (normalized != null && hiddenAddresses.contains(normalized)) return;
-        if (value.isValidEmailAddress) {
+        if (_acceptsAddressSuggestion(value)) {
           addresses.add(value);
         }
       }
@@ -1409,6 +1409,11 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         )
         .toList(growable: false);
   }
+
+  bool _acceptsAddressSuggestion(String address) =>
+      widget.suggestionScope == RecipientSuggestionScope.contacts
+      ? widget.deliveryMode?.transport?.acceptsContactAddress(address) == true
+      : address.isValidEmailAddress;
 
   bool _acceptsTypedAddress(String address) {
     if (widget.onAddressWithTransportAdded != null ||
@@ -1901,7 +1906,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
 
     bool addAddressTarget(String address) {
-      if (!address.isValidEmailAddress) {
+      if (!_acceptsAddressSuggestion(address)) {
         return false;
       }
       for (final target in targets) {
@@ -1914,32 +1919,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
     if (query.isEmpty) {
       for (final target in targets) {
-        if (addTarget(target)) {
-          return results;
-        }
+        if (addTarget(target)) return results;
       }
-      for (final address in addressAutocompleteSuggestions(
-        input: trimmed,
-        knownDomains: knownDomains,
-        knownAddresses: knownAddresses,
-        excludedAddresses: excludedKeys,
-        primaryDomain: primaryDomain,
-        limit: _maxRecipientSuggestions - results.length,
-      )) {
-        if (addAddressTarget(address)) {
-          return results;
-        }
+    } else {
+      final matchingKeys = <String>{
+        for (final chat in candidates)
+          if (_chatMatchesQuery(chat, query)) ?_chatSuggestionKey(chat),
+      };
+      for (final target in targets) {
+        if (!matchingKeys.contains(_suggestionKey(target))) continue;
+        if (addTarget(target)) return results;
       }
-      return results;
-    }
-
-    final matchingKeys = <String>{
-      for (final chat in candidates)
-        if (_chatMatchesQuery(chat, query)) ?_chatSuggestionKey(chat),
-    };
-    for (final target in targets) {
-      if (!matchingKeys.contains(_suggestionKey(target))) continue;
-      if (addTarget(target)) return results;
     }
 
     for (final address in addressAutocompleteSuggestions(
@@ -1948,13 +1938,11 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       knownAddresses: knownAddresses,
       excludedAddresses: excludedKeys,
       primaryDomain: primaryDomain,
+      requireEmailAddress:
+          widget.suggestionScope != RecipientSuggestionScope.contacts,
       limit: _maxRecipientSuggestions - results.length,
     )) {
-      if (addAddressTarget(address)) {
-        if (results.length >= _maxRecipientSuggestions) {
-          return results;
-        }
-      }
+      if (addAddressTarget(address)) return results;
     }
 
     return results;

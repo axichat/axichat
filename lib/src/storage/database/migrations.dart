@@ -1416,7 +1416,7 @@ LIMIT 1
     await customStatement('ALTER TABLE roster RENAME TO released_roster');
     await m.createTable(schema.roster);
     final old = await customSelect(
-      'SELECT * FROM released_roster ORDER BY rowid DESC',
+      'SELECT *, 0 AS is_room FROM released_roster ORDER BY rowid DESC',
     ).get();
     final items = old.map((row) => roster.map(row.data));
 
@@ -1453,6 +1453,60 @@ LIMIT 1
       await into(roster).insert(item);
     }
     await customStatement('DROP TABLE released_roster');
+  }
+
+  Future<void> _classifyReleasedRosterRooms() async {
+    final rows = await (selectOnly(
+      roster,
+    )..addColumns([roster.addressKey])).get();
+    if (rows.isEmpty) return;
+    final isRoom = await _rosterRoomLookup(principalAccountJid);
+    await batch((batch) {
+      for (final row in rows) {
+        final key = row.read(roster.addressKey)!;
+        if (!isRoom(key)) continue;
+        batch.update(
+          roster,
+          const RosterCompanion(isRoom: Value(true)),
+          where: (item) => item.addressKey.equals(key),
+        );
+      }
+    });
+  }
+
+  Future<void> _repairEarlyV77RosterRooms() async {
+    final migrator = Migrator(this);
+    if (!await _tableHasColumn(roster.actualTableName, roster.isRoom.name)) {
+      await migrator.addColumn(roster, roster.isRoom);
+      await _classifyReleasedRosterRooms();
+    }
+
+    final linked = linkedXmppRosterEntries;
+    if (await _tableHasColumn(linked.actualTableName, linked.isRoom.name)) {
+      return;
+    }
+    await migrator.addColumn(linked, linked.isRoom);
+    final accounts = await getLinkedXmppAccounts(
+      principalJid: principalAccountJid,
+    );
+    for (final account in accounts) {
+      final entries = await getLinkedXmppRoster(account.accountJid);
+      if (entries.isEmpty) continue;
+      final isRoom = await _rosterRoomLookup(account.accountJid);
+      await batch((batch) {
+        for (final entry in entries) {
+          if (!isRoom(entry.peerJid)) continue;
+          batch.update(
+            linked,
+            const LinkedXmppRosterEntriesCompanion(isRoom: Value(true)),
+            where: (row) =>
+                row.principalJid.equals(entry.principalJid) &
+                row.accountJid.equals(entry.accountJid) &
+                row.peerJid.equals(entry.peerJid),
+          );
+        }
+      });
+    }
   }
 
   Future<void> _repairEarlyV77Invites() async {
@@ -1591,6 +1645,7 @@ LIMIT 1
       );
     }
     final mergedChatIds = await _backfillPrincipalXmppChatIdentities();
+    await _classifyReleasedRosterRooms();
     await _backfillReleasedEmailChatIdentities();
     await _requireConsistentXmppChatIdentities();
     // ignore: experimental_member_use
@@ -1692,6 +1747,7 @@ LIMIT 1
           await transaction(() async {
             if (details.versionBefore == 77 && details.versionNow == 77) {
               await _repairEarlyV77Invites();
+              await _repairEarlyV77RosterRooms();
             }
             await _canonicalizeBlocklistKeys();
           });

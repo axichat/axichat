@@ -914,7 +914,9 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     MessageTransport transport,
   ) async {
     final rosters = _rosters;
-    if (rosters == null || _recipient != null) {
+    if (rosters == null ||
+        _recipient != null ||
+        !transport.acceptsContactAddress(address)) {
       return false;
     }
     final principal = normalizedBareAddressValue(
@@ -969,16 +971,22 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   }
 
   Future<bool> _checkRosterAddress(String account, String address) async {
+    final selectedRoster = _rosterAccount;
+    final input = _addressController.text;
+    bool isCurrent() =>
+        mounted &&
+        selectedRoster == _rosterAccount &&
+        input == _addressController.text;
     try {
       final room = await context.read<ContactsCubit>().isRosterRoom(
         account,
         address,
       );
-      if (!mounted) return false;
+      if (!isCurrent()) return false;
       if (!room) return true;
       setState(() => _failure = ContactFailureReason.room);
     } on XmppException {
-      if (mounted) {
+      if (isCurrent()) {
         setState(() => _failure = ContactFailureReason.rosterUnavailable);
       }
     }
@@ -1118,7 +1126,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final rosterAccount = _rosterAccount;
     final busy = _submission != null;
     final input = _addressController.text.trim();
-    final inputValid = transport?.acceptsRecipientAddress(input) == true;
+    final inputValid = transport?.acceptsContactAddress(input) == true;
     final inputError = input.isNotEmpty && !inputValid
         ? l10n.jidInputInvalid
         : null;

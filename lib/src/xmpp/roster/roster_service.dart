@@ -347,17 +347,9 @@ mixin RosterService
   Future<bool> isRosterRoom({
     required String accountJid,
     required String peerJid,
-  }) => _dbOpReturning<XmppDatabase, bool>(
-    (db) => _isRosterRoom(db, accountJid: accountJid, peerJid: peerJid),
-  );
-
-  Future<bool> _isRosterRoom(
-    XmppDatabase db, {
-    required String accountJid,
-    required String peerJid,
   }) async =>
       isXmppMucServiceAddress(peerJid, accountJid: accountJid) ||
-      await _xmppRoomInDb(db, accountJid: accountJid, peerJid: peerJid) != null;
+      await isKnownXmppRoom(accountJid: accountJid, peerJid: peerJid);
 
   Future<void> decideRosterInvitation(Invite invite, {required bool accept}) {
     final epoch = lifecycleEpoch;
@@ -562,10 +554,7 @@ class XmppRosterManager extends mox.RosterManager {
     }
     final address = node.attributes['jid'];
     if (address is! String) return null;
-    final jid = parseJid(address);
-    if (jid == null || jid.domain.isEmpty || jid.resource.isNotEmpty) {
-      return null;
-    }
+    if (validatedRosterAddress(address) == null) return null;
     final subscription = node.attributes['subscription'] ?? 'none';
     if (subscription is! String ||
         !{'none', 'to', 'from', 'both'}.contains(subscription) &&

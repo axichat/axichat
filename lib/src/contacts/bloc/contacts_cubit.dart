@@ -109,7 +109,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     required MessageTransport transport,
     String? accountJid,
   }) async {
-    final normalized = transport.acceptsRecipientAddress(address)
+    final normalized = transport.acceptsContactAddress(address)
         ? transport.addressKey(address)
         : null;
     if (normalized == null) {
@@ -1085,7 +1085,7 @@ extension ContactTransportSuggestions on ContactDirectoryEntry {
 }
 
 String? _normalizedContactAddress(String address) {
-  final bare = validatedBareAddress(address);
+  final bare = validatedRosterAddress(address);
   if (bare == null || bare.trim().isEmpty) {
     return null;
   }

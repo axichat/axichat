@@ -143,6 +143,7 @@ enum Presence {
 abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
   const factory RosterItem({
     required String jid,
+    @Default(false) bool isRoom,
     required String title,
     required Presence presence,
     required Subscription subscription,
@@ -159,6 +160,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
 
   const factory RosterItem.fromDb({
     required String jid,
+    @Default(false) bool isRoom,
     required String title,
     required Presence presence,
     required String? status,
@@ -232,6 +234,7 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{
       'address_key': Variable<String>(addressKeyFor(jid)),
+      'is_room': Variable<bool>(isRoom),
       'jid': Variable<String>(jid),
       'title': Variable<String>(title),
       'presence': Variable<String>(presence.name),
@@ -264,6 +267,8 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
 @UseRowClass(RosterItem, constructor: 'fromDb')
 class Roster extends Table {
   TextColumn get addressKey => text()();
+
+  BoolColumn get isRoom => boolean().withDefault(const Constant(false))();
 
   TextColumn get jid => text()();
 

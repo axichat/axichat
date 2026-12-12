@@ -103,7 +103,8 @@ extension DraftRecipientResolution on MessageService {
         }
         conversation = bound;
       } else {
-        if (transport.isXmpp && await principalRoomForPeer(peer) != null) {
+        if (transport.isXmpp &&
+            await isKnownXmppRoom(accountJid: account, peerJid: peer)) {
           throw XmppMessageException();
         }
         conversation = switch (transport) {

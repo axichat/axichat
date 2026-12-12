@@ -13,6 +13,12 @@ String contactDirectoryAddressKey(String? address) {
   return normalized ?? '';
 }
 
+extension ContactAddressValidation on MessageTransport {
+  bool acceptsContactAddress(String address) =>
+      acceptsRecipientAddress(address) &&
+      validatedRosterAddress(address) != null;
+}
+
 extension ChatContactFolderRule on Chat {
   Set<String> get contactFolderAddressKeys {
     if (type == ChatType.groupChat) {

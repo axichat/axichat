@@ -2526,7 +2526,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           final room = recipient.transport?.isEmail == true
               ? null
-              : await _xmppRoomInDb(db, accountJid: myJid, peerJid: address);
+              : await _lookupXmppRoom(db, accountJid: myJid, peerJid: address);
           resolved.add(
             ResolvedDraftRecipient(
               recipient: DraftRecipientData.address(
@@ -2535,10 +2535,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 preferredTransport: recipient.preferredTransport,
                 transport: recipient.transport,
               ),
-              chat: room,
-              availability: room == null
-                  ? DraftRecipientAvailability.available
-                  : DraftRecipientAvailability.unavailable,
+              chat: room?.chat,
+              availability: room?.isRoom == true
+                  ? DraftRecipientAvailability.room
+                  : DraftRecipientAvailability.available,
             ),
           );
         case DraftRecipientKind.xmpp:
@@ -2572,8 +2572,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 transport: transport,
               ),
               chat: exactChat,
-              availability: exactChat?.isXmppRoom == true
-                  ? DraftRecipientAvailability.unavailable
+              availability:
+                  exactChat?.isXmppRoom == true ||
+                      (exactChat == null &&
+                          await db.hasRosterRoom(
+                            accountJid: accountJid,
+                            peerJid: peerJid,
+                          ))
+                  ? DraftRecipientAvailability.room
                   : DraftRecipientAvailability.available,
             ),
           );
@@ -2643,7 +2649,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ),
           chat: chat,
           availability: chat.isXmppRoom
-              ? DraftRecipientAvailability.unavailable
+              ? DraftRecipientAvailability.room
               : DraftRecipientAvailability.available,
         );
       }
@@ -2756,14 +2762,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             throw const FormatException('Invalid portable draft recipient.');
           }
           if (parsed.transport?.isEmail != true &&
-              await _xmppRoomInDb(
-                    db,
-                    accountJid: parsed.kind == DraftRecipientKind.xmpp
-                        ? parsed.accountJid
-                        : myJid,
-                    peerJid: parsed.displayAddress,
-                  ) !=
-                  null) {
+              (await _lookupXmppRoom(
+                db,
+                accountJid: parsed.kind == DraftRecipientKind.xmpp
+                    ? parsed.accountJid
+                    : myJid,
+                peerJid: parsed.displayAddress,
+              )).isRoom) {
             throw const FormatException('Group chat drafts are unsupported.');
           }
           recipients.add(parsed);
@@ -2935,27 +2940,44 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
+  Future<bool> isKnownXmppRoom({
+    required String accountJid,
+    required String peerJid,
+  }) => _dbOpReturning<XmppDatabase, bool>(
+    (db) async => (await _lookupXmppRoom(
+      db,
+      accountJid: accountJid,
+      peerJid: peerJid,
+    )).isRoom,
+  );
+
   Future<Chat?> principalRoomForPeer(String address) =>
       _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => _xmppRoomInDb(db, accountJid: myJid, peerJid: address),
+        (db) async => (await _lookupXmppRoom(
+          db,
+          accountJid: myJid,
+          peerJid: address,
+        )).chat,
       );
 
-  Future<Chat?> _xmppRoomInDb(
+  Future<({Chat? chat, bool isRoom})> _lookupXmppRoom(
     XmppDatabase db, {
     required String? accountJid,
     required String peerJid,
   }) async {
     final account = normalizedBareAddressValue(accountJid);
-    final peer = validatedBareAddress(peerJid);
-    if (account == null || peer == null) return null;
+    final peer = validatedRosterAddress(peerJid)?.toLowerCase();
+    if (account == null || peer == null) return (chat: null, isRoom: false);
     final chat = await db.getAccountChat(
       type: ChatType.groupChat,
       accountJid: account,
       peerJid: peer,
     );
-    return chat?.type == ChatType.groupChat && chat!.defaultTransport.isXmpp
-        ? chat
-        : null;
+    if (chat != null && chat.isXmppRoom) return (chat: chat, isRoom: true);
+    return (
+      chat: null,
+      isRoom: await db.hasRosterRoom(accountJid: account, peerJid: peer),
+    );
   }
 
   Future<Chat> ensureXmppChatForPeer({

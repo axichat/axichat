@@ -92,6 +92,7 @@ class LinkedXmppRosterEntries extends Table {
   TextColumn get principalJid => text()();
   TextColumn get accountJid => text()();
   TextColumn get peerJid => text()();
+  BoolColumn get isRoom => boolean().withDefault(const Constant(false))();
   TextColumn get title => text()();
   TextColumn get subscription => text()();
   DateTimeColumn get addedAt => dateTime()();

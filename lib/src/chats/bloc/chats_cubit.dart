@@ -986,8 +986,11 @@ class ChatsCubit extends Cubit<ChatsState> {
     return List<ConversationAccountChoice>.unmodifiable(choices);
   }
 
-  Future<Chat?> composeRoomForAddress(String address) =>
-      _xmppService.principalRoomForPeer(address);
+  Future<bool> isComposeRoomAddress(String address) {
+    final account = selfJid;
+    if (account == null) throw XmppAbortedException();
+    return _xmppService.isKnownXmppRoom(accountJid: account, peerJid: address);
+  }
 
   Future<MessageTransport?> recipientDomainHint(String domain) =>
       lookupRecipientDomainTransport(domain);
