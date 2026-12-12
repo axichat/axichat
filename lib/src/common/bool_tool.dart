@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:lucide_icons_flutter/lucide_icons_600.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 extension BoolTool on bool {
@@ -10,7 +11,7 @@ extension BoolTool on bool {
 
   int get toBinary => this ? 1 : 0;
 
-  IconData get toIcon => this ? LucideIcons.check600 : LucideIcons.x600;
+  IconData get toIcon => this ? LucideIcons600.check : LucideIcons600.x;
 
   IconData get toShieldIcon =>
       this ? LucideIcons.shieldHalf : LucideIcons.shieldX;

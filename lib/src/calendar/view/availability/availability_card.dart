@@ -8,7 +8,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _availabilityAccentWidth = 4.0;
 const double _availabilityAccentRadius = 14.0;

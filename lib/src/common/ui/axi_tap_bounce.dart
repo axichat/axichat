@@ -3,7 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum _TapBouncePressState { idle, pressed }
 

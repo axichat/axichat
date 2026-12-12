@@ -16,7 +16,7 @@ import 'package:axichat/src/xmpp/xmpp_service.dart' show AvatarUploadPayload;
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -310,19 +310,14 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     );
 
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-        withData: false,
-        withReadStream: true,
-      );
-      if (result == null || result.files.isEmpty) {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null) {
         emit(state.copyWith(processing: false, clearError: true));
         _resumeAvatarCarouselIfNeeded();
         return;
       }
-      final file = result.files.first;
-      if (file.size > _sourceMaxBytes) {
+      final bytes = await _readPickedFileWithinLimit(file);
+      if (bytes == null) {
         emit(
           state.copyWith(
             processing: false,
@@ -333,8 +328,7 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
         _resumeAvatarCarouselIfNeeded();
         return;
       }
-      final bytes = await _loadPickedFileBytes(file);
-      if (bytes == null || bytes.isEmpty) {
+      if (bytes.isEmpty) {
         emit(
           state.copyWith(
             processing: false,
@@ -441,34 +435,16 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     }
   }
 
-  Future<Uint8List?> _loadPickedFileBytes(PlatformFile file) async {
-    if (file.bytes?.isNotEmpty == true) {
-      final data = file.bytes!;
-      return data.length > _sourceMaxBytes ? null : data;
+  Future<Uint8List?> _readPickedFileWithinLimit(PlatformFile file) async {
+    final length = file.lengthSync();
+    if (length != null && length > _sourceMaxBytes) return null;
+
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in file.readAsByteStream()) {
+      if (builder.length + chunk.length > _sourceMaxBytes) return null;
+      builder.add(chunk);
     }
-    final stream = file.readStream;
-    if (stream != null) {
-      final builder = BytesBuilder(copy: false);
-      var total = 0;
-      await for (final chunk in stream) {
-        total += chunk.length;
-        if (total > _sourceMaxBytes) {
-          return null;
-        }
-        builder.add(chunk);
-      }
-      final data = builder.takeBytes();
-      return data.isEmpty ? null : data;
-    }
-    final path = file.path;
-    if (path == null || path.isEmpty) {
-      return null;
-    }
-    final data = await File(path).readAsBytes();
-    if (data.length > _sourceMaxBytes) {
-      return null;
-    }
-    return data.isEmpty ? null : data;
+    return builder.takeBytes();
   }
 
   Future<EditableAvatar?> _refreshAvatarPayload(EditableAvatar avatar) async {

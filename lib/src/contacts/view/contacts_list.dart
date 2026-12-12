@@ -31,7 +31,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
@@ -1679,11 +1679,10 @@ class _ContactEmailEncryptionContentState
   }
 
   Future<void> _selectPublicKey() async {
-    final FilePickerResult? result;
+    final PlatformFile? result;
     try {
-      result = await FilePicker.platform.pickFiles(
+      result = await FilePicker.pickFile(
         type: FileType.custom,
-        allowMultiple: false,
         allowedExtensions: const ['asc', 'pgp', 'gpg'],
       );
     } on PlatformException {
@@ -1693,10 +1692,10 @@ class _ContactEmailEncryptionContentState
       setState(() => _pickerFailed = true);
       return;
     }
-    if (!mounted || result == null || result.files.isEmpty) {
+    if (!mounted || result == null) {
       return;
     }
-    final path = result.files.single.path;
+    final path = result.path;
     if (path == null || path.trim().isEmpty) {
       setState(() => _pickerFailed = true);
       return;

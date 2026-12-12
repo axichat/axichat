@@ -8,24 +8,15 @@ library;
 
 import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle;
 
-import 'package:flutter/cupertino.dart' hide SpellCheckConfiguration;
+import 'package:cupertino_ui/cupertino_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show MaterialLocalizations;
+import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'package:axichat/src/common/ui/axi_motion.dart';
-import 'package:flutter/src/material/adaptive_text_selection_toolbar.dart';
-import 'package:flutter/src/material/colors.dart';
-import 'package:flutter/src/material/debug.dart';
-import 'package:flutter/src/material/desktop_text_selection.dart';
-import 'package:flutter/src/material/input_decorator.dart';
-import 'package:flutter/src/material/magnifier.dart';
-import 'package:flutter/src/material/spell_check_suggestions_toolbar.dart';
-import 'package:flutter/src/material/text_selection.dart';
-import 'package:flutter/src/material/theme.dart';
 
 import 'axi_editable_text.dart' as axi;
 import 'axi_spell_check.dart';

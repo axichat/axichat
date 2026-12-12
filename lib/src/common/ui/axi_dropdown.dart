@@ -11,7 +11,7 @@ import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 

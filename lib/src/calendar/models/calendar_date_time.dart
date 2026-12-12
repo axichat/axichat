@@ -122,7 +122,7 @@ extension CalendarDateTimeResolution on CalendarDateTime {
           value.second,
           value.millisecond,
           value.microsecond,
-        ).subtract(Duration(milliseconds: previous.timeZone.offset));
+        ).subtract(previous.timeZone.offset);
         final milliseconds = earlier.millisecondsSinceEpoch;
         if (milliseconds >= previous.start && milliseconds < period.start) {
           return earlier;

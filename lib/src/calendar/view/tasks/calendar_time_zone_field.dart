@@ -8,7 +8,7 @@ import 'package:axichat/src/calendar/bloc/calendar_time_zone_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
@@ -93,9 +93,9 @@ Future<String?> resolveCalendarDeviceTimeZone(
 }) async {
   String? id;
   try {
-    id = await FlutterTimezone.getLocalTimezone().timeout(
+    id = (await FlutterTimezone.getLocalTimezone().timeout(
       const Duration(seconds: 3),
-    );
+    )).identifier;
   } on TimeoutException {
     id = null;
   } on PlatformException {

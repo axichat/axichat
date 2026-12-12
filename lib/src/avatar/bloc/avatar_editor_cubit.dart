@@ -16,7 +16,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:flutter/services.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
@@ -296,15 +296,9 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
   Future<void> pickImage() async {
     _carousel.reset();
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-        withData: false,
-        withReadStream: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      if (file.size > _maxUploadBytes) {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null) return;
+      if ((file.lengthSync() ?? 0) > _maxUploadBytes) {
         emit(state.copyWith(errorType: AvatarEditorErrorType.readFailed));
         return;
       }
@@ -316,6 +310,8 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
       await _loadFromBytes(bytes, buildDraft: true);
     } on PlatformException {
       emit(state.copyWith(errorType: AvatarEditorErrorType.openFailed));
+    } on FileSystemException {
+      emit(state.copyWith(errorType: AvatarEditorErrorType.readFailed));
     }
   }
 
@@ -762,24 +758,11 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
   }
 
   Future<Uint8List?> _loadPickedFileBytes(PlatformFile file) async {
-    final data = file.bytes;
-    if (data != null && data.isNotEmpty) {
-      return data.length > _maxUploadBytes ? null : data;
-    }
-    final stream = file.readStream;
-    if (stream == null) {
-      return null;
-    }
     final builder = BytesBuilder(copy: false);
-    var total = 0;
-    await for (final chunk in stream) {
-      total += chunk.length;
-      if (total > _maxUploadBytes) {
-        return null;
-      }
+    await for (final chunk in file.readAsByteStream()) {
+      if (builder.length + chunk.length > _maxUploadBytes) return null;
       builder.add(chunk);
     }
-    final bytes = builder.takeBytes();
-    return bytes.isEmpty ? null : bytes;
+    return builder.isEmpty ? null : builder.takeBytes();
   }
 }

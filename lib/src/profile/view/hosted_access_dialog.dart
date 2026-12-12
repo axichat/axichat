@@ -7,7 +7,7 @@ import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/hosted_account/hosted_account_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 

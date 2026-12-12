@@ -4,7 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 export 'package:axichat/src/common/ui/focus_region.dart';
 export 'package:axichat/src/common/ui/axi_collection_focus.dart';
 export 'package:axichat/src/common/ui/axi_collection_list_view.dart';

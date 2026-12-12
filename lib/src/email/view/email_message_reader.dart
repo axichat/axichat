@@ -27,7 +27,7 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart' hide ConnectionState;
 import 'package:delta_ffi/delta_safe.dart' show DeltaMessageRfc822Body;
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';

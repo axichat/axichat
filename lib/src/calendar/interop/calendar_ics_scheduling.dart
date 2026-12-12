@@ -1883,7 +1883,7 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
     final zone = location.zones[location.transitionZone[index]];
     final previousZone = location.timeZone(transition - 1);
     final local = DateTime.fromMillisecondsSinceEpoch(
-      transition + previousZone.offset,
+      transition + previousZone.offset.inMilliseconds,
       isUtc: true,
     );
     transitionComponents.add(
@@ -1920,11 +1920,11 @@ CalendarRawComponent _timeZoneObservance({
       ),
       CalendarRawProperty(
         name: 'TZOFFSETFROM',
-        value: _formatTimeZoneOffset(previousZone.offset),
+        value: _formatTimeZoneOffset(previousZone.offset.inMilliseconds),
       ),
       CalendarRawProperty(
         name: 'TZOFFSETTO',
-        value: _formatTimeZoneOffset(zone.offset),
+        value: _formatTimeZoneOffset(zone.offset.inMilliseconds),
       ),
       CalendarRawProperty(name: 'TZNAME', value: zone.abbreviation),
     ],

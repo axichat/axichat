@@ -3,7 +3,7 @@
 
 import 'package:animations/animations.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _fadeScaleAnimationStart = 0.0;
 const double _fadeScaleAnimationEnd = 1.0;

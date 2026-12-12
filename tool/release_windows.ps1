@@ -30,7 +30,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$flutterVersionFile = Join-Path $repoRoot ".flutter-version"
+$flutterVersionFile = Join-Path $repoRoot "shorebird.yaml"
 Set-Location $repoRoot
 
 if (-not (Test-Path $flutterVersionFile)) {
@@ -38,7 +38,11 @@ if (-not (Test-Path $flutterVersionFile)) {
 }
 
 if (-not $PSBoundParameters.ContainsKey('FlutterVersion')) {
-  $FlutterVersion = (Get-Content -Raw -Path $flutterVersionFile).Trim()
+  $pin = Select-String -Path $flutterVersionFile -Pattern '^flutter_version:\s+(\S+)'
+  if (-not $pin) {
+    throw "Missing flutter_version in $flutterVersionFile"
+  }
+  $FlutterVersion = $pin.Matches[0].Groups[1].Value
 }
 
 if ([string]::IsNullOrWhiteSpace($EmailPublicToken)) {
@@ -52,7 +56,7 @@ if ([string]::IsNullOrWhiteSpace($EmailPublicToken)) {
 }
 
 & flutter pub get
-& dart run build_runner build --delete-conflicting-outputs
+& dart run build_runner build
 & flutter config --enable-windows-desktop
 
 if ($PSBoundParameters.ContainsKey('Flavor')) {

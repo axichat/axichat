@@ -4,7 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/common/ui/axi_sizing.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const String _axichatAppIconAssetPath = 'assets/icons/app_icon_source.png';
 

@@ -3,29 +3,44 @@
 
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
-void main() {
+Future<void> main() async {
   final failures = <String>[];
-  for (final directory in ['lib', 'test', 'integration_test']) {
-    final root = Directory(directory);
-    if (!root.existsSync()) continue;
-    final files = root
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where(
-          (file) =>
-              file.path.endsWith('.dart') &&
-              !file.path.endsWith('.freezed.dart') &&
-              !file.path.endsWith('.g.dart'),
-        );
-    for (final file in files) {
-      failures.addAll(
-        accessibilityContractIssues(file.readAsStringSync(), path: file.path),
-      );
+  final roots = [
+    'lib',
+    'test',
+    'integration_test',
+  ].map(Directory.new).where((directory) => directory.existsSync()).toList();
+  final contexts = AnalysisContextCollection(
+    includedPaths: [for (final root in roots) root.absolute.path],
+  );
+  try {
+    for (final root in roots) {
+      final files = root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where(
+            (file) =>
+                file.path.endsWith('.dart') &&
+                !file.path.endsWith('.freezed.dart') &&
+                !file.path.endsWith('.g.dart'),
+          );
+      for (final file in files) {
+        final path = file.absolute.path;
+        final session = contexts.contextFor(path).currentSession;
+        final result = session.getParsedUnit(path);
+        if (result is! ParsedUnitResult) {
+          throw StateError('Could not parse ${file.path}');
+        }
+        failures.addAll(accessibilityContractIssues(result, path: file.path));
+      }
     }
+  } finally {
+    await contexts.dispose();
   }
   if (failures.isNotEmpty) {
     stderr.writeln(failures.join('\n'));
@@ -35,8 +50,15 @@ void main() {
   stdout.writeln('Accessible control and menu identity contracts passed.');
 }
 
-List<String> accessibilityContractIssues(String source, {String path = ''}) {
-  final result = parseString(content: source, path: path);
+List<String> accessibilityContractIssues(
+  ParsedUnitResult result, {
+  required String path,
+}) {
+  if (result.diagnostics.isNotEmpty) {
+    throw ArgumentError(
+      'Could not parse $path\n${result.diagnostics.join('\n')}',
+    );
+  }
   final visitor = _AccessibilityContractVisitor(
     path: path.replaceAll('\\', '/'),
     report: (node, message) =>
@@ -85,8 +107,8 @@ class _AccessibilityContractVisitor extends RecursiveAstVisitor<void> {
       return;
     }
     final named = <String, Expression>{
-      for (final argument in arguments.arguments.whereType<NamedExpression>())
-        argument.name.label.name: argument.expression,
+      for (final argument in arguments.arguments.whereType<NamedArgument>())
+        argument.name.lexeme: argument.argumentExpression,
     };
     if (type == 'AxiIconButton') {
       final label = named['semanticLabel'];

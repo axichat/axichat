@@ -130,7 +130,8 @@ import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:axichat/src/common/ui/axi_emoji_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:material_ui/material_ui.dart' hide ConnectionState;
 import 'package:flutter_html/flutter_html.dart' as html_widget;
 import 'package:flutter/rendering.dart'
     show
@@ -7347,19 +7348,13 @@ class _ChatState extends State<_ChatSession> {
       _sendingAttachment = true;
     });
     try {
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        withReadStream: false,
-      );
-      if (result == null ||
-          result.files.isEmpty ||
-          !mounted ||
-          cancellation.isCanceled) {
+      final result = await FilePicker.pickFiles();
+      if (result.isEmpty || !mounted || cancellation.isCanceled) {
         return;
       }
       final sources = <AttachmentImportSource>[];
       var hasInvalidPath = false;
-      for (final file in result.files) {
+      for (final file in result) {
         final path = file.path;
         if (path == null) {
           hasInvalidPath = true;
@@ -7372,7 +7367,7 @@ class _ChatState extends State<_ChatSession> {
           LocalFileAttachmentImportSource(
             path: path,
             fileName: fileName,
-            sizeBytes: file.size,
+            sizeBytes: file.lengthSync(),
           ),
         );
       }

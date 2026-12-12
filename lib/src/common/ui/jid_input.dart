@@ -5,7 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/ui/ui.dart' hide EditableText;
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class JidInput extends StatelessWidget {
   const JidInput({

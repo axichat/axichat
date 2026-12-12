@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/string_to_color.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hsluv/hsluv.dart';
 
 class DisplayFingerprint extends StatelessWidget {

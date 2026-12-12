@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hsluv/extensions.dart';
 
 Color stringToColor(String string, {double? saturation, double? lightness}) {

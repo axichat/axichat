@@ -4,7 +4,7 @@
 import 'package:axichat/src/common/authentication_validation.dart';
 import 'package:axichat/src/common/ui/axi_text_form_field.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AxiOtpFormField extends StatelessWidget {
   const AxiOtpFormField({

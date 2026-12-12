@@ -2688,7 +2688,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
         recipient.forLegacyImport(principalAccountJid: principalAccountJid),
     ]);
     final actorId = const Uuid().v5(
-      Uuid.NAMESPACE_URL,
+      Namespace.url.value,
       jsonEncode(<String, Object>{
         'protocol': 'urn:axi:drafts/replica/v1/import',
         'draftId': metadata.id,
@@ -2753,7 +2753,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     required String draftSyncId,
     required String actorId,
   }) => const Uuid().v5(
-    Uuid.NAMESPACE_URL,
+    Namespace.url.value,
     jsonEncode(<String, String>{
       'protocol': 'urn:axi:drafts/replica/v1',
       'draftId': draftSyncId,
@@ -2765,7 +2765,7 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
     required String draftSyncId,
     required String sourceId,
   }) => const Uuid().v5(
-    Uuid.NAMESPACE_URL,
+    Namespace.url.value,
     jsonEncode(<String, String>{
       'protocol': 'urn:axi:drafts/replica/v1/legacy-actor',
       'draftId': draftSyncId.trim(),

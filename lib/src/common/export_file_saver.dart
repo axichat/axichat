@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart' show getSaveLocation;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -112,7 +113,7 @@ Future<ExportSaveResult> savePreparedExport({
   required AppLocalizations l10n,
   required NotificationService notifications,
   void Function(ExportStage stage, int? completed, int? total)? onProgress,
-  FilePicker? filePicker,
+  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   bool deleteSource = true,
   bool openFolderOnly = false,
 }) async {
@@ -122,7 +123,7 @@ Future<ExportSaveResult> savePreparedExport({
     destination = await ExportDestination.select(
       filename: filename,
       platform: platform,
-      filePicker: filePicker,
+      pickExportPath: pickExportPath,
     );
   } on MissingPluginException {
     throw PlatformException(code: 'destination_unavailable');
@@ -232,7 +233,7 @@ class ExportDestination {
   static Future<ExportDestination?> select({
     required String filename,
     required TargetPlatform platform,
-    FilePicker? filePicker,
+    Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   }) async {
     if (exportSaveShouldWriteBytes(platform)) {
       final result = await _channel.invokeMapMethod<String, String>(
@@ -258,8 +259,7 @@ class ExportDestination {
         handle: handle,
       );
     }
-    final picker = filePicker ?? FilePicker.platform;
-    final path = await picker.saveFile(fileName: filename);
+    final path = await (pickExportPath ?? _pickExportPath)(filename, null);
     if (path == null || path.isEmpty) return null;
     return ExportDestination._(
       filename: p.basename(path),
@@ -383,15 +383,24 @@ bool exportSaveShouldWriteBytes(TargetPlatform platform) {
   };
 }
 
+Future<String?> _pickExportPath(String filename, Uint8List? bytes) async {
+  if (bytes == null) {
+    return (await getSaveLocation(suggestedName: filename))?.path;
+  }
+  final uri = await FilePicker.saveFile(fileName: filename, bytes: bytes);
+  if (uri == null) return null;
+  return uri.scheme == 'file' ? uri.toFilePath() : uri.toString();
+}
+
 Future<String?> saveFileWithPicker({
   required File file,
   required String filename,
   required TargetPlatform platform,
-  FilePicker? filePicker,
+  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   int? maxBytesForBytesSave,
 }) async {
   if (!exportSaveShouldWriteBytes(platform)) {
-    return (filePicker ?? FilePicker.platform).saveFile(fileName: filename);
+    return (pickExportPath ?? _pickExportPath)(filename, null);
   }
   if (maxBytesForBytesSave != null) {
     final byteCount = await file.length();
@@ -402,9 +411,9 @@ Future<String?> saveFileWithPicker({
       );
     }
   }
-  return (filePicker ?? FilePicker.platform).saveFile(
-    fileName: filename,
-    bytes: await file.readAsBytes(),
+  return (pickExportPath ?? _pickExportPath)(
+    filename,
+    await file.readAsBytes(),
   );
 }
 
@@ -412,7 +421,7 @@ Future<String?> saveExportFileWithPicker({
   required File file,
   required String filename,
   required TargetPlatform platform,
-  FilePicker? filePicker,
+  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   int? maxBytesForBytesSave,
   bool deleteSource = false,
 }) async {
@@ -422,7 +431,7 @@ Future<String?> saveExportFileWithPicker({
       file: file,
       filename: filename,
       platform: platform,
-      filePicker: filePicker,
+      pickExportPath: pickExportPath,
       maxBytesForBytesSave: maxBytesForBytesSave,
     );
     if (exportSaveShouldWriteBytes(platform)) {

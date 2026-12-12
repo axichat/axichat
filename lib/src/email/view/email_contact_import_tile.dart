@@ -11,7 +11,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -130,10 +130,9 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
   }
 
   Future<void> _selectFile() async {
-    final FilePickerResult? pickerResult;
+    final PlatformFile? pickerResult;
     try {
-      pickerResult = await FilePicker.platform.pickFiles(
-        allowMultiple: false,
+      pickerResult = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: _format.allowedExtensions,
       );
@@ -144,10 +143,10 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
       _showFileAccessError();
       return;
     }
-    if (!mounted || pickerResult == null || pickerResult.files.isEmpty) {
+    if (!mounted || pickerResult == null) {
       return;
     }
-    final path = pickerResult.files.single.path;
+    final path = pickerResult.path;
     if (path == null) {
       _showFileAccessError();
       return;

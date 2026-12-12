@@ -918,7 +918,7 @@ class _MessageStatusIndicator extends StatelessWidget {
       );
     }
     return Icon(
-      status == true ? LucideIcons.check600 : LucideIcons.x600,
+      status == true ? LucideIcons600.check : LucideIcons600.x,
       size: sizing.menuItemIconSize,
       color: status == true ? colors.green : colors.destructive,
     );

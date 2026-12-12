@@ -15,7 +15,7 @@ import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_copy_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/fragment_card.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];

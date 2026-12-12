@@ -8,7 +8,7 @@ import 'package:axichat/src/common/ui/status_colors.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum AxiStatusChipTone { info, success, warning, error, neutral }
 

@@ -22,7 +22,7 @@ import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/storage/app_storage.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' hide Column, Table;
+import 'package:material_ui/material_ui.dart' hide Column, Table;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter/services.dart';

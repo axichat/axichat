@@ -2,7 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract interface class AxiFormFieldFocus {
   FocusNode get focusNode;

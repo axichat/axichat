@@ -44,7 +44,7 @@ class DeltaSafe {
     DeltaChatBindings? bindings,
     DeltaBackgroundFetchRunner? backgroundFetchRunner,
     DeltaContextBackgroundFetchRunner? contextBackgroundFetchRunner,
-    void Function(String phase)? onShutdownProgress,
+    this._onShutdownProgress,
   })  : _bindings = bindings ?? deltaBindings,
         _accountsFinalizer = bindings == null ? _nativeAccountsFinalizer : null,
         _contextFinalizer = bindings == null ? _nativeContextFinalizer : null,
@@ -52,7 +52,6 @@ class DeltaSafe {
             bindings == null ? _nativeContextReferenceFinalizer : null,
         _backgroundFetchRunner =
             backgroundFetchRunner ?? _runNativeAccountsBackgroundFetch,
-        _onShutdownProgress = onShutdownProgress,
         _contextBackgroundFetchRunner =
             contextBackgroundFetchRunner ?? _runNativeContextBackgroundFetch;
 
@@ -1127,13 +1126,10 @@ class DeltaContextHandle implements ffi.Finalizable {
   DeltaContextHandle._owned(
     this._bindings,
     this._context, {
-    required ffi.NativeFinalizer? finalizer,
-    required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
-    required void Function(String)? onShutdownProgress,
-  })  : _finalizer = finalizer,
-        _contextBackgroundFetchRunner = contextBackgroundFetchRunner,
-        _onShutdownProgress = onShutdownProgress,
-        _accountsOwner = null,
+    required this._finalizer,
+    required DeltaContextBackgroundFetchRunner this._contextBackgroundFetchRunner,
+    required this._onShutdownProgress,
+  })  : _accountsOwner = null,
         _accountId = null {
     _finalizer?.attach(this, _context.cast(), detach: this);
   }
@@ -3231,16 +3227,12 @@ class DeltaAccountsHandle implements ffi.Finalizable {
   DeltaAccountsHandle._(
     this._bindings,
     this._accounts, {
-    required ffi.NativeFinalizer? finalizer,
-    required ffi.NativeFinalizer? contextFinalizer,
-    required DeltaBackgroundFetchRunner backgroundFetchRunner,
-    required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
-    required void Function(String)? onShutdownProgress,
-  })  : _finalizer = finalizer,
-        _contextFinalizer = contextFinalizer,
-        _backgroundFetchRunner = backgroundFetchRunner,
-        _onShutdownProgress = onShutdownProgress,
-        _contextBackgroundFetchRunner = contextBackgroundFetchRunner {
+    required this._finalizer,
+    required this._contextFinalizer,
+    required this._backgroundFetchRunner,
+    required this._contextBackgroundFetchRunner,
+    required this._onShutdownProgress,
+  }) {
     _finalizer?.attach(this, _accounts.cast(), detach: this);
   }
 
@@ -3577,12 +3569,11 @@ class DeltaOriginalRecipients {
         _authors = const [];
 
   const DeltaOriginalRecipients.withAuthors({
-    required List<String> authors,
+    required this._authors,
     required this.to,
     required this.cc,
     this.fromName,
-  })  : _authors = authors,
-        _singleAuthor = null;
+  })  : _singleAuthor = null;
 
   final List<String> _authors;
   final String? _singleAuthor;
@@ -3749,12 +3740,10 @@ class DeltaQuotedMessage {
 
 class _DeltaEventLoop {
   _DeltaEventLoop({
-    required ffi.Pointer<dc_event_emitter_t> Function() emitterFactory,
-    required String debugLabel,
-    required Future<void> Function(_DeltaEventLoop eventLoop) onIdle,
-  })  : _emitterFactory = emitterFactory,
-        _debugLabel = debugLabel,
-        _onIdle = onIdle;
+    required this._emitterFactory,
+    required this._debugLabel,
+    required this._onIdle,
+  });
   final ffi.Pointer<dc_event_emitter_t> Function() _emitterFactory;
   final String _debugLabel;
   final Future<void> Function(_DeltaEventLoop eventLoop) _onIdle;

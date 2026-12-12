@@ -11,9 +11,9 @@ import 'package:axichat/src/common/ui/axi_spell_check.dart';
 import 'package:axichat/src/common/ui/axi_system_context_menu.dart';
 import 'package:axichat/src/common/ui/axi_text_selection.dart';
 import 'package:axichat/src/common/ui/typing_text_input.dart';
-import 'package:flutter/cupertino.dart' hide SpellCheckConfiguration;
+import 'package:cupertino_ui/cupertino_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' hide SpellCheckConfiguration;
+import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 

@@ -1434,7 +1434,7 @@ class NotificationService {
 
     String? timeZoneName;
     try {
-      timeZoneName = await FlutterTimezone.getLocalTimezone();
+      timeZoneName = (await FlutterTimezone.getLocalTimezone()).identifier;
     } catch (_) {
       timeZoneName = null;
     }

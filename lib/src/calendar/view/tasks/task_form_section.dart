@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';

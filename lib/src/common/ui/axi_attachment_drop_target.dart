@@ -9,7 +9,7 @@ import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:desktop_drop/desktop_drop.dart' as desktop_drop;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 typedef AxiDroppedAttachmentsCallback =

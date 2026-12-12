@@ -4,7 +4,7 @@
 import 'package:axichat/src/common/ui/focus_extensions.dart';
 import 'package:axichat/src/common/ui/axi_modal_feedback.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 final class AxiSurfaceController extends ChangeNotifier {
   final List<Object> _surfaceOrder = <Object>[];

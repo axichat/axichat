@@ -41,8 +41,10 @@ import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart'
+    show XTypeGroup, getSaveLocation;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -122,14 +124,14 @@ Future<String?> saveProfileExportFileWithPicker({
   required File file,
   required String filename,
   required TargetPlatform platform,
-  FilePicker? filePicker,
+  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
 }) async {
   try {
     return await saveExportFileWithPicker(
       file: file,
       filename: filename,
       platform: platform,
-      filePicker: filePicker,
+      pickExportPath: pickExportPath,
       maxBytesForBytesSave: profileExportPickerBytesMaxSize,
     );
   } on ExportSaveFileTooLargeException catch (error) {
@@ -1811,11 +1813,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
   }
 
   Future<void> _pickAndImportKey(BuildContext context) async {
-    final FilePickerResult? result;
+    final PlatformFile? result;
     try {
-      result = await FilePicker.platform.pickFiles(
+      result = await FilePicker.pickFile(
         type: FileType.custom,
-        allowMultiple: false,
         allowedExtensions: const ['asc', 'pgp', 'gpg', 'zip'],
       );
     } on PlatformException {
@@ -1825,10 +1826,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       _showFailure(context, EmailEncryptionFailureReason.importFailed);
       return;
     }
-    if (!context.mounted || result == null || result.files.isEmpty) {
+    if (!context.mounted || result == null) {
       return;
     }
-    final path = result.files.single.path;
+    final path = result.path;
     if (path == null || path.trim().isEmpty) {
       _showFailure(context, EmailEncryptionFailureReason.importFailed);
       return;
@@ -1854,12 +1855,30 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       if (!mounted) {
         return;
       }
-      final savePath = await FilePicker.platform.saveFile(
-        fileName: exportFilename,
-        type: FileType.custom,
-        allowedExtensions: const ['zip'],
-        bytes: Platform.isAndroid || Platform.isIOS ? exportBytes : null,
-      );
+      final String? savePath;
+      if (Platform.isAndroid || Platform.isIOS) {
+        final uri = await FilePicker.saveFile(
+          fileName: exportFilename,
+          bytes: exportBytes,
+          mimeType: 'application/zip',
+        );
+        savePath = switch (uri) {
+          null => null,
+          Uri(scheme: 'file') => uri.toFilePath(),
+          _ => uri.toString(),
+        };
+      } else {
+        savePath = (await getSaveLocation(
+          suggestedName: exportFilename,
+          acceptedTypeGroups: const [
+            XTypeGroup(
+              label: 'ZIP',
+              extensions: ['zip'],
+              uniformTypeIdentifiers: ['public.zip-archive'],
+            ),
+          ],
+        ))?.path;
+      }
       if (!mounted) {
         return;
       }

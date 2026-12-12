@@ -4,7 +4,7 @@
 import 'package:axichat/src/folders/view/folder_messages_list.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ImportantMessagesList extends StatelessWidget {
   const ImportantMessagesList({

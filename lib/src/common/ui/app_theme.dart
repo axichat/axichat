@@ -12,7 +12,7 @@ import 'package:axichat/src/common/ui/ui.dart'
         interFontFallback,
         interFontFamily;
 import 'package:axichat/src/settings/bloc/settings_cubit.dart' show ShadColor;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatNeutrals {

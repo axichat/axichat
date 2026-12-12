@@ -36,7 +36,7 @@ import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -1450,11 +1450,8 @@ class DraftFormState extends State<DraftForm> {
         context.l10n.draftAttachmentInaccessible;
     final attachmentFailedMessage = context.l10n.draftAttachmentFailed;
     try {
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        withReadStream: false,
-      );
-      if (result == null || result.files.isEmpty || !mounted) {
+      final result = await FilePicker.pickFiles();
+      if (result.isEmpty || !mounted) {
         return;
       }
       if (cancellation.isCanceled) {
@@ -1462,7 +1459,7 @@ class DraftFormState extends State<DraftForm> {
       }
       final sources = <AttachmentImportSource>[];
       var hasInvalidPath = false;
-      for (final file in result.files) {
+      for (final file in result) {
         final path = file.path;
         if (path == null) {
           hasInvalidPath = true;
@@ -1475,7 +1472,7 @@ class DraftFormState extends State<DraftForm> {
           LocalFileAttachmentImportSource(
             path: path,
             fileName: fileName,
-            sizeBytes: file.size,
+            sizeBytes: file.lengthSync(),
           ),
         );
       }

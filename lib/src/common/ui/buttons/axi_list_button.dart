@@ -5,7 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiListButton extends StatefulWidget {

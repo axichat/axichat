@@ -1,5 +1,5 @@
 import 'package:axichat/src/common/ui/focus_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 class AxiSelectionArea extends StatefulWidget {

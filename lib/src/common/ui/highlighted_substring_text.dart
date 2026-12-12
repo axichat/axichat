@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AxiHighlightedSubstringText extends StatelessWidget {
   const AxiHighlightedSubstringText({

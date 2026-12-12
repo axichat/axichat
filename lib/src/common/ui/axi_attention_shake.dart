@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AxiAttentionShake extends StatefulWidget {
   const AxiAttentionShake({

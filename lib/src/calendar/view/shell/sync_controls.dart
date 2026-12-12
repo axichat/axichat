@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -406,10 +406,9 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     if (!mounted || shouldImport != true) {
       return;
     }
-    final FilePickerResult? result;
+    final PlatformFile? result;
     try {
-      result = await FilePicker.platform.pickFiles(
-        allowMultiple: false,
+      result = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['ics', 'json'],
       );
@@ -418,11 +417,11 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       FeedbackSystem.showError(context, l10n.calendarTransferFileAccessFailed);
       return;
     }
-    if (result == null || result.files.isEmpty) {
+    if (result == null) {
       return;
     }
     if (!mounted) return;
-    final path = result.files.single.path;
+    final path = result.path;
     if (path == null) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarTransferFileAccessFailed);

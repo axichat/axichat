@@ -446,7 +446,7 @@ LIMIT 1
       return syncId;
     }
     return const Uuid().v5(
-      Uuid.NAMESPACE_URL,
+      Namespace.url.value,
       jsonEncode(<String, Object>{
         'migration': 'axichat-schema-76-draft',
         'account': principalAccountJid,

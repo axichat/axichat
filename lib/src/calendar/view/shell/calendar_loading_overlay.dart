@@ -7,7 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CalendarLoadingOverlay extends StatelessWidget {
   const CalendarLoadingOverlay({super.key, this.color, this.indicator});

@@ -45,7 +45,7 @@ retracted text. Chat subtitles are derived from the surviving message rows.
 After final model changes, the assigned migration owner runs:
 
 ```sh
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 dart run drift_dev make-migrations
 flutter test test/storage/database/migrations
 dart analyze lib test/storage/database/migrations

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _fadeHiddenOpacity = 0.0;
 const double _fadeVisibleOpacity = 1.0;

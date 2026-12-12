@@ -19,8 +19,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show ContentInsertionConfiguration, TextEditingController;
-import 'package:flutter/src/widgets/_web_browser_detection_io.dart'
-    if (dart.library.js_interop) 'package:flutter/src/widgets/_web_browser_detection_web.dart';
+import 'package:axichat/src/common/util/web_browser.dart'
+    if (dart.library.js_interop) 'package:axichat/src/common/util/web_browser_web.dart';
 import 'package:flutter/src/widgets/actions.dart';
 import 'package:flutter/src/widgets/app_lifecycle_listener.dart';
 import 'package:flutter/src/widgets/autofill.dart';
@@ -1804,8 +1804,7 @@ class EditableText extends StatefulWidget {
   /// On non-web platforms, this defaults to [ui.BoxWidthStyle.max].
   static ui.BoxWidthStyle get defaultSelectionWidthStyle {
     if (kIsWeb) {
-      if (defaultTargetPlatform == TargetPlatform.iOS ||
-          WebBrowserDetection.isSafari) {
+      if (defaultTargetPlatform == TargetPlatform.iOS || isSafari) {
         // On macOS web, the selection width behavior differs when running on
         // Chrom(e|ium) (blink) or Safari (webkit).
         return ui.BoxWidthStyle.max;
@@ -1854,15 +1853,15 @@ class EditableText extends StatefulWidget {
   /// * [AdaptiveTextSelectionToolbar.getAdaptiveButtons], which builds the button
   ///   Widgets for the current platform given [ContextMenuButtonItem]s.
   static List<ContextMenuButtonItem> getEditableButtonItems({
-    required final ClipboardStatus? clipboardStatus,
-    required final VoidCallback? onCopy,
-    required final VoidCallback? onCut,
-    required final VoidCallback? onPaste,
-    required final VoidCallback? onSelectAll,
-    required final VoidCallback? onLookUp,
-    required final VoidCallback? onSearchWeb,
-    required final VoidCallback? onShare,
-    required final VoidCallback? onLiveTextInput,
+    required ClipboardStatus? clipboardStatus,
+    required VoidCallback? onCopy,
+    required VoidCallback? onCut,
+    required VoidCallback? onPaste,
+    required VoidCallback? onSelectAll,
+    required VoidCallback? onLookUp,
+    required VoidCallback? onSearchWeb,
+    required VoidCallback? onShare,
+    required VoidCallback? onLiveTextInput,
   }) {
     final List<ContextMenuButtonItem> resultButtonItem =
         <ContextMenuButtonItem>[];
@@ -4604,7 +4603,7 @@ class EditableTextState extends State<EditableText>
     _lastViewPhysicalSize = nextViewPhysicalSize;
   }
 
-  Future<void> _performSpellCheck(final String text) async {
+  Future<void> _performSpellCheck(String text) async {
     try {
       final Locale? localeForSpellChecking =
           widget.locale ?? Localizations.maybeLocaleOf(context);

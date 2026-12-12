@@ -26,8 +26,8 @@ modules:
         commit: __AXICHAT_APP_GIT_COMMIT__
         dest: axichat
       - type: archive
-        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.9-stable.tar.xz
-        sha256: 25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a
+        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz
+        sha256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
         dest: flutter-sdk
       - type: file
         url: https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c
@@ -35,8 +35,8 @@ modules:
         dest: downloads
         dest-filename: sqlcipher-v4_10_0.c
       - type: file
-        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7811/pdfium-linux-x64.tgz
-        sha256: e76e0a37aefb843d56f04657475ce612157021b1ebc53d801f2fbfcc537ccf64
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-linux-x64.tgz
+        sha256: e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659
         dest: downloads
         dest-filename: pdfium-linux-x64.tgz
       - type: archive

@@ -3,10 +3,14 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-flutter_version_file="${repo_root}/.flutter-version"
+flutter_version_file="${repo_root}/shorebird.yaml"
 builder="${AXICHAT_LINUX_BUILDER:-shorebird}"
 flavor="${AXICHAT_LINUX_FLAVOR:-production}"
-default_flutter_version="$(tr -d '\r\n' < "${flutter_version_file}")"
+default_flutter_version="$(awk '$1 == "flutter_version:" {print $2; exit}' "${flutter_version_file}")"
+if [[ -z "${default_flutter_version}" ]]; then
+  echo "Missing flutter_version in ${flutter_version_file}" >&2
+  exit 1
+fi
 flutter_version="${AXICHAT_FLUTTER_VERSION:-${default_flutter_version}}"
 output_dir="${AXICHAT_RELEASE_OUTPUT_DIR:-${repo_root}/dist}"
 package_version="${AXICHAT_RELEASE_VERSION:-}"
@@ -153,7 +157,7 @@ cd "${repo_root}"
 if [[ "${package_only}" -eq 0 ]]; then
   flutter config --enable-linux-desktop
   flutter pub get
-  dart run build_runner build --delete-conflicting-outputs
+  dart run build_runner build
 
   build_args=(
     --dart-define=EMAIL_PUBLIC_TOKEN="${email_public_token}"

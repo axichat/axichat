@@ -28,14 +28,11 @@ import 'package:drift/drift.dart';
 import 'package:drift/extensions/json1.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:omemo_dart/omemo_dart.dart' as omemo;
 import 'package:path/path.dart' as p;
 import 'package:stream_transform/stream_transform.dart';
-import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
-import 'package:sqlite3/open.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/storage/models.dart';
@@ -9303,7 +9300,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     final quote = await _legacyDraftEmailQuote(document);
     if (quote == null) return changed;
     final actorId = const Uuid().v5(
-      Uuid.NAMESPACE_URL,
+      Namespace.url.value,
       jsonEncode(<String, String>{
         'migration': 'axichat-schema-77-email-draft-quote',
         'importedItemId': imported.itemId,
@@ -17274,22 +17271,9 @@ String? _trimmedReferenceValue(String? value) {
 }
 
 QueryExecutor _openDatabase(File file, String passphrase) {
-  return LazyDatabase(() async {
-    final token = RootIsolateToken.instance!;
-    if (kDebugMode) {
-      // await file.delete();
-    }
-    return NativeDatabase.createInBackground(
+  return LazyDatabase(
+    () => NativeDatabase.createInBackground(
       file,
-      isolateSetup: () async {
-        BackgroundIsolateBinaryMessenger.ensureInitialized(token);
-        await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
-        open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
-        // ..overrideFor(OperatingSystem.linux,
-        //     () => DynamicLibrary.open('libsqlcipher.so'))
-        // ..overrideFor(OperatingSystem.windows,
-        //     () => DynamicLibrary.open('sqlcipher.dll'));
-      },
       setup: (rawDb) {
         final result = rawDb.select('PRAGMA cipher_version');
         if (result.isEmpty) {
@@ -17299,19 +17283,11 @@ QueryExecutor _openDatabase(File file, String passphrase) {
         final escapedKey = passphrase.replaceAll("'", "''");
         rawDb.execute("PRAGMA key = '$escapedKey'");
       },
-    );
-  });
+    ),
+  );
 }
 
-QueryExecutor _openInMemoryDatabase() {
-  return LazyDatabase(() async {
-    if (Platform.isAndroid) {
-      await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
-      open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
-    }
-    return NativeDatabase.memory();
-  });
-}
+QueryExecutor _openInMemoryDatabase() => NativeDatabase.memory();
 
 Future<File> dbFileFor(String prefix) async {
   final path = (await prepareAppStorageDirectory()).path;

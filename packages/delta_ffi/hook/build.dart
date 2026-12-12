@@ -154,8 +154,9 @@ Future<void> main(List<String> args) async {
 
 Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
   final dependencies = <Uri>[
-    for (final file in await native_source
-        .nativePreparationInputs(Directory.fromUri(crateDir.resolve("../"))))
+    for (final file in await native_source.nativePreparationInputs(
+      Directory.fromUri(crateDir.resolve("../")),
+    ))
       file.uri,
   ];
   for (final uri in [
@@ -181,8 +182,10 @@ Future<List<Uri>> _rustBuildDependencyUris(Uri crateDir) async {
   dependencies.add(crateDir.resolve('patches/'));
   final prepared = Directory.fromUri(crateDir.resolve('.prepared/deltachat/'));
   if (prepared.existsSync()) {
-    await for (final entry
-        in prepared.list(recursive: true, followLinks: false)) {
+    await for (final entry in prepared.list(
+      recursive: true,
+      followLinks: false,
+    )) {
       if (entry is File &&
           (entry.path.endsWith('.rs') ||
               entry.path.endsWith('.toml') ||
@@ -343,9 +346,9 @@ String _rustTargetTriple(CodeConfig codeConfig) {
     (OS.android, Architecture.arm, _) => 'armv7-linux-androideabi',
     (OS.android, Architecture.ia32, _) => 'i686-linux-android',
     _ => throw UnsupportedError(
-        'Unsupported target combination: ${os.name}/${architecture.name}'
-        '${iosSdk == null ? '' : '/${iosSdk.type}'}',
-      ),
+      'Unsupported target combination: ${os.name}/${architecture.name}'
+      '${iosSdk == null ? '' : '/${iosSdk.type}'}',
+    ),
   };
 }
 
@@ -383,8 +386,9 @@ Map<String, String> _cargoEnvForTarget({
   String? cxxPath;
   final useWindowsMsvcToolNames =
       codeConfig.targetOS == OS.windows && triple.endsWith('-windows-msvc');
-  var toolchainDir =
-      compilerPath == null ? null : File(compilerPath).parent.path;
+  var toolchainDir = compilerPath == null
+      ? null
+      : File(compilerPath).parent.path;
 
   if (codeConfig.targetOS == OS.android) {
     final androidConfig = codeConfig.android;
@@ -419,18 +423,20 @@ Map<String, String> _cargoEnvForTarget({
 
   if (compilerPath != null && archiverPath != null && linkerPath != null) {
     final effectiveLinkerPath = isAppleTarget ? compilerPath : linkerPath;
-    final compilerCommand =
-        useWindowsMsvcToolNames ? _executableName(compilerPath) : compilerPath;
-    final archiverCommand =
-        useWindowsMsvcToolNames ? _executableName(archiverPath) : archiverPath;
+    final compilerCommand = useWindowsMsvcToolNames
+        ? _executableName(compilerPath)
+        : compilerPath;
+    final archiverCommand = useWindowsMsvcToolNames
+        ? _executableName(archiverPath)
+        : archiverPath;
     final linkerCommand = useWindowsMsvcToolNames
         ? _executableName(effectiveLinkerPath)
         : effectiveLinkerPath;
     final cxxCommand = cxxPath == null
         ? null
         : useWindowsMsvcToolNames
-            ? _executableName(cxxPath)
-            : cxxPath;
+        ? _executableName(cxxPath)
+        : cxxPath;
 
     env['CARGO_TARGET_${tripleKeyCargo}_LINKER'] = linkerCommand;
     env['CARGO_TARGET_${tripleKeyCargo}_AR'] = archiverCommand;
@@ -545,12 +551,15 @@ Future<Map<String, String>> _cargoEnvironment({
     final linkerPath = cCompiler.linker.toFilePath();
     final tripleKeyCargo = triple.toUpperCase().replaceAll('-', '_');
     final useToolNames = triple.endsWith('-windows-msvc');
-    final compilerCommand =
-        useToolNames ? _executableName(compilerPath) : compilerPath;
-    final archiverCommand =
-        useToolNames ? _executableName(archiverPath) : archiverPath;
-    final linkerCommand =
-        useToolNames ? _executableName(linkerPath) : linkerPath;
+    final compilerCommand = useToolNames
+        ? _executableName(compilerPath)
+        : compilerPath;
+    final archiverCommand = useToolNames
+        ? _executableName(archiverPath)
+        : archiverPath;
+    final linkerCommand = useToolNames
+        ? _executableName(linkerPath)
+        : linkerPath;
 
     _setEnvironmentValue(environment, 'CC', compilerCommand);
     _setEnvironmentValue(environment, 'CXX', compilerCommand);
@@ -591,14 +600,11 @@ Future<String?> _resolveSourceDateEpoch(Uri packageRoot) async {
   }
 
   try {
-    final result = await Process.run(
-        'git',
-        [
-          'log',
-          '-1',
-          '--format=%ct',
-        ],
-        workingDirectory: packageRoot.toFilePath());
+    final result = await Process.run('git', [
+      'log',
+      '-1',
+      '--format=%ct',
+    ], workingDirectory: packageRoot.toFilePath());
     if (result.exitCode != 0) {
       return null;
     }
@@ -665,8 +671,8 @@ String? _appleDeploymentTarget(CodeConfig codeConfig) {
   }
 
   return switch (targetOS) {
-    OS.iOS => codeConfig.iOS.targetVersion.toString(),
-    OS.macOS => codeConfig.macOS.targetVersion.toString(),
+    OS.iOS => codeConfig.iOS.deploymentVersion.major.toString(),
+    OS.macOS => codeConfig.macOS.deploymentVersion.major.toString(),
     _ => null,
   };
 }
@@ -676,8 +682,8 @@ String _appleMinVersionFlag(CodeConfig codeConfig, String deploymentTarget) {
     OS.iOS => '-mios-version-min=$deploymentTarget',
     OS.macOS => '-mmacosx-version-min=$deploymentTarget',
     _ => throw UnsupportedError(
-        'Unsupported Apple target OS: ${codeConfig.targetOS.name}',
-      ),
+      'Unsupported Apple target OS: ${codeConfig.targetOS.name}',
+    ),
   };
 }
 
@@ -963,7 +969,8 @@ String? _matchingEnvironmentKey(Map<String, String> environment, String key) {
 }
 
 String? _androidNdkToolchainBinDirectory() {
-  final ndkRoot = Platform.environment['ANDROID_NDK_ROOT'] ??
+  final ndkRoot =
+      Platform.environment['ANDROID_NDK_ROOT'] ??
       Platform.environment['ANDROID_NDK_HOME'] ??
       Platform.environment['NDK_HOME'];
   final prebuiltRoot = _joinPaths(
@@ -1110,8 +1117,10 @@ String? _buildModeFromArgs(List<String> args) {
       }
     }
     if (arg.startsWith('--flutter-build-mode=')) {
-      final value =
-          arg.substring('--flutter-build-mode='.length).trim().toLowerCase();
+      final value = arg
+          .substring('--flutter-build-mode='.length)
+          .trim()
+          .toLowerCase();
       if (_isKnownMode(value)) {
         return value;
       }

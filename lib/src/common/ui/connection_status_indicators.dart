@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:lucide_icons_flutter/lucide_icons_600.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:material_ui/material_ui.dart' hide ConnectionState;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ConnectionStatusIndicators extends StatelessWidget {
@@ -102,7 +103,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
             _ => _CapabilityLevel.offline,
           };
     return _CapabilityStatusData(
-      icon: LucideIcons.messageCircle600,
+      icon: LucideIcons600.messageCircle,
       label: l10n.sessionCapabilityChat,
       status: _chatStatusLabel(l10n),
       level: level,
@@ -112,7 +113,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
   _CapabilityStatusData _emailStatusData(AppLocalizations l10n) {
     final level = _emailLevel();
     return _CapabilityStatusData(
-      icon: LucideIcons.mail600,
+      icon: LucideIcons600.mail,
       label: l10n.sessionCapabilityEmail,
       status: _emailStatusLabel(l10n),
       level: level,

@@ -8,7 +8,7 @@ import 'package:axichat/src/attachments/bloc/attachment_pdf_cubit.dart';
 import 'package:axichat/src/attachments/service/attachment_pdf_session.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -301,7 +301,10 @@ class _PdfPreviewState extends State<_PdfPreview> {
                           initialPageNumber: pageNumber,
                           params: PdfViewerParams(
                             backgroundColor: context.colorScheme.background,
-                            margin: spacing.s,
+                            layoutStrategy: SequentialPagesLayout(
+                              margin: spacing.s,
+                              spacing: spacing.s,
+                            ),
                             pageDropShadow: null,
                             onPageChanged: (page) {
                               if (page == null || !mounted || _showText) return;

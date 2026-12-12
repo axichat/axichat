@@ -411,7 +411,7 @@ if [[ "${package_only}" -eq 0 ]]; then
 
   flutter config --enable-macos-desktop
   flutter pub get
-  dart run build_runner build --delete-conflicting-outputs
+  dart run build_runner build
 
   build_args=(
     --release

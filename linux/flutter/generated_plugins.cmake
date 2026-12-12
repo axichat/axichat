@@ -6,13 +6,15 @@ list(APPEND FLUTTER_PLUGIN_LIST
   charset_converter
   desktop_drop
   emoji_picker_flutter
+  file_selector_linux
   flutter_inappwebview_linux
   flutter_secure_storage_linux
-  sqlcipher_flutter_libs
+  flutter_timezone
   url_launcher_linux
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  jni
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)

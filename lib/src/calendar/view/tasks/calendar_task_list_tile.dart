@@ -9,7 +9,7 @@ import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
 import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CalendarTaskListTile extends StatelessWidget {
   const CalendarTaskListTile({

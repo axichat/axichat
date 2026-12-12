@@ -12,7 +12,6 @@ home_dir="${module_root}/flatpak-home"
 export HOME="${home_dir}"
 export CARGO_HOME="${home_dir}/.cargo"
 export PUB_CACHE="${pub_cache_dir}"
-export AXICHAT_FLATPAK_PDFIUM_ARCHIVE="${downloads_dir}/pdfium-linux-x64.tgz"
 export PATH="${module_root}/flutter-sdk/flutter/bin:/usr/lib/sdk/rust-stable/bin:${PATH}"
 export FLUTTER_SUPPRESS_ANALYTICS=true
 export CI=true
@@ -45,11 +44,11 @@ cp "${inputs_dir}/pubspec_overrides.yaml" "${repo_dir}/pubspec_overrides.yaml"
 mkdir -p "${repo_dir}/packages/delta_ffi/rust/.prepared"
 cp -R "${inputs_dir}/native-source/deltachat" "${repo_dir}/packages/delta_ffi/rust/.prepared/"
 
-cp "${downloads_dir}/sqlcipher-v4_10_0.c" \
-  "${PUB_CACHE}/hosted/pub.dev/sqlcipher_flutter_libs-0.6.8/linux/sqlcipher.c"
-
-python3 <<'PY'
+python3 - "${repo_dir}/pubspec.yaml" "${downloads_dir}/sqlcipher-v4_10_0.c" \
+  "${downloads_dir}/pdfium-linux-x64.tgz" <<'PYTHON'
+import json
 import os
+import sys
 from pathlib import Path
 
 
@@ -62,50 +61,41 @@ def replace_once(path_str: str, old: str, new: str) -> None:
 
 
 pub_cache = Path(os.environ["PUB_CACHE"])
-sqlcipher_path = pub_cache / "hosted/pub.dev/sqlcipher_flutter_libs-0.6.8/linux/CMakeLists.txt"
-sqlcipher_download = (
-    'file(DOWNLOAD "https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/'
-    'v4_10_0.c" "${CMAKE_CURRENT_BINARY_DIR}/sqlcipher.c" EXPECTED_HASH '
-    'SHA512=ea4ad61eb636a3b6b0a4d8a1b57b51af187ac8724fe853bd9ce58c7ee4054bd62'
-    'c4e6d7d11788c8af9ff8e95c6a52eb36a41062172022bc1cbc0567de0aec8c1)'
+sqlcipher_source = json.dumps(str(Path(sys.argv[2]).resolve()))
+replace_once(
+    sys.argv[1],
+    "    sqlite3:\n      source: sqlcipher\n",
+    f"""    sqlite3:
+      source: source
+      path: {sqlcipher_source}
+      defines:
+        - SQLITE_HAS_CODEC
+        - SQLITE_EXTRA_INIT=sqlcipher_extra_init
+        - SQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown
+        - HAVE_STDINT_H
+      additional_libraries:
+        - crypto
+""",
 )
-sqlcipher_local = """set(SQLCIPHER_AMALGAMATION "${CMAKE_CURRENT_SOURCE_DIR}/sqlcipher.c")
-if(EXISTS "${SQLCIPHER_AMALGAMATION}")
-  file(COPY "${SQLCIPHER_AMALGAMATION}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
-else()
-  file(DOWNLOAD "https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c" "${CMAKE_CURRENT_BINARY_DIR}/sqlcipher.c" EXPECTED_HASH SHA512=ea4ad61eb636a3b6b0a4d8a1b57b51af187ac8724fe853bd9ce58c7ee4054bd62c4e6d7d11788c8af9ff8e95c6a52eb36a41062172022bc1cbc0567de0aec8c1)
-endif()"""
-replace_once(str(sqlcipher_path), sqlcipher_download, sqlcipher_local)
 
-pdfium_path = pub_cache / "hosted/pub.dev/pdfium_dart-0.3.1/hook/build.dart"
-pdfium_download = """  final archiveUri = Uri.parse(
-    'https://github.com/bblanchon/pdfium-binaries/releases/download/'
-    '$pdfiumRelease/pdfium-${target.archivePlatform}-${target.archiveArch}.tgz',
-  );
-
-  final response = await getWithRetries(archiveUri);
+pdfium_path = pub_cache / "hosted/pub.dev/pdfium_dart-0.4.4/hook/build.dart"
+pdfium_download = """  final response = await getPdfiumArchiveWithApiFallback(archiveUri);
   if (response.statusCode != 200) {
     throw Exception(
       'Failed to download PDFium: HTTP ${response.statusCode} $archiveUri',
     );
   }
 
+  verifyPdfiumArchive(archiveName, response.bodyBytes);
   final archive = TarDecoder().decodeBytes(
     GZipDecoder().decodeBytes(response.bodyBytes),
   );"""
-pdfium_local = """  if (target.archivePlatform != 'linux' || target.archiveArch != 'x64') {
-    throw UnsupportedError('The Flatpak PDFium archive requires Linux x64.');
-  }
-  final archiveUri = Uri.file(
-    Platform.environment['AXICHAT_FLATPAK_PDFIUM_ARCHIVE']!,
-  );
-  final archiveBytes = await File.fromUri(archiveUri).readAsBytes();
-  final archive = TarDecoder().decodeBytes(
-    GZipDecoder().decodeBytes(archiveBytes),
-  );"""
+pdfium_archive = json.dumps(str(Path(sys.argv[3]).resolve())).replace("$", r"\$")
+pdfium_local = f"""  final archiveBytes = await File({pdfium_archive}).readAsBytes();
+  verifyPdfiumArchive(archiveName, archiveBytes);
+  final archive = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(archiveBytes));"""
 replace_once(str(pdfium_path), pdfium_download, pdfium_local)
-replace_once(str(pdfium_path), "import '../lib/src/proxy_http_client.dart';\n", "")
-PY
+PYTHON
 
 cd "${repo_dir}"
 

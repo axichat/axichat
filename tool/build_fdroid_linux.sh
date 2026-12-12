@@ -249,7 +249,8 @@ ensure_android_components() {
     "platforms;android-34" \
     "platforms;android-35" \
     "platforms;android-36" \
-    "build-tools;35.0.0" \
+    "platforms;android-37.0" \
+    "build-tools;36.0.0" \
     "cmake;3.22.1"
 }
 
@@ -350,7 +351,7 @@ find "${PUB_CACHE}/hosted/pub.dev" -mindepth 2 -maxdepth 2 \
      -o -name windows -o -name linux -o -name macos -o -name ios -o -name web -o -name extension \) \
   -prune -exec rm -rf {} +
 
-"${FLUTTER_ROOT}/bin/dart" run build_runner build --delete-conflicting-outputs
+"${FLUTTER_ROOT}/bin/dart" run build_runner build
 
 rm -rf .dart_tool/build android/.gradle .gradle-user-home
 
