@@ -1474,18 +1474,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   String _nextPendingAttachmentId() => uuid.v4();
 
-  String? _oldestLoadedXmppStanzaId() {
-    for (final message in state.items.reversed) {
-      if (message.isEmailBacked) {
-        continue;
-      }
-      final stanzaId = message.trimmedStanzaId;
-      if (stanzaId != null) {
-        return stanzaId;
-      }
-    }
-    return null;
-  }
+  Message? get _oldestLoadedXmppMessage => state.items.reversed
+      .where((message) => !message.isEmailBacked)
+      .firstOrNull;
 
   Future<MamPageResult?> _loadEarlierFromMam() async {
     final chat = state.chat;
@@ -1501,8 +1492,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return await _messageService.loadEarlierFromMamForChatSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,
-        fallbackBeforeId: _oldestLoadedXmppStanzaId(),
-        filter: state.viewFilter,
+        oldestLoaded: _oldestLoadedXmppMessage,
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
@@ -1599,7 +1589,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             messageId: messageId,
             filter: state.viewFilter,
             visibleWindowEmpty: state.items.isEmpty,
-            fallbackBeforeId: _oldestLoadedXmppStanzaId(),
+            oldestLoaded: _oldestLoadedXmppMessage,
             pageSize: messageBatchSize,
           );
     } on Exception catch (error, stackTrace) {
@@ -1644,7 +1634,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         messageId: messageId,
         filter: state.viewFilter,
         visibleWindowEmpty: state.items.isEmpty,
-        fallbackBeforeId: _oldestLoadedXmppStanzaId(),
+        oldestLoaded: _oldestLoadedXmppMessage,
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
@@ -1701,7 +1691,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         desiredWindow: desiredWindow,
         filter: state.viewFilter,
         visibleWindowEmpty: state.items.isEmpty,
-        fallbackBeforeId: _oldestLoadedXmppStanzaId(),
+        oldestLoaded: _oldestLoadedXmppMessage,
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
@@ -1716,7 +1706,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       await _messageService.catchUpChatFromMamOnConnectForSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,
-        filter: state.viewFilter,
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
