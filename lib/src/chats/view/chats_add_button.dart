@@ -238,7 +238,6 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
               primaryButtonWidth: AxiButtonWidth.expand,
               title: Text(l10n.chatsCreateChatRoomTitle),
               canPop: !loading,
-              showCloseButton: !loading,
               maxWidth: sizing.dialogMaxWidth,
               content: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: dialogMaxHeight),

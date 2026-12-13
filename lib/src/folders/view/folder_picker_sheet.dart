@@ -689,7 +689,6 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
           callbackText: l10n.folderCreateAction,
           loading: submitting,
           canPop: !submitting,
-          showCloseButton: !submitting,
           callback: _canSubmit && !submitting
               ? () => unawaited(_submit(state))
               : null,

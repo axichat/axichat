@@ -96,7 +96,6 @@ class _LogoutDialog extends StatelessWidget {
               : onLogout,
           loading: loading,
           canPop: !loading,
-          showCloseButton: !loading,
         );
       },
     );

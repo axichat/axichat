@@ -213,18 +213,16 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     _stepFocusNode.requestFocus();
   }
 
-  bool get _canGoBack =>
-      !_loading &&
-      switch (_step) {
-        _RecoveryStep.method || _RecoveryStep.complete => false,
-        _RecoveryStep.emailAddress ||
-        _RecoveryStep.emailCode ||
-        _RecoveryStep.totpCode ||
-        _RecoveryStep.newPassword => true,
-      };
+  bool get _showBack => switch (_step) {
+    _RecoveryStep.method || _RecoveryStep.complete => false,
+    _RecoveryStep.emailAddress ||
+    _RecoveryStep.emailCode ||
+    _RecoveryStep.totpCode ||
+    _RecoveryStep.newPassword => true,
+  };
 
   void _goBack() {
-    if (!_canGoBack) {
+    if (_loading || !_showBack) {
       return;
     }
     setState(() {
@@ -511,10 +509,10 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       canPop: !_loading,
       showPrimaryButton: _step != _RecoveryStep.method,
       actions: [
-        if (_canGoBack)
+        if (_showBack)
           AxiButton.secondary(
             key: const ValueKey('recovery-back'),
-            onPressed: _goBack,
+            onPressed: _loading ? null : _goBack,
             child: Text(context.l10n.commonBack),
           ),
       ],

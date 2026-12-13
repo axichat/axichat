@@ -131,7 +131,6 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
         widget.revoking ? l10n.chatActionRevoke : l10n.chatInviteConfirmTitle,
       ),
       canPop: _submission == null,
-      showCloseButton: _submission == null,
       autofocusCancel: widget.revoking,
       content: Column(
         mainAxisSize: MainAxisSize.min,

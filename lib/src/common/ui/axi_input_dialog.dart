@@ -18,7 +18,6 @@ class AxiInputDialog extends StatelessWidget {
     this.cancelLabel,
     this.loading = false,
     this.canPop = true,
-    this.showCloseButton = true,
     this.actions = const [],
     this.showPrimaryButton = true,
     this.primaryButtonWidth = AxiButtonWidth.fit,
@@ -35,7 +34,6 @@ class AxiInputDialog extends StatelessWidget {
   final String? cancelLabel;
   final bool loading;
   final bool canPop;
-  final bool showCloseButton;
   final List<Widget> actions;
   final bool showPrimaryButton;
   final AxiButtonWidth primaryButtonWidth;
@@ -92,11 +90,7 @@ class AxiInputDialog extends StatelessWidget {
         child: AxiDialogScaffold.sections(
           header: AxiDialogHeader(
             title: title,
-            onClose: () => closeSheetWithKeyboardDismiss(
-              context,
-              () => Navigator.of(context).maybePop(),
-            ),
-            showCloseButton: showCloseButton && canPop,
+            onClose: canPop ? () => Navigator.of(context).maybePop() : null,
           ),
           footer: footer,
           sections: [

@@ -2712,22 +2712,39 @@ class _DonationRequestRow extends StatelessWidget {
   Future<void> _openDonationDialog(BuildContext context) async {
     final hide = await showFadeScaleDialog<bool>(
       context: context,
-      builder: (dialogContext) => AxiDialog(
-        title: Text(dialogContext.l10n.settingsSupportAxichat),
-        description: Text(dialogContext.l10n.settingsDonationDescription),
-        actions: [
-          AxiButton.ghost(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(dialogContext.l10n.commonHide),
-          ),
-          Link(
-            uri: Uri.parse(donateUrl),
-            builder: (context, followLink) => AxiButton.primary(
-              onPressed: followLink,
-              child: Text(context.l10n.settingsDonateLabel),
+      builder: (context) => AxiDialog(
+        title: Text(context.l10n.settingsSupportAxichat),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiSelectionArea(
+              child: Text(
+                context.l10n.settingsDonationDescription,
+                style: context.textTheme.supporting,
+              ),
             ),
-          ),
-        ],
+            SizedBox(height: context.spacing.m),
+            Link(
+              uri: Uri.parse(donateUrl),
+              builder: (context, followLink) => AxiButton.primary(
+                widthBehavior: AxiButtonWidth.expand,
+                trailing: Icon(
+                  LucideIcons.externalLink,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                onPressed: followLink,
+                child: Text(context.l10n.settingsDonateLabel),
+              ),
+            ),
+            SizedBox(height: context.spacing.l),
+            AxiButton.secondary(
+              widthBehavior: AxiButtonWidth.expand,
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(context.l10n.commonHide),
+            ),
+          ],
+        ),
       ),
     );
     if (hide != true || !context.mounted) return;

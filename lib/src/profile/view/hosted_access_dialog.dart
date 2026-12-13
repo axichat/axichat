@@ -103,10 +103,18 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final refreshing = context.select<ProfileCubit, bool>(
+      (profile) => profile.state.sendingAccess.refreshing,
+    );
     return BlocConsumer<ProfileCubit, ProfileState>(
+      buildWhen: (previous, current) =>
+          previous.jid != current.jid || !current.sendingAccess.refreshing,
       listenWhen: (previous, current) =>
           previous.jid != current.jid ||
-          previous.sendingAccess.failure != current.sendingAccess.failure,
+          (!current.sendingAccess.refreshing &&
+              (previous.sendingAccess.refreshing ||
+                  previous.sendingAccess.failure !=
+                      current.sendingAccess.failure)),
       listener: (context, state) {
         if (state.jid != widget.accountJid) {
           _password.clear();
@@ -118,6 +126,9 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
           ShadToaster.maybeOf(
             context,
           )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
+        } else {
+          _password.clear();
+          _xmppPassword.clear();
         }
       },
       builder: (context, state) {
@@ -133,8 +144,8 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
                 widthBehavior: showPasswords
                     ? AxiButtonWidth.expand
                     : AxiButtonWidth.fit,
-                loading: state.sendingAccess.refreshing,
-                onPressed: state.sendingAccess.refreshing ? null : _refresh,
+                loading: refreshing,
+                onPressed: refreshing ? null : _refresh,
                 child: Text(context.l10n.hostedAccessRefresh),
               ),
             AxiButton.secondary(
@@ -157,13 +168,13 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
                 PasswordInput(
                   controller: _password,
                   semanticsLabel: context.l10n.hostedAccessMailPassword,
-                  enabled: !state.sendingAccess.refreshing,
+                  enabled: !refreshing,
                 ),
                 SizedBox(height: context.spacing.s),
                 PasswordInput(
                   controller: _xmppPassword,
                   semanticsLabel: context.l10n.hostedAccessXmppPassword,
-                  enabled: !state.sendingAccess.refreshing,
+                  enabled: !refreshing,
                 ),
               ],
             ],
