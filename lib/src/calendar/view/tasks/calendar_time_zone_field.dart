@@ -128,7 +128,7 @@ Future<String?> _showCalendarTimeZonePicker({
     child: BlocProvider(
       create: (_) => CalendarTimeZoneCubit(wallTime: wallTime)..loadCities(),
       child: _CalendarTimeZonePicker(
-        selected: selected,
+        selected: displayTimeZoneId(selected),
         defaultLabel: defaultLabel,
       ),
     ),

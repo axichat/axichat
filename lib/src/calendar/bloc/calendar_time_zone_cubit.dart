@@ -131,7 +131,7 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
   static List<CalendarTimeZoneChoice> _choicesFor(DateTime wallTime) {
     ensureTimeZonesInitialized();
     return tz.timeZoneDatabase.locations.values
-        .where((location) => location.name != 'UTC')
+        .where((location) => displayTimeZoneId(location.name) == location.name)
         .map((location) {
           final date = tz.TZDateTime(
             location,

@@ -10,11 +10,13 @@ void ensureTimeZonesInitialized() {
   }
 }
 
+String displayTimeZoneId(String id) => id == 'UTC' ? timezone.UTC.name : id;
+
 timezone.Location? timeZoneLocation(
   String id, {
   bool initializeTimeZoneDatabase = true,
 }) {
-  if (id == 'UTC' || id == timezone.UTC.name) return timezone.UTC;
+  if (displayTimeZoneId(id) == timezone.UTC.name) return timezone.UTC;
   if (initializeTimeZoneDatabase) ensureTimeZonesInitialized();
   return timezone.timeZoneDatabase.locations[id];
 }
