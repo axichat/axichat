@@ -130,20 +130,24 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
 
   static List<CalendarTimeZoneChoice> _choicesFor(DateTime wallTime) {
     ensureTimeZonesInitialized();
-    return tz.timeZoneDatabase.locations.values.map((location) {
-      final date = tz.TZDateTime(
-        location,
-        wallTime.year,
-        wallTime.month,
-        wallTime.day,
-        wallTime.hour,
-        wallTime.minute,
-      );
-      return CalendarTimeZoneChoice(
-        id: location.name,
-        offset: date.timeZoneOffset,
-      );
-    }).toList()..sort((a, b) => a.city.compareTo(b.city));
+    return tz.timeZoneDatabase.locations.values
+        .where((location) => location.name != 'UTC')
+        .map((location) {
+          final date = tz.TZDateTime(
+            location,
+            wallTime.year,
+            wallTime.month,
+            wallTime.day,
+            wallTime.hour,
+            wallTime.minute,
+          );
+          return CalendarTimeZoneChoice(
+            id: location.name,
+            offset: date.timeZoneOffset,
+          );
+        })
+        .toList()
+      ..sort((a, b) => a.city.compareTo(b.city));
   }
 }
 
