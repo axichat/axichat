@@ -285,9 +285,7 @@ class CalendarBloc extends BaseCalendarBloc {
     );
   }
 
-  Future<CalendarSnapshotPublishStatus>
-  _bootstrapPersonalCalendarSnapshot() async {
-    await _awaitPersistedModel();
+  Future<CalendarSnapshotPublishStatus> _bootstrapPersonalCalendarSnapshot() {
     return _observeSnapshotOperation(
       _xmppService.bootstrapPersonalCalendarSnapshot(
         readModel: _readPersistedModel,
@@ -414,21 +412,14 @@ class CalendarBloc extends BaseCalendarBloc {
     _personalCalendarSnapshotSubscription ??= _xmppService
         .personalCalendarSnapshotStream
         .listen((signal) {
+          if (signal.kind == PersonalCalendarSnapshotSyncSignalKind.bootstrap) {
+            unawaited(_dispatchPersonalCalendarSnapshot(signal));
+            return;
+          }
           _pendingPersonalCalendarSnapshotDispatch =
-              _pendingPersonalCalendarSnapshotDispatch.then((_) async {
-                try {
-                  final status = await signal.handle(
-                    _handlePersonalCalendarSnapshotSignal,
-                  );
-                  signal.complete(status);
-                } catch (error, stackTrace) {
-                  signal.completeError(error, stackTrace);
-                  SafeLogging.debugLog(
-                    'Failed to sync personal calendar snapshot: $error',
-                    name: 'CalendarBloc',
-                  );
-                }
-              });
+              _pendingPersonalCalendarSnapshotDispatch.then(
+                (_) => _dispatchPersonalCalendarSnapshot(signal),
+              );
         });
     _calendarSyncWarningSubscription ??= _xmppService.calendarSyncWarningStream
         .listen((warning) {
@@ -440,10 +431,29 @@ class CalendarBloc extends BaseCalendarBloc {
     }
   }
 
+  Future<void> _dispatchPersonalCalendarSnapshot(
+    PersonalCalendarSnapshotSyncSignal signal,
+  ) async {
+    try {
+      signal.complete(
+        await signal.handle(_handlePersonalCalendarSnapshotSignal),
+      );
+    } catch (error, stackTrace) {
+      signal.completeError(error, stackTrace);
+      SafeLogging.debugLog(
+        'Failed to sync personal calendar snapshot: $error',
+        name: 'CalendarBloc',
+      );
+    }
+  }
+
   Future<CalendarSnapshotPublishStatus> _handlePersonalCalendarSnapshotSignal(
     PersonalCalendarSnapshotSyncSignal signal,
   ) async {
     await _awaitPersistedModel();
+    if (signal.isCurrent?.call() == false) {
+      return CalendarSnapshotPublishStatus.pending;
+    }
     if (signal.remoteModel case final remoteModel?) {
       await _mergeAndPersistRemoteModel(remoteModel);
     }

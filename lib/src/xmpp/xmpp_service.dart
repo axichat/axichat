@@ -666,9 +666,9 @@ abstract interface class XmppBase {
 
   int get _bootstrapOperationEpoch => 0;
 
-  bool _bootstrapRunAborted(int runEpoch) => false;
-
   Future<void>? get _activeMamBootstrapOperation => null;
+
+  bool _bootstrapRunAborted(int runEpoch) => false;
 
   XmppForegroundSocketState get foregroundSocketState =>
       XmppForegroundSocketState.uninitialized;
@@ -1831,15 +1831,15 @@ class XmppService extends XmppBase
       LinkedHashMap<Object, XmppBootstrapOperation>();
   final _activeBootstrapOperations = <Object, _ActiveBootstrapOperation>{};
 
-  @override
-  Future<void>? get _activeMamBootstrapOperation =>
-      _activeBootstrapOperations[_mamGlobalBootstrapOperationName]?.future;
-
   ({Future<_XmppBootstrapRunResult> result, XmppManualRefreshReport? report})?
   _manualBootstrap;
   final Map<Object, String> _activeBootstrapOperationNames = <Object, String>{};
   @override
   int _bootstrapOperationEpoch = 0;
+
+  @override
+  Future<void>? get _activeMamBootstrapOperation =>
+      _activeBootstrapOperations[_mamGlobalBootstrapOperationName]?.future;
 
   static const _nonRecoverableReconnectDisableLog =
       'Failed to disable reconnection after non-recoverable error.';
@@ -2546,7 +2546,8 @@ class XmppService extends XmppBase
         );
         final current = _activeBootstrapOperations[operation.key];
         if (identical(current?.future, future)) {
-          if (operation.key == _mamGlobalBootstrapOperationName) {
+          if (operation.key == _mamGlobalBootstrapOperationName &&
+              _activeMamBootstrapResult?.isCompleted == true) {
             _activeMamBootstrapResult = null;
           }
           _activeBootstrapOperations.remove(operation.key);

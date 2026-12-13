@@ -30,6 +30,7 @@ final class PersonalCalendarSnapshotSyncSignal {
   PersonalCalendarSnapshotSyncSignal({
     required this.kind,
     this.remoteModel,
+    this.isCurrent,
     Completer<CalendarSnapshotPublishStatus>? completer,
   }) : _completer = completer ?? Completer<CalendarSnapshotPublishStatus>();
 
@@ -44,6 +45,7 @@ final class PersonalCalendarSnapshotSyncSignal {
 
   final PersonalCalendarSnapshotSyncSignalKind kind;
   final CalendarModel? remoteModel;
+  final bool Function()? isCurrent;
   final Completer<CalendarSnapshotPublishStatus> _completer;
 
   Future<CalendarSnapshotPublishStatus> get result => _completer.future;
@@ -77,18 +79,21 @@ final class _PersonalCalendarSnapshotSyncRequest {
   final PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged;
 }
 
+enum _CalendarSnapshotRead { unavailable, empty, present }
+
 final class _PersonalCalendarSnapshotSyncResult {
   const _PersonalCalendarSnapshotSyncResult({
     required this.status,
-    required this.remoteSnapshotFound,
+    this.read = _CalendarSnapshotRead.unavailable,
   });
 
   final CalendarSnapshotPublishStatus status;
-  final bool remoteSnapshotFound;
+  final _CalendarSnapshotRead read;
 }
 
 mixin PersonalCalendarPubSubService
     on XmppBase, BaseStreamService, MessageService {
+  int? _calendarSeedReadyEpoch;
   String? _personalCalendarSnapshotSourceId;
   bool _personalCalendarSnapshotSourceLoaded = false;
   bool _personalCalendarSnapshotPublishRequested = false;
@@ -142,6 +147,15 @@ mixin PersonalCalendarPubSubService
     bool publishIfChanged = false,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   }) async {
+    if (origin == CalendarSnapshotSyncOrigin.userInteraction &&
+        publishIfChanged &&
+        protocolActionsReady) {
+      return bootstrapPersonalCalendarSnapshot(
+        readModel: readModel,
+        applyModel: applyModel,
+        onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
+      );
+    }
     final result = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
@@ -157,68 +171,56 @@ mixin PersonalCalendarPubSubService
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
-  }) =>
-      XmppPubSubOperation(
-        calendarSnapshotPubSubNode,
-        XmppOperationKind.pubSubCalendarSnapshot,
-      ).run(
-        visible: true,
-        emit: emitXmppOperation,
-        action: () => _bootstrapPersonalCalendarSnapshot(
-          readModel: readModel,
-          applyModel: applyModel,
-          onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
-        ),
-        succeeded: (status) => status == CalendarSnapshotPublishStatus.idle,
-      );
-
-  Future<CalendarSnapshotPublishStatus> _bootstrapPersonalCalendarSnapshot({
-    required PersonalCalendarModelReader readModel,
-    required PersonalCalendarModelApplier applyModel,
-    PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   }) async {
     final stream = _bootstrapOperationEpoch;
-    if (await _isPersonalCalendarPubSubMigrationComplete()) {
-      return syncPersonalCalendarSnapshot(
-        readModel: readModel,
-        applyModel: applyModel,
-        origin: CalendarSnapshotSyncOrigin.bootstrap,
-        publishIfChanged: true,
-        onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
-      );
-    }
-
+    final migrated = await _isPersonalCalendarPubSubMigrationComplete();
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
     final initial = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
       origin: CalendarSnapshotSyncOrigin.bootstrap,
-      publishIfChanged: false,
+      publishIfChanged: migrated,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    if (migrated || initial.read == _CalendarSnapshotRead.unavailable) {
+      return initial.status;
+    }
 
     if (_activeMamBootstrapOperation case final archive?) {
-      await _untilMamDisconnect(() => archive.onError<Exception>((_, _) {}));
-    }
-    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
-    if (!initial.remoteSnapshotFound) {
-      final mamOutcome = await rehydrateCalendarFromMam();
-      if (!_canSeedPersonalCalendarPubSubAfterMam(mamOutcome)) {
-        return initial.status == CalendarSnapshotPublishStatus.idle
-            ? CalendarSnapshotPublishStatus.pending
-            : initial.status;
+      try {
+        await _untilMamDisconnect(() => archive);
+      } on XmppMessageException {
+      } on TimeoutException {
       }
     }
-    final published = await _schedulePersonalCalendarSnapshotSync(
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    if (_activeMamBootstrapResult case final handoff?
+        when !handoff.isCompleted) {
+      await _untilMamDisconnect(() => handoff.future);
+      if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    }
+    if (initial.read == _CalendarSnapshotRead.empty) {
+      final outcome = await rehydrateCalendarFromMam();
+      if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+      if (!_canSeedPersonalCalendarPubSubAfterMam(outcome)) {
+        return CalendarSnapshotPublishStatus.pending;
+      }
+    }
+
+    _calendarSeedReadyEpoch = stream;
+    final published = await syncPersonalCalendarSnapshot(
       readModel: readModel,
       applyModel: applyModel,
       origin: CalendarSnapshotSyncOrigin.bootstrap,
       publishIfChanged: true,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
-    if (published.status == CalendarSnapshotPublishStatus.idle) {
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    if (published == CalendarSnapshotPublishStatus.idle) {
       await _markPersonalCalendarPubSubMigrationComplete();
     }
-    return published.status;
+    return published;
   }
 
   Future<_PersonalCalendarSnapshotSyncResult>
@@ -272,7 +274,6 @@ mixin PersonalCalendarPubSubService
   _drainPersonalCalendarSnapshotSync({bool feedbackOwned = false}) async {
     var result = const _PersonalCalendarSnapshotSyncResult(
       status: CalendarSnapshotPublishStatus.idle,
-      remoteSnapshotFound: false,
     );
     while (_personalCalendarSnapshotPublishRequested ||
         _personalCalendarSnapshotRefreshRequested) {
@@ -322,7 +323,6 @@ mixin PersonalCalendarPubSubService
       );
       return const _PersonalCalendarSnapshotSyncResult(
         status: CalendarSnapshotPublishStatus.pending,
-        remoteSnapshotFound: false,
       );
     }
     try {
@@ -338,7 +338,6 @@ mixin PersonalCalendarPubSubService
         );
         return const _PersonalCalendarSnapshotSyncResult(
           status: CalendarSnapshotPublishStatus.pending,
-          remoteSnapshotFound: false,
         );
       }
       final manager = _personalCalendarSnapshotManager;
@@ -349,7 +348,6 @@ mixin PersonalCalendarPubSubService
         );
         return const _PersonalCalendarSnapshotSyncResult(
           status: CalendarSnapshotPublishStatus.pending,
-          remoteSnapshotFound: false,
         );
       }
       manager.invalidateCoverage();
@@ -364,6 +362,7 @@ mixin PersonalCalendarPubSubService
         sourceId: sourceId,
         emitOperationEvents: false,
       );
+      if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
       if (!snapshot.isSuccess) {
         await _notifyPersonalCalendarSnapshotStatus(
           request,
@@ -371,32 +370,35 @@ mixin PersonalCalendarPubSubService
         );
         return const _PersonalCalendarSnapshotSyncResult(
           status: CalendarSnapshotPublishStatus.pending,
-          remoteSnapshotFound: false,
         );
       }
-      CalendarModel? remoteModel;
-      for (final snapshot in snapshot.items) {
-        remoteModel = remoteModel == null
-            ? snapshot.model
-            : remoteModel.mergeWith(snapshot.model);
-      }
-      if (remoteModel != null) {
-        remoteModel = normalizeCalendarModelForSync(remoteModel);
-      }
-      final remoteSnapshotFound = remoteModel != null;
       final localModel = normalizeCalendarModelForSync(request.readModel());
-      CalendarModel mergedModel;
-      if (remoteModel == null || remoteModel.checksum == localModel.checksum) {
-        mergedModel = localModel;
-      } else {
-        mergedModel = normalizeCalendarModelForSync(
-          localModel.mergeWith(remoteModel),
-        );
-      }
+      final merged = localModel.mergeSnapshots(
+        snapshot.items.map((item) => item.model),
+      );
+      var mergedModel = identical(merged, localModel)
+          ? localModel
+          : normalizeCalendarModelForSync(merged);
       if (mergedModel.checksum != localModel.checksum) {
         await request.applyModel(mergedModel);
         mergedModel = normalizeCalendarModelForSync(request.readModel());
       }
+      final read = snapshot.items.isEmpty
+          ? _CalendarSnapshotRead.empty
+          : _CalendarSnapshotRead.present;
+      if (publishIfChanged &&
+          _calendarSeedReadyEpoch != stream &&
+          !await _isPersonalCalendarPubSubMigrationComplete()) {
+        await _notifyPersonalCalendarSnapshotStatus(
+          request,
+          CalendarSnapshotPublishStatus.pending,
+        );
+        return _PersonalCalendarSnapshotSyncResult(
+          status: CalendarSnapshotPublishStatus.pending,
+          read: read,
+        );
+      }
+      if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
       final shouldPublish =
           publishIfChanged &&
           (snapshot.currentChecksum != mergedModel.checksum ||
@@ -408,6 +410,7 @@ mixin PersonalCalendarPubSubService
           updatedAt: DateTime.timestamp().toUtc(),
           sourceId: sourceId,
         );
+        if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
         request.readModel();
         if (payload == null) {
           status = CalendarSnapshotPublishStatus.blocked;
@@ -432,10 +435,7 @@ mixin PersonalCalendarPubSubService
         manager.recordCoverage(stream, revision);
       }
       await _notifyPersonalCalendarSnapshotStatus(request, status);
-      return _PersonalCalendarSnapshotSyncResult(
-        status: status,
-        remoteSnapshotFound: remoteSnapshotFound,
-      );
+      return _PersonalCalendarSnapshotSyncResult(status: status, read: read);
     } on CalendarSnapshotTooLargeException {
       await _notifyPersonalCalendarSnapshotStatus(
         request,
@@ -443,7 +443,6 @@ mixin PersonalCalendarPubSubService
       );
       return const _PersonalCalendarSnapshotSyncResult(
         status: CalendarSnapshotPublishStatus.blocked,
-        remoteSnapshotFound: false,
       );
     } on XmppAbortedException {
       await _notifyPersonalCalendarSnapshotStatus(
@@ -452,7 +451,6 @@ mixin PersonalCalendarPubSubService
       );
       return const _PersonalCalendarSnapshotSyncResult(
         status: CalendarSnapshotPublishStatus.pending,
-        remoteSnapshotFound: false,
       );
     } on TimeoutException {
       await _notifyPersonalCalendarSnapshotStatus(
@@ -461,22 +459,33 @@ mixin PersonalCalendarPubSubService
       );
       return const _PersonalCalendarSnapshotSyncResult(
         status: CalendarSnapshotPublishStatus.pending,
-        remoteSnapshotFound: false,
       );
     }
   }
 
   Future<void> _syncPersonalCalendarSnapshotOnBootstrap() async {
+    final stream = _bootstrapOperationEpoch;
     if (_personalCalendarSnapshotTask == null &&
         _personalCalendarSnapshotManager?.coversStream(
               _bootstrapOperationEpoch,
             ) ==
-            true) {
+            true &&
+        await _isPersonalCalendarPubSubMigrationComplete()) {
       return;
     }
-    final status = await _requestPersonalCalendarSnapshotSyncFromBloc(
-      PersonalCalendarSnapshotSyncSignalKind.bootstrap,
-    );
+    if (_bootstrapRunAborted(stream)) throw XmppAbortedException();
+    final status =
+        await XmppPubSubOperation(
+          calendarSnapshotPubSubNode,
+          XmppOperationKind.pubSubCalendarSnapshot,
+        ).run(
+          visible: true,
+          emit: emitXmppOperation,
+          action: () => _requestPersonalCalendarSnapshotSyncFromBloc(
+            PersonalCalendarSnapshotSyncSignalKind.bootstrap,
+          ),
+          succeeded: (status) => status == CalendarSnapshotPublishStatus.idle,
+        );
     if (status != CalendarSnapshotPublishStatus.idle) {
       throw XmppSyncIncompleteException();
     }
@@ -546,16 +555,24 @@ mixin PersonalCalendarPubSubService
     PersonalCalendarSnapshotSyncSignalKind kind, {
     CalendarModel? remoteModel,
   }) async {
+    final stream = _bootstrapOperationEpoch;
     final signal = PersonalCalendarSnapshotSyncSignal(
       kind: kind,
+      isCurrent: kind == PersonalCalendarSnapshotSyncSignalKind.bootstrap
+          ? () => !_bootstrapRunAborted(stream)
+          : null,
       remoteModel: remoteModel,
     );
     final controller = _personalCalendarSnapshotSignalController;
     if (!controller.hasListener) {
       _pendingPersonalCalendarSnapshotSignals.add(signal);
+      signal.result.ignore();
       return CalendarSnapshotPublishStatus.pending;
     }
     controller.add(signal);
+    if (kind == PersonalCalendarSnapshotSyncSignalKind.bootstrap) {
+      return _untilMamDisconnect(() => signal.result);
+    }
     return signal.result.timeout(
       const Duration(seconds: 30),
       onTimeout: () => CalendarSnapshotPublishStatus.pending,
@@ -669,9 +686,7 @@ mixin PersonalCalendarPubSubService
           XmppBootstrapTrigger.manualRefresh,
         },
         operationName: _personalCalendarSnapshotBootstrapOperationName,
-        run: () async {
-          await _syncPersonalCalendarSnapshotOnBootstrap();
-        },
+        run: _syncPersonalCalendarSnapshotOnBootstrap,
       ),
     );
     manager
@@ -701,6 +716,7 @@ mixin PersonalCalendarPubSubService
 
   @override
   Future<void> _reset() async {
+    _calendarSeedReadyEpoch = null;
     _personalCalendarSnapshotSourceId = null;
     _personalCalendarSnapshotSourceLoaded = false;
     _personalCalendarSnapshotPublishRequested = false;

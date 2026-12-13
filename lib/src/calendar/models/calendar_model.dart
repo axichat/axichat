@@ -612,20 +612,22 @@ abstract class CalendarModel with _$CalendarModel {
     return addTask(task);
   }
 
-  CalendarModel deleteTask(String taskId) {
+  CalendarModel deleteTask(String taskId) =>
+      _deleteTaskAt(taskId, DateTime.now());
+
+  CalendarModel _deleteTaskAt(String taskId, DateTime revision) {
     if (!tasks.containsKey(taskId)) return this;
     final updatedTasks = Map<String, CalendarTask>.from(tasks)..remove(taskId);
-    final now = DateTime.now();
     final String baseId = baseTaskIdFrom(taskId);
     final bool shouldPrunePaths = !updatedTasks.containsKey(baseId);
     final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds);
-    updatedDeletedTaskIds[taskId] = now;
+    updatedDeletedTaskIds[taskId] = revision;
     final updated = copyWith(
       tasks: updatedTasks,
-      lastModified: now,
+      lastModified: lastModified.isAfter(revision) ? lastModified : revision,
       deletedTaskIds: updatedDeletedTaskIds,
       criticalPaths: shouldPrunePaths
-          ? _removeTaskFromPaths(taskId, now: now)
+          ? _removeTaskFromPaths(taskId, now: revision)
           : criticalPaths,
     );
     return updated.copyWith(checksum: updated.calculateChecksum());
@@ -960,7 +962,10 @@ abstract class CalendarModel with _$CalendarModel {
           .toList();
       if (filtered.length != path.taskIds.length) {
         changed = true;
-        next[entry.key] = path.copyWith(taskIds: filtered, modifiedAt: now);
+        next[entry.key] = path.copyWith(
+          taskIds: filtered,
+          modifiedAt: path.modifiedAt.isAfter(now) ? path.modifiedAt : now,
+        );
       } else {
         next[entry.key] = path;
       }
@@ -1201,14 +1206,10 @@ extension CalendarModelRemoteMerge on CalendarModel {
       }
     }
 
-    CalendarModel baseModel = existing == null
-        ? this
-        : deleteTask(remoteTask.id);
-    if (existing != null) {
-      baseModel = baseModel._clearTaskTombstone(remoteTask.id);
-    }
     return _mergeResult(
-      baseModel._withTaskTombstone(remoteTask.id, remoteTask.modifiedAt),
+      existing == null
+          ? _withTaskTombstone(remoteTask.id, remoteTask.modifiedAt)
+          : _deleteTaskAt(remoteTask.id, remoteTask.modifiedAt),
     );
   }
 
@@ -1509,7 +1510,42 @@ extension CalendarModelRemoteMerge on CalendarModel {
 }
 
 extension CalendarModelMerge on CalendarModel {
-  CalendarModel mergeWith(CalendarModel remote) {
+  CalendarModel mergeSnapshots(Iterable<CalendarModel> snapshots) {
+    if (snapshots.every((model) => model.checksum == checksum)) {
+      return _finishMerge(this);
+    }
+    final remote = snapshots.reduce(
+      (model, next) => model._mergeRevisions(next),
+    );
+    return mergeWith(remote);
+  }
+
+  CalendarModel mergeWith(CalendarModel remote) =>
+      _finishMerge(_mergeRevisions(remote));
+
+  CalendarModel _finishMerge(CalendarModel merged) {
+    final deleted = merged.deletedTaskIds;
+    Map<String, CalendarCriticalPath>? paths;
+    if (deleted.isNotEmpty) {
+      for (final entry in merged.criticalPaths.entries) {
+        final path = entry.value;
+        if (!path.taskIds.any(deleted.containsKey)) continue;
+        paths ??= Map.of(merged.criticalPaths);
+        paths[entry.key] = path.copyWith(
+          taskIds: path.taskIds
+              .where((id) => !deleted.containsKey(id))
+              .toList(),
+        );
+      }
+    }
+    if (paths == null && identical(merged, this)) return this;
+    final result = paths == null
+        ? merged
+        : merged.copyWith(criticalPaths: paths);
+    return result.copyWith(checksum: result.calculateChecksum());
+  }
+
+  CalendarModel _mergeRevisions(CalendarModel remote) {
     final mergedTasks = <String, CalendarTask>{};
     final mergedDeletedTaskIds = <String, DateTime>{};
     final allTaskIds = <String>{
@@ -1721,7 +1757,7 @@ extension CalendarModelMerge on CalendarModel {
       lastModified,
       remote.lastModified,
     )!;
-    final merged = CalendarModel(
+    return CalendarModel(
       tasks: mergedTasks,
       dayEvents: mergedDayEvents,
       journals: mergedJournals,
@@ -1736,7 +1772,6 @@ extension CalendarModelMerge on CalendarModel {
       lastModified: mergedLastModified,
       checksum: '',
     );
-    return merged.copyWith(checksum: merged.calculateChecksum());
   }
 }
 
