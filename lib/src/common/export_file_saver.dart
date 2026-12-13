@@ -424,7 +424,7 @@ Future<void> writeStagedExport(
     }
 
     final (fd, staging) = _openExportFile(File(path).parent);
-    ({int device, int inode})? opened;
+    ({int device, int inode, int mode})? opened;
     bool ownsStagingFile() {
       if (opened == null) return false;
       final current = _exportFileIdentity(staging.path);
@@ -434,15 +434,14 @@ Future<void> writeStagedExport(
     }
 
     try {
-      opened = _exportDescriptorIdentity(fd);
+      opened = _exportDescriptorStat(fd);
       final descriptor = File(
         Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd',
       );
       final file = descriptor.existsSync() ? descriptor : staging;
       if (file == staging) _requireProtectedExportPath(staging);
       const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
-      if (!ownsStagingFile() ||
-          staging.statSync().mode & otherPermissions != 0) {
+      if (opened.mode & otherPermissions != 0 || !ownsStagingFile()) {
         throw FileSystemException('Cannot secure export file', path);
       }
       await write(file);
@@ -475,7 +474,9 @@ Future<void> writeStagedExport(
   }
 }
 
-({int device, int inode}) _exportDescriptorIdentity(int fd) => using((arena) {
+({int device, int inode, int mode}) _exportDescriptorStat(int fd) => using((
+  arena,
+) {
   final library = ffi.DynamicLibrary.process();
   if (Platform.isMacOS) {
     final stat = arena<MacStatStruct>();
@@ -487,7 +488,7 @@ Future<void> writeStagedExport(
           library.providesSymbol(r'fstat$INODE64') ? r'fstat$INODE64' : 'fstat',
         );
     if (fstat(fd, stat) == 0) {
-      return (device: stat.ref.dev, inode: stat.ref.ino);
+      return (device: stat.ref.dev, inode: stat.ref.ino, mode: stat.ref.mode);
     }
   } else {
     const statVersion = 1;
@@ -498,7 +499,7 @@ Future<void> writeStagedExport(
           int Function(int, int, ffi.Pointer<LinuxStatStruct>)
         >('__fxstat');
     if (fxstat(statVersion, fd, stat) == 0) {
-      return (device: stat.ref.dev, inode: stat.ref.ino);
+      return (device: stat.ref.dev, inode: stat.ref.ino, mode: stat.ref.mode);
     }
   }
   throw posix.PosixException('Cannot identify export file', posix.errno());
