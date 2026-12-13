@@ -67,8 +67,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             true;
       };
     }
-    _initializeTimeZonesIfNeeded();
-    final location = tz.timeZoneDatabase.locations[zone];
+    final location = calendarTimeZoneLocation(zone);
     if (location == null) return null;
     return (wallTime) {
       final zoned = tz.TZDateTime(
@@ -550,11 +549,8 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (normalizedTimeZone.isEmpty) {
       throw const FormatException('Scheduling time zone is required');
     }
-    _initializeTimeZonesIfNeeded();
-    final tz.Location location;
-    try {
-      location = tz.getLocation(normalizedTimeZone);
-    } on tz.LocationNotFoundException {
+    final location = calendarTimeZoneLocation(normalizedTimeZone);
+    if (location == null) {
       throw const FormatException('Unsupported scheduling time zone');
     }
     final tz.TZDateTime zoned = tz.TZDateTime.from(
@@ -859,8 +855,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           ? null
           : (wallTime: utc.add(offset), offset: offset);
     }
-    _initializeTimeZonesIfNeeded();
-    final location = tz.timeZoneDatabase.locations[timeZone];
+    final location = calendarTimeZoneLocation(timeZone);
     if (location == null) return null;
     final zoned = tz.TZDateTime.from(utc, location);
     final wallTime = DateTime.utc(
@@ -1217,6 +1212,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         throw const FormatException('A REPLY must contain one ATTENDEE');
       }
       if (events.length != 1 ||
+          attendees.any((attendee) => attendee.status?.isDelegated == true) ||
           primary.properties
               .where(
                 (property) =>
@@ -1459,12 +1455,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (requestedTimeZone != null &&
         !includesTimeZoneDefinition &&
         !preservesRecurringWallTime) {
-      _initializeTimeZonesIfNeeded();
-      try {
-        utcLocation = tz.getLocation(requestedTimeZone);
-      } on tz.LocationNotFoundException {
-        utcLocation = null;
-      }
+      utcLocation = calendarTimeZoneLocation(requestedTimeZone);
     }
     _writeSchedulingEvent(
       writer,
@@ -1854,13 +1845,8 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   String timeZone, {
   required int firstYear,
 }) {
-  _initializeTimeZonesIfNeeded();
-  final tz.Location location;
-  try {
-    location = timeZone == tz.UTC.name ? tz.UTC : tz.getLocation(timeZone);
-  } on tz.LocationNotFoundException {
-    return null;
-  }
+  final location = calendarTimeZoneLocation(timeZone);
+  if (location == null) return null;
   final windowStart = DateTime.utc((firstYear - 1).clamp(1, 9999));
   final windowEnd = DateTime.utc(9999, 12, 31, 23, 59, 59);
   final transitionComponents = <CalendarRawComponent>[];

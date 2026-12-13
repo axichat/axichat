@@ -67,6 +67,18 @@ abstract class CalendarDateTime with _$CalendarDateTime {
       _$CalendarDateTimeFromJson(json);
 }
 
+timezone.Location? calendarTimeZoneLocation(
+  String id, {
+  bool initializeTimeZoneDatabase = true,
+}) {
+  if (id == 'UTC' || id == timezone.UTC.name) return timezone.UTC;
+  if (timezone.timeZoneDatabase.locations.isEmpty) {
+    if (!initializeTimeZoneDatabase) return null;
+    timezone_data.initializeTimeZones();
+  }
+  return timezone.timeZoneDatabase.locations[id];
+}
+
 extension CalendarDateTimeResolution on CalendarDateTime {
   DateTime? resolvedInstant({
     Duration? definedOffset,
@@ -91,16 +103,26 @@ extension CalendarDateTimeResolution on CalendarDateTime {
         value.microsecond,
       ).subtract(definedOffset);
     }
-    if (timezone.timeZoneDatabase.locations.isEmpty) {
-      if (!initializeTimeZoneDatabase) {
-        return null;
-      }
-      timezone_data.initializeTimeZones();
-    }
-    try {
-      final location = timezone.getLocation(normalizedTimeZone);
-      final timezone.TZDateTime resolved = timezone.TZDateTime(
-        location,
+    final location = calendarTimeZoneLocation(
+      normalizedTimeZone,
+      initializeTimeZoneDatabase: initializeTimeZoneDatabase,
+    );
+    if (location == null) return null;
+    final timezone.TZDateTime resolved = timezone.TZDateTime(
+      location,
+      value.year,
+      value.month,
+      value.day,
+      value.hour,
+      value.minute,
+      value.second,
+      value.millisecond,
+      value.microsecond,
+    ).toUtc();
+    final period = location.lookupTimeZone(resolved.millisecondsSinceEpoch);
+    final previous = location.lookupTimeZone(period.start - 1);
+    if (previous.timeZone.offset > period.timeZone.offset) {
+      final earlier = DateTime.utc(
         value.year,
         value.month,
         value.day,
@@ -109,32 +131,16 @@ extension CalendarDateTimeResolution on CalendarDateTime {
         value.second,
         value.millisecond,
         value.microsecond,
-      ).toUtc();
-      final period = location.lookupTimeZone(resolved.millisecondsSinceEpoch);
-      final previous = location.lookupTimeZone(period.start - 1);
-      if (previous.timeZone.offset > period.timeZone.offset) {
-        final earlier = DateTime.utc(
-          value.year,
-          value.month,
-          value.day,
-          value.hour,
-          value.minute,
-          value.second,
-          value.millisecond,
-          value.microsecond,
-        ).subtract(previous.timeZone.offset);
-        final milliseconds = earlier.millisecondsSinceEpoch;
-        if (milliseconds >= previous.start && milliseconds < period.start) {
-          return earlier;
-        }
+      ).subtract(previous.timeZone.offset);
+      final milliseconds = earlier.millisecondsSinceEpoch;
+      if (milliseconds >= previous.start && milliseconds < period.start) {
+        return earlier;
       }
-      return DateTime.fromMicrosecondsSinceEpoch(
-        resolved.microsecondsSinceEpoch,
-        isUtc: true,
-      );
-    } on timezone.LocationNotFoundException {
-      return null;
     }
+    return DateTime.fromMicrosecondsSinceEpoch(
+      resolved.microsecondsSinceEpoch,
+      isUtc: true,
+    );
   }
 }
 
@@ -195,10 +201,7 @@ final class CalendarDisplayTimeZone {
   const CalendarDisplayTimeZone._(this._location);
 
   static CalendarDisplayTimeZone? named(String id) {
-    if (timezone.timeZoneDatabase.locations.isEmpty) {
-      timezone_data.initializeTimeZones();
-    }
-    final location = timezone.timeZoneDatabase.locations[id];
+    final location = calendarTimeZoneLocation(id);
     return location == null ? null : CalendarDisplayTimeZone._(location);
   }
 
