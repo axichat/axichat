@@ -421,26 +421,30 @@ Future<void> writeStagedExport(
       }
     }
 
-    final (fd, staging) = _openExportFile(File(path).parent);
-    final descriptor = File(
-      Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd',
+    final descriptors = Directory(
+      Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
     );
+    final destination = File(path);
+    if (!descriptors.existsSync()) _requireProtectedExportPath(destination);
+    final (fd, staging) = _openExportFile(destination.parent);
     posix.Stat? opened;
     bool ownsStagingFile() {
+      if (opened == null) return false;
       final current = _exportFileIdentity(staging.path);
       return current != null &&
-          current.device == opened?.deviceId &&
-          current.inode == opened?.inode;
+          current.device == opened.deviceId &&
+          current.inode == opened.inode;
     }
 
     try {
-      opened = posix.lstat(staging.path);
+      final descriptor = File('${descriptors.path}/$fd');
       final descriptorStat = _exportDescriptorStat(descriptor);
       if (descriptorStat == null) {
         _requireProtectedExportPath(staging);
-      } else if (Platform.isLinux) {
-        opened = descriptorStat;
       }
+      opened = descriptorStat != null && Platform.isLinux
+          ? descriptorStat
+          : posix.lstat(staging.path);
       const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
       if (!opened.mode.isFile || opened.mode.mode & otherPermissions != 0) {
         throw FileSystemException('Cannot secure export file', path);
