@@ -410,6 +410,7 @@ Future<void> writeStagedExport(
     return;
   }
 
+  Directory? privateDirectory;
   try {
     final original = _exportFileIdentity(path);
     if (original != null) {
@@ -421,8 +422,21 @@ Future<void> writeStagedExport(
       }
     }
 
-    final (fd, staging) = _openExportFile(path);
-    final file = File(Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd');
+    final descriptors = Directory(
+      Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
+    );
+    final parent = File(path).parent;
+    const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
+    if (!descriptors.existsSync()) {
+      privateDirectory = await parent.createTemp('.axichat-');
+      if ((await privateDirectory.stat()).mode & otherPermissions != 0) {
+        throw FileSystemException('Cannot secure export directory', path);
+      }
+    }
+    final (fd, staging) = _openExportFile(privateDirectory ?? parent);
+    final file = privateDirectory == null
+        ? File('${descriptors.path}/$fd')
+        : staging;
     posix.Stat? opened;
     bool ownsStagingFile() {
       final current = _exportFileIdentity(staging.path);
@@ -432,10 +446,11 @@ Future<void> writeStagedExport(
     }
 
     try {
-      opened = Platform.isLinux
-          ? posix.stat(file.path)
-          : posix.lstat(staging.path);
-      if (opened.mode.mode & (posix.S_IRWXG | posix.S_IRWXO) != 0) {
+      opened = posix.lstat(staging.path);
+      if (Platform.isLinux && privateDirectory == null) {
+        opened = posix.stat(file.path);
+      }
+      if (!opened.mode.isFile || opened.mode.mode & otherPermissions != 0) {
         throw FileSystemException('Cannot secure export file', path);
       }
       await write(file);
@@ -465,19 +480,25 @@ Future<void> writeStagedExport(
       path,
       OSError(error.message, error.code),
     );
+  } finally {
+    try {
+      await privateDirectory?.delete();
+    } on FileSystemException {
+    }
   }
 }
 
-(int, File) _openExportFile(String path) => using((arena) {
+(int, File) _openExportFile(Directory parent) => using((arena) {
   final template = p
-      .join(p.dirname(path), '.axichat-XXXXXX')
+      .join(parent.path, '.axichat-XXXXXX')
       .toNativeUtf8(allocator: arena);
-  final mkstemp = ffi.DynamicLibrary.process()
+  final mkostemp = ffi.DynamicLibrary.process()
       .lookupFunction<
-        ffi.Int Function(ffi.Pointer<Utf8>),
-        int Function(ffi.Pointer<Utf8>)
-      >('mkstemp');
-  final fd = mkstemp(template);
+        ffi.Int Function(ffi.Pointer<Utf8>, ffi.Int),
+        int Function(ffi.Pointer<Utf8>, int)
+      >('mkostemp');
+  final closeOnExec = Platform.isLinux ? 1 << 19 : 0x01000000;
+  final fd = mkostemp(template, closeOnExec);
   if (fd < 0) {
     throw posix.PosixException('Cannot create staging file', posix.errno());
   }
