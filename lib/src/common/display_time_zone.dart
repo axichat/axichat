@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:timezone/data/latest.dart' as timezone_data;
+import 'package:timezone/data/latest_all.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
+
+void ensureTimeZonesInitialized() {
+  if (timezone.timeZoneDatabase.locations.isEmpty) {
+    timezone_data.initializeTimeZones();
+  }
+}
 
 timezone.Location? timeZoneLocation(
   String id, {
   bool initializeTimeZoneDatabase = true,
 }) {
   if (id == 'UTC' || id == timezone.UTC.name) return timezone.UTC;
-  if (timezone.timeZoneDatabase.locations.isEmpty) {
-    if (!initializeTimeZoneDatabase) return null;
-    timezone_data.initializeTimeZones();
-  }
+  if (initializeTimeZoneDatabase) ensureTimeZonesInitialized();
   return timezone.timeZoneDatabase.locations[id];
 }
 

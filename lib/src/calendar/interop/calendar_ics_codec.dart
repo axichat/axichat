@@ -3,7 +3,6 @@
 
 import 'dart:convert';
 
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
@@ -219,7 +218,7 @@ class CalendarIcsCodec {
 
   String encode(CalendarModel model) {
     if (model.availabilityOverlays.isNotEmpty) {
-      _initializeTimeZonesIfNeeded();
+      ensureTimeZonesInitialized();
     }
     final writer = _IcsWriter(StringBuffer());
     final CalendarCollection? collection = model.collection;
@@ -397,12 +396,6 @@ class CalendarIcsCodec {
 DateTime? _importedZonedDate(CalendarRawProperty property) {
   if (property.parameters.firstValue(_icsParamTzid) == null) return null;
   return _parseDateTime(property)?.value;
-}
-
-void _initializeTimeZonesIfNeeded() {
-  if (tz.timeZoneDatabase.locations.isEmpty) {
-    tz_data.initializeTimeZones();
-  }
 }
 
 class _CalendarParseResult {

@@ -4,10 +4,10 @@
 import 'dart:convert';
 
 import 'package:async/async.dart';
+import 'package:axichat/src/common/display_time_zone.dart';
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 part 'calendar_time_zone_state.dart';
@@ -129,9 +129,7 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
   }
 
   static List<CalendarTimeZoneChoice> _choicesFor(DateTime wallTime) {
-    if (tz.timeZoneDatabase.locations.isEmpty) {
-      tz_data.initializeTimeZones();
-    }
+    ensureTimeZonesInitialized();
     return tz.timeZoneDatabase.locations.values.map((location) {
       final date = tz.TZDateTime(
         location,

@@ -11,6 +11,7 @@ import 'dart:math';
 import 'package:app_settings/app_settings.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/common/display_time_zone.dart';
 import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
@@ -28,7 +29,6 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 const String _androidIconPath = '@mipmap/ic_launcher';
@@ -559,7 +559,6 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
   bool _tzInitialized = false;
-  bool _tzDataLoaded = false;
   String? _lastTimeZoneName;
   bool _schedulingUnsupported = false;
   bool _launchDetailsUnsupported = false;
@@ -1431,10 +1430,7 @@ class NotificationService {
   }
 
   Future<void> _ensureTimeZones({bool force = false}) async {
-    if (!_tzDataLoaded) {
-      tz.initializeTimeZones();
-      _tzDataLoaded = true;
-    }
+    ensureTimeZonesInitialized();
 
     String? timeZoneName;
     try {
