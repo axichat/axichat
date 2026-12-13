@@ -13,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:posix/posix.dart' as posix;
+import 'package:posix/src/stat/linux.dart' show LinuxStatStruct;
+import 'package:posix/src/stat/mac.dart' show MacStatStruct;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -421,35 +423,29 @@ Future<void> writeStagedExport(
       }
     }
 
-    final descriptors = Directory(
-      Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
-    );
-    final destination = File(path);
-    if (!descriptors.existsSync()) _requireProtectedExportPath(destination);
-    final (fd, staging) = _openExportFile(destination.parent);
-    posix.Stat? opened;
+    final (fd, staging) = _openExportFile(File(path).parent);
+    ({int device, int inode})? opened;
     bool ownsStagingFile() {
       if (opened == null) return false;
       final current = _exportFileIdentity(staging.path);
       return current != null &&
-          current.device == opened.deviceId &&
+          current.device == opened.device &&
           current.inode == opened.inode;
     }
 
     try {
-      final descriptor = File('${descriptors.path}/$fd');
-      final descriptorStat = _exportDescriptorStat(descriptor);
-      if (descriptorStat == null) {
-        _requireProtectedExportPath(staging);
-      }
-      opened = descriptorStat != null && Platform.isLinux
-          ? descriptorStat
-          : posix.lstat(staging.path);
+      opened = _exportDescriptorIdentity(fd);
+      final descriptor = File(
+        Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd',
+      );
+      final file = descriptor.existsSync() ? descriptor : staging;
+      if (file == staging) _requireProtectedExportPath(staging);
       const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
-      if (!opened.mode.isFile || opened.mode.mode & otherPermissions != 0) {
+      if (!ownsStagingFile() ||
+          staging.statSync().mode & otherPermissions != 0) {
         throw FileSystemException('Cannot secure export file', path);
       }
-      await write(descriptorStat == null ? staging : descriptor);
+      await write(file);
       if (!ownsStagingFile()) {
         throw FileSystemException('Export staging file changed', path);
       }
@@ -479,18 +475,34 @@ Future<void> writeStagedExport(
   }
 }
 
-posix.Stat? _exportDescriptorStat(File descriptor) {
-  try {
-    return posix.stat(descriptor.path);
-  } on posix.StatException catch (error) {
-    if (error.code == posix.ENOENT ||
-        error.code == posix.EACCES ||
-        error.code == posix.EPERM) {
-      return null;
+({int device, int inode}) _exportDescriptorIdentity(int fd) => using((arena) {
+  final library = ffi.DynamicLibrary.process();
+  if (Platform.isMacOS) {
+    final stat = arena<MacStatStruct>();
+    final fstat = library
+        .lookupFunction<
+          ffi.Int Function(ffi.Int, ffi.Pointer<MacStatStruct>),
+          int Function(int, ffi.Pointer<MacStatStruct>)
+        >(
+          library.providesSymbol(r'fstat$INODE64') ? r'fstat$INODE64' : 'fstat',
+        );
+    if (fstat(fd, stat) == 0) {
+      return (device: stat.ref.dev, inode: stat.ref.ino);
     }
-    rethrow;
+  } else {
+    const statVersion = 1;
+    final stat = arena<LinuxStatStruct>();
+    final fxstat = library
+        .lookupFunction<
+          ffi.Int Function(ffi.Int, ffi.Int, ffi.Pointer<LinuxStatStruct>),
+          int Function(int, int, ffi.Pointer<LinuxStatStruct>)
+        >('__fxstat');
+    if (fxstat(statVersion, fd, stat) == 0) {
+      return (device: stat.ref.dev, inode: stat.ref.ino);
+    }
   }
-}
+  throw posix.PosixException('Cannot identify export file', posix.errno());
+});
 
 void _requireProtectedExportPath(File staging) {
   final user = posix.geteuid();
