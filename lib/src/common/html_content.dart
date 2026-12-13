@@ -657,18 +657,8 @@ pre, code {
   static dom.Element? emailBodyDisplayDom(String html) =>
       _emailBodyDisplayDom(html, retainImages: false);
 
-  static bool hasEmailBodyContent(String? html) {
-    final source = normalizeHtml(html);
-    if (source == null) return false;
-    final cached = cachedEmailDerivations(source);
-    if (cached != null &&
-        (cached.visibleBodyText.isNotEmpty ||
-            cached.containsOriginalRemoteImages ||
-            cached.containsCidImages ||
-            cached.exceededBudget)) {
-      return true;
-    }
-    final preview = emailPreviewDom(source);
+  static bool _hasPreviewContent(String html) {
+    final preview = emailPreviewDom(html);
     return preview.hasMedia || preview.body?.text.trim().isNotEmpty == true;
   }
 
@@ -874,6 +864,8 @@ pre, code {
       exceededBudget:
           prepared.exceededBudget || prepared.inspectionExceededBudget,
       visibleBodyText: visibleBodyText,
+      hasBodyContent:
+          visibleBodyText.isNotEmpty || _hasPreviewContent(normalizedHtml),
       isPlainTextHtml: isPlainTextHtml(normalizedHtml),
       hasHiddenLinkTargets: linkExpandedBodyText != visibleBodyText,
       containsRemoteImages: hasRemoteImages,
@@ -972,6 +964,7 @@ pre, code {
       key.length +
       utf8.encode(derivation.preparedFlutterHtml).length +
       utf8.encode(derivation.visibleBodyText).length +
+      (derivation.hasBodyContent ? 1 : 0) +
       (derivation.isPlainTextHtml ? 1 : 0) +
       (derivation.hasHiddenLinkTargets ? 1 : 0) +
       (derivation.containsRemoteImages ? 1 : 0) +
@@ -4704,6 +4697,7 @@ typedef EmailHtmlDerivation = ({
   String preparedFlutterHtml,
   bool exceededBudget,
   String visibleBodyText,
+  bool hasBodyContent,
   bool isPlainTextHtml,
   bool hasHiddenLinkTargets,
   bool containsRemoteImages,

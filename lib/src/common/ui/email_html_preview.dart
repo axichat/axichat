@@ -34,6 +34,8 @@ class AxiEmailHtmlPreview extends StatefulWidget {
     required this.baseFontSize,
     required this.onLinkTap,
     this.viewOriginal = false,
+    this.offerOriginal = false,
+    this.emptyFallback,
     this.showFrame = true,
     this.originalPlainText,
     this.onRemoteImagesApproved,
@@ -47,6 +49,8 @@ class AxiEmailHtmlPreview extends StatefulWidget {
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
   final bool viewOriginal;
+  final bool offerOriginal;
+  final Widget? emptyFallback;
   final bool showFrame;
   final String? originalPlainText;
   final VoidCallback? onRemoteImagesApproved;
@@ -63,6 +67,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
   late String _normalizedHtmlBody;
   late bool _hasRenderableRemoteImages;
   bool _hasOriginalRemoteImages = false;
+  bool _hasBodyContent = false;
   late bool _hasBlockedHtmlContent;
   late bool _hasCidHtmlImages;
   late String _preparedHtmlBodyForFallback;
@@ -102,6 +107,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       _applyDerivation(cachedDerivation);
       return;
     }
+    _hasBodyContent = false;
     _hasRenderableRemoteImages =
         HtmlContentCodec.containsRenderableRemoteImages(_normalizedHtmlBody);
     _hasBlockedHtmlContent = HtmlContentCodec.containsBlockedWebViewContent(
@@ -114,6 +120,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
   }
 
   void _applyDerivation(EmailHtmlDerivation derivation) {
+    _hasBodyContent = derivation.hasBodyContent;
     _derivationPhase = derivation.exceededBudget
         ? _EmailHtmlDerivationPhase.limited
         : _EmailHtmlDerivationPhase.ready;
@@ -156,8 +163,11 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
   @override
   Widget build(BuildContext context) {
     final normalizedHtmlBody = _normalizedHtmlBody;
-    if (normalizedHtmlBody.isEmpty) {
-      return const SizedBox.shrink();
+    if (normalizedHtmlBody.isEmpty ||
+        (!_hasBodyContent &&
+            _derivationPhase == _EmailHtmlDerivationPhase.ready &&
+            widget.emptyFallback != null)) {
+      return widget.emptyFallback ?? const SizedBox.shrink();
     }
     final shouldLoadSafeRemoteImages = widget.shouldLoadSafeRemoteImages;
     final onLinkTap = widget.onLinkTap;
@@ -193,7 +203,11 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       onLinkTap: onLinkTap,
     );
     final spacing = context.spacing;
-    final originalContentAction = hasBlockedHtmlContent && !widget.viewOriginal
+    final originalContentAction =
+        (hasBlockedHtmlContent ||
+                widget.offerOriginal &&
+                    _derivationPhase != _EmailHtmlDerivationPhase.loading) &&
+            !widget.viewOriginal
         ? isOriginalEmailContent
               ? EmailOriginalContentAction.active
               : onOriginalContentUnblocked != null
@@ -239,9 +253,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 ? onRemoteImagesApproved
                 : null,
             originalContentAction: originalContentAction,
-            onViewOriginal: hasBlockedHtmlContent
-                ? onOriginalContentUnblocked
-                : null,
+            onViewOriginal: onOriginalContentUnblocked,
           ),
         if (hasCidHtmlImages) const _EmailHtmlCidNotice(),
         if (!widget.showFrame)

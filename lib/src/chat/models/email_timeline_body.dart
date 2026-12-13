@@ -14,6 +14,7 @@ final class EmailTimelineBody {
     required this.source,
     required this.sourceHtml,
     required this.originalHtmlDerivation,
+    required this.hasOriginalHtml,
     required this.rfcBody,
     required this.originalText,
     required this.expandedText,
@@ -29,6 +30,7 @@ final class EmailTimelineBody {
   final Message source;
   final String? sourceHtml;
   final EmailHtmlDerivation? originalHtmlDerivation;
+  final bool hasOriginalHtml;
   final ({String text, bool complete}) rfcBody;
   final String originalText;
   final String expandedText;
@@ -261,6 +263,8 @@ final class EmailTimelineBody {
       source: message,
       sourceHtml: sourceHtml,
       originalHtmlDerivation: originalHtmlDerivation,
+      hasOriginalHtml:
+          emailHtmlDerivationForBody(message.htmlBody)?.hasBodyContent == true,
       sourceFullHtml: sourceFullHtml,
       rfcBody: deriveRfcEmailBodyText(
         message: message,

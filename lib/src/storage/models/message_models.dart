@@ -1386,6 +1386,9 @@ extension MessageContent on Message {
 
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
+  bool get needsEmailContentDownload =>
+      !hasRfc822BodyContent && !rfc822BodyContentUnavailable;
+
   bool get hasCurrentEmailBodyProjection =>
       pseudoMessageData?['emailBodyProjectionVersion'] == 2 ||
       hasMimeSectionProjection;
@@ -3096,9 +3099,8 @@ final class EmailMessageView {
       html.isNotEmpty ||
       parts.any((part) => part.hasRfc822BodyContent);
 
-  Iterable<Message> get partsNeedingContentDownload => parts.where(
-    (part) => !part.hasRfc822BodyContent && !part.rfc822BodyContentUnavailable,
-  );
+  Iterable<Message> get partsNeedingContentDownload =>
+      parts.where((part) => part.needsEmailContentDownload);
 
   bool get needsContentDownload => partsNeedingContentDownload.isNotEmpty;
 

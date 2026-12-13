@@ -472,6 +472,20 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         )
       : _meetingEmailsByMessageId(
           messages: messages,
+          hasOriginalHtml: (message) {
+            if (message.hasGeneratedEmailAttachmentCaption) return false;
+            final body = emailTimelineBodies[message.stanzaID];
+            if (body != null &&
+                body.matchesSource(
+                  message,
+                  emailFullHtmlByDeltaId[message.deltaMsgId],
+                )) {
+              return body.hasOriginalHtml;
+            }
+            return deriveEmailHtmlIfMissing &&
+                emailHtmlDerivationForBody(message.htmlBody)?.hasBodyContent ==
+                    true;
+          },
           attachmentsForMessage: attachmentsForMessage,
           meetingMailboxForAttachment: meetingMailboxForAttachment,
         );
@@ -671,6 +685,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
 ({Map<String, ChatTimelineMeetingEmail> emails, Set<String> ambiguousIds})
 _meetingEmailsByMessageId({
   required List<Message> messages,
+  required bool Function(Message message) hasOriginalHtml,
   required List<String> Function(Message message) attachmentsForMessage,
   required String? Function(Message message, String attachmentId)
   meetingMailboxForAttachment,
@@ -743,6 +758,7 @@ _meetingEmailsByMessageId({
     if (calendarIds.isEmpty) continue;
     final meetingEmail = ChatTimelineMeetingEmail(
       source: source,
+      hasOriginalHtml: group.any(hasOriginalHtml),
       mailbox: mailbox,
       calendarAttachmentIds: Set.unmodifiable(calendarIds),
       attachmentSources: Map.unmodifiable(attachmentSources),

@@ -99,6 +99,7 @@ final class ChatTimelineMeetingEmail {
     required this.calendarAttachmentIds,
     required this.attachmentSources,
     required this.messages,
+    required this.hasOriginalHtml,
   });
 
   final Message source;
@@ -107,13 +108,18 @@ final class ChatTimelineMeetingEmail {
   final Map<String, Message> attachmentSources;
   final List<Message> messages;
 
-  bool get hasOriginalHtml => messages.any(
-    (message) =>
-        !message.hasGeneratedEmailAttachmentCaption &&
-        HtmlContentCodec.hasEmailBodyContent(message.htmlBody),
-  );
+  final bool hasOriginalHtml;
 
   bool get hasUnloadedParts {
+    if (messages.any(
+      (part) =>
+          !part.hasGeneratedEmailAttachmentCaption &&
+          part.htmlBody?.isNotEmpty == true &&
+          (!EmailTimelineBody.canProjectSource(part) ||
+              !EmailTimelineBody.canTranslate(part.body, part.htmlBody)),
+    )) {
+      return true;
+    }
     if (source.emailPartRoot == null) return false;
     final ids = messages
         .map((message) => message.storedEmailPartIds)
@@ -126,8 +132,13 @@ final class ChatTimelineMeetingEmail {
         .containsAll(ids);
   }
 
-  bool get needsDownload =>
-      messages.any((message) => message.rfc822BodyStatus.isPendingDownload);
+  bool get needsDownload => messages.any(
+    (part) =>
+        part.needsEmailContentDownload &&
+        (part.rfc822BodyStatus.isPendingDownload ||
+            part.hasGeneratedEmailAttachmentCaption ||
+            (part.body?.trim().isEmpty != false && !hasOriginalHtml)),
+  );
 }
 
 final class ChatTimelineMessageItem extends ChatTimelineItem {
