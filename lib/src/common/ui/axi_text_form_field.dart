@@ -14,6 +14,7 @@ class AxiTextFormField extends StatefulWidget {
     super.key,
     this.controller,
     this.focusNode,
+    this.canRequestFocus = true,
     this.placeholder,
     this.label,
     this.semanticsLabel,
@@ -57,6 +58,7 @@ class AxiTextFormField extends StatefulWidget {
 
   final TextEditingController? controller;
   final FocusNode? focusNode;
+  final bool canRequestFocus;
   final Widget? placeholder;
   final String? label;
   final String? semanticsLabel;
@@ -130,6 +132,7 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       semanticsLabel: widget.semanticsLabel,
       controller: widget.controller,
       focusNode: _focusNode,
+      canRequestFocus: widget.canRequestFocus,
       placeholder: widget.semanticsLabel != null && widget.placeholder != null
           ? ExcludeSemantics(child: widget.placeholder!)
           : widget.placeholder,

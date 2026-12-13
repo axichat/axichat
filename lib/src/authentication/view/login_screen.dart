@@ -404,9 +404,7 @@ class LoginScreenState extends State<LoginScreen>
                                   ? CrossFadeState.showFirst
                                   : CrossFadeState.showSecond,
                               firstChild: IgnorePointer(
-                                ignoring:
-                                    formsDisabled ||
-                                    _selectedFlow != _AuthFlow.login,
+                                ignoring: _selectedFlow != _AuthFlow.login,
                                 child: Padding(
                                   padding: context.designMode.isRefined
                                       ? EdgeInsets.symmetric(
@@ -430,9 +428,7 @@ class LoginScreenState extends State<LoginScreen>
                                 ),
                               ),
                               secondChild: IgnorePointer(
-                                ignoring:
-                                    formsDisabled ||
-                                    _selectedFlow != _AuthFlow.signup,
+                                ignoring: _selectedFlow != _AuthFlow.signup,
                                 child: Padding(
                                   padding: context.designMode.isRefined
                                       ? EdgeInsets.symmetric(

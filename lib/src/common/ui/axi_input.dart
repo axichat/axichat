@@ -42,6 +42,7 @@ class AxiInput extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.textDirection,
     this.readOnly = false,
+    this.canRequestFocus = true,
     this.retainInputConnectionOnReadOnly = false,
     this.showCursor,
     this.autofocus = false,
@@ -150,6 +151,7 @@ class AxiInput extends StatefulWidget {
   final TextDirection? textDirection;
 
   final bool readOnly;
+  final bool canRequestFocus;
 
   final bool retainInputConnectionOnReadOnly;
 
@@ -326,9 +328,10 @@ class AxiInputState extends State<AxiInput>
   void initState() {
     super.initState();
     if (widget.focusNode == null) {
-      _focusNode = FocusNode(canRequestFocus: widget.enabled);
+      _focusNode = FocusNode();
     }
-    effectiveFocusNode.canRequestFocus = widget.enabled;
+    effectiveFocusNode.canRequestFocus =
+        widget.enabled && widget.canRequestFocus;
     effectiveFocusNode.addListener(onFocusChange);
     FocusManager.instance.addHighlightModeListener(_onHighlightModeChanged);
 
@@ -364,11 +367,13 @@ class AxiInputState extends State<AxiInput>
 
     if (widget.focusNode != oldWidget.focusNode ||
         widget.enabled != oldWidget.enabled ||
+        widget.canRequestFocus != oldWidget.canRequestFocus ||
         widget.readOnly != oldWidget.readOnly) {
-      effectiveFocusNode.canRequestFocus = widget.enabled;
-      if (!widget.enabled && effectiveFocusNode.hasFocus) {
-        effectiveFocusNode.unfocus();
+      final canRequestFocus = widget.enabled && widget.canRequestFocus;
+      if (!canRequestFocus && effectiveFocusNode.hasFocus) {
+        effectiveFocusNode.unfocus(disposition: UnfocusDisposition.scope);
       }
+      effectiveFocusNode.canRequestFocus = canRequestFocus;
       if (effectiveFocusNode.hasFocus &&
           effectiveController.selection.isCollapsed) {
         _showSelectionHandles = widget.enabled && !widget.readOnly;

@@ -605,6 +605,7 @@ class _SignupFormState extends State<SignupForm>
             final loading = _isLoadingForState(state);
             final isBusy = widget.busy || loading;
             final formEnabled = widget.enabled && !isBusy;
+            final isPasswordStep = _currentIndex == 1;
             final spacing = context.spacing;
             final sizing = context.sizing;
             final horizontalPadding = EdgeInsets.symmetric(
@@ -640,7 +641,7 @@ class _SignupFormState extends State<SignupForm>
               rotationDuration: SignupAvatarCubit.avatarCarouselInterval,
               onTap: _openAvatarEditor,
             );
-            return Align(
+            final form = Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
@@ -1321,7 +1322,6 @@ class _SignupFormState extends State<SignupForm>
                       padding: horizontalPadding,
                       child: Builder(
                         builder: (context) {
-                          final isPasswordStep = _currentIndex == 1;
                           final isCheckingPwned =
                               isPasswordStep && _pwnedCheckInProgress;
                           final showBackButton = _currentIndex >= 1;
@@ -1413,6 +1413,10 @@ class _SignupFormState extends State<SignupForm>
                   ],
                 ),
               ),
+            );
+            return IgnorePointer(
+              ignoring: !formEnabled && !isPasswordStep,
+              child: form,
             );
           },
         );

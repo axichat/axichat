@@ -61,6 +61,7 @@ class _PasswordInputState extends State<PasswordInput> {
         : l10n.authPassword;
     final semanticsLabel =
         widget.semanticsLabel ?? widget.placeholder ?? defaultLabel;
+    final readOnly = !widget.enabled || widget.readOnly;
     return AxiTextFormField(
       variant: context.designMode.isRefined
           ? AxiInputVariant.outlined
@@ -70,8 +71,8 @@ class _PasswordInputState extends State<PasswordInput> {
       placeholder: context.designMode.isRefined
           ? null
           : Text(widget.placeholder ?? defaultLabel),
-      enabled: widget.enabled,
-      readOnly: widget.readOnly,
+      readOnly: readOnly,
+      canRequestFocus: !readOnly,
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       obscureText: obscure,
@@ -83,11 +84,11 @@ class _PasswordInputState extends State<PasswordInput> {
       controller: widget.controller,
       textInputAction: widget.textInputAction,
       autofillHints: widget.autofillHints,
-      onEditingComplete: widget.readOnly
+      onEditingComplete: readOnly
           ? () {}
           : widget.onEditingComplete ??
                 (widget.onSubmitted == null ? null : () {}),
-      onSubmitted: widget.readOnly ? null : widget.onSubmitted,
+      onSubmitted: readOnly ? null : widget.onSubmitted,
       trailing: AxiIconButton.ghost(
         semanticLabel: obscure ? l10n.authShowPassword : l10n.authHidePassword,
         tooltip: obscure ? l10n.authShowPassword : l10n.authHidePassword,
@@ -100,11 +101,7 @@ class _PasswordInputState extends State<PasswordInput> {
         iconSize: sizing.inputSuffixIconSize,
         buttonSize: sizing.inputSuffixButtonSize,
         tapTargetSize: sizing.iconButtonTapTarget,
-        onPressed: widget.enabled
-            ? () {
-                setState(() => obscure = !obscure);
-              }
-            : null,
+        onPressed: () => setState(() => obscure = !obscure),
       ),
       validator: (text) {
         final localizations = context.l10n;

@@ -6678,6 +6678,12 @@ class EditableTextState extends State<EditableText>
     );
   }
 
+  late final Map<Type, Action<Intent>> _readOnlyActions = {
+    ..._actions,
+    UndoTextIntent: DoNothingAction(),
+    RedoTextIntent: DoNothingAction(),
+  };
+
   late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
     DoNothingAndStopPropagationTextIntent: DoNothingAction(consumesKey: false),
     ReplaceTextIntent: _replaceTextAction,
@@ -6854,7 +6860,7 @@ class EditableTextState extends State<EditableText>
       compositeCallback: _compositeCallback,
       enabled: _hasInputConnection,
       child: Actions(
-        actions: _actions,
+        actions: widget.readOnly ? _readOnlyActions : _actions,
         child: Builder(
           builder: (BuildContext context) {
             return TextFieldTapRegion(
