@@ -9900,7 +9900,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get contactsSaveDestination => 'Speichern in';
 
   @override
-  String get contactsAutomaticDestination => 'Automatisch';
+  String get rosterRejectionUnconfirmed =>
+      'Die Ablehnung konnte nicht bestätigt werden. Versuche es erneut.';
+
+  @override
+  String get contactsChooseRoster => 'Kontaktliste auswählen';
 
   @override
   String get contactsRoomNotAllowed =>

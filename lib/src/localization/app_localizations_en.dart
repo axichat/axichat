@@ -9713,7 +9713,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactsSaveDestination => 'Save to';
 
   @override
-  String get contactsAutomaticDestination => 'Automatic';
+  String get rosterRejectionUnconfirmed =>
+      'Couldn’t confirm the rejection. Try again.';
+
+  @override
+  String get contactsChooseRoster => 'Choose a roster';
 
   @override
   String get contactsRoomNotAllowed =>

@@ -459,27 +459,7 @@ class XmppConnection extends mox.XmppConnection {
         await getConnectionState() != ConnectionState.connected) {
       throw XmppRosterException();
     }
-    final iq = title == null
-        ? mox.Stanza.iq(
-            type: 'set',
-            children: [
-              mox.XMLNode.xmlns(
-                tag: 'query',
-                xmlns: mox.rosterXmlns,
-                children: [
-                  mox.XMLNode(
-                    tag: 'item',
-                    attributes: {'jid': peerJid, 'subscription': 'remove'},
-                  ),
-                ],
-              ),
-            ],
-          )
-        : XmppRosterManager._rosterSet(peerJid, title, const []);
-    final response = await manager._requestRosterIq(
-      iq,
-      _RosterIqDeadline(manager.renameTimeout),
-    );
+    final response = await manager._writeMembership(peerJid, title, const []);
     if (response?.attributes['type'] != 'result') throw XmppRosterException();
   }
 

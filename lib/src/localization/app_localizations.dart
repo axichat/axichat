@@ -16641,11 +16641,17 @@ abstract class AppLocalizations {
   /// **'Save to'**
   String get contactsSaveDestination;
 
-  /// No description provided for @contactsAutomaticDestination.
+  /// No description provided for @rosterRejectionUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Automatic'**
-  String get contactsAutomaticDestination;
+  /// **'Couldn’t confirm the rejection. Try again.'**
+  String get rosterRejectionUnconfirmed;
+
+  /// No description provided for @contactsChooseRoster.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a roster'**
+  String get contactsChooseRoster;
 
   /// No description provided for @contactsRoomNotAllowed.
   ///

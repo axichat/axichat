@@ -95,6 +95,7 @@ final class _LinkedXmppSession {
   Completer<void> _negotiation = Completer<void>();
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
   late bool _authenticationRecorded = account.authenticatedAt != null;
+  bool _hasRosterSnapshot = false;
   bool _archiveAvailable = false;
   Future<bool>? _archiveDiscovery;
   Future<void>? _archiveCatchUp;
@@ -525,6 +526,7 @@ final class _LinkedXmppSession {
         continue;
       }
       if (event is mox.StreamNegotiationsDoneEvent) {
+        if (!event.resumed) _hasRosterSnapshot = false;
         await _connection?.completeReconnect();
         _archiveAvailable = false;
         _archiveDiscovery = null;
@@ -631,13 +633,14 @@ final class _LinkedXmppSession {
     Future<void> refreshRoster() async {
       try {
         await connection.refreshLinkedRoster();
+        if (_isCurrentStream(streamEpoch)) _hasRosterSnapshot = true;
       } on XmppException {
       } on TimeoutException {
       }
     }
 
     await Future.wait<void>([
-      if (!negotiation.resumed) refreshRoster(),
+      if (!_hasRosterSnapshot) refreshRoster(),
       _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
     ]);

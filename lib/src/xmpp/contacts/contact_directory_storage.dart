@@ -126,27 +126,20 @@ mixin ContactDirectoryStorage
     String? title,
   }) async {
     final epoch = lifecycleEpoch;
-    _requireContactConnection(epoch);
     final peer = contact == true
         ? validatedAccountAddress(peerJid)
         : validatedRosterAddress(peerJid);
-    final connection = _connectionForAccount(accountJid);
     if (sameBareAddress(accountJid, myJid) ||
         peer == null ||
-        sameBareAddress(peer, accountJid) ||
-        connection == null) {
+        sameBareAddress(peer, accountJid)) {
       throw XmppContactDirectoryException();
     }
-    void requireCurrent() {
-      _requireContactConnection(epoch);
-      if (!identical(connection, _connectionForAccount(accountJid))) {
-        throw XmppContactDirectoryException();
-      }
-    }
-
     mox.XmppRosterItem? entry(List<mox.XmppRosterItem> roster) =>
         roster.where((item) => sameBareAddress(peer, item.jid)).firstOrNull;
     try {
+      final connection = _rosterEditConnection(accountJid, epoch);
+      void requireCurrent() =>
+          _requireCurrentRosterEdit(accountJid, epoch, connection);
       if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
         throw XmppContactDirectoryException();
       }
@@ -180,6 +173,8 @@ mixin ContactDirectoryStorage
           throw XmppContactDirectoryException();
         }
       }
+    } on XmppRosterException {
+      throw XmppContactDirectoryException();
     } on TimeoutException {
       throw XmppContactDirectoryException();
     } on SocketException {
@@ -194,7 +189,7 @@ mixin ContactDirectoryStorage
       final chat = await applyStoredChatSettings(
         await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
       );
-      _requireContactConnection(operationEpoch);
+      _requireChatSettingsSession(operationEpoch);
       if (chat == null || !canManageChatContact(chat)) {
         throw XmppContactDirectoryException();
       }
@@ -212,6 +207,7 @@ mixin ContactDirectoryStorage
         );
         return;
       }
+      _requireContactConnection(operationEpoch);
       if (contact == chat.savedContact) return;
       if (contact) {
         if (chat.defaultTransport.isXmpp) {

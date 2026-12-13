@@ -992,14 +992,16 @@ class ContactsCubit extends Cubit<ContactsState> {
       (item) => item.isSavedContact,
     );
     final rosterAccounts = _rosterAccounts;
-    if (criteria.accountJid case final accountJid?
-        when rosterAccounts == null || rosterAccounts.contains(accountJid)) {
-      final principal = _xmppService.myJid;
-      filtered = filtered.where(
-        (item) => accountJid == principal
-            ? item.linkedAccountJid == null
-            : item.linkedAccountJid == accountJid,
-      );
+    if (criteria.accountJid case final accountJid?) {
+      if (rosterAccounts != null && !rosterAccounts.contains(accountJid)) {
+        filtered = filtered.where((item) => item.hasEmailContact);
+      } else if (accountJid == _xmppService.myJid) {
+        filtered = filtered.where((item) => item.linkedAccountJid == null);
+      } else {
+        filtered = filtered.where(
+          (item) => item.linkedAccountJid == accountJid,
+        );
+      }
     }
     filtered = switch (criteria.filterId ?? SearchFilterId.all) {
       SearchFilterId.favorites => filtered.where((item) => item.favorited),

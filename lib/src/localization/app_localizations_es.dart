@@ -9890,7 +9890,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get contactsSaveDestination => 'Guardar en';
 
   @override
-  String get contactsAutomaticDestination => 'Automático';
+  String get rosterRejectionUnconfirmed =>
+      'No se pudo confirmar el rechazo. Inténtalo de nuevo.';
+
+  @override
+  String get contactsChooseRoster => 'Elige una lista de contactos';
 
   @override
   String get contactsRoomNotAllowed =>

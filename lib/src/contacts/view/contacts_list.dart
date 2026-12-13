@@ -10,6 +10,7 @@ import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
@@ -857,7 +858,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   RecipientDeliveryMode? _selectedDeliveryMode;
   String _displayName = '';
   List<ConversationAccountChoice>? _rosters;
-  String? _homeRosterAccount;
+  String? _initialRosterAccount;
   String? _rosterAccount;
   Future<void>? _submission;
   ContactFailureReason? _failure;
@@ -890,15 +891,32 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       final principal = normalizedBareAddressValue(
         context.read<ProfileCubit>().state.jid,
       );
+      final filter = context.read<ContactsCubit>().state.criteria.filterId;
+      final homeRoster = rosters
+          .where((r) => r.address == homeAccount)
+          .singleOrNull;
+      final initial = switch (homeRoster) {
+        final roster? => roster,
+        null when rosters.length == 1 => rosters.single,
+        null =>
+          rosters
+              .where(
+                (r) => context.rosterContactOfflineReason(r.address) == null,
+              )
+              .singleOrNull,
+      };
       setState(() {
         _rosters = rosters;
-        if (homeAccount != null &&
-            principal != null &&
-            homeAccount != principal &&
-            rosters.any((roster) => roster.address == homeAccount)) {
-          _homeRosterAccount = homeAccount;
-          _rosterAccount = homeAccount;
-        }
+        _initialRosterAccount = initial?.address;
+        _rosterAccount = _initialRosterAccount;
+        _selectedDeliveryMode = switch (homeAccount) {
+          final account? when account != principal =>
+            homeRoster == null
+                ? RecipientDeliveryMode.email
+                : RecipientDeliveryMode.xmpp,
+          _ when filter == SearchFilterId.xmpp => RecipientDeliveryMode.xmpp,
+          _ => RecipientDeliveryMode.email,
+        };
       });
     } on XmppException {
       if (!mounted) return;
@@ -925,25 +943,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     if (principal == null) return false;
 
     final input = _addressController.text;
-    var rosterAccount = _rosterAccount;
-    if (transport.isXmpp && rosterAccount == null) {
-      final availableRosters = [
-        for (final roster in rosters)
-          if (context.rosterContactOfflineReason(roster.address) == null)
-            ConversationAccountChoice(address: roster.address),
-      ];
-      if (availableRosters.isEmpty) {
-        setState(() => _failure = ContactFailureReason.rosterUnavailable);
-        return false;
-      }
-      rosterAccount = await showConversationAccountDialog(
-        context,
-        accounts: availableRosters,
-        transport: MessageTransport.xmpp,
-        title: context.l10n.contactsSaveDestination,
-      );
-      if (!mounted || rosterAccount == null) return false;
-    }
+    final rosterAccount = _rosterAccount;
     if (transport.isXmpp &&
         (rosterAccount == null ||
             !await _checkRosterAddress(rosterAccount, address))) {
@@ -964,7 +964,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
           transport: transport,
         ),
       );
-      _rosterAccount = rosterAccount;
       _failure = null;
     });
     return true;
@@ -993,7 +992,8 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     return false;
   }
 
-  Future<void> _changeRoster(String account) async {
+  Future<void> _changeRoster(String? account) async {
+    if (account == null) return;
     final address = _recipient?.target.composeAddress;
     if (_submission != null || account == _rosterAccount) return;
     if (address != null) {
@@ -1017,7 +1017,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     if (_recipient?.key != key) return;
     setState(() {
       _recipient = null;
-      _rosterAccount = _homeRosterAccount;
+      _rosterAccount = _initialRosterAccount;
       _failure = null;
     });
   }
@@ -1027,7 +1027,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     setState(() {
       _selectedDeliveryMode = mode;
       _recipient = null;
-      _rosterAccount = _homeRosterAccount;
+      _rosterAccount = _initialRosterAccount;
       _failure = null;
     });
     if (address != null) {
@@ -1038,8 +1038,16 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     }
   }
 
-  String? _saveOfflineReason(MessageTransport? transport) =>
+  String? _saveDisabledReason(MessageTransport? transport) =>
       switch (transport) {
+        MessageTransport.xmpp when _rosterAccount == null =>
+          _rosters?.any(
+                    (r) =>
+                        context.rosterContactOfflineReason(r.address) == null,
+                  ) ==
+                  true
+              ? context.l10n.contactsChooseRoster
+              : context.l10n.syncedContactOffline,
         MessageTransport.xmpp => context.rosterContactOfflineReason(
           _rosterAccount,
         ),
@@ -1049,6 +1057,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
 
   Future<void> _submit(MessageTransport? transport) async {
     if (_submission != null || _rosters == null || transport == null) return;
+    if (context.explainDisabledEdit(_saveDisabledReason(transport))) return;
     if (_recipient == null) {
       final selected = await _recipientsKey.currentState?.submitAddress();
       if (!mounted || selected != true) return;
@@ -1063,7 +1072,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final rosterAccount = transport.isXmpp ? _rosterAccount : null;
     if (transport.isXmpp && rosterAccount == null) return;
     if (ModalRoute.of(context)?.isCurrent != true ||
-        context.explainDisabledEdit(_saveOfflineReason(transport))) {
+        context.explainDisabledEdit(_saveDisabledReason(transport))) {
       return;
     }
 
@@ -1114,11 +1123,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       if (endpoint.smtpEnabled) RecipientDeliveryMode.email,
       if (endpoint.xmppEnabled) RecipientDeliveryMode.xmpp,
     };
-    final preferredMode =
-        _selectedDeliveryMode ??
-        (_homeRosterAccount == null
-            ? RecipientDeliveryMode.email
-            : RecipientDeliveryMode.xmpp);
+    final preferredMode = _selectedDeliveryMode ?? RecipientDeliveryMode.email;
     final mode = modes.contains(preferredMode)
         ? preferredMode
         : modes.firstOrNull;
@@ -1130,11 +1135,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final inputError = input.isNotEmpty && !inputValid
         ? l10n.jidInputInvalid
         : null;
-    final offlineReason = _saveOfflineReason(
-      transport == MessageTransport.xmpp && rosterAccount == null
-          ? null
-          : transport,
-    );
+    final disabledReason = _saveDisabledReason(transport);
     final error = switch ((_failure, rosterAccount)) {
       (ContactFailureReason.alreadyInRoster, final String account) =>
         l10n.contactsAlreadyInRoster(account),
@@ -1149,7 +1150,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
         primaryButtonWidth: AxiButtonWidth.expand,
-        disabledReason: offlineReason ?? inputError,
+        disabledReason: disabledReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
         callbackText: l10n.rosterAddTitle,
         loading: busy,
@@ -1157,7 +1158,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             busy ||
                 rosters == null ||
                 transport == null ||
-                offlineReason != null ||
+                disabledReason != null ||
                 (recipient == null && !inputValid)
             ? null
             : () => _submit(transport),
@@ -1195,30 +1196,30 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: spacing.s,
           children: [
+            Text(
+              l10n.contactsDisplayNameLabel,
+              style: context.textTheme.fieldLabel,
+            ),
             AxiTextFormField(
               variant: context.designMode.isRefined
                   ? AxiInputVariant.outlined
                   : AxiInputVariant.ghost,
-              label: context.designMode.isRefined
-                  ? l10n.contactsDisplayNameLabel
-                  : null,
+              semanticsLabel: l10n.contactsDisplayNameLabel,
               enabled: !busy,
-              placeholder: context.designMode.isRefined
-                  ? null
-                  : Text(l10n.contactsDisplayNameLabel),
               textInputAction: TextInputAction.done,
               onChanged: (value) => _displayName = value,
               onSubmitted: (_) => _submit(transport),
             ),
-            if (transport == MessageTransport.xmpp &&
-                rosters != null &&
-                rosterAccount != null) ...[
+            if (transport == MessageTransport.xmpp && rosters != null) ...[
               Text(
                 l10n.contactsSaveDestination,
                 style: context.textTheme.fieldLabel,
               ),
-              AxiDropdown<String>(
+              AxiDropdown<String?>(
                 value: rosterAccount,
+                selectedBuilder: rosterAccount == null
+                    ? (_, _) => Text(l10n.contactsChooseRoster)
+                    : null,
                 semanticLabel: l10n.contactsSaveDestination,
                 widthBehavior: AxiButtonWidth.expand,
                 enabled: !busy,

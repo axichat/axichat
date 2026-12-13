@@ -1,10 +1,8 @@
 # Database release migration
 
 The deployed baseline is v0.8.9 / schema 76. The next release has one schema
-version, 77, covering the final models in this worktree. An early v77 build
-still wrote principal-only invitations. Opening that specific two-column
-`invites` table applies the same account scoping as the v76 upgrade, inside
-a transaction. Subsequent opens leave account-scoped invitations alone.
+version, 77, covering the final models in this worktree. The v76 upgrade assigns
+existing invitations to the principal account that owns the database.
 Migration ownership is defined in root `AGENTS.md`.
 
 `xmpp/` contains the active 76 → 77 exports. `xmpp_releases/` contains the
@@ -22,9 +20,19 @@ It resolves the merged notification preference for both the chat row and the
 Hive import, and awaits the account-scoped Hive write before SQL commits.
 Retry is idempotent and does not overwrite newer Hive values. The SQL migration,
 including Drift's schema-version write and final integrity checks, runs in one
-transaction. Reopening v77 checks whether `invites.account_jid` exists.
-If the column is missing, the app validates the old columns and primary key
-before converting any rows. It rejects an unexpected layout without changing it.
+transaction.
+
+### Reopening early v77 databases
+
+All builds check for two known layouts in the same transaction on reopen.
+If the invitation table lacks `account_jid`, the app first verifies the original
+two-column layout and primary key. It then applies the v76 invitation conversion.
+When addresses collide, the canonical spelling supplies the title if present.
+An unrecognized unscoped layout aborts the transaction.
+
+For each roster table missing `is_room`, the app adds the column and classifies
+rooms using the owning account’s chat history and conference service addresses.
+Existing flags and account-scoped invitations stay unchanged.
 
 ### Contact names, message history and attachments in v77
 

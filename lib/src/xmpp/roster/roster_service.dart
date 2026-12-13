@@ -368,14 +368,21 @@ mixin RosterService
       _requireCurrentRosterEdit(account, epoch, connection);
       if (pending == null) return;
 
+      final manager = connection.getRosterManager();
+      if (manager is! XmppRosterManager) throw XmppRosterException();
+      final stream = manager._streamRevision;
       await connection.sendRosterSubscription(
         peer,
         type: accept ? 'subscribed' : 'unsubscribed',
       );
       _requireCurrentRosterEdit(account, epoch, connection);
+      final confirmed = await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(account, epoch, connection);
+      if (manager._streamRevision != stream ||
+          !identical(manager, connection.getRosterManager())) {
+        throw XmppRosterException();
+      }
       if (accept) {
-        final confirmed = await connection.refreshServerRoster();
-        _requireCurrentRosterEdit(account, epoch, connection);
         final item = _rosterEntry(confirmed, peer);
         if (item == null ||
             !Subscription.fromString(item.subscription).grantsPresence) {
@@ -456,6 +463,7 @@ class XmppRosterManager extends mox.RosterManager {
   }) : super(_stateManager);
 
   final Duration renameTimeout;
+  int _streamRevision = 0;
   final bool Function()? isCurrent;
   final _rosterReplies =
       <
@@ -530,6 +538,7 @@ class XmppRosterManager extends mox.RosterManager {
     if (event is mox.ConnectionStateChangedEvent &&
             event.state != mox.XmppConnectionState.connected ||
         event is mox.StreamNegotiationsDoneEvent) {
+      _streamRevision++;
       for (final pending in _rosterReplies.values) {
         if (!pending.reply.isCompleted) pending.reply.complete(null);
       }
@@ -576,32 +585,65 @@ class XmppRosterManager extends mox.RosterManager {
     String title, {
     List<String>? groups,
   }) async {
-    final response = await getAttributes().sendStanza(
-      mox.StanzaDetails(_rosterSet(jid, title, groups ?? const [])),
-    );
+    final response = await _writeMembership(jid, title, groups ?? const []);
     return response?.attributes['type'] == 'result';
   }
 
-  static mox.Stanza _rosterSet(String jid, String title, List<String> groups) =>
-      mox.Stanza.iq(
-        type: 'set',
+  @override
+  Future<mox.RosterRemovalResult> removeFromRoster(String jid) async {
+    final response = await _writeMembership(jid, null, const []);
+    if (response?.attributes['type'] == 'result') {
+      return mox.RosterRemovalResult.okay;
+    }
+    if (response?.firstTag('error')?.firstTag('item-not-found') != null) {
+      return mox.RosterRemovalResult.itemNotFound;
+    }
+    return mox.RosterRemovalResult.error;
+  }
+
+  Future<mox.XMLNode?> _writeMembership(
+    String jid,
+    String? title,
+    List<String> groups,
+  ) async {
+    try {
+      return await _requestRosterIq(
+        _rosterSet(jid, title, groups),
+        _RosterIqDeadline(renameTimeout),
+      );
+    } on TimeoutException {
+      return null;
+    } on SocketException {
+      return null;
+    }
+  }
+
+  static mox.Stanza _rosterSet(
+    String jid,
+    String? title,
+    List<String> groups,
+  ) => mox.Stanza.iq(
+    type: 'set',
+    children: [
+      mox.XMLNode.xmlns(
+        tag: 'query',
+        xmlns: mox.rosterXmlns,
         children: [
-          mox.XMLNode.xmlns(
-            tag: 'query',
-            xmlns: mox.rosterXmlns,
+          mox.XMLNode(
+            tag: 'item',
+            attributes: {
+              'jid': jid,
+              if (title == null) 'subscription': 'remove' else 'name': title,
+            },
             children: [
-              mox.XMLNode(
-                tag: 'item',
-                attributes: {'jid': jid, 'name': title},
-                children: [
-                  for (final group in groups)
-                    mox.XMLNode(tag: 'group', text: group),
-                ],
-              ),
+              for (final group in groups)
+                mox.XMLNode(tag: 'group', text: group),
             ],
           ),
         ],
-      );
+      ),
+    ],
+  );
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [

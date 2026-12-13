@@ -266,12 +266,12 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                 SizedBox(height: context.spacing.s),
                 Semantics(
                   liveRegion: true,
-                  child: Text(
-                    actionState.reason == RosterFailureReason.invalidJid
-                        ? l10n.jidInputInvalid
-                        : l10n.authGenericError,
-                    style: context.textTheme.muted,
-                  ),
+                  child: Text(switch (actionState.reason) {
+                    RosterFailureReason.invalidJid => l10n.jidInputInvalid,
+                    RosterFailureReason.rejectFailed =>
+                      l10n.rosterRejectionUnconfirmed,
+                    _ => l10n.authGenericError,
+                  }, style: context.textTheme.muted),
                 ),
               ],
             ],

@@ -9184,7 +9184,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsSaveDestination => '保存到';
 
   @override
-  String get contactsAutomaticDestination => '自动';
+  String get rosterRejectionUnconfirmed => '无法确认拒绝操作，请重试。';
+
+  @override
+  String get contactsChooseRoster => '选择联系人列表';
 
   @override
   String get contactsRoomNotAllowed => '群聊不能添加为联系人。';
@@ -19669,7 +19672,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get contactsSaveDestination => '儲存到';
 
   @override
-  String get contactsAutomaticDestination => '自動';
+  String get rosterRejectionUnconfirmed => '無法確認拒絕操作，請再試一次。';
+
+  @override
+  String get contactsChooseRoster => '選擇聯絡人列表';
 
   @override
   String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人。';

@@ -9931,7 +9931,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get contactsSaveDestination => 'Enregistrer dans';
 
   @override
-  String get contactsAutomaticDestination => 'Automatique';
+  String get rosterRejectionUnconfirmed =>
+      'Impossible de confirmer le refus. Réessayez.';
+
+  @override
+  String get contactsChooseRoster => 'Choisir une liste de contacts';
 
   @override
   String get contactsRoomNotAllowed =>
