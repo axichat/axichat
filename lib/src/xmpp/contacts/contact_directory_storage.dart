@@ -184,7 +184,7 @@ mixin ContactDirectoryStorage
 
   Future<void> setChatContact({required String chatId, required bool contact}) {
     final operationEpoch = lifecycleEpoch;
-    return _rosterEdits.run(() async {
+    return _runRosterEdit(() async {
       _requireChatSettingsSession(operationEpoch);
       final chat = await applyStoredChatSettings(
         await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(chatId)),
@@ -211,7 +211,18 @@ mixin ContactDirectoryStorage
       if (contact == chat.savedContact) return;
       if (contact) {
         if (chat.defaultTransport.isXmpp) {
-          if (!await addXmppChatPeerToRoster(chatId: chatId)) {
+          final account = validatedBareAddress(chat.accountJid);
+          if (account == null || !isPrincipalXmppChatActionTarget(chat)) {
+            throw XmppContactDirectoryException();
+          }
+          final title = chat.contactDisplayName?.trim();
+          final result = await _addRosterContact(
+            accountJid: account,
+            jid: peerJid,
+            title: title != null && title.isNotEmpty ? title : chat.title,
+            epoch: operationEpoch,
+          );
+          if (result == RosterContactAddResult.room) {
             throw XmppContactDirectoryException();
           }
           _requireChatSettingsSession(operationEpoch);
@@ -234,7 +245,7 @@ mixin ContactDirectoryStorage
     final operationEpoch = lifecycleEpoch;
     final peerJid = validatedRosterAddress(address);
     if (peerJid == null) throw XmppContactDirectoryException();
-    return _rosterEdits.run(() => _removeSavedContact(peerJid, operationEpoch));
+    return _runRosterEdit(() => _removeSavedContact(peerJid, operationEpoch));
   }
 
   Future<void> _removeSavedContact(String peerJid, int operationEpoch) async {
@@ -266,8 +277,15 @@ mixin ContactDirectoryStorage
     );
     _requireContactConnection(operationEpoch);
     if (rosterItem != null) {
-      await removeFromRoster(jid: peerJid);
-      _requireContactConnection(operationEpoch);
+      final account = validatedBareAddress(myJid);
+      if (account == null) throw XmppContactDirectoryException();
+      final connection = _rosterEditConnection(account, operationEpoch);
+      final current = await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(account, operationEpoch, connection);
+      if (_rosterEntry(current, peerJid) != null) {
+        await removeFromRoster(jid: peerJid);
+        _requireCurrentRosterEdit(account, operationEpoch, connection);
+      }
     }
     await deactivatePrivateContact(address: peerJid);
   }

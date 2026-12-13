@@ -17119,6 +17119,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     }
   }
 
+  final emailPeers = <String>{};
   final chatAliases = <String, String>{};
   final avatarPathsByAddress = <String, String>{};
   for (final chat in chats) {
@@ -17127,6 +17128,12 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     }
     final alias = _trimmedContactValue(chat.contactDisplayName);
     final peer = chat.peerJid;
+    if (peer != null &&
+        chat.transport.isEmail &&
+        !chat.isDetachedArchive &&
+        !chat.isSelfChat) {
+      emailPeers.add(contactDirectoryAddressKey(peer));
+    }
     if (peer != null &&
         alias != null &&
         chat.accountJid == principalAccountJid &&
@@ -17190,7 +17197,9 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
         address: address,
         hasPrivateContact: privateContact != null,
         hasXmppRoster: roster != null,
-        hasEmailContact: email != null,
+        hasEmailContact:
+            email != null ||
+            (privateContact?.manual == true && emailPeers.contains(address)),
         emailNativeIds: List<String>.unmodifiable(
           email?.nativeIds ?? const <String>[],
         ),

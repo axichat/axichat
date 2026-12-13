@@ -858,7 +858,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   RecipientDeliveryMode? _selectedDeliveryMode;
   String _displayName = '';
   List<ConversationAccountChoice>? _rosters;
-  String? _initialRosterAccount;
   String? _rosterAccount;
   Future<void>? _submission;
   ContactFailureReason? _failure;
@@ -907,8 +906,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       };
       setState(() {
         _rosters = rosters;
-        _initialRosterAccount = initial?.address;
-        _rosterAccount = _initialRosterAccount;
+        _rosterAccount = initial?.address;
         _selectedDeliveryMode = switch (homeAccount) {
           final account? when account != principal =>
             homeRoster == null
@@ -1017,7 +1015,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     if (_recipient?.key != key) return;
     setState(() {
       _recipient = null;
-      _rosterAccount = _initialRosterAccount;
       _failure = null;
     });
   }
@@ -1027,7 +1024,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     setState(() {
       _selectedDeliveryMode = mode;
       _recipient = null;
-      _rosterAccount = _initialRosterAccount;
       _failure = null;
     });
     if (address != null) {

@@ -95,7 +95,7 @@ final class _LinkedXmppSession {
   Completer<void> _negotiation = Completer<void>();
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
   late bool _authenticationRecorded = account.authenticatedAt != null;
-  bool _hasRosterSnapshot = false;
+  late final LinkedXmppRosterStateManager _rosterState;
   bool _archiveAvailable = false;
   Future<bool>? _archiveDiscovery;
   Future<void>? _archiveCatchUp;
@@ -251,20 +251,18 @@ final class _LinkedXmppSession {
           _phase != _LinkedXmppSessionPhase.stopped &&
           identical(_connection, connection) &&
           messageService.myJid == principalJid;
+      _rosterState = LinkedXmppRosterStateManager(
+        accountJid: account.accountJid,
+        database: database,
+        isCurrent: isCurrentRosterStream,
+      );
       await connection.registerManagers(<mox.XmppManagerBase>[
         _mamIngestionBarrier,
         mox.DiscoManager(const <mox.Identity>[
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
-        XmppRosterManager(
-          LinkedXmppRosterStateManager(
-            accountJid: account.accountJid,
-            database: database,
-            isCurrent: isCurrentRosterStream,
-          ),
-          isCurrent: isCurrentRosterStream,
-        ),
+        XmppRosterManager(_rosterState, isCurrent: isCurrentRosterStream),
         LinkedXmppBlockingManager(
           streamEpoch: () =>
               outboundConnection != null && messageService.myJid == principalJid
@@ -526,7 +524,7 @@ final class _LinkedXmppSession {
         continue;
       }
       if (event is mox.StreamNegotiationsDoneEvent) {
-        if (!event.resumed) _hasRosterSnapshot = false;
+        if (!event.resumed) _rosterState.resetSnapshot();
         await _connection?.completeReconnect();
         _archiveAvailable = false;
         _archiveDiscovery = null;
@@ -633,14 +631,13 @@ final class _LinkedXmppSession {
     Future<void> refreshRoster() async {
       try {
         await connection.refreshLinkedRoster();
-        if (_isCurrentStream(streamEpoch)) _hasRosterSnapshot = true;
       } on XmppException {
       } on TimeoutException {
       }
     }
 
     await Future.wait<void>([
-      if (!_hasRosterSnapshot) refreshRoster(),
+      if (!_rosterState.hasSnapshot) refreshRoster(),
       _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
     ]);
