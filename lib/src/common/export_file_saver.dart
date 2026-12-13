@@ -10,6 +10,7 @@ import 'package:file_selector/file_selector.dart' show getSaveLocation;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:posix/posix.dart' as posix;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -394,39 +395,83 @@ Future<void> writeStagedExport(
   required Future<bool> Function(String path)? confirmOverwrite,
   required Future<void> Function(File staging) write,
 }) async {
-  final replacing =
-      platform == TargetPlatform.linux && await _existingExportFile(path);
-  if (replacing) {
-    if (confirmOverwrite == null || !await confirmOverwrite(path)) {
-      throw const ExportCancelledException();
+  if (platform != TargetPlatform.linux) {
+    final staging = File(
+      p.join(p.dirname(path), '.axichat-${const Uuid().v4()}.part'),
+    );
+    try {
+      await write(staging);
+      await staging.rename(path);
+    } finally {
+      if (await staging.exists()) await staging.delete();
     }
-    if (!await _existingExportFile(path)) {
-      throw FileSystemException('Export destination changed', path);
-    }
+    return;
   }
-  final staging = File(
-    p.join(p.dirname(path), '.axichat-${const Uuid().v4()}.part'),
-  );
-  await staging.create(exclusive: true);
+
   try {
-    await write(staging);
-    if (platform == TargetPlatform.linux &&
-        await _existingExportFile(path) != replacing) {
-      throw FileSystemException('Export destination changed', path);
+    final original = _exportFileIdentity(path);
+    if (original != null) {
+      if (confirmOverwrite == null || !await confirmOverwrite(path)) {
+        throw const ExportCancelledException();
+      }
+      if (_exportFileIdentity(path) != original) {
+        throw FileSystemException('Export destination changed', path);
+      }
     }
-    await staging.rename(path);
-  } finally {
-    if (await staging.exists()) await staging.delete();
+
+    final directory = await File(path).parent.createTemp('.axichat-');
+    final staging = File(p.join(directory.path, 'export.part'));
+    try {
+      const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
+      if ((await directory.stat()).mode & otherPermissions != 0) {
+        throw FileSystemException('Cannot secure export directory', path);
+      }
+      await staging.create(exclusive: true);
+      posix.chmod(staging.path, '600');
+      if ((await staging.stat()).mode & otherPermissions != 0) {
+        throw FileSystemException('Cannot secure export file', path);
+      }
+      await write(staging);
+      if (original == null) {
+        posix.link(staging.path, path);
+      } else {
+        if (_exportFileIdentity(path) != original) {
+          throw FileSystemException('Export destination changed', path);
+        }
+        staging.renameSync(path);
+      }
+    } finally {
+      if (await staging.exists()) await staging.delete();
+      await directory.delete();
+    }
+  } on posix.PosixException catch (error) {
+    throw FileSystemException(
+      'Cannot save export',
+      path,
+      OSError(error.message, error.code),
+    );
   }
 }
 
-Future<bool> _existingExportFile(String path) async {
-  final type = await FileSystemEntity.type(path, followLinks: false);
-  if (type == FileSystemEntityType.notFound) return false;
-  if (type != FileSystemEntityType.file) {
+({int device, int inode, int size, DateTime modified, DateTime changed})?
+_exportFileIdentity(String path) {
+  final posix.Stat stat;
+  try {
+    stat = posix.lstat(path);
+  } on posix.StatException catch (error) {
+    if (error.code == posix.ENOENT) return null;
+    rethrow;
+  }
+  if (!stat.mode.isFile) {
     throw FileSystemException('Expected a regular export file', path);
   }
-  return true;
+  return (
+    device: stat.deviceId,
+    inode: stat.inode,
+    size: stat.size,
+    modified: stat.lastModified,
+    changed: stat.lastStatusChange,
+  );
 }
 
 Future<String?> _pickExportPath(String filename, Uint8List? bytes) async {

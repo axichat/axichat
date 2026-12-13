@@ -1712,7 +1712,7 @@ packages:
     source: hosted
     version: "1.5.3"
   posix:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: posix
       sha256: "613646d076944f3acc125830af935b48d4b8a57a388691547bbfd25b434f4d63"
