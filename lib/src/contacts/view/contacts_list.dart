@@ -817,6 +817,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   ComposerRecipient? _recipient;
   RecipientDeliveryMode? _selectedDeliveryMode;
   String _displayName = '';
+  final _rosterAttempt = RosterContactAddAttempt();
   List<ConversationAccountChoice>? _rosters;
   String? _rosterAccount;
   Future<void>? _submission;
@@ -1054,6 +1055,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       displayName: _displayName,
       transport: transport,
       accountJid: rosterAccount,
+      attempt: _rosterAttempt,
     );
     if (!mounted) return;
     switch (result) {
@@ -2463,6 +2465,9 @@ String _contactFailureMessage(
     ContactFailureReason.rosterUnavailable =>
       l10n.conversationAccountUnavailable,
     ContactFailureReason.alreadyInRoster => l10n.senderSaved,
+    ContactFailureReason.rosterNameMismatch => l10n.contactsRosterNameMismatch,
+    ContactFailureReason.rosterAddIncomplete =>
+      l10n.contactsRosterAddIncomplete,
     ContactFailureReason.unavailable => l10n.contactsEmailUnavailableLabel,
     ContactFailureReason.addFailed ||
     ContactFailureReason.removeFailed ||

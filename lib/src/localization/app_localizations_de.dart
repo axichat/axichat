@@ -9926,6 +9926,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Gruppenchats können nicht als Kontakte hinzugefügt werden.';
 
   @override
+  String get contactsRosterNameMismatch =>
+      'Der gespeicherte Name stimmt nicht mit deiner Eingabe überein. Prüfe den Namen in deinen Kontakten.';
+
+  @override
+  String get contactsRosterAddIncomplete =>
+      'Kontakt gespeichert. Versuche erneut, den Onlinestatus anzufragen.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'Bereits in der XMPP-Kontaktliste für $account.';
   }

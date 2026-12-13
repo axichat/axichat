@@ -108,6 +108,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     String? displayName,
     required MessageTransport transport,
     String? accountJid,
+    RosterContactAddAttempt? attempt,
   }) async {
     final normalized = transport.acceptsContactAddress(address)
         ? transport.addressKey(address)
@@ -134,6 +135,7 @@ class ContactsCubit extends Cubit<ContactsState> {
       loading: loading,
       title: _trimmedText(displayName),
       transport: transport,
+      attempt: attempt,
     );
     _contactAdds.add(operation);
     try {
@@ -147,6 +149,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     required ContactActionLoading loading,
     required String? title,
     required MessageTransport transport,
+    required RosterContactAddAttempt? attempt,
   }) async {
     final address = loading.address;
     ContactActionState? result;
@@ -166,6 +169,7 @@ class ContactsCubit extends Cubit<ContactsState> {
           accountJid: account,
           jid: address,
           title: title,
+          attempt: attempt,
         );
         switch (added) {
           case RosterContactAddResult.added:
@@ -199,7 +203,12 @@ class ContactsCubit extends Cubit<ContactsState> {
         action: loading.action,
         address: address,
       );
+    } on XmppRosterNameMismatchException {
+      return result = failure(ContactFailureReason.rosterNameMismatch);
     } on XmppException {
+      if (transport.isXmpp && attempt?.membershipConfirmed == true) {
+        return result = failure(ContactFailureReason.rosterAddIncomplete);
+      }
       return result = failure(ContactFailureReason.addFailed);
     } on EmailServiceException {
       return result = failure(ContactFailureReason.addFailed);

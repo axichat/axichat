@@ -199,6 +199,7 @@ Future<bool> canAddRecipientAddress(
   String? roomError,
   bool Function()? isCurrent,
 }) async {
+  if (transport == MessageTransport.email) return true;
   try {
     final isRoom =
         knownRoom ||

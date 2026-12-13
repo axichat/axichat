@@ -4049,6 +4049,8 @@
   "rosterRejectionUnconfirmed": "無法確認拒絕操作，請再試一次。",
   "contactsChooseRoster": "選擇聯絡人列表",
   "contactsRoomNotAllowed": "群組聊天無法加為聯絡人。",
+  "contactsRosterNameMismatch": "已儲存的姓名與你輸入的不符。請在聯絡人中核對。",
+  "contactsRosterAddIncomplete": "已儲存聯絡人。請再試一次以完成線上狀態訂閱要求。",
   "contactsAlreadyInRoster": "已在 {account} 的 XMPP 聯絡人名單中。",
   "linkedXmppEnableAccount": "啟用",
   "linkedXmppDisableAccount": "停用帳戶",

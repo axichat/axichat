@@ -16683,6 +16683,18 @@ abstract class AppLocalizations {
   /// **'Group chats can’t be added as contacts.'**
   String get contactsRoomNotAllowed;
 
+  /// No description provided for @contactsRosterNameMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved name doesn’t match what you entered. Check the name in Contacts.'**
+  String get contactsRosterNameMismatch;
+
+  /// No description provided for @contactsRosterAddIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact saved. Try again to request their online status.'**
+  String get contactsRosterAddIncomplete;
+
   /// No description provided for @contactsAlreadyInRoster.
   ///
   /// In en, this message translates to:

@@ -299,6 +299,7 @@ mixin RosterService
     required String accountJid,
     required String jid,
     String? title,
+    RosterContactAddAttempt? attempt,
   }) {
     final epoch = lifecycleEpoch;
     return _runRosterEdit(
@@ -307,6 +308,7 @@ mixin RosterService
         jid: jid,
         title: title,
         epoch: epoch,
+        attempt: attempt,
       ),
     );
   }
@@ -316,11 +318,15 @@ mixin RosterService
     required String jid,
     required String? title,
     required int epoch,
+    RosterContactAddAttempt? attempt,
   }) async {
     final peer = validatedAccountAddress(jid);
     if (peer == null || sameBareAddress(peer, accountJid)) {
       throw XmppRosterException();
     }
+    final name = title?.trim() ?? '';
+    final request = (epoch: epoch, account: accountJid, peer: peer, name: name);
+    if (attempt?._acknowledged != request) attempt?._acknowledged = null;
     final connection = _rosterEditConnection(accountJid, epoch);
     if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
       return RosterContactAddResult.room;
@@ -328,20 +334,26 @@ mixin RosterService
     _requireCurrentRosterEdit(accountJid, epoch, connection);
     final roster = await connection.refreshServerRoster();
     _requireCurrentRosterEdit(accountJid, epoch, connection);
-    if (_rosterEntry(roster, peer) != null) {
-      return RosterContactAddResult.alreadyExists;
+    var item = _rosterEntry(roster, peer);
+    if (attempt?.membershipConfirmed != true) {
+      if (item != null) return RosterContactAddResult.alreadyExists;
+      await connection.writeRosterMembership(peerJid: peer, title: name);
+      attempt?._acknowledged = request;
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      final confirmed = await connection.refreshServerRoster();
+      _requireCurrentRosterEdit(accountJid, epoch, connection);
+      item = _rosterEntry(confirmed, peer);
     }
-    await connection.writeRosterMembership(
-      peerJid: peer,
-      title: title?.trim() ?? '',
-    );
-    _requireCurrentRosterEdit(accountJid, epoch, connection);
-    final confirmed = await connection.refreshServerRoster();
-    _requireCurrentRosterEdit(accountJid, epoch, connection);
-    final item = _rosterEntry(confirmed, peer);
-    if (item == null) throw XmppRosterException();
+    if (item == null) {
+      attempt?._acknowledged = null;
+      throw XmppRosterException();
+    }
+    if (name.isNotEmpty && item.name != name) {
+      throw XmppRosterNameMismatchException();
+    }
     await _requestRosterPresenceIfNeeded(connection, peer, item);
     _requireCurrentRosterEdit(accountJid, epoch, connection);
+    attempt?._acknowledged = null;
     return RosterContactAddResult.added;
   }
 
@@ -455,6 +467,14 @@ mixin RosterService
 }
 
 enum RosterContactAddResult { added, alreadyExists, room }
+
+final class RosterContactAddAttempt {
+  ({int epoch, String account, String peer, String name})? _acknowledged;
+
+  bool get membershipConfirmed => _acknowledged != null;
+}
+
+final class XmppRosterNameMismatchException extends XmppRosterException {}
 
 final class _RosterIqDeadline implements mox.StanzaHandlerExtension {
   _RosterIqDeadline(this.limit);

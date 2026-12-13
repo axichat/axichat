@@ -9739,6 +9739,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Group chats can’t be added as contacts.';
 
   @override
+  String get contactsRosterNameMismatch =>
+      'The saved name doesn’t match what you entered. Check the name in Contacts.';
+
+  @override
+  String get contactsRosterAddIncomplete =>
+      'Contact saved. Try again to request their online status.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'This contact is already saved to $account.';
   }

@@ -9957,6 +9957,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les discussions de groupe ne peuvent pas être ajoutées comme contacts.';
 
   @override
+  String get contactsRosterNameMismatch =>
+      'Le nom enregistré ne correspond pas au nom saisi. Vérifiez-le dans les contacts.';
+
+  @override
+  String get contactsRosterAddIncomplete =>
+      'Contact enregistré. Réessayez de demander son statut de connexion.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'Ce contact figure déjà dans la liste XMPP de $account.';
   }

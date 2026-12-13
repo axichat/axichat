@@ -9205,6 +9205,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsRoomNotAllowed => '群聊不能添加为联系人。';
 
   @override
+  String get contactsRosterNameMismatch => '已保存的姓名与你输入的不一致。请在联系人中核对。';
+
+  @override
+  String get contactsRosterAddIncomplete => '联系人已保存。请重试以完成在线状态订阅请求。';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return '已在 $account 的 XMPP 联系人列表中。';
   }
@@ -19695,6 +19701,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人。';
+
+  @override
+  String get contactsRosterNameMismatch => '已儲存的姓名與你輸入的不符。請在聯絡人中核對。';
+
+  @override
+  String get contactsRosterAddIncomplete => '已儲存聯絡人。請再試一次以完成線上狀態訂閱要求。';
 
   @override
   String contactsAlreadyInRoster(String account) {

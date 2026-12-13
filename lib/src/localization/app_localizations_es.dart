@@ -9916,6 +9916,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pueden añadir chats de grupo como contactos.';
 
   @override
+  String get contactsRosterNameMismatch =>
+      'El nombre guardado no coincide con el que escribiste. Revísalo en Contactos.';
+
+  @override
+  String get contactsRosterAddIncomplete =>
+      'Contacto guardado. Vuelve a intentar solicitar su estado de conexión.';
+
+  @override
   String contactsAlreadyInRoster(String account) {
     return 'Ya está en la lista de contactos XMPP de $account.';
   }

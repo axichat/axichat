@@ -4322,6 +4322,8 @@
   "rosterRejectionUnconfirmed": "Couldn’t confirm the rejection. Try again.",
   "contactsChooseRoster": "Choose a roster",
   "contactsRoomNotAllowed": "Group chats can’t be added as contacts.",
+  "contactsRosterNameMismatch": "The saved name doesn’t match what you entered. Check the name in Contacts.",
+  "contactsRosterAddIncomplete": "Contact saved. Try again to request their online status.",
   "contactsAlreadyInRoster": "This contact is already saved to {account}.",
   "linkedXmppEnableAccount": "Enable",
   "@contactsAlreadyInRoster": {"placeholders": {"account": {"type": "String"}}},

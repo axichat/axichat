@@ -43,6 +43,8 @@ enum ContactFailureReason {
   invalidAddress,
   room,
   alreadyInRoster,
+  rosterNameMismatch,
+  rosterAddIncomplete,
   rosterUnavailable,
   unavailable,
   addFailed,

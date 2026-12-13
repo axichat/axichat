@@ -4049,6 +4049,8 @@
   "rosterRejectionUnconfirmed": "Die Ablehnung konnte nicht bestätigt werden. Versuche es erneut.",
   "contactsChooseRoster": "Kontaktliste auswählen",
   "contactsRoomNotAllowed": "Gruppenchats können nicht als Kontakte hinzugefügt werden.",
+  "contactsRosterNameMismatch": "Der gespeicherte Name stimmt nicht mit deiner Eingabe überein. Prüfe den Namen in deinen Kontakten.",
+  "contactsRosterAddIncomplete": "Kontakt gespeichert. Versuche erneut, den Onlinestatus anzufragen.",
   "contactsAlreadyInRoster": "Bereits in der XMPP-Kontaktliste für {account}.",
   "linkedXmppEnableAccount": "Aktivieren",
   "linkedXmppDisableAccount": "Konto deaktivieren",

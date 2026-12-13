@@ -4049,6 +4049,8 @@
   "rosterRejectionUnconfirmed": "Impossible de confirmer le refus. Réessayez.",
   "contactsChooseRoster": "Choisir une liste de contacts",
   "contactsRoomNotAllowed": "Les discussions de groupe ne peuvent pas être ajoutées comme contacts.",
+  "contactsRosterNameMismatch": "Le nom enregistré ne correspond pas au nom saisi. Vérifiez-le dans les contacts.",
+  "contactsRosterAddIncomplete": "Contact enregistré. Réessayez de demander son statut de connexion.",
   "contactsAlreadyInRoster": "Ce contact figure déjà dans la liste XMPP de {account}.",
   "linkedXmppEnableAccount": "Activer",
   "linkedXmppDisableAccount": "Désactiver le compte",
