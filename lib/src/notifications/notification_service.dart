@@ -1245,7 +1245,7 @@ class NotificationService {
     await _ensureTimeZones(force: true);
 
     final notificationDetails = await _notificationDetails(urgency: urgency);
-    final scheduled = tz.TZDateTime.from(scheduledLocal, tz.local);
+    final scheduled = tz.TZDateTime.from(scheduledAt, tz.UTC);
 
     try {
       await _plugin.zonedSchedule(
