@@ -63,6 +63,10 @@ class DraftSearchSnapshot extends Equatable {
   final bool filterAttachmentsOnly;
   final DraftSortOrder sortOrder;
 
+  bool matches(Draft draft) =>
+      (!filterAttachmentsOnly || draft.hasAttachments) &&
+      (query.isEmpty || draft.matchesSearchQuery(query.toLowerCase()));
+
   @override
   List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
 }
@@ -544,8 +548,21 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   bool get hasOlderDrafts => _messageService.hasOlderDrafts;
   bool get canLoadDraftHistory => _messageService.canLoadDraftHistory;
 
-  Future<DraftHistoryLoadResult> loadOlderDrafts() =>
-      _messageService.loadOlderDraftsPage();
+  Future<DraftHistoryLoadResult> loadOlderDrafts({
+    bool Function()? active,
+  }) async {
+    final snapshot = _searchSnapshot;
+    final visible = {
+      for (final draft in _items ?? const <Draft>[])
+        if (snapshot.matches(draft)) draft.draftSyncId,
+    };
+    return _messageService.loadOlderDraftsPage(
+      includeDraft: (draft) =>
+          !visible.contains(draft.draftSyncId) && snapshot.matches(draft),
+      isCurrent: () =>
+          identical(_searchSnapshot, snapshot) && (active == null || active()),
+    );
+  }
 
   Future<void> refreshSavedDrafts() async {
     if (_messageService.protocolActionsReady) {
@@ -1968,19 +1985,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   List<Draft> _computeVisibleItems(List<Draft> items) {
     final snapshot = _searchSnapshot;
-    var visibleItems = List<Draft>.of(items);
-    if (snapshot.filterAttachmentsOnly) {
-      visibleItems = visibleItems
-          .where((draft) => draft.hasAttachments)
-          .toList();
-    }
-    final query = snapshot.query;
-    if (query.isNotEmpty) {
-      final lower = query.toLowerCase();
-      visibleItems = visibleItems
-          .where((draft) => draft.matchesSearchQuery(lower))
-          .toList();
-    }
+    final visibleItems = items.where(snapshot.matches).toList();
     visibleItems.sort(snapshot.sortOrder.compare);
     return visibleItems;
   }

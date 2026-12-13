@@ -48,10 +48,17 @@ class FolderMessagesList extends StatefulWidget {
 }
 
 class _FolderMessagesListState extends State<FolderMessagesList> {
+  bool _visible = false;
+
+  bool _isActive() => mounted && _visible;
+
   @override
-  void initState() {
-    super.initState();
-    context.read<FoldersCubit>().openItems();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_visible == visible) return;
+    _visible = visible;
+    if (visible) context.read<FoldersCubit>().openItems(active: _isActive);
   }
 
   @override
@@ -95,13 +102,15 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                   scrollStorageKey: const PageStorageKey(
                     'folder-messages-scroll',
                   ),
-                  loadMoreOnLayout: false,
                   onLoadMore:
-                      state.hasMoreLocalItems &&
+                      _visible &&
+                          state.hasMoreItems &&
                           !state.itemsLoading &&
-                          !state.itemsFailed
+                          !state.itemsFailed &&
+                          context.watch<FoldersCubit>().canPageAutomatically
                       ? () => context.read<FoldersCubit>().loadMoreItems(
-                          allowServer: false,
+                          automatic: true,
+                          active: _isActive,
                         )
                       : null,
                   emptyLabel: widget.emptyLabel,
@@ -122,13 +131,25 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                   footer:
                       state.itemsFailed ||
                           (!state.hasMoreLocalItems &&
-                              (state.hasMoreItems ||
-                                  state.serverHistoryChecked))
+                              (state.itemsLoading ||
+                                  (state.hasMoreItems &&
+                                      !context
+                                          .watch<FoldersCubit>()
+                                          .canPageAutomatically) ||
+                                  (!state.hasMoreItems &&
+                                      state.serverHistoryChecked)))
                       ? _FolderHistoryFooter(
                           loading: state.itemsLoading,
                           failed: state.itemsFailed,
                           exhausted:
                               !state.hasMoreItems && state.serverHistoryChecked,
+                          onLoad: state.itemsFailed
+                              ? () => context.read<FoldersCubit>().retryItems(
+                                  active: _isActive,
+                                )
+                              : () => context
+                                    .read<FoldersCubit>()
+                                    .loadMoreItems(active: _isActive),
                         )
                       : null,
                   itemKeys: [
@@ -249,33 +270,41 @@ class _FolderHistoryFooter extends StatelessWidget {
     required this.loading,
     required this.failed,
     required this.exhausted,
+    required this.onLoad,
   });
 
   final bool loading;
   final bool failed;
   final bool exhausted;
+  final VoidCallback onLoad;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.all(context.spacing.s),
-    child: Center(
-      child: AxiButton.ghost(
-        loading: loading,
-        onPressed: loading || (exhausted && !failed)
-            ? null
-            : failed
-            ? () => context.read<FoldersCubit>().retryItems()
-            : () => context.read<FoldersCubit>().loadMoreItems(),
-        child: Text(
-          loading
-              ? context.l10n.folderLoadingMore
-              : failed
-              ? context.l10n.folderRetryLoad
-              : exhausted
-              ? context.l10n.historyOlderExhausted
-              : context.l10n.folderLoadMore,
-        ),
-      ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (failed)
+          Text(
+            context.l10n.folderLoadMessagesFailed,
+            style: context.textTheme.metadata,
+          ),
+        if (exhausted && !failed)
+          Text(
+            context.l10n.historyOlderExhausted,
+            style: context.textTheme.metadata,
+          )
+        else
+          AxiButton.ghost(
+            loading: loading,
+            onPressed: loading ? null : onLoad,
+            child: Text(
+              loading
+                  ? context.l10n.folderLoadingMore
+                  : context.l10n.folderLoadMore,
+            ),
+          ),
+      ],
     ),
   );
 }

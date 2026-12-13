@@ -242,6 +242,11 @@ class FoldersCubit extends Cubit<FoldersState> {
   var _localItemsStatus = RequestStatus.loading;
   Future<void>? _remotePage;
   bool _remotePageFailed = false;
+  String? _remoteSearch;
+  bool get canPageAutomatically =>
+      state.hasMoreLocalItems ||
+      state.query.isEmpty ||
+      _remoteSearch == state.query;
   bool get _itemsFailed => _localItemsStatus.isFailure || _remotePageFailed;
   bool get _itemsLoading => _localItemsStatus.isLoading || _remotePage != null;
   int _itemLimit = _itemPageSize;
@@ -270,9 +275,20 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   Future<void> refreshFolders() => _xmppService.refreshMessageCollections();
 
-  void openItems() {
+  void openItems({bool Function()? active}) {
     final id = chatId;
     if (!allowMutations) return;
+    void loadFirstPage() {
+      if (state.query.isEmpty &&
+          !_itemsFailed &&
+          !state.serverHistoryChecked &&
+          _hasRemoteItems &&
+          _remotePage == null &&
+          active?.call() != false) {
+        unawaited(_loadRemoteItems(active: active));
+      }
+    }
+
     if (id != null && _historyChatSubscription == null) {
       var first = true;
       _historyChatSubscription = _xmppService.chatStream(id).listen((chat) {
@@ -280,14 +296,12 @@ class FoldersCubit extends Cubit<FoldersState> {
         _pagingChanged();
         if (first && chat != null) {
           first = false;
-          if (_hasRemoteItems && _remotePage == null) {
-            unawaited(_loadRemoteItems());
-          }
+          loadFirstPage();
         }
       });
       return;
     }
-    if (_hasRemoteItems && _remotePage == null) unawaited(_loadRemoteItems());
+    loadFirstPage();
   }
 
   Stream<List<FolderMessageItem>> _watchItems(
@@ -343,28 +357,37 @@ class FoldersCubit extends Cubit<FoldersState> {
     );
   }
 
-  Future<void> loadMoreItems({bool allowServer = true}) async {
+  Future<void> loadMoreItems({
+    bool automatic = false,
+    bool Function()? active,
+  }) async {
     if (!state.hasMoreItems || state.itemsLoading || _remotePage != null) {
       return;
     }
     if (!state.hasMoreLocalItems) {
-      if (!allowServer || !_hasRemoteItems) {
+      if (!_hasRemoteItems ||
+          (automatic && (!canPageAutomatically || _itemsFailed))) {
         return;
       }
-      if (!await _loadRemoteItems()) return;
+      if (state.query.isNotEmpty) _remoteSearch = state.query;
+      if (!await _loadRemoteItems(active: active)) return;
     }
-    final nextLimit = _itemLimit + _itemPageSize;
-    if (nextLimit == _itemLimit) return;
-    _itemLimit = nextLimit;
+    _itemLimit += _itemPageSize;
     _requestItems();
   }
 
-  Future<bool> _loadRemoteItems() async {
+  Future<bool> _loadRemoteItems({bool Function()? active}) async {
     final generation = _itemGeneration;
     _remotePageFailed = false;
     final page = _remotePage = _xmppService.loadMessageCollectionPage(
       collectionId: collectionId,
       chatId: chatId,
+      query: state.query,
+      visibleCount: state.items?.length ?? 0,
+      isCurrent: () =>
+          generation == _itemGeneration &&
+          _canReadHistory &&
+          active?.call() != false,
     );
     emit(
       state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
@@ -372,7 +395,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     try {
       await page;
     } on XmppException {
-      _remotePageFailed = true;
+      if (generation == _itemGeneration) _remotePageFailed = true;
     } finally {
       if (identical(_remotePage, page)) _remotePage = null;
     }
@@ -388,14 +411,14 @@ class FoldersCubit extends Cubit<FoldersState> {
     return !_itemsFailed;
   }
 
-  void retryItems() {
+  void retryItems({bool Function()? active}) {
     if (_itemsLoading) return;
     if (_localItemsStatus.isFailure) {
       _requestItems();
       return;
     }
     if (_remotePageFailed && _canReadHistory) {
-      unawaited(_loadRemoteItems());
+      unawaited(_loadRemoteItems(active: active));
     }
   }
 
@@ -431,6 +454,9 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (state.query == normalizedQuery && state.sortOrder == sortOrder) {
       return;
     }
+    _itemGeneration++;
+    _remoteSearch = null;
+    _remotePage = null;
     _remotePageFailed = false;
     _itemLimit = _itemPageSize;
     emit(

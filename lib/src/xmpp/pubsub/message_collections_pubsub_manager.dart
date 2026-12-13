@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -495,6 +496,13 @@ final class FolderContentsNode
     extends _FolderNode<MessageCollectionSyncPayload> {
   FolderContentsNode(this.collectionId, String maxItems)
     : super(nodeFor(collectionId), maxItems);
+  final historyQueue = AsyncQueue();
+
+  bool hasMore(int stream) => !historyComplete(stream) || !coversStream(stream);
+
+  @override
+  Duration get ensureNodeBackoff => Duration.zero;
+
   static String nodeFor(String id) =>
       '$folderCatalogNode/${crypto.sha256.convert(utf8.encode(id))}';
   final String collectionId;

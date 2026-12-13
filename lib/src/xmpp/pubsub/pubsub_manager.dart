@@ -538,28 +538,6 @@ class PubSubManager extends mox.PubSubManager {
     return decision;
   }
 
-  ({mox.JID host, int epoch, Future<bool> result})? _pagingCapability;
-
-  Future<bool> supportsItemPaging(mox.JID host, int epoch) {
-    final cached = _pagingCapability;
-    if (cached != null && cached.host == host && cached.epoch == epoch) {
-      return cached.result;
-    }
-    final disco = getAttributes().getManagerById<mox.DiscoManager>(
-      mox.discoManager,
-    );
-    if (disco == null) return Future.value(false);
-    final result =
-        _discoFeaturesFor(discoManager: disco, jid: host, demoOffline: false)
-            .timeout(itemRequestTimeout, onTimeout: () => null)
-            .then(
-              (features) =>
-                  features?.contains('${mox.pubsubXmlns}#rsm') == true,
-            );
-    _pagingCapability = (host: host, epoch: epoch, result: result);
-    return result;
-  }
-
   Future<PubSubSupport> refreshSupport({
     required mox.JID? selfJid,
     bool force = false,
@@ -1437,6 +1415,43 @@ class PubSubManager extends mox.PubSubManager {
     }
   }
 
+  Future<bool> retractPrivateItem(
+    mox.JID host,
+    String node,
+    String itemId,
+  ) async {
+    if (host != getAttributes().getConnectionSettings().jid.toBare() ||
+        itemId.isEmpty ||
+        node.isEmpty) {
+      return false;
+    }
+    final session = _privateSession;
+    final reply = await _privateIq(
+      host,
+      mox.Stanza.iq(
+        type: 'set',
+        to: host.toString(),
+        children: [
+          mox.XMLNode.xmlns(
+            tag: 'pubsub',
+            xmlns: mox.pubsubXmlns,
+            children: [
+              mox.XMLNode(
+                tag: _retractTag,
+                attributes: {'node': node, 'notify': 'true'},
+                children: [
+                  mox.XMLNode(tag: _itemTag, attributes: {'id': itemId}),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      write: (host.toString(), node, itemId),
+    );
+    return session == _privateSession && reply?.attributes['type'] == 'result';
+  }
+
   Future<PrivatePepNodeStatus> privatePepNodeStatus(
     mox.JID host,
     String node,
@@ -1868,30 +1883,6 @@ class PubSubManager extends mox.PubSubManager {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
-  }
-
-  Future<({mox.PubSubItem? item, String? cursor, mox.PubSubError? error})>
-  readSingleItemPage(
-    mox.JID host,
-    String node, {
-    required bool backwards,
-    String? cursor,
-  }) async {
-    final page = await readItemPage(
-      host,
-      node,
-      backwards: backwards,
-      cursor: cursor,
-      limit: 1,
-    );
-    if (page.items.isNotEmpty && page.first == null) {
-      return (item: null, cursor: null, error: mox.MalformedResponseError());
-    }
-    return (
-      item: page.items.firstOrNull,
-      cursor: page.first,
-      error: page.error,
-    );
   }
 
   Future<

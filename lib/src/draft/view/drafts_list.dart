@@ -30,7 +30,7 @@ class DraftsList extends StatefulWidget {
   State<DraftsList> createState() => _DraftsListState();
 }
 
-enum _OlderDraftsStatus { idle, loading, exhausted }
+enum _OlderDraftsStatus { idle, loading, exhausted, failed }
 
 class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
@@ -39,30 +39,47 @@ class _DraftsListState extends State<DraftsList> {
 
   _OlderDraftsStatus? _olderStatus;
 
-  Future<void> _loadOlder(_OlderDraftsStatus previousStatus) async {
-    if (_olderStatus == _OlderDraftsStatus.loading) return;
-    setState(() => _olderStatus = _OlderDraftsStatus.loading);
-    var status = previousStatus;
+  DraftSearchSnapshot? _remoteSearch;
+  bool _active = false;
+
+  Future<void> _loadOlder(
+    DraftSearchSnapshot search, {
+    bool automatic = false,
+  }) async {
+    if (!_active ||
+        _olderStatus == _OlderDraftsStatus.loading ||
+        (automatic && _olderStatus == _OlderDraftsStatus.failed)) {
+      return;
+    }
+    setState(() {
+      _olderStatus = _OlderDraftsStatus.loading;
+      if (search.query.isNotEmpty) _remoteSearch = search;
+    });
+    var status = _OlderDraftsStatus.failed;
     try {
-      final result = await context.read<DraftCubit>().loadOlderDrafts();
+      final result = await context.read<DraftCubit>().loadOlderDrafts(
+        active: () =>
+            mounted &&
+            _active &&
+            context.read<HomeBloc>().state.activeTab == HomeTab.drafts,
+      );
       status = switch (result) {
         DraftHistoryLoadResult.more => _OlderDraftsStatus.idle,
         DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
-        DraftHistoryLoadResult.failed => previousStatus,
+        DraftHistoryLoadResult.failed => _OlderDraftsStatus.failed,
       };
-      if (mounted && result == DraftHistoryLoadResult.failed) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.draftHistoryLoadFailed),
-        );
-      }
     } finally {
-      if (mounted) setState(() => _olderStatus = status);
+      if (mounted) {
+        final current = context.read<HomeBloc>().state.draftSearchSnapshot;
+        setState(() => _olderStatus = current == search ? status : null);
+      }
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _active = TickerMode.valuesOf(context).enabled;
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
@@ -212,7 +229,17 @@ class _DraftsListState extends State<DraftsList> {
     return MultiBlocListener(
       listeners: [
         BlocListener<HomeBloc, HomeState>(
-          listener: (context, searchState) => _syncSearchSnapshot(searchState),
+          listenWhen: (previous, current) =>
+              previous.draftSearchSnapshot != current.draftSearchSnapshot,
+          listener: (context, searchState) {
+            _syncSearchSnapshot(searchState);
+            setState(() {
+              _remoteSearch = null;
+              if (_olderStatus != _OlderDraftsStatus.loading) {
+                _olderStatus = null;
+              }
+            });
+          },
         ),
       ],
       child: BlocBuilder<DraftCubit, DraftState>(
@@ -247,11 +274,24 @@ class _DraftsListState extends State<DraftsList> {
           final canLoadHistory = context
               .watch<DraftCubit>()
               .canLoadDraftHistory;
-          final status =
-              _olderStatus ??
-              (canLoadHistory && !context.watch<DraftCubit>().hasOlderDrafts
-                  ? _OlderDraftsStatus.exhausted
-                  : _OlderDraftsStatus.idle);
+          final active = context.select(
+            (HomeBloc bloc) => bloc.state.activeTab == HomeTab.drafts,
+          );
+          final hasMore =
+              canLoadHistory && context.watch<DraftCubit>().hasOlderDrafts;
+          final status = switch (_olderStatus) {
+            _OlderDraftsStatus.loading => _OlderDraftsStatus.loading,
+            _OlderDraftsStatus.failed => _OlderDraftsStatus.failed,
+            _ when canLoadHistory && !hasMore => _OlderDraftsStatus.exhausted,
+            _ => _OlderDraftsStatus.idle,
+          };
+          final allowPaging =
+              _active &&
+              active &&
+              ready &&
+              canLoadHistory &&
+              status == _OlderDraftsStatus.idle &&
+              (snapshot.query.isEmpty || _remoteSearch == snapshot);
           final historyUnavailable = switch (_olderStatus) {
             null || _OlderDraftsStatus.loading => null,
             _ when !ready => context.l10n.draftHistoryReconnect,
@@ -263,7 +303,12 @@ class _DraftsListState extends State<DraftsList> {
             olderStatus: status,
             historyUnavailable: historyUnavailable,
             physics: widget.physics,
-            onOlder: ready && canLoadHistory ? () => _loadOlder(status) : null,
+            onLoadMore: allowPaging
+                ? () => _loadOlder(snapshot, automatic: true)
+                : null,
+            onOlder: !allowPaging && ready && hasMore
+                ? () => _loadOlder(snapshot)
+                : null,
             items: state.visibleItems ?? cachedVisibleItems ?? items,
             openingDraftIds: _openingDraftIds,
             deletingDraftIds: _deletingDraftIds,
@@ -303,6 +348,7 @@ class _DraftsListBody extends StatelessWidget {
     required this.historyUnavailable,
     required this.physics,
     required this.onOlder,
+    required this.onLoadMore,
     required this.items,
     required this.openingDraftIds,
     required this.deletingDraftIds,
@@ -321,6 +367,7 @@ class _DraftsListBody extends StatelessWidget {
   final String? historyUnavailable;
   final ScrollPhysics? physics;
   final VoidCallback? onOlder;
+  final VoidCallback? onLoadMore;
   final List<Draft> items;
   final Set<int> openingDraftIds;
   final Set<int> deletingDraftIds;
@@ -362,6 +409,7 @@ class _DraftsListBody extends StatelessWidget {
       color: context.colorScheme.background,
       child: AxiCollectionListView(
         scrollStorageKey: const PageStorageKey('drafts-scroll'),
+        onLoadMore: onLoadMore,
         physics: physics,
         footer: !showFooter
             ? null
@@ -487,7 +535,14 @@ class _OlderDraftsFooter extends StatelessWidget {
       ),
       child: Column(
         children: [
-          if (onLoad != null ||
+          if (status == _OlderDraftsStatus.failed && unavailable == null)
+            Text(
+              l10n.draftHistoryLoadFailed,
+              style: context.textTheme.metadata,
+            ),
+          if (status == _OlderDraftsStatus.exhausted)
+            Text(l10n.draftHistoryCheckAgain, style: context.textTheme.metadata)
+          else if (onLoad != null ||
               unavailable != null ||
               status == _OlderDraftsStatus.loading)
             AxiButton.ghost(
@@ -495,7 +550,6 @@ class _OlderDraftsFooter extends StatelessWidget {
               onPressed: status == _OlderDraftsStatus.loading ? null : onLoad,
               child: Text(switch (status) {
                 _OlderDraftsStatus.loading => l10n.draftHistoryLoading,
-                _OlderDraftsStatus.exhausted => l10n.draftHistoryCheckAgain,
                 _ => searching ? l10n.draftSearchOlder : l10n.draftLoadOlder,
               }),
             ),

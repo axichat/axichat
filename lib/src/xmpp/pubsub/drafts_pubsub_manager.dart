@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
@@ -18,11 +17,9 @@ import 'package:axichat/src/storage/models/file_models.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
-import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
-import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:uuid/uuid.dart';
 
 const String draftsPubSubNode = 'urn:axi:drafts';
@@ -1588,27 +1585,6 @@ final class DraftItemUpdatedEvent extends mox.XmppEvent {
   final DraftSyncItem item;
 }
 
-final class _DraftHistoryPosition {
-  _DraftHistoryPosition(this.epoch);
-  final int epoch;
-  String? newest;
-  String? oldest;
-  String? inventoryCursor;
-  final inventoryCursors = <String>{};
-  final checkedIds = <String>{};
-  final missingIds = Queue<String>();
-  final retryIds = <String>{};
-  bool finishedPayloads = false;
-  bool finishedInventory = false;
-  bool supportsCursors = true;
-
-  bool get exhausted =>
-      finishedPayloads &&
-      finishedInventory &&
-      missingIds.isEmpty &&
-      retryIds.isEmpty;
-}
-
 final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     implements PubSubHubDelegate {
   DraftsPubSubManager({String? maxItems})
@@ -1623,7 +1599,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
   Object? _activeSnapshot;
   final _unsupportedItems = <String>{};
 
-  _DraftHistoryPosition? _position;
   final _confirmedRevisions =
       <String, Map<String, ({DraftDot dot, DraftCausalContext context})>>{};
   final _retracting = <String>{};
@@ -1636,13 +1611,24 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       dot: DraftDot(actorId: revision.actorId, counter: revision.counter),
       context: revision.causalContext,
     );
-    for (final candidate in records.entries.toList()) {
-      if (!records.values.any(
-        (other) => other.context.contains(candidate.value.dot),
-      )) {
-        continue;
+    final candidates = {
+      for (final entry in records.entries)
+        if (records.values.any(
+          (other) => other.context.contains(entry.value.dot),
+        ))
+          entry.key: entry.value.dot,
+    };
+    for (final entry in revision.causalContext.counters.entries) {
+      final id = DraftReplicaSyncPayload.revisionId(
+        revision.syncId,
+        entry.key,
+        entry.value,
+      );
+      if (!records.containsKey(id) && hasCheckedHistoryItem(id)) {
+        candidates[id] = DraftDot(actorId: entry.key, counter: entry.value);
       }
-      final id = candidate.key;
+    }
+    for (final MapEntry(key: id, value: dot) in candidates.entries) {
       if (!_retracting.add(id)) continue;
       fireAndForget(
         () => _revisionCleanup.run(() async {
@@ -1650,10 +1636,21 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
             if (!identical(_confirmedRevisions[revision.syncId], records)) {
               return;
             }
+            if (!records.containsKey(id)) {
+              final previous = await readItem(id, emitOperationEvents: false);
+              final item = previous.item;
+              if (!previous.success ||
+                  item is! DraftReplicaSyncPayload ||
+                  !item.hasImmutableId ||
+                  item.isSendCheckpoint ||
+                  item.syncId != revision.syncId ||
+                  item.actorId != dot.actorId ||
+                  item.counter != dot.counter) {
+                return;
+              }
+            }
             final successor = records.entries
-                .where(
-                  (entry) => entry.value.context.contains(candidate.value.dot),
-                )
+                .where((entry) => entry.value.context.contains(dot))
                 .firstOrNull;
             if (successor == null) return;
             final checked = await readItem(
@@ -1665,10 +1662,19 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
                 current is DraftReplicaSyncPayload &&
                 current.hasImmutableId &&
                 current.syncId == revision.syncId &&
-                current.causalContext.contains(candidate.value.dot) &&
+                current.causalContext.contains(dot) &&
                 identical(_confirmedRevisions[revision.syncId], records) &&
-                await retractDraft(id)) {
-              records.remove(id);
+                !hasUnsupportedItem(id)) {
+              final pubsub = getAttributes().getManagerById<PubSubManager>(
+                mox.pubsubManager,
+              );
+              final host = getAttributes().getConnectionSettings().jid.toBare();
+              if (pubsub != null &&
+                  await pubsub.retractPrivateItem(host, nodeId, id) &&
+                  identical(_confirmedRevisions[revision.syncId], records)) {
+                cache.remove(id);
+                emitRetractionId(id);
+              }
             }
           } finally {
             _retracting.remove(id);
@@ -1677,324 +1683,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
         operationName: 'DraftsPubSubManager.retractSupersededRevision',
       );
     }
-  }
-
-  ({String? newest, String? oldest, int checked, int retries, bool exhausted})
-  historyProgress(int epoch) {
-    final position = _position;
-    if (position == null || position.epoch != epoch) {
-      return (
-        newest: null,
-        oldest: null,
-        checked: 0,
-        retries: 0,
-        exhausted: false,
-      );
-    }
-    return (
-      newest: position.newest,
-      oldest: position.oldest,
-      checked: position.checkedIds.length,
-      retries: position.retryIds.length,
-      exhausted: position.exhausted,
-    );
-  }
-
-  Map<String, Object?>? historyCheckpoint(int epoch) {
-    final position = _position;
-    if (position == null || position.epoch != epoch) return null;
-    return {
-      'newest': position.newest,
-      'oldest': position.oldest,
-      'exhausted': position.exhausted,
-      'checked': position.checkedIds.toList(),
-      'retry': position.retryIds.toList(),
-    };
-  }
-
-  void restoreHistory(int epoch, Object? checkpoint) {
-    if (_position?.epoch == epoch) return;
-    final position = _position = _DraftHistoryPosition(epoch);
-    if (checkpoint case {
-      'newest': String? newest,
-      'oldest': String? oldest,
-      'exhausted': bool exhausted,
-      'checked': List checked,
-      'retry': List retry,
-    }) {
-      position.newest = newest;
-      position.oldest = oldest;
-      position.checkedIds.addAll(
-        checked.whereType<String>().take(_draftItemLimit),
-      );
-      position.retryIds.addAll(retry.whereType<String>().take(_draftItemLimit));
-      position.checkedIds.removeAll(position.retryIds);
-      position.finishedPayloads = exhausted;
-      position.finishedInventory = exhausted;
-    }
-  }
-
-  bool historyComplete(int epoch) =>
-      _position?.epoch == epoch && _position!.exhausted;
-
-  Future<({bool success, bool exhausted, bool moreRecent})> readDraftPage({
-    required int epoch,
-    required bool older,
-    required Future<bool> Function(List<DraftSyncItem>) apply,
-    Set<String>? recentCursors,
-    Duration? readTimeout,
-  }) async {
-    if (_position?.epoch != epoch) _position = _DraftHistoryPosition(epoch);
-    final position = _position!;
-    final pubsub = getAttributes().getManagerById<PubSubManager>(
-      mox.pubsubManager,
-    );
-    final host = getAttributes().getConnectionSettings().jid.toBare();
-    const failed = (success: false, exhausted: false, moreRecent: false);
-    if (pubsub == null) return failed;
-    if (older && position.exhausted) {
-      return (success: true, exhausted: true, moreRecent: false);
-    }
-    final values = <DraftSyncItem>[];
-    final handled = <String>{};
-    var valid = true;
-    final readTimer = readTimeout == null ? null : (Stopwatch()..start());
-    Future<T> request<T>(Future<T> Function() read, T Function() onTimeout) {
-      final remaining = readTimeout == null
-          ? PubSubManager.itemRequestTimeout
-          : readTimeout - readTimer!.elapsed;
-      return remaining > Duration.zero
-          ? read().timeout(remaining, onTimeout: onTimeout)
-          : Future.value(onTimeout());
-    }
-
-    Future<bool> accept(mox.PubSubItem item) async {
-      if (item.node != nodeId || !item.hasValidOwnerPublisher(host)) {
-        valid = false;
-        handled.add(item.id);
-        return true;
-      }
-      final xml = item.payload;
-      if (xml == null) {
-        final read = await request(
-          () => readItem(item.id, emitOperationEvents: false),
-          () => (success: false, item: null),
-        );
-        if (!read.success) return false;
-        if (read.item case final value?) values.add(value);
-      } else {
-        final value = parsePayload(xml, itemId: item.id);
-        recordPageItem(item.id, supported: value != null);
-        if (value != null) {
-          values.add(value);
-        } else if (!ignoreUnparsedPayload(xml, itemId: item.id)) {
-          valid = false;
-        }
-      }
-      handled.add(item.id);
-      return true;
-    }
-
-    Future<void> commit() async {
-      if (!identical(position, _position)) return;
-      if (values.isNotEmpty && !await apply(values)) valid = false;
-      if (!identical(position, _position)) return;
-      position.retryIds.removeAll(handled);
-      position.checkedIds.addAll(handled);
-      while (position.checkedIds.length > _draftItemLimit) {
-        position.checkedIds.remove(position.checkedIds.first);
-      }
-    }
-
-    if ((!older || !position.finishedPayloads) && position.supportsCursors) {
-      final backwards = older || position.newest == null;
-      final cursor = older ? position.oldest : position.newest;
-      final page = await request(
-        () => pubsub.readItemPage(
-          host,
-          nodeId,
-          backwards: backwards,
-          cursor: cursor,
-          limit: historyPageSize,
-        ),
-        () => (
-          items: const <mox.PubSubItem>[],
-          first: null,
-          last: null,
-          error: mox.UnknownPubSubError(),
-        ),
-      );
-      SafeLogging.traceRefresh(
-        'draft page direction=${backwards ? 'before' : 'after'} '
-        'anchored=${cursor != null} items=${page.items.length} cursors=${page.first != null} error=${page.error?.runtimeType}',
-      );
-      final error = page.error;
-      if (error == null) {
-        final first = DateTime.tryParse(page.first ?? '');
-        final last = DateTime.tryParse(page.last ?? '');
-        final reversed = first != null && last != null && first.isAfter(last);
-        final newest = reversed ? page.first : page.last;
-        final oldest = reversed ? page.last : page.first;
-        if (!backwards && recentCursors != null && newest != null) {
-          recentCursors.add(cursor!);
-          if (recentCursors.contains(newest)) return failed;
-        }
-        var readable = true;
-        for (final item in page.items) {
-          if (!await accept(item)) {
-            valid = false;
-            readable = false;
-            position.retryIds.add(item.id);
-          }
-        }
-        if (!older &&
-            page.items.any((i) => !position.checkedIds.contains(i.id))) {
-          position.finishedInventory = false;
-          position.inventoryCursor = null;
-          position.inventoryCursors.clear();
-          if (position.oldest == null) position.finishedPayloads = false;
-        }
-        await commit();
-        if (!identical(position, _position) || (!older && !readable)) {
-          return failed;
-        }
-        if (newest != null && oldest != null) {
-          if (!older || position.newest == null) position.newest = newest;
-          if (older || position.oldest == null) position.oldest = oldest;
-          return (success: valid, exhausted: false, moreRecent: !backwards);
-        }
-        if (page.items.isNotEmpty) position.supportsCursors = false;
-        if (page.items.isEmpty && !backwards) {
-          return (
-            success: true,
-            exhausted: position.exhausted,
-            moreRecent: false,
-          );
-        }
-        if (older) position.finishedPayloads = true;
-        if (!older) {
-          return (
-            success: valid,
-            exhausted: position.exhausted,
-            moreRecent: false,
-          );
-        }
-        values.clear();
-        handled.clear();
-      } else if (error is mox.ItemNotFoundError ||
-          error is mox.MalformedResponseError) {
-        if (older) position.finishedPayloads = true;
-        if (!older && cursor != null) {
-          position.newest = null;
-          position.oldest = null;
-          position.finishedPayloads = false;
-          position.finishedInventory = false;
-          position.inventoryCursor = null;
-          position.inventoryCursors.clear();
-        }
-      } else {
-        return failed;
-      }
-    }
-    if (!older) {
-      final recent = await request(
-        () => pubsub.getItems(
-          host,
-          nodeId,
-          maxItems: historyPageSize,
-          emitOperationEvents: false,
-        ),
-        () => moxlib.Result(mox.UnknownPubSubError()),
-      );
-      if (recent.isType<mox.PubSubError>()) {
-        return (
-          success: recent.get<mox.PubSubError>() is mox.ItemNotFoundError,
-          exhausted: false,
-          moreRecent: false,
-        );
-      }
-      final items = recent.get<List<mox.PubSubItem>>();
-      if (items.any((item) => !position.checkedIds.contains(item.id))) {
-        position.finishedInventory = false;
-        position.inventoryCursor = null;
-        position.inventoryCursors.clear();
-      }
-      for (final item in items) {
-        if (!await accept(item)) valid = false;
-      }
-      await commit();
-      return (success: valid, exhausted: position.exhausted, moreRecent: false);
-    }
-
-    position.finishedPayloads = true;
-    for (
-      var n = 0;
-      n < 8 && !position.finishedInventory && position.missingIds.isEmpty;
-      n++
-    ) {
-      final ids = await pubsub.readIdentifierPage(
-        host,
-        node: nodeId,
-        after: position.inventoryCursor,
-      );
-      if (ids.error != null) {
-        if (ids.error is mox.ItemNotFoundError &&
-            position.inventoryCursor == null) {
-          position.finishedInventory = true;
-          break;
-        }
-        if (ids.error is mox.ItemNotFoundError) {
-          position.inventoryCursor = null;
-          position.inventoryCursors.clear();
-        }
-        return failed;
-      }
-      if (ids.next != null && !position.inventoryCursors.add(ids.next!)) {
-        return failed;
-      }
-      position.missingIds.addAll(
-        ids.ids.where((id) => !position.checkedIds.contains(id)),
-      );
-      position.inventoryCursor = ids.next;
-      position.finishedInventory = ids.next == null;
-    }
-    if (position.finishedInventory && position.missingIds.isEmpty) {
-      position.missingIds.addAll(position.retryIds);
-    }
-    final batch = position.missingIds.take(historyPageSize).toList();
-    SafeLogging.traceRefresh('draft inventory lookup count=${batch.length}');
-    final reads = await Future.wait(
-      batch.map(
-        (id) => pubsub
-            .getItem(host, nodeId, id, emitOperationEvents: false)
-            .timeout(
-              PubSubManager.itemRequestTimeout,
-              onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
-            ),
-      ),
-    );
-    for (var index = 0; index < batch.length; index++) {
-      final id = batch[index];
-      final read = reads[index];
-      if (read.isType<mox.PubSubError>()) {
-        final error = read.get<mox.PubSubError>();
-        if (error is mox.ItemNotFoundError ||
-            error is mox.NoItemReturnedError) {
-          handled.add(id);
-        } else {
-          valid = false;
-        }
-      } else {
-        final item = read.get<mox.PubSubItem>();
-        if (item.id != id || !await accept(item)) valid = false;
-      }
-    }
-    await commit();
-    position.missingIds.removeWhere(handled.contains);
-    for (final id in batch.where((id) => !handled.contains(id))) {
-      if (position.missingIds.remove(id)) position.retryIds.add(id);
-    }
-    return (success: valid, exhausted: position.exhausted, moreRecent: false);
   }
 
   @override
@@ -2024,18 +1712,12 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     if (event is mox.PubSubNodeDeletedEvent ||
         event is mox.PubSubNodePurgedEvent) {
       _confirmedRevisions.clear();
-      if (_position case final position?) {
-        _position = _DraftHistoryPosition(position.epoch);
-      }
     }
     await super.onXmppEvent(event);
   }
 
   @override
   bool get fetchInventoryFirst => true;
-
-  @override
-  bool get verifyPagedHistoryWithInventory => true;
 
   @override
   int get maxConcurrentItemRequests => 8;
@@ -2304,7 +1986,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   void emitRetractionId(String itemId) {
-    _position?.checkedIds.remove(itemId);
+    forgetHistoryItem(itemId);
     for (final records in _confirmedRevisions.values) {
       records.remove(itemId);
     }
@@ -2313,7 +1995,7 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   Future<void> close() async {
-    _position = null;
+    resetHistory();
     _confirmedRevisions.clear();
     _activeSnapshot = null;
     _unsupportedItems.clear();

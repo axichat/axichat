@@ -159,6 +159,23 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     if (widget.controller == null) {
       _internalController ??= AxiCollectionFocusController();
     }
+    if (widget.loadMoreOnLayout &&
+        widget.onLoadMore != null &&
+        (oldWidget.onLoadMore == null ||
+            oldWidget.itemKeys.length != widget.itemKeys.length)) {
+      _checkVisibleEnd();
+    }
+  }
+
+  Future<void> _checkVisibleEnd() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_scrollController.hasClients || !widget.loadMoreOnLayout) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.hasContentDimensions) {
+      _loadMoreIfNeeded(position, layout: true);
+    }
   }
 
   @override
@@ -175,9 +192,12 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     scrollController: _scrollController,
   );
 
-  void _loadMoreIfNeeded(ScrollMetrics metrics) {
+  void _loadMoreIfNeeded(ScrollMetrics metrics, {bool layout = false}) {
     if (metrics.viewportDimension > 0 &&
-        metrics.extentAfter <= metrics.viewportDimension) {
+        metrics.extentAfter <=
+            (layout
+                ? (widget.padding?.vertical ?? 0)
+                : metrics.viewportDimension)) {
       widget.onLoadMore?.call();
     }
   }
@@ -219,7 +239,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
         if (widget.loadMoreOnLayout && notification.depth == 0) {
-          _loadMoreIfNeeded(notification.metrics);
+          _loadMoreIfNeeded(notification.metrics, layout: true);
         }
         return false;
       },
@@ -230,8 +250,10 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
             _controller.cancelPendingReveal();
           }
           if (notification.depth == 0 &&
-              (notification is ScrollUpdateNotification ||
-                  notification is OverscrollNotification)) {
+              ((notification is ScrollUpdateNotification &&
+                      (notification.scrollDelta ?? 0) > 0) ||
+                  (notification is OverscrollNotification &&
+                      notification.overscroll > 0))) {
             _loadMoreIfNeeded(notification.metrics);
           }
           return false;

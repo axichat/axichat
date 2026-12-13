@@ -4230,7 +4230,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ? (await _queueDraftSnapshot(recent: true, waitForCatchUp: true)).refresh
       : DraftRefreshResult.offline;
 
-  Future<DraftHistoryLoadResult> loadOlderDraftsPage() async {
+  Future<DraftHistoryLoadResult> loadOlderDraftsPage({
+    bool Function(Draft)? includeDraft,
+    bool Function()? isCurrent,
+  }) async {
     if (!canLoadDraftHistory) return DraftHistoryLoadResult.failed;
     final epoch = lifecycleEpoch;
     final stream = negotiatedStreamEpoch;
@@ -4239,9 +4242,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return active.result;
     }
     late final Future<DraftHistoryLoadResult> result;
-    result = _syncDraftsSnapshotPass(epoch, stream: stream, older: true)
-        .then((read) => read.history)
-        .whenComplete(() {
+    result =
+        _syncDraftsSnapshotPass(
+          epoch,
+          stream: stream,
+          older: true,
+          includeDraft: includeDraft,
+          isCurrent: isCurrent,
+        ).then((read) => read.history).whenComplete(() {
           if (identical(_olderDraftPage?.result, result)) {
             _olderDraftPage = null;
           }
@@ -4322,6 +4330,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int? stream,
     bool recent = false,
     bool older = false,
+    bool Function(Draft)? includeDraft,
+    bool Function()? isCurrent,
     bool waitForCatchUp = false,
   }) async {
     _DraftSnapshotResult failed(Exception error, StackTrace stack) {
@@ -4335,6 +4345,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     try {
       _requireDraftSession(operationEpoch);
+      if (older &&
+          _draftsManager?.historyProgress(negotiatedStreamEpoch).newest ==
+              null) {
+        await _recentDraftReads.pending;
+        _requireDraftSession(operationEpoch);
+        if (stream != negotiatedStreamEpoch || isCurrent?.call() == false) {
+          throw XmppAbortedException();
+        }
+      }
       if (older &&
           _draftsManager?.historyComplete(negotiatedStreamEpoch) == true) {
         return const _DraftSnapshotResult(
@@ -4388,6 +4407,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (pageStream != negotiatedStreamEpoch) throw XmppAbortedException();
       }
 
+      final visibleDrafts = <String>{};
       final remoteCounters = <String, int>{};
       final legacyIds = <String>{};
       Future<bool> importItems(List<DraftSyncItem> items) async {
@@ -4429,6 +4449,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 complete = false;
               }
             }
+            if (includeDraft != null) {
+              for (final id in items.map((item) => item.syncId).toSet()) {
+                final draft = await db.getDraftBySyncId(id);
+                if (draft != null && includeDraft(draft)) {
+                  visibleDrafts.add(id);
+                } else {
+                  visibleDrafts.remove(id);
+                }
+              }
+            }
             requireCurrentStream();
           }),
         );
@@ -4461,10 +4491,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             : _draftCatchUpBudget - catchUpTimer.elapsed;
         Future<({bool success, bool exhausted, bool moreRecent})> read() async {
           final before = manager.historyProgress(pageStream);
-          final result = await manager.readDraftPage(
+          final result = await manager.readHistoryPage(
             epoch: pageStream,
             older: older,
             recentCursors: recentCursors,
+            limit: manager.historyPageSize - visibleDrafts.length,
             readTimeout: remainingCatchUpTime(),
             apply: (items) =>
                 _draftSyncOperations.run(() => importItems(items)),
@@ -4474,9 +4505,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await _draftSyncOperations.run(() async {
               requireCurrentStream();
               final checkpoint = manager.historyCheckpoint(pageStream);
-              await _dbOpReturning<XmppStateStore, bool>(
+              final saved = await _dbOpReturning<XmppStateStore, bool>(
                 (ss) => ss.write(key: cursorKey, value: checkpoint),
               );
+              if (!saved) throw XmppSyncIncompleteException();
             });
           }
           return result;
@@ -4486,7 +4518,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           visible: showSnapshot,
           emit: emitXmppOperation,
           action: () async {
+            if (isCurrent?.call() == false) throw XmppAbortedException();
             var page = await read();
+            while (older &&
+                includeDraft != null &&
+                page.success &&
+                !page.exhausted &&
+                visibleDrafts.length < manager.historyPageSize &&
+                (isCurrent == null || isCurrent())) {
+              page = await read();
+            }
             if (!waitForCatchUp) return (page: page, incomplete: false);
             var succeeded = page.success;
             while (page.moreRecent && remainingCatchUpTime()! > Duration.zero) {
@@ -4651,9 +4692,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ((_folderImportFinishedEpoch != lifecycleEpoch &&
                 _folderImportSession !=
                     (lifecycleEpoch, negotiatedStreamEpoch)) ||
-            !manager
-                .contents(collectionId)
-                .historyExhaustedFor(negotiatedStreamEpoch));
+            manager.contents(collectionId).hasMore(negotiatedStreamEpoch));
   }
 
   Future<void> refreshMessageCollections() async {
@@ -4920,6 +4959,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> loadMessageCollectionPage({
     required String collectionId,
     String? chatId,
+    String query = '',
+    int? visibleCount,
+    bool Function()? isCurrent,
   }) async {
     final epoch = lifecycleEpoch;
     final stream = negotiatedStreamEpoch;
@@ -4948,26 +4990,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppSyncIncompleteException();
       }
     }
-    await _messageCollectionHistoryQueue.run(() async {
-      requireCurrent();
-      final node = manager.contents(collectionId);
-      await node.ensureNode();
-      await node.subscribe();
-      requireCurrent();
-      if (!node.historyExhaustedFor(stream)) {
-        final page = await node.readRecentPage(
-          older: true,
-          epoch: stream,
-          readTimeout: PubSubManager.itemRequestTimeout,
-        );
-        requireCurrent();
-        await _importFolderReferences(page.items);
-        requireCurrent();
-        if (!page.isSuccess) throw XmppSyncIncompleteException();
-        node.acknowledgePage(page.items);
-      }
-    });
-    requireCurrent();
     final session = (epoch, stream);
     if (_folderImportFinishedEpoch != epoch &&
         _folderImportSession != session) {
@@ -4986,7 +5008,61 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
       }, operationName: 'MessageService.importLegacyFolderReferences');
     }
-    folderPagingRevision.value++;
+    final node = manager.contents(collectionId);
+    try {
+      await node.historyQueue.run(() async {
+        requireCurrent();
+        if (!node.hasMore(stream) || isCurrent?.call() == false) return;
+        if (node.historyComplete(stream)) node.resetHistory();
+        await node.ensureNode();
+        requireCurrent();
+        if (!node.nodeSession.configurationConfirmed) {
+          throw XmppSyncIncompleteException();
+        }
+        await node.subscribe();
+        requireCurrent();
+        final revision = node.nodeSession.subscriptionRevision;
+        var remaining = node.historyPageSize;
+        while (isCurrent?.call() != false) {
+          final page = await node.readHistoryPage(
+            older: true,
+            epoch: stream,
+            limit: remaining,
+            readTimeout: PubSubManager.itemRequestTimeout,
+            apply: (items) => _messageCollectionHistoryQueue.run(() async {
+              requireCurrent();
+              await _importFolderReferences(items);
+              requireCurrent();
+              return true;
+            }),
+          );
+          requireCurrent();
+          if (!page.success) throw XmppSyncIncompleteException();
+          node.recordCoverage(stream, revision);
+          if (page.exhausted) {
+            if (visibleCount != null && !node.coversStream(stream)) {
+              throw XmppSyncIncompleteException();
+            }
+            break;
+          }
+          if (visibleCount == null || isCurrent?.call() == false) break;
+          final target = visibleCount + node.historyPageSize;
+          final rows = await messageCollectionItemsStream(
+            collectionId,
+            chatId: chatId,
+            query: query,
+            limit: target,
+          ).first.timeout(PubSubManager.itemRequestTimeout);
+          requireCurrent();
+          if (rows.length >= target) break;
+          remaining = (target - rows.length).clamp(1, node.historyPageSize);
+        }
+      });
+    } on TimeoutException {
+      throw XmppSyncIncompleteException();
+    } finally {
+      folderPagingRevision.value++;
+    }
   }
 
   Future<void> syncMdsDisplayedSnapshot() async {

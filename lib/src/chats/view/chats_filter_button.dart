@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
-
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -186,11 +184,6 @@ class ChatsAccountFilterButton extends StatefulWidget {
 class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
   final AxiPopoverController _controller = AxiPopoverController();
 
-  void _selectAccount(String? accountJid) {
-    unawaited(widget.locate<ChatsCubit>().selectAccount(accountJid));
-    _controller.hide();
-  }
-
   @override
   void dispose() {
     _controller.dispose();
@@ -211,7 +204,6 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
-        scrollableMenu: true,
         padding: EdgeInsets.zero,
         decoration: ShadDecoration.none,
         shadows: const <BoxShadow>[],
@@ -228,7 +220,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
               ? _ChatsAccountFilterMenu(
                   locate: widget.locate,
                   state: state,
-                  onSelected: _selectAccount,
+                  onSelected: (accountJid) {
+                    widget.locate<ChatsCubit>().selectAccount(accountJid);
+                    _controller.hide();
+                  },
                   onHistory: () {
                     _controller.hide();
                     showHistoryImport(context);
@@ -247,7 +242,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                       trailing: state.accountFilterJid == null
                           ? const Icon(LucideIcons.check)
                           : null,
-                      onPressed: () => _selectAccount(null),
+                      onPressed: () {
+                        widget.locate<ChatsCubit>().selectAccount(null);
+                        _controller.hide();
+                      },
                     ),
                     AxiMenuAction(
                       key: "import-history",
@@ -265,7 +263,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                         trailing: state.accountFilterJid == accountJid
                             ? const Icon(LucideIcons.check)
                             : null,
-                        onPressed: () => _selectAccount(accountJid),
+                        onPressed: () {
+                          widget.locate<ChatsCubit>().selectAccount(accountJid);
+                          _controller.hide();
+                        },
                       ),
                   ],
                 ),
