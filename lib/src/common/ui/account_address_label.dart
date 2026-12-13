@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/axi_adaptive_row.dart';
 import 'package:axichat/src/common/ui/axi_menu.dart';
 import 'package:axichat/src/common/ui/axi_popover.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
@@ -18,6 +19,57 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+class AccountTileHeading extends StatelessWidget {
+  const AccountTileHeading({
+    super.key,
+    required this.title,
+    required this.accountJid,
+  });
+
+  final Widget title;
+  final String? accountJid;
+
+  @override
+  Widget build(BuildContext context) {
+    final address = accountJid;
+    if (address == null) return title;
+    if (context.designMode.isRefined) {
+      return AxiAdaptiveRow(
+        wrapWhenBothLong: true,
+        leading: title,
+        trailing: AccountAddressLabel(
+          address: address,
+          triggerMode: TooltipTriggerMode.manual,
+        ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: title),
+        SizedBox(width: context.spacing.s),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AxiTooltip(
+              triggerMode: TooltipTriggerMode.manual,
+              builder: (context) =>
+                  Text(context.l10n.chatsLinkedThrough(address)),
+              child: Text(
+                context.l10n.chatsThruAccount(address),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                semanticsLabel: context.l10n.chatsLinkedThrough(address),
+                style: context.textTheme.muted,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class AccountAddressLabel extends StatelessWidget {
   const AccountAddressLabel({

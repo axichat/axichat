@@ -9204,11 +9204,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String contactsRosterAccount(String account) {
-    return '$account 的联系人名单';
-  }
-
-  @override
   String get linkedXmppEnableAccount => '启用';
 
   @override
@@ -19692,11 +19687,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String contactsAlreadyInRoster(String account) {
     return '已在 $account 的 XMPP 聯絡人名單中。';
-  }
-
-  @override
-  String contactsRosterAccount(String account) {
-    return '$account 的聯絡人名單';
   }
 
   @override

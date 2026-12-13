@@ -308,7 +308,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                             when !chat.isMessageRequest &&
                                 chat.defaultTransport.isXmpp)
                           Text(
-                            l10n.contactsRosterAccount(accountJid),
+                            l10n.chatsAccountLabel(accountJid),
                             style: context.textTheme.supporting,
                           ),
                         if (blocking.entryForConversation(chat) != null)

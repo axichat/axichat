@@ -4048,7 +4048,6 @@
   "contactsChooseRoster": "选择联系人列表",
   "contactsRoomNotAllowed": "群聊不能添加为联系人。",
   "contactsAlreadyInRoster": "已在 {account} 的 XMPP 联系人列表中。",
-  "contactsRosterAccount": "{account} 的联系人名单",
   "linkedXmppEnableAccount": "启用",
   "linkedXmppDisableAccount": "停用帐户",
   "linkedXmppStatusDisabled": "已停用",

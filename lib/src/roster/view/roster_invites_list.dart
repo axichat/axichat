@@ -126,7 +126,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
         final offlineReason = context.rosterContactOfflineReason(
           invite.accountJid,
         );
-        final canReport = context.select<ProfileCubit, bool>(
+        final isPrincipal = context.select<ProfileCubit, bool>(
           (cubit) => cubit.state.jid == invite.accountJid,
         );
         final actionState = state.actionState;
@@ -151,12 +151,16 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(invite.title, style: context.textTheme.small),
-                        Text(invite.jid, style: context.textTheme.muted),
-                        Text(
-                          l10n.contactsRosterAccount(invite.accountJid),
-                          style: context.textTheme.metadata,
+                        AccountTileHeading(
+                          accountJid: isPrincipal ? null : invite.accountJid,
+                          title: Text(
+                            invite.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.small,
+                          ),
                         ),
+                        Text(invite.jid, style: context.textTheme.muted),
                       ],
                     ),
                   ),
@@ -237,7 +241,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                         value: locate<BlocklistCubit>(),
                         child: _RosterInviteBlockAction(invite: invite),
                       ),
-                      if (canReport)
+                      if (isPrincipal)
                         BlocProvider.value(
                           value: locate<BlocklistCubit>(),
                           child: _RosterInviteBlockAction(

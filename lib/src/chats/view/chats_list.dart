@@ -532,53 +532,6 @@ class _BlockedChatTileIndicator extends StatelessWidget {
   }
 }
 
-class _ChatTileHeading extends StatelessWidget {
-  const _ChatTileHeading({required this.title, required this.accountJid});
-
-  final Widget title;
-  final String? accountJid;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = accountJid;
-    if (address == null) return title;
-    if (context.designMode.isRefined) {
-      return AxiAdaptiveRow(
-        wrapWhenBothLong: true,
-        leading: title,
-        trailing: AccountAddressLabel(
-          address: address,
-          triggerMode: TooltipTriggerMode.manual,
-        ),
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: title),
-        SizedBox(width: context.spacing.s),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: AxiTooltip(
-              triggerMode: TooltipTriggerMode.manual,
-              builder: (context) =>
-                  Text(context.l10n.chatsLinkedThrough(address)),
-              child: Text(
-                context.l10n.chatsThruAccount(address),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                semanticsLabel: context.l10n.chatsLinkedThrough(address),
-                style: context.textTheme.muted,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _ChatTitleText extends StatelessWidget {
   const _ChatTitleText({
     required this.title,
@@ -1434,7 +1387,7 @@ class _ChatListTileState extends State<ChatListTile>
               selfIdentity: widget.selfIdentity,
               size: leadingAvatarSize,
             ),
-      titleWidget: _ChatTileHeading(
+      titleWidget: AccountTileHeading(
         accountJid: _linkedAccountJid,
         title: AxiTooltip(
           triggerMode: TooltipTriggerMode.manual,

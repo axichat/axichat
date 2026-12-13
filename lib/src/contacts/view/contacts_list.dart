@@ -158,7 +158,7 @@ class _LinkedRosterContactDetails extends StatelessWidget {
             if (entry.displayName != entry.address)
               Text(entry.address, style: context.textTheme.supporting),
             Text(
-              l10n.contactsRosterAccount(accountJid),
+              l10n.chatsAccountLabel(accountJid),
               style: context.textTheme.supporting,
             ),
             AxiListButton(
@@ -796,23 +796,17 @@ class _ContactListTileContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (contact.rosterAccountJid case final account?)
-          OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.end,
-            spacing: context.spacing.s,
-            overflowSpacing: context.spacing.xxs,
-            children: [
-              _ContactTileName(name: contact.displayName),
-              Text(
-                context.l10n.contactsRosterAccount(account),
-                textAlign: TextAlign.end,
-                style: context.textTheme.metadata,
-              ),
-            ],
-          )
-        else
-          _ContactTileName(name: contact.displayName),
+        AccountTileHeading(
+          accountJid: contact.linkedAccountJid,
+          title: Text(
+            contact.displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.small.strong.copyWith(
+              color: context.colorScheme.foreground,
+            ),
+          ),
+        ),
         if (secondaryValues.isNotEmpty)
           Text(
             secondaryValues.join(context.l10n.commonListSeparator),
@@ -824,22 +818,6 @@ class _ContactListTileContent extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ContactTileName extends StatelessWidget {
-  const _ContactTileName({required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    name,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: context.textTheme.small.strong.copyWith(
-      color: context.colorScheme.foreground,
-    ),
-  );
 }
 
 class _ContactsAddDialog extends StatefulWidget {
@@ -1223,7 +1201,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                   for (final roster in rosters)
                     AxiDropdownOption(
                       value: roster.address,
-                      label: l10n.contactsRosterAccount(roster.address),
+                      label: roster.address,
                       enabled:
                           context.rosterContactOfflineReason(roster.address) ==
                           null,

@@ -16674,14 +16674,8 @@ abstract class AppLocalizations {
   /// No description provided for @contactsAlreadyInRoster.
   ///
   /// In en, this message translates to:
-  /// **'Already in the XMPP roster for {account}.'**
+  /// **'This contact is already saved to {account}.'**
   String contactsAlreadyInRoster(String account);
-
-  /// No description provided for @contactsRosterAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Roster for {account}'**
-  String contactsRosterAccount(String account);
 
   /// No description provided for @linkedXmppEnableAccount.
   ///

@@ -4048,7 +4048,6 @@
   "contactsChooseRoster": "Kontaktliste auswählen",
   "contactsRoomNotAllowed": "Gruppenchats können nicht als Kontakte hinzugefügt werden.",
   "contactsAlreadyInRoster": "Bereits in der XMPP-Kontaktliste für {account}.",
-  "contactsRosterAccount": "Kontaktliste für {account}",
   "linkedXmppEnableAccount": "Aktivieren",
   "linkedXmppDisableAccount": "Konto deaktivieren",
   "linkedXmppStatusDisabled": "Deaktiviert",

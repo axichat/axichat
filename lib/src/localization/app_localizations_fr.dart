@@ -9954,11 +9954,6 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String contactsRosterAccount(String account) {
-    return 'Contacts de $account';
-  }
-
-  @override
   String get linkedXmppEnableAccount => 'Activer';
 
   @override

@@ -4048,7 +4048,6 @@
   "contactsChooseRoster": "Choisir une liste de contacts",
   "contactsRoomNotAllowed": "Les discussions de groupe ne peuvent pas être ajoutées comme contacts.",
   "contactsAlreadyInRoster": "Ce contact figure déjà dans la liste XMPP de {account}.",
-  "contactsRosterAccount": "Contacts de {account}",
   "linkedXmppEnableAccount": "Activer",
   "linkedXmppDisableAccount": "Désactiver le compte",
   "linkedXmppStatusDisabled": "Désactivé",

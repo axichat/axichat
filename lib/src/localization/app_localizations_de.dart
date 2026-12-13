@@ -9923,11 +9923,6 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String contactsRosterAccount(String account) {
-    return 'Kontaktliste für $account';
-  }
-
-  @override
   String get linkedXmppEnableAccount => 'Aktivieren';
 
   @override

@@ -9732,12 +9732,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String contactsAlreadyInRoster(String account) {
-    return 'Already in the XMPP roster for $account.';
-  }
-
-  @override
-  String contactsRosterAccount(String account) {
-    return 'Roster for $account';
+    return 'This contact is already saved to $account.';
   }
 
   @override
