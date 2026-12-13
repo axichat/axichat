@@ -410,7 +410,6 @@ Future<void> writeStagedExport(
     return;
   }
 
-  Directory? privateDirectory;
   try {
     final original = _exportFileIdentity(path);
     if (original != null) {
@@ -422,21 +421,10 @@ Future<void> writeStagedExport(
       }
     }
 
-    final descriptors = Directory(
-      Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
+    final (fd, staging) = _openExportFile(File(path).parent);
+    final descriptor = File(
+      Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd',
     );
-    final parent = File(path).parent;
-    const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
-    if (!descriptors.existsSync()) {
-      privateDirectory = await parent.createTemp('.axichat-');
-      if ((await privateDirectory.stat()).mode & otherPermissions != 0) {
-        throw FileSystemException('Cannot secure export directory', path);
-      }
-    }
-    final (fd, staging) = _openExportFile(privateDirectory ?? parent);
-    final file = privateDirectory == null
-        ? File('${descriptors.path}/$fd')
-        : staging;
     posix.Stat? opened;
     bool ownsStagingFile() {
       final current = _exportFileIdentity(staging.path);
@@ -447,13 +435,17 @@ Future<void> writeStagedExport(
 
     try {
       opened = posix.lstat(staging.path);
-      if (Platform.isLinux && privateDirectory == null) {
-        opened = posix.stat(file.path);
+      final descriptorStat = _exportDescriptorStat(descriptor);
+      if (descriptorStat == null) {
+        _requireProtectedExportPath(staging);
+      } else if (Platform.isLinux) {
+        opened = descriptorStat;
       }
+      const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
       if (!opened.mode.isFile || opened.mode.mode & otherPermissions != 0) {
         throw FileSystemException('Cannot secure export file', path);
       }
-      await write(file);
+      await write(descriptorStat == null ? staging : descriptor);
       if (!ownsStagingFile()) {
         throw FileSystemException('Export staging file changed', path);
       }
@@ -480,10 +472,34 @@ Future<void> writeStagedExport(
       path,
       OSError(error.message, error.code),
     );
-  } finally {
-    try {
-      await privateDirectory?.delete();
-    } on FileSystemException {
+  }
+}
+
+posix.Stat? _exportDescriptorStat(File descriptor) {
+  try {
+    return posix.stat(descriptor.path);
+  } on posix.StatException catch (error) {
+    if (error.code == posix.ENOENT ||
+        error.code == posix.EACCES ||
+        error.code == posix.EPERM) {
+      return null;
+    }
+    rethrow;
+  }
+}
+
+void _requireProtectedExportPath(File staging) {
+  final user = posix.geteuid();
+  var directory = '/';
+  for (final component in p.split(staging.absolute.parent.path)) {
+    directory = p.join(directory, component);
+    final stat = posix.lstat(directory);
+    final mode = stat.mode;
+    if (component == '..' ||
+        !mode.isDirectory ||
+        (stat.uid != user && stat.uid != 0) ||
+        (!mode.isSticky && (mode.isGroupWritable || mode.isOtherWritable))) {
+      throw FileSystemException('Cannot secure export path', directory);
     }
   }
 }
