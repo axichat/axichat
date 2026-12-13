@@ -628,7 +628,6 @@ class _ChatSettingsRow extends StatelessWidget {
     required this.trailing,
     this.statusKind,
     this.syncedChat,
-    this.retry,
     this.loading = false,
   });
 
@@ -637,7 +636,6 @@ class _ChatSettingsRow extends StatelessWidget {
   final Widget trailing;
   final _ChatSettingStatusKind? statusKind;
   final chat_models.Chat? syncedChat;
-  final VoidCallback? retry;
   final bool loading;
 
   @override
@@ -652,18 +650,7 @@ class _ChatSettingsRow extends StatelessWidget {
       control: trailing,
       status: statusKind == null
           ? null
-          : Wrap(
-              spacing: context.spacing.s,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _ChatSettingStatusText(kind: statusKind!),
-                if (retry != null)
-                  AxiButton.outline(
-                    onPressed: retry,
-                    child: Text(context.l10n.commonRetry),
-                  ),
-              ],
-            ),
+          : _ChatSettingStatusText(kind: statusKind!),
     ),
   );
 }
@@ -861,27 +848,16 @@ class _ChatNotificationPreviewControl extends StatelessWidget {
       syncedChat: ChatSettingId.syncedSettings.contains(settingId)
           ? state.chat
           : null,
-      retry: state.canRetryChatSetting(settingId)
-          ? () => onChanged(
-              settingId
-                  .applyOverrideValue(
-                    state.chat!,
-                    state.chatSettingRetryValue(settingId),
-                  )
-                  .notificationPreviewSetting,
-            )
-          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
         child: AxiDropdown<NotificationPreviewSetting?>(
+          allowReselect: true,
           maxWidth: sizing.menuMaxWidth,
           value: setting,
           enabled: !state.isChatSettingLoading(settingId),
-          onChanged: (value) {
-            onChanged(value);
-          },
+          onChanged: onChanged,
           options:
               <NotificationPreviewSetting?>[
                     null,
@@ -964,14 +940,12 @@ class _ChatInheritedBoolControl extends StatelessWidget {
       syncedChat: ChatSettingId.syncedSettings.contains(settingId)
           ? state.chat
           : null,
-      retry: state.canRetryChatSetting(settingId)
-          ? () => onChanged(state.chatSettingRetryValue(settingId) as bool?)
-          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
         child: AxiDropdown<bool?>(
+          allowReselect: true,
           maxWidth: sizing.menuMaxWidth,
           value: value,
           enabled: !state.isChatSettingLoading(settingId),
@@ -1139,21 +1113,12 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
       syncedChat: ChatSettingId.syncedSettings.contains(settingId)
           ? state.chat
           : null,
-      retry: state.canRetryChatSetting(settingId)
-          ? () => onChanged(
-              settingId
-                  .applyOverrideValue(
-                    state.chat!,
-                    state.chatSettingRetryValue(settingId),
-                  )
-                  .attachmentAutoDownload,
-            )
-          : null,
       statusKind: _chatSettingStatusKind(state, settingId),
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
         child: AxiDropdown<AttachmentAutoDownload?>(
+          allowReselect: true,
           maxWidth: sizing.menuMaxWidth,
           value: value,
           enabled: !state.isChatSettingLoading(settingId),

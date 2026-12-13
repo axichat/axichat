@@ -1262,8 +1262,6 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  void _clearInlineRetryTransportOverride() {}
-
   void _handleComposerTextChanged(String text) {
     _inlineComposerBodyEdited = true;
     _composerEditRequest = null;
@@ -1282,10 +1280,7 @@ class _ChatState extends State<_ChatSession> {
     if (_composerHasText != trimmedHasText && mounted) {
       setState(() {
         _composerHasText = trimmedHasText;
-        _clearInlineRetryTransportOverride();
       });
-    } else {
-      _clearInlineRetryTransportOverride();
     }
     if (!hasText) return;
     final chat = chatState.chat;
@@ -1424,7 +1419,6 @@ class _ChatState extends State<_ChatSession> {
         _replacePinnedTarget(replacement);
       }
       _inlineComposerError = null;
-      _clearInlineRetryTransportOverride();
     });
     unawaited(
       context.read<SettingsCubit>().rememberConversationDeliveryMode(
@@ -1480,7 +1474,6 @@ class _ChatState extends State<_ChatSession> {
         _recipients = List.of(_recipients)
           ..[index] = recipient.withTarget(target);
         _inlineComposerError = null;
-        _clearInlineRetryTransportOverride();
       });
       return true;
     } finally {
@@ -1523,7 +1516,6 @@ class _ChatState extends State<_ChatSession> {
       setState(() {
         _recipients = updated;
         _inlineComposerError = null;
-        _clearInlineRetryTransportOverride();
       });
       return true;
     }
@@ -1533,7 +1525,6 @@ class _ChatState extends State<_ChatSession> {
         ComposerRecipient(target: target, included: true),
       ];
       _inlineComposerError = null;
-      _clearInlineRetryTransportOverride();
     });
     return true;
   }
@@ -1549,7 +1540,6 @@ class _ChatState extends State<_ChatSession> {
     setState(() {
       _recipients = updated;
       _inlineComposerError = null;
-      _clearInlineRetryTransportOverride();
     });
   }
 
@@ -1914,7 +1904,6 @@ class _ChatState extends State<_ChatSession> {
           Contact.chat(chat: _chatAtOpen, transport: transport),
         );
       }
-      _clearInlineRetryTransportOverride();
     });
     _inlineComposerController.requestTextFocus();
   }
@@ -5256,7 +5245,6 @@ class _ChatState extends State<_ChatSession> {
         _replySource = sourceItemKey == null
             ? null
             : (chatId: chat.chatId, itemKey: sourceItemKey);
-        _clearInlineRetryTransportOverride();
       });
       _inlineComposerController.requestTextFocus();
     } on Exception catch (error) {
@@ -5287,7 +5275,6 @@ class _ChatState extends State<_ChatSession> {
     }
     _replySource = null;
     _composerEditRequest = null;
-    _clearInlineRetryTransportOverride();
   }
 
   void _handleTimelineBubbleTap(Message message) {
@@ -5813,12 +5800,12 @@ class _ChatState extends State<_ChatSession> {
     if (_lastSubjectValue == text) {
       return;
     }
-    _lastSubjectValue = text;
-    _composerEditRequest = null;
-    _clearInlineComposerError();
-    if (mounted) {
-      setState(_clearInlineRetryTransportOverride);
-    }
+    if (!mounted) return;
+    setState(() {
+      _lastSubjectValue = text;
+      _composerEditRequest = null;
+      _inlineComposerError = null;
+    });
   }
 
   void _hydrateAnimatedMessages(List<Message> messages) {
@@ -7462,7 +7449,6 @@ class _ChatState extends State<_ChatSession> {
     }
     setState(() {
       _pendingAttachments = [..._pendingAttachments, ...placeholders];
-      _clearInlineRetryTransportOverride();
     });
     final attachmentsAdded = await _mapInlineAttachmentEntries(
       entries,
@@ -7581,7 +7567,6 @@ class _ChatState extends State<_ChatSession> {
       final updated = List<PendingAttachment>.from(_pendingAttachments);
       updated[index] = pending;
       _pendingAttachments = updated;
-      _clearInlineRetryTransportOverride();
     });
     return true;
   }
@@ -7647,7 +7632,6 @@ class _ChatState extends State<_ChatSession> {
     }
     setState(() {
       _pendingAttachments = [..._pendingAttachments, ...additions];
-      _clearInlineRetryTransportOverride();
     });
   }
 
@@ -7724,7 +7708,6 @@ class _ChatState extends State<_ChatSession> {
       final updated = List<PendingAttachment>.from(_pendingAttachments)
         ..removeAt(index);
       _pendingAttachments = updated;
-      _clearInlineRetryTransportOverride();
     });
     unawaited(_deleteInlineStagedAttachments([removed]));
     final metadataId = removed.attachment.metadataId?.trim();

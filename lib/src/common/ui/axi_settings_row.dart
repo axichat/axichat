@@ -83,6 +83,7 @@ class AxiSettingsRow extends StatelessWidget {
                   maintainSize: true,
                   maintainState: true,
                   maintainAnimation: true,
+                  maintainFocusability: true,
                   child: control,
                 ),
                 if (loading)

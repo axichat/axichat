@@ -459,8 +459,8 @@ class _ProfilePageScaffold extends StatelessWidget {
               padding: EdgeInsets.only(right: spacing.m),
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.refreshCcw,
-                semanticLabel: context.l10n.commonRetry,
-                tooltip: context.l10n.commonRetry,
+                semanticLabel: context.l10n.authEndpointReset,
+                tooltip: context.l10n.authEndpointReset,
                 onPressed: () async => await context
                     .read<ConnectivityCubit>()
                     .resetDemoInteractivePhase(),

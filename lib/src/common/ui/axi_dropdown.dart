@@ -52,6 +52,7 @@ class AxiDropdown<T> extends StatefulWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    this.allowReselect = false,
     this.enabled = true,
     this.busy = false,
     this.selectedBuilder,
@@ -73,6 +74,7 @@ class AxiDropdown<T> extends StatefulWidget {
   final T value;
   final List<AxiDropdownOption<T>> options;
   final ValueChanged<T>? onChanged;
+  final bool allowReselect;
   final bool enabled;
   final bool busy;
   final AxiDropdownSelectedBuilder<T>? selectedBuilder;
@@ -153,7 +155,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
       return;
     }
     _popoverController.hide();
-    if (option.value != widget.value) {
+    if (option.value != widget.value || widget.allowReselect) {
       widget.onChanged?.call(option.value);
     }
   }

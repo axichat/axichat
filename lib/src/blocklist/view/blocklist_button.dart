@@ -205,12 +205,13 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                   const AxiProgressIndicator()
                 else if (choices.isEmpty) ...[
                   AxiErrorText(l10n.conversationAccountUnavailable),
-                  AxiButton.ghost(
-                    onPressed: () => setState(() {
-                      _choices = _watchChoices();
-                    }),
-                    child: Text(l10n.commonRetry),
-                  ),
+                  if (snapshot.hasError)
+                    AxiButton.ghost(
+                      onPressed: () => setState(() {
+                        _choices = _watchChoices();
+                      }),
+                      child: Text(l10n.commonRefresh),
+                    ),
                 ] else if (choices.length == 1 && selected != null)
                   Text(choices.single.single.label(l10n))
                 else

@@ -3310,9 +3310,7 @@ class _FileAttachmentState extends State<_FileAttachment>
                   ),
                   loading: _activeAction == _FileAttachmentAction.download,
                   onPressed: _busy ? null : _downloadFile,
-                  child: Text(
-                    _error == null ? l10n.commonDownload : l10n.commonRetry,
-                  ),
+                  child: Text(l10n.commonDownload),
                 ),
                 if (widget.messageDetails.isNotEmpty)
                   _AttachmentTimelineDetails(

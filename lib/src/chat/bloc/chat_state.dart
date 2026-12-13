@@ -246,8 +246,6 @@ abstract class ChatState with _$ChatState {
     @Default(RequestStatus.none) RequestStatus roomAvatarUpdateStatus,
     @Default(<ChatSettingId, RequestStatus>{})
     Map<ChatSettingId, RequestStatus> chatSettingStatuses,
-    @Default(<ChatSettingId, Object?>{})
-    Map<ChatSettingId, Object?> failedChatSettingValues,
     @Default(ChatCollectionActionIdle())
     ChatCollectionActionState collectionActionState,
   }) = _ChatState;
@@ -387,33 +385,18 @@ extension ChatStateSettingsSync on ChatState {
     final statuses = Map<ChatSettingId, RequestStatus>.from(chatSettingStatuses)
       ..remove(settingId);
     return copyWith(
-      failedChatSettingValues: {...failedChatSettingValues}..remove(settingId),
       chatSettingStatuses: Map<ChatSettingId, RequestStatus>.unmodifiable(
         statuses,
       ),
     );
   }
 
-  bool canRetryChatSetting(ChatSettingId id) =>
-      failedChatSettingValues.containsKey(id) ||
-      chat?.isChatSettingNotSynced(id) == true;
-
-  Object? chatSettingRetryValue(ChatSettingId id) =>
-      failedChatSettingValues.containsKey(id)
-      ? failedChatSettingValues[id]
-      : chat?.chatSettingsPendingPatch[id.syncKey];
-
-  ChatState markChatSettingFailed(ChatSettingId settingId, Object? attempted) =>
-      copyWith(
-        failedChatSettingValues: {
-          ...failedChatSettingValues,
-          settingId: attempted,
-        },
-        chatSettingStatuses: Map<ChatSettingId, RequestStatus>.unmodifiable({
-          ...chatSettingStatuses,
-          settingId: RequestStatus.failure,
-        }),
-      );
+  ChatState markChatSettingFailed(ChatSettingId settingId) => copyWith(
+    chatSettingStatuses: Map<ChatSettingId, RequestStatus>.unmodifiable({
+      ...chatSettingStatuses,
+      settingId: RequestStatus.failure,
+    }),
+  );
 }
 
 extension ChatStateResendLoading on ChatState {

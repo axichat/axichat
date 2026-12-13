@@ -388,7 +388,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _settingsSyncSubscription?.cancel();
     if (activation != _accountActivation) return;
     _settingsSyncSubscription = null;
-    _pendingOfflineAccessChoice = null;
     _failedSettingValues.clear();
     _cancelFeedbackPromptTimer();
     if (requestedAccountJid == null) {
@@ -478,7 +477,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     nextState = nextState.copyWith(
-      allowOfflineAccess: access == SavedLoginAccess.offline,
+      allowOfflineAccess: switch (access) {
+        SavedLoginAccess.offline => true,
+        SavedLoginAccess.online => false,
+        SavedLoginAccess.unavailable || null => null,
+      },
     );
     if (access == null || access == SavedLoginAccess.unavailable) {
       nextState = nextState.markGlobalSettingsFailed({
@@ -847,7 +850,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     return credentials == null ? null : SavedLoginStore(credentials);
   }
 
-  bool? _pendingOfflineAccessChoice;
+  Future<void> refreshOfflineAccess() => _updateOfflineAccess(null);
 
   Future<void> setAllowOfflineAccess(bool enabled) =>
       _updateOfflineAccess(enabled);
@@ -857,7 +860,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     final principal = _normalizedAccountJid(_xmppService?.myJid);
     final store = _savedLoginStore;
     if (principal == null || store == null) return;
-    if (enabled != null) _pendingOfflineAccessChoice = enabled;
     final previous = _pendingSettingsWrites[GlobalSettingId.allowOfflineAccess];
     final completion = Completer<void>();
     final operation = completion.future;
@@ -934,6 +936,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         remembered is CredentialReadAbsent ||
         remembered is CredentialReadValue && remembered.value == 'true';
     final choice = state.allowOfflineAccess;
+    if (choice == null) return false;
     final store = _savedLoginStore;
     if (store == null ||
         await store.readAccess(principal) == SavedLoginAccess.unavailable) {
@@ -1515,6 +1518,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> saveDisplayedSetting(GlobalSettingId settingId) async {
+    if (!state.hasPendingDisplayedValue(settingId)) return;
+    await _emitLocalSettingsState(state, changedSettingIds: {settingId});
+  }
+
   Future<void> _emitLocalSettingsState(
     SettingsState nextState, {
     Iterable<GlobalSettingId> changedSettingIds = const {},
@@ -1530,18 +1538,19 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
             !_deviceAppearanceMigrationPending) ||
         (hadPendingDeviceCalendarViewMigration &&
             !_deviceCalendarViewMigrationPending);
+    final changedSyncedSettingIds = state
+        .changedGlobalSettingIds(nextState, hints: changedSettingIdsSet)
+        .where((settingId) => settingId.isSynced)
+        .toSet();
     if (nextState == state) {
       if (deviceSettingsMigrationCompleted) {
         await _persistHydratedEnvelope();
       }
-      return;
+      final selected = changedSettingIdsSet.singleOrNull;
+      if (selected == null || !selected.isSynced) return;
+      changedSyncedSettingIds.add(selected);
     }
-    final previousState = state;
     final service = _xmppService;
-    final changedSyncedSettingIds = previousState
-        .changedGlobalSettingIds(nextState, hints: changedSettingIds)
-        .where((settingId) => settingId.isSynced)
-        .toSet();
     final patch = <String, dynamic>{};
     late final syncedSettings = nextState.syncedSettingsJson;
     for (final settingId in changedSyncedSettingIds) {
@@ -1634,32 +1643,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  Future<void> retrySettingSave(GlobalSettingId settingId) async {
-    if (settingId == GlobalSettingId.allowOfflineAccess) {
-      await _updateOfflineAccess(_pendingOfflineAccessChoice);
-      return;
-    }
-    final service = _xmppService;
-    final key = settingId.jsonKey;
-    if (service == null ||
-        key == null ||
-        !settingId.isSynced ||
-        (!_failedSettingValues.containsKey(key) &&
-            !state.settingsSyncPendingPatch.containsKey(key)) ||
-        state.globalSettingStatuses[settingId] != RequestStatus.failure) {
-      return;
-    }
-    await _publishSettingsSnapshot(
-      service: service,
-      patch: {
-        key: _failedSettingValues.containsKey(key)
-            ? _failedSettingValues[key]
-            : state.settingsSyncPendingPatch[key],
-      },
-      changedSettingIds: {settingId},
-    );
-  }
-
   Future<void> _handleRemoteSettingsSync(
     ({
       String accountJid,
@@ -1674,31 +1657,24 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     final previousDisplayName = state.emailSenderDisplayName;
+    final pending = state.settingsSyncPendingPatch;
+    for (final entry in pending.entries) {
+      _failedSettingValues.putIfAbsent(entry.key, () => entry.value);
+    }
     final confirmed = GlobalSettingId.syncedSettings.where((setting) {
       final key = setting.jsonKey;
-      final attempts = _failedSettingValues.containsKey(key)
-          ? _failedSettingValues
-          : state.settingsSyncPendingPatch;
-      return attempts.containsKey(key) &&
+      return _failedSettingValues.containsKey(key) &&
           syncedSettings.current.containsKey(key) &&
           const DeepCollectionEquality().equals(
-            attempts[key],
+            _failedSettingValues[key],
             syncedSettings.current[key],
           );
     }).toSet();
-    final legacy = Map<String, dynamic>.of(state.settingsSyncPendingPatch)
-      ..removeWhere(
-        (key, value) =>
-            syncedSettings.current.containsKey(key) &&
-            const DeepCollectionEquality().equals(
-              syncedSettings.current[key],
-              value,
-            ),
-      );
     for (final setting in confirmed) {
       _failedSettingValues.remove(setting.jsonKey);
-      legacy.remove(setting.jsonKey);
     }
+    final legacy = Map<String, dynamic>.of(pending)
+      ..removeWhere((key, _) => syncedSettings.current.containsKey(key));
     final nextState = state
         .replaceSyncedSettingsJson(syncedSettings.current)
         .clearGlobalSettingsLoading(
@@ -1709,7 +1685,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
           GlobalSettingId.syncedSettings
               .where(
                 (id) =>
-                    legacy.containsKey(id.jsonKey) &&
+                    _failedSettingValues.containsKey(id.jsonKey) &&
                     !state.isGlobalSettingLoading(id),
               )
               .toSet(),
@@ -1720,8 +1696,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(nextState);
     _persistVisibleState(nextState);
     _applySettingsSideEffects(nextState);
+    final senderKey = GlobalSettingId.emailSenderDisplayName.jsonKey!;
     if (previousDisplayName != nextState.emailSenderDisplayName ||
-        confirmed.contains(GlobalSettingId.emailSenderDisplayName)) {
+        confirmed.contains(GlobalSettingId.emailSenderDisplayName) ||
+        (pending.containsKey(senderKey) && !legacy.containsKey(senderKey))) {
       await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
     }
   }

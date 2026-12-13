@@ -16,11 +16,13 @@ class LanguageSelector extends StatelessWidget {
     super.key,
     this.compact = false,
     this.busy = false,
+    this.allowReselect = false,
     this.labelStyle = LanguageLabelStyle.full,
   });
 
   final bool compact;
   final bool busy;
+  final bool allowReselect;
   final LanguageLabelStyle labelStyle;
 
   @override
@@ -33,6 +35,7 @@ class LanguageSelector extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: AxiDropdown<AppLanguage>(
             busy: busy,
+            allowReselect: allowReselect,
             value: language,
             onChanged: (value) =>
                 context.read<SettingsCubit>().updateLanguage(value),

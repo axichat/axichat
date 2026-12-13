@@ -132,7 +132,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       await HtmlContentCodec.precacheEmailDerivations([normalizedHtmlBody]);
     } on FormatException {
       if (mounted && requestId == _derivationRequestId) {
-        setState(() => _derivationPhase = _EmailHtmlDerivationPhase.failed);
+        setState(() => _derivationPhase = _EmailHtmlDerivationPhase.invalid);
       }
       return;
     }
@@ -212,7 +212,9 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       textColor: context.colorScheme.foreground,
       linkColor: context.colorScheme.foreground,
       baseFontSize: widget.baseFontSize,
-      loadingFallback: isOriginalEmailContent
+      loadingFallback:
+          isOriginalEmailContent ||
+              _derivationPhase == _EmailHtmlDerivationPhase.invalid
           ? switch (widget.originalPlainText) {
               final text? when text.trim().isNotEmpty => SelectableText(
                 text,
@@ -294,6 +296,7 @@ class _EmailHtmlFallback extends StatelessWidget {
                 Text(switch (phase) {
                   _EmailHtmlDerivationPhase.loading =>
                     context.l10n.emailHtmlPreparing,
+                  _EmailHtmlDerivationPhase.invalid ||
                   _EmailHtmlDerivationPhase.failed =>
                     context.l10n.emailHtmlPreparationFailed,
                   _EmailHtmlDerivationPhase.limited =>
@@ -338,7 +341,7 @@ class _EmailHtmlFallback extends StatelessWidget {
   }
 }
 
-enum _EmailHtmlDerivationPhase { loading, ready, limited, failed }
+enum _EmailHtmlDerivationPhase { loading, ready, limited, failed, invalid }
 
 class _EmailHtmlCidNotice extends StatelessWidget {
   const _EmailHtmlCidNotice();

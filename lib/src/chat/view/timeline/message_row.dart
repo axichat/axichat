@@ -771,7 +771,7 @@ class _ChatEncryptionRecovery extends StatelessWidget {
                         : () => context.read<ChatBloc>().add(
                             ChatMessageResendRequested(message: message),
                           ),
-                    child: Text(l10n.commonRetry),
+                    child: Text(l10n.chatActionResend),
                   ),
                   if (state.canSwitchFailedMessageToPlaintext(message))
                     AxiButton.secondary(

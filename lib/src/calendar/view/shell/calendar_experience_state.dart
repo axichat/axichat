@@ -949,7 +949,6 @@ abstract class CalendarExperienceState<
     return CalendarErrorBanner(
       margin: errorBannerMargin(spec, usesDesktopLayout),
       error: state.error!,
-      onRetry: () => calendarBloc.add(const CalendarEvent.errorCleared()),
       onDismiss: () => calendarBloc.add(const CalendarEvent.errorCleared()),
     );
   }

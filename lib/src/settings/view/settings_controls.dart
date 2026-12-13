@@ -466,6 +466,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               contentPadding: compactTilePadding,
               trailing: LanguageSelector(
                 busy: state.isGlobalSettingLoading(GlobalSettingId.language),
+                allowReselect: true,
               ),
             ),
             _SettingsControlRow(
@@ -497,6 +498,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               trailing: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                 child: AxiDropdown<MessageTextSize>(
+                  allowReselect: true,
                   value: state.messageTextSize,
                   maxWidth: sizing.menuMaxWidth,
                   busy: state.isGlobalSettingLoading(
@@ -534,6 +536,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               trailing: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                 child: AxiDropdown<MessageAlignment>(
+                  allowReselect: true,
                   value: state.messageAlignment,
                   maxWidth: sizing.menuMaxWidth,
                   busy: state.isGlobalSettingLoading(
@@ -1903,6 +1906,7 @@ class _SettingsControlRow extends StatelessWidget {
     required this.settingId,
     required this.trailing,
     required this.chats,
+    this.onSave,
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
@@ -1916,6 +1920,7 @@ class _SettingsControlRow extends StatelessWidget {
   final GlobalSettingId settingId;
   final Widget trailing;
   final List<Chat> chats;
+  final VoidCallback? onSave;
   final String? titleChipLabel;
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
@@ -1941,25 +1946,11 @@ class _SettingsControlRow extends StatelessWidget {
             ),
       description: subtitle,
       descriptionHighlight: subtitleHighlight,
-      loading: state.isGlobalSettingLoading(settingId),
+      loading: onSave == null && state.isGlobalSettingLoading(settingId),
       control: trailing,
-      status: statusKind == null
+      status: statusKind == null || onSave != null
           ? null
-          : Wrap(
-              spacing: context.spacing.s,
-              runSpacing: context.spacing.s,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _SettingsStatusChip(kind: statusKind),
-                if (statusKind == _SettingsStatusKind.notSaved)
-                  AxiButton.outline(
-                    onPressed: () => context
-                        .read<SettingsCubit>()
-                        .retrySettingSave(settingId),
-                    child: Text(context.l10n.commonRetry),
-                  ),
-              ],
-            ),
+          : _SettingsStatusChip(kind: statusKind),
     );
     return AxiListTile(
       paintSurface: false,
@@ -1970,6 +1961,21 @@ class _SettingsControlRow extends StatelessWidget {
             reason: settingId.isSynced ? context.settingOfflineReason : null,
             child: text,
           ),
+          if (onSave != null)
+            Wrap(
+              spacing: context.spacing.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                AxiButton.outline(
+                  size: AxiButtonSize.sm,
+                  loading: state.isGlobalSettingLoading(settingId),
+                  disabledReason: context.settingOfflineReason,
+                  onPressed: context.canEditSynced ? onSave : null,
+                  child: Text(context.l10n.commonSave),
+                ),
+                if (statusKind != null) _SettingsStatusChip(kind: statusKind),
+              ],
+            ),
           if (overrideChats.isNotEmpty)
             _SettingsOverrideSummary(chats: overrideChats),
         ],
@@ -2181,6 +2187,11 @@ class _SettingsSwitchRow extends StatelessWidget {
           settingId: settingId,
           chats: chats,
           contentPadding: contentPadding,
+          onSave: enabled && current.hasPendingDisplayedValue(settingId)
+              ? () => context.read<SettingsCubit>().saveDisplayedSetting(
+                  settingId,
+                )
+              : null,
           trailing: Semantics(
             enabled: enabled && !current.isGlobalSettingLoading(settingId),
             child: ExcludeFocus(
@@ -3354,24 +3365,45 @@ class OfflineAccessSetting extends StatelessWidget {
             : SavedLoginAvailability.incomplete,
         builder: (context, availability) =>
             BlocBuilder<SettingsCubit, SettingsState>(
-              builder: (context, state) => _SettingsSwitchRow(
-                title: context.l10n.settingsAllowOfflineAccess,
-                subtitle:
-                    availability.description(context.l10n) ??
-                    context.l10n.settingsAllowOfflineAccessDescription,
-                state: state,
-                settingId: GlobalSettingId.allowOfflineAccess,
-                value: state.allowOfflineAccess,
-                enabled:
-                    enabled &&
-                    (state.allowOfflineAccess ||
-                        availability.allowsOfflineAccess),
-                chats: const [],
-                contentPadding: contentPadding,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setAllowOfflineAccess(enabled),
-              ),
+              builder: (context, state) {
+                final choice = state.allowOfflineAccess;
+                if (choice == null) {
+                  return _SettingsControlRow(
+                    title: context.l10n.settingsAllowOfflineAccess,
+                    state: state,
+                    settingId: GlobalSettingId.allowOfflineAccess,
+                    chats: const [],
+                    contentPadding: contentPadding,
+                    trailing: AxiButton.outline(
+                      onPressed:
+                          state.isGlobalSettingLoading(
+                            GlobalSettingId.allowOfflineAccess,
+                          )
+                          ? null
+                          : () => context
+                                .read<SettingsCubit>()
+                                .refreshOfflineAccess(),
+                      child: Text(context.l10n.commonRefresh),
+                    ),
+                  );
+                }
+                return _SettingsSwitchRow(
+                  title: context.l10n.settingsAllowOfflineAccess,
+                  subtitle:
+                      availability.description(context.l10n) ??
+                      context.l10n.settingsAllowOfflineAccessDescription,
+                  state: state,
+                  settingId: GlobalSettingId.allowOfflineAccess,
+                  value: choice,
+                  enabled:
+                      enabled && (choice || availability.allowsOfflineAccess),
+                  chats: const [],
+                  contentPadding: contentPadding,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setAllowOfflineAccess(enabled),
+                );
+              },
             ),
       );
 }

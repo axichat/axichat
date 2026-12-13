@@ -987,8 +987,6 @@ class _EmailImagePermissionActionsState
                       child: Text(
                         widget.onShowOnce != null
                             ? l10n.chatEmailLoadImagesButton
-                            : _downloadFailed
-                            ? l10n.commonRetry
                             : l10n.chatAttachmentDownload,
                       ),
                     ),

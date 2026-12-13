@@ -1882,7 +1882,7 @@ class _ContactEmailEncryptionContentState
           ),
           if (!_pickerFailed &&
               _selectedFile != null &&
-              widget.failure != EmailContactKeyFailureReason.removeFailed)
+              widget.failure == EmailContactKeyFailureReason.importFailed)
             AxiButton.outline(
               busy: busy,
               onPressed: busy ? null : _retryPublicKey,

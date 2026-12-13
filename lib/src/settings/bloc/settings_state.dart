@@ -228,7 +228,7 @@ abstract class SettingsState with _$SettingsState {
     // ignore: invalid_annotation_target
     @JsonKey(includeFromJson: false, includeToJson: false)
     @Default(false)
-    bool allowOfflineAccess,
+    bool? allowOfflineAccess,
     @Default(false) bool chatNotificationsMuted,
     @Default(false) bool emailNotificationsMuted,
     @Default(false) bool notificationPreviewsEnabled,
@@ -388,6 +388,14 @@ extension SettingsStateSync on SettingsState {
 
   bool isGlobalSettingLoading(GlobalSettingId settingId) {
     return globalSettingStatuses[settingId]?.isLoading ?? false;
+  }
+
+  bool hasPendingDisplayedValue(GlobalSettingId settingId) {
+    final key = settingId.jsonKey;
+    return settingId.isSynced &&
+        key != null &&
+        settingsSyncPendingPatch.containsKey(key) &&
+        settingsSyncPendingPatch[key] == syncedSettingsJson[key];
   }
 
   bool isGlobalSettingNotSynced(GlobalSettingId settingId) {

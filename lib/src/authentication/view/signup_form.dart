@@ -82,7 +82,6 @@ class _SignupFormState extends State<SignupForm>
   int _passwordRiskResetTick = 0;
   _CaptchaLoadState _captchaLoadState = _CaptchaLoadState.idle;
   String? _captchaSrcUrl;
-  int _captchaAutoRetryAttempts = 0;
   int _captchaRequestSerial = 0;
   String? _lastCaptchaServer;
   bool _showAvatarEditor = false;
@@ -294,7 +293,6 @@ class _SignupFormState extends State<SignupForm>
     _captchaTextController.clear();
     _captchaLoadState = _CaptchaLoadState.idle;
     _captchaSrcUrl = null;
-    _captchaAutoRetryAttempts = 0;
   }
 
   void _reloadCaptcha() {
@@ -306,7 +304,7 @@ class _SignupFormState extends State<SignupForm>
       return;
     }
     _captchaTextController.clear();
-    unawaited(_startCaptchaLoad(resetAutoRetry: true));
+    unawaited(_startCaptchaLoad());
   }
 
   EndpointConfig? get _resolvedSignupEndpointConfig {
@@ -319,11 +317,8 @@ class _SignupFormState extends State<SignupForm>
     return config;
   }
 
-  Future<void> _startCaptchaLoad({required bool resetAutoRetry}) async {
+  Future<void> _startCaptchaLoad() async {
     final requestSerial = ++_captchaRequestSerial;
-    if (resetAutoRetry) {
-      _captchaAutoRetryAttempts = 0;
-    }
     if (!mounted) {
       return;
     }
@@ -337,7 +332,7 @@ class _SignupFormState extends State<SignupForm>
     }
     final resolvedSrc = src.trim();
     if (resolvedSrc.isEmpty) {
-      await _handleCaptchaLoadFailure(requestSerial: requestSerial);
+      _handleCaptchaLoadFailure();
       return;
     }
     setState(() {
@@ -346,18 +341,7 @@ class _SignupFormState extends State<SignupForm>
     });
   }
 
-  Future<void> _handleCaptchaLoadFailure({int? requestSerial}) async {
-    if (!mounted) {
-      return;
-    }
-    if (requestSerial != null && requestSerial != _captchaRequestSerial) {
-      return;
-    }
-    if (_captchaAutoRetryAttempts == 0) {
-      _captchaAutoRetryAttempts = 1;
-      await _startCaptchaLoad(resetAutoRetry: false);
-      return;
-    }
+  void _handleCaptchaLoadFailure() {
     setState(() {
       _captchaLoadState = _CaptchaLoadState.failed;
       _captchaSrcUrl = null;
@@ -383,7 +367,7 @@ class _SignupFormState extends State<SignupForm>
       if (!mounted || _captchaSrcUrl != failingUrl) {
         return;
       }
-      unawaited(_handleCaptchaLoadFailure());
+      _handleCaptchaLoadFailure();
     });
   }
 

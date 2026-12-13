@@ -173,11 +173,13 @@ List<AxiMenuAction> messageActions(
       AxiMenuAction(
         key: (detailId, 'provider-spam'),
         primary: !reader || message.providerSpam,
-        label: providerSpamFailed || message.providerSpamMoveFailed
-            ? l10n.commonRetry
-            : (message.providerSpamMoveTarget == true ||
-                  (message.providerSpamMoveTarget == null &&
-                      !message.providerSpam))
+        description: providerSpamFailed || message.providerSpamMoveFailed
+            ? l10n.chatSpamUpdateFailed
+            : null,
+        label:
+            (message.providerSpamMoveTarget == true ||
+                (message.providerSpamMoveTarget == null &&
+                    !message.providerSpam))
             ? l10n.providerSpamMoveToSpam
             : l10n.providerSpamNotSpam,
         disabledReason:

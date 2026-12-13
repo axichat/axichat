@@ -206,11 +206,7 @@ class _StoredEmailReaderBody extends StatelessWidget {
           onPressed: state.busy
               ? null
               : () => context.read<EmailMessageReaderCubit>().download(),
-          child: Text(
-            state.failure == EmailReaderFailure.download
-                ? context.l10n.commonRetry
-                : context.l10n.commonDownload,
-          ),
+          child: Text(context.l10n.commonDownload),
         ),
       ],
       if (view.hasReadableContent && view.html.isNotEmpty)
