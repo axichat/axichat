@@ -5,9 +5,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:async/async.dart';
+import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 
 part 'email_encryption_state.dart';
 
@@ -135,7 +138,10 @@ class EmailEncryptionCubit extends Cubit<EmailEncryptionState> {
     }
   }
 
-  Future<void> saveExport(String destinationPath) async {
+  Future<void> saveExport(
+    String destinationPath, {
+    Future<bool> Function(String path)? confirmOverwrite,
+  }) async {
     final current = state;
     final exportBytes = _pendingExportBytes;
     if (current is! EmailEncryptionExportReady || exportBytes == null) {
@@ -145,18 +151,47 @@ class EmailEncryptionCubit extends Cubit<EmailEncryptionState> {
       return;
     }
     emit(EmailEncryptionSaveRunning(current.normalizedAddress));
+    late final EmailEncryptionState result;
     try {
-      await _emailService.saveEmailEncryptionKeyExport(
-        archiveBytes: exportBytes,
-        destinationPath: destinationPath,
-        normalizedAddress: current.normalizedAddress,
+      Future<void> saveKey(File file) async {
+        if (!identical(_pendingExportBytes, exportBytes)) {
+          throw const ExportCancelledException();
+        }
+        await _emailService.saveEmailEncryptionKeyExport(
+          archiveBytes: exportBytes,
+          destinationPath: file.path,
+          normalizedAddress: current.normalizedAddress,
+        );
+        if (!identical(_pendingExportBytes, exportBytes)) {
+          throw const ExportCancelledException();
+        }
+      }
+
+      if (defaultTargetPlatform == TargetPlatform.linux) {
+        await writeStagedExport(
+          destinationPath,
+          platform: TargetPlatform.linux,
+          confirmOverwrite: confirmOverwrite,
+          write: saveKey,
+        );
+      } else {
+        await saveKey(File(destinationPath));
+      }
+      result = EmailEncryptionActivationReady(current.normalizedAddress);
+    } on ExportCancelledException {
+      if (!identical(_pendingExportBytes, exportBytes)) return;
+      await cancelExport();
+      return;
+    } on FileSystemException {
+      result = const EmailEncryptionFailure(
+        EmailEncryptionFailureReason.saveFailed,
       );
-      _clearPendingExportBytes();
-      emit(EmailEncryptionActivationReady(current.normalizedAddress));
     } on EmailEncryptionKeyException catch (error) {
-      _clearPendingExportBytes();
-      emit(EmailEncryptionFailure(_failureReasonFor(error)));
+      result = EmailEncryptionFailure(_failureReasonFor(error));
     }
+    if (!identical(_pendingExportBytes, exportBytes)) return;
+    _clearPendingExportBytes();
+    emit(result);
   }
 
   Future<void> completePlatformSavedExport(String platformResultPath) async {

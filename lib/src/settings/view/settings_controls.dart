@@ -1079,7 +1079,7 @@ class _SettingsControlsState extends State<SettingsControls> {
       if (confirmMessages && !await _confirmMessageExport(context)) return;
       if (!mounted) return;
       ProfileExportResult? result;
-      await saveExportWithProgress(
+      final saved = await saveExportWithProgress(
         context,
         filename:
             '${kind.fileLabel}-${DateTime.now().millisecondsSinceEpoch}.$extension',
@@ -1091,6 +1091,7 @@ class _SettingsControlsState extends State<SettingsControls> {
           return result!.file;
         },
       );
+      if (saved.outcome == ExportSaveOutcome.cancelled) return;
       if (result case final exported?) {
         if (exported.outcome.isEmpty) {
           _setExportFeedback(kind, _ProfileExportStatus.empty);
@@ -1815,17 +1816,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
         return;
       }
       if (!context.mounted) return;
-      final allowed = await canWriteExportFile(
+      await locate<EmailEncryptionCubit>().saveExport(
         savePath,
-        platform: defaultTargetPlatform,
         confirmOverwrite: (path) => confirmExportOverwrite(context, path),
       );
-      if (!mounted) return;
-      if (!allowed) {
-        await locate<EmailEncryptionCubit>().cancelExport();
-        return;
-      }
-      await locate<EmailEncryptionCubit>().saveExport(savePath);
     } on FileSystemException {
       if (!mounted) {
         return;

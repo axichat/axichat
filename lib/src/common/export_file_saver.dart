@@ -335,10 +335,8 @@ class ExportDestination {
       await _channel.invokeMethod<void>('finish', {'handle': handle});
       return (filename: filename, location: location);
     }
-    final staging = File(
-      p.join(p.dirname(location), '.axichat-${const Uuid().v4()}.part'),
-    );
-    try {
+    Future<void> writeContents(File staging) async {
+      completed = 0;
       final output = await staging.open(mode: FileMode.writeOnly);
       try {
         await for (final bytes in source.openRead()) {
@@ -350,18 +348,15 @@ class ExportDestination {
       } finally {
         await output.close();
       }
-      if (!await canWriteExportFile(
-        location,
-        platform: _platform,
-        confirmOverwrite: confirmOverwrite,
-      )) {
-        throw const ExportCancelledException();
-      }
-      await staging.rename(location);
-      return (filename: filename, location: location);
-    } finally {
-      if (await staging.exists()) await staging.delete();
     }
+
+    await writeStagedExport(
+      location,
+      platform: _platform,
+      confirmOverwrite: confirmOverwrite,
+      write: writeContents,
+    );
+    return (filename: filename, location: location);
   }
 
   Future<void> release() async {
@@ -393,18 +388,45 @@ bool exportSaveShouldWriteBytes(TargetPlatform platform) {
   };
 }
 
-Future<bool> canWriteExportFile(
+Future<void> writeStagedExport(
   String path, {
   required TargetPlatform platform,
   required Future<bool> Function(String path)? confirmOverwrite,
+  required Future<void> Function(File staging) write,
 }) async {
-  if (platform != TargetPlatform.linux) return true;
+  final replacing =
+      platform == TargetPlatform.linux && await _existingExportFile(path);
+  if (replacing) {
+    if (confirmOverwrite == null || !await confirmOverwrite(path)) {
+      throw const ExportCancelledException();
+    }
+    if (!await _existingExportFile(path)) {
+      throw FileSystemException('Export destination changed', path);
+    }
+  }
+  final staging = File(
+    p.join(p.dirname(path), '.axichat-${const Uuid().v4()}.part'),
+  );
+  await staging.create(exclusive: true);
+  try {
+    await write(staging);
+    if (platform == TargetPlatform.linux &&
+        await _existingExportFile(path) != replacing) {
+      throw FileSystemException('Export destination changed', path);
+    }
+    await staging.rename(path);
+  } finally {
+    if (await staging.exists()) await staging.delete();
+  }
+}
+
+Future<bool> _existingExportFile(String path) async {
   final type = await FileSystemEntity.type(path, followLinks: false);
-  if (type == FileSystemEntityType.notFound) return true;
+  if (type == FileSystemEntityType.notFound) return false;
   if (type != FileSystemEntityType.file) {
     throw FileSystemException('Expected a regular export file', path);
   }
-  return confirmOverwrite != null && await confirmOverwrite(path);
+  return true;
 }
 
 Future<String?> _pickExportPath(String filename, Uint8List? bytes) async {
@@ -468,14 +490,20 @@ Future<String?> saveExportFileWithPicker({
     final destination = File(savePath);
     savedSourceInPlace = p.equals(destination.path, file.path);
     if (!savedSourceInPlace) {
-      if (!await canWriteExportFile(
-        destination.path,
-        platform: platform,
-        confirmOverwrite: confirmOverwrite,
-      )) {
-        return null;
+      if (platform == TargetPlatform.linux) {
+        try {
+          await writeStagedExport(
+            destination.path,
+            platform: platform,
+            confirmOverwrite: confirmOverwrite,
+            write: (staging) => file.copy(staging.path),
+          );
+        } on ExportCancelledException {
+          return null;
+        }
+      } else {
+        await file.copy(destination.path);
       }
-      await file.copy(destination.path);
     }
     return savePath;
   } finally {
