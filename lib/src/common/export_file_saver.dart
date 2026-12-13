@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
+import 'package:ffi/ffi.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_selector/file_selector.dart' show getSaveLocation;
 import 'package:flutter/services.dart';
@@ -419,21 +421,29 @@ Future<void> writeStagedExport(
       }
     }
 
-    final directory = await File(path).parent.createTemp('.axichat-');
-    final staging = File(p.join(directory.path, 'export.part'));
+    final (fd, staging) = _openExportFile(path);
+    final file = File(Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd');
+    posix.Stat? opened;
+    bool ownsStagingFile() {
+      final current = _exportFileIdentity(staging.path);
+      return current != null &&
+          current.device == opened?.deviceId &&
+          current.inode == opened?.inode;
+    }
+
     try {
-      const otherPermissions = posix.S_IRWXG | posix.S_IRWXO;
-      if ((await directory.stat()).mode & otherPermissions != 0) {
-        throw FileSystemException('Cannot secure export directory', path);
-      }
-      await staging.create(exclusive: true);
-      posix.chmod(staging.path, '600');
-      if ((await staging.stat()).mode & otherPermissions != 0) {
+      opened = Platform.isLinux
+          ? posix.stat(file.path)
+          : posix.lstat(staging.path);
+      if (opened.mode.mode & (posix.S_IRWXG | posix.S_IRWXO) != 0) {
         throw FileSystemException('Cannot secure export file', path);
       }
-      await write(staging);
+      await write(file);
+      if (!ownsStagingFile()) {
+        throw FileSystemException('Export staging file changed', path);
+      }
       if (original == null) {
-        posix.link(staging.path, path);
+        _publishNewExport(staging.path, path);
       } else {
         if (_exportFileIdentity(path) != original) {
           throw FileSystemException('Export destination changed', path);
@@ -441,8 +451,13 @@ Future<void> writeStagedExport(
         staging.renameSync(path);
       }
     } finally {
-      if (await staging.exists()) await staging.delete();
-      await directory.delete();
+      try {
+        if (ownsStagingFile()) staging.deleteSync();
+      } on FileSystemException {
+      } on posix.PosixException {
+      } finally {
+        posix.close(fd);
+      }
     }
   } on posix.PosixException catch (error) {
     throw FileSystemException(
@@ -451,6 +466,58 @@ Future<void> writeStagedExport(
       OSError(error.message, error.code),
     );
   }
+}
+
+(int, File) _openExportFile(String path) => using((arena) {
+  final template = p
+      .join(p.dirname(path), '.axichat-XXXXXX')
+      .toNativeUtf8(allocator: arena);
+  final mkstemp = ffi.DynamicLibrary.process()
+      .lookupFunction<
+        ffi.Int Function(ffi.Pointer<Utf8>),
+        int Function(ffi.Pointer<Utf8>)
+      >('mkstemp');
+  final fd = mkstemp(template);
+  if (fd < 0) {
+    throw posix.PosixException('Cannot create staging file', posix.errno());
+  }
+  return (fd, File(template.toDartString()));
+});
+
+void _publishNewExport(String staging, String destination) {
+  final library = ffi.DynamicLibrary.process();
+  if (library.providesSymbol('renameat2')) {
+    const atFdcwd = -100;
+    const renameNoReplace = 1;
+    final rename = library
+        .lookupFunction<
+          ffi.Int Function(
+            ffi.Int,
+            ffi.Pointer<Utf8>,
+            ffi.Int,
+            ffi.Pointer<Utf8>,
+            ffi.UnsignedInt,
+          ),
+          int Function(int, ffi.Pointer<Utf8>, int, ffi.Pointer<Utf8>, int)
+        >('renameat2');
+    final error = using((arena) {
+      final result = rename(
+        atFdcwd,
+        staging.toNativeUtf8(allocator: arena),
+        atFdcwd,
+        destination.toNativeUtf8(allocator: arena),
+        renameNoReplace,
+      );
+      return result == 0 ? 0 : posix.errno();
+    });
+    if (error == 0) return;
+    if (error != posix.ENOSYS &&
+        error != posix.EINVAL &&
+        error != posix.EOPNOTSUPP) {
+      throw posix.PosixException('Cannot publish export', error);
+    }
+  }
+  posix.link(staging, destination);
 }
 
 ({int device, int inode, int size, DateTime modified, DateTime changed})?
@@ -541,7 +608,7 @@ Future<String?> saveExportFileWithPicker({
             destination.path,
             platform: platform,
             confirmOverwrite: confirmOverwrite,
-            write: (staging) => file.copy(staging.path),
+            write: (staging) => file.openRead().pipe(staging.openWrite()),
           );
         } on ExportCancelledException {
           return null;
