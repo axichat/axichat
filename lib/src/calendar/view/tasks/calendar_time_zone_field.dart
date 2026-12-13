@@ -212,21 +212,20 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
           ),
           SizedBox(height: context.spacing.s),
         ],
-        Flexible(
+        Expanded(
           child: BlocBuilder<CalendarTimeZoneCubit, CalendarTimeZoneState>(
             builder: (context, state) =>
                 state.loadingCities && state.choices.isEmpty
-                ? const AxiProgressIndicator()
+                ? const Center(child: AxiProgressIndicator())
                 : state.choices.isEmpty
                 ? Padding(
                     padding: EdgeInsets.all(context.spacing.l),
                     child: Text(
-                      context.l10n.calendarTaskSearchEmptyNoResults,
+                      context.l10n.searchNoMatches,
                       style: context.textTheme.supporting,
                     ),
                   )
                 : ListView.builder(
-                    shrinkWrap: true,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: state.choices.length,

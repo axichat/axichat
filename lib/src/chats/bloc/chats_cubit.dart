@@ -27,6 +27,8 @@ part 'chats_cubit.freezed.dart';
 
 part 'chats_state.dart';
 
+enum ChatOpenResult { opened, cancelled, unavailable }
+
 enum ChatRouteIndex {
   main,
   search,
@@ -106,11 +108,16 @@ bool chatMatchesContactFolderRule({
 }
 
 class ChatsCubit extends Cubit<ChatsState> {
-  ChatsCubit({required XmppService xmppService, EmailService? emailService})
-    : _chatsService = xmppService,
-      _xmppService = xmppService,
-      _emailService = emailService,
-      super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
+  ChatsCubit({
+    required XmppService xmppService,
+    EmailService? emailService,
+    Future<bool>? Function(String currentChatId, String nextChatId)?
+    prepareChatSwitch,
+  }) : _prepareChatSwitch = prepareChatSwitch,
+       _chatsService = xmppService,
+       _xmppService = xmppService,
+       _emailService = emailService,
+       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
     _providerSpamMoveSubscription = emailService?.providerSpamMoveStream.listen(
       (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
     );
@@ -911,11 +918,26 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
+  final Future<bool>? Function(String currentChatId, String nextChatId)?
+  _prepareChatSwitch;
+
+  Future<bool>? _beforeSwitch(String nextChatId) {
+    final currentChatId = state.openJid;
+    if (currentChatId == null || currentChatId == nextChatId) return null;
+    return _prepareChatSwitch?.call(currentChatId, nextChatId);
+  }
+
   Future<void> openChat({
     required String jid,
     ChatRouteIndex? route,
     MessageTransport? composerTransport,
   }) async {
+    final navigation = state.navigation;
+    final permission = _beforeSwitch(jid);
+    if (permission != null &&
+        (!await permission || state.navigation != navigation)) {
+      return;
+    }
     _stageOpenChatUnreadBoundarySeed(jid);
     final openRoute = route ?? ChatRouteIndex.main;
     emit(
@@ -1147,11 +1169,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     required String messageReferenceId,
   }) async {
     final normalizedMessageReferenceId = messageReferenceId.trim();
-    if (normalizedMessageReferenceId.isEmpty) {
-      await openChat(jid: jid, route: ChatRouteIndex.main);
-      return;
-    }
     await openChat(jid: jid, route: ChatRouteIndex.main);
+    if (state.openJid != jid || normalizedMessageReferenceId.isEmpty) return;
     emit(
       state.copyWith(
         navigation: state.navigation.queuePendingOpenMessage(
@@ -1162,26 +1181,28 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  Future<bool> openFolderMessage(
+  Future<ChatOpenResult> openFolderMessage(
     FolderMessageItem item, {
     required bool Function() isFolderCurrent,
   }) async {
-    if (item.chatId.trim().isEmpty || !isFolderCurrent()) return false;
+    if (item.chatId.trim().isEmpty || !isFolderCurrent()) {
+      return ChatOpenResult.unavailable;
+    }
     final navigation = state.navigation;
     final Message? target;
     try {
       final chat = await _xmppService.loadChat(item.chatId);
       if (chat == null || chat.chatId != item.chatId || !isFolderCurrent()) {
-        return false;
+        return ChatOpenResult.unavailable;
       }
       if (item.chat case final displayedChat?
           when displayedChat.chatId != chat.chatId ||
               displayedChat.accountJid != chat.accountJid) {
-        return false;
+        return ChatOpenResult.unavailable;
       }
       if (item.message case final displayed?) {
         if (displayed.chatId != chat.chatId || displayed.stanzaID.isEmpty) {
-          return false;
+          return ChatOpenResult.unavailable;
         }
         final stored = await _xmppService.loadMessageByStanzaId(
           displayed.stanzaID,
@@ -1191,12 +1212,14 @@ class ChatsCubit extends Cubit<ChatsState> {
             stored.stanzaID != displayed.stanzaID ||
             stored.deltaAccountId != displayed.deltaAccountId ||
             stored.deltaMsgId != displayed.deltaMsgId) {
-          return false;
+          return ChatOpenResult.unavailable;
         }
         target = stored;
       } else {
         final reference = item.messageReferenceId.trim();
-        if (reference.isEmpty || !chat.defaultTransport.isXmpp) return false;
+        if (reference.isEmpty || !chat.defaultTransport.isXmpp) {
+          return ChatOpenResult.unavailable;
+        }
         final sessionId = _xmppService.createChatArchiveSession();
         try {
           target = await _xmppService
@@ -1212,9 +1235,9 @@ class ChatsCubit extends Cubit<ChatsState> {
         }
       }
     } on XmppException {
-      return false;
+      return ChatOpenResult.unavailable;
     } on TimeoutException {
-      return false;
+      return ChatOpenResult.unavailable;
     }
     if (target == null ||
         target.timestamp == null ||
@@ -1223,7 +1246,14 @@ class ChatsCubit extends Cubit<ChatsState> {
         target.chatId != item.chatId ||
         state.navigation != navigation ||
         !isFolderCurrent()) {
-      return false;
+      return ChatOpenResult.unavailable;
+    }
+    final permission = _beforeSwitch(item.chatId);
+    if (permission != null &&
+        (!await permission ||
+            state.navigation != navigation ||
+            !isFolderCurrent())) {
+      return ChatOpenResult.cancelled;
     }
     _stageOpenChatUnreadBoundarySeed(item.chatId);
     emit(
@@ -1238,10 +1268,10 @@ class ChatsCubit extends Cubit<ChatsState> {
       ),
     );
     await _chatsService.openChat(item.chatId);
-    return true;
+    return ChatOpenResult.opened;
   }
 
-  Future<bool> openStoredEmailMessage({
+  Future<ChatOpenResult> openStoredEmailMessage({
     required String chatId,
     required String stanzaId,
     required int deltaAccountId,
@@ -1249,7 +1279,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (chatId.trim().isEmpty ||
         stanzaId.trim().isEmpty ||
         deltaAccountId <= 0) {
-      return false;
+      return ChatOpenResult.unavailable;
     }
     final previousNavigation = state.navigation;
     try {
@@ -1264,15 +1294,24 @@ class ChatsCubit extends Cubit<ChatsState> {
           message.timestamp == null ||
           message.retracted ||
           await _xmppService.loadChat(chatId) == null) {
-        return false;
+        return ChatOpenResult.unavailable;
       }
-      if (state.navigation != previousNavigation) return false;
+      if (state.navigation != previousNavigation) {
+        return ChatOpenResult.unavailable;
+      }
+      final permission = _beforeSwitch(chatId);
+      if (permission != null &&
+          (!await permission || state.navigation != previousNavigation)) {
+        return ChatOpenResult.cancelled;
+      }
       _stageOpenChatUnreadBoundarySeed(chatId);
       await _chatsService.openChat(chatId);
     } on XmppException {
-      return false;
+      return ChatOpenResult.unavailable;
     }
-    if (state.navigation != previousNavigation) return false;
+    if (state.navigation != previousNavigation) {
+      return ChatOpenResult.unavailable;
+    }
     emit(
       state.copyWith(
         navigation: state.navigation
@@ -1285,7 +1324,7 @@ class ChatsCubit extends Cubit<ChatsState> {
             ),
       ),
     );
-    return true;
+    return ChatOpenResult.opened;
   }
 
   void clearPendingOpenMessageSelection({required int requestId}) {
@@ -1330,6 +1369,12 @@ class ChatsCubit extends Cubit<ChatsState> {
     final chat = _chatFor(jid);
     if (chat == null || !chat.defaultTransport.isEmail) {
       await openChat(jid: jid);
+      return;
+    }
+    final navigation = state.navigation;
+    final permission = _beforeSwitch(jid);
+    if (permission != null &&
+        (!await permission || state.navigation != navigation)) {
       return;
     }
     _stageOpenChatUnreadBoundarySeed(jid);

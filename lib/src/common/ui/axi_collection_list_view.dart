@@ -18,10 +18,11 @@ Future<bool> revealAxiCollectionItem({
   while (context.mounted &&
       collectionController.isFocusRequestCurrent(itemKey)) {
     final targetContext = collectionController.itemContext(itemKey);
-    if (targetContext != null &&
-        targetContext.mounted &&
-        _laidOutItem(targetContext) != null) {
-      await Scrollable.ensureVisible(targetContext);
+    final target = targetContext != null && targetContext.mounted
+        ? _laidOutItem(targetContext)
+        : null;
+    if (target != null) {
+      target.showOnScreen();
       return context.mounted &&
           collectionController.isFocusRequestCurrent(itemKey);
     }

@@ -200,6 +200,16 @@ class DraftComposerView extends StatelessWidget {
     );
     final onAutosaveChanged = this.onAutosaveChanged;
 
+    final panel = presentation == DraftComposerPresentation.standalone;
+    final sendButton = _DraftSendButton(
+      readyToSend: readyToSend,
+      sending: sending,
+      disabledReason: disabledSendReason,
+      onPressed: sending ? null : onSendPressed,
+      contextMenuActions: sending
+          ? const <AxiMenuAction>[]
+          : sendContextMenuActions,
+    );
     final prefix = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,16 +330,7 @@ class DraftComposerView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SizedBox(width: spacing.s),
-                  _DraftSendButton(
-                    readyToSend: readyToSend,
-                    sending: sending,
-                    disabledReason: disabledSendReason,
-                    onPressed: sending ? null : onSendPressed,
-                    contextMenuActions: sending
-                        ? const <AxiMenuAction>[]
-                        : sendContextMenuActions,
-                  ),
+                  if (!panel) ...[SizedBox(width: spacing.s), sendButton],
                 ],
               ),
               if (showSendBlockerMessage && sendBlockerMessage != null)
@@ -376,22 +377,30 @@ class DraftComposerView extends StatelessWidget {
       child: Semantics(
         label: l10n.draftMessageSemantics,
         textField: true,
-        child: AxiTextFormField(
-          variant: AxiInputVariant.ghost,
-          controller: bodyController,
-          focusNode: bodyFocusNode,
-          undoController: bodyUndoController,
-          readOnly: !enabled,
-          retainInputConnectionOnReadOnly: true,
-          minLines: 2,
-          maxLines: null,
-          padding: fieldPadding,
-          scrollPhysics: presentation.fillsViewport
-              ? const NeverScrollableScrollPhysics()
-              : null,
-          textInputAction: TextInputAction.newline,
-          placeholder: Text(l10n.draftMessageHint),
-          groupId: tapRegionGroup,
+        child: LayoutBuilder(
+          builder: (context, bounds) => AxiTextFormField(
+            variant: AxiInputVariant.ghost,
+            constraints: panel
+                ? BoxConstraints.tightFor(
+                    height: math.max(0, bounds.maxHeight - spacing.s * 2),
+                  )
+                : null,
+            controller: bodyController,
+            focusNode: bodyFocusNode,
+            undoController: bodyUndoController,
+            readOnly: !enabled,
+            retainInputConnectionOnReadOnly: true,
+            expands: panel,
+            minLines: panel ? null : 2,
+            maxLines: null,
+            padding: fieldPadding,
+            scrollPhysics: presentation.fillsViewport
+                ? const NeverScrollableScrollPhysics()
+                : null,
+            textInputAction: TextInputAction.newline,
+            placeholder: Text(l10n.draftMessageHint),
+            groupId: tapRegionGroup,
+          ),
         ),
       ),
     );
@@ -480,6 +489,7 @@ class DraftComposerView extends StatelessWidget {
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.commonSave),
                     ),
+                  if (panel) sendButton,
                 ],
               ),
               if (onAutosaveChanged != null &&
@@ -500,7 +510,36 @@ class DraftComposerView extends StatelessWidget {
       children: [prefix, body, bodyTools, forwarded],
     );
     final Widget composer;
-    if (presentation.fillsViewport) {
+    if (panel) {
+      composer = Column(
+        children: [
+          Expanded(
+            child: CustomScrollView(
+              primary: false,
+              slivers: [
+                SliverToBoxAdapter(child: prefix),
+                SliverLayoutBuilder(
+                  builder: (context, constraints) => SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: math.max(
+                        context.sizing.inputHeight * 2,
+                        constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent -
+                            context.sizing.iconButtonTapTarget,
+                      ),
+                      child: body,
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(child: bodyTools),
+                SliverToBoxAdapter(child: forwarded),
+              ],
+            ),
+          ),
+          suffix,
+        ],
+      );
+    } else if (presentation.fillsViewport) {
       composer = SizedBox(
         height: minimumContentHeight,
         child: AxiPinnedScrollView(

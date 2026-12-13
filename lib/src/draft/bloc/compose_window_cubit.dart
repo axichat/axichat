@@ -14,142 +14,82 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
   ComposeWindowCubit() : super(const ComposeWindowState());
 
   int _nextId = 0;
-  int _nextSession = 0;
 
   int openDraft({required ComposeDraftSeed seed}) {
-    final draftId = seed.id;
-    if (draftId != null) {
-      final openWindow = showOpenDraft(draftId);
-      if (openWindow != null) return openWindow;
-      final existingIndex = state.windows.indexWhere(
-        (entry) => entry.draftId == draftId,
-      );
-      if (existingIndex != -1) {
-        final windows = List<ComposeWindowEntry>.of(state.windows);
-        final existing = windows.removeAt(existingIndex);
-        windows.add(
-          existing.copyWith(
-            view: ComposeWindowView.normal,
-            seed: seed,
-            session: _nextSession++,
-          ),
-        );
-        emit(ComposeWindowState(windows: windows));
-        return existing.id;
-      }
+    if (seed.id case final draftId?) {
+      final existing = showOpenDraft(draftId);
+      if (existing != null) return existing;
     }
-    final entry = ComposeWindowEntry(
-      id: _nextId++,
-      view: ComposeWindowView.normal,
-      seed: seed,
-      draftId: draftId,
-      session: _nextSession++,
+    final tab = ComposeWindowEntry(id: _nextId++, seed: seed, draftId: seed.id);
+    emit(
+      ComposeWindowState(windows: [...state.windows, tab], activeId: tab.id),
     );
-    emit(ComposeWindowState(windows: [...state.windows, entry]));
-    return entry.id;
+    return tab.id;
   }
 
   int? showOpenDraft(int draftId) {
-    final index = state.windows.indexWhere(
-      (entry) => entry.draftId == draftId && !entry.isMinimized,
-    );
-    if (index == -1) return null;
-    final windows = List<ComposeWindowEntry>.of(state.windows);
-    final entry = windows.removeAt(index);
-    emit(ComposeWindowState(windows: windows..add(entry)));
-    return entry.id;
+    for (final tab in state.windows) {
+      if (tab.draftId != draftId) continue;
+      select(tab.id);
+      return tab.id;
+    }
+    return null;
   }
 
-  void recordDraft(int windowId, int draftId, {required DateTime modifiedAt}) =>
-      _updateWindow(
-        windowId,
-        (entry) => entry.copyWith(draftId: draftId, lastSavedAt: modifiedAt),
-      );
+  void select(int id) {
+    if (!state.windows.any((tab) => tab.id == id)) return;
+    emit(ComposeWindowState(windows: state.windows, activeId: id));
+  }
 
-  void minimize(int id) => _updateWindow(
-    id,
-    (entry) => entry.copyWith(view: ComposeWindowView.minimized),
-  );
+  void minimize(int id) {
+    if (state.activeId != id) return;
+    emit(
+      ComposeWindowState(windows: state.windows, activeId: id, minimized: true),
+    );
+  }
 
-  void restoreDraft({required int windowId, required ComposeDraftSeed seed}) {
-    final index = state.windows.indexWhere((entry) => entry.id == windowId);
-    if (index == -1) return;
-    final current = state.windows[index];
-    final currentDraftId = current.draftId;
-    final restoredDraftId = seed.id;
-    if (currentDraftId == null ||
-        restoredDraftId == null ||
-        currentDraftId != restoredDraftId) {
-      throw StateError('A compose window cannot change draft identity.');
+  void recordDraft(int windowId, int draftId, {required DateTime modifiedAt}) {
+    final index = state.windows.indexWhere((tab) => tab.id == windowId);
+    if (index < 0) return;
+    final tab = state.windows[index];
+    if ((tab.draftId != null && tab.draftId != draftId) ||
+        state.windows.any(
+          (other) => other.id != windowId && other.draftId == draftId,
+        )) {
+      throw StateError('A draft must belong to exactly one live editor.');
     }
-    if (!current.isMinimized) return;
-    final windows = List<ComposeWindowEntry>.of(state.windows)..removeAt(index);
-    windows.add(
-      current.copyWith(
-        view: ComposeWindowView.normal,
-        seed: seed,
-        session: _nextSession++,
+    final windows = List.of(state.windows);
+    windows[index] = ComposeWindowEntry(
+      id: windowId,
+      seed: tab.seed,
+      draftId: draftId,
+      lastSavedAt: modifiedAt,
+    );
+    emit(
+      ComposeWindowState(
+        windows: windows,
+        activeId: state.activeId,
+        minimized: state.minimized,
       ),
     );
-    emit(ComposeWindowState(windows: windows));
   }
 
-  void toggleExpanded(int id) => _updateWindow(
-    id,
-    (entry) => entry.copyWith(
-      view: entry.isExpanded
-          ? ComposeWindowView.normal
-          : ComposeWindowView.expanded,
-    ),
-  );
-
-  void closeWindow(int id) => emit(
-    ComposeWindowState(
-      windows: state.windows.where((entry) => entry.id != id).toList(),
-    ),
-  );
-
-  void closeMissingMinimizedDrafts(Set<int> availableDraftIds) {
-    final windows = state.windows
-        .where((entry) {
-          final draftId = entry.draftId;
-          return !entry.isMinimized ||
-              draftId == null ||
-              availableDraftIds.contains(draftId);
-        })
-        .toList(growable: false);
-    if (windows.length != state.windows.length) {
-      emit(ComposeWindowState(windows: windows));
-    }
-  }
-
-  void updateOffset(int id, Offset offset) =>
-      _updateWindow(id, (entry) => entry.copyWith(offset: offset));
-
-  void _updateWindow(
-    int id,
-    ComposeWindowEntry Function(ComposeWindowEntry) update,
-  ) {
-    var changed = false;
-    final next = state.windows.map((entry) {
-      if (entry.id != id) {
-        return entry;
-      }
-      final updated = update(entry);
-      if (updated != entry) {
-        changed = true;
-      }
-      return updated;
-    }).toList();
-    if (!changed) {
+  void closeWindow(int id) {
+    final index = state.windows.indexWhere((tab) => tab.id == id);
+    if (index < 0) return;
+    final windows = List.of(state.windows)..removeAt(index);
+    if (windows.isEmpty) {
+      emit(const ComposeWindowState());
       return;
     }
-    emit(ComposeWindowState(windows: next));
-  }
-
-  @override
-  Future<void> close() async {
-    emit(const ComposeWindowState());
-    await super.close();
+    emit(
+      ComposeWindowState(
+        windows: windows,
+        activeId: state.activeId == id
+            ? windows[index.clamp(0, windows.length - 1)].id
+            : state.activeId,
+        minimized: state.minimized,
+      ),
+    );
   }
 }

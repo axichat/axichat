@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,11 +12,13 @@ class AxiTooltip extends StatelessWidget {
     required this.builder,
     required this.child,
     this.triggerMode,
+    this.preferTrailing = false,
   });
 
   final WidgetBuilder builder;
   final Widget child;
   final TooltipTriggerMode? triggerMode;
+  final bool preferTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +36,26 @@ class AxiTooltip extends StatelessWidget {
         : context.textTheme.muted;
     final plainText = _plainText(content);
     final bool hasPlainText = plainText != null;
+    final spacing = context.spacing;
+    final direction = Directionality.of(context);
     return Tooltip(
+      positionDelegate: preferTrailing
+          ? (position) {
+              final tip = position.tooltipSize;
+              final overlay = position.overlaySize;
+              final offset = position.targetSize.width / 2 + spacing.m;
+              final left = direction == TextDirection.ltr
+                  ? position.target.dx + offset
+                  : position.target.dx - offset - tip.width;
+              return Offset(
+                left.clamp(0.0, math.max(0.0, overlay.width - tip.width)),
+                (position.target.dy - tip.height / 2).clamp(
+                  0.0,
+                  math.max(0.0, overlay.height - tip.height),
+                ),
+              );
+            }
+          : null,
       triggerMode: triggerMode,
       richMessage: hasPlainText ? null : _richSpan(content, textStyle),
       message: hasPlainText ? plainText : null,
@@ -42,7 +65,7 @@ class AxiTooltip extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.popover,
         borderRadius: radius,
-        border: Border.all(color: colors.border),
+        border: Border.fromBorderSide(context.borderSide),
       ),
       textStyle: textStyle,
       child: child,

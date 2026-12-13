@@ -96,8 +96,8 @@ class _CalendarEventWidgetState extends State<CalendarEventWidget>
     final endTime = startTime.add(duration);
 
     return context.l10n.commonRangeLabel(
-      TimeFormatter.formatTime(startTime),
-      TimeFormatter.formatTime(endTime),
+      TimeFormatter.formatLocalTime(context, startTime),
+      TimeFormatter.formatLocalTime(context, endTime),
     );
   }
 

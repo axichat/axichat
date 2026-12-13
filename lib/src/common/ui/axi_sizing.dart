@@ -89,6 +89,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.navigationRailCollapsedWidth,
     required this.navigationRailExpandedWidth,
     required this.desktopPrimaryPaneMinWidth,
+    required this.desktopListMaxWidth,
     required this.desktopPrimaryPaneMaxWidth,
     required this.desktopSecondaryPaneMinWidth,
     required this.desktopPaneResizeHandleWidth,
@@ -196,6 +197,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double navigationRailCollapsedWidth;
   final double navigationRailExpandedWidth;
   final double desktopPrimaryPaneMinWidth;
+  final double desktopListMaxWidth;
   final double desktopPrimaryPaneMaxWidth;
   final double desktopSecondaryPaneMinWidth;
   final double desktopPaneResizeHandleWidth;
@@ -302,6 +304,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? navigationRailCollapsedWidth,
     double? navigationRailExpandedWidth,
     double? desktopPrimaryPaneMinWidth,
+    double? desktopListMaxWidth,
     double? desktopPrimaryPaneMaxWidth,
     double? desktopSecondaryPaneMinWidth,
     double? desktopPaneResizeHandleWidth,
@@ -445,6 +448,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           navigationRailExpandedWidth ?? this.navigationRailExpandedWidth,
       desktopPrimaryPaneMinWidth:
           desktopPrimaryPaneMinWidth ?? this.desktopPrimaryPaneMinWidth,
+      desktopListMaxWidth: desktopListMaxWidth ?? this.desktopListMaxWidth,
       desktopPrimaryPaneMaxWidth:
           desktopPrimaryPaneMaxWidth ?? this.desktopPrimaryPaneMaxWidth,
       desktopSecondaryPaneMinWidth:
@@ -548,6 +552,7 @@ const AxiSizing axiSizing = AxiSizing(
   navigationRailCollapsedWidth: 72,
   navigationRailExpandedWidth: 216,
   desktopPrimaryPaneMinWidth: 240,
+  desktopListMaxWidth: 800,
   desktopPrimaryPaneMaxWidth: 480,
   desktopSecondaryPaneMinWidth: 360,
   desktopPaneResizeHandleWidth: 20,
@@ -563,8 +568,8 @@ const AxiSizing axiSizing = AxiSizing(
   calendarSidebarMinWidth: 220,
   compactPaneEdgeSwipeWidth: 20,
   profileCompactMaxWidth: 500,
-  profileWideSidebarMinWidth: 340,
-  profileWideSidebarMaxWidth: 460,
+  profileWideSidebarMinWidth: 240,
+  profileWideSidebarMaxWidth: 280,
   profileWideSettingsMinWidth: 300,
   profileHeaderCompactMaxWidth: 320,
   profileHeaderWideMaxWidth: 420,
@@ -590,7 +595,7 @@ const AxiSizing axiCompactSizing = AxiSizing(
   chatTileMinHeight: 48,
   chatMessageMaxWidth: 720,
   attachmentPreviewExtent: 64,
-  attachmentGalleryTileMaxCrossAxisExtent: 192,
+  attachmentGalleryTileMaxCrossAxisExtent: 256,
   attachmentGalleryTileAspectRatio: 1,
   appBarHeight: 48,
   appBarElevation: 0,
@@ -621,8 +626,9 @@ const AxiSizing axiCompactSizing = AxiSizing(
   statusDotPulseExtent: 20,
   statusIndicatorMinHeight: 24,
   navigationRailCollapsedWidth: 56,
-  navigationRailExpandedWidth: 176,
+  navigationRailExpandedWidth: 216,
   desktopPrimaryPaneMinWidth: 240,
+  desktopListMaxWidth: 800,
   desktopPrimaryPaneMaxWidth: 480,
   desktopSecondaryPaneMinWidth: 360,
   desktopPaneResizeHandleWidth: 20,
@@ -638,8 +644,8 @@ const AxiSizing axiCompactSizing = AxiSizing(
   calendarSidebarMinWidth: 192,
   compactPaneEdgeSwipeWidth: 20,
   profileCompactMaxWidth: 500,
-  profileWideSidebarMinWidth: 340,
-  profileWideSidebarMaxWidth: 460,
+  profileWideSidebarMinWidth: 240,
+  profileWideSidebarMaxWidth: 280,
   profileWideSettingsMinWidth: 300,
   profileHeaderCompactMaxWidth: 320,
   profileHeaderWideMaxWidth: 420,

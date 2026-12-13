@@ -44,7 +44,7 @@ class AccessibilityFindActionButton extends StatelessWidget {
         LucideIcons.lifeBuoy,
         size: context.sizing.iconButtonIconSize,
       ),
-      child: ShortcutHint(shortcut: shortcut, dense: true),
+      child: ShortcutHint(shortcut: shortcut),
     );
   }
 }

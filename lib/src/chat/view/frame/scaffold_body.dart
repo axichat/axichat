@@ -7,7 +7,6 @@ final _selectionSpacerTimestamp = DateTime.fromMillisecondsSinceEpoch(
   0,
   isUtc: true,
 );
-const _composerOverlaySpacerMessageId = '__composer_overlay_spacer__';
 const _emptyStateMessageId = '__empty_state__';
 const _unreadDividerMessageId = ChatBloc.unreadDividerScrollTargetMessageId;
 
@@ -590,7 +589,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                   loadingCapReached: owner._chatTimelineLoadingCapReached,
                   isEmailBacked: isEmailBacked,
                   hasMessages: filteredItems.isNotEmpty,
-                  searchLabel: context.l10n.chatEmptySearch,
+                  searchLabel: context.l10n.chatSearchNoMatches,
                   timedOutEmailLabel:
                       context.l10n.chatEmailLoadTimedOutEmptyMessages,
                   emptyLabel: context.l10n.chatEmptyMessages,
@@ -661,16 +660,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                   .whereType<ChatTimelineMessageItem>()
                   .where((item) => item.id == focusedMessage.stanzaID)
                   .firstOrNull;
-        final composerOverlaySpacer = ChatTimelineComposerOverlaySpacerItem(
-          id: _composerOverlaySpacerMessageId,
-          createdAt: _selectionSpacerTimestamp,
-        );
         final mainTimelineItems = loadingMessages
             ? const <ChatTimelineItem>[]
             : <ChatTimelineItem>[
-                if (!searchFiltering) composerOverlaySpacer,
                 ...timelineItems,
-                if (searchFiltering) composerOverlaySpacer,
                 if (chatEntity?.type == ChatType.chat &&
                     !isLinkedChat &&
                     !searchFiltering &&
@@ -1503,7 +1496,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onUserScrollIntent: owner._handleTimelineUserScrollIntent,
                   messageKeys: owner._messageKeys,
                   bubbleWidthByMessageId: owner._bubbleWidthByMessageId,
-                  shouldAnimateMessage: owner._shouldAnimateMessage,
+                  takeMessageArrival: owner._pendingMessageArrivals.remove,
                   isPinnedMessage: isPinnedMessage,
                   isPinActionActiveMessage: isPinActionActiveMessage,
                   canTogglePinMessage: canTogglePinMessage,

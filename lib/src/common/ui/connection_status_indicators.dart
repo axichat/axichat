@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
@@ -103,7 +103,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
             _ => _CapabilityLevel.offline,
           };
     return _CapabilityStatusData(
-      icon: LucideIcons600.messageCircle,
+      icon: LucideIcons400.messageCircle,
       label: l10n.sessionCapabilityChat,
       status: _chatStatusLabel(l10n),
       level: level,
@@ -113,7 +113,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
   _CapabilityStatusData _emailStatusData(AppLocalizations l10n) {
     final level = _emailLevel();
     return _CapabilityStatusData(
-      icon: LucideIcons600.mail,
+      icon: LucideIcons400.mail,
       label: l10n.sessionCapabilityEmail,
       status: _emailStatusLabel(l10n),
       level: level,
@@ -201,20 +201,24 @@ class _CapabilityStatus extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _StatusDot(
-              color: fill,
-              icon: data.icon,
-              pulsing:
-                  data.level == _CapabilityLevel.ready &&
-                  !context.reduceOrnamentalMotion,
-              transitionDuration: baseAnimationDuration,
-              pulseDuration: context.motion.statusPulseDuration,
-              pulsePauseDuration: context.motion.statusPulsePauseDuration,
-              haloOpacity: context.motion.statusPulseHaloOpacity,
-              maxScale: context.motion.statusPulseMaxScale,
+            AxiTooltip(
+              builder: (_) => Text(data.semanticsLabel),
+              child: _StatusDot(
+                color: fill,
+                icon: data.icon,
+                pulsing:
+                    data.level == _CapabilityLevel.ready &&
+                    !context.reduceOrnamentalMotion,
+                transitionDuration: baseAnimationDuration,
+                pulseDuration: context.motion.statusPulseDuration,
+                pulsePauseDuration: context.motion.statusPulsePauseDuration,
+                haloOpacity: context.motion.statusPulseHaloOpacity,
+                maxScale: context.motion.statusPulseMaxScale,
+              ),
             ),
             Flexible(
               child: AnimatedSwitcher(
+                key: ValueKey(showTransportLabel),
                 duration: baseAnimationDuration,
                 reverseDuration: baseAnimationDuration,
                 switchInCurve: Curves.easeInOutCubic,
@@ -279,10 +283,17 @@ class _CapabilityStatusText extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (showTransportLabel)
-            Text(data.label, style: context.textTheme.small.strong),
+            Text(
+              data.label,
+              style: context.textTheme.small.strong,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           if (data.showsStatus)
             Text(
               data.status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: context.textTheme.small.strong.copyWith(
                 color: _statusTextColorForLevel(
                   data.level,

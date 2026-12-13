@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:collection';
 import 'dart:math' as math;
+
+import 'dart:ui' show clampDouble;
 
 import 'package:flutter/widgets.dart';
 
+import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
 class TaskPopoverLayout {
@@ -14,11 +16,6 @@ class TaskPopoverLayout {
   final Offset topLeft;
   final double maxHeight;
 }
-
-TaskPopoverLayout defaultTaskPopoverLayout() => const TaskPopoverLayout(
-  topLeft: Offset.zero,
-  maxHeight: calendarTaskPopoverFallbackHeight,
-);
 
 TaskPopoverLayout calculateTaskPopoverLayout({
   required Rect bounds,
@@ -29,10 +26,10 @@ TaskPopoverLayout calculateTaskPopoverLayout({
   double bottomInset = 0,
   double dropdownWidth = calendarTaskPopoverWidth,
   double dropdownMaxHeight = calendarGridPopoverMaxHeight,
-  double minimumHeight = calendarTaskPopoverMinHeight,
 }) {
-  final double usableLeft = screenMargin;
-  final double usableRight = screenSize.width - screenMargin;
+  final double usableLeft = safePadding.left + screenMargin;
+  final double usableRight =
+      screenSize.width - safePadding.right - screenMargin;
   final double usableTop = safePadding.top + screenMargin;
   final double usableBottom =
       screenSize.height - safePadding.bottom - bottomInset - screenMargin;
@@ -50,109 +47,67 @@ TaskPopoverLayout calculateTaskPopoverLayout({
     placeOnRight = rightSpace >= leftSpace;
   }
 
-  double effectiveMaxHeight = dropdownMaxHeight;
-  if (usableHeight <= 0) {
-    effectiveMaxHeight = minimumHeight;
-  } else {
-    effectiveMaxHeight = math.min(dropdownMaxHeight, usableHeight);
-    if (effectiveMaxHeight < minimumHeight) {
-      effectiveMaxHeight = usableHeight;
-    }
-  }
-
-  final double halfHeight = effectiveMaxHeight / 2;
-  final double triggerCenterY = bounds.top + (bounds.height / 2);
-  final double clampedCenterY = triggerCenterY.clamp(
-    usableTop + halfHeight,
-    usableBottom - halfHeight,
+  final height = math.min(dropdownMaxHeight, usableHeight);
+  final top = clampDouble(
+    bounds.center.dy - height / 2,
+    usableTop,
+    math.max(usableTop, usableBottom - height),
   );
-
-  double top = clampedCenterY - halfHeight;
-  if (top < usableTop) {
-    top = usableTop;
-  }
-  if (top + effectiveMaxHeight > usableBottom) {
-    top = usableBottom - effectiveMaxHeight;
-  }
 
   double left = placeOnRight
       ? bounds.right + popoverGap
       : bounds.left - dropdownWidth - popoverGap;
-  left = left.clamp(usableLeft, usableRight - dropdownWidth);
-
-  return TaskPopoverLayout(
-    topLeft: Offset(left, top),
-    maxHeight: effectiveMaxHeight,
+  left = left.clamp(
+    usableLeft,
+    math.max(usableLeft, usableRight - dropdownWidth),
   );
+
+  return TaskPopoverLayout(topLeft: Offset(left, top), maxHeight: height);
 }
 
-class TaskPopoverController extends ChangeNotifier {
-  final Map<String, TaskPopoverLayout> _layouts = {};
+class TaskPopoverLayoutDelegate extends SingleChildLayoutDelegate {
+  const TaskPopoverLayoutDelegate({
+    required this.anchor,
+    required this.gap,
+    required this.margin,
+  });
 
-  String? _activeTaskId;
-
-  UnmodifiableMapView<String, TaskPopoverLayout> get layouts =>
-      UnmodifiableMapView(_layouts);
-  String? get activeTaskId => _activeTaskId;
-
-  TaskPopoverLayout layoutFor(String taskId) =>
-      _layouts[taskId] ?? defaultTaskPopoverLayout();
-
-  void setLayout(String taskId, TaskPopoverLayout layout) {
-    final TaskPopoverLayout? current = _layouts[taskId];
-    if (current != null &&
-        current.topLeft == layout.topLeft &&
-        current.maxHeight == layout.maxHeight) {
-      return;
-    }
-    _layouts[taskId] = layout;
-    notifyListeners();
-  }
-
-  void removeLayout(String taskId) {
-    if (_layouts.remove(taskId) != null) {
-      notifyListeners();
-    }
-  }
-
-  Iterable<String> cleanupLayouts(Set<String> activeTaskIds) {
-    final removed = <String>[];
-    final keys = List<String>.from(_layouts.keys);
-    for (final id in keys) {
-      if (!activeTaskIds.contains(id)) {
-        if (_activeTaskId == id) {
-          continue;
-        }
-        _layouts.remove(id);
-        removed.add(id);
-      }
-    }
-    if (removed.isNotEmpty) {
-      notifyListeners();
-    }
-    return removed;
-  }
-
-  bool isPopoverOpen(String taskId) => _activeTaskId == taskId;
-
-  void activate(String taskId, TaskPopoverLayout layout) {
-    _layouts[taskId] = layout;
-    _activeTaskId = taskId;
-    notifyListeners();
-  }
-
-  void deactivate() {
-    if (_activeTaskId == null) {
-      return;
-    }
-    _activeTaskId = null;
-    notifyListeners();
-  }
+  final Rect anchor;
+  final double gap;
+  final double margin;
 
   @override
-  void dispose() {
-    _layouts.clear();
-    _activeTaskId = null;
-    super.dispose();
-  }
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(EdgeInsets.all(margin));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) =>
+      calculateTaskPopoverLayout(
+        bounds: anchor,
+        screenSize: size,
+        safePadding: EdgeInsets.zero,
+        screenMargin: margin,
+        popoverGap: gap,
+        dropdownWidth: childSize.width,
+        dropdownMaxHeight: childSize.height,
+      ).topLeft;
+
+  @override
+  bool shouldRelayout(TaskPopoverLayoutDelegate oldDelegate) =>
+      oldDelegate.anchor != anchor ||
+      oldDelegate.gap != gap ||
+      oldDelegate.margin != margin;
+}
+
+class TaskPopoverController extends ValueNotifier<Rect> {
+  TaskPopoverController({
+    required this.taskId,
+    required this.opener,
+    required Rect anchor,
+  }) : super(anchor);
+
+  final String taskId;
+  final FocusNode opener;
+  final close = EditTaskCloseController();
+  final portal = OverlayPortalController()..show();
 }

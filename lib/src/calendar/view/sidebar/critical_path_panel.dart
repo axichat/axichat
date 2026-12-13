@@ -1608,6 +1608,7 @@ Future<String?> promptCriticalPathName({
   final FocusNode focusNode = FocusNode();
   final GlobalKey<ShadFormState> formKey = GlobalKey<ShadFormState>();
   final result = await showAdaptiveBottomSheet<String>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     preferDialogOnMobile: true,

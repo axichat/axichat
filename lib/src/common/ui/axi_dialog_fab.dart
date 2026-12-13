@@ -3,7 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import 'ui.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 
 class AxiDialogFab extends StatelessWidget {
   const AxiDialogFab({
@@ -20,7 +20,7 @@ class AxiDialogFab extends StatelessWidget {
   final String? disabledReason;
   final IconData iconData;
   final String label;
-  final WidgetBuilder dialogBuilder;
+  final Widget Function() dialogBuilder;
   final bool barrierDismissible;
 
   @override
@@ -30,12 +30,14 @@ class AxiDialogFab extends StatelessWidget {
       disabledReason: disabledReason,
       iconData: iconData,
       text: label,
-      onPressed: () => showFadeScaleDialog(
-        context: context,
-        useRootNavigator: true,
-        builder: dialogBuilder,
-        barrierDismissible: barrierDismissible,
-      ),
+      onPressed: () {
+        final dialog = dialogBuilder();
+        showFadeScaleDialog<void>(
+          context: context,
+          builder: (_) => dialog,
+          barrierDismissible: barrierDismissible,
+        );
+      },
     );
   }
 }

@@ -152,16 +152,11 @@ class _ExternalEmailAccountList extends StatelessWidget {
                       management.action == ExternalEmailAccountAction.idle
                       ? () => onEdit(account)
                       : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: spacing.xs,
-                    children: [
-                      Text(
-                        account.address,
-                        style: context.textTheme.accountLabel,
-                      ),
-                      _ExternalEmailAccountStatusChip(status: account.status),
-                    ],
+                  child: AxiAccountStatusLabel(
+                    address: account.address,
+                    status: _ExternalEmailAccountStatusChip(
+                      status: account.status,
+                    ),
                   ),
                 ),
             ],
@@ -301,7 +296,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       _imapSecurity = EmailServerSecurity.tls;
       _smtpSecurity = EmailServerSecurity.tls;
       _sharedCredentials = true;
-      _advanced = false;
+      _advanced = provider == ExternalEmailProvider.other;
       _setupMode = provider == ExternalEmailProvider.other
           ? ExternalEmailSetupMode.manual
           : ExternalEmailSetupMode.preset;
@@ -392,6 +387,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         _provider = ExternalEmailProvider.other;
         _setupMode = ExternalEmailSetupMode.manual;
       }
+      _advanced = _setupMode == ExternalEmailSetupMode.manual;
     }
   }
 
@@ -556,20 +552,25 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                   style: context.textTheme.pageTitle,
                 ),
               ),
-            for (final option in ExternalEmailProvider.values)
-              AxiListButton(
-                onPressed: () => _selectProvider(option),
-                leading: _EmailProviderIcon(provider: option),
-                trailing: Icon(
-                  LucideIcons.chevronRight,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
-                ),
-                child: Text(
-                  option.label(context.l10n),
-                  style: context.textTheme.accountLabel,
-                ),
-              ),
+            _EmailSetupColumns(
+              runSpacing: spacing.xs,
+              children: [
+                for (final option in ExternalEmailProvider.values)
+                  AxiListButton(
+                    onPressed: () => _selectProvider(option),
+                    leading: _EmailProviderIcon(provider: option),
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      size: context.sizing.menuItemIconSize,
+                      color: context.colorScheme.mutedForeground,
+                    ),
+                    child: Text(
+                      option.setupLabel(context.l10n),
+                      style: context.textTheme.accountLabel,
+                    ),
+                  ),
+              ],
+            ),
             SizedBox(height: spacing.s),
             AxiButton.outline(
               onPressed: widget.onCancel,
@@ -610,14 +611,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                     children: [
                       _EmailProviderIcon(provider: value),
                       SizedBox(width: context.spacing.s),
-                      Flexible(child: Text(value.label(context.l10n))),
+                      Flexible(child: Text(value.setupLabel(context.l10n))),
                     ],
                   ),
                   options: [
                     for (final option in ExternalEmailProvider.values)
                       AxiDropdownOption(
                         value: option,
-                        label: option.label(context.l10n),
+                        label: option.setupLabel(context.l10n),
                         leading: _EmailProviderIcon(provider: option),
                       ),
                   ],
@@ -646,7 +647,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                           : (_) => _passwordFocusNode.requestFocus(),
                       error: _addressError(_addressController.text),
                       validator: _validateAddressSyntax,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => setState(() {
+                        if (_validationFailure ==
+                            ExternalEmailAccountFailure.invalidAddress) {
+                          _validationFailure = null;
+                        }
+                      }),
                       autofillHints: const <String>[AutofillHints.username],
                     ),
                   ),
@@ -663,9 +669,11 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       style: context.textTheme.small,
                     )
                   else ...[
+                    _EmailProviderInstructions(provider: provider),
                     _ExternalEmailAccountFieldLabel(
                       label: passwordLabel,
                       child: PasswordInput(
+                        key: ValueKey(provider),
                         showLabel: false,
                         controller: _passwordController,
                         focusNode: _passwordFocusNode,
@@ -679,7 +687,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                         onSubmitted: _busy ? null : (_) => _save(),
                       ),
                     ),
-                    _EmailProviderInstructions(provider: provider),
                     AxiDisclosureButton(
                       label: context.l10n.emailAdvancedSettings,
                       expanded: _advanced,
@@ -688,46 +695,46 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                           : () => setState(() => _advanced = !_advanced),
                     ),
                     if (_advanced) ...[
-                      AxiDropdown<ExternalEmailSetupMode>(
-                        widthBehavior: AxiButtonWidth.expand,
-                        buttonSize: AxiButtonSize.regular,
-                        value: _setupMode,
-                        semanticLabel: context.l10n.emailServerSettings,
-                        options: [
-                          for (final mode in ExternalEmailSetupMode.values)
-                            AxiDropdownOption(
-                              value: mode,
-                              label: mode.label(context.l10n),
-                              enabled:
-                                  mode != ExternalEmailSetupMode.preset ||
-                                  provider != ExternalEmailProvider.other,
-                            ),
-                        ],
-                        onChanged: _busy ? null : _changeMode,
-                      ),
-                      if (_setupMode == ExternalEmailSetupMode.manual) ...[
-                        _EmailServerFields(
-                          title: context.l10n.emailIncomingServer,
-                          host: _imapHost,
-                          port: _imapPort,
-                          username: _imapUser,
-                          security: _imapSecurity,
-                          busy: _busy,
-                          onSecurity: (value) =>
-                              setState(() => _imapSecurity = value),
+                      if (provider != ExternalEmailProvider.other)
+                        AxiDropdown<ExternalEmailSetupMode>(
+                          widthBehavior: AxiButtonWidth.expand,
+                          buttonSize: AxiButtonSize.regular,
+                          value: _setupMode,
+                          semanticLabel: context.l10n.emailServerSettings,
+                          options: [
+                            for (final mode in ExternalEmailSetupMode.values)
+                              AxiDropdownOption(
+                                value: mode,
+                                label: mode.label(context.l10n),
+                              ),
+                          ],
+                          onChanged: _busy ? null : _changeMode,
                         ),
-                        Padding(
-                          padding: EdgeInsets.only(top: spacing.m),
-                          child: _EmailServerFields(
-                            title: context.l10n.emailOutgoingServer,
-                            host: _smtpHost,
-                            port: _smtpPort,
-                            username: _smtpUser,
-                            security: _smtpSecurity,
-                            busy: _busy,
-                            onSecurity: (value) =>
-                                setState(() => _smtpSecurity = value),
-                          ),
+                      if (_setupMode == ExternalEmailSetupMode.manual) ...[
+                        _EmailSetupColumns(
+                          runSpacing: spacing.l,
+                          children: [
+                            _EmailServerFields(
+                              title: context.l10n.emailIncomingServer,
+                              host: _imapHost,
+                              port: _imapPort,
+                              username: _imapUser,
+                              security: _imapSecurity,
+                              busy: _busy,
+                              onSecurity: (value) =>
+                                  setState(() => _imapSecurity = value),
+                            ),
+                            _EmailServerFields(
+                              title: context.l10n.emailOutgoingServer,
+                              host: _smtpHost,
+                              port: _smtpPort,
+                              username: _smtpUser,
+                              security: _smtpSecurity,
+                              busy: _busy,
+                              onSecurity: (value) =>
+                                  setState(() => _smtpSecurity = value),
+                            ),
+                          ],
                         ),
                         AxiCheckboxFormField(
                           key: ValueKey(_sharedCredentials),
@@ -823,15 +830,15 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             onPressed: _busy
                 ? null
                 : () {
-                    final locate = context.read;
+                    final dialog = BlocProvider.value(
+                      value: context.read<AuthenticationCubit>(),
+                      child: _LinkedEmailSenderNameDialog(
+                        address: account.address,
+                      ),
+                    );
                     showFadeScaleDialog<void>(
                       context: context,
-                      builder: (context) => BlocProvider.value(
-                        value: locate<AuthenticationCubit>(),
-                        child: _LinkedEmailSenderNameDialog(
-                          address: account.address,
-                        ),
-                      ),
+                      builder: (_) => dialog,
                     );
                   },
             child: Text(context.l10n.settingsEmailSenderDisplayName),
@@ -1108,6 +1115,33 @@ class _LinkedEmailSenderNameDialogState
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+class _EmailSetupColumns extends StatelessWidget {
+  const _EmailSetupColumns({required this.children, required this.runSpacing});
+
+  final List<Widget> children;
+  final double runSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columnWidth = (constraints.maxWidth - spacing.m) / 2;
+        final width = columnWidth >= context.sizing.profileWideSettingsMinWidth
+            ? columnWidth
+            : constraints.maxWidth;
+        return Wrap(
+          spacing: spacing.m,
+          runSpacing: runSpacing,
+          children: [
+            for (final child in children) SizedBox(width: width, child: child),
+          ],
         );
       },
     );

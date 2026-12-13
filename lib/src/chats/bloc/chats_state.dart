@@ -96,6 +96,21 @@ abstract class ChatsState with _$ChatsState {
   List<Chat> get messageRequestsPreview =>
       List<Chat>.unmodifiable(messageRequests.take(3));
 
+  bool canResumeConversation(String chatId, {required bool request}) {
+    if (request) {
+      return allMessageRequests.any((chat) => chat.chatId == chatId);
+    }
+    return items?.any(
+          (chat) =>
+              chat.chatId == chatId &&
+              !chat.archived &&
+              !chat.hidden &&
+              !chat.spam &&
+              !chat.isMessageRequest,
+        ) ==
+        true;
+  }
+
   String? get openJid => navigation.openJid;
 
   List<String> get openStack => navigation.stack;

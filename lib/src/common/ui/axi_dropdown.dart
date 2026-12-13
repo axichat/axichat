@@ -194,6 +194,8 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
     );
     return AxiPopover(
       controller: _popoverController,
+      scrollableMenu: true,
+      closeOnAnchorScroll: false,
       closeOnTapOutside: widget.closeOnTapOutside,
       padding: EdgeInsets.zero,
       decoration: ShadDecoration.none,

@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
@@ -16,12 +17,13 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/email/bloc/email_contact_key_cubit.dart';
-import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/view/email_contact_import_tile.dart';
+import 'package:axichat/src/email/view/email_contact_import_dialog.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
+import 'package:axichat/src/home/view/home_screen.dart'
+    show HomeScreen, HomeDetailScope;
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -75,42 +77,75 @@ Future<void> showContactDetailsSheet({
             emailContactKeysAvailable: emailService != null,
           ),
   );
-  final action = await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    surfacePadding: EdgeInsets.zero,
-    showDragHandle: true,
-    builder: (_) => details,
-  );
+  final pane = HomeDetailScope.forTab(context, HomeTab.contacts);
+  final action = pane != null
+      ? await pane.show<_ContactDetailsSheetAction>(
+          details,
+          itemKey: (contact.linkedAccountJid, contact.address),
+        )
+      : await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
+          context: context,
+          useRootNavigator: true,
+          isScrollControlled: true,
+          surfacePadding: EdgeInsets.zero,
+          showDragHandle: true,
+          builder: (_) => details,
+        );
   if (!context.mounted) {
     return;
   }
-  switch (action) {
-    case _ContactDetailsSheetAction.openChat:
-      await _openDirectoryContact(context, contact);
-    case _ContactDetailsSheetAction.compose:
-      await _composeForContact(context, contact);
-    case null:
-      return;
-  }
+  await action?.run(context, contact);
 }
 
-enum _ContactDetailsSheetAction { openChat, compose }
+enum _ContactDetailsSheetAction {
+  openChat,
+  compose;
+
+  Future<void> activate(
+    BuildContext context,
+    ContactDirectoryEntry contact,
+  ) async {
+    if (HomeDetailScope.forTab(context, HomeTab.contacts) == null) {
+      await Navigator.of(context).maybePop(this);
+      return;
+    }
+    await run(context, contact);
+  }
+
+  Future<void> run(BuildContext context, ContactDirectoryEntry contact) =>
+      switch (this) {
+        openChat => _openDirectoryContact(context, contact),
+        compose => _composeForContact(context, contact),
+      };
+}
 
 Future<void> _openDirectoryContact(
   BuildContext context,
   ContactDirectoryEntry contact,
 ) async {
+  void revealChat() {
+    if (HomeDetailScope.forTab(context, HomeTab.contacts) != null) {
+      HomeScreen.revealChatsForIntent(context);
+    }
+  }
+
   if (contact.linkedAccountJid == null) {
-    await openContactConversation(context, target: contact.conversationTarget);
+    await openContactConversation(
+      context,
+      target: contact.conversationTarget,
+      onChatSelected: revealChat,
+    );
     return;
   }
   try {
     final chatId = await context
         .read<ContactsCubit>()
         .openLinkedRosterConversation(contact);
-    if (context.mounted) await context.read<ChatsCubit>().openChat(jid: chatId);
+    if (!context.mounted) return;
+    await context.read<ChatsCubit>().openChat(jid: chatId);
+    if (context.mounted && context.read<ChatsCubit>().state.openJid == chatId) {
+      revealChat();
+    }
   } on XmppException {
     if (context.mounted) {
       ShadToaster.maybeOf(context)?.show(
@@ -163,9 +198,12 @@ class _LinkedRosterContactDetails extends StatelessWidget {
             ),
             AxiListButton(
               leading: const Icon(LucideIcons.messagesSquare),
-              onPressed: () => Navigator.of(
-                context,
-              ).pop(_ContactDetailsSheetAction.openChat),
+              onPressed: busy
+                  ? null
+                  : () => _ContactDetailsSheetAction.openChat.activate(
+                      context,
+                      entry,
+                    ),
               child: Text(l10n.contactsOpenChat),
             ),
             AxiListButton(
@@ -400,6 +438,15 @@ class ContactsRequestsButton extends StatelessWidget {
       selector: (state) => state.visibleInvites?.length,
       builder: (context, count) {
         Future<void> onPressed() async {
+          final sheet = MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: locate<RosterCubit>()),
+              BlocProvider.value(value: locate<ProfileCubit>()),
+              BlocProvider.value(value: locate<BlocklistCubit>()),
+              BlocProvider.value(value: locate<SettingsCubit>()),
+            ],
+            child: const RosterInvitesList(),
+          );
           await showAdaptiveBottomSheet<void>(
             context: context,
             useRootNavigator: true,
@@ -407,15 +454,7 @@ class ContactsRequestsButton extends StatelessWidget {
             surfacePadding: EdgeInsets.zero,
 
             semanticsLabel: l10n.contactsRequestsTitle,
-            builder: (context) => MultiBlocProvider(
-              providers: [
-                BlocProvider.value(value: locate<RosterCubit>()),
-                BlocProvider.value(value: locate<ProfileCubit>()),
-                BlocProvider.value(value: locate<BlocklistCubit>()),
-                BlocProvider.value(value: locate<SettingsCubit>()),
-              ],
-              child: const RosterInvitesList(),
-            ),
+            builder: (_) => sheet,
           );
         }
 
@@ -425,22 +464,21 @@ class ContactsRequestsButton extends StatelessWidget {
             LucideIcons.userRoundPlus,
             size: context.sizing.menuItemIconSize,
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (count != null && count > 0) ...[
-                AxiCountBadge(count: count),
-                SizedBox(width: context.spacing.s),
-              ],
-              Icon(
-                LucideIcons.chevronRight,
-                size: context.sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-            ],
+          trailing: Icon(
+            Directionality.of(context) == TextDirection.ltr
+                ? LucideIcons.chevronRight
+                : LucideIcons.chevronLeft,
+            size: context.sizing.menuItemIconSize,
+            color: context.colorScheme.mutedForeground,
           ),
           onPressed: onPressed,
-          child: Text(l10n.contactsRequestsTitle),
+          child: Row(
+            spacing: context.spacing.s,
+            children: [
+              Flexible(child: Text(l10n.contactsRequestsTitle)),
+              if (count != null && count > 0) AxiCountBadge(count: count),
+            ],
+          ),
         );
       },
     );
@@ -449,64 +487,23 @@ class ContactsRequestsButton extends StatelessWidget {
 
 class ContactsImportButton extends StatelessWidget {
   const ContactsImportButton({super.key});
-
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) =>
-          EmailContactImportCubit(emailService: context.read<EmailService>()),
-      child: const _ContactsImportButtonContent(),
-    );
-  }
-}
-
-class _ContactsImportButtonContent extends StatelessWidget {
-  const _ContactsImportButtonContent();
-
-  @override
-  Widget build(BuildContext context) {
-    final locate = context.read;
     final l10n = context.l10n;
     return BlocSelector<SettingsCubit, SettingsState, bool>(
       selector: (state) => state.endpointConfig.smtpEnabled,
-      builder: (context, emailEnabled) {
-        if (!emailEnabled) {
-          return AxiFab(
-            variant: AxiButtonVariant.secondary,
-            tooltip: l10n.emailContactsImportAccountRequired,
-            iconData: LucideIcons.userRoundPlus,
-            text: l10n.emailContactsImportAction,
-          );
-        }
-        return BlocSelector<
-          EmailContactImportCubit,
-          EmailContactImportState,
-          bool
-        >(
-          selector: (state) => state is EmailContactImportInProgress,
-          builder: (context, loading) {
-            return AxiFab(
-              variant: AxiButtonVariant.secondary,
-              disabledReason: context.contactOfflineReason,
-              tooltip: l10n.emailContactsImportTitle,
-              iconData: LucideIcons.userRoundPlus,
-              text: l10n.emailContactsImportAction,
-              onPressed: loading
-                  ? null
-                  : () {
-                      locate<EmailContactImportCubit>().reset();
-                      showFadeScaleDialog(
-                        context: context,
-                        builder: (dialogContext) => BlocProvider.value(
-                          value: locate<EmailContactImportCubit>(),
-                          child: const EmailContactImportDialog(),
-                        ),
-                      );
-                    },
-            );
-          },
-        );
-      },
+      builder: (context, emailEnabled) => AxiFab(
+        variant: AxiButtonVariant.secondary,
+        disabledReason: emailEnabled ? context.contactOfflineReason : null,
+        tooltip: emailEnabled
+            ? l10n.emailContactsImportTitle
+            : l10n.emailContactsImportAccountRequired,
+        iconData: LucideIcons.userRoundPlus,
+        text: l10n.emailContactsImportAction,
+        onPressed: emailEnabled
+            ? () => EmailContactImportDialog.show(context)
+            : null,
+      ),
     );
   }
 }
@@ -521,8 +518,10 @@ class ContactsAddButton extends StatelessWidget {
     return AxiDialogFab(
       tooltip: l10n.rosterAddTooltip,
       iconData: LucideIcons.userPlus,
-      label: l10n.contactsNewLabel,
-      dialogBuilder: (dialogContext) {
+      label: EnvScope.maybeOf(context)?.navPlacement == NavPlacement.rail
+          ? l10n.rosterAddTitle
+          : l10n.contactsNewLabel,
+      dialogBuilder: () {
         return MultiBlocProvider(
           providers: [
             BlocProvider.value(value: locate<ContactsCubit>()),
@@ -547,24 +546,22 @@ class _ContactsListBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return BlocSelector<ContactsCubit, ContactsState, bool>(
       selector: (state) => state.isFiltered,
       builder: (context, filtered) => ColoredBox(
         color: context.colorScheme.background,
         child: AxiCollectionListView(
           scrollStorageKey: const PageStorageKey('contacts-scroll'),
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: spacing.m,
-                  right: spacing.m,
-                  top: spacing.m,
-                ),
-                child: const ContactsRequestsButton(),
-              ),
-            ],
+          header: Padding(
+            padding: desktop
+                ? EdgeInsets.symmetric(horizontal: spacing.xs)
+                : EdgeInsets.only(
+                    left: spacing.m,
+                    right: spacing.m,
+                    top: spacing.m,
+                  ),
+            child: const ContactsRequestsButton(),
           ),
           emptyLabel: filtered
               ? context.l10n.searchNoMatches
@@ -592,10 +589,12 @@ class _ContactsListBody extends StatelessWidget {
               ],
             ),
           ),
-          padding: EdgeInsets.only(
-            top: spacing.m,
-            bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
-          ),
+          padding: desktop
+              ? EdgeInsets.zero
+              : EdgeInsets.only(
+                  top: spacing.m,
+                  bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+                ),
           itemKeys: [
             for (final contact in items)
               (contact.linkedAccountJid, contact.address),
@@ -671,15 +670,21 @@ class _ContactListTileState extends State<_ContactListTile> {
       entries: blocklistItems,
       principalJid: context.watch<BlocklistCubit>().principalJid,
     ).isNotEmpty;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return ListItemPadding(
-      padding: EdgeInsets.fromLTRB(
-        spacing.m,
-        spacing.xs,
-        spacing.m,
-        spacing.xs,
-      ),
+      padding: desktop
+          ? EdgeInsets.symmetric(horizontal: spacing.xs)
+          : EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.xs),
       child: AxiListTile(
+        surfaceShape: desktop
+            ? RoundedSuperellipseBorder(borderRadius: context.radius)
+            : null,
+        surfaceColor: desktop ? context.colorScheme.background : null,
         key: ValueKey((contact.linkedAccountJid, address)),
+        selected: HomeDetailScope.isSelected(context, HomeTab.contacts, (
+          contact.linkedAccountJid,
+          contact.address,
+        )),
         focusNode: focusNode,
         skipTraversal: true,
         onTap: _conversationAction != null
@@ -744,11 +749,14 @@ class _ContactListTileState extends State<_ContactListTile> {
         ],
         contentPadding: EdgeInsets.symmetric(
           horizontal: spacing.s,
-          vertical: spacing.xxs,
+          vertical: desktop ? 0 : spacing.xxs,
         ),
-        minTileHeight: context.sizing.listButtonHeight + spacing.xs,
-        horizontalTitleGap: spacing.s,
+        minTileHeight: desktop
+            ? context.sizing.chatTileMinHeight
+            : context.sizing.listButtonHeight + spacing.xs,
+        horizontalTitleGap: desktop ? spacing.m : spacing.s,
         leading: HydratedAxiAvatar(
+          size: context.sizing.iconButtonSize,
           avatar: AvatarPresentation.avatar(
             label: address,
             colorSeed: address,
@@ -774,30 +782,28 @@ class _ContactListTileContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final secondaryValues = _contactSecondaryValues(contact, context.l10n);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AccountTileHeading(
-          accountJid: contact.linkedAccountJid,
-          title: Text(
-            contact.displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small.strong.copyWith(
-              color: context.colorScheme.foreground,
-            ),
+    return AxiListSummary(
+      title: AccountTileHeading(
+        accountJid: contact.linkedAccountJid,
+        title: Text(
+          contact.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.small.strong.copyWith(
+            color: context.colorScheme.foreground,
           ),
         ),
-        if (secondaryValues.isNotEmpty)
-          Text(
-            secondaryValues.join(context.l10n.commonListSeparator),
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.muted.copyWith(
-              color: context.colorScheme.mutedForeground,
+      ),
+      subtitle: secondaryValues.isEmpty
+          ? null
+          : Text(
+              secondaryValues.join(context.l10n.commonListSeparator),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.muted.copyWith(
+                color: context.colorScheme.mutedForeground,
+              ),
             ),
-          ),
-      ],
     );
   }
 }
@@ -2253,14 +2259,6 @@ class _ContactDetailsActions extends StatelessWidget {
     await showContactFolderRuleSheet(context, contact: contact);
   }
 
-  Future<void> _openChat(BuildContext context) async {
-    await Navigator.of(context).maybePop(_ContactDetailsSheetAction.openChat);
-  }
-
-  Future<void> _compose(BuildContext context) async {
-    await Navigator.of(context).maybePop(_ContactDetailsSheetAction.compose);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -2344,7 +2342,10 @@ class _ContactDetailsActions extends StatelessWidget {
                 onPressed:
                     disabled || normalizedAddressValue(contact.address) == null
                     ? null
-                    : () => _openChat(context),
+                    : () => _ContactDetailsSheetAction.openChat.activate(
+                        context,
+                        contact,
+                      ),
                 leading: const Icon(LucideIcons.messageCircle),
                 child: Text(l10n.contactsOpenChat),
               ),
@@ -2352,7 +2353,10 @@ class _ContactDetailsActions extends StatelessWidget {
                 onPressed:
                     disabled || normalizedAddressValue(contact.address) == null
                     ? null
-                    : () => _compose(context),
+                    : () => _ContactDetailsSheetAction.compose.activate(
+                        context,
+                        contact,
+                      ),
                 leading: const Icon(LucideIcons.squarePen),
                 child: Text(l10n.draftCompose),
               ),

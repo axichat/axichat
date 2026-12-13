@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_templates.dart';
 import 'package:axichat/src/avatar/bloc/avatar_editor_cubit.dart';
@@ -43,64 +46,174 @@ class AvatarEditorScreen extends StatelessWidget {
   }
 }
 
-class _AvatarEditorBody extends StatelessWidget {
+class _AvatarEditorBody extends StatefulWidget {
   const _AvatarEditorBody({required this.templates, this.onBack});
 
   final List<AvatarTemplate> templates;
   final VoidCallback? onBack;
 
   @override
+  State<_AvatarEditorBody> createState() => _AvatarEditorBodyState();
+}
+
+class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
+  final _editorKey = GlobalKey();
+  final _editorFocus = FocusNode(canRequestFocus: false);
+
+  @override
+  void dispose() {
+    _editorFocus.dispose();
+    super.dispose();
+  }
+
+  bool _revealFocusedControl(ScrollMetricsNotification metrics) {
+    if (metrics.depth != 0 || !_editorFocus.hasFocus) return false;
+    final target = FocusManager.instance.primaryFocus?.context;
+    if (target == null || !target.mounted) return false;
+    final scroll = Scrollable.maybeOf(target, axis: Axis.vertical);
+    if (scroll == null || scroll.notificationContext != metrics.context) {
+      return false;
+    }
+    final control = target.findRenderObject();
+    if (control == null || !control.attached) return false;
+    unawaited(scroll.position.ensureVisible(control, alignment: 0.5));
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocBuilder<AvatarEditorCubit, AvatarEditorState>(
-      builder: (context, state) {
-        final colors = context.colorScheme;
-        final spacing = context.spacing;
-        final isWide = MediaQuery.sizeOf(context).width >= largeScreen;
-        return Scaffold(
-          appBar: AppBar(
-            title: AxiSelectionArea(child: Text(l10n.profileEditAvatar)),
-            elevation: 0,
-            backgroundColor: colors.background,
-            surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            shape: Border(
-              bottom: context.borderSide.copyWith(color: colors.border),
-            ),
-            leading: Padding(
-              padding: EdgeInsets.only(left: spacing.s),
-              child: AxiIconButton.ghost(
-                iconData: LucideIcons.arrowLeft,
-                semanticLabel: l10n.commonBack,
-                tooltip: l10n.commonBack,
-                onPressed: onBack ?? context.pop,
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final state = context.watch<AvatarEditorCubit>().state;
+    final profile = context.watch<ProfileCubit>().state;
+    final save = state.draftAvatar == null || state.isBusy
+        ? null
+        : () => context.read<AvatarEditorCubit>().publish(
+            draftAvatar: state.draftAvatar,
+            backgroundColor: state.backgroundColor,
+          );
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => AxiAppBar(
+                showTitle: false,
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: spacing.s,
+                  children: [
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.arrowLeft,
+                      semanticLabel: l10n.commonBack,
+                      tooltip: l10n.commonBack,
+                      onPressed: widget.onBack ?? context.pop,
+                    ),
+                    Flexible(
+                      child: AxiSelectionArea(
+                        child: Text(
+                          l10n.profileEditAvatar,
+                          style: context.pageTitleTextStyle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                trailing:
+                    constraints.maxWidth <
+                        MediaQuery.textScalerOf(
+                          context,
+                        ).scale(sizing.desktopSecondaryPaneMinWidth)
+                    ? AxiIconButton(
+                        iconData: LucideIcons.save,
+                        loading: state.publishing,
+                        onPressed: save,
+                        tooltip: l10n.avatarSaveAvatar,
+                        semanticLabel: l10n.avatarSaveAvatar,
+                      )
+                    : AxiButton.primary(
+                        loading: state.publishing,
+                        onPressed: save,
+                        leading: Icon(
+                          LucideIcons.save,
+                          size: sizing.iconButtonIconSize,
+                        ),
+                        child: Text(l10n.avatarSaveAvatar),
+                      ),
               ),
             ),
-          ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(spacing.m),
+            Expanded(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: largeScreen),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: spacing.s,
-                    children: [
-                      _AvatarSummaryCard(
-                        state: state,
-                        profile: context.watch<ProfileCubit>().state,
-                        isWide: isWide,
-                      ),
-                      _DefaultsSection(templates: templates, state: state),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final editorWidth = sizing.menuMaxWidth + spacing.m * 2;
+                      final split =
+                          constraints.maxWidth >=
+                          editorWidth +
+                              sizing.desktopSecondaryPaneMinWidth +
+                              spacing.m * 2;
+                      final editor = Focus(
+                        key: _editorKey,
+                        focusNode: _editorFocus,
+                        canRequestFocus: false,
+                        child: _AvatarSummaryCard(
+                          state: state,
+                          profile: profile,
+                          isWide: split,
+                        ),
+                      );
+                      return NotificationListener<ScrollMetricsNotification>(
+                        onNotification: _revealFocusedControl,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (split)
+                              SizedBox(
+                                width: editorWidth,
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  padding: EdgeInsets.all(spacing.m),
+                                  child: editor,
+                                ),
+                              ),
+                            if (split)
+                              VerticalDivider(
+                                width: context.borderSide.width,
+                                color: context.borderSide.color,
+                                thickness: context.borderSide.width,
+                              ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                key: const PageStorageKey('avatar-gallery'),
+                                padding: EdgeInsets.all(spacing.m),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: spacing.m,
+                                  children: [
+                                    if (!split) editor,
+                                    _DefaultsSection(
+                                      templates: widget.templates,
+                                      state: state,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }
@@ -138,92 +251,25 @@ class _AvatarSummaryCard extends StatelessWidget {
         errorText == null &&
         state.lastSavedHash != null &&
         state.draftAvatar?.payload.hash == state.lastSavedHash;
-    final centerStage = _AvatarCenterStage(
-      state: state,
-      profile: profile,
-      avatarSize: size,
-    );
-    final actionButtons = _AvatarActionButtons(state: state);
-
-    return ShadCard(
-      padding: EdgeInsets.all(spacing.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.m,
-        children: [
-          Flex(
-            direction: isWide ? Axis.horizontal : Axis.vertical,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: isWide
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.stretch,
-            spacing: spacing.m,
-            children: [
-              if (isWide || showBackgroundPicker)
-                SizedBox(
-                  key: const ValueKey('avatar-background'),
-                  width: isWide ? sizing.menuMaxWidth : null,
-                  child: showBackgroundPicker
-                      ? _BackgroundPicker(state: state)
-                      : const SizedBox.shrink(),
-                ),
-              Flexible(
-                key: const ValueKey('avatar-center'),
-                flex: isWide ? 1 : 0,
-                fit: isWide ? FlexFit.tight : FlexFit.loose,
-                child: centerStage,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing.m,
+      children: [
+        _AvatarCenterStage(state: state, profile: profile, avatarSize: size),
+        _AvatarActionButtons(state: state),
+        if (errorText != null || showSuccessMessage)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              errorText ?? avatarSavedMessage,
+              textAlign: TextAlign.center,
+              style: context.textTheme.small.copyWith(
+                color: errorText != null ? colors.destructive : colors.primary,
               ),
-              SizedBox(
-                key: const ValueKey('avatar-actions'),
-                width: isWide ? sizing.menuMaxWidth : null,
-                child: actionButtons,
-              ),
-            ],
+            ),
           ),
-          if (errorText != null)
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(spacing.m),
-              decoration: BoxDecoration(
-                color: colors.destructive.withAlpha((0.1 * 255).round()),
-                borderRadius: context.radius,
-                border: Border.fromBorderSide(
-                  context.borderSide.copyWith(color: colors.destructive),
-                ),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  errorText,
-                  style: context.textTheme.small.copyWith(
-                    color: colors.destructive,
-                  ),
-                ),
-              ),
-            ),
-          if (showSuccessMessage)
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(spacing.m),
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.10),
-                borderRadius: context.radius,
-                border: Border.fromBorderSide(
-                  context.borderSide.copyWith(color: colors.primary),
-                ),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  avatarSavedMessage,
-                  style: context.textTheme.small.copyWith(
-                    color: colors.primary,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+        if (showBackgroundPicker) _BackgroundPicker(state: state),
+      ],
     );
   }
 }
@@ -246,7 +292,7 @@ class _AvatarActionButtons extends StatelessWidget {
       children: [
         AxiButton.outline(
           busy: state.shuffling,
-          onPressed: state.processing || state.publishing || state.shuffling
+          onPressed: state.isBusy
               ? null
               : () => context.read<AvatarEditorCubit>().shuffleTemplate(colors),
           leading: Icon(LucideIcons.refreshCw, size: sizing.iconButtonIconSize),
@@ -254,23 +300,11 @@ class _AvatarActionButtons extends StatelessWidget {
         ),
         AxiButton.outline(
           busy: state.processing,
-          onPressed: state.processing || state.publishing
+          onPressed: state.isBusy
               ? null
               : context.read<AvatarEditorCubit>().pickImage,
           leading: Icon(LucideIcons.upload, size: sizing.iconButtonIconSize),
           child: Text(l10n.signupAvatarUploadImage),
-        ),
-        AxiButton.primary(
-          loading: state.publishing,
-          onPressed:
-              state.draftAvatar == null || state.processing || state.publishing
-              ? null
-              : () => context.read<AvatarEditorCubit>().publish(
-                  draftAvatar: state.draftAvatar,
-                  backgroundColor: state.backgroundColor,
-                ),
-          leading: Icon(LucideIcons.save, size: sizing.iconButtonIconSize),
-          child: Text(l10n.avatarSaveAvatar),
         ),
       ],
     );
@@ -439,7 +473,6 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final template = state.draftAvatar?.template;
     final presets = [
       (label: l10n.avatarBackgroundTransparent, color: Colors.transparent),
       (label: l10n.avatarColorPresetAccent, color: colors.accent),
@@ -452,13 +485,7 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
         color: colors.foreground.withAlpha((0.65 * 255).round()),
       ),
     ];
-    final needsPicker =
-        state.draftAvatar?.source == AvatarSource.template &&
-        template != null &&
-        template.category != AvatarTemplateCategory.abstract &&
-        template.hasAlphaBackground;
-    if (!needsPicker) return const SizedBox.shrink();
-    return ShadCard(
+    return AxiModalSurface(
       padding: EdgeInsets.all(spacing.m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -483,12 +510,7 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
                 AxiTextFormField(
                   controller: _colorCode,
                   semanticsLabel: l10n.avatarColorCodeLabel,
-                  description: ExcludeSemantics(
-                    child: Text(
-                      l10n.avatarColorCodeLabel,
-                      style: context.textTheme.small,
-                    ),
-                  ),
+                  label: l10n.avatarColorCodeLabel,
                   readOnly: state.isBusy,
                   autocorrect: false,
                   textInputAction: TextInputAction.done,
@@ -506,7 +528,7 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
                 AxiButton.secondary(
                   busy: state.isBusy,
                   onPressed: state.isBusy ? null : _applyColor,
-                  child: Text(l10n.commonSave),
+                  child: Text(l10n.avatarApplyColor),
                 ),
               ],
             ),
@@ -650,54 +672,23 @@ class _DefaultsSection extends StatelessWidget {
           l10n.avatarDefaultsTitle,
           style: context.textTheme.h4.copyWith(color: colors.foreground),
         ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final maxWidth = constraints.maxWidth;
-            final columns = maxWidth >= largeScreen
-                ? _avatarDefaultsColumnsWide
-                : maxWidth >= mediumScreen
-                ? _avatarDefaultsColumnsMedium
-                : _avatarDefaultsColumnsNarrow;
-            final cardWidth = columns == _avatarDefaultsColumnsNarrow
-                ? maxWidth
-                : (maxWidth - (spacing.s * (columns - 1))) / columns;
-            final templatesByCategory =
-                <AvatarTemplateCategory, List<AvatarTemplate>>{
-                  for (final category in AvatarTemplateCategory.values)
-                    category: templates
-                        .where((template) => template.category == category)
-                        .toList(),
-                };
-            return Wrap(
-              spacing: spacing.s,
-              runSpacing: spacing.s,
-              children: [
-                for (final entry in templatesByCategory.entries)
-                  if (entry.value.isNotEmpty)
-                    SizedBox(
-                      width: cardWidth,
-                      child: _CategoryCarouselCard(
-                        title: entry.key.label(l10n),
-                        busy: state.isBusy,
-                        templates: entry.value,
-                        selectedId: state.draftAvatar?.template?.id,
-                        onSelect: (template) => context
-                            .read<AvatarEditorCubit>()
-                            .selectTemplate(template, colors),
-                      ),
-                    ),
-              ],
-            );
-          },
-        ),
+        for (final category in AvatarTemplateCategory.values)
+          _CategoryCarouselCard(
+            title: category.label(l10n),
+            busy: state.isBusy,
+            templates: [
+              for (final template in templates)
+                if (template.category == category) template,
+            ],
+            selectedId: state.draftAvatar?.template?.id,
+            onSelect: (template) => context
+                .read<AvatarEditorCubit>()
+                .selectTemplate(template, colors),
+          ),
       ],
     );
   }
 }
-
-const _avatarDefaultsColumnsWide = 3;
-const _avatarDefaultsColumnsMedium = 2;
-const _avatarDefaultsColumnsNarrow = 1;
 
 extension _AvatarTemplateCategoryLabel on AvatarTemplateCategory {
   String label(AppLocalizations l10n) => switch (this) {
@@ -846,13 +837,12 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final renderObject = itemContext?.findRenderObject();
     if (itemContext == null || renderObject == null) return false;
     final scrollable = Scrollable.maybeOf(itemContext, axis: Axis.horizontal);
-    if (scrollable == null) return false;
     for (final policy in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     ]) {
       if (!_collection.isFocusRequestCurrent(itemKey)) return false;
-      if (_collection.hasFocus) {
+      if (scrollable == null) {
         await Scrollable.ensureVisible(itemContext, alignmentPolicy: policy);
       } else {
         await scrollable.position.ensureVisible(
@@ -872,82 +862,122 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final sizing = context.sizing;
     final templates = widget.templates;
     if (templates.isEmpty) return const SizedBox.shrink();
-    final previewWidth = sizing.buttonHeightLg * 2.5;
+    final scaler = MediaQuery.textScalerOf(context);
     final horizontalInset = EdgeInsets.symmetric(horizontal: spacing.m);
-    return AxiModalSurface(
-      padding: EdgeInsets.symmetric(vertical: spacing.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing.s,
-        children: [
-          Padding(
-            padding: horizontalInset,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      widget.title,
-                      style: context.textTheme.muted.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final baseWidth = sizing.buttonHeightLg * 2.5;
+        final previewHeight =
+            sizing.buttonHeightLg * 2 +
+            math.max(
+              sizing.buttonHeightLg,
+              scaler.scale(sizing.buttonHeightLg),
+            );
+        final scaledWidth = scaler
+            .scale(baseWidth)
+            .clamp(baseWidth, sizing.menuMaxWidth)
+            .toDouble();
+        final available = math.max(
+          0.0,
+          constraints.maxWidth - horizontalInset.horizontal,
+        );
+        final columns = ((available + spacing.s) / (scaledWidth + spacing.s))
+            .floor();
+        final wrap = columns >= 3;
+        final previewWidth = wrap
+            ? (available - (columns - 1) * spacing.s) / columns
+            : math.min(scaledWidth, available);
+        final cards = <Widget>[
+          for (final template in templates)
+            AxiCollectionItem(
+              key: ValueKey(template.id),
+              itemKey: template.id,
+              builder: (context, focusNode) => SizedBox(
+                width: previewWidth,
+                height: previewHeight,
+                child: _TemplatePreviewCard(
+                  focusNode: focusNode,
+                  template: template,
+                  isSelected: template.id == widget.selectedId,
+                  busy: widget.busy,
+                  onTap: () => widget.onSelect(template),
                 ),
-                AxiIconButton(
-                  iconData: LucideIcons.chevronLeft,
-                  semanticLabel: l10n.commonPrevious,
-                  tooltip: l10n.commonPrevious,
-                  onPressed: templates.length > 1 ? () => _navigate(-1) : null,
-                ),
-                SizedBox(width: spacing.xs),
-                AxiIconButton(
-                  iconData: LucideIcons.chevronRight,
-                  semanticLabel: l10n.commonNext,
-                  tooltip: l10n.commonNext,
-                  onPressed: templates.length > 1 ? () => _navigate(1) : null,
-                ),
-              ],
+              ),
             ),
-          ),
-          AxiCollectionFocus(
-            controller: _collection,
-            axis: Axis.horizontal,
-            revealItem: _revealTemplate,
-            itemKeys: [for (final template in templates) template.id],
-            initialItemKey:
-                templates.any((template) => template.id == widget.selectedId)
-                ? widget.selectedId
-                : null,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: horizontalInset,
-              child: Row(
-                spacing: spacing.s,
-                children: [
-                  for (final template in templates)
-                    AxiCollectionItem(
-                      key: ValueKey(template.id),
-                      itemKey: template.id,
-                      builder: (context, focusNode) => SizedBox(
-                        width: previewWidth,
-                        height: sizing.buttonHeightLg * 3,
-                        child: _TemplatePreviewCard(
-                          focusNode: focusNode,
-                          template: template,
-                          isSelected: template.id == widget.selectedId,
-                          busy: widget.busy,
-                          onTap: () => widget.onSelect(template),
+        ];
+        return AxiModalSurface(
+          padding: EdgeInsets.symmetric(vertical: spacing.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: spacing.s,
+            children: [
+              Padding(
+                padding: horizontalInset,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          widget.title,
+                          style: context.textTheme.muted.copyWith(
+                            color: colors.mutedForeground,
+                          ),
                         ),
                       ),
                     ),
-                ],
+                    if (!wrap) ...[
+                      AxiIconButton(
+                        iconData: LucideIcons.chevronLeft,
+                        semanticLabel: l10n.commonPrevious,
+                        tooltip: l10n.commonPrevious,
+                        onPressed: templates.length > 1
+                            ? () => _navigate(-1)
+                            : null,
+                      ),
+                      SizedBox(width: spacing.xs),
+                      AxiIconButton(
+                        iconData: LucideIcons.chevronRight,
+                        semanticLabel: l10n.commonNext,
+                        tooltip: l10n.commonNext,
+                        onPressed: templates.length > 1
+                            ? () => _navigate(1)
+                            : null,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
+              AxiCollectionFocus(
+                controller: _collection,
+                axis: Axis.horizontal,
+                revealItem: _revealTemplate,
+                itemKeys: [for (final template in templates) template.id],
+                initialItemKey:
+                    templates.any(
+                      (template) => template.id == widget.selectedId,
+                    )
+                    ? widget.selectedId
+                    : null,
+                child: wrap
+                    ? Padding(
+                        padding: horizontalInset,
+                        child: Wrap(
+                          spacing: spacing.s,
+                          runSpacing: spacing.s,
+                          children: cards,
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: horizontalInset,
+                        child: Row(spacing: spacing.s, children: cards),
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -1012,7 +1042,8 @@ class _TemplatePreviewCard extends StatelessWidget {
           ),
           Text(
             template.label(l10n),
-            maxLines: 1,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: isSelected ? context.textTheme.p : context.textTheme.small,
           ),

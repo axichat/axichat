@@ -400,7 +400,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.emailWebViewTipOrder,
     required this.messageKeys,
     required this.bubbleWidthByMessageId,
-    required this.shouldAnimateMessage,
+    required this.takeMessageArrival,
     required this.isPinnedMessage,
     required this.isPinActionActiveMessage,
     required this.canTogglePinMessage,
@@ -477,7 +477,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final int emailWebViewTipOrder;
   final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
-  final bool Function(Message message) shouldAnimateMessage;
+  final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
   final bool Function(Message message) isPinActionActiveMessage;
   final bool Function(Message message) canTogglePinMessage;
@@ -640,7 +640,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     final isImportant = isImportantMessage(messageModel);
     final rowKey = messageKeys[messageModel.stanzaID];
     final measuredBubbleWidth = bubbleWidthByMessageId[messageModel.stanzaID];
-    final animate = shouldAnimateMessage(messageModel);
     final (
       detailId: detailId,
       extraStyle: extraStyle,
@@ -765,7 +764,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       emailWebViewTipOrder: emailWebViewTipOrder,
       rowKey: rowKey,
       measuredBubbleWidth: measuredBubbleWidth,
-      animate: animate,
+      takeMessageArrival: takeMessageArrival,
       availableWidth: availableWidth,
       inboundClampedBubbleWidth: inboundClampedBubbleWidth,
       outboundClampedBubbleWidth: outboundClampedBubbleWidth,
@@ -858,7 +857,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.emailWebViewTipOrder,
     required this.rowKey,
     required this.measuredBubbleWidth,
-    required this.animate,
+    required this.takeMessageArrival,
     required this.availableWidth,
     required this.inboundClampedBubbleWidth,
     required this.outboundClampedBubbleWidth,
@@ -918,7 +917,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final int emailWebViewTipOrder;
   final Key? rowKey;
   final double? measuredBubbleWidth;
-  final bool animate;
+  final bool Function(String messageId) takeMessageArrival;
   final double availableWidth;
   final double inboundClampedBubbleWidth;
   final double outboundClampedBubbleWidth;
@@ -1151,7 +1150,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       selectionTapRegionGroup: selectionTapRegionGroup,
       rowKey: rowKey,
       measuredBubbleWidth: measuredBubbleWidth,
-      animate: animate,
+      takeMessageArrival: takeMessageArrival,
       availableWidth: availableWidth,
       inboundClampedBubbleWidth: inboundClampedBubbleWidth,
       outboundClampedBubbleWidth: outboundClampedBubbleWidth,
@@ -1507,8 +1506,6 @@ _resolveTimelineMessageBubbleLayout({
   );
   final combinedReactionCornerClearance =
       bubbleCornerClearance + reactionCornerClearance;
-  final nextIsTailSpacer = next is ChatTimelineTailSpacerItem;
-  final isLatestBubble = next == null || nextIsTailSpacer;
   final rowTopGap = previous == null
       ? 0.0
       : chainedPrev
@@ -1521,7 +1518,7 @@ _resolveTimelineMessageBubbleLayout({
   if (showRecipientCutout) {
     extraOuterBottom = math.max(extraOuterBottom, recipientCutoutDepth);
   }
-  if (isLatestBubble) {
+  if (next == null) {
     extraOuterBottom = math.max(extraOuterBottom, spacing.m);
   }
   final extraOuterLeft = hasAvatarSlot ? avatarOuterInset : 0.0;

@@ -578,6 +578,7 @@ Future<void> showAttachmentPreviewDialog({
   await showFadeScaleDialog<void>(
     context: context,
     semanticsLabel: sanitizeUnicodeControls(data.attachment.fileName).value,
+    useRootNavigator: true,
     barrierDismissible: true,
     builder: (dialogContext) {
       return AttachmentPreviewDialog(
@@ -614,7 +615,10 @@ class AttachmentPreviewDialog extends StatelessWidget {
         final availableHeight = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : mediaSize.height;
-        final maxWidth = math.max(0.0, availableWidth - spacing.xl);
+        final usableWidth = math.max(0.0, availableWidth - spacing.xl);
+        final maxWidth = data.kind == AttachmentPreviewKind.text
+            ? math.min(usableWidth, sizing.desktopListMaxWidth)
+            : usableWidth;
         final maxHeight = math.max(0.0, availableHeight - spacing.xl);
         final actionRowHeight = sizing.iconButtonTapTarget;
         final metadataHeight = sizing.attachmentPreviewMetadataHeight;
@@ -628,43 +632,21 @@ class AttachmentPreviewDialog extends StatelessWidget {
               maxWidth: maxWidth,
               maxHeight: maxHeight,
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: maxWidth,
-                      maxHeight:
-                          data.kind == AttachmentPreviewKind.image ||
-                              data.kind == AttachmentPreviewKind.unsupported
-                          ? double.infinity
-                          : previewMaxHeight,
-                    ),
-                    child: AttachmentPreviewContent(
-                      data: data,
-                      maxWidth: maxWidth,
-                      maxHeight: data.kind == AttachmentPreviewKind.unsupported
-                          ? double.infinity
-                          : previewMaxHeight,
-                    ),
-                  ),
-                  SizedBox(height: spacing.s),
-                  SizedBox(
-                    width: maxWidth,
-                    child: AttachmentPreviewMetadataSummary(
-                      attachment: data.attachment,
-                      typeLabel: data.kind == AttachmentPreviewKind.calendar
-                          ? context.l10n.homeRailCalendar
-                          : null,
-                    ),
-                  ),
-                  SizedBox(height: spacing.s),
-                  AttachmentPreviewActionRow(
-                    closeTooltip: closeTooltip,
-                    actions: actions,
-                  ),
-                ],
+            child: AttachmentPreviewFrame(
+              metadata: AttachmentPreviewMetadataSummary(
+                attachment: data.attachment,
+                typeLabel: data.kind == AttachmentPreviewKind.calendar
+                    ? context.l10n.homeRailCalendar
+                    : null,
+              ),
+              closeTooltip: closeTooltip,
+              actions: actions,
+              body: AttachmentPreviewContent(
+                data: data,
+                maxWidth: maxWidth,
+                maxHeight: data.kind == AttachmentPreviewKind.unsupported
+                    ? double.infinity
+                    : previewMaxHeight,
               ),
             ),
           ),
@@ -674,7 +656,84 @@ class AttachmentPreviewDialog extends StatelessWidget {
   }
 }
 
+class AttachmentPreviewFrame extends StatelessWidget {
+  const AttachmentPreviewFrame({
+    super.key,
+    required this.metadata,
+    required this.body,
+    required this.closeTooltip,
+    required this.actions,
+  });
+
+  final Widget metadata;
+  final Widget body;
+  final String closeTooltip;
+  final List<AttachmentPreviewDialogAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final actionWidth = AttachmentPreviewActionRow.minimumWidth(
+      context,
+      actionCount: actions.length,
+      showClose: true,
+    );
+    return AxiModalSurface(
+      borderColor: Colors.transparent,
+      backgroundColor: context.colorScheme.background,
+      child: AxiPinnedScrollView(
+        header: ColoredBox(
+          color: AttachmentPreviewGhostColors.resolve(context).background,
+          child: Padding(
+            padding: EdgeInsets.all(spacing.s),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final remaining =
+                    constraints.maxWidth - actionWidth - spacing.m;
+                final inline = remaining >= sizing.desktopPrimaryPaneMinWidth;
+                return Wrap(
+                  spacing: spacing.m,
+                  runSpacing: spacing.s,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: inline ? remaining : constraints.maxWidth,
+                      child: metadata,
+                    ),
+                    SizedBox(
+                      width: inline ? actionWidth : constraints.maxWidth,
+                      child: AttachmentPreviewActionRow(
+                        closeTooltip: closeTooltip,
+                        actions: actions,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+        body: body,
+      ),
+    );
+  }
+}
+
 class AttachmentPreviewActionRow extends StatefulWidget {
+  static double minimumWidth(
+    BuildContext context, {
+    required int actionCount,
+    required bool showClose,
+  }) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final totalButtons = actionCount + (showClose ? 1 : 0);
+    if (totalButtons <= 0) return 0;
+    return (sizing.iconButtonTapTarget * totalButtons) +
+        (spacing.xs * (totalButtons - 1));
+  }
+
   const AttachmentPreviewActionRow({
     super.key,
     required this.closeTooltip,
@@ -1303,6 +1362,54 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
   );
 }
 
+Future<VideoPlayerController?> loadAttachmentVideo({
+  required File file,
+  required String guardKey,
+  required int? sizeBytes,
+  required int? width,
+  required int? height,
+  required bool Function() isCurrent,
+}) async {
+  if (!supportsAttachmentVideoPlayback ||
+      !MediaDecodeGuard.instance.allowAttempt(guardKey) ||
+      sizeBytes != null && sizeBytes > _attachmentVideoPreviewMaxBytes ||
+      width != null &&
+          height != null &&
+          width >= _attachmentVideoMinDimensionPixels &&
+          height >= _attachmentVideoMinDimensionPixels &&
+          width * height > _attachmentVideoMaxPixels) {
+    return null;
+  }
+  try {
+    final length = await file.length();
+    if (!isCurrent() ||
+        length < _attachmentVideoMinBytes ||
+        length > _attachmentVideoPreviewMaxBytes) {
+      return null;
+    }
+  } on FileSystemException {
+    return null;
+  }
+  final controller = VideoPlayerController.file(file);
+  try {
+    await controller.initialize().timeout(_attachmentVideoInitTimeout);
+    final size = controller.value.size;
+    if (isCurrent() &&
+        size.width >= _attachmentVideoMinDimension &&
+        size.height >= _attachmentVideoMinDimension &&
+        size.width * size.height <= _attachmentVideoMaxPixels) {
+      MediaDecodeGuard.instance.registerSuccess(guardKey);
+      return controller;
+    }
+  } on PlatformException {
+  } on TimeoutException {
+  } on MissingPluginException {
+  }
+  unawaited(controller.dispose());
+  if (isCurrent()) MediaDecodeGuard.instance.registerFailure(guardKey);
+  return null;
+}
+
 class AttachmentVideoPreviewContent extends StatefulWidget {
   const AttachmentVideoPreviewContent({
     super.key,
@@ -1441,86 +1548,24 @@ class _AttachmentVideoPreviewContentState
 
   Future<void> _initializeVideo() async {
     final generation = ++_videoInitGeneration;
-    _initFailed = false;
-    if (!supportsAttachmentVideoPlayback) {
-      _markInitFailed(generation);
+    final data = widget.data;
+    bool isCurrent() => mounted && generation == _videoInitGeneration;
+    final controller = await loadAttachmentVideo(
+      file: data.file,
+      guardKey: _attachmentPreviewVideoGuardKey(data),
+      sizeBytes: data.attachment.sizeBytes,
+      width: data.attachment.width,
+      height: data.attachment.height,
+      isCurrent: isCurrent,
+    );
+    if (!isCurrent()) {
+      unawaited(controller?.dispose());
       return;
     }
-    final guardKey = _attachmentPreviewVideoGuardKey(widget.data);
-    if (!MediaDecodeGuard.instance.allowAttempt(guardKey)) {
-      _markInitFailed(generation);
-      return;
-    }
-    final file = widget.data.file;
-    if (!await file.exists()) {
-      _markInitFailed(generation);
-      return;
-    }
-    if (!_isActiveVideoInit(generation)) return;
-    if (!_isVideoMetadataAllowed(widget.data.attachment)) {
-      _markInitFailed(generation);
-      return;
-    }
-    final length = await _safeFileLength(file);
-    if (!_isActiveVideoInit(generation)) return;
-    if (length == null ||
-        length < _attachmentVideoMinBytes ||
-        length > _attachmentVideoPreviewMaxBytes) {
-      _markInitFailed(generation);
-      return;
-    }
-
-    final controller = VideoPlayerController.file(file);
-    _controller = controller;
-    try {
-      await controller.initialize().timeout(_attachmentVideoInitTimeout);
-      if (!_isActiveVideoController(controller, generation)) return;
-      if (!_isVideoFrameAllowed(controller.value.size)) {
-        _disposeVideoController(controller);
-        MediaDecodeGuard.instance.registerFailure(guardKey);
-        _markInitFailed(generation);
-        return;
-      }
-      MediaDecodeGuard.instance.registerSuccess(guardKey);
-      setState(() {});
-    } on Exception {
-      if (!_isActiveVideoController(controller, generation)) return;
-      _disposeVideoController(controller);
-      MediaDecodeGuard.instance.registerFailure(guardKey);
-      _markInitFailed(generation);
-    }
-  }
-
-  Future<int?> _safeFileLength(File file) async {
-    try {
-      return await file.length();
-    } on Exception {
-      return null;
-    }
-  }
-
-  bool _isVideoMetadataAllowed(Attachment attachment) {
-    if (attachment.sizeBytes > _attachmentVideoPreviewMaxBytes) {
-      return false;
-    }
-    final width = attachment.width;
-    final height = attachment.height;
-    if (width == null || height == null) return true;
-    if (width < _attachmentVideoMinDimensionPixels ||
-        height < _attachmentVideoMinDimensionPixels) {
-      return true;
-    }
-    return width * height <= _attachmentVideoMaxPixels;
-  }
-
-  bool _isVideoFrameAllowed(Size size) {
-    final width = size.width;
-    final height = size.height;
-    if (width < _attachmentVideoMinDimension ||
-        height < _attachmentVideoMinDimension) {
-      return false;
-    }
-    return width * height <= _attachmentVideoMaxPixels.toDouble();
+    setState(() {
+      _controller = controller;
+      _initFailed = controller == null;
+    });
   }
 
   Size? _videoIntrinsicSize(VideoPlayerController? controller) {
@@ -1578,39 +1623,11 @@ class _AttachmentVideoPreviewContentState
     }
   }
 
-  void _markInitFailed(int generation) {
-    if (generation != _videoInitGeneration) return;
-    if (!mounted) {
-      _initFailed = true;
-      return;
-    }
-    setState(() {
-      _initFailed = true;
-    });
-  }
-
-  bool _isActiveVideoInit(int generation) =>
-      mounted && generation == _videoInitGeneration;
-
-  bool _isActiveVideoController(
-    VideoPlayerController controller,
-    int generation,
-  ) => _isActiveVideoInit(generation) && identical(_controller, controller);
-
-  void _disposeVideoController(VideoPlayerController controller) {
-    controller.dispose();
-    if (identical(_controller, controller)) {
-      _controller = null;
-    }
-  }
-
   void _resetController() {
     _videoInitGeneration++;
     _playbackOperation = null;
     _playbackError = null;
-    final controller = _controller;
-    if (controller == null) return;
-    controller.dispose();
+    unawaited(_controller?.dispose());
     _controller = null;
     _initFailed = false;
   }
@@ -1797,15 +1814,17 @@ class AttachmentTextPreviewContent extends StatelessWidget {
     final spacing = context.spacing;
     return SizedBox(
       width: maxWidth,
-      height: maxHeight,
       child: AxiModalSurface(
         backgroundColor: colors.background,
         padding: EdgeInsets.all(spacing.m),
-        child: Scrollbar(
-          child: SingleChildScrollView(
-            child: SelectableText(
-              textContent,
-              style: context.textTheme.p.copyWith(color: colors.foreground),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: Scrollbar(
+            child: SingleChildScrollView(
+              child: SelectableText(
+                textContent,
+                style: context.textTheme.p.copyWith(color: colors.foreground),
+              ),
             ),
           ),
         ),

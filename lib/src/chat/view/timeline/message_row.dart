@@ -112,6 +112,7 @@ class _SenderLabelBlock extends StatelessWidget {
 class _ChatTimelineMessageRowView extends StatelessWidget {
   const _ChatTimelineMessageRowView({
     required this.hasBubbleText,
+    required this.hasEmailBody,
     required this.messageId,
     required this.rowKey,
     required this.readOnly,
@@ -131,7 +132,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.animate,
+    required this.takeMessageArrival,
     required this.onBubbleTap,
     required this.contextMenuActions,
     required this.onBubbleSizeChanged,
@@ -140,6 +141,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   });
 
   final bool hasBubbleText;
+  final bool hasEmailBody;
   final String messageId;
   final Key? rowKey;
   final bool readOnly;
@@ -159,7 +161,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final bool animate;
+  final bool Function(String messageId) takeMessageArrival;
   final VoidCallback? onBubbleTap;
   final List<AxiMenuAction> contextMenuActions;
   final ValueChanged<Size> onBubbleSizeChanged;
@@ -220,15 +222,18 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       previewSpacing: spacing.xxs,
       alignRight: alignRight,
     );
-    final animatedBubbleStackWithReply = AxiAnimatedSize(
-      duration: _bubbleFocusDuration,
-      reverseDuration: _bubbleFocusDuration,
-      curve: _bubbleFocusCurve,
-      alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
-      clipBehavior: Clip.none,
-      onEnd: onBubbleLayoutAnimationEnd,
-      child: bubbleStackWithReply,
-    );
+    final animatedBubbleStackWithReply =
+        !hasEmailBody && quotedPreview == null && forwardedPreview == null
+        ? bubbleStackWithReply
+        : AxiAnimatedSize(
+            duration: context.reduceOrnamentalMotion
+                ? Duration.zero
+                : baseAnimationDuration,
+            curve: _bubbleFocusCurve,
+            alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
+            onEnd: onBubbleLayoutAnimationEnd,
+            child: bubbleStackWithReply,
+          );
     final stableMessageContent = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: messageColumnAlignment,
@@ -250,7 +255,8 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     );
     final messageArrival = _MessageArrivalAnimator(
       key: ValueKey<String>('arrival-$messageId'),
-      animate: animate,
+      messageId: messageId,
+      takeMessageArrival: takeMessageArrival,
       alignRight: alignRight,
       child: hasBubbleText
           ? messageBody
@@ -379,7 +385,9 @@ class _ChatTimelineBubbleView extends StatelessWidget {
     final bubbleHighlightColor = context.colorScheme.primary;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: isSelected ? 1.0 : 0.0),
-      duration: _bubbleFocusDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       curve: _bubbleFocusCurve,
       child: body,
       builder: (context, shadowValue, child) {
@@ -503,18 +511,20 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
                 registry: bubbleTopAnchorRegistry,
                 actionWrapHeight: actionWrapHeight,
               ),
-              if (reactionManager != null) const SizedBox(height: 20),
+              if (reactionManager != null) SizedBox(height: context.spacing.l),
               ?reactionManager,
             ],
           ),
         ),
       ),
     );
-    final selectionExtras = IgnorePointer(
+    return IgnorePointer(
       ignoring: !isSingleSelection,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: isSingleSelection ? 1.0 : 0.0),
-        duration: _bubbleFocusDuration,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
         curve: _bubbleFocusCurve,
         builder: (context, value, child) {
           return ClipRect(
@@ -529,14 +539,6 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
         },
         child: selectionExtrasChild,
       ),
-    );
-    return AxiAnimatedSize(
-      duration: _bubbleFocusDuration,
-      reverseDuration: _bubbleFocusDuration,
-      curve: _bubbleFocusCurve,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.none,
-      child: selectionExtras,
     );
   }
 }
@@ -624,7 +626,9 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: isSelected ? 1.0 : 0.0),
-      duration: _bubbleFocusDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       curve: _bubbleFocusCurve,
       builder: (context, shadowValue, child) {
         final extras = bubbleBottomCutoutPadding > 0

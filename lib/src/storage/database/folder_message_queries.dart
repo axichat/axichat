@@ -11,6 +11,97 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
     required bool ordered,
   });
 
+  Stream<Map<String, int>> watchFolderUnreadCounts({
+    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
+    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+        requestPlacements =
+        const {},
+  }) {
+    final collectionId = messageCollections.id;
+    final explicit = _hasExplicitFolderMembership(
+      collectionId,
+      activeOnly: true,
+    );
+    final group = chats.type.equals(ChatType.groupChat.index);
+    final visibleRecipient = _recipientMessageVisible(
+      unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
+      requestPlacements: requestPlacements,
+    );
+    final query =
+        select(messages).join([
+            innerJoin(
+              chats,
+              chats.chatId.equalsExp(messages.chatId),
+              useColumns: false,
+            ),
+            innerJoin(
+              messageCollections,
+              messageCollections.active.equals(true),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([
+            collectionId,
+            chats.accountJid,
+            chats.peerJid,
+            group,
+            explicit,
+          ])
+          ..where(
+            messages.displayed.equals(false) &
+                messages.retracted.equals(false) &
+                messages.providerSpam.equals(false) &
+                chats.provisional.equals(false) &
+                chats.hidden.equals(false) &
+                chats.spam.equals(false) &
+                chats.archived.equals(false) &
+                (explicit |
+                    (group.not() & _contactRuleMembership(collectionId)) |
+                    (_matchesRecipientHeader(collectionId) & visibleRecipient)),
+          );
+    return query
+        .watch()
+        .map((rows) {
+          final counts = <String, int>{};
+          final groups = <(String, String, String)>{};
+          for (final row in rows) {
+            final message = row.readTable(messages);
+            final account = row.read(chats.accountJid);
+            final peer = row.read(chats.peerJid);
+            if (account == null ||
+                account.trim().isEmpty ||
+                peer == null ||
+                peer.trim().isEmpty) {
+              continue;
+            }
+            if (row.read(explicit) != true &&
+                (message.timestamp == null ||
+                    message.collectionReference(isGroupChat: false) == null)) {
+              continue;
+            }
+            if (!message.countsTowardUnread(
+              accountJid: account,
+              peerJid: peer,
+              isGroupChat: !message.isEmailBacked && row.read(group) == true,
+              myOccupantJid: null,
+            )) {
+              continue;
+            }
+            final folder = row.read(collectionId)!;
+            final emailGroup = message.emailRfcGroupKey;
+            if (emailGroup != null &&
+                !groups.add((folder, message.chatId, emailGroup))) {
+              continue;
+            }
+            counts.update(folder, (count) => count + 1, ifAbsent: () => 1);
+          }
+          return Map<String, int>.unmodifiable(counts);
+        })
+        .distinct(mapEquals);
+  }
+
   Future<List<FolderMessageItem>> _folderMessageItemsSnapshot(
     String collectionId, {
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -54,17 +145,7 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
               chats.provisional.equals(false) &
               chats.type.equals(ChatType.groupChat.index).not() &
               messages.retracted.equals(false) &
-              existsQuery(
-                select(privateContactRecords)..where(
-                  (entry) =>
-                      entry.active.equals(true) &
-                      entry.folderCollectionId.equals(collectionId) &
-                      (entry.addressKey.equalsExp(chats.peerJid.lower()) |
-                          entry.addressKey.equalsExp(
-                            chats.emailAddress.lower(),
-                          )),
-                ),
-              ),
+              _contactRuleMembership(Variable(collectionId)),
         );
     if (chatId != null && chatId.trim().isNotEmpty) {
       contact.where(messages.chatId.equals(chatId.trim()));

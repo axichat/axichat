@@ -2673,13 +2673,14 @@ class EditableTextState extends State<EditableText>
     if (!_allowPaste) {
       return;
     }
-    // Snapshot the input before using `await`.
-    // See https://github.com/flutter/flutter/issues/11427
-    final ClipboardData? data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (data == null) {
+    final controller = widget.controller;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted || !_hasFocus || !identical(controller, widget.controller)) {
       return;
     }
-    _pasteText(cause, data.text!);
+    if (data?.text case final String text) {
+      _pasteText(cause, text);
+    }
   }
 
   void _pasteText(SelectionChangedCause cause, String text) {
@@ -3061,8 +3062,14 @@ class EditableTextState extends State<EditableText>
               textEditingValue.text,
             );
             if (selectedText.isNotEmpty) {
+              final controller = widget.controller;
               final String? processedText = await _processTextService
                   .processTextAction(action.id, selectedText, widget.readOnly);
+              if (!mounted ||
+                  !_hasFocus ||
+                  !identical(controller, widget.controller)) {
+                return;
+              }
               // If an activity does not return a modified version, just hide the toolbar.
               // Otherwise use the result to replace the selected text.
               if (processedText != null && _allowPaste) {
@@ -3177,25 +3184,13 @@ class EditableTextState extends State<EditableText>
       }
     }
 
-    if (defaultTargetPlatform != TargetPlatform.iOS &&
-        defaultTargetPlatform != TargetPlatform.android) {
-      return;
-    }
-
-    // Hide the text selection toolbar on mobile when orientation changes.
-    final Orientation orientation = MediaQuery.orientationOf(context);
-    if (_lastOrientation == null) {
-      _lastOrientation = orientation;
-      return;
-    }
-    if (orientation != _lastOrientation) {
-      _lastOrientation = orientation;
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        hideToolbar(false);
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android) {
+      final orientation = MediaQuery.orientationOf(context);
+      if (_lastOrientation != null && orientation != _lastOrientation) {
+        hideToolbar(defaultTargetPlatform == TargetPlatform.android);
       }
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        hideToolbar();
-      }
+      _lastOrientation = orientation;
     }
 
     if (_listeningToScrollNotificationObserver) {
@@ -3211,8 +3206,8 @@ class EditableTextState extends State<EditableText>
         _handleContextMenuOnParentScroll,
       );
     }
+    _syncFocusedScrollNotificationObserver();
     if (_hasFocus) {
-      _syncFocusedScrollNotificationObserver();
       _refreshTypingCaretViewportVisibility();
     }
   }
@@ -4298,6 +4293,7 @@ class EditableTextState extends State<EditableText>
       renderEditable,
     );
     while (closestViewport != null) {
+      if (closestViewport case RenderBox(hasSize: false)) break;
       final Rect selectionBoundsLocalToViewport = MatrixUtils.transformRect(
         renderEditable.getTransformTo(closestViewport),
         selectionBounds,
@@ -4479,6 +4475,7 @@ class EditableTextState extends State<EditableText>
     _showCaretOnScreenScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((Duration _) {
       _showCaretOnScreenScheduled = false;
+      if (!mounted || !_hasFocus) return;
       // Since we are in a post frame callback, check currentContext in case
       // RenderEditable has been disposed (in which case it will be null).
       final RenderEditable? renderEditable =
@@ -4598,6 +4595,12 @@ class EditableTextState extends State<EditableText>
           _shouldRepairFocusAfterKeyboardDismiss(nextBottomInset)) {
         widget.focusNode.unfocus();
       }
+    } else if (!widget.readOnly &&
+        _hasFocus &&
+        (nextViewPhysicalSize.height < _lastViewPhysicalSize.height ||
+            nextViewPhysicalSize.width < _lastViewPhysicalSize.width) &&
+        _selectionVisibleInViewports()) {
+      _scheduleShowCaretOnScreen(withAnimation: false);
     }
     _lastBottomViewInset = nextBottomInset;
     _lastViewPhysicalSize = nextViewPhysicalSize;

@@ -25,6 +25,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.tapSplashAlpha,
     required this.tapHoverAlpha,
     required this.tapFocusAlpha,
+    this.messageArrivalSlideOffset = const Offset(0.22, 0),
     required this.composerBannerSlideOffset,
     required this.composerBannerTransitionDuration,
     required this.composerBannerMinVisibilityDuration,
@@ -58,6 +59,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final double tapSplashAlpha;
   final double tapHoverAlpha;
   final double tapFocusAlpha;
+  final Offset messageArrivalSlideOffset;
   final Offset composerBannerSlideOffset;
   final Duration composerBannerTransitionDuration;
   final Duration composerBannerMinVisibilityDuration;
@@ -94,6 +96,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     double? tapSplashAlpha,
     double? tapHoverAlpha,
     double? tapFocusAlpha,
+    Offset? messageArrivalSlideOffset,
     Offset? composerBannerSlideOffset,
     Duration? composerBannerTransitionDuration,
     Duration? composerBannerMinVisibilityDuration,
@@ -137,6 +140,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       tapSplashAlpha: tapSplashAlpha ?? this.tapSplashAlpha,
       tapHoverAlpha: tapHoverAlpha ?? this.tapHoverAlpha,
       tapFocusAlpha: tapFocusAlpha ?? this.tapFocusAlpha,
+      messageArrivalSlideOffset:
+          messageArrivalSlideOffset ?? this.messageArrivalSlideOffset,
       composerBannerSlideOffset:
           composerBannerSlideOffset ?? this.composerBannerSlideOffset,
       composerBannerTransitionDuration:

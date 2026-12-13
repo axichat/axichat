@@ -265,10 +265,6 @@ class TaskInteractionController extends ChangeNotifier {
     return _draggingTaskBaseId != null && _draggingTaskBaseId == task.baseId;
   }
 
-  bool shouldHighlightTaskForFirstInteraction(CalendarTask task) {
-    return !task.isRead;
-  }
-
   void acknowledgeTaskInteraction(String taskId, {bool isRead = false}) {
     if (isRead) {
       return;

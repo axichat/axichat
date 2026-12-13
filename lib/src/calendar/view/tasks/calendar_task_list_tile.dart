@@ -68,18 +68,13 @@ class CalendarTaskListTile extends StatelessWidget {
                               ),
                     ),
                     if (scheduleLabel != null) ...[
-                      SizedBox(
-                        height: compact
-                            ? spacing.xxs
-                            : context.borderSide.width,
-                      ),
+                      SizedBox(height: spacing.xs),
                       Text(
                         scheduleLabel!,
                         style: context.textTheme.labelSm.copyWith(
                           color: task.isCompleted
                               ? calendarPrimaryColor
                               : calendarSubtitleColor,
-                          letterSpacing: 0.1,
                         ),
                       ),
                     ],
@@ -103,9 +98,9 @@ class CalendarTaskListTile extends StatelessWidget {
           if (task.description?.isNotEmpty == true) ...[
             SizedBox(height: verticalGap),
             Text(
-              task.description!.length > 50
-                  ? '${task.description!.substring(0, 50)}...'
-                  : task.description!,
+              task.description!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: context.textTheme.label.copyWith(
                 color: calendarSubtitleColor,
               ),
@@ -125,25 +120,40 @@ class CalendarTaskListTile extends StatelessWidget {
           ],
           if (task.location?.isNotEmpty == true) ...[
             SizedBox(height: verticalGap),
-            Row(
-              mainAxisSize: fillWidth ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                Text('📍', style: context.textTheme.label),
-                Flexible(
-                  fit: fillWidth ? FlexFit.tight : FlexFit.loose,
-                  child: Text(
-                    task.location!,
-                    style: context.textTheme.label.copyWith(
-                      color: calendarSubtitleColor,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+            CalendarTaskLocation(location: task.location!),
           ],
         ],
       ),
+    );
+  }
+}
+
+class CalendarTaskLocation extends StatelessWidget {
+  const CalendarTaskLocation({super.key, required this.location});
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(end: context.spacing.xs),
+              child: Icon(
+                Icons.location_on_outlined,
+                size: context.sizing.inputSuffixIconSize,
+                color: calendarSubtitleColor,
+              ),
+            ),
+          ),
+          TextSpan(text: location),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
     );
   }
 }
@@ -185,7 +195,7 @@ class CalendarTaskListTileSurface extends StatelessWidget {
       ),
       decoration: decoration,
       leadingStripeColor: leadingStripeColor,
-      leadingStripeWidth: context.spacing.xs,
+      leadingStripeWidth: context.sizing.calendarMonthActivitySize,
       onTap: onTap,
       child: Padding(
         padding: EdgeInsets.only(left: context.spacing.xs),

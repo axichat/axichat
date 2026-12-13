@@ -3,8 +3,6 @@
 
 part of '../chat.dart';
 
-const _messageArrivalDuration = Duration(milliseconds: 420);
-const _messageArrivalCurve = Curves.easeOutCubic;
 const _reactionQuickChoices = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
 const _typingIndicatorMaxAvatars = 7;
 
@@ -1484,22 +1482,6 @@ TextStyle reactionCountTextStyle(
   );
 }
 
-class _ComposerOverlayHeadroomSpacer extends StatelessWidget {
-  const _ComposerOverlayHeadroomSpacer({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: true,
-      child: ExcludeFocus(
-        child: ExcludeSemantics(child: Opacity(opacity: 0, child: child)),
-      ),
-    );
-  }
-}
-
 class _UnreadDivider extends StatelessWidget {
   const _UnreadDivider({required this.label});
 
@@ -2075,14 +2057,16 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
 class _MessageArrivalAnimator extends StatefulWidget {
   const _MessageArrivalAnimator({
     super.key,
-    required this.child,
-    required this.animate,
+    required this.messageId,
+    required this.takeMessageArrival,
     required this.alignRight,
+    required this.child,
   });
 
-  final Widget child;
-  final bool animate;
+  final String messageId;
+  final bool Function(String messageId) takeMessageArrival;
   final bool alignRight;
+  final Widget child;
 
   @override
   State<_MessageArrivalAnimator> createState() =>
@@ -2091,73 +2075,61 @@ class _MessageArrivalAnimator extends StatefulWidget {
 
 class _MessageArrivalAnimatorState extends State<_MessageArrivalAnimator>
     with SingleTickerProviderStateMixin {
-  late final AnimationController controller0;
-  late final Animation<double> opacity;
-  late final Animation<Offset> slide;
-  late bool completed;
+  AnimationController? _controller;
 
   @override
-  void initState() {
-    super.initState();
-    completed = !widget.animate;
-    controller0 = AnimationController(
-      vsync: this,
-      duration: _messageArrivalDuration,
-    );
-    final curve = CurvedAnimation(
-      parent: controller0,
-      curve: _messageArrivalCurve,
-    );
-    opacity = curve;
-    slide = Tween<Offset>(
-      begin: Offset(widget.alignRight ? 0.22 : -0.22, 0.0),
-      end: Offset.zero,
-    ).animate(curve);
-    controller0.addStatusListener(handleStatus);
-    if (widget.animate) {
-      controller0.forward();
-    } else {
-      controller0.value = 1;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = _controller;
+    if (controller != null) {
+      if (controller.isAnimating &&
+          (context.reduceOrnamentalMotion ||
+              !TickerMode.valuesOf(context).enabled)) {
+        controller.value = controller.upperBound;
+      }
+      return;
+    }
+    if (widget.takeMessageArrival(widget.messageId) &&
+        !context.reduceOrnamentalMotion &&
+        TickerMode.valuesOf(context).enabled) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: baseAnimationDuration,
+      )..forward();
     }
   }
 
   @override
   void didUpdateWidget(_MessageArrivalAnimator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.alignRight != oldWidget.alignRight) {
-      completed = true;
-      controller0.value = 1;
-    } else if (widget.animate && !oldWidget.animate) {
-      completed = false;
-      controller0
-        ..value = 0
-        ..forward();
+    final controller = _controller;
+    if (controller != null && widget.alignRight != oldWidget.alignRight) {
+      controller.value = controller.upperBound;
     }
   }
 
   @override
   void dispose() {
-    controller0.removeStatusListener(handleStatus);
-    controller0.dispose();
+    _controller?.dispose();
     super.dispose();
-  }
-
-  void handleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && mounted) {
-      setState(() {
-        completed = true;
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (completed) {
-      return widget.child;
-    }
+    final controller = _controller;
+    if (controller == null) return widget.child;
+
+    final progress = controller.drive(CurveTween(curve: Curves.easeOutCubic));
+    final offset = context.motion.messageArrivalSlideOffset;
     return FadeTransition(
-      opacity: opacity,
-      child: SlideTransition(position: slide, child: widget.child),
+      opacity: progress,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: widget.alignRight ? offset : -offset,
+          end: Offset.zero,
+        ).animate(progress),
+        child: widget.child,
+      ),
     );
   }
 }

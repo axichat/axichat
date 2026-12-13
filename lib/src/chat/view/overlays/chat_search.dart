@@ -139,6 +139,15 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
         excluding: !state.active,
         child: FocusScope(
           node: _focusScope,
+          onKeyEvent: (_, event) {
+            if (event is! KeyDownEvent ||
+                event.logicalKey != LogicalKeyboardKey.escape ||
+                !_controller.value.composing.isCollapsed) {
+              return KeyEventResult.ignored;
+            }
+            locate<ChatSearchCubit>().cancelSearch();
+            return KeyEventResult.handled;
+          },
           child: Container(
             width: double.infinity,
             padding: EdgeInsets.symmetric(
@@ -156,7 +165,9 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                   children: [
                     Expanded(
                       child: SearchInputField(
-                        autofocus: false,
+                        autofocus:
+                            state.active &&
+                            EnvScope.of(context).isDesktopPlatform,
                         controller: _controller,
                         focusNode: _focusNode,
                         semanticsLabel: emailSearchScope
@@ -206,8 +217,9 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     children: [
                       SizedBox(height: spacing.m),
                       Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: spacing.s,
                           runSpacing: spacing.s,
                           children: [
@@ -281,17 +293,6 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                                 );
                               },
                             ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: spacing.s),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Wrap(
-                          spacing: spacing.s,
-                          runSpacing: spacing.s,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
                             AxiDropdown<String>(
                               value: state.subjectFilter ?? '',
                               onChanged: (value) {
@@ -323,33 +324,25 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                               ),
                             ),
                             AxiSwitch(
+                              label: Text(
+                                l10n.chatSearchExcludeSubject,
+                                style: context.textTheme.muted,
+                              ),
                               value: state.excludeSubject,
                               onChanged: (value) => locate<ChatSearchCubit>()
                                   .toggleExcludeSubject(value),
                             ),
-                            Text(
-                              l10n.chatSearchExcludeSubject,
-                              style: context.textTheme.muted,
+                            AxiSwitch(
+                              label: Text(
+                                l10n.chatSearchImportantOnly,
+                                style: context.textTheme.muted,
+                              ),
+                              value: state.importantOnly,
+                              onChanged: (value) => locate<ChatSearchCubit>()
+                                  .updateImportantOnly(value),
                             ),
                           ],
                         ),
-                      ),
-                      SizedBox(height: spacing.s),
-                      Row(
-                        children: [
-                          AxiSwitch(
-                            value: state.importantOnly,
-                            onChanged: (value) => locate<ChatSearchCubit>()
-                                .updateImportantOnly(value),
-                          ),
-                          SizedBox(width: spacing.s),
-                          Expanded(
-                            child: Text(
-                              l10n.chatSearchImportantOnly,
-                              style: context.textTheme.muted,
-                            ),
-                          ),
-                        ],
                       ),
                       SizedBox(height: spacing.s),
                     ],
@@ -382,17 +375,11 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                           ),
                         ],
                       );
-                    } else if (!state.hasSearchCriteria) {
+                    } else if (state.hasSearchCriteria &&
+                        state.status.isSuccess &&
+                        state.results.isNotEmpty) {
                       statusChild = Text(
-                        l10n.chatSearchEmptyPrompt,
-                        style: context.textTheme.muted,
-                      );
-                    } else if (state.status.isSuccess) {
-                      final matchCount = state.results.length;
-                      statusChild = Text(
-                        matchCount == 0
-                            ? l10n.chatSearchNoMatches
-                            : l10n.chatSearchMatchCount(matchCount),
+                        l10n.chatSearchMatchCount(state.results.length),
                         style: context.textTheme.muted,
                       );
                     }

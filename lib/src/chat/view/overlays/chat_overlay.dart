@@ -45,52 +45,50 @@ class _RoomMembersDrawerContent extends StatelessWidget {
       child: BlocBuilder<ChatBloc, ChatState>(
         builder: (context, state) {
           final l10n = context.l10n;
-          if (state.chat?.chatId != chatId) {
-            return AxiDialogScaffold.sections(
-              header: AxiDialogHeader(
-                title: Text(l10n.chatRoomMembers),
-                onClose: onClose,
-              ),
-              sections: [
-                AxiModalSection(
-                  child: AxiErrorText(l10n.messageErrorServiceUnavailable),
-                ),
-              ],
-            );
-          }
           final roomState = state.roomState;
-          if (roomState == null ||
+          final canRefresh =
+              state.chat?.chatId == chatId &&
+              state.sessionMode.allowsRemoteActivity;
+          if (!canRefresh ||
+              roomState == null ||
               (!roomState.isReadyForMessaging &&
                   !roomState.hasJoinError &&
                   !roomState.hasTerminalExit)) {
-            final colors = context.colorScheme;
-            final textTheme = context.textTheme;
-            final spacing = context.spacing;
-            return AxiDialogScaffold.sections(
+            final loading = canRefresh && state.roomMembersStatus.isLoading;
+            return AxiPinnedScrollView(
+              fillViewport: true,
               header: AxiDialogHeader(
                 title: Text(l10n.chatRoomMembers),
                 onClose: onClose,
               ),
-              sections: [
-                AxiModalSection(
+              body: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(context.spacing.m),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    spacing: context.spacing.s,
                     children: [
-                      AxiProgressIndicator(
-                        color: colors.foreground,
-                        semanticsLabel: l10n.chatMembersLoading,
-                      ),
-                      SizedBox(height: spacing.s),
                       Text(
-                        l10n.chatMembersLoadingEllipsis,
-                        style: textTheme.muted.copyWith(
-                          color: colors.mutedForeground,
-                        ),
+                        loading
+                            ? l10n.chatMembersLoadingEllipsis
+                            : l10n.messageErrorServiceUnavailable,
+                        textAlign: TextAlign.center,
+                        style: context.textTheme.muted,
                       ),
+                      if (canRefresh)
+                        AxiButton.primary(
+                          loading: loading,
+                          onPressed: loading
+                              ? null
+                              : () => context.read<ChatBloc>().add(
+                                  const ChatRoomMembersOpened(),
+                                ),
+                          child: Text(l10n.commonRetry),
+                        ),
                     ],
                   ),
                 ),
-              ],
+              ),
             );
           }
           return RoomMembersContent(

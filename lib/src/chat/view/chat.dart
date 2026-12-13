@@ -201,7 +201,6 @@ const int _chatBaseActionCount = 3;
 const String _composerShareSeparator = '\n\n';
 const String _emptyText = '';
 const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];
-const _bubbleFocusDuration = Duration(milliseconds: 620);
 const _bubbleFocusCurve = Curves.easeOutCubic;
 
 String _emailOriginalContentKeyForMessage(Message message) {
@@ -640,7 +639,7 @@ enum _InlineComposerCloseAction { save, discard, cancel }
 final class ChatBackController {
   String? _chatId;
   Future<bool> Function()? _onBack;
-  Future<bool> Function()? _prepareExit;
+  Future<bool>? Function(String? nextChatId)? _prepareExit;
   final _calendarBackChatId = ValueNotifier<String?>(null);
 
   ValueListenable<String?> get calendarBackChatId => _calendarBackChatId;
@@ -649,12 +648,15 @@ final class ChatBackController {
       _chatId == chatId ? _onBack?.call() : null;
 
   Future<bool>? prepareExit(String chatId) =>
-      _chatId == chatId ? _prepareExit?.call() : null;
+      _chatId == chatId ? _prepareExit?.call(null) : null;
+
+  Future<bool>? prepareSwitch(String currentChatId, String nextChatId) =>
+      _chatId == currentChatId ? _prepareExit?.call(nextChatId) : null;
 
   void _attach(
     String chatId,
     Future<bool> Function() onBack,
-    Future<bool> Function() prepareExit,
+    Future<bool>? Function(String? nextChatId) prepareExit,
   ) {
     _chatId = chatId;
     _onBack = onBack;
@@ -675,24 +677,6 @@ final class ChatBackController {
   }
 
   void dispose() => _calendarBackChatId.dispose();
-}
-
-class ChatBackControllerScope extends InheritedWidget {
-  const ChatBackControllerScope({
-    super.key,
-    required this.controller,
-    required super.child,
-  });
-
-  final ChatBackController controller;
-
-  static ChatBackController? maybeOf(BuildContext context) => context
-      .getInheritedWidgetOfExactType<ChatBackControllerScope>()
-      ?.controller;
-
-  @override
-  bool updateShouldNotify(ChatBackControllerScope oldWidget) =>
-      controller != oldWidget.controller;
 }
 
 Future<bool> requestChatNavigation(
@@ -733,6 +717,7 @@ class Chat extends StatelessWidget {
     this.onExternalEmailSettingsRequested,
     this.composerTransport,
     this.loadingTitle,
+    this.onClose,
   });
 
   final bool readOnly;
@@ -741,6 +726,7 @@ class Chat extends StatelessWidget {
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatBackController? backController;
+  final VoidCallback? onClose;
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
   final String? loadingTitle;
@@ -748,11 +734,16 @@ class Chat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
     buildWhen: (previous, current) =>
-        previous.chat?.chatId != current.chat?.chatId,
+        previous.chat?.chatId != current.chat?.chatId ||
+        previous.chatUnavailable != current.chatUnavailable,
     builder: (context, state) {
       final chat = state.chat;
       if (chat == null) {
-        return _ChatLoadingView(title: loadingTitle);
+        return _ChatLoadingView(
+          title: loadingTitle,
+          onClose: onClose,
+          unavailable: state.chatUnavailable,
+        );
       }
       return _ChatSession(
         key: ValueKey(chat.chatId),
@@ -763,6 +754,7 @@ class Chat extends StatelessWidget {
         syncWithOpenChatRoute: syncWithOpenChatRoute,
         calendarSurfaceActive: calendarSurfaceActive,
         backController: backController,
+        onClose: onClose,
         onExternalEmailSettingsRequested: onExternalEmailSettingsRequested,
         composerTransport: composerTransport,
       );
@@ -771,24 +763,51 @@ class Chat extends StatelessWidget {
 }
 
 class _ChatLoadingView extends StatelessWidget {
-  const _ChatLoadingView({this.title});
+  const _ChatLoadingView({this.title, this.onClose, this.unavailable = false});
+
+  final VoidCallback? onClose;
+  final bool unavailable;
 
   final String? title;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      if (title case final title?)
+      if (title != null || onClose != null)
         AxiAppBar(
           showTitle: false,
-          leading: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.chatTitle,
+          leading: Row(
+            spacing: context.spacing.s,
+            children: [
+              if (onClose != null)
+                AxiIconButton.ghost(
+                  iconData: LucideIcons.arrowLeft,
+                  semanticLabel: context.l10n.commonBack,
+                  tooltip: context.l10n.commonBack,
+                  onPressed: onClose,
+                ),
+              if (title case final title?)
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.chatTitle,
+                  ),
+                ),
+            ],
           ),
         ),
-      const Expanded(child: Center(child: AxiProgressIndicator())),
+      Expanded(
+        child: Center(
+          child: unavailable
+              ? Text(
+                  context.l10n.chatUnavailable,
+                  style: context.textTheme.muted,
+                )
+              : const AxiProgressIndicator(),
+        ),
+      ),
     ],
   );
 }
@@ -803,6 +822,7 @@ class _ChatSession extends StatefulWidget {
     required this.syncWithOpenChatRoute,
     required this.calendarSurfaceActive,
     required this.backController,
+    required this.onClose,
     required this.onExternalEmailSettingsRequested,
     required this.composerTransport,
   });
@@ -814,6 +834,7 @@ class _ChatSession extends StatefulWidget {
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatBackController? backController;
+  final VoidCallback? onClose;
   final VoidCallback? onExternalEmailSettingsRequested;
   final MessageTransport? composerTransport;
 
@@ -985,6 +1006,7 @@ class _ChatState extends State<_ChatSession> {
   final _historyFocusController = AxiCollectionFocusController();
   final _historySeeks = <Object>{};
   Object? _historyScrollTargetRequest;
+  String? _historyAnchorId;
   ({String chatId, String itemKey})? _replySource;
   ({Message message, String itemKey})? _editSource;
   Object? _composerEditRequest;
@@ -1021,8 +1043,8 @@ class _ChatState extends State<_ChatSession> {
   final _loadedEmailImageMessageIds = <String>{};
   final _originalEmailContentKeys = <String>{};
   final _expandedEmailQuoteMessageIds = <String>{};
-  final _animatedMessageIds = <String>{};
-  var _hydratedAnimatedMessages = false;
+  final _pendingMessageArrivals = <String>{};
+  List<Message>? _loadedMessages;
   final _chatPageStorage = PageStorageBucket();
 
   var _chatRoute = ChatRouteIndex.main;
@@ -1133,6 +1155,8 @@ class _ChatState extends State<_ChatSession> {
   Future<void>? _openingMessageDraft;
   List<PendingAttachment> _pendingAttachments = const [];
   Future<void>? _principalContinuation;
+  ComposerHandoff? _principalHandoff;
+  Future<_InlineComposerCloseAction?>? _inlineCloseRequest;
   var _handledPendingOpenMessageRequestId = 0;
 
   bool get _multiSelectActive => false;
@@ -1154,7 +1178,8 @@ class _ChatState extends State<_ChatSession> {
 
   void _dismissTextInputFocus() {
     _inlineComposerController.unfocus();
-    FocusManager.instance.primaryFocus?.unfocus();
+    final scope = FocusScope.of(context);
+    if (scope.hasFocus) scope.focusedControlInTree?.unfocus();
   }
 
   void _recreateInlineComposer() {
@@ -1714,7 +1739,7 @@ class _ChatState extends State<_ChatSession> {
           ? false
           : nextText.trim().isNotEmpty;
     });
-    _inlineComposerController.requestTextFocus();
+    if (_canFocusComposer) _inlineComposerController.requestTextFocus();
   }
 
   bool get _canPrepareAxichatInvitation =>
@@ -1763,15 +1788,28 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
+  bool get _canReceiveHandoff =>
+      mounted &&
+      widget.active &&
+      widget.isOpen &&
+      !widget.readOnly &&
+      _routeIsCurrent &&
+      _chatRoute.isMain;
+
+  bool get _canFocusComposer =>
+      _canReceiveHandoff &&
+      (!FocusManager.instance.isTextInputFocused ||
+          _inlineComposerController.hasInputFocus);
+
   void _queueComposerSeedConsumption() {
-    if (_composerSeedConsumptionRequests.isClosed) {
+    if (!_canReceiveHandoff) {
       return;
     }
     _composerSeedConsumptionRequests.add(null);
   }
 
   void _handleComposerHandoff(ComposerHandoff handoff) {
-    if (!mounted) {
+    if (!_canReceiveHandoff) {
       return;
     }
     if (context.read<ChatBloc>().state.chat?.chatId != handoff.chatId) {
@@ -1781,7 +1819,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<void> _consumePendingComposerSeeds() async {
-    if (!mounted || _sendingAttachment) {
+    if (!_canReceiveHandoff || _sendingAttachment) {
       return;
     }
     final locate = context.read;
@@ -1792,11 +1830,6 @@ class _ChatState extends State<_ChatSession> {
     for (final handoff in locate<ComposerHandoffQueue>().pendingFor(
       chat.chatId,
     )) {
-      if (!mounted ||
-          _sendingAttachment ||
-          locate<ChatBloc>().state.chat?.chatId != handoff.chatId) {
-        return;
-      }
       final consumed = await _consumeComposerHandoff(handoff);
       if (!consumed) {
         return;
@@ -1805,7 +1838,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<bool> _consumeComposerHandoff(ComposerHandoff handoff) async {
-    if (!mounted || _sendingAttachment) {
+    if (!_canReceiveHandoff || _sendingAttachment) {
       return false;
     }
     final locate = context.read;
@@ -1903,7 +1936,7 @@ class _ChatState extends State<_ChatSession> {
         );
       }
     });
-    _inlineComposerController.requestTextFocus();
+    if (_canFocusComposer) _inlineComposerController.requestTextFocus();
   }
 
   List<InlineSpan> _calendarTaskShareMetadata(
@@ -4960,10 +4993,14 @@ class _ChatState extends State<_ChatSession> {
             ? quotedMessage
             : null,
       );
+      _principalHandoff = handoff;
       await locate<ChatsCubit>().openChat(
         jid: principalChatId,
         route: ChatRouteIndex.main,
       );
+      if (mounted && locate<ChatsCubit>().state.openJid != principalChatId) {
+        locate<ComposerHandoffQueue>().take(handoff);
+      }
     } on XmppException catch (error) {
       if (error is! XmppMessageException &&
           error is! XmppAbortedException &&
@@ -4976,16 +5013,19 @@ class _ChatState extends State<_ChatSession> {
         locate<ComposerHandoffQueue>().take(handoff);
       }
       _showSnackbar(context.l10n.chatLinkedContinueFailed);
+    } finally {
+      _principalHandoff = null;
     }
   }
 
   bool Function() _draftLaunchSurface() {
     final route = ModalRoute.of(context);
-    final windows = context.read<ComposeWindowCubit?>();
-    int? activeSession() => windows?.state.windows
-        .where((entry) => !entry.isMinimized)
-        .lastOrNull
-        ?.session;
+    final locate = context.read;
+    int? activeSession() {
+      final panel = locate<ComposeWindowCubit?>()?.state;
+      return panel == null || panel.minimized ? null : panel.activeId;
+    }
+
     final session = activeSession();
     return () =>
         widget.active &&
@@ -5307,30 +5347,20 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  Future<void> _showMembers({bool refreshMembership = true}) async {
+  Future<void> _showMembers() async {
     final locate = context.read;
     final chatId = locate<ChatBloc>().state.chat?.chatId;
     if (chatId == null) return;
-    if (refreshMembership) {
-      locate<ChatBloc>().add(const ChatRoomMembersOpened());
-    }
-    final navigator = Navigator.of(context);
+    locate<ChatBloc>().add(const ChatRoomMembersOpened());
+    final navigator = Navigator.of(context, rootNavigator: true);
     final sizing = context.sizing;
-    final colors = context.colorScheme;
-    final motion = context.motion;
-    final scrimBase = context.brightness == Brightness.dark
-        ? colors.background
-        : colors.foreground;
     final shadThemeData = ShadTheme.of(context);
-    final scrimColor = scrimBase.withValues(
-      alpha: motion.tapFocusAlpha + motion.tapHoverAlpha,
-    );
     await showGeneralDialog(
       context: context,
-      useRootNavigator: false,
+      useRootNavigator: true,
       barrierDismissible: true,
       barrierLabel: context.l10n.chatRoomMembers,
-      barrierColor: scrimColor,
+      barrierColor: context.dialogBarrierColor,
       transitionDuration: context.reduceOrnamentalMotion
           ? Duration.zero
           : baseAnimationDuration,
@@ -5435,24 +5465,20 @@ class _ChatState extends State<_ChatSession> {
                                     return false;
                                   }
                                   final locate = context.read;
-                                  final normalizedJid = jid.trim();
-                                  var opened = false;
                                   try {
                                     await locate<ChatsCubit>().openChat(
                                       jid: jid,
                                     );
-                                    opened = true;
                                   } on XmppException {
-                                    if (!context.mounted) return false;
-                                    opened =
-                                        locate<ChatsCubit>().state.openJid
-                                            ?.trim() ==
-                                        normalizedJid;
-                                  }
-                                  if (!opened) {
-                                    return false;
+                                    if (!context.mounted ||
+                                        locate<ChatsCubit>().state.openJid !=
+                                            jid) {
+                                      return false;
+                                    }
                                   }
                                   if (!context.mounted ||
+                                      locate<ChatsCubit>().state.openJid !=
+                                          jid ||
                                       ModalRoute.of(context)?.isCurrent !=
                                           true) {
                                     return true;
@@ -5623,30 +5649,32 @@ class _ChatState extends State<_ChatSession> {
     });
   }
 
-  void _hydrateAnimatedMessages(List<Message> messages) {
-    _animatedMessageIds
-      ..clear()
-      ..addAll(
-        messages
-            .map((message) => message.stanzaID.trim())
-            .where((id) => id.isNotEmpty),
-      );
-    _hydratedAnimatedMessages = true;
-  }
+  void _updateMessageArrivals(ChatState state) {
+    final previous = _loadedMessages;
+    _loadedMessages = state.messagesLoaded ? state.items : null;
+    if (!widget.active ||
+        !state.messagesLoaded ||
+        previous == null ||
+        state.items.isEmpty) {
+      _pendingMessageArrivals.clear();
+      return;
+    }
 
-  bool _shouldAnimateMessage(Message message) {
-    if (!_hydratedAnimatedMessages) {
-      return false;
+    final first = previous.firstOrNull;
+    final count = first == null
+        ? state.items.length
+        : state.items.indexWhere(
+            (item) =>
+                item.stanzaID == first.stanzaID && item.chatId == first.chatId,
+          );
+    if (count == 0) return;
+    _pendingMessageArrivals.clear();
+    if (count < 0) return;
+    for (final message in state.items.take(count)) {
+      if (message.stanzaID.trim().isNotEmpty) {
+        _pendingMessageArrivals.add(message.stanzaID);
+      }
     }
-    final messageId = message.stanzaID.trim();
-    if (messageId.isEmpty) {
-      return false;
-    }
-    if (_animatedMessageIds.contains(messageId)) {
-      return false;
-    }
-    _animatedMessageIds.add(messageId);
-    return true;
   }
 
   void _ensureRecipientBarHeightCleared() {}
@@ -6283,25 +6311,24 @@ class _ChatState extends State<_ChatSession> {
       return true;
     }
     _showInlineComposerError(context.l10n.composerPendingRecipientRequired);
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-      _recipientInputController.text.trim().isNotEmpty
-          ? _recipientInputFocusNode
-          : _xmppRecipientInputFocusNode,
-    );
+    final input = _recipientInputController.text.trim().isNotEmpty
+        ? _recipientInputFocusNode
+        : _xmppRecipientInputFocusNode;
+    input.revealInvalidInput();
     return false;
   }
 
   Future<void> _openExternalMailboxSettings(String accountJid) async {
-    final locate = context.read;
+    final providers = [
+      BlocProvider.value(value: context.read<AuthenticationCubit>()),
+      BlocProvider.value(value: context.read<ProfileCubit>()),
+    ];
     await showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showCloseButton: true,
       builder: (sheetContext) => MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: locate<AuthenticationCubit>()),
-          BlocProvider.value(value: locate<ProfileCubit>()),
-        ],
+        providers: providers,
         child: SizedBox(
           height:
               MediaQuery.sizeOf(sheetContext).height *
@@ -6709,13 +6736,17 @@ class _ChatState extends State<_ChatSession> {
     return null;
   }
 
-  Future<_InlineComposerCloseAction?> _confirmInlineComposerClose() {
+  Future<_InlineComposerCloseAction?> _confirmInlineComposerClose({
+    required bool switching,
+  }) {
     final l10n = context.l10n;
+    var saving = false;
+    String? failure;
     return showFadeScaleDialog<_InlineComposerCloseAction>(
       context: context,
+      useRootNavigator: true,
       barrierDismissible: true,
       builder: (dialogContext) {
-        var saving = false;
         final route = ModalRoute.of(dialogContext);
         final navigator = Navigator.of(dialogContext);
         void close(_InlineComposerCloseAction result) {
@@ -6735,6 +6766,7 @@ class _ChatState extends State<_ChatSession> {
               }
               setState(() {
                 saving = true;
+                failure = null;
               });
               final saved = await _saveComposerAsDraft();
               if (!dialogContext.mounted) {
@@ -6746,6 +6778,7 @@ class _ChatState extends State<_ChatSession> {
               }
               setState(() {
                 saving = false;
+                failure = _inlineComposerError ?? l10n.chatDraftSaveFailed;
               });
             }
 
@@ -6771,7 +6804,9 @@ class _ChatState extends State<_ChatSession> {
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.cancel),
-                  child: Text(l10n.commonGoBack),
+                  child: Text(
+                    switching ? l10n.commonCancel : l10n.commonGoBack,
+                  ),
                 ),
                 if (_recipients.canSaveDraft)
                   AxiButton.primary(
@@ -6780,6 +6815,25 @@ class _ChatState extends State<_ChatSession> {
                     child: Text(l10n.chatSaveAsDraft),
                   ),
               ],
+              child: switching || failure != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: context.spacing.s,
+                      children: [
+                        if (switching)
+                          Text(
+                            _chatAtOpen.localizedDisplayName(l10n),
+                            style: context.textTheme.small,
+                          ),
+                        if (failure != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: AxiErrorText(failure!),
+                          ),
+                      ],
+                    )
+                  : null,
             );
           },
         );
@@ -6787,7 +6841,11 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  Future<bool> _handleInlineComposerCloseRequest(ChatState chatState) async {
+  Future<bool> _handleInlineComposerCloseRequest(
+    ChatState chatState, {
+    bool switching = false,
+  }) async {
+    if (_inlineCloseRequest != null) return false;
     final savedSignature = _lastSavedInlineDraftSignature;
     if (!_hasRecipientInput &&
         savedSignature != null &&
@@ -6804,18 +6862,20 @@ class _ChatState extends State<_ChatSession> {
         return true;
       }
     }
-    final action = await _confirmInlineComposerClose();
-    if (!mounted ||
-        action == null ||
-        action == _InlineComposerCloseAction.cancel) {
-      return false;
-    }
-    if (action == _InlineComposerCloseAction.discard) {
+    final request = _confirmInlineComposerClose(switching: switching);
+    _inlineCloseRequest = request;
+    try {
+      final action = await request;
+      if (!mounted ||
+          action == null ||
+          action == _InlineComposerCloseAction.cancel) {
+        return false;
+      }
       _resetInlineComposer(clearInlineComposerDraftId: true);
       return true;
+    } finally {
+      _inlineCloseRequest = null;
     }
-    _resetInlineComposer(clearInlineComposerDraftId: true);
-    return true;
   }
 
   Future<void> _discardInlineComposer() async {
@@ -6851,9 +6911,10 @@ class _ChatState extends State<_ChatSession> {
   Future<bool> _prepareChatExit({
     bool forward = false,
     bool returnToMainFirst = true,
+    bool switching = false,
   }) async {
     final navigation = context.read<ChatsCubit>().state.navigation;
-    if (!widget.active) return false;
+    if (!widget.active && !switching) return false;
     if (navigation.openJid != widget.initialChat.chatId &&
         !(forward &&
             navigation.openJid == null &&
@@ -6869,14 +6930,32 @@ class _ChatState extends State<_ChatSession> {
     }
     final confirmed = await _handleInlineComposerCloseRequest(
       context.read<ChatBloc>().state,
+      switching: switching,
     );
     return confirmed &&
         mounted &&
-        widget.active &&
+        (widget.active || switching) &&
         context.read<ChatsCubit>().state.navigation == navigation;
   }
 
-  Future<bool> _preparePaneExit() => _prepareChatExit(returnToMainFirst: false);
+  Future<bool>? _preparePaneExit(String? nextChatId) {
+    if (nextChatId != null) {
+      if (_principalHandoff?.chatId == nextChatId) return null;
+      if (_inlineCloseRequest != null ||
+          _savingInlineDraft ||
+          _inlineSendDispatching) {
+        return Future.value(false);
+      }
+      if (!_hasInlineComposerDraftContent(context.read<ChatBloc>().state) &&
+          _lastSavedInlineDraftSignature == null) {
+        return null;
+      }
+    }
+    return _prepareChatExit(
+      returnToMainFirst: false,
+      switching: nextChatId != null,
+    );
+  }
 
   Future<bool> _requestBack() async {
     if (_pinnedPanelVisible) {
@@ -7290,7 +7369,7 @@ class _ChatState extends State<_ChatSession> {
         _clearQuotedDraft();
       });
     }
-    _inlineComposerController.requestTextFocus();
+    if (_canFocusComposer) _inlineComposerController.requestTextFocus();
     return true;
   }
 
@@ -7612,6 +7691,7 @@ class _ChatState extends State<_ChatSession> {
     if (messageId.trim().isEmpty) {
       return null;
     }
+    _historyAnchorId = null;
     _previousTappedMessageId = previousMessageId?.trim().isNotEmpty == true
         ? previousMessageId
         : null;
@@ -8377,7 +8457,40 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
+  void _handleTimelineMetricsChanged() {
+    if (!widget.active) return;
+    final pending = _pendingWebViewAutoScrollMessageId;
+    if (pending != null && context.reduceOrnamentalMotion) {
+      if (_messageCanRenderSelectedInlineEmailWebView(pending)) {
+        _handleBubbleLayoutAnimationEnd(pending);
+      } else if (_previousTappedMessageId case final previous?) {
+        _handleBubbleLayoutAnimationEnd(previous);
+      }
+    }
+    final messageId = _historyAnchorId;
+    if (messageId == null ||
+        messageId != _selectedMessageId ||
+        !_scrollController.hasClients ||
+        _scrollController.position.isScrollingNotifier.value) {
+      return;
+    }
+    final anchor = _bubbleTopAnchorRegistry.renderBoxFor(messageId);
+    final viewport = _messageListViewportRect();
+    if (anchor == null || viewport == null || viewport.bottom <= viewport.top) {
+      return;
+    }
+    final top = anchor.localToGlobal(Offset.zero).dy;
+    if ((top - viewport.top).abs() <= precisionErrorTolerance) return;
+    unawaited(
+      _scrollController.position.ensureVisible(
+        anchor,
+        alignment: _visualTopAlignmentForScrollPosition(),
+      ),
+    );
+  }
+
   void _handleTimelineUserScrollIntent() {
+    _historyAnchorId = null;
     _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = null;
@@ -8398,7 +8511,9 @@ class _ChatState extends State<_ChatSession> {
       }
       await _scrollMessageTopIntoView(
         messageId,
-        duration: _bubbleFocusDuration,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
         pendingWebViewAutoScrollMessageId: messageId,
         pendingWebViewAutoScrollRequestId: requestId,
         suppressWhenTopAnchorVisibleInUpperViewport: true,
@@ -8417,18 +8532,9 @@ class _ChatState extends State<_ChatSession> {
     return renderBox is _RenderMessageActionWrapBottomAnchor ? renderBox : null;
   }
 
-  ({double top, double bottom})? _timelineViewportVerticalBounds() {
-    final renderObject = _messageListKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.attached) {
-      return null;
-    }
-    final origin = renderObject.localToGlobal(Offset.zero);
-    return (top: origin.dy, bottom: origin.dy + renderObject.size.height);
-  }
-
   bool _shouldSuppressPendingWebViewOpenAutoScroll(String messageId) {
     final actionWrapBottomAnchor = _messageActionWrapBottomAnchorFor(messageId);
-    final viewport = _timelineViewportVerticalBounds();
+    final viewport = _messageListViewportRect();
     if (actionWrapBottomAnchor == null || viewport == null) {
       return false;
     }
@@ -8506,7 +8612,7 @@ class _ChatState extends State<_ChatSession> {
       return false;
     }
     if (suppressWhenTopAnchorVisibleInUpperViewport) {
-      final viewport = _timelineViewportVerticalBounds();
+      final viewport = _messageListViewportRect();
       final anchorTop = viewport == null
           ? null
           : renderBox.localToGlobal(Offset.zero).dy;
@@ -8529,7 +8635,7 @@ class _ChatState extends State<_ChatSession> {
           alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         );
     await reveal(renderBox, duration);
-    if (meetingSourceMessageId != null && renderBox == meetingCard) {
+    if (meetingSourceMessageId != null) {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted ||
           isCurrent?.call() == false ||
@@ -8537,13 +8643,11 @@ class _ChatState extends State<_ChatSession> {
           _scrollController.position != position) {
         return false;
       }
-      final currentCard = _meetingCardAnchorRegistry.renderBoxFor(
-        meetingSourceMessageId,
-      );
-      if (currentCard != null &&
-          currentCard.hasSize &&
-          !currentCard.size.isEmpty) {
-        await reveal(currentCard, Duration.zero);
+      final anchor = renderBox == meetingCard
+          ? _meetingCardAnchorRegistry.renderBoxFor(meetingSourceMessageId)
+          : _bubbleTopAnchorRegistry.renderBoxFor(messageId);
+      if (anchor != null && anchor.hasSize) {
+        await reveal(anchor, Duration.zero);
       }
     }
     return true;
@@ -8933,6 +9037,7 @@ class _ChatState extends State<_ChatSession> {
 
   Future<bool> _revealHistoryItem(Object key) async {
     if (key is! String) return false;
+    _historyAnchorId = null;
     return _duringHistorySeek(() async {
       final ready = await _prepareTimelineItemContextForScroll(
         key,
@@ -8975,7 +9080,10 @@ class _ChatState extends State<_ChatSession> {
 
   Future<void> _handleScrollTargetRequest(String messageId) async {
     final request = Object();
+    _historyAnchorId = null;
     _historyScrollTargetRequest = request;
+    _activeUnreadDividerScrollRequestId = 0;
+    _resetUnreadDividerScrollRetry();
     try {
       await _duringHistorySeek(
         () => _scrollToRequestedMessage(messageId, request: request),
@@ -9040,9 +9148,12 @@ class _ChatState extends State<_ChatSession> {
         await _selectMessage(messageId);
       }
     }
+    if (!mounted || !isCurrent()) return;
     final positioned = await _scrollMessageTopIntoView(
       messageId,
-      duration: _bubbleFocusDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       meetingSourceMessageId: requestedMessageId,
       isCurrent: isCurrent,
     );
@@ -9052,9 +9163,12 @@ class _ChatState extends State<_ChatSession> {
       _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
     }
+    if (positioned && item.meetingEmail == null) {
+      _historyAnchorId = messageId;
+    }
     await _historyFocusController.focusItem(
       item.id,
-      reveal: item.meetingEmail == null || !positioned,
+      reveal: !positioned,
     );
   }
 
@@ -9106,9 +9220,7 @@ class _ChatState extends State<_ChatSession> {
       _handlePendingUnreadDividerScroll(context.read<ChatBloc>().state);
     });
     unawaited(_loadDemoPendingAttachments(_chatAtOpen));
-    if (initialState.messagesLoaded) {
-      _hydrateAnimatedMessages(initialState.items);
-    }
+    _updateMessageArrivals(initialState);
     _composerHandoffSubscription = context
         .read<ComposerHandoffQueue>()
         .stream
@@ -9117,7 +9229,6 @@ class _ChatState extends State<_ChatSession> {
         .stream
         .asyncMap((_) => _consumePendingComposerSeeds())
         .listen((_) {});
-    _queueComposerSeedConsumption();
     context.read<ChatBloc>().add(
       ChatSettingsUpdated(
         _settingsSnapshotFromState(context.read<SettingsCubit>().state),
@@ -9128,6 +9239,13 @@ class _ChatState extends State<_ChatSession> {
   @override
   void didUpdateWidget(covariant _ChatSession oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isOpen && !widget.isOpen) {
+      _historyAnchorId = null;
+      _cancelLastTappedAutoScroll();
+      _clearOutsideTapTracking();
+      _selectedMessageId = null;
+      _selectedInlineEmailWebViewExitMessageId = null;
+    }
     if (!oldWidget.isOpen && widget.isOpen) {
       _recipientInputController.clear();
       _xmppRecipientInputController.clear();
@@ -9136,8 +9254,12 @@ class _ChatState extends State<_ChatSession> {
     }
     if (widget.active != oldWidget.active) _refreshReadVisibility();
     if (oldWidget.active && !widget.active) {
+      _pendingMessageArrivals.clear();
       _historyScrollTargetRequest = null;
       _historyFocusController.cancelPendingReveal();
+    }
+    if (!oldWidget.active || !oldWidget.isOpen || oldWidget.readOnly) {
+      _queueComposerSeedConsumption();
     }
     if (!oldWidget.active && widget.active) {
       _consumePendingOpenMessageSelection(context.read<ChatsCubit>().state);
@@ -9162,7 +9284,10 @@ class _ChatState extends State<_ChatSession> {
     _consumePendingOpenMessageSelection(chatsState);
     _syncChatTimelineLoadingOverlayTimeout(context.read<ChatBloc>().state);
     _syncChatRoute();
-    if (wasCurrent != _routeIsCurrent) _refreshReadVisibility();
+    if (wasCurrent != _routeIsCurrent) {
+      _refreshReadVisibility();
+      _queueComposerSeedConsumption();
+    }
     _updateChatRouteHistoryEntry();
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
   }
@@ -9497,11 +9622,9 @@ class _ChatState extends State<_ChatSession> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    !_hydratedAnimatedMessages &&
-                    current.messagesLoaded &&
-                    (previous.items != current.items ||
-                        previous.messagesLoaded != current.messagesLoaded),
-                listener: (_, state) => _hydrateAnimatedMessages(state.items),
+                    previous.items != current.items ||
+                    previous.messagesLoaded != current.messagesLoaded,
+                listener: (_, state) => _updateMessageArrivals(state),
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
@@ -9727,8 +9850,9 @@ class _ChatState extends State<_ChatSession> {
                 final mediaQuery = MediaQuery.sizeOf(context);
                 final bool isCompactChat = mediaQuery.width < smallScreen;
                 final bool showCloseButton =
-                    (!readOnly || widget.backController != null) &&
-                    (!isWelcomeChat || isCompactChat);
+                    widget.onClose != null ||
+                    ((!readOnly || widget.backController != null) &&
+                        (!isWelcomeChat || isCompactChat));
                 final List<AppBarActionItem> navigationActions =
                     <AppBarActionItem>[
                       if (!readOnly && openStack.length > 1)
@@ -9862,6 +9986,7 @@ class _ChatState extends State<_ChatSession> {
                     chatId: chatEntity.chatId,
                     controller: _historyFocusController,
                     revealItem: _revealHistoryItem,
+                    onTimelineMetricsChanged: _handleTimelineMetricsChanged,
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,
                     onWriteRequested: readOnly
@@ -10384,7 +10509,9 @@ class _ChatState extends State<_ChatSession> {
     if (!widget.syncWithOpenChatRoute) {
       return;
     }
-    final storedRoute = context.read<ChatsCubit>().state.openChatRoute;
+    final chats = context.read<ChatsCubit>().state;
+    if (chats.openJid != widget.initialChat.chatId) return;
+    final storedRoute = chats.openChatRoute;
     final nextRoute = _resolvedStoredChatRoute(
       route: storedRoute,
       state: context.read<ChatBloc>().state,
@@ -10454,7 +10581,8 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _updateChatRouteHistoryEntry() {
-    if (!widget.syncWithOpenChatRoute || widget.backController != null) {
+    if ((!widget.syncWithOpenChatRoute && !widget.readOnly) ||
+        widget.backController != null) {
       _clearChatRouteHistoryEntry();
       return;
     }
@@ -10491,22 +10619,19 @@ class _ChatState extends State<_ChatSession> {
     if (!nextRoute.isCalendar && _chatCalendarCanHandleBack) {
       _chatCalendarCanHandleBack = false;
     }
-    final bool wasSettings = _chatRoute.isSettings;
+    final leavingDetails = _chatRoute.isDetails && !nextRoute.isDetails;
     setState(() {
       _previousChatRoute = _chatRoute;
       _chatRoute = nextRoute;
       _pinnedPanelVisible = false;
     });
-    if (!wasSettings && nextRoute.isSettings) {}
-    if (leavingCalendar) {
+    if (leavingCalendar && FocusScope.of(context).hasFocus) {
       FocusScope.of(context).unfocus();
     }
-    if (!nextRoute.isDetails) {
-      Future.delayed(baseAnimationDuration, () {
-        if (!mounted || _chatRoute.isDetails) return;
-        context.read<ChatBloc>().add(const ChatMessageFocused(null));
-      });
+    if (leavingDetails) {
+      context.read<ChatBloc>().add(const ChatMessageFocused(null));
     }
+    if (nextRoute.isMain) _queueComposerSeedConsumption();
     if (!nextRoute.isSearch) {
       context.read<ChatSearchCubit>().setActive(false);
     }

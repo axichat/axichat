@@ -19,7 +19,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
   bool preferDialogOnMobile = false,
   bool showDragHandle = false,
   bool enableDrag = true,
-  bool useRootNavigator = false,
+  bool useRootNavigator = true,
   bool isDismissible = true,
   bool showCloseButton = false,
   bool? requestFocus,

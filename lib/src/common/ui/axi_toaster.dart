@@ -210,14 +210,20 @@ class _AxiToasterState extends State<ShadToaster>
         toast?.alignment ?? toastTheme.alignment ?? Alignment.bottomRight;
     final safePadding = MediaQuery.paddingOf(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final offset =
-        toast?.offset ??
-        toastTheme.offset ??
-        Offset(context.spacing.m, switch (alignment.y) {
-          < 0 => context.spacing.m + safePadding.top,
-          > 0 => safePadding.bottom,
-          _ => context.spacing.m,
-        });
+    final offset = toast?.offset ?? toastTheme.offset;
+    final horizontal = offset?.dx ?? context.spacing.m;
+    final top =
+        offset?.dy ??
+        (alignment.y < 0
+            ? safePadding.top + context.sizing.appBarHeight + context.spacing.s
+            : safePadding.top);
+    final bottom =
+        offset?.dy ??
+        (alignment.y > 0
+            ? safePadding.bottom +
+                  context.sizing.appBarHeight +
+                  context.spacing.m
+            : safePadding.bottom);
     final effects = front?.shown == true
         ? toast?.animateIn ??
               toastTheme.animateIn ??
@@ -255,10 +261,10 @@ class _AxiToasterState extends State<ShadToaster>
               alignment: alignment,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  offset.dx,
-                  offset.dy,
-                  offset.dx,
-                  offset.dy + bottomInset,
+                  horizontal,
+                  top,
+                  horizontal,
+                  bottom + bottomInset,
                 ),
                 child: MouseRegion(
                   onEnter: (_) {

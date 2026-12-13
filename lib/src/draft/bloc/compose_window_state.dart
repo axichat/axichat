@@ -3,8 +3,6 @@
 
 part of 'compose_window_cubit.dart';
 
-enum ComposeWindowView { minimized, normal, expanded }
-
 @immutable
 class ComposeDraftSeed extends Equatable {
   const ComposeDraftSeed({
@@ -123,70 +121,39 @@ class ComposeDraftSeed extends Equatable {
 
 @immutable
 class ComposeWindowState extends Equatable {
-  const ComposeWindowState({this.windows = const []});
+  const ComposeWindowState({
+    this.windows = const [],
+    this.activeId,
+    this.minimized = false,
+  });
 
   final List<ComposeWindowEntry> windows;
+  final int? activeId;
+  final bool minimized;
+
+  ComposeWindowEntry get active =>
+      windows.singleWhere((tab) => tab.id == activeId);
 
   @override
-  List<Object?> get props => [windows];
+  List<Object?> get props => [windows, activeId, minimized];
 }
 
 @immutable
 class ComposeWindowEntry extends Equatable {
   const ComposeWindowEntry({
     required this.id,
-    required this.view,
     required this.seed,
     required this.draftId,
-    required this.session,
-    this.offset,
     this.lastSavedAt,
   });
 
   final int id;
-  final ComposeWindowView view;
   final ComposeDraftSeed seed;
   final int? draftId;
-  final int session;
-  final Offset? offset;
   final DateTime? lastSavedAt;
 
   DateTime? get modifiedAt => lastSavedAt ?? seed.modifiedAt;
 
-  bool get isMinimized => view == ComposeWindowView.minimized;
-
-  bool get isExpanded => view == ComposeWindowView.expanded;
-
-  ComposeWindowEntry copyWith({
-    ComposeWindowView? view,
-    ComposeDraftSeed? seed,
-    int? draftId,
-    int? session,
-    Offset? offset,
-    DateTime? lastSavedAt,
-  }) {
-    return ComposeWindowEntry(
-      id: id,
-      view: view ?? this.view,
-      seed: seed ?? this.seed,
-      draftId: switch (draftId) {
-        final int updatedId => updatedId,
-        null => this.draftId,
-      },
-      session: session ?? this.session,
-      offset: offset ?? this.offset,
-      lastSavedAt: seed == null ? lastSavedAt ?? this.lastSavedAt : null,
-    );
-  }
-
   @override
-  List<Object?> get props => [
-    id,
-    view,
-    seed,
-    draftId,
-    session,
-    offset,
-    lastSavedAt,
-  ];
+  List<Object?> get props => [id, seed, draftId, lastSavedAt];
 }

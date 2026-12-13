@@ -170,7 +170,7 @@ class AccessibilityMenuItem extends Equatable {
   final IconData? icon;
   final bool highlight;
   final bool destructive;
-  final String? badge;
+  final int? badge;
   final String? dismissId;
   final bool disabled;
   final Message? message;

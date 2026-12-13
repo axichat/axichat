@@ -26,6 +26,7 @@ class ComposeDraftContent extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.activeTab = false,
     this.onWindowTitleChanged,
     this.minimumContentHeight,
   });
@@ -37,6 +38,7 @@ class ComposeDraftContent extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final ValueChanged<Draft>? onDraftSaved;
+  final bool activeTab;
   final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 
@@ -133,6 +135,7 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
       onClosed: widget.onClosed,
       onDiscarded: widget.onDiscarded,
       onDraftSaved: widget.onDraftSaved,
+      activeTab: widget.activeTab,
       onWindowTitleChanged: widget.onWindowTitleChanged,
       minimumContentHeight: widget.minimumContentHeight,
     );

@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
-import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
-import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
 import 'package:axichat/src/chat/view/chat.dart';
 import 'package:axichat/src/chat/view/chat_session_providers.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ArchivedChatScreen extends StatelessWidget {
   const ArchivedChatScreen({
@@ -31,36 +27,21 @@ class ArchivedChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = locate<SettingsCubit>().state;
-    final storageManager = locate<CalendarStorageManager>();
-    final storage = storageManager.authStorage;
-    final CalendarAvailabilityShareCoordinator? availabilityCoordinator =
-        storage == null
-        ? null
-        : CalendarAvailabilityShareCoordinator(
-            store: CalendarAvailabilityShareStore(),
-          );
-
     return MultiBlocProvider(
       providers: [
         BlocProvider.value(value: locate<ProfileCubit>()),
         BlocProvider.value(value: locate<BlocklistCubit>()),
-        BlocProvider.value(value: locate<CalendarBloc>()),
+        if (locate<CalendarStorageManager>().isAuthStorageReady)
+          BlocProvider.value(value: locate<CalendarBloc>()),
       ],
-      child: MultiRepositoryProvider(
-        providers: [
-          if (availabilityCoordinator != null)
-            RepositoryProvider<CalendarAvailabilityShareCoordinator>.value(
-              value: availabilityCoordinator,
-            ),
-        ],
-        child: ChatSessionProviders(
-          chatId: chatId,
-          sessionMode: ChatSessionMode.archive,
-          settings: settings,
-          emailService: null,
-          locate: locate,
-          child: const _ArchivedChatBody(),
-        ),
+      child: ChatSessionProviders(
+        key: ValueKey(chatId),
+        chatId: chatId,
+        sessionMode: ChatSessionMode.archive,
+        settings: settings,
+        emailService: null,
+        locate: locate,
+        child: const _ArchivedChatBody(),
       ),
     );
   }
@@ -71,31 +52,20 @@ class _ArchivedChatBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
+    final active =
+        TickerMode.valuesOf(context).enabled &&
+        AxiRouteVisibility.isCurrentOf(context);
     return Scaffold(
-      appBar: AppBar(
-        title: AxiSelectionArea(child: Text(l10n.chatsArchiveTitle)),
-        leadingWidth: sizing.iconButtonTapTarget + spacing.m,
-        leading: Padding(
-          padding: EdgeInsets.only(left: spacing.s),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox.square(
-              dimension: sizing.iconButtonTapTarget,
-              child: AxiIconButton.ghost(
-                iconData: LucideIcons.arrowLeft,
-                semanticLabel: l10n.commonBack,
-                tooltip: l10n.commonBack,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ),
-          ),
+      body: SafeArea(
+        child: Chat(
+          loadingTitle: context.l10n.chatsArchiveTitle,
+          onClose: () => Navigator.of(context).maybePop(),
+          readOnly: true,
+          active: active,
+          calendarSurfaceActive: active,
+          syncWithOpenChatRoute: false,
         ),
-        shape: Border(bottom: context.borderSide),
       ),
-      body: const SafeArea(child: Chat(readOnly: true)),
     );
   }
 }

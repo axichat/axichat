@@ -44,27 +44,27 @@ class FoldersCubit extends Cubit<FoldersState> {
   FoldersCubit({
     required XmppService xmppService,
     EmailService? emailService,
-    String collectionId = 'important',
-    this.chatId,
+    required String collectionId,
+    String? chatId,
     this.allowMutations = true,
   }) : _xmppService = xmppService,
        _emailService = emailService,
-       collectionId = collectionId.trim().isEmpty
-           ? SystemMessageCollection.important.id
-           : collectionId.trim(),
        super(
          FoldersState(
-           collectionId: collectionId.trim().isEmpty
-               ? SystemMessageCollection.important.id
-               : collectionId.trim(),
+           collectionId: collectionId,
            chatId: chatId,
            collections: null,
            memberships: null,
            contactFolderRules: const <String, String>{},
-           unreadChats: null,
            items: null,
          ),
        ) {
+    if (collectionId.isEmpty || collectionId != collectionId.trim()) {
+      throw ArgumentError.value(collectionId, 'collectionId');
+    }
+    if (chatId != null && (chatId.isEmpty || chatId != chatId.trim())) {
+      throw ArgumentError.value(chatId, 'chatId');
+    }
     _itemsSubscription = _itemQueries.stream
         .switchMap(
           (request) => _watchItems(
@@ -96,15 +96,15 @@ class FoldersCubit extends Cubit<FoldersState> {
     _contactFolderRulesSubscription = _xmppService
         .contactFolderRulesStream()
         .listen(_handleContactFolderRules);
-    _unreadChatsSubscription = _xmppService
-        .unreadChatsForFolderBadgesStream()
-        .listen(_handleUnreadChats);
+    if (chatId == null &&
+        collectionId == SystemMessageCollection.important.id) {
+      _unreadSubscription = _xmppService.folderUnreadCountsStream().listen(
+        (counts) => emit(state.copyWith(unreadByFolder: counts)),
+      );
+    }
     _rulesSubscription = _xmppService.recipientFolderRulesStream().listen(
       (rules) => emit(state.copyWith(recipientRules: rules)),
     );
-    _ruleChatsSubscription = _xmppService
-        .recipientRuleFolderChatsStream()
-        .listen((folders) => emit(state.copyWith(recipientRuleChats: folders)));
     _mailboxSubscription = emailService?.externalAccountsStream.listen(
       (_) => _updateMailboxes(),
     );
@@ -117,8 +117,7 @@ class FoldersCubit extends Cubit<FoldersState> {
   final XmppService _xmppService;
   final EmailService? _emailService;
   late final StreamSubscription<List<RecipientFolderRule>> _rulesSubscription;
-  late final StreamSubscription<Map<String, Set<String>>>
-  _ruleChatsSubscription;
+  StreamSubscription<Map<String, int>>? _unreadSubscription;
   StreamSubscription<Object?>? _mailboxSubscription;
   StreamSubscription<Object?>? _emailSyncSubscription;
   int _ruleGeneration = 0;
@@ -217,8 +216,8 @@ class FoldersCubit extends Cubit<FoldersState> {
     }
   }
 
-  final String collectionId;
-  final String? chatId;
+  String get collectionId => state.collectionId;
+  String? get chatId => state.chatId;
   final bool allowMutations;
   static const int _itemPageSize = 100;
   late final StreamSubscription<Object?> _pagingSupport;
@@ -267,7 +266,6 @@ class FoldersCubit extends Cubit<FoldersState> {
   _membershipsSubscription;
   late final StreamSubscription<Map<String, String>>
   _contactFolderRulesSubscription;
-  late final StreamSubscription<List<Chat>> _unreadChatsSubscription;
 
   void _handleCollections(List<MessageCollectionEntry> collections) {
     emit(state.copyWith(collections: collections));
@@ -442,10 +440,6 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(state.copyWith(contactFolderRules: rules));
   }
 
-  void _handleUnreadChats(List<Chat> chats) {
-    emit(state.copyWith(unreadChats: chats));
-  }
-
   void updateCriteria({
     required String query,
     required SearchSortOrder sortOrder,
@@ -609,7 +603,6 @@ class FoldersCubit extends Cubit<FoldersState> {
     await _pagingSupport.cancel();
     _ruleGeneration++;
     await _rulesSubscription.cancel();
-    await _ruleChatsSubscription.cancel();
     await _mailboxSubscription?.cancel();
     await _emailSyncSubscription?.cancel();
     await _itemsSubscription.cancel();
@@ -617,7 +610,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     await _collectionsSubscription.cancel();
     await _membershipsSubscription.cancel();
     await _contactFolderRulesSubscription.cancel();
-    await _unreadChatsSubscription.cancel();
+    await _unreadSubscription?.cancel();
     return super.close();
   }
 }

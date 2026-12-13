@@ -6,29 +6,16 @@ part of '../chat.dart';
 final class _ChatTimelineSpecialItemView extends StatelessWidget {
   const _ChatTimelineSpecialItemView({
     required this.item,
-    required this.sourceBanner,
-    required this.notices,
-    required this.banner,
     required this.unreadDividerKey,
     required this.peerDisplayName,
   });
 
   final ChatTimelineSpecialItem item;
-  final Widget? sourceBanner;
-  final Widget? notices;
-  final Widget? banner;
   final GlobalKey unreadDividerKey;
   final String? peerDisplayName;
 
   @override
   Widget build(BuildContext context) => switch (item) {
-    ChatTimelineComposerOverlaySpacerItem() => _ComposerOverlayHeadroomSpacer(
-      child: _ComposerBottomOverlay(
-        sourceBanner: sourceBanner,
-        notices: notices,
-        banner: banner,
-      ),
-    ),
     ChatTimelineUnreadDividerItem(:final label) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -348,9 +335,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.outboundClampedBubbleWidth,
     required this.messageRowMaxWidth,
     required this.selectionExtrasPreferredMaxWidth,
-    required this.sourceBanner,
-    required this.overlayNotices,
-    required this.composerOverlayBanner,
     required this.shareRequestStatus,
     required this.copyEnabled,
     required this.bubbleRegionRegistry,
@@ -359,7 +343,7 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.unreadDividerKey,
     required this.messageKeys,
     required this.bubbleWidthByMessageId,
-    required this.shouldAnimateMessage,
+    required this.takeMessageArrival,
     required this.isPinnedMessage,
     required this.isPinActionActiveMessage,
     required this.canTogglePinMessage,
@@ -426,9 +410,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final double outboundClampedBubbleWidth;
   final double messageRowMaxWidth;
   final double selectionExtrasPreferredMaxWidth;
-  final Widget? sourceBanner;
-  final Widget? overlayNotices;
-  final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
   final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
@@ -437,7 +418,7 @@ class _ChatTimelineItemView extends StatelessWidget {
   final GlobalKey unreadDividerKey;
   final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
-  final bool Function(Message message) shouldAnimateMessage;
+  final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
   final bool Function(Message message) isPinActionActiveMessage;
   final bool Function(Message message) canTogglePinMessage;
@@ -623,9 +604,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     if (currentItem case final ChatTimelineSpecialItem item) {
       return _ChatTimelineSpecialItemView(
         item: item,
-        sourceBanner: sourceBanner,
-        notices: overlayNotices,
-        banner: composerOverlayBanner,
         unreadDividerKey: unreadDividerKey,
         peerDisplayName: resolvedDirectChatDisplayName,
       );
@@ -678,7 +656,7 @@ class _ChatTimelineItemView extends StatelessWidget {
         ),
         messageKeys: messageKeys,
         bubbleWidthByMessageId: bubbleWidthByMessageId,
-        shouldAnimateMessage: shouldAnimateMessage,
+        takeMessageArrival: takeMessageArrival,
         isPinnedMessage: isPinnedMessage,
         isPinActionActiveMessage: isPinActionActiveMessage,
         canTogglePinMessage: canTogglePinMessage,

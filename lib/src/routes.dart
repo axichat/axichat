@@ -159,13 +159,14 @@ class AuthenticatedShellRoute extends ShellRouteData {
 
   @override
   Widget builder(BuildContext context, GoRouterState state, Widget navigator) =>
-      AxiRouteVisibility(
-        current: AxiRouteVisibility.isCurrentOf(context),
+      AxiShellVisibility(
         child: MessageOperationOverlayHost(
           enabled: context.select(
             (AuthenticationCubit cubit) => cubit.state.allowsForegroundAccess,
           ),
-          child: NavigatorPopHandler<void>(child: navigator),
+          child: AuthenticatedActionLayer(
+            child: NavigatorPopHandler<void>(child: navigator),
+          ),
         ),
       );
 }
@@ -190,8 +191,7 @@ class HomeShellRoute extends StatefulShellRouteData {
     GoRouterState state,
     StatefulNavigationShell navigationShell,
   ) {
-    return AxiRouteVisibility(
-      current: AxiRouteVisibility.isCurrentOf(context),
+    return AxiShellVisibility(
       child: HomeRouteHost(navigationShell: navigationShell),
     );
   }

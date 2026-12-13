@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/service/email_contact_import_service.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
@@ -18,81 +19,19 @@ import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class EmailContactImportTile extends StatelessWidget {
-  const EmailContactImportTile({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final locate = context.read;
-    return BlocSelector<EmailContactImportCubit, EmailContactImportState, bool>(
-      selector: (state) => state is EmailContactImportInProgress,
-      builder: (context, loading) {
-        return ListItemPadding(
-          child: AxiListTile(
-            leading: const Icon(LucideIcons.userRoundPlus),
-            title: l10n.emailContactsImportTitle,
-            subtitle: l10n.emailContactsImportSubtitle,
-            onTap: loading
-                ? null
-                : () {
-                    locate<EmailContactImportCubit>().reset();
-                    showFadeScaleDialog(
-                      context: context,
-                      builder: (dialogContext) => BlocProvider.value(
-                        value: locate<EmailContactImportCubit>(),
-                        child: const EmailContactImportDialog(),
-                      ),
-                    );
-                  },
-          ),
-        );
-      },
-    );
-  }
-}
-
-class EmailContactImportActionButton extends StatelessWidget {
-  const EmailContactImportActionButton({super.key, this.padding});
-
-  final EdgeInsetsGeometry? padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final locate = context.read;
-    return BlocSelector<EmailContactImportCubit, EmailContactImportState, bool>(
-      selector: (state) => state is EmailContactImportInProgress,
-      builder: (context, loading) {
-        return Padding(
-          padding:
-              padding ??
-              EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.xs),
-          child: AxiListButton(
-            leading: const Icon(LucideIcons.userRoundPlus),
-            disabledReason: context.contactOfflineReason,
-            onPressed: loading || !context.canEditSynced
-                ? null
-                : () {
-                    locate<EmailContactImportCubit>().reset();
-                    showFadeScaleDialog(
-                      context: context,
-                      builder: (dialogContext) => BlocProvider.value(
-                        value: locate<EmailContactImportCubit>(),
-                        child: const EmailContactImportDialog(),
-                      ),
-                    );
-                  },
-            child: Text(context.l10n.emailContactsImportTitle),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class EmailContactImportDialog extends StatefulWidget {
   const EmailContactImportDialog({super.key});
+
+  static Future<void> show(BuildContext context) {
+    final emailService = context.read<EmailService>();
+    return showFadeScaleDialog<void>(
+      context: context,
+      builder: (_) => BlocProvider(
+        create: (_) => EmailContactImportCubit(emailService: emailService),
+        child: const EmailContactImportDialog(),
+      ),
+    );
+  }
 
   @override
   State<EmailContactImportDialog> createState() =>
@@ -279,16 +218,13 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                   ),
                   Semantics(
                     liveRegion: true,
-                    label: _selectedFileName == null
-                        ? l10n.emailContactsImportNoFile
-                        : null,
-                    child: _selectedFileName == null
-                        ? const SizedBox.shrink()
-                        : Text(
-                            _selectedFileName!,
-                            style: context.textTheme.small,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                    child: Text(
+                      _selectedFileName ?? l10n.emailContactsImportNoFile,
+                      style: _selectedFileName == null
+                          ? context.textTheme.muted
+                          : context.textTheme.small,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

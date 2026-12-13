@@ -117,16 +117,15 @@ class TaskTextField extends StatelessWidget {
           ),
           SizedBox(height: context.spacing.labelGap),
         ],
-        if (trailingAction case final Widget action)
-          Row(
-            children: [
-              Expanded(child: field),
+        Row(
+          children: [
+            Expanded(child: field),
+            if (trailingAction case final Widget action) ...[
               SizedBox(width: context.spacing.xs),
               action,
             ],
-          )
-        else
-          field,
+          ],
+        ),
         if (errorText case final String error)
           Padding(
             padding: variant == AxiInputVariant.outlined

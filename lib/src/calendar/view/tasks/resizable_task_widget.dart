@@ -2,12 +2,12 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
@@ -114,11 +114,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
   Offset _contextMenuNormalizedPosition = const Offset(0.5, 0.5);
   DateTime? _contextMenuSplitTime;
 
-  static const double _accentWidth = 4.0;
-  static const double _accentPadding = 6.0;
-
-  Color get _taskColor => widget.task.priorityColor;
-
   void _updateContextMenuState({
     required Offset localPosition,
     required Offset normalizedPosition,
@@ -162,188 +157,127 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
       controller.hoveredTaskId,
       controller.resizeInteraction,
     ]);
-    final Duration firstInteractionPulseDuration =
-        _firstInteractionPulseDuration(
-          reduceOrnamentalMotion: context.reduceOrnamentalMotion,
+    return AnimatedBuilder(
+      animation: interactionChanges,
+      builder: (context, _) {
+        final CalendarTask task = widget.task;
+        final bool isDragging = controller.isDraggingTask(task);
+        final TaskResizeInteraction? resizeSession =
+            controller.activeResizeInteraction;
+        final bool isResizing =
+            resizeSession != null && resizeSession.taskId == task.id;
+
+        final animatedBody = AxiTapBounce(
+          enabled: widget.enableInteractions,
+          child: _ResizableTaskBody(
+            task: task,
+            focused: _focused,
+            active:
+                widget.enableInteractions &&
+                (widget.isPopoverOpen ||
+                    controller.hoveredTaskId.value == task.id ||
+                    isDragging ||
+                    isResizing),
+            selected: widget.isSelectionMode && widget.isSelected,
+            accentColor: widget.accentColorOverride ?? task.priorityColor,
+            overlay: widget.overlay,
+          ),
         );
-    return ValueListenableBuilder<String?>(
-      valueListenable: controller.hoveredTaskId,
-      builder: (context, hoveredTaskId, _) {
-        return AnimatedBuilder(
-          animation: interactionChanges,
-          builder: (context, _) {
-            final CalendarTask task = widget.task;
-            final bool isDragging = controller.isDraggingTask(task);
-            final bool isHovering = hoveredTaskId == task.id;
-            final bool highlightOnFirstInteraction = controller
-                .shouldHighlightTaskForFirstInteraction(task);
-            final TaskResizeInteraction? resizeSession =
-                controller.activeResizeInteraction;
-            final bool isResizing =
-                resizeSession != null && resizeSession.taskId == task.id;
 
-            Widget buildContent() {
-              final Color accentColor =
-                  widget.accentColorOverride ?? _taskColor;
-              final taskBody = _ResizableTaskBody(
-                task: task,
-                isHovering: isHovering,
-                isDragging: isDragging,
-                isResizing: isResizing,
-                enableInteractions: widget.enableInteractions,
-                isPopoverOpen: widget.isPopoverOpen,
-                isSelectionMode: widget.isSelectionMode,
-                isSelected: widget.isSelected,
-                highlightOnFirstInteraction: highlightOnFirstInteraction,
-                accentColor: accentColor,
-                accentWidth: _accentWidth,
-                accentPadding: _accentPadding,
-                timeLabel: _formatTimeRange(context),
-                overlay: widget.overlay,
-              );
-              final bool showFirstInteractionPulse =
-                  highlightOnFirstInteraction &&
-                  widget.enableInteractions &&
-                  firstInteractionPulseDuration > Duration.zero;
-              final Widget pulsingTaskBody = _TaskFirstInteractionPulse(
-                enabled: showFirstInteractionPulse,
-                duration: firstInteractionPulseDuration,
-                accentColor: accentColor,
-                child: taskBody,
-              );
+        final Widget sizedBody = SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: animatedBody,
+        );
 
-              final shape = RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(context.radii.squircle),
-                side: _focused
-                    ? context.borderSide.copyWith(
-                        color: context.colorScheme.ring,
-                      )
-                    : BorderSide.none,
-              );
-              final Widget shapedBody = Material(
-                color: Colors.transparent,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: pulsingTaskBody,
-              );
-              final Widget animatedBody = AxiTapBounce(
-                enabled: widget.enableInteractions,
-                child: shapedBody,
-              );
-              final Widget sizedBody = SizedBox(
-                width: widget.width,
-                height: widget.height,
-                child: animatedBody,
-              );
-
-              final Widget contextualized = _TaskContextMenuWrapper(
-                task: widget.task,
-                builder: widget.contextMenuBuilder,
-                controller: widget.contextMenuController,
-                groupId: widget.contextMenuGroupId,
-                longPressEnabled: widget.contextMenuLongPressEnabled,
-                localPosition: _contextMenuLocalPosition,
-                normalizedPosition: _contextMenuNormalizedPosition,
-                splitTime: _contextMenuSplitTime,
-                onVisibilityChanged: widget.onContextMenuVisibilityChanged,
-                child: widget.focusNode == null
-                    ? sizedBody
-                    : AxiButtonInteraction(
-                        focusNode: widget.focusNode,
-                        skipTraversal: true,
-                        enabled: widget.enableInteractions,
-                        busy: false,
-                        selected: widget.isSelected,
-                        semanticLabel: widget.semanticLabel,
-                        onFocusChange: (focused) =>
-                            setState(() => _focused = focused),
-                        onPressed: () {
-                          final onKeyboardActivate = widget.onKeyboardActivate;
-                          if (onKeyboardActivate != null) {
-                            onKeyboardActivate();
-                            return;
-                          }
-                          if (widget.isSelectionMode) {
-                            widget.onToggleSelection?.call();
-                            return;
-                          }
-                          final renderBox = context.findRenderObject();
-                          if (renderBox is! RenderBox || !renderBox.hasSize) {
-                            return;
-                          }
-                          widget.onTap?.call(
-                            task,
-                            renderBox.localToGlobal(Offset.zero) &
-                                renderBox.size,
+        final Widget contextualized = _TaskContextMenuWrapper(
+          task: widget.task,
+          builder: widget.contextMenuBuilder,
+          controller: widget.contextMenuController,
+          groupId: widget.contextMenuGroupId,
+          longPressEnabled: widget.contextMenuLongPressEnabled,
+          localPosition: _contextMenuLocalPosition,
+          normalizedPosition: _contextMenuNormalizedPosition,
+          splitTime: _contextMenuSplitTime,
+          onVisibilityChanged: widget.onContextMenuVisibilityChanged,
+          child: widget.focusNode == null
+              ? sizedBody
+              : AxiButtonInteraction(
+                  focusNode: widget.focusNode,
+                  skipTraversal: true,
+                  enabled: widget.enableInteractions,
+                  busy: false,
+                  selected: widget.isSelected,
+                  semanticLabel: widget.semanticLabel,
+                  onFocusChange: (focused) =>
+                      setState(() => _focused = focused),
+                  onPressed: () {
+                    final onKeyboardActivate = widget.onKeyboardActivate;
+                    if (onKeyboardActivate != null) {
+                      onKeyboardActivate();
+                      return;
+                    }
+                    if (widget.isSelectionMode) {
+                      widget.onToggleSelection?.call();
+                      return;
+                    }
+                    final renderBox = context.findRenderObject();
+                    if (renderBox is! RenderBox || !renderBox.hasSize) {
+                      return;
+                    }
+                    widget.onTap?.call(
+                      task,
+                      renderBox.localToGlobal(Offset.zero) & renderBox.size,
+                    );
+                  },
+                  onLongPress:
+                      widget.contextMenuBuilder == null ||
+                          widget.contextMenuController == null
+                      ? null
+                      : () {
+                          _updateContextMenuState(
+                            localPosition: Offset(
+                              widget.width / 2,
+                              widget.height / 2,
+                            ),
+                            normalizedPosition: const Offset(0.5, 0.5),
                           );
+                          widget.contextMenuController!.show();
                         },
-                        onLongPress:
-                            widget.contextMenuBuilder == null ||
-                                widget.contextMenuController == null
-                            ? null
-                            : () {
-                                _updateContextMenuState(
-                                  localPosition: Offset(
-                                    widget.width / 2,
-                                    widget.height / 2,
-                                  ),
-                                  normalizedPosition: const Offset(0.5, 0.5),
-                                );
-                                widget.contextMenuController!.show();
-                              },
-                        child: sizedBody,
-                      ),
-              );
-
-              return CalendarTaskTitleHoverReporter(
-                title: task.title,
-                enabled:
-                    widget.enableInteractions &&
-                    !isDragging &&
-                    !isResizing &&
-                    !widget.isPopoverOpen,
-                child: CalendarTaskTileRenderRegion(
-                  task: task,
-                  interactionController: controller,
-                  minutesPerStep: widget.minutesPerStep,
-                  viewportScrollOffsetProvider:
-                      widget.viewportScrollOffsetProvider,
-                  stepHeight: widget.stepHeight,
-                  enableInteractions: widget.enableInteractions && !isDragging,
-                  enableMutations: widget.enableMutations,
-                  isSelectionMode: widget.isSelectionMode,
-                  isSelected: widget.isSelected,
-                  isPopoverOpen: widget.isPopoverOpen,
-                  onResizePreview: widget.onResizePreview,
-                  onResizeEnd: widget.onResizeEnd,
-                  onResizePointerMove: widget.onResizePointerMove,
-                  onTap: widget.onTap,
-                  onToggleSelection: widget.onToggleSelection,
-                  onContextMenuPosition: _captureContextMenuOffsets,
-                  handleExtent: widget.resizeHandleExtent,
-                  touchHoldDelay: widget.touchHoldDelay,
-                  child: contextualized,
+                  child: sizedBody,
                 ),
-              );
-            }
+        );
 
-            return buildContent();
-          },
+        return CalendarTaskTitleHoverReporter(
+          title: task.title,
+          enabled:
+              widget.enableInteractions &&
+              !isDragging &&
+              !isResizing &&
+              !widget.isPopoverOpen,
+          child: CalendarTaskTileRenderRegion(
+            task: task,
+            interactionController: controller,
+            minutesPerStep: widget.minutesPerStep,
+            viewportScrollOffsetProvider: widget.viewportScrollOffsetProvider,
+            stepHeight: widget.stepHeight,
+            enableInteractions: widget.enableInteractions && !isDragging,
+            enableMutations: widget.enableMutations,
+            isSelectionMode: widget.isSelectionMode,
+            isSelected: widget.isSelected,
+            isPopoverOpen: widget.isPopoverOpen,
+            onResizePreview: widget.onResizePreview,
+            onResizeEnd: widget.onResizeEnd,
+            onResizePointerMove: widget.onResizePointerMove,
+            onTap: widget.onTap,
+            onToggleSelection: widget.onToggleSelection,
+            onContextMenuPosition: _captureContextMenuOffsets,
+            handleExtent: widget.resizeHandleExtent,
+            touchHoldDelay: widget.touchHoldDelay,
+            child: contextualized,
+          ),
         );
       },
-    );
-  }
-
-  String _formatTimeRange(BuildContext context) {
-    if (widget.task.scheduledTime == null) return '';
-
-    final startTime = widget.task.scheduledTime!;
-    final duration = widget.task.duration ?? const Duration(hours: 1);
-    final endTime = startTime.endForGridLabel(duration);
-
-    return context.l10n.commonRangeLabel(
-      TimeFormatter.formatTime(startTime),
-      TimeFormatter.formatTime(endTime),
     );
   }
 
@@ -351,15 +285,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
 
   Offset get debugContextMenuNormalizedPosition =>
       _contextMenuNormalizedPosition;
-
-  Duration _firstInteractionPulseDuration({
-    required bool reduceOrnamentalMotion,
-  }) {
-    if (reduceOrnamentalMotion) {
-      return Duration.zero;
-    }
-    return Duration(microseconds: baseAnimationDuration.inMicroseconds * 6);
-  }
 }
 
 class _TaskContextMenuWrapper extends StatelessWidget {
@@ -419,112 +344,94 @@ class _TaskContextMenuWrapper extends StatelessWidget {
 class _ResizableTaskBody extends StatelessWidget {
   const _ResizableTaskBody({
     required this.task,
-    required this.isHovering,
-    required this.isDragging,
-    required this.isResizing,
-    required this.enableInteractions,
-    required this.isPopoverOpen,
-    required this.isSelectionMode,
-    required this.isSelected,
-    required this.highlightOnFirstInteraction,
+    required this.active,
+    required this.focused,
+    required this.selected,
     required this.accentColor,
-    required this.accentWidth,
-    required this.accentPadding,
-    required this.timeLabel,
     required this.overlay,
   });
 
   final CalendarTask task;
-  final bool isHovering;
-  final bool isDragging;
-  final bool isResizing;
-  final bool enableInteractions;
-  final bool isPopoverOpen;
-  final bool isSelectionMode;
-  final bool isSelected;
-  final bool highlightOnFirstInteraction;
+  final bool active;
+  final bool focused;
+  final bool selected;
   final Color accentColor;
-  final double accentWidth;
-  final double accentPadding;
-  final String timeLabel;
   final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final showHoverEffects =
-        enableInteractions &&
-        (isPopoverOpen || isHovering || isResizing || isDragging);
-    final highlightSelection = isSelectionMode && isSelected;
-    final highlightFirstInteraction =
-        enableInteractions && !isSelectionMode && highlightOnFirstInteraction;
-    final isCompleted = task.isCompleted;
-    final baseBlendAlpha = isCompleted ? 0.06 : 0.12;
-    final activeBlendAlpha = isCompleted ? 0.1 : 0.18;
-    final firstInteractionBlendAlpha = isCompleted ? 0.14 : 0.22;
-    final selectionBlendAlpha = highlightSelection
-        ? (isCompleted ? 0.18 : 0.26)
-        : (highlightFirstInteraction
-              ? firstInteractionBlendAlpha
-              : (showHoverEffects ? activeBlendAlpha : baseBlendAlpha));
-    final backgroundColor = Color.alphaBlend(
-      accentColor.withValues(alpha: selectionBlendAlpha),
-      calendarContainerColor,
+    final motion = context.motion;
+    final accentWidth = context.sizing.calendarMonthActivitySize;
+    final fillAlpha = switch ((
+      selected,
+      active,
+      task.isRead,
+      task.isCompleted,
+    )) {
+      (true, _, _, _) => motion.tapFocusAlpha,
+      (_, true, _, _) => calendarSlotPreviewAnchorOpacity,
+      (_, _, false, _) => motion.tapSplashAlpha,
+      (_, _, _, true) => calendarSlotHoverOpacity,
+      _ => motion.tapHoverAlpha,
+    };
+    final titleColor = task.isCompleted
+        ? calendarSubtitleColor
+        : calendarTitleColor;
+    final timeStyle = context.textTheme.label.copyWith(
+      color: calendarSubtitleColor,
     );
-    final borderColor = highlightSelection
-        ? accentColor
-        : highlightFirstInteraction
-        ? accentColor.withValues(alpha: 0.72)
-        : showHoverEffects
-        ? accentColor.withValues(alpha: 0.45)
-        : Color.lerp(calendarBorderColor, accentColor, 0.18)!;
-    final boxShadows = highlightSelection
-        ? calendarMediumShadow
-        : highlightFirstInteraction
-        ? calendarLightShadow
-        : showHoverEffects
-        ? calendarLightShadow
-        : const <BoxShadow>[];
-    final titleColor = isCompleted ? calendarSubtitleColor : calendarTitleColor;
-    final Color secondaryColor = calendarSubtitleColor;
-    final stripeColor = highlightSelection
-        ? accentColor
-        : accentColor.withValues(alpha: isCompleted ? 0.5 : 0.9);
-    final BorderSide borderSide = BorderSide(
-      color: borderColor,
-      width: highlightSelection
-          ? 2.4
-          : highlightFirstInteraction
-          ? 2
-          : isResizing
-          ? 1.8
-          : 1,
-    );
-    final ShapeBorder shape = SquircleBorder(
-      cornerRadius: context.radii.squircle,
-      side: borderSide,
-    );
-    final decoration = ShapeDecoration(
-      color: backgroundColor,
-      shape: shape,
-      shadows: boxShadows,
-    );
-    return Container(
-      margin: EdgeInsets.all(spacing.xxs),
-      decoration: decoration,
-      child: Stack(
-        children: [
-          _TaskAccentStripe(color: stripeColor, accentWidth: accentWidth),
-          ClipRect(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: spacing.xs + accentWidth + accentPadding,
-                right: spacing.xs,
+    final start = task.scheduledTime;
+    final startLabel = start == null
+        ? null
+        : TimeFormatter.formatLocalTime(context, start);
+    final timeRange = start == null || startLabel == null
+        ? null
+        : context.l10n.commonRangeLabel(
+            startLabel,
+            TimeFormatter.formatLocalTime(
+              context,
+              start.endForGridLabel(task.duration ?? const Duration(hours: 1)),
+            ),
+          );
+    return Padding(
+      padding: EdgeInsets.all(spacing.xs),
+      child: Material(
+        color: Color.alphaBlend(
+          accentColor.withValues(alpha: fillAlpha),
+          calendarContainerColor,
+        ),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: context.radius,
+          side: focused || selected
+              ? context.borderSide.copyWith(
+                  color: focused ? context.colorScheme.ring : accentColor,
+                )
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: accentWidth,
+              child: ColoredBox(
+                color: task.isCompleted
+                    ? accentColor.withValues(alpha: calendarTaskGhostOpacity)
+                    : accentColor,
+              ),
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: spacing.xs + accentWidth,
+                end: spacing.xs,
               ),
               child: _TaskTileContent(
                 gap: spacing.xs,
                 verticalPadding: spacing.xs,
-                compactVerticalPadding: spacing.xxs,
+                compactVerticalPadding: 0,
                 textDirection: Directionality.of(context),
                 content: {
                   _TaskContentSlot.title: _TaskTileText.resolve(
@@ -538,22 +445,26 @@ class _ResizableTaskBody extends StatelessWidget {
                           : null,
                     ),
                   ),
-                  if (timeLabel.isNotEmpty)
+                  if (timeRange != null && startLabel != null) ...{
                     _TaskContentSlot.time: Text(
-                      timeLabel,
+                      timeRange,
+                      style: timeStyle,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.label.copyWith(
-                        color: secondaryColor,
-                      ),
                     ),
+                    _TaskContentSlot.startTime: Text(
+                      startLabel,
+                      style: timeStyle,
+                      maxLines: 1,
+                      semanticsLabel: timeRange,
+                    ),
+                  },
                   if (task.deadline case final deadline?)
                     _TaskContentSlot.deadline: TaskDeadlineBadge(
                       deadline: deadline,
                     ),
                   if (task.location case final location?
                       when location.isNotEmpty)
-                    _TaskContentSlot.location: _TaskLocationLabel(
+                    _TaskContentSlot.location: CalendarTaskLocation(
                       location: location,
                     ),
                   if (task.description case final description?
@@ -563,21 +474,29 @@ class _ResizableTaskBody extends StatelessWidget {
                       key: ValueKey('calendar-grid-description-${task.id}'),
                       text: description,
                       style: context.textTheme.labelSm.copyWith(
-                        color: secondaryColor,
+                        color: calendarSubtitleColor,
                       ),
                     ),
                   _TaskContentSlot.overlay: ?overlay,
                 },
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-enum _TaskContentSlot { title, time, description, deadline, location, overlay }
+enum _TaskContentSlot {
+  title,
+  time,
+  startTime,
+  description,
+  deadline,
+  location,
+  overlay,
+}
 
 class _TaskTileContent
     extends SlottedMultiChildRenderObjectWidget<_TaskContentSlot, RenderBox> {
@@ -681,30 +600,37 @@ class _RenderTaskTileContent extends RenderBox
     double headerWidth = contentWidth;
     RenderBox? inlineTime;
 
+    final range = childForSlot(_TaskContentSlot.time);
+    final start = childForSlot(_TaskContentSlot.startTime);
+    range?.layout(const BoxConstraints(), parentUsesSize: true);
+    start?.layout(const BoxConstraints(), parentUsesSize: true);
+    final timeSlot = range != null && range.size.width <= contentWidth
+        ? _TaskContentSlot.time
+        : _TaskContentSlot.startTime;
     for (final slot in [
-      _TaskContentSlot.time,
+      timeSlot,
       _TaskContentSlot.deadline,
       _TaskContentSlot.location,
     ]) {
       final child = childForSlot(slot);
       if (child == null) continue;
-      child.layout(
-        BoxConstraints(maxWidth: contentWidth),
-        parentUsesSize: true,
-      );
+      if (slot == timeSlot) {
+        if (child.size.width > contentWidth) continue;
+      } else {
+        child.layout(
+          BoxConstraints(maxWidth: contentWidth),
+          parentUsesSize: true,
+        );
+      }
       if (contentWidth <= 0 || titleHeight > contentHeight) continue;
       if (headerHeight + reservedHeight + gap + child.size.height <=
           contentHeight) {
         selected.add(slot);
         reservedHeight += gap + child.size.height;
-      } else if (slot == _TaskContentSlot.time) {
-        final timeWidth = child.getMaxIntrinsicWidth(contentHeight);
+      } else if (slot == timeSlot) {
+        final timeWidth = child.size.width;
         if (timeWidth + gap + titleHeight <= contentWidth &&
             math.max(titleHeight, child.size.height) <= contentHeight) {
-          child.layout(
-            BoxConstraints(maxWidth: timeWidth),
-            parentUsesSize: true,
-          );
           inlineTime = child;
           headerWidth = contentWidth - timeWidth - gap;
           headerHeight = math.max(titleHeight, child.size.height);
@@ -752,7 +678,7 @@ class _RenderTaskTileContent extends RenderBox
 
     double y = verticalPadding + headerHeight;
     for (final slot in [
-      _TaskContentSlot.time,
+      timeSlot,
       _TaskContentSlot.description,
       _TaskContentSlot.deadline,
       _TaskContentSlot.location,
@@ -1008,162 +934,5 @@ class _RenderTaskTileText extends RenderBox {
   void dispose() {
     _painter.dispose();
     super.dispose();
-  }
-}
-
-class _TaskFirstInteractionPulse extends StatefulWidget {
-  const _TaskFirstInteractionPulse({
-    required this.enabled,
-    required this.duration,
-    required this.accentColor,
-    required this.child,
-  });
-
-  final bool enabled;
-  final Duration duration;
-  final Color accentColor;
-  final Widget child;
-
-  @override
-  State<_TaskFirstInteractionPulse> createState() =>
-      _TaskFirstInteractionPulseState();
-}
-
-class _TaskFirstInteractionPulseState extends State<_TaskFirstInteractionPulse>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this);
-  late final Animation<double> _animation = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeInOut,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _syncPulse();
-  }
-
-  @override
-  void didUpdateWidget(covariant _TaskFirstInteractionPulse oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPulse();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bool pulseEnabled = widget.enabled && widget.duration > Duration.zero;
-    if (!pulseEnabled) {
-      return widget.child;
-    }
-    return AnimatedBuilder(
-      animation: _animation,
-      child: widget.child,
-      builder: (context, child) {
-        final double progress = _animation.value;
-        final double alpha =
-            lerpDouble(
-              context.motion.tapHoverAlpha,
-              context.motion.tapFocusAlpha,
-              progress,
-            ) ??
-            context.motion.tapHoverAlpha;
-        final double baseBorderWidth = context.borders.width;
-        final double borderWidth =
-            baseBorderWidth + (baseBorderWidth * progress);
-        return Stack(
-          fit: StackFit.passthrough,
-          children: [
-            child!,
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Padding(
-                  padding: EdgeInsets.all(context.spacing.xxs),
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      shape: SquircleBorder(
-                        cornerRadius: context.radii.squircle,
-                        side: BorderSide(
-                          color: widget.accentColor.withValues(alpha: alpha),
-                          width: borderWidth,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _syncPulse() {
-    final bool pulseEnabled = widget.enabled && widget.duration > Duration.zero;
-    if (!pulseEnabled) {
-      if (_controller.isAnimating) {
-        _controller.stop();
-      }
-      if (_controller.value != 0) {
-        _controller.value = 0;
-      }
-      return;
-    }
-    if (_controller.duration != widget.duration) {
-      _controller.duration = widget.duration;
-    }
-    if (_controller.isAnimating) {
-      return;
-    }
-    _controller.repeat(reverse: true);
-  }
-}
-
-class _TaskAccentStripe extends StatelessWidget {
-  const _TaskAccentStripe({required this.color, required this.accentWidth});
-
-  final Color color;
-  final double accentWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: ClipPath(
-        clipper: ShapeBorderClipper(
-          shape: SquircleBorder(cornerRadius: context.radii.squircle),
-        ),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Container(width: accentWidth, color: color),
-        ),
-      ),
-    );
-  }
-}
-
-class _TaskLocationLabel extends StatelessWidget {
-  const _TaskLocationLabel({required this.location});
-
-  final String location;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '📍', style: context.textTheme.label),
-          TextSpan(text: location),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
-    );
   }
 }

@@ -3464,20 +3464,6 @@ class XmppService extends XmppBase
         ),
       );
     }
-    final roomState = script.roomState;
-    if (chat.type == ChatType.groupChat && roomState != null) {
-      for (final occupant in roomState.occupants.values) {
-        updateOccupantFromPresence(
-          roomJid: chat.chatId,
-          occupantId: occupant.occupantId,
-          nick: occupant.nick,
-          realJid: occupant.realJid,
-          affiliation: occupant.affiliation,
-          role: occupant.role,
-          isPresent: occupant.isPresent,
-        );
-      }
-    }
   }
 
   Future<Message?> _seedDemoMessagesForChat({
@@ -3540,12 +3526,15 @@ class XmppService extends XmppBase
     if (!_demoOfflineMode) return;
     for (final script in scripts) {
       final chat = script.chat;
-      if (chat.type != ChatType.groupChat) continue;
+      if (!chat.isXmppRoom || chat.accountJid != kDemoSelfJid) continue;
       final roomState = script.roomState;
-      if (roomState == null) continue;
+      if (roomState == null || roomState.roomJid != chat.peerJid) continue;
       for (final occupant in roomState.occupants.values) {
         updateOccupantFromPresence(
-          roomJid: chat.chatId,
+          roomJid: roomState.roomJid,
+          fromPresence:
+              occupant.occupantId == roomState.myOccupantJid &&
+              occupant.realJid == kDemoSelfJid,
           occupantId: occupant.occupantId,
           nick: occupant.nick,
           realJid: occupant.realJid,

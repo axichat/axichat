@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
-
-const FontWeight _railTitleFontWeight = FontWeight.w500;
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 class AxiRailDestination {
   const AxiRailDestination({
@@ -19,18 +19,6 @@ class AxiRailDestination {
   final IconData icon;
   final String label;
   final int badgeCount;
-}
-
-class _RailBadge extends StatelessWidget {
-  const _RailBadge({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    return AxiCountBadge(count: count, borderColor: colors.background);
-  }
 }
 
 class AxiNavigationRail extends StatelessWidget {
@@ -45,7 +33,8 @@ class AxiNavigationRail extends StatelessWidget {
     this.toggleExpandedTooltip,
     this.toggleCollapsedTooltip,
     this.backgroundColor,
-    this.footer,
+    this.footerBuilder,
+    this.maxExpandedWidth = double.infinity,
     this.showSelection = true,
   }) : assert(destinations.length > 0, 'Destinations cannot be empty');
 
@@ -58,94 +47,105 @@ class AxiNavigationRail extends StatelessWidget {
   final String? toggleExpandedTooltip;
   final String? toggleCollapsedTooltip;
   final Color? backgroundColor;
-  final Widget? footer;
+  final Widget Function(BuildContext, bool collapsed)? footerBuilder;
+  final double maxExpandedWidth;
   final bool showSelection;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final brightness = context.brightness;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final selectionOverlay = colors.primary.withValues(
-      alpha: brightness == Brightness.dark ? 0.12 : 0.08,
+    final countWidth = AxiCountBadgeMetrics.resolve(
+      context,
+      count: 100,
+    ).size.width.ceilToDouble();
+    final compactWidth = math.max(
+      sizing.navigationRailCollapsedWidth,
+      sizing.iconButtonIconSize +
+          countWidth +
+          spacing.s * 5 +
+          context.borderSide.width,
     );
-    final double railWidth = collapsed
-        ? sizing.navigationRailCollapsedWidth
-        : sizing.navigationRailExpandedWidth;
+    final labels = TextPainter(
+      text: TextSpan(
+        text: destinations.map((item) => item.label).join('\n'),
+        style: context.textTheme.small,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    final expandedWidth = math.max(
+      sizing.navigationRailExpandedWidth,
+      compactWidth + spacing.xs + labels.minIntrinsicWidth.ceilToDouble(),
+    );
+    labels.dispose();
+    final labelsFit = expandedWidth <= maxExpandedWidth;
+    final compact = collapsed || !labelsFit;
+    final footer = footerBuilder?.call(context, compact);
     assert(
       selectedIndex >= 0 && selectedIndex < destinations.length,
       'selectedIndex must be within destinations bounds',
     );
     final Color surfaceColor = backgroundColor ?? colors.background;
-    final titleStyle = context.textTheme.h2.copyWith(
-      fontWeight: _railTitleFontWeight,
-      color: colors.foreground,
-    );
-    final Widget? toggleButton = onToggleCollapse == null
-        ? null
-        : AxiIconButton.ghost(
-            iconData: LucideIcons.menu,
-            semanticLabel: collapsed
-                ? toggleCollapsedTooltip ?? context.l10n.homeRailShowMenu
-                : toggleExpandedTooltip ?? context.l10n.homeRailHideMenu,
-            tooltip: collapsed ? toggleCollapsedTooltip : toggleExpandedTooltip,
-            onPressed: onToggleCollapse,
-            selected: false,
+    final title = compact
+        ? const SizedBox.shrink()
+        : Text(
+            appDisplayName,
+            style: context.textTheme.large,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           );
-    return AnimatedContainer(
-      duration: baseAnimationDuration,
-      curve: Curves.easeInOutCubic,
-      width: railWidth,
-      padding: EdgeInsets.only(bottom: spacing.m),
+    final toggleLabel = collapsed
+        ? toggleCollapsedTooltip ?? context.l10n.homeRailShowMenu
+        : toggleExpandedTooltip ?? context.l10n.homeRailHideMenu;
+    final toggle = AxiListButton(
+      semanticLabel: toggleLabel,
+      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      leading: Icon(
+        collapsed
+            ? LucideIcons300.panelLeftOpen
+            : LucideIcons300.panelLeftClose,
+        size: sizing.iconButtonIconSize,
+      ),
+      onPressed: onToggleCollapse,
+      child: title,
+    );
+    return Container(
+      width: compact ? compactWidth : expandedWidth,
       decoration: BoxDecoration(
         color: surfaceColor,
-        border: Border(
-          right: BorderSide(color: colors.border, width: context.borders.width),
-        ),
+        border: Border(right: context.borderSide),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showTitle) ...[
+          if (showTitle && labelsFit)
             DecoratedBox(
               decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: colors.border,
-                    width: context.borders.width,
-                  ),
-                ),
+                border: Border(bottom: context.borderSide),
               ),
               child: SizedBox(
                 height: sizing.appBarHeight,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: spacing.m),
-                  child: collapsed
-                      ? Center(child: toggleButton ?? const SizedBox.shrink())
-                      : Row(
-                          children: [
-                            ?toggleButton,
-                            if (toggleButton != null)
-                              SizedBox(width: spacing.s),
-                            if (showTitle)
-                              Expanded(
-                                child: Text(
-                                  appDisplayName,
-                                  style: titleStyle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              )
-                            else
-                              const Spacer(),
-                          ],
-                        ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.s,
+                    vertical: spacing.xs,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: onToggleCollapse == null
+                        ? title
+                        : AxiTooltip(
+                            preferTrailing: true,
+                            builder: (_) => Text(toggleLabel),
+                            child: toggle,
+                          ),
+                  ),
                 ),
               ),
             ),
-            SizedBox(height: spacing.m),
-          ],
           Expanded(
             child: SingleChildScrollView(
               primary: false,
@@ -155,31 +155,23 @@ class AxiNavigationRail extends StatelessWidget {
                   final selected = showSelection && index == selectedIndex;
                   return Padding(
                     padding: EdgeInsets.symmetric(
-                      horizontal: spacing.m,
+                      horizontal: spacing.s,
                       vertical: spacing.xs,
                     ),
                     child: _AxiNavigationRailItem(
                       destination: destination,
                       selected: selected,
-                      selectionOverlay: selectionOverlay,
-                      collapsed: collapsed,
+                      countWidth: countWidth,
+                      collapsed: compact,
                       onTap: () => onDestinationSelected(index),
-                      surfaceColor: surfaceColor,
                     ),
                   );
                 }),
               ),
             ),
           ),
-          if (footer != null) ...[
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.m,
-              ),
-              child: footer!,
-            ),
-          ],
+          if (footer != null)
+            Padding(padding: EdgeInsets.all(spacing.s), child: footer),
         ],
       ),
     );
@@ -190,67 +182,52 @@ class _AxiNavigationRailItem extends StatelessWidget {
   const _AxiNavigationRailItem({
     required this.destination,
     required this.selected,
-    required this.selectionOverlay,
     required this.collapsed,
+    required this.countWidth,
     required this.onTap,
-    required this.surfaceColor,
   });
 
   final AxiRailDestination destination;
   final bool selected;
-  final Color selectionOverlay;
   final bool collapsed;
+  final double countWidth;
   final VoidCallback onTap;
-  final Color surfaceColor;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     final spacing = context.spacing;
-    final sizing = context.sizing;
-    final bool isCollapsed = collapsed;
-    final Color iconColor = selected ? colors.primary : colors.foreground;
-    final Widget? badge = destination.badgeCount > 0
-        ? _RailBadge(count: destination.badgeCount)
-        : null;
-    final Widget collapsedIcon = Stack(
-      alignment: Alignment.center,
-      clipBehavior: Clip.none,
-      children: [
-        Icon(
-          destination.icon,
-          color: iconColor,
-          size: sizing.iconButtonIconSize,
-        ),
-        if (badge != null)
-          Positioned(top: -spacing.s, right: -spacing.s, child: badge),
-      ],
-    );
-    final Color? backgroundColor = selected
-        ? (isCollapsed
-              ? selectionOverlay
-              : Color.alphaBlend(selectionOverlay, surfaceColor))
-        : null;
-    return AxiListButton(
+    final button = AxiListButton(
       selected: selected,
-      collapsed: isCollapsed,
-      collapsedIconData: destination.icon,
-      collapsedIcon: collapsedIcon,
-      collapsedTooltip: destination.label,
-      collapsedForegroundColor: selected ? iconColor : null,
-      collapsedBackgroundColor: isCollapsed ? backgroundColor : null,
-      variant: AxiButtonVariant.ghost,
-      leading: Icon(destination.icon, size: sizing.iconButtonIconSize),
-      trailing: badge,
-      backgroundColor: backgroundColor,
-      textStyle: context.textTheme.small,
+      semanticLabel: destination.badgeCount > 0
+          ? '${destination.label}, ${destination.badgeCount}'
+          : destination.label,
+      padding: EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.s),
       onPressed: onTap,
-      semanticLabel: destination.label,
-      child: Text(
-        destination.label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      textStyle: context.textTheme.small,
+      child: Row(
+        children: [
+          Icon(destination.icon, size: context.sizing.iconButtonIconSize),
+          SizedBox(width: spacing.s),
+          Expanded(
+            child: collapsed
+                ? const SizedBox.shrink()
+                : Text(destination.label),
+          ),
+          if (!collapsed) SizedBox(width: spacing.xs),
+          SizedBox(
+            width: countWidth,
+            child: destination.badgeCount == 0
+                ? null
+                : Center(child: AxiCountBadge(count: destination.badgeCount)),
+          ),
+        ],
       ),
+    );
+    if (!collapsed) return button;
+    return AxiTooltip(
+      preferTrailing: true,
+      builder: (_) => Text(destination.label),
+      child: button,
     );
   }
 }

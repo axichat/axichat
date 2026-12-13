@@ -8,7 +8,6 @@ import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_window.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/routes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -43,8 +42,6 @@ class LogoutButton extends StatelessWidget {
                         onLogout: () async {
                           if (windows.state.windows.isNotEmpty) {
                             Navigator.of(dialogContext).pop();
-                            const HomeRoute().go(context);
-                            await WidgetsBinding.instance.endOfFrame;
                             final host =
                                 ComposeWindowOverlay.hostKey.currentState;
                             if (host == null || !await host.closeAll()) return;

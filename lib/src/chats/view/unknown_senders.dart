@@ -3,6 +3,21 @@
 
 part of 'package:axichat/src/chats/view/chats_list.dart';
 
+class MessageRequestsSummary extends StatelessWidget {
+  const MessageRequestsSummary({super.key});
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
+    builder: (context, state) => Text(
+      context.l10n.messageRequestsSummary(
+        state.messageRequests.length,
+        state.matchingRequestsUnreadCount,
+      ),
+      style: context.textTheme.metadata,
+    ),
+  );
+}
+
 class UnknownSendersPage extends StatelessWidget {
   const UnknownSendersPage({super.key});
 
@@ -15,27 +30,20 @@ class UnknownSendersPage extends StatelessWidget {
         builder: (context, state) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.all(context.spacing.m),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+            if (EnvScope.maybeOf(context)?.navPlacement !=
+                NavPlacement.rail) ...[
+              Padding(
+                padding: EdgeInsets.all(context.spacing.m),
+                child: AxiAdaptiveRow(
+                  leading: Text(
                     context.l10n.messageRequestsTitle,
                     style: context.textTheme.pageTitle,
                   ),
-                  SizedBox(height: context.spacing.xs),
-                  Text(
-                    context.l10n.messageRequestsSummary(
-                      state.messageRequests.length,
-                      state.matchingRequestsUnreadCount,
-                    ),
-                    style: context.textTheme.supporting,
-                  ),
-                ],
+                  trailing: const MessageRequestsSummary(),
+                ),
               ),
-            ),
-            const AxiModalEdgeDivider(),
+              const AxiModalEdgeDivider(),
+            ],
             Expanded(
               child: AxiCollectionListView(
                 scrollStorageKey: const PageStorageKey('new-chats-scroll'),
@@ -56,9 +64,18 @@ class UnknownSendersPage extends StatelessWidget {
                 itemBuilder: (context, index, focusNode) => _MessageRequestRow(
                   chat: state.messageRequests[index],
                   focusNode: focusNode,
-                  onOpen: () => context.read<ChatsCubit>().openChat(
-                    jid: state.messageRequests[index].chatId,
-                  ),
+                  onOpen: () async {
+                    final chatId = state.messageRequests[index].chatId;
+                    await context.read<ChatsCubit>().openChat(jid: chatId);
+                    if (!context.mounted ||
+                        context.read<ChatsCubit>().state.openJid != chatId) {
+                      return;
+                    }
+                    HomeDetailScope.forTab(
+                      context,
+                      HomeTab.unknownSenders,
+                    )?.selectChat(chatId);
+                  },
                 ),
               ),
             ),
@@ -183,6 +200,11 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
         : context.l10n.senderActionUnavailable;
     return BlocBuilder<ChatsCubit, ChatsState>(
       builder: (context, state) => ChatReviewTile(
+        selected: HomeDetailScope.isSelected(
+          context,
+          HomeTab.unknownSenders,
+          widget.chat.chatId,
+        ),
         focusNode: widget.focusNode,
         onOpen: _pending == null ? () => _act(_RequestRowAction.open) : null,
         title: title,
@@ -200,7 +222,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
           children: [
             Expanded(
               child: Align(
-                alignment: AlignmentDirectional.centerStart,
+                alignment: AlignmentDirectional.centerEnd,
                 child: AxiButton.ghost(
                   size: AxiButtonSize.regular,
                   padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
@@ -222,6 +244,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
             SizedBox(width: context.spacing.s),
             AxiPopover(
               controller: _menu,
+              scrollableMenu: true,
               padding: EdgeInsets.zero,
               decoration: ShadDecoration.none,
               shadows: const [],

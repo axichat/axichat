@@ -23,7 +23,7 @@ class RosterAddButton extends StatelessWidget {
       tooltip: l10n.rosterAddTooltip,
       iconData: LucideIcons.userPlus,
       label: l10n.rosterAddLabel,
-      dialogBuilder: (context) {
+      dialogBuilder: () {
         String jid = '';
         String? title;
         return MultiBlocProvider(

@@ -207,6 +207,7 @@ class _ShadFormBuilderInputState
     extends ShadFormBuilderFieldState<AxiInputFormField, String>
     implements AxiFormFieldFocus {
   TextEditingController? _controller;
+  Locale? _locale;
 
   TextEditingController get controller => widget.controller ?? _controller!;
   final GlobalKey<AxiInputState> inputKey = GlobalKey<AxiInputState>();
@@ -229,14 +230,31 @@ class _ShadFormBuilderInputState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.maybeLocaleOf(context);
+    if (hasError && locale != _locale) {
+      validate();
+    }
+    _locale = locale;
+  }
+
+  @override
   void didUpdateWidget(covariant AxiInputFormField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller == null && widget.controller != null) {
+    final next = widget.controller;
+    if (identical(oldWidget.controller, next)) return;
+    final previous = oldWidget.controller ?? _controller!;
+    previous.removeListener(onControllerChanged);
+    if (next == null) {
+      _controller = TextEditingController.fromValue(previous.value);
+    } else {
       _controller?.dispose();
+      _controller = null;
+      setValue(next.text);
+      if (hasError) validate();
     }
-    if (oldWidget.controller != null && widget.controller == null) {
-      _controller = TextEditingController(text: value);
-    }
+    controller.addListener(onControllerChanged);
   }
 
   @override

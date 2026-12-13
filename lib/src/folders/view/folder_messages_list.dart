@@ -165,10 +165,6 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                       showChatLabel: widget.showChatLabel,
                       showImportantMarker: widget.showImportantMarker,
                       collapseLongEmails: widget.collapseLongEmails,
-                      timestampLabel: _folderTimestampLabel(
-                        context,
-                        context.displayTimeZone.display(item.markedAt),
-                      ),
                       opening: widget.openingItems.contains(item.itemKey),
                       removing: state.isFolderActionLoading(
                         FoldersActionLoading(
@@ -222,47 +218,36 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
   }
 }
 
-bool _folderMessageItemIsEmail(FolderMessageItem item) {
-  final message = item.message;
-  return message?.deltaChatId != null ||
-      message?.deltaMsgId != null ||
-      item.chat?.defaultTransport == MessageTransport.email;
-}
-
-String _folderMessagePreviewText(
+({String? subject, String? body}) _folderMessagePreview(
   BuildContext context,
   FolderMessageItem item, {
-  required bool isEmailMessage,
+  required bool isEmail,
   required bool collapseLongEmails,
 }) {
   final message = item.message;
   if (message == null) {
-    return context.l10n.chatPinnedMissingMessage;
+    return (subject: null, body: context.l10n.chatHistoryTargetUnavailable);
   }
-  final body = message.body;
-  final subject = message.subject;
-  final preview = isEmailMessage
-      ? message.emailPreviewText
-      : ChatSubjectCodec.previewText(body: body, subject: subject);
-  final normalized = preview?.trim();
-  if (normalized == null || normalized.isEmpty) {
-    return message.fileMetadataID?.isNotEmpty == true
-        ? context.l10n.chatAttachmentTooltip
-        : context.l10n.chatMessageNoTextPreview;
+  if (message.retracted) {
+    return (subject: null, body: context.l10n.chatMessageRetracted);
   }
-  if (collapseLongEmails && isEmailMessage) {
-    return ChatSubjectCodec.collapsedEmailPreviewText(normalized);
+  final parts = message.readableParts;
+  final text =
+      (isEmail
+              ? message.emailBodyDisplayText(parts.body)
+              : ChatSubjectCodec.previewBodyText(parts.body))
+          .trim();
+  final String? body;
+  if (text.isNotEmpty) {
+    body = isEmail && collapseLongEmails
+        ? ChatSubjectCodec.collapsedEmailPreviewText(text)
+        : text;
+  } else if (message.fileMetadataID?.isNotEmpty == true) {
+    body = context.l10n.chatAttachmentTooltip;
+  } else {
+    body = parts.subject == null ? context.l10n.chatMessageNoTextPreview : null;
   }
-  return normalized;
-}
-
-String _folderTimestampLabel(BuildContext context, DateTime timestamp) {
-  final material = MaterialLocalizations.of(context);
-  final time = material.formatTimeOfDay(
-    TimeOfDay.fromDateTime(timestamp),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-  return '${material.formatShortDate(timestamp)} $time';
+  return (subject: parts.subject, body: body);
 }
 
 class _FolderHistoryFooter extends StatelessWidget {
@@ -316,7 +301,6 @@ class _FolderMessageTile extends StatelessWidget {
     required this.showChatLabel,
     required this.showImportantMarker,
     required this.collapseLongEmails,
-    required this.timestampLabel,
     required this.removing,
     required this.opening,
     this.onPressed,
@@ -328,7 +312,6 @@ class _FolderMessageTile extends StatelessWidget {
   final bool showChatLabel;
   final bool showImportantMarker;
   final bool collapseLongEmails;
-  final String timestampLabel;
   final bool removing;
   final bool opening;
   final VoidCallback? onPressed;
@@ -338,95 +321,153 @@ class _FolderMessageTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final isEmail = _folderMessageItemIsEmail(item);
-    final chatLabel = item.chat?.localizedDisplayName(l10n);
-    final subject = item.message?.subject?.trim();
+    final isEmail =
+        item.message?.isEmailBacked == true ||
+        item.chat?.defaultTransport == MessageTransport.email;
+    final chatLabel = switch (showChatLabel
+        ? item.chat?.localizedDisplayName(l10n)
+        : null) {
+      final String label when label.isNotEmpty => label,
+      _ => null,
+    };
     final remove = onRemovePressed;
-    final preview = _folderMessagePreviewText(
+    final (subject: subject, body: preview) = _folderMessagePreview(
       context,
       item,
-      isEmailMessage: isEmail,
+      isEmail: isEmail,
       collapseLongEmails: collapseLongEmails,
     );
-    final iconSize = context.sizing.iconButtonIconSize;
+    final sizing = context.sizing;
+    final leading = opening
+        ? AxiProgressIndicator(iconSize: sizing.iconButtonIconSize)
+        : Icon(
+            showImportantMarker
+                ? LucideIcons.star
+                : isEmail
+                ? LucideIcons.mail
+                : LucideIcons.messageCircle,
+            size: sizing.iconButtonIconSize,
+          );
+    final timestamp = AxiTooltip(
+      builder: (context) => Text(context.formatTimestamp(item.markedAt)),
+      child: Text(
+        context.compactTimestamp(item.markedAt),
+        style: context.textTheme.metadata,
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: AxiListTile(
-        focusNode: focusNode,
-        skipTraversal: true,
-        paintSurface: false,
-        busy: removing || opening,
-        onTap: opening ? null : onPressed,
-        titleWidget: Row(
-          spacing: spacing.s,
-          children: [
-            if (opening)
-              AxiProgressIndicator(iconSize: iconSize)
-            else
-              Icon(
-                showImportantMarker
-                    ? LucideIcons.star
-                    : isEmail
-                    ? LucideIcons.mail
-                    : LucideIcons.messageCircle,
-                size: iconSize,
-              ),
-            Expanded(
-              child: Text(
-                switch (subject) {
-                  final String subject when subject.isNotEmpty => subject,
-                  _ when showChatLabel && chatLabel?.isNotEmpty == true =>
-                    chatLabel!,
-                  _ => preview,
-                },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              chatLabel != null &&
+              (!isEmail || collapseLongEmails) &&
+              constraints.maxWidth >=
+                  MediaQuery.textScalerOf(context).scale(
+                    sizing.desktopPrimaryPaneMinWidth +
+                        sizing.desktopSecondaryPaneMinWidth,
+                  );
+          final details = [
+            if (!wide && chatLabel != null && subject != null)
+              Text(
+                chatLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.textTheme.chatTitle,
+                style: context.textTheme.metadata,
               ),
-            ),
-            Text(timestampLabel, style: context.textTheme.metadata),
-          ],
-        ),
-        subtitleWidget:
-            subject?.isNotEmpty == true ||
-                (showChatLabel && chatLabel?.isNotEmpty == true)
-            ? Padding(
-                padding: EdgeInsetsDirectional.only(
-                  start: iconSize + spacing.s,
+            if (!wide &&
+                preview != null &&
+                (subject != null || chatLabel != null))
+              Text(
+                preview,
+                maxLines: collapseLongEmails && isEmail ? 2 : 3,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.supporting,
+              ),
+          ];
+          return AxiListTile(
+            focusNode: focusNode,
+            skipTraversal: true,
+            paintSurface: false,
+            busy: removing || opening,
+            onTap: opening ? null : onPressed,
+            contentPadding: wide
+                ? EdgeInsets.symmetric(horizontal: spacing.m)
+                : null,
+            titleWidget: Row(
+              spacing: spacing.s,
+              children: [
+                leading,
+                Expanded(
+                  child: Text(
+                    wide ? chatLabel : subject ?? chatLabel ?? preview!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: wide
+                        ? context.textTheme.small.strong
+                        : context.textTheme.chatTitle,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: spacing.xxs,
-                  children: [
-                    if (showChatLabel &&
-                        chatLabel != null &&
-                        subject?.isNotEmpty == true)
-                      Text(
-                        chatLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.metadata,
-                      ),
-                    Text(
-                      preview,
-                      maxLines: collapseLongEmails && isEmail ? 2 : 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.supporting,
+                if (wide)
+                  Expanded(
+                    flex: 3,
+                    child: Row(
+                      spacing: spacing.s,
+                      children: [
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (subject != null)
+                                  TextSpan(
+                                    text: subject,
+                                    style: context.textTheme.small.strong,
+                                  ),
+                                if (subject != null && preview != null)
+                                  WidgetSpan(child: SizedBox(width: spacing.s)),
+                                if (preview != null)
+                                  TextSpan(
+                                    text: preview,
+                                    style: context.textTheme.supporting,
+                                  ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        timestamp,
+                      ],
                     ),
-                  ],
-                ),
-              )
-            : null,
-        actions: [
-          if (remove != null)
-            AxiIconButton.ghost(
-              iconData: LucideIcons.folderMinus,
-              semanticLabel: l10n.folderRemoveMessage,
-              tooltip: l10n.folderRemoveMessage,
-              loading: removing,
-              onPressed: removing ? null : () => unawaited(remove(item)),
+                  )
+                else
+                  timestamp,
+              ],
             ),
-        ],
+            subtitleWidget: details.isEmpty
+                ? null
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: sizing.iconButtonIconSize + spacing.s,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: spacing.xs,
+                      children: details,
+                    ),
+                  ),
+            actions: [
+              if (remove != null)
+                AxiIconButton.ghost(
+                  iconData: LucideIcons.folderMinus,
+                  semanticLabel: l10n.folderRemoveMessage,
+                  tooltip: l10n.folderRemoveMessage,
+                  loading: removing,
+                  onPressed: removing ? null : () => unawaited(remove(item)),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

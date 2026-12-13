@@ -1702,17 +1702,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _cacheSortedChatList(chats: chats, limit: limit);
   }
 
-  Stream<List<Chat>> unreadChatsForFolderBadgesStream() =>
-      _withStoredChatSettings(
-        createSingleItemStream<List<Chat>, XmppDatabase>(
-          watchFunction: (db) async {
-            final stream = db.watchUnreadChatsForFolderBadges();
-            final initial = await db.getUnreadChatsForFolderBadges();
-            return stream.startWith(initial);
-          },
-        ),
-      );
-
   void clearCachedChatList() {
     _cachedChatList = null;
   }

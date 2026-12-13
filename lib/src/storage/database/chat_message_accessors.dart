@@ -566,12 +566,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       ..limit(recentLimit);
   }
 
-  Stream<List<Chat>> watchUnreadForFolderBadges() =>
-      _unreadFolderBadgeQuery().watch();
-
-  Future<List<Chat>> selectUnreadForFolderBadges() =>
-      _unreadFolderBadgeQuery().get();
-
   Expression<bool> get _savedContact {
     final roster = attachedDatabase.roster;
     final contacts = attachedDatabase.privateContactRecords;
@@ -818,12 +812,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     }
     return _orderedQuery(predicate: table.provisional.equals(false));
   }
-
-  Selectable<Chat> _unreadFolderBadgeQuery() => _orderedQuery(
-    predicate:
-        table.provisional.equals(false) &
-        table.unreadCount.isBiggerThanValue(0),
-  );
 
   Stream<Chat?> watchOne(String jid) =>
       _orderedQuery(predicate: table.chatId.equals(jid)).watchSingleOrNull();

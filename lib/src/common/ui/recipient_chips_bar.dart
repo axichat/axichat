@@ -2348,10 +2348,10 @@ class _RecipientChipAvatar extends StatelessWidget {
       avatar = AvatarPresentation.appIcon(label: address, colorSeed: address);
     } else {
       final isSelf = sameNormalizedAddressValue(address, selfIdentity.jid);
-      final storedAvatar = Avatar.tryParse(
-        path: avatarPathsByJid[address],
-        hash: null,
-      );
+      final storedAvatar = switch (target.chat) {
+        final chat? => chat.effectiveAvatar,
+        null => Avatar.tryParse(path: avatarPathsByJid[address], hash: null),
+      };
       avatar = AvatarPresentation.avatar(
         label: address,
         colorSeed: address,

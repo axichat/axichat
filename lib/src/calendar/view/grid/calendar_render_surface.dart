@@ -231,7 +231,6 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
     required this.timeLabelInset,
     this.displayTimeZone = const DisplayTimeZone.device(),
     this.collection,
-    required this.timeTickInset,
     required this.interactionController,
     required this.availabilityWindows,
     required this.availabilityOverlays,
@@ -261,7 +260,6 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
   final double timeLabelInset;
   final DisplayTimeZone displayTimeZone;
   final CalendarCollection? collection;
-  final double timeTickInset;
   final TaskInteractionController interactionController;
   final List<CalendarAvailabilityWindow> availabilityWindows;
   final List<CalendarAvailabilityOverlay> availabilityOverlays;
@@ -293,14 +291,14 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       timeLabelInset: timeLabelInset,
       displayTimeZone: displayTimeZone,
       collection: collection,
-      timeTickInset: timeTickInset,
       interactionController: interactionController,
       availabilityWindows: availabilityWindows,
       availabilityOverlays: availabilityOverlays,
       hoveredSlot: hoveredSlot,
       devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
       textScaler: MediaQuery.textScalerOf(context),
-      hourLabelStyle: context.textTheme.label,
+      hourLabels: CalendarTimeLabelLayout.hoursOf(context),
+      hourLabelStyle: context.textTheme.label.strong,
       minuteLabelStyle: context.textTheme.labelSm,
       dragPreview: dragPreview,
       onDragUpdate: onDragUpdate,
@@ -334,14 +332,14 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       ..timeLabelInset = timeLabelInset
       ..displayTimeZone = displayTimeZone
       ..collection = collection
-      ..timeTickInset = timeTickInset
       ..interactionController = interactionController
       ..availabilityWindows = availabilityWindows
       ..availabilityOverlays = availabilityOverlays
       ..hoveredSlot = hoveredSlot
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0
       ..textScaler = MediaQuery.textScalerOf(context)
-      ..hourLabelStyle = context.textTheme.label
+      ..hourLabels = CalendarTimeLabelLayout.hoursOf(context)
+      ..hourLabelStyle = context.textTheme.label.strong
       ..minuteLabelStyle = context.textTheme.labelSm
       ..dragPreview = dragPreview
       ..onDragUpdate = onDragUpdate
@@ -504,7 +502,6 @@ class RenderCalendarSurface extends RenderBox
     required int minutesPerStep,
     required double timeLabelInset,
     DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
-    required double timeTickInset,
     required TaskInteractionController interactionController,
     CalendarCollection? collection,
     required List<CalendarAvailabilityWindow> availabilityWindows,
@@ -512,6 +509,7 @@ class RenderCalendarSurface extends RenderBox
     DateTime? hoveredSlot,
     required double devicePixelRatio,
     required TextScaler textScaler,
+    required List<String> hourLabels,
     required TextStyle hourLabelStyle,
     required TextStyle minuteLabelStyle,
     DragPreview? dragPreview,
@@ -537,13 +535,13 @@ class RenderCalendarSurface extends RenderBox
        _timeLabelInset = timeLabelInset,
        _displayTimeZone = displayTimeZone,
        _collection = collection,
-       _timeTickInset = timeTickInset,
        _interactionController = interactionController,
        _availabilityWindows = availabilityWindows,
        _availabilityOverlays = availabilityOverlays,
        _hoveredSlot = hoveredSlot,
        _devicePixelRatio = devicePixelRatio,
        _textScaler = textScaler,
+       _hourLabels = hourLabels,
        _hourLabelStyle = hourLabelStyle,
        _minuteLabelStyle = minuteLabelStyle,
        _dragPreview = dragPreview;
@@ -568,6 +566,13 @@ class RenderCalendarSurface extends RenderBox
   set textScaler(TextScaler value) {
     if (value == _textScaler) return;
     _textScaler = value;
+    markNeedsPaint();
+  }
+
+  List<String> _hourLabels;
+  set hourLabels(List<String> labels) {
+    if (listEquals(_hourLabels, labels)) return;
+    _hourLabels = labels;
     markNeedsPaint();
   }
 
@@ -697,16 +702,6 @@ class RenderCalendarSurface extends RenderBox
       return;
     }
     _timeLabelInset = value;
-    markNeedsPaint();
-  }
-
-  double get timeTickInset => _timeTickInset;
-  double _timeTickInset;
-  set timeTickInset(double value) {
-    if (_timeTickInset == value) {
-      return;
-    }
-    _timeTickInset = value;
     markNeedsPaint();
   }
 
@@ -1963,56 +1958,57 @@ class RenderCalendarSurface extends RenderBox
     final double startX = offset.dx + _timeColumnWidth;
     final double endX = offset.dx + size.width;
 
-    final double hourStrokeWidth = math.max(
-      1.0 / _devicePixelRatio,
-      calendarBorderStroke,
-    );
-    final double slotStrokeWidth = math.max(
-      1.0 / _devicePixelRatio,
-      calendarSubSlotBorderStroke,
-    );
-
-    final Paint hourLinePaint = Paint()
+    final hourLine = Paint()
       ..color = calendarBorderDarkColor
-      ..strokeWidth = hourStrokeWidth;
-    final Paint subSlotPaint = Paint()
-      ..color = calendarBorderColor.withValues(alpha: 0.6)
-      ..strokeWidth = slotStrokeWidth;
+      ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth);
+    final subSlot = Paint()
+      ..color = calendarBorderLightColor
+      ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth / 2);
 
     for (int slot = 0; slot <= totalSlots; slot++) {
-      final double dy = offset.dy + (slot * slotHeight);
-      final double snappedDy =
-          (dy * _devicePixelRatio).roundToDouble() / _devicePixelRatio;
-      final bool isHourBoundary = slot % metrics.slotsPerHour == 0;
-      final Paint paint = isHourBoundary ? hourLinePaint : subSlotPaint;
-      canvas.drawLine(
-        Offset(startX, snappedDy),
-        Offset(endX, snappedDy),
-        paint,
+      final paint = slot % metrics.slotsPerHour == 0 ? hourLine : subSlot;
+      final dy = _ruleCenter(
+        offset.dy + slot * slotHeight,
+        paint.strokeWidth,
+        end: slot == totalSlots,
       );
+      canvas.drawLine(Offset(startX, dy), Offset(endX, dy), paint);
     }
   }
 
+  double _physicalStroke(double width) =>
+      math.max(1, (width * _devicePixelRatio).round()) / _devicePixelRatio;
+
+  double _ruleCenter(double position, double width, {bool end = false}) {
+    final edge = (position * _devicePixelRatio).round() / _devicePixelRatio;
+    return end ? edge - width / 2 : edge + width / 2;
+  }
+
   void _paintVerticalDividers(Canvas canvas, Offset offset) {
-    final Paint dividerPaint = Paint()
+    final divider = Paint()
       ..color = calendarBorderDarkColor
-      ..strokeWidth = calendarBorderStroke;
-    final double top = offset.dy;
-    final double bottom = offset.dy + size.height;
-    canvas.drawLine(
-      Offset(offset.dx + _timeColumnWidth, top),
-      Offset(offset.dx + _timeColumnWidth, bottom),
-      dividerPaint,
-    );
-    for (int i = 0; i < _dayGeometries.length; i++) {
-      final _DayColumnGeometry column = _dayGeometries[i];
-      final double boundaryX = offset.dx + column.bounds.right;
+      ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth);
+    for (final column in _dayGeometries) {
+      final x = _ruleCenter(
+        offset.dx + column.bounds.left,
+        divider.strokeWidth,
+      );
       canvas.drawLine(
-        Offset(boundaryX, top),
-        Offset(boundaryX, bottom),
-        dividerPaint,
+        Offset(x, offset.dy),
+        Offset(x, offset.dy + size.height),
+        divider,
       );
     }
+    final right = _ruleCenter(
+      offset.dx + size.width,
+      divider.strokeWidth,
+      end: true,
+    );
+    canvas.drawLine(
+      Offset(right, offset.dy),
+      Offset(right, offset.dy + size.height),
+      divider,
+    );
   }
 
   void _paintTimeColumnLabels(
@@ -2027,7 +2023,10 @@ class RenderCalendarSurface extends RenderBox
     );
     final double labelRight = offset.dx + _timeColumnWidth - _timeLabelInset;
     final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
-    final Paint tickPaint = Paint()..color = calendarBorderDarkColor;
+    painter.text = TextSpan(text: _hourLabels.first, style: hourLabelStyle);
+    painter.layout();
+    final showMinutes =
+        metrics.slotHeight >= painter.height * 2 + _timeLabelInset;
 
     for (int slot = 0; slot < totalSlots; slot++) {
       final int minutesFromStart = slot * metrics.minutesPerSlot;
@@ -2035,31 +2034,26 @@ class RenderCalendarSurface extends RenderBox
       final int hour = absoluteMinutes ~/ 60;
       final int minute = absoluteMinutes % 60;
       final bool isHourMark = minute == 0;
+      if (!isHourMark && !showMinutes) continue;
 
       final double slotTop = offset.dy + (slot * metrics.slotHeight);
       painter.text = TextSpan(
         text: isHourMark
-            ? calendarHourLabel(hour)
+            ? _hourLabels[hour % Duration.hoursPerDay]
             : minute.toString().padLeft(2, '0'),
         style: isHourMark
-            ? hourLabelStyle.copyWith(color: calendarTimeLabelColor)
+            ? hourLabelStyle.copyWith(color: calendarTitleColor)
             : minuteLabelStyle.copyWith(color: calendarTimeLabelColor),
       );
       painter.layout();
-      final double labelDy =
-          slotTop + (metrics.slotHeight - painter.height) / 2;
-      final double dx = labelRight - painter.width;
-      painter.paint(canvas, Offset(dx, labelDy));
-
-      final double tickY = slotTop;
-      final double tickLength = isHourMark ? 12.0 : 8.0;
-      tickPaint.strokeWidth = isHourMark ? 1.5 : 1.0;
-      final double tickEndX = offset.dx + _timeColumnWidth - _timeTickInset;
-      final double tickStartX = tickEndX - tickLength;
-      canvas.drawLine(
-        Offset(tickStartX, tickY),
-        Offset(tickEndX, tickY),
-        tickPaint,
+      final labelDy = math.max(offset.dy, slotTop - painter.height / 2);
+      final labelX = labelRight - painter.width;
+      painter.paint(
+        canvas,
+        Offset(
+          (labelX * _devicePixelRatio).round() / _devicePixelRatio,
+          (labelDy * _devicePixelRatio).round() / _devicePixelRatio,
+        ),
       );
     }
     painter.dispose();
@@ -2082,18 +2076,20 @@ class RenderCalendarSurface extends RenderBox
     }
 
     final double pixelsPerMinute = metrics.slotHeight / metrics.minutesPerSlot;
-    final double dy = offset.dy + (minutesFromStart * pixelsPerMinute);
-    final Paint indicatorPaint = Paint()
+    final indicator = Paint()
       ..color = calendarPrimaryColor
-      ..strokeWidth = 2.0;
-
-    final double circleX = offset.dx + geometry.bounds.left + 4;
-    final Offset circleCenter = Offset(circleX, dy);
-    canvas.drawCircle(circleCenter, 4, indicatorPaint);
+      ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth * 2);
+    final radius = layoutTheme.indicatorRadius;
+    final dy = _ruleCenter(
+      offset.dy + minutesFromStart * pixelsPerMinute,
+      indicator.strokeWidth,
+    );
+    final origin = Offset(offset.dx + geometry.bounds.left + radius, dy);
+    canvas.drawCircle(origin, radius, indicator);
     canvas.drawLine(
-      Offset(circleCenter.dx + 8, dy),
+      origin,
       Offset(offset.dx + geometry.bounds.right, dy),
-      indicatorPaint,
+      indicator,
     );
   }
 

@@ -32,18 +32,18 @@ Future<String?> showAccountRecoveryDialog(
   );
 }
 
-String _initialAxiLocalpart(String? raw) {
+String? _initialAxiLocalpart(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) {
-    return '';
+    return null;
   }
   if (!value.contains('@')) {
     return value;
   }
   if (!isAxiJid(value)) {
-    return '';
+    return null;
   }
-  return addressLocalPart(value) ?? '';
+  return addressLocalPart(value);
 }
 
 enum _RecoveryStep {
@@ -478,7 +478,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       _RecoveryStep.newPassword => () async => await _resetPassword(),
       _RecoveryStep.complete => () => Navigator.of(
         context,
-      ).pop(addressLocalPart(_accountJid) ?? _accountJid),
+      ).pop(addressLocalPart(_accountJid)),
     };
   }
 
@@ -902,11 +902,6 @@ class _RecoveryCodeFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(description, style: context.textTheme.muted),
-        SizedBox(height: context.spacing.xs),
-        Text(
-          context.l10n.recoveryEnterCodeHere,
-          style: context.textTheme.muted,
-        ),
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiOtpFormField(
@@ -916,16 +911,6 @@ class _RecoveryCodeFields extends StatelessWidget {
           enabled: true,
           readOnly: !enabled,
           controller: controller,
-          validator: (text) {
-            final value = text.trim();
-            if (value.isEmpty) {
-              return context.l10n.recoveryCodeRequired;
-            }
-            if (value.length != AxiOtpFormField.defaultLength) {
-              return context.l10n.recoveryCodeIncomplete;
-            }
-            return null;
-          },
         ),
       ],
     );

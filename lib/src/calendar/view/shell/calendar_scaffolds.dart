@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/axi_adaptive_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CalendarMobileSplitScaffold extends StatelessWidget {
@@ -28,36 +29,40 @@ class CalendarMobileSplitScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: Stack(
-            children: [
-              TabBarView(
-                controller: tabController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _CalendarMobilePane(
-                    tabController: tabController,
-                    index: 0,
-                    header: headerBuilder(context, true),
-                    child: primaryPane,
-                  ),
-                  _CalendarMobilePane(
-                    tabController: tabController,
-                    index: 1,
-                    header: headerBuilder(context, false),
-                    child: secondaryPane,
-                  ),
-                ],
+    Widget content = ScaffoldMessenger(
+      child: Scaffold(
+        primary: false,
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
+        bottomNavigationBar: tabBar,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _CalendarMobilePane(
+                      tabController: tabController,
+                      index: 0,
+                      header: headerBuilder(context, true),
+                      child: primaryPane,
+                    ),
+                    _CalendarMobilePane(
+                      tabController: tabController,
+                      index: 1,
+                      header: headerBuilder(context, false),
+                      child: secondaryPane,
+                    ),
+                  ],
+                ),
               ),
-              dragOverlay,
-            ],
-          ),
+            ),
+            dragOverlay,
+          ],
         ),
-        tabBar,
-      ],
+      ),
     );
 
     if (safeAreaTop || safeAreaBottom) {
@@ -87,21 +92,33 @@ class _CalendarMobilePane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: tabController,
-      builder: (context, child) => ExcludeFocus(
-        excluding: tabController.index != index,
-        child: ExcludeSemantics(
-          excluding: tabController.index != index,
-          child: child!,
+    return LayoutBuilder(
+      builder: (context, constraints) => AnimatedBuilder(
+        animation: tabController.animation!,
+        builder: (context, child) {
+          final delta = index - tabController.animation!.value;
+          return Transform.translate(
+            offset: Offset(
+              constraints.maxWidth *
+                  (Directionality.of(context) == TextDirection.rtl
+                      ? -delta
+                      : delta),
+              0,
+            ),
+            child: AxiPaneSlot(
+              visible: delta.abs() < 1,
+              active: tabController.index == index,
+              child: child!,
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Expanded(child: child),
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          Expanded(child: child),
-        ],
       ),
     );
   }

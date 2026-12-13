@@ -7,6 +7,7 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
+import 'package:axichat/src/home/view/home_screen.dart' show HomeDetailScope;
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -131,7 +132,7 @@ class _SpamListBody extends StatelessWidget {
             ],
           ),
         ),
-        padding: EdgeInsets.symmetric(vertical: context.spacing.s),
+
         itemBuilder: (_, index, focusNode) => _SpamEntryRow(
           entry: items[index],
           focusNode: focusNode,
@@ -141,6 +142,7 @@ class _SpamListBody extends StatelessWidget {
             final message = entry.providerSpamMessage;
             await showEmailMessageReader(
               context,
+              pane: HomeDetailScope.forTab(context, HomeTab.spam),
               chatId: message.chatId,
               stanzaId: message.stanzaID,
             );
@@ -168,6 +170,10 @@ class _SpamEntryRow extends StatelessWidget {
     final subject = message.displaySubject?.trim();
     final preview = entry.previewText.trim();
     return ChatReviewTile(
+      selected: HomeDetailScope.isSelected(context, HomeTab.spam, (
+        chat.chatId,
+        message.stanzaID,
+      )),
       focusNode: focusNode,
       onOpen: onOpen,
       title: message.senderJid,

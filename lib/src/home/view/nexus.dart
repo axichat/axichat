@@ -136,7 +136,7 @@ class _NexusState extends State<Nexus> {
     final controller = _tabController;
     if (controller == null || index == controller.index) return;
     if (index < 0 || index >= widget.tabs.length) return;
-    controller.animateTo(index);
+    controller.index = index;
   }
 }
 
@@ -182,21 +182,27 @@ class _NexusScaffold extends StatelessWidget {
         : chatItems
               .where((chat) => chatsState.selectedJids.contains(chat.chatId))
               .toList();
-    final header = _NexusHeader(
-      tabs: tabs,
-      searchState: searchState,
-      navPlacement: navPlacement,
-      demoPhase: demoPhase,
-      onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
+    final controller = DefaultTabController.of(context);
+    final header = ListenableBuilder(
+      listenable: Listenable.merge([
+        controller,
+        _HomeShellScope.maybeOf(context)?.foldersSection,
+      ]),
+      builder: (context, _) => _NexusHeader(
+        tabs: tabs,
+        destination: navPlacement == NavPlacement.rail
+            ? tabs[controller.index]
+            : null,
+        selectionActive: selectedChats.isNotEmpty,
+        searchState: searchState,
+        navPlacement: navPlacement,
+        demoPhase: demoPhase,
+        onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
+      ),
     );
     final tabViews = _NexusTabViews(
       tabs: tabs,
       navPlacement: navPlacement,
-      tabViewPhysics: navPlacement == NavPlacement.bottom
-          ? const NeverScrollableScrollPhysics()
-          : defaultTargetPlatform.isMobile
-          ? null
-          : const NeverScrollableScrollPhysics(),
       selectedChats: selectedChats,
       showToast: showToast,
     );
@@ -343,6 +349,9 @@ class _DraftsDestinationState extends State<DraftsDestination> {
       children: [
         _NexusHeader(
           tabs: [widget.tab],
+          destination: widget.navPlacement == NavPlacement.rail
+              ? widget.tab
+              : null,
           searchState: state,
           navPlacement: widget.navPlacement,
           showAccountFilter: false,
@@ -353,15 +362,17 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           active: widget.active,
         ),
         Expanded(
-          child: Scaffold(
-            body: EnvScope.of(context).isDesktopPlatform
-                ? widget.tab.body
-                : _NexusPullToRefresh(
+          child: widget.navPlacement == NavPlacement.rail
+              ? widget.tab.body
+              : EnvScope.of(context).isDesktopPlatform
+              ? _HomeListPane(tab: widget.tab, actions: widget.tab.fab)
+              : Scaffold(
+                  body: _NexusPullToRefresh(
                     onRefresh: _refresh,
                     child: widget.tab.body,
                   ),
-            floatingActionButton: widget.tab.fab,
-          ),
+                  floatingActionButton: widget.tab.fab,
+                ),
         ),
       ],
     ),
@@ -373,6 +384,8 @@ class _NexusHeader extends StatelessWidget {
     required this.tabs,
     required this.searchState,
     required this.navPlacement,
+    required this.destination,
+    this.selectionActive = false,
     this.showAccountFilter = true,
     this.demoPhase = _HomeDemoPhase.idle,
     this.onTriggerDemoInteractivePhase,
@@ -381,41 +394,26 @@ class _NexusHeader extends StatelessWidget {
   final List<HomeTabEntry> tabs;
   final HomeState searchState;
   final NavPlacement navPlacement;
+  final HomeTabEntry? destination;
+  final bool selectionActive;
   final bool showAccountFilter;
   final _HomeDemoPhase demoPhase;
   final VoidCallback? onTriggerDemoInteractivePhase;
 
   @override
   Widget build(BuildContext context) {
-    final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
-    if (foldersSection == null) {
-      return _NexusHeaderBody(
-        showAccountFilter: showAccountFilter,
-        headerActions: _createNexusHeaderActions(
-          context,
-          tabs: tabs,
-          searchState: searchState,
-          navPlacement: navPlacement,
-          demoPhase: demoPhase,
-          onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
-        ),
-      );
-    }
-    return ValueListenableBuilder<FolderHomeSection?>(
-      valueListenable: foldersSection,
-      builder: (context, _, _) {
-        return _NexusHeaderBody(
-          showAccountFilter: showAccountFilter,
-          headerActions: _createNexusHeaderActions(
-            context,
-            tabs: tabs,
-            searchState: searchState,
-            navPlacement: navPlacement,
-            demoPhase: demoPhase,
-            onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
-          ),
-        );
-      },
+    return _NexusHeaderBody(
+      destination: destination,
+      selectionActive: selectionActive,
+      showAccountFilter: showAccountFilter,
+      headerActions: _createNexusHeaderActions(
+        context,
+        tabs: tabs,
+        searchState: searchState,
+        navPlacement: navPlacement,
+        demoPhase: demoPhase,
+        onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
+      ),
     );
   }
 }
@@ -481,40 +479,147 @@ List<AppBarActionItem> _createNexusHeaderActions(
 
 class _NexusHeaderBody extends StatelessWidget {
   const _NexusHeaderBody({
+    required this.destination,
+    required this.selectionActive,
     required this.headerActions,
     required this.showAccountFilter,
   });
 
+  final HomeTabEntry? destination;
+  final bool selectionActive;
   final List<AppBarActionItem> headerActions;
   final bool showAccountFilter;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    return AxiAppBar(
-      showTitle: false,
-      leading: const _TransportStatusChips(),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showAccountFilter)
-            Padding(
-              padding: EdgeInsetsDirectional.only(end: spacing.xs),
-              child: ChatsAccountFilterButton(locate: context.read),
+    final sizing = context.sizing;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tab = destination;
+        final scaler = MediaQuery.textScalerOf(context);
+        final titleWidth = tab == null
+            ? 0.0
+            : TextPainter.computeWidth(
+                text: TextSpan(
+                  text: tab.label,
+                  style: context.pageTitleTextStyle,
+                ),
+                textDirection: Directionality.of(context),
+                textScaler: scaler,
+              ).ceilToDouble();
+        final stacked =
+            tab != null &&
+            constraints.maxWidth <
+                scaler.scale(
+                  tab.id == HomeTab.contacts
+                      ? sizing.desktopListMaxWidth
+                      : sizing.desktopPrimaryPaneMinWidth +
+                            sizing.desktopSecondaryPaneMinWidth,
+                );
+        final statusWidth = sizing.statusDotPulseExtent * 2 + spacing.m;
+        final filterWidth = showAccountFilter
+            ? sizing.iconButtonTapTarget + spacing.xs
+            : 0.0;
+        final toolbarSpace =
+            constraints.maxWidth -
+            spacing.m * 2 -
+            spacing.s -
+            statusWidth -
+            filterWidth;
+        final buttonSpace =
+            toolbarSpace - (tab == null ? 0 : titleWidth + spacing.s);
+        final ownRow = buttonSpace < sizing.iconButtonTapTarget;
+        final controls = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showAccountFilter)
+              Padding(
+                padding: EdgeInsetsDirectional.only(end: spacing.xs),
+                child: ChatsAccountFilterButton(locate: context.read),
+              ),
+            AppBarActions(
+              actions: headerActions,
+              spacing: spacing.xs,
+              overflowBreakpoint: 0,
+              availableWidth: ownRow ? toolbarSpace : buttonSpace,
             ),
-          AppBarActions(
-            actions: headerActions,
-            spacing: spacing.xs,
-            forceCollapsed: false,
+          ],
+        );
+        if (tab == null) {
+          return AxiAppBar(
+            showTitle: false,
+            leading: const _TransportStatusChips(),
+            trailing: controls,
+          );
+        }
+        final actions = switch (tab.id) {
+          HomeTab.folders => const _FoldersActions(),
+          HomeTab.unknownSenders => null,
+          _ => selectionActive ? null : tab.fab,
+        };
+        final title = Semantics(
+          header: true,
+          child: Text(tab.label, style: context.pageTitleTextStyle),
+        );
+        return AxiAppBar(
+          showTitle: false,
+          expandHeight: true,
+          leading: Padding(
+            padding: EdgeInsets.symmetric(vertical: spacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: spacing.xs,
+              children: [
+                AxiAdaptiveRow(
+                  spacing: spacing.xs,
+                  allowLeadingWrap: tab.id == HomeTab.unknownSenders,
+                  leading: Wrap(
+                    spacing: spacing.m,
+                    runSpacing: spacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      title,
+                      if (tab.id == HomeTab.unknownSenders)
+                        const MessageRequestsSummary(),
+                      if (!stacked) ?actions,
+                    ],
+                  ),
+                  trailing: Row(
+                    mainAxisSize: ownRow ? MainAxisSize.max : MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: spacing.s,
+                    children: [
+                      Flexible(
+                        child: _TransportStatusChips(
+                          showLabels: stacked
+                              ? buttonSpace >=
+                                    scaler.scale(
+                                      sizing.desktopPrimaryPaneMinWidth,
+                                    )
+                              : constraints.maxWidth >=
+                                    scaler.scale(sizing.desktopListMaxWidth),
+                        ),
+                      ),
+                      controls,
+                    ],
+                  ),
+                ),
+                if (stacked) ?actions,
+              ],
+            ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 class _TransportStatusChips extends StatelessWidget {
-  const _TransportStatusChips();
+  const _TransportStatusChips({this.showLabels = true});
+
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -536,13 +641,47 @@ class _TransportStatusChips extends StatelessWidget {
         final emailEnabled = demoOffline
             ? true
             : connectivityState.emailEnabled;
-        return ConnectionStatusIndicators(
-          xmppState: connectionState,
-          emailState: sessionEmailState,
-          emailEnabled: emailEnabled,
-          networkUnavailable: connectivityState.isNetworkUnavailable,
+        return LayoutBuilder(
+          builder: (context, constraints) => ConnectionStatusIndicators(
+            showTransportLabels:
+                showLabels &&
+                constraints.maxWidth >=
+                    context.sizing.desktopPrimaryPaneMinWidth,
+            xmppState: connectionState,
+            emailState: sessionEmailState,
+            emailEnabled: emailEnabled,
+            networkUnavailable: connectivityState.isNetworkUnavailable,
+          ),
         );
       },
+    );
+  }
+}
+
+class _HomeListPane extends StatelessWidget {
+  const _HomeListPane({required this.tab, required this.actions});
+  final HomeTabEntry tab;
+  final Widget? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (actions case final commands?)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.m,
+              vertical: spacing.xs,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: commands,
+            ),
+          ),
+        Expanded(child: tab.body),
+      ],
     );
   }
 }
@@ -551,20 +690,19 @@ class _NexusTabViews extends StatelessWidget {
   const _NexusTabViews({
     required this.tabs,
     required this.navPlacement,
-    required this.tabViewPhysics,
     required this.selectedChats,
     required this.showToast,
   });
 
   final List<HomeTabEntry> tabs;
   final NavPlacement navPlacement;
-  final ScrollPhysics? tabViewPhysics;
   final List<m.Chat> selectedChats;
   final void Function(ShadToast)? showToast;
 
   @override
   Widget build(BuildContext context) {
     final toast = showToast;
+    final controller = DefaultTabController.of(context);
     return MultiBlocListener(
       listeners: [
         BlocListener<RosterCubit, RosterState>(
@@ -594,37 +732,55 @@ class _NexusTabViews extends StatelessWidget {
           },
         ),
       ],
-      child: TabBarView(
-        physics: tabViewPhysics,
-        children: tabs.map((tab) {
-          final floatingActionButton = selectedChats.isNotEmpty
-              ? null
-              : tab.fab;
-          return Scaffold(
-            resizeToAvoidBottomInset: false,
-            extendBodyBehindAppBar: true,
-            body: navPlacement == NavPlacement.bottom && tab.id == HomeTab.chats
-                ? _NexusHomeRefresh(child: tab.body)
-                : tab.body,
-            bottomNavigationBar: tab.id == HomeTab.folders
-                ? _FoldersActions(
-                    showChatActions:
-                        navPlacement == NavPlacement.rail &&
-                        selectedChats.isEmpty,
-                  )
-                : null,
-            floatingActionButtonAnimator: context.reduceOrnamentalMotion
-                ? FloatingActionButtonAnimator.noAnimation
-                : const AxiFabAnimator(),
-            floatingActionButton: floatingActionButton == null
-                ? null
-                : Padding(
-                    padding: EdgeInsets.only(bottom: context.spacing.xs),
-                    child: floatingActionButton,
-                  ),
-          );
-        }).toList(),
-      ),
+      child: navPlacement == NavPlacement.rail
+          ? ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                final tab = tabs[controller.index];
+                return KeyedSubtree(key: ValueKey(tab.id), child: tab.body);
+              },
+            )
+          : TabBarView(
+              physics:
+                  navPlacement == NavPlacement.bottom ||
+                      !defaultTargetPlatform.isMobile
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              children: tabs.map((tab) {
+                final floatingActionButton = selectedChats.isNotEmpty
+                    ? null
+                    : tab.fab;
+                if (tab.fab != null && EnvScope.of(context).isDesktopPlatform) {
+                  return _HomeListPane(
+                    tab: tab,
+                    actions: tab.id == HomeTab.folders
+                        ? const _FoldersActions()
+                        : floatingActionButton,
+                  );
+                }
+                return Scaffold(
+                  resizeToAvoidBottomInset: false,
+                  extendBodyBehindAppBar: true,
+                  body:
+                      navPlacement == NavPlacement.bottom &&
+                          tab.id == HomeTab.chats
+                      ? _NexusHomeRefresh(child: tab.body)
+                      : tab.body,
+                  bottomNavigationBar: tab.id == HomeTab.folders
+                      ? const _FoldersActions()
+                      : null,
+                  floatingActionButtonAnimator: context.reduceOrnamentalMotion
+                      ? FloatingActionButtonAnimator.noAnimation
+                      : const AxiFabAnimator(),
+                  floatingActionButton: floatingActionButton == null
+                      ? null
+                      : Padding(
+                          padding: EdgeInsets.only(bottom: context.spacing.xs),
+                          child: floatingActionButton,
+                        ),
+                );
+              }).toList(),
+            ),
     );
   }
 }

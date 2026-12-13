@@ -9,7 +9,9 @@ CalendarAvailabilityShareCoordinator? _readAvailabilityShareCoordinator(
   BuildContext context, {
   required bool calendarAvailable,
 }) => calendarAvailable
-    ? context.read<CalendarAvailabilityShareCoordinator>()
+    ? context.select<CalendarBloc, CalendarAvailabilityShareCoordinator?>(
+        (calendar) => calendar.availabilityCoordinator,
+      )
     : null;
 
 class _ActionCountBadgeIcon extends StatelessWidget {
@@ -714,9 +716,11 @@ class _ChatScaffoldAppBar extends StatelessWidget
                         iconData: LucideIcons.arrowLeft,
                         semanticLabel: context.l10n.commonBack,
                         tooltip: context.l10n.commonBack,
-                        onPressed: () {
-                          unawaited(owner._requestCloseAllChats());
-                        },
+                        onPressed:
+                            owner.widget.onClose ??
+                            () {
+                              unawaited(owner._requestCloseAllChats());
+                            },
                       ),
                     if (showCloseButton &&
                         !collapseAppBarActions &&
@@ -930,15 +934,38 @@ class _ChatScaffoldAppBar extends StatelessWidget
                     onPressed: owner._toggleSettingsPanel,
                   ),
               ];
-              final combinedActions = collapseAppBarActions
-                  ? <AppBarActionItem>[...navigationActions, ...chatActions]
-                  : chatActions;
+              if (!collapseAppBarActions) {
+                final visible = <AppBarActionItem>[];
+                final more = <AxiMenuAction>[];
+                for (final action in chatActions) {
+                  if (action.selected ||
+                      action.key == 'search' ||
+                      action.key == 'attachments' ||
+                      action.key == 'members') {
+                    visible.add(action);
+                  } else {
+                    more.add(action.toMenuAction());
+                  }
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppBarActions(
+                      actions: visible,
+                      spacing: actionSpacing,
+                      forceCollapsed: false,
+                    ),
+                    if (more.isNotEmpty) ...[
+                      SizedBox(width: actionSpacing),
+                      AxiMore(actions: more),
+                    ],
+                  ],
+                );
+              }
               return AppBarActions(
-                actions: combinedActions,
+                actions: [...navigationActions, ...chatActions],
                 spacing: actionSpacing,
-                overflowBreakpoint: 0,
-                availableWidth: trailingActionsAvailableWidth,
-                forceCollapsed: collapseAppBarActions ? true : null,
+                forceCollapsed: true,
               );
             },
           )

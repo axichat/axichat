@@ -205,7 +205,11 @@ class _AxiMenuState extends State<AxiMenu> {
   @override
   Widget build(BuildContext context) {
     final dismissScope = AxiMenuDismissScope.maybeOf(context);
-    final autofocus = !widget.isInline && (dismissScope?.autofocus ?? true);
+    final autofocus =
+        !widget.isInline &&
+        ((dismissScope?.autofocus ?? true) ||
+            (widget.initialItemKey != null &&
+                (dismissScope?.requestFocus ?? true)));
     final items = <Widget>[
       for (final action in widget.actions) ...[
         if (!widget.isInline && action.sectionLabel != null)
@@ -283,7 +287,10 @@ class _AxiMenuState extends State<AxiMenu> {
     if (widget.isInline) return menu;
 
     final double maxHeight =
-        widget.maxHeight ?? context.sizing.popupMenuMaxHeight;
+        widget.maxHeight ??
+        (dismissScope?.revealWithinMenu == true
+            ? double.infinity
+            : context.sizing.popupMenuMaxHeight);
     final double minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
     final double maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
     final surfacePadding = EdgeInsets.all(context.spacing.xs);
@@ -303,23 +310,6 @@ class _AxiMenuState extends State<AxiMenu> {
             focusNode: _menuFocusNode,
             autofocus: !autofocus && (dismissScope?.requestFocus ?? true),
             onKeyEvent: _enterMenu,
-            onFocusChange: (focused) {
-              if (!focused ||
-                  !_menuFocusNode.hasPrimaryFocus ||
-                  widget.initialItemKey == null) {
-                return;
-              }
-              final itemContext = _focusController.itemContext(
-                widget.initialItemKey!,
-              );
-              if (itemContext != null) {
-                if (dismissScope?.revealWithinMenu == true) {
-                  unawaited(_revealItemInMenu(widget.initialItemKey!));
-                } else {
-                  unawaited(Scrollable.ensureVisible(itemContext));
-                }
-              }
-            },
             child: menu,
           ),
         ),

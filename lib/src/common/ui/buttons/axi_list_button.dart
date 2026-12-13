@@ -309,6 +309,14 @@ class _AxiListButtonState extends State<AxiListButton> {
               ? pressedBackground
               : (hoverOrFocus ? hoverBackground : baseBackground);
           foreground = widget.foregroundColor ?? colors.destructive;
+        } else if (widget.selected == true &&
+            widget.variant == AxiButtonVariant.ghost &&
+            widget.backgroundColor == null) {
+          background = Color.alphaBlend(
+            baseForeground.withValues(alpha: context.motion.tapHoverAlpha),
+            baseBackground,
+          );
+          foreground = baseForeground;
         } else {
           background = baseBackground;
           foreground = baseForeground;

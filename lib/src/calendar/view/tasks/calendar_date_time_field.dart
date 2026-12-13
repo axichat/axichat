@@ -42,9 +42,6 @@ class CalendarDateInputClock extends InheritedWidget {
       timeZone != oldWidget.timeZone;
 }
 
-const double _deadlinePickerOverlayWidth = 360.0;
-const double _deadlinePickerDropdownMinWidth = 360.0;
-
 class CalendarDateTimeField extends StatefulWidget {
   const CalendarDateTimeField({
     super.key,
@@ -55,7 +52,7 @@ class CalendarDateTimeField extends StatefulWidget {
     this.showStatusColors = true,
     this.showTimeSelectors = true,
     this.timeSelectionEnabled = true,
-    this.overlayWidth = _deadlinePickerOverlayWidth,
+    this.overlayWidth = calendarTaskPopoverWidth,
     this.minDate,
     this.maxDate,
     this.enabled = true,
@@ -110,10 +107,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     23,
   ];
   static const _minuteValues = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
-  static const double _timePickerDesiredHeight = 660.0;
-  static const double _datePickerExpandedHeight = 428.0;
-
-  final GlobalKey _dropdownKey = GlobalKey();
 
   final OverlayPortalController _portalController = OverlayPortalController();
   final FocusScopeNode _overlayFocusScope = FocusScopeNode(
@@ -348,6 +341,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         context: modalContext,
         isScrollControlled: true,
         useRootNavigator: true,
+        dialogMaxWidth: widget.overlayWidth,
         surfacePadding: EdgeInsets.zero,
         builder: (sheetContext) {
           return StatefulBuilder(
@@ -536,53 +530,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     syncAxiSurfaceRegistration();
   }
 
-  _OverlayGeometry _computeGeometry({
-    required BuildContext context,
-    required Rect anchorRect,
-    required Size overlaySize,
-  }) {
-    final spacing = context.spacing;
-    final double margin = spacing.m;
-    final dropdownWidth = widget.overlayWidth;
-    final double gap = widget.showTimeSelectors ? spacing.s : spacing.xs;
-    final desiredHeight = widget.showTimeSelectors
-        ? _timePickerDesiredHeight
-        : _datePickerExpandedHeight;
-
-    final availableBelow = overlaySize.height - anchorRect.bottom - margin;
-    final availableAbove = anchorRect.top - margin;
-
-    final normalizedBelow = math.max(0.0, availableBelow);
-    final normalizedAbove = math.max(0.0, availableAbove);
-
-    bool placeBelow;
-    if (normalizedBelow <= 0 && normalizedAbove <= 0) {
-      placeBelow = true;
-    } else if (normalizedBelow <= 0) {
-      placeBelow = false;
-    } else if (normalizedAbove <= 0) {
-      placeBelow = true;
-    } else {
-      placeBelow = normalizedBelow >= normalizedAbove;
-    }
-    final availableSpace = placeBelow ? normalizedBelow : normalizedAbove;
-    final maxHeight = availableSpace > 0
-        ? math.min(desiredHeight, availableSpace)
-        : desiredHeight;
-    final double maxLeft = math.max(
-      margin,
-      overlaySize.width - dropdownWidth - margin,
-    );
-    final double left = anchorRect.left.clamp(margin, maxLeft);
-
-    return _OverlayGeometry(
-      left: left,
-      top: placeBelow ? anchorRect.bottom + gap : null,
-      bottom: placeBelow ? null : overlaySize.height - anchorRect.top + gap,
-      maxHeight: maxHeight,
-    );
-  }
-
   bool _isDateWithinBounds(DateTime date) {
     final candidate = DateTime(date.year, date.month, date.day);
     if (_minDate != null && candidate.isBefore(_minDate!)) {
@@ -713,11 +660,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               ? TimeFormatter.formatFriendlyDateTime(context.l10n, value)
               : TimeFormatter.formatFriendlyDate(value))
         : null;
-    final String? statusLabel = value != null ? _deadlineLabel(value) : null;
-    final bool showStatusLabel =
-        value != null &&
-        widget.showStatusColors &&
-        (widget.showTimeSelectors || statusLabel != displayDate);
+    final statusLabel = widget.showStatusColors && value != null
+        ? _deadlineLabel(value)
+        : null;
 
     final BorderSide baseBorder = context.borderSide;
     final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
@@ -780,7 +725,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                         placeholder: placeholder,
                         valueText: displayDate,
                         statusLabel: statusLabel,
-                        showStatusLabel: showStatusLabel,
                         iconColor: iconColor,
                       ),
                     ),
@@ -802,6 +746,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     );
 
     final Widget child = OverlayPortal.overlayChildLayoutBuilder(
+      overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _portalController,
       overlayChildBuilder: (overlayContext, info) {
         if (!_isOpen) return const SizedBox.shrink();
@@ -809,11 +754,10 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
-        final geometry = _computeGeometry(
-          context: overlayContext,
-          anchorRect: anchorRect,
-          overlaySize: info.overlaySize,
-        );
+        final insets =
+            MediaQuery.paddingOf(overlayContext) +
+            MediaQuery.viewInsetsOf(overlayContext) +
+            EdgeInsets.all(overlayContext.spacing.m);
         final previousMonth = DateTime(
           _visibleMonth.year,
           _visibleMonth.month - 1,
@@ -874,48 +818,78 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 onTap: _hideOverlay,
               ),
             ),
-            Positioned(
-              left: geometry.left,
-              top: geometry.top,
-              bottom: geometry.bottom,
-              width: widget.overlayWidth,
-              child: AxiSurfaceScope(
-                controller: _overlaySurfaces,
-                child: Actions(
-                  actions: <Type, Action<Intent>>{
-                    DismissIntent: CallbackAction<DismissIntent>(
-                      onInvoke: (_) {
-                        _dismissOverlaySurface();
-                        return null;
-                      },
-                    ),
-                  },
-                  child: FocusScope(
-                    node: _overlayFocusScope,
-                    onKeyEvent: (_, event) {
-                      if (event is! KeyDownEvent ||
-                          event.logicalKey != LogicalKeyboardKey.escape) {
-                        return KeyEventResult.ignored;
-                      }
-                      _dismissOverlaySurface();
-                      return KeyEventResult.handled;
-                    },
-                    child: Semantics(
-                      scopesRoute: true,
-                      namesRoute: true,
-                      label: placeholder,
-                      explicitChildNodes: true,
-                      child: InBoundsFadeScale(
-                        child: _DeadlineAnchoredDropdown(
-                          overlayWidth: widget.overlayWidth,
-                          maxHeight: geometry.maxHeight,
-                          tapRegionGroupId: _tapRegionGroupId,
-                          dropdownKey: _dropdownKey,
-                          showTimeSelectors: widget.showTimeSelectors,
-                          monthHeader: header,
-                          calendarGrid: calendarGrid,
-                          timeSelectors: timeSelectors,
-                          actions: actions,
+            Positioned.fill(
+              child: Padding(
+                padding: insets,
+                child: CustomSingleChildLayout(
+                  delegate: _DatePickerLayout(
+                    anchor: anchorRect.shift(-Offset(insets.left, insets.top)),
+                    gap: widget.showTimeSelectors
+                        ? context.spacing.s
+                        : context.spacing.xs,
+                    textDirection: Directionality.of(overlayContext),
+                  ),
+                  child: SizedBox(
+                    width: widget.overlayWidth,
+                    child: TapRegion(
+                      groupId: _tapRegionGroupId,
+                      child: BlockWindowShortcuts(
+                        child: AxiSurfaceScope(
+                          controller: _overlaySurfaces,
+                          child: Actions(
+                            actions: <Type, Action<Intent>>{
+                              DismissIntent: CallbackAction<DismissIntent>(
+                                onInvoke: (_) {
+                                  _dismissOverlaySurface();
+                                  return null;
+                                },
+                              ),
+                            },
+                            child: FocusScope(
+                              node: _overlayFocusScope,
+                              onKeyEvent: (_, event) {
+                                if (event is! KeyDownEvent ||
+                                    event.logicalKey !=
+                                        LogicalKeyboardKey.escape) {
+                                  return KeyEventResult.ignored;
+                                }
+                                _dismissOverlaySurface();
+                                return KeyEventResult.handled;
+                              },
+                              child: Semantics(
+                                scopesRoute: true,
+                                namesRoute: true,
+                                label: placeholder,
+                                explicitChildNodes: true,
+                                child: InBoundsFadeScale(
+                                  child: AxiModalSurface(
+                                    backgroundColor: calendarContainerColor,
+                                    cornerRadius: context.radii.container,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        header,
+                                        Flexible(
+                                          child: SingleChildScrollView(
+                                            primary: false,
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                calendarGrid,
+                                                if (widget.showTimeSelectors)
+                                                  timeSelectors,
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        actions,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -944,11 +918,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     );
   }
 
-  String _deadlineLabel(DateTime date) {
+  String? _deadlineLabel(DateTime date) {
     return switch (date.calendarDaysSince(_clockNow)) {
       0 => context.l10n.calendarDeadlineDueToday,
       1 => context.l10n.calendarDeadlineDueTomorrow,
-      _ => TimeFormatter.formatFriendlyDate(date),
+      _ => null,
     };
   }
 
@@ -973,177 +947,48 @@ List<String> _weekdayLabels(BuildContext context) {
   );
 }
 
-class _OverlayGeometry {
-  const _OverlayGeometry({
-    required this.left,
-    required this.top,
-    required this.bottom,
-    required this.maxHeight,
+class _DatePickerLayout extends SingleChildLayoutDelegate {
+  const _DatePickerLayout({
+    required this.anchor,
+    required this.gap,
+    required this.textDirection,
   });
 
-  final double left;
-  final double? top;
-  final double? bottom;
-  final double maxHeight;
-}
-
-class _DeadlineAnchoredDropdown extends StatelessWidget {
-  const _DeadlineAnchoredDropdown({
-    required this.overlayWidth,
-    required this.maxHeight,
-    required this.tapRegionGroupId,
-    required this.dropdownKey,
-    required this.showTimeSelectors,
-    required this.monthHeader,
-    required this.calendarGrid,
-    required this.timeSelectors,
-    required this.actions,
-  });
-
-  final double overlayWidth;
-  final double maxHeight;
-  final Object? tapRegionGroupId;
-  final GlobalKey dropdownKey;
-  final bool showTimeSelectors;
-  final Widget monthHeader;
-  final Widget calendarGrid;
-  final Widget timeSelectors;
-  final Widget actions;
+  final Rect anchor;
+  final double gap;
+  final TextDirection textDirection;
 
   @override
-  Widget build(BuildContext context) {
-    Widget anchored = Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: overlayWidth,
-        child: _DeadlineDropdownSurface(
-          maxHeight: maxHeight,
-          dropdownKey: dropdownKey,
-          minWidth: _deadlinePickerDropdownMinWidth,
-          showTimeSelectors: showTimeSelectors,
-          monthHeader: monthHeader,
-          calendarGrid: calendarGrid,
-          timeSelectors: timeSelectors,
-          actions: actions,
-        ),
-      ),
-    );
-
-    final groupId = tapRegionGroupId;
-    if (groupId != null) {
-      anchored = TapRegion(groupId: groupId, child: anchored);
-    }
-
-    return anchored;
-  }
-}
-
-class _DeadlineDropdownSurface extends StatelessWidget {
-  const _DeadlineDropdownSurface({
-    required this.maxHeight,
-    required this.dropdownKey,
-    required this.minWidth,
-    required this.showTimeSelectors,
-    required this.monthHeader,
-    required this.calendarGrid,
-    required this.timeSelectors,
-    required this.actions,
-  });
-
-  final double maxHeight;
-  final GlobalKey dropdownKey;
-  final double minWidth;
-  final bool showTimeSelectors;
-  final Widget monthHeader;
-  final Widget calendarGrid;
-  final Widget timeSelectors;
-  final Widget actions;
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
 
   @override
-  Widget build(BuildContext context) {
-    return KeyedSubtree(
-      key: dropdownKey,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: maxHeight,
-          minWidth: math.max(
-            minWidth,
-            (context.sizing.buttonHeightRegular * 7) + context.spacing.xl,
-          ),
-        ),
-        child: Material(
-          borderRadius: BorderRadius.circular(context.radii.container),
-          color: calendarContainerColor,
-          elevation: calendarZoomControlsElevation,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(context.radii.container),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final desiredHeight = showTimeSelectors
-                    ? _CalendarDateTimeFieldState._timePickerDesiredHeight
-                    : _CalendarDateTimeFieldState._datePickerExpandedHeight;
-                final needsScroll = constraints.maxHeight < desiredHeight;
+  Offset getPositionForChild(Size size, Size childSize) {
+    final maxX = size.width - childSize.width;
+    final maxY = size.height - childSize.height;
+    final start = textDirection == TextDirection.ltr
+        ? anchor.left
+        : anchor.right - childSize.width;
+    final x = start.clamp(0.0, maxX);
+    final below = anchor.bottom + gap;
+    if (below <= maxY) return Offset(x, below);
+    final above = anchor.top - gap - childSize.height;
+    if (above >= 0) return Offset(x, above);
 
-                if (showTimeSelectors) {
-                  if (!needsScroll) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        monthHeader,
-                        calendarGrid,
-                        timeSelectors,
-                        actions,
-                      ],
-                    );
-                  }
-
-                  return Column(
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                      monthHeader,
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.zero,
-                          physics: const ClampingScrollPhysics(),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [calendarGrid, timeSelectors],
-                          ),
-                        ),
-                      ),
-                      actions,
-                    ],
-                  );
-                }
-
-                if (!needsScroll) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [monthHeader, calendarGrid, actions],
-                  );
-                }
-
-                return Column(
-                  mainAxisSize: MainAxisSize.max,
-                  children: [
-                    monthHeader,
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.zero,
-                        physics: const ClampingScrollPhysics(),
-                        child: calendarGrid,
-                      ),
-                    ),
-                    actions,
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+    final right = anchor.right + gap;
+    final left = anchor.left - gap - childSize.width;
+    final y = (anchor.center.dy - childSize.height / 2).clamp(0.0, maxY);
+    if (textDirection == TextDirection.rtl && left >= 0) return Offset(left, y);
+    if (right <= maxX) return Offset(right, y);
+    if (left >= 0) return Offset(left, y);
+    return Offset(x, y);
   }
+
+  @override
+  bool shouldRelayout(_DatePickerLayout oldDelegate) =>
+      anchor != oldDelegate.anchor ||
+      gap != oldDelegate.gap ||
+      textDirection != oldDelegate.textDirection;
 }
 
 class _DeadlineFieldContent extends StatelessWidget {
@@ -1151,21 +996,19 @@ class _DeadlineFieldContent extends StatelessWidget {
     required this.placeholder,
     required this.valueText,
     required this.statusLabel,
-    required this.showStatusLabel,
     required this.iconColor,
   });
 
   final String placeholder;
   final String? valueText;
   final String? statusLabel;
-  final bool showStatusLabel;
   final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
     final String? value = valueText;
     if (value != null) {
-      if (!showStatusLabel) {
+      if (statusLabel == null) {
         return Text(
           value,
           style: context.textTheme.small.copyWith(color: calendarTitleColor),
@@ -1177,11 +1020,8 @@ class _DeadlineFieldContent extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            statusLabel ?? value,
-            style: context.textTheme.label.strong.copyWith(
-              color: iconColor,
-              letterSpacing: 0.2,
-            ),
+            statusLabel!,
+            style: context.textTheme.label.strong.copyWith(color: iconColor),
           ),
           SizedBox(height: context.spacing.xxs),
           Text(
@@ -1461,10 +1301,14 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
               weekdayRow.add(
                 SizedBox(
                   width: cellSize,
-                  child: Center(
-                    child: Text(
-                      weekdayLabels[i],
-                      style: context.textTheme.metadata,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: spacing.xs),
+                    child: Center(
+                      child: Text(
+                        weekdayLabels[i],
+                        maxLines: 1,
+                        style: context.textTheme.metadata,
+                      ),
                     ),
                   ),
                 ),
@@ -1514,10 +1358,9 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                           onKeyEvent: (_, event) => _handleDateKey(date, event),
                           onFocusChange: (focused) {
                             if (!focused) return;
-                            final dateContext = _nodeFor(date).context;
-                            if (dateContext != null) {
-                              unawaited(Scrollable.ensureVisible(dateContext));
-                            }
+                            _nodeFor(
+                              date,
+                            ).context?.findRenderObject()?.showOnScreen();
                           },
                           child: ExcludeFocusTraversal(
                             excluding: date != _activeDate,

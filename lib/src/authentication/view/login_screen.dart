@@ -19,6 +19,7 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
@@ -27,7 +28,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -39,6 +39,8 @@ class LoginScreen extends StatefulWidget {
 
 enum _AuthFlow { login, signup }
 
+enum _LoginPane { form, calendar }
+
 enum _SignupChoice { website, customServer }
 
 class LoginScreenState extends State<LoginScreen>
@@ -46,6 +48,17 @@ class LoginScreenState extends State<LoginScreen>
   _AuthFlow _selectedFlow = _AuthFlow.login;
   final _loginFormKey = GlobalKey();
   final _signupFormKey = GlobalKey();
+  final _guestCalendarKey = GlobalKey();
+  _LoginPane? _activePane;
+
+  void _selectPane(_LoginPane pane) {
+    if (pane == _activePane) return;
+    setState(() => _activePane = pane);
+  }
+
+  void _openCalendar() => _selectPane(_LoginPane.calendar);
+  void _returnToForm() => _selectPane(_LoginPane.form);
+
   late AuthProgressController _authProgressController;
   bool _didSeedAuthState = false;
   bool _didPrecacheAxichatAppIcon = false;
@@ -286,12 +299,19 @@ class LoginScreenState extends State<LoginScreen>
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final borderSide = context.borderSide;
     final size = MediaQuery.sizeOf(context);
+    final sectionGap = size.height < compactDeviceBreakpoint
+        ? spacing.s
+        : spacing.l;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final formPaneWidth = math.min(
+      sizing.desktopPrimaryPaneMaxWidth,
+      sizing.authFormMaxWidth + spacing.m * 2,
+    );
     final allowSplitView =
         size.shortestSide >= compactDeviceBreakpoint &&
         size.width >= smallScreen &&
+        size.width >= formPaneWidth + sizing.desktopSecondaryPaneMinWidth &&
         size.width > size.height;
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
       listener: (context, state) => _handleAuthState(state),
@@ -313,8 +333,8 @@ class LoginScreenState extends State<LoginScreen>
                 children: [
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final formPaneWidth = allowSplitView
-                          ? constraints.maxWidth * 3 / 10
+                      final headerPaneWidth = allowSplitView
+                          ? formPaneWidth
                           : constraints.maxWidth;
                       final formMaxWidth = math.min(
                         sizing.authFormMaxWidth,
@@ -323,7 +343,7 @@ class LoginScreenState extends State<LoginScreen>
                       return AxiAppBar(
                         startInset: math.max(
                           spacing.m,
-                          (formPaneWidth - formMaxWidth) / 2,
+                          (headerPaneWidth - formMaxWidth) / 2,
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -428,7 +448,7 @@ class LoginScreenState extends State<LoginScreen>
                       ),
                     ),
                   ),
-                  SizedBox(height: spacing.l),
+                  SizedBox(height: sectionGap),
                   AnimatedSwitcher(
                     duration: baseAnimationDuration,
                     layoutBuilder: (currentChild, previousChildren) =>
@@ -503,7 +523,9 @@ class LoginScreenState extends State<LoginScreen>
                                     size: AxiButtonSize.regular,
                                     variant: AxiButtonVariant.ghost,
                                     leading: Icon(
-                                      LucideIcons.arrowLeft,
+                                      _selectedFlow == _AuthFlow.login
+                                          ? LucideIcons.arrowRight
+                                          : LucideIcons.arrowLeft,
                                       size: sizing.iconButtonIconSize,
                                     ),
                                     trailing: Icon(
@@ -531,76 +553,94 @@ class LoginScreenState extends State<LoginScreen>
                   ),
                 ],
               );
-              final desktopBody = AxiAdaptiveLayout(
+              final form = allowSplitView
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            width: constraints.maxWidth,
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.symmetric(
+                                vertical: sectionGap,
+                              ),
+                              child: formContent,
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : AxiPinnedScrollView(
+                      fillViewport: true,
+                      header: header,
+                      body: Padding(
+                        padding: EdgeInsets.symmetric(vertical: sectionGap),
+                        child: formContent,
+                      ),
+                      footer: _AuthGuestCalendarShortcut(
+                        visible: showGuestCalendarShortcut,
+                        onPressed: _openCalendar,
+                      ),
+                    );
+              final showCalendar = allowSplitView || _activePane != null;
+              final calendarOnly =
+                  !allowSplitView && _activePane == _LoginPane.calendar;
+              final content = AxiAdaptiveLayout(
                 allowSplitView: allowSplitView,
-                primaryFlex: 3,
-                secondaryFlex: 7,
+                showSecondary: showCalendar,
+                invertPriority: calendarOnly,
+                onCompactSecondaryDismiss: () {
+                  _returnToForm();
+                  return true;
+                },
+                primaryFraction: allowSplitView
+                    ? formPaneWidth / size.width
+                    : null,
                 secondaryPadding: EdgeInsets.zero,
                 centerSecondary: false,
                 secondaryAlignment: Alignment.topLeft,
                 primaryPadding: EdgeInsets.zero,
-                primaryChild: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return Align(
-                      alignment: Alignment.topCenter,
-                      child: SizedBox(
-                        width: constraints.maxWidth,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.symmetric(vertical: spacing.l),
-                          child: formContent,
-                        ),
-                      ),
-                    );
-                  },
+                primaryChild: AxiPaneActivity(
+                  onUse: allowSplitView && _activePane != null
+                      ? _returnToForm
+                      : null,
+                  child: form,
                 ),
-                secondaryChild: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    GuestCalendarWidget(
-                      showBackButton: false,
-                      showPreviewOverlay: allowSplitView,
-                    ),
-                    IgnorePointer(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          width: borderSide.width,
-                          color: borderSide.color,
+                secondaryChild: showCalendar
+                    ? AxiPaneActivity(
+                        onUse: allowSplitView && _activePane != null
+                            ? _openCalendar
+                            : null,
+                        child: GuestCalendarWidget(
+                          key: _guestCalendarKey,
+                          showBackButton: calendarOnly,
+                          onBackToLogin: _returnToForm,
+                          onActivatePreview: _activePane == null
+                              ? _openCalendar
+                              : null,
                         ),
-                      ),
-                    ),
-                  ],
-                ),
+                      )
+                    : const SizedBox.shrink(),
               );
-              return Scaffold(
-                body: SafeArea(
-                  child: BlocProvider(
-                    create: (_) => SignupAvatarCubit(),
-                    child: ColoredBox(
-                      color: colors.background,
-                      child: allowSplitView
-                          ? CustomScrollView(
-                              slivers: [
-                                SliverToBoxAdapter(child: header),
-                                SliverFillRemaining(
-                                  hasScrollBody: true,
-                                  child: desktopBody,
-                                ),
-                              ],
-                            )
-                          : AxiPinnedScrollView(
-                              fillViewport: true,
-                              header: header,
-                              body: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: spacing.l,
-                                ),
-                                child: formContent,
-                              ),
-                              footer: _AuthGuestCalendarShortcut(
-                                visible: showGuestCalendarShortcut,
-                              ),
-                            ),
+              return AxiShellVisibility(
+                child: Scaffold(
+                  body: SafeArea(
+                    child: BlocProvider(
+                      create: (_) => SignupAvatarCubit(),
+                      child: ColoredBox(
+                        color: colors.background,
+                        child: allowSplitView
+                            ? CustomScrollView(
+                                slivers: [
+                                  SliverToBoxAdapter(child: header),
+                                  SliverFillRemaining(
+                                    hasScrollBody: true,
+                                    child: content,
+                                  ),
+                                ],
+                              )
+                            : content,
+                      ),
                     ),
                   ),
                 ),
@@ -656,9 +696,13 @@ class _SignupChoiceDialog extends StatelessWidget {
 }
 
 class _AuthGuestCalendarShortcut extends StatelessWidget {
-  const _AuthGuestCalendarShortcut({required this.visible});
+  const _AuthGuestCalendarShortcut({
+    required this.visible,
+    required this.onPressed,
+  });
 
   final bool visible;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -689,11 +733,18 @@ class _AuthGuestCalendarShortcut extends StatelessWidget {
               child: visible
                   ? Padding(
                       key: const ValueKey('auth-guest-calendar-shortcut'),
-                      padding: EdgeInsets.all(context.spacing.m),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.spacing.m,
+                        vertical:
+                            MediaQuery.sizeOf(context).height <
+                                compactDeviceBreakpoint
+                            ? context.spacing.s
+                            : context.spacing.m,
+                      ),
                       child: AxiButton.outline(
                         key: const ValueKey('auth-guest-calendar-button'),
                         size: AxiButtonSize.sm,
-                        onPressed: () => context.go('/guest-calendar'),
+                        onPressed: onPressed,
                         child: Text(context.l10n.authGuestCalendarCta),
                       ),
                     )

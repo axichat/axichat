@@ -70,6 +70,7 @@ class FeedbackSystem {
     String? actionLabel,
     VoidCallback? onAction,
     Widget? action,
+    Alignment? alignment,
   }) {
     _showFeedback(
       context,
@@ -83,6 +84,7 @@ class FeedbackSystem {
         onAction: onAction,
         action: action,
       ),
+      alignment: alignment,
     );
   }
 
@@ -193,6 +195,7 @@ class FeedbackSystem {
     String? actionLabel,
     VoidCallback? onAction,
     Widget? action,
+    Alignment? alignment,
   }) {
     _showFeedback(
       context,
@@ -206,6 +209,7 @@ class FeedbackSystem {
         onAction: onAction,
         action: action,
       ),
+      alignment: alignment,
     );
   }
 
@@ -232,7 +236,11 @@ class FeedbackSystem {
     );
   }
 
-  static void _showFeedback(BuildContext context, FeedbackMessage feedback) {
+  static void _showFeedback(
+    BuildContext context,
+    FeedbackMessage feedback, {
+    Alignment? alignment,
+  }) {
     final toaster = ShadToaster.maybeOf(context);
     if (toaster != null) {
       toaster.show(
@@ -245,6 +253,7 @@ class FeedbackSystem {
           actionLabel: feedback.actionLabel,
           onAction: feedback.onAction,
           action: feedback.action,
+          alignment: alignment,
         ),
       );
       return;

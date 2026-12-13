@@ -964,7 +964,7 @@ abstract interface class XmppDatabase implements Database {
         requestPlacements =
         const {},
   });
-  Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
+  Stream<Map<String, int>> watchFolderUnreadCounts({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -1465,10 +1465,6 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Chat>> getAllChats();
   Stream<List<SpamListEntry>> watchSpamEntries();
-
-  Stream<List<Chat>> watchUnreadChatsForFolderBadges();
-
-  Future<List<Chat>> getUnreadChatsForFolderBadges();
 
   Stream<List<Chat>> watchBlocklistCandidateChats();
 
@@ -11992,16 +11988,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   @override
   Future<List<Chat>> getAllChats() {
     return chatsAccessor.selectAll();
-  }
-
-  @override
-  Stream<List<Chat>> watchUnreadChatsForFolderBadges() {
-    return chatsAccessor.watchUnreadForFolderBadges();
-  }
-
-  @override
-  Future<List<Chat>> getUnreadChatsForFolderBadges() {
-    return chatsAccessor.selectUnreadForFolderBadges();
   }
 
   @override

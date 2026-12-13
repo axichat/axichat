@@ -2,7 +2,7 @@
 // Copyright (C) 2026-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/authentication_validation.dart';
-import 'package:axichat/src/common/ui/axi_text_form_field.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +13,6 @@ class AxiOtpFormField extends StatelessWidget {
     this.enabled = true,
     this.readOnly = false,
     this.length = defaultLength,
-    this.validator,
     this.onChanged,
     this.onSubmitted,
     this.focusNode,
@@ -26,7 +25,6 @@ class AxiOtpFormField extends StatelessWidget {
   final bool enabled;
   final bool readOnly;
   final int length;
-  final String? Function(String)? validator;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final FocusNode? focusNode;
@@ -34,7 +32,8 @@ class AxiOtpFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AxiTextFormField(
-    label: context.l10n.recoveryCodePlaceholder,
+    label: context.l10n.recoveryCodeLabel(length),
+    semanticsLabel: context.l10n.recoveryCodeLabel(length),
     controller: controller,
     focusNode: focusNode,
     autofocus: autofocus,
@@ -51,7 +50,7 @@ class AxiOtpFormField extends StatelessWidget {
       if (!recoveryCodeIsValid(text, length: length)) {
         return context.l10n.recoveryCodeIncomplete;
       }
-      return validator?.call(text);
+      return null;
     },
     onChanged: onChanged,
     onEditingComplete: onSubmitted == null ? null : () {},

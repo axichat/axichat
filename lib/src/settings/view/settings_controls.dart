@@ -20,11 +20,10 @@ import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
-import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
-import 'package:axichat/src/email/view/email_contact_import_tile.dart';
+import 'package:axichat/src/email/view/email_contact_import_dialog.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
@@ -219,14 +218,6 @@ class _SettingsControlsState extends State<SettingsControls> {
           horizontal: spacing.m,
           vertical: spacing.s,
         );
-        final compactTilePadding = EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        );
-        final switchPadding = EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        );
         final exportState = context
             .select<ProfileExportCubit, ProfileExportState>(
               (cubit) => cubit.state,
@@ -267,8 +258,9 @@ class _SettingsControlsState extends State<SettingsControls> {
         final canRequestNotifications = context
             .watch<Capability>()
             .canRequestNotificationPermission;
-        final unknownSenderDestination =
-            '${context.l10n.homeTabNew} → ${context.l10n.messageRequestsTitle}';
+        final unknownSenderDestination = env.navPlacement == NavPlacement.rail
+            ? context.l10n.messageRequestsTitle
+            : '${context.l10n.homeTabNew} → ${context.l10n.messageRequestsTitle}';
         return Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.start,
@@ -309,7 +301,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.unknownSenderPolicy,
               value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setUnknownSenderPolicy(
                     enabled
@@ -366,7 +357,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               )
             else
               Padding(
-                padding: compactTilePadding,
+                padding: sectionHeaderPadding,
                 child: Text(
                   context.l10n.authSelfHostedAccountDeletionNotice,
                   style: context.textTheme.supporting,
@@ -399,7 +390,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               iconData: LucideIcons.userRoundPlus,
               label: context.l10n.emailContactsImportTitle,
               onPressed: emailEnabled
-                  ? () async => await _showEmailContactImportDialog(context)
+                  ? () => EmailContactImportDialog.show(context)
                   : null,
             ),
             _SettingsActionButton(
@@ -451,8 +442,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               state: state,
               settingId: GlobalSettingId.language,
               chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
               trailing: LanguageSelector(
                 busy: state.isGlobalSettingLoading(GlobalSettingId.language),
                 allowReselect: true,
@@ -463,8 +452,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               state: state,
               settingId: GlobalSettingId.calendarTimeZone,
               chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
               trailing: AxiButton.outline(
                 onPressed: () => showCalendarTimeZonePreference(
                   context,
@@ -482,8 +469,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               state: state,
               settingId: GlobalSettingId.messageTextSize,
               chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
               trailing: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                 child: AxiDropdown<MessageTextSize>(
@@ -520,8 +505,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               state: state,
               settingId: GlobalSettingId.messageAlignment,
               chats: chatItems,
-              minTileHeight: sizing.listButtonHeight,
-              contentPadding: compactTilePadding,
               trailing: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                 child: AxiDropdown<MessageAlignment>(
@@ -560,7 +543,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.lowMotion,
               value: state.lowMotion,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (lowMotion) =>
                   context.read<SettingsCubit>().setLowMotion(lowMotion),
             ),
@@ -570,7 +552,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               state: state,
               settingId: GlobalSettingId.reconnectOverlayVisibility,
               chats: chatItems,
-              contentPadding: compactTilePadding,
               trailing: AxiDropdown<ReconnectOverlayVisibility>(
                 value: state.reconnectOverlayVisibility,
                 maxWidth: sizing.menuMaxWidth,
@@ -599,7 +580,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.colorfulAvatars,
               value: state.colorfulAvatars,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (colorfulAvatars) => context
                   .read<SettingsCubit>()
                   .setColorfulAvatars(colorfulAvatars),
@@ -610,8 +590,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 state: state,
                 settingId: GlobalSettingId.appIcon,
                 chats: chatItems,
-                minTileHeight: sizing.listButtonHeight,
-                contentPadding: compactTilePadding,
                 trailing: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                   child: AxiDropdown<AppIconStyle>(
@@ -647,14 +625,21 @@ class _SettingsControlsState extends State<SettingsControls> {
               padding: sectionHeaderPadding,
             ),
             if (canRequestNotifications) const NotificationRequest(),
-            _SettingsShortcutSwitchRow(
-              title: context.l10n.settingsMuteAllNotifications,
-              subtitle: context.l10n.settingsMuteAllNotificationsDescription,
-              value: state.allNotificationsMuted,
-              statusKind: _SettingsStatusKind.deviceOnly,
-              contentPadding: switchPadding,
-              onChanged: (muted) =>
-                  context.read<SettingsCubit>().setAllNotificationsMuted(muted),
+            _SettingsTile(
+              child: AxiSettingsRow(
+                title: context.l10n.settingsMuteAllNotifications,
+                description:
+                    context.l10n.settingsMuteAllNotificationsDescription,
+                status: const _SettingsStatusChip(
+                  kind: _SettingsStatusKind.deviceOnly,
+                ),
+                control: AxiSwitch(
+                  value: state.allNotificationsMuted,
+                  onChanged: (muted) => context
+                      .read<SettingsCubit>()
+                      .setAllNotificationsMuted(muted),
+                ),
+              ),
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsMuteChatNotifications,
@@ -663,7 +648,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.chatNotificationsMuted,
               value: state.chatNotificationsMuted,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (muted) => context
                   .read<SettingsCubit>()
                   .setChatNotificationsMuted(muted),
@@ -676,7 +660,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.emailNotificationsMuted,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (muted) => context
                   .read<SettingsCubit>()
                   .setEmailNotificationsMuted(muted),
@@ -689,7 +672,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 settingId: GlobalSettingId.notificationPreviews,
                 value: state.notificationPreviewsEnabled,
                 chats: chatItems,
-                contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
                     .setNotificationPreviews(enabled),
@@ -700,12 +682,11 @@ class _SettingsControlsState extends State<SettingsControls> {
               dividerIndent: dividerIndent,
               padding: sectionHeaderPadding,
             ),
-            OfflineAccessSetting(contentPadding: switchPadding),
+            const OfflineAccessSetting(),
             _EmailEncryptionBetaRow(
               settingsState: state,
               emailEnabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userX,
@@ -728,7 +709,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.chatSendOnEnter,
               value: state.chatSendOnEnter,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setChatSendOnEnter(enabled),
             ),
@@ -739,7 +719,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.chatReadReceipts,
               value: state.chatReadReceipts,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setChatReadReceipts(enabled),
             ),
@@ -750,7 +729,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingId: GlobalSettingId.typingIndicators,
               value: state.indicateTyping,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (indicateTyping) => context
                   .read<SettingsCubit>()
                   .setIndicateTyping(indicateTyping),
@@ -763,7 +741,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 settingId: GlobalSettingId.attachmentAutoDownloadImages,
                 value: state.autoDownloadImages,
                 chats: chatItems,
-                contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
                     .setAttachmentAutoDownloadSettings(
@@ -779,7 +756,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 settingId: GlobalSettingId.attachmentAutoDownloadVideos,
                 value: state.autoDownloadVideos,
                 chats: chatItems,
-                contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
                     .setAttachmentAutoDownloadSettings(
@@ -795,7 +771,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 settingId: GlobalSettingId.attachmentAutoDownloadDocuments,
                 value: state.autoDownloadDocuments,
                 chats: chatItems,
-                contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
                     .setAttachmentAutoDownloadSettings(
@@ -811,7 +786,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                 settingId: GlobalSettingId.attachmentAutoDownloadArchives,
                 value: state.autoDownloadArchives,
                 chats: chatItems,
-                contentPadding: switchPadding,
                 onChanged: (enabled) => context
                     .read<SettingsCubit>()
                     .setAttachmentAutoDownloadSettings(
@@ -826,7 +800,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                   ChatSettingId.attachmentAutoDownload,
                   chatItems,
                 ),
-                padding: compactTilePadding,
+                padding: sectionHeaderPadding,
               ),
             ],
             _SettingsSectionHeader(
@@ -839,7 +813,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               settingsState: state,
               hasActiveEmailSession: hasActiveEmailSession,
               chats: chatItems,
-              contentPadding: switchPadding,
             ),
             _SettingsSwitchRow(
               title: context.l10n.settingsEmailSendConfirmation,
@@ -849,7 +822,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.emailSendConfirmationEnabled,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
                   .setEmailSendConfirmation(enabled),
@@ -862,7 +834,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.emailSendOnEnter,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setEmailSendOnEnter(enabled),
             ),
@@ -874,7 +845,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.emailReadReceipts,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setEmailReadReceipts(enabled),
             ),
@@ -886,7 +856,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.autoLoadEmailImages,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().setAutoLoadEmailImages(enabled),
             ),
@@ -898,7 +867,6 @@ class _SettingsControlsState extends State<SettingsControls> {
               value: state.emailComposerWatermarkEnabled,
               enabled: emailEnabled,
               chats: chatItems,
-              contentPadding: switchPadding,
               onChanged: (enabled) => context
                   .read<SettingsCubit>()
                   .setEmailComposerWatermark(enabled),
@@ -921,7 +889,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                 onPressed: () => showAdaptiveBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
-                  showCloseButton: true,
+                  surfacePadding: EdgeInsets.zero,
                   semanticsLabel:
                       context.l10n.accessibilityKeyboardShortcutsTitle,
                   builder: (context) =>
@@ -1181,18 +1149,6 @@ class _SettingsControlsState extends State<SettingsControls> {
       );
     }
   }
-
-  Future<void> _showEmailContactImportDialog(BuildContext context) async {
-    final locate = context.read;
-    locate<EmailContactImportCubit>().reset();
-    await showFadeScaleDialog<void>(
-      context: context,
-      builder: (dialogContext) => BlocProvider.value(
-        value: locate<EmailContactImportCubit>(),
-        child: const EmailContactImportDialog(),
-      ),
-    );
-  }
 }
 
 enum _EmailEncryptionActivationAction { importKey, createKey }
@@ -1202,13 +1158,11 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
     required this.settingsState,
     required this.hasActiveEmailSession,
     required this.chats,
-    required this.contentPadding,
   });
 
   final SettingsState settingsState;
   final bool hasActiveEmailSession;
   final List<Chat> chats;
-  final EdgeInsetsGeometry contentPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1236,7 +1190,6 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
       state: settingsState,
       settingId: GlobalSettingId.emailSenderDisplayName,
       chats: chats,
-      contentPadding: contentPadding,
       trailing: AxiButton.outline(
         size: AxiButtonSize.sm,
         onPressed: hasActiveEmailSession ? () => _handlePressed(context) : null,
@@ -1246,16 +1199,13 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
   }
 
   Future<void> _handlePressed(BuildContext context) async {
-    final locate = context.read;
-    await showFadeScaleDialog<void>(
-      context: context,
-      builder: (_) => BlocProvider.value(
-        value: locate<SettingsCubit>(),
-        child: _EmailSenderDisplayNameDialog(
-          initialDisplayName: settingsState.emailSenderDisplayName ?? '',
-        ),
+    final dialog = BlocProvider.value(
+      value: context.read<SettingsCubit>(),
+      child: _EmailSenderDisplayNameDialog(
+        initialDisplayName: settingsState.emailSenderDisplayName ?? '',
       ),
     );
+    await showFadeScaleDialog<void>(context: context, builder: (_) => dialog);
   }
 }
 
@@ -1468,13 +1418,11 @@ class _EmailEncryptionBetaRow extends StatefulWidget {
     required this.settingsState,
     required this.emailEnabled,
     required this.chats,
-    this.contentPadding,
   });
 
   final SettingsState settingsState;
   final bool emailEnabled;
   final List<Chat> chats;
-  final EdgeInsetsGeometry? contentPadding;
 
   @override
   State<_EmailEncryptionBetaRow> createState() =>
@@ -1554,7 +1502,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
           state: widget.settingsState,
           settingId: GlobalSettingId.emailEncryptionBeta,
           chats: widget.chats,
-          contentPadding: widget.contentPadding,
           trailing: Semantics(
             enabled: !busy,
             value: busy ? context.l10n.accessibilityLoadingLabel : null,
@@ -1896,6 +1843,26 @@ bool _appIconUpdateFailed(SettingsState previous, SettingsState current) {
 
 enum _SettingsStatusKind { notSaved, notSynced, deviceOnly }
 
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final desktop = EnvScope.of(context).formFactor == FormFactor.desktop;
+    return AxiListTile(
+      paintSurface: false,
+      titleWidget: child,
+      minTileHeight: context.sizing.listButtonHeight,
+      minVerticalPadding: desktop ? 0 : null,
+      contentPadding: desktop
+          ? EdgeInsets.symmetric(horizontal: spacing.m)
+          : null,
+    );
+  }
+}
+
 class _SettingsControlRow extends StatelessWidget {
   const _SettingsControlRow({
     required this.title,
@@ -1908,8 +1875,6 @@ class _SettingsControlRow extends StatelessWidget {
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
     this.subtitleHighlight,
-    this.contentPadding,
-    this.minTileHeight,
   });
 
   final String title;
@@ -1922,8 +1887,6 @@ class _SettingsControlRow extends StatelessWidget {
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
   final String? subtitleHighlight;
-  final EdgeInsetsGeometry? contentPadding;
-  final double? minTileHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -1949,9 +1912,8 @@ class _SettingsControlRow extends StatelessWidget {
           ? null
           : _SettingsStatusChip(kind: statusKind),
     );
-    return AxiListTile(
-      paintSurface: false,
-      titleWidget: Column(
+    return _SettingsTile(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SyncedEditControl(
@@ -1977,8 +1939,6 @@ class _SettingsControlRow extends StatelessWidget {
             _SettingsOverrideSummary(chats: overrideChats),
         ],
       ),
-      minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
-      contentPadding: contentPadding,
     );
   }
 }
@@ -2079,43 +2039,6 @@ class _SettingsStatusChip extends StatelessWidget {
   }
 }
 
-class _SettingsShortcutSwitchRow extends StatelessWidget {
-  const _SettingsShortcutSwitchRow({
-    required this.title,
-    required this.value,
-    required this.onChanged,
-    this.subtitle,
-    this.statusKind,
-    this.contentPadding,
-  });
-
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final String? subtitle;
-  final _SettingsStatusKind? statusKind;
-  final EdgeInsetsGeometry? contentPadding;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiListTile(
-      paintSurface: false,
-      titleWidget: MergeSemantics(
-        child: AxiSettingsRow(
-          title: title,
-          description: subtitle,
-          status: statusKind == null
-              ? null
-              : _SettingsStatusChip(kind: statusKind!),
-          control: AxiSwitch(value: value, onChanged: onChanged),
-        ),
-      ),
-      minTileHeight: context.sizing.listButtonHeight,
-      contentPadding: contentPadding,
-    );
-  }
-}
-
 class _SettingsSwitchRow extends StatelessWidget {
   const _SettingsSwitchRow({
     required this.title,
@@ -2127,7 +2050,6 @@ class _SettingsSwitchRow extends StatelessWidget {
     this.subtitle,
     this.subtitleHighlight,
     this.enabled = true,
-    this.contentPadding,
   });
 
   final String title;
@@ -2139,7 +2061,6 @@ class _SettingsSwitchRow extends StatelessWidget {
   final String? subtitle;
   final String? subtitleHighlight;
   final bool enabled;
-  final EdgeInsetsGeometry? contentPadding;
 
   static const Set<GlobalSettingId> settingIds = {
     GlobalSettingId.unknownSenderPolicy,
@@ -2183,7 +2104,6 @@ class _SettingsSwitchRow extends StatelessWidget {
           state: current,
           settingId: settingId,
           chats: chats,
-          contentPadding: contentPadding,
           onSave: enabled && current.hasPendingDisplayedValue(settingId)
               ? () => context.read<SettingsCubit>().saveDisplayedSetting(
                   settingId,
@@ -2919,104 +2839,103 @@ class _KeyboardNavigationHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: context.spacing.m,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.accessibilityKeyboardShortcutsTitle,
-              style: context.textTheme.h3,
-            ),
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.draftCompose,
-            shortcuts: [composeShortcutActivator(platform)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.commonSearch,
-            shortcuts: [searchShortcutActivator(platform)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.homeRailCalendar,
-            shortcuts: [calendarShortcutActivator(platform)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.accessibilityShortcutOpenMenu,
-            shortcuts: [findActionShortcut(platform)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.commonMoreOptions,
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.contextMenu),
-              SingleActivator(LogicalKeyboardKey.f10, shift: true),
-            ],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutNextControl,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.tab)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutPreviousControl,
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.tab, shift: true),
-            ],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutNextRegion,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.f6)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutPreviousRegion,
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.f6, shift: true),
-            ],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutMoveWithinList,
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.arrowUp),
-              SingleActivator(LogicalKeyboardKey.arrowDown),
-              SingleActivator(LogicalKeyboardKey.arrowLeft),
-              SingleActivator(LogicalKeyboardKey.arrowRight),
-            ],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.accessibilityShortcutFirstItem,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.home)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.accessibilityShortcutLastItem,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.end)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.accessibilityShortcutActivateItem,
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.enter),
-              SingleActivator(LogicalKeyboardKey.space),
-            ],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.chatHistoryEnterMessage,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.chatHistoryReturnToMessage,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutCloseSurface,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
-          ),
-          _KeyboardShortcutRow(
-            label: l10n.keyboardShortcutAddRecipient,
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
-          ),
-        ],
+    return AxiDialogScaffold.scroll(
+      header: AxiDialogHeader(
+        title: Text(l10n.accessibilityKeyboardShortcutsTitle),
+        onClose: () => Navigator.of(context).maybePop(),
       ),
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.s,
+          children: [
+            _KeyboardShortcutRow(
+              label: l10n.draftCompose,
+              shortcuts: [composeShortcutActivator(platform)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.commonSearch,
+              shortcuts: [searchShortcutActivator(platform)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.homeRailCalendar,
+              shortcuts: [calendarShortcutActivator(platform)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.accessibilityShortcutOpenMenu,
+              shortcuts: [findActionShortcut(platform)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.commonMoreOptions,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.contextMenu),
+                SingleActivator(LogicalKeyboardKey.f10, shift: true),
+              ],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutNextControl,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.tab)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutPreviousControl,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.tab, shift: true),
+              ],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutNextRegion,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.f6)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutPreviousRegion,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.f6, shift: true),
+              ],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutMoveWithinList,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.arrowUp),
+                SingleActivator(LogicalKeyboardKey.arrowDown),
+                SingleActivator(LogicalKeyboardKey.arrowLeft),
+                SingleActivator(LogicalKeyboardKey.arrowRight),
+              ],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.accessibilityShortcutFirstItem,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.home)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.accessibilityShortcutLastItem,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.end)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.accessibilityShortcutActivateItem,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.enter),
+                SingleActivator(LogicalKeyboardKey.space),
+              ],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.chatHistoryEnterMessage,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.chatHistoryReturnToMessage,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutCloseSurface,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.escape)],
+            ),
+            _KeyboardShortcutRow(
+              label: l10n.keyboardShortcutAddRecipient,
+              shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -3041,7 +2960,7 @@ class _KeyboardShortcutRow extends StatelessWidget {
             runSpacing: context.spacing.s,
             children: [
               for (final shortcut in shortcuts)
-                ShortcutHint(shortcut: shortcut, dense: true),
+                ShortcutHint(shortcut: shortcut),
             ],
           ),
         ],
@@ -3210,21 +3129,20 @@ class _SettingsSectionHeader extends StatelessWidget {
         ),
       ),
     );
-    if (!showDivider) {
-      return header;
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: spacing.m),
-        ShadSeparator.horizontal(
-          color: context.borderSide.color,
-          thickness: context.borderSide.width,
-          margin: EdgeInsetsDirectional.only(
-            start: dividerIndent,
-            end: dividerIndent,
+        if (showDivider) ...[
+          SizedBox(height: spacing.m),
+          ShadSeparator.horizontal(
+            color: context.borderSide.color,
+            thickness: context.borderSide.width,
+            margin: EdgeInsetsDirectional.only(
+              start: dividerIndent,
+              end: dividerIndent,
+            ),
           ),
-        ),
+        ],
         header,
       ],
     );
@@ -3283,11 +3201,7 @@ class ThemeAndColorSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
-    final spacing = context.spacing;
-    final compactTilePadding = EdgeInsets.symmetric(
-      horizontal: spacing.m,
-      vertical: spacing.s,
-    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -3297,8 +3211,6 @@ class ThemeAndColorSettings extends StatelessWidget {
           state: state,
           settingId: GlobalSettingId.themeMode,
           chats: const [],
-          minTileHeight: sizing.listButtonHeight,
-          contentPadding: compactTilePadding,
           trailing: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
             child: AxiDropdown<ThemeMode>(
@@ -3331,8 +3243,6 @@ class ThemeAndColorSettings extends StatelessWidget {
           state: state,
           settingId: GlobalSettingId.colorScheme,
           chats: const [],
-          minTileHeight: sizing.listButtonHeight,
-          contentPadding: compactTilePadding,
           trailing: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
             child: AxiDropdown<ShadColor>(
@@ -3366,13 +3276,8 @@ class ThemeAndColorSettings extends StatelessWidget {
 }
 
 class OfflineAccessSetting extends StatelessWidget {
-  const OfflineAccessSetting({
-    super.key,
-    this.contentPadding,
-    this.enabled = true,
-  });
+  const OfflineAccessSetting({super.key, this.enabled = true});
 
-  final EdgeInsetsGeometry? contentPadding;
   final bool enabled;
 
   @override
@@ -3395,7 +3300,6 @@ class OfflineAccessSetting extends StatelessWidget {
                     state: state,
                     settingId: GlobalSettingId.allowOfflineAccess,
                     chats: const [],
-                    contentPadding: contentPadding,
                     trailing: AxiButton.outline(
                       onPressed:
                           state.isGlobalSettingLoading(
@@ -3420,7 +3324,6 @@ class OfflineAccessSetting extends StatelessWidget {
                   enabled:
                       enabled && (choice || availability.allowsOfflineAccess),
                   chats: const [],
-                  contentPadding: contentPadding,
                   onChanged: (enabled) => context
                       .read<SettingsCubit>()
                       .setAllowOfflineAccess(enabled),

@@ -34,7 +34,7 @@ import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporte
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 
 typedef CalendarSearchTileBuilder =
-    Widget Function(
+    Widget? Function(
       CalendarTask task, {
       required CalendarTask visibleTask,
       Widget? metadata,
@@ -75,15 +75,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
   CalendarSearchTileBuilder? taskTileBuilder,
   bool requiresLongPressForDrag = false,
   Set<String> excludedTaskIds = const <String>{},
-  Future<bool> Function(CalendarTask task)? onTaskSelected,
-  T Function<T>()? locate,
 }) async {
-  final CalendarCriticalPath? resolvedTargetPath = targetPath;
-  B resolveBloc() {
-    if (locate != null) return locate<B>();
-    return bloc;
-  }
-
   final taskExports = ValueNotifier<Map<String, Future<void>>>({});
   Future<void> completeTaskExport(
     CalendarTask task,
@@ -110,155 +102,150 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
     return operation;
   }
 
-  Future<bool> Function(CalendarTask task) defaultHandler;
-  if (resolvedTargetPath != null) {
-    defaultHandler = (CalendarTask _) async => false;
-  } else {
-    defaultHandler = (CalendarTask task) async {
-      final B resolvedBloc = resolveBloc();
-      final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
-      final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
-      final LocationAutocompleteHelper locationHelper =
-          LocationAutocompleteHelper.fromState(resolvedBloc.state);
-      final collectionMethod = resolvedBloc.state.model.collection?.method;
-      final CalendarTask? displayTask = resolvedBloc.state.model
-          .resolveTaskInstance(task.id);
-      if (displayTask == null || displayTask.id != task.id) {
-        FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
-        return false;
-      }
-      final String baseId = displayTask.baseId;
-      final bool shouldUpdateOccurrence =
-          !resolvedBloc.state.model.tasks.containsKey(task.id) &&
-          displayTask.isOccurrence;
+  Future<bool> openEditor(BuildContext context, CalendarTask task) async {
+    final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
+    final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
+    final LocationAutocompleteHelper locationHelper =
+        LocationAutocompleteHelper.fromState(bloc.state);
+    final collectionMethod = bloc.state.model.collection?.method;
+    final CalendarTask? displayTask = bloc.state.model.resolveTaskInstance(
+      task.id,
+    );
+    if (displayTask == null || displayTask.id != task.id) {
+      FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
+      return false;
+    }
+    final String baseId = displayTask.baseId;
+    final bool shouldUpdateOccurrence =
+        !bloc.state.model.tasks.containsKey(task.id) &&
+        displayTask.isOccurrence;
 
-      if (!TaskEditSessionTracker.instance.begin(task.id, resolvedBloc)) {
-        return false;
-      }
-      final closeController = EditTaskCloseController();
-      try {
-        final BuildContext modalContext = context.calendarModalContext;
-        final selected = await showAdaptiveBottomSheet<bool>(
-          context: modalContext,
-          enableDrag: false,
-          isScrollControlled: true,
-          useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-          surfacePadding: EdgeInsets.zero,
-          showCloseButton: false,
-          builder: (sheetContext) {
-            final mediaQuery = MediaQuery.of(sheetContext);
-            final double maxHeight =
-                mediaQuery.size.height - mediaQuery.viewPadding.vertical;
-            void closeSheet({bool selected = false}) {
-              Navigator.of(sheetContext).pop(selected);
-            }
+    if (!TaskEditSessionTracker.instance.begin(task.id, bloc)) {
+      return false;
+    }
+    final closeController = EditTaskCloseController();
+    try {
+      final BuildContext modalContext = context.calendarModalContext;
+      final selected = await showAdaptiveBottomSheet<bool>(
+        context: modalContext,
+        enableDrag: false,
+        isScrollControlled: true,
+        useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+        surfacePadding: EdgeInsets.zero,
+        showCloseButton: false,
+        builder: (sheetContext) {
+          final mediaQuery = MediaQuery.of(sheetContext);
+          final double maxHeight =
+              mediaQuery.size.height - mediaQuery.viewPadding.vertical;
+          void closeSheet({bool selected = false}) {
+            Navigator.of(sheetContext).pop(selected);
+          }
 
-            return BlocProvider.value(
-              value: resolvedBloc,
-              child: BlocBuilder<B, CalendarState>(
-                buildWhen: (previous, current) =>
-                    previous.isSelectionMode != current.isSelectionMode ||
-                    previous.selectedTaskIds != current.selectedTaskIds,
-                builder: (context, state) => EditTaskDropdown<B>(
-                  task: displayTask,
-                  displayTimeZone: zone ?? state.displayTimeZone,
-                  collection: state.model.collection,
-                  maxHeight: maxHeight,
-                  isSheet: true,
-                  closeController: closeController,
-                  inlineActions:
-                      CalendarTaskSheetActions<B>(
-                        context: context,
-                        locate: context.read,
-                        clipboardController: clipboardController,
-                      ).forTask(
-                        displayTask,
-                        state,
-                        onExport: () => exportTask(displayTask, context),
-                        isExportEnabled: () =>
-                            context.mounted &&
-                            !taskExports.value.containsKey(displayTask.id),
-                        exportEnabledListenable: taskExports,
-                        onSelectionRequested: (event) async {
-                          if (!await closeController.requestPassiveClose() ||
-                              !sheetContext.mounted ||
-                              ModalRoute.of(sheetContext)?.isCurrent != true) {
-                            return;
-                          }
-                          if (!context.mounted) return;
-                          context.read<B>().add(event);
-                          await closeSheetWithKeyboardDismiss(
-                            sheetContext,
-                            () => closeSheet(selected: true),
-                          );
-                        },
-                      ),
-                  collectionMethod: collectionMethod,
-                  onClose: closeSheet,
-                  scaffoldMessenger: scaffoldMessenger,
-                  locationHelper: locationHelper,
-                  onTaskUpdated: (updatedTask) =>
-                      context.read<B>().saveTaskEdit(
-                        CalendarEvent.taskUpdated(task: updatedTask),
-                      ),
-                  onOccurrenceUpdated: shouldUpdateOccurrence
-                      ? (
-                          updatedTask,
-                          scope, {
-                          required bool scheduleTouched,
-                          required bool checklistTouched,
-                          required bool completionTouched,
-                        }) async {
-                          if (scheduleTouched ||
-                              checklistTouched ||
-                              completionTouched) {
-                            return await context.read<B>().saveTaskEdit(
-                              CalendarEvent.taskOccurrenceUpdated(
-                                taskId: baseId,
-                                occurrenceId: task.id,
-                                scheduledTime: scheduleTouched
-                                    ? updatedTask.scheduledTime
-                                    : null,
-                                duration: scheduleTouched
-                                    ? updatedTask.duration
-                                    : null,
-                                endDate: scheduleTouched
-                                    ? updatedTask.endDate
-                                    : null,
-                                isCompleted: completionTouched
-                                    ? updatedTask.isCompleted
-                                    : null,
-                                checklist: checklistTouched
-                                    ? updatedTask.checklist
-                                    : null,
-                                range: scheduleTouched ? scope.range : null,
-                              ),
-                            );
-                          }
-                          return null;
+          return BlocProvider.value(
+            value: bloc,
+            child: BlocBuilder<B, CalendarState>(
+              buildWhen: (previous, current) =>
+                  previous.isSelectionMode != current.isSelectionMode ||
+                  previous.selectedTaskIds != current.selectedTaskIds,
+              builder: (context, state) => EditTaskDropdown<B>(
+                task: displayTask,
+                displayTimeZone: zone ?? state.displayTimeZone,
+                collection: state.model.collection,
+                maxHeight: maxHeight,
+                isSheet: true,
+                closeController: closeController,
+                inlineActions:
+                    CalendarTaskSheetActions<B>(
+                      context: context,
+                      locate: context.read,
+                      clipboardController: clipboardController,
+                    ).forTask(
+                      displayTask,
+                      state,
+                      onExport: () => exportTask(displayTask, context),
+                      isExportEnabled: () =>
+                          context.mounted &&
+                          !taskExports.value.containsKey(displayTask.id),
+                      exportEnabledListenable: taskExports,
+                      onSelectionRequested: (event) async {
+                        if (!await closeController.requestPassiveClose() ||
+                            !sheetContext.mounted ||
+                            ModalRoute.of(sheetContext)?.isCurrent != true) {
+                          return;
                         }
-                      : null,
-                  onTaskDeleted: (taskId) {
-                    context.read<B>().add(
-                      CalendarEvent.taskDeleted(taskId: taskId),
-                    );
-                  },
+                        if (!context.mounted) return;
+                        context.read<B>().add(event);
+                        await closeSheetWithKeyboardDismiss(
+                          sheetContext,
+                          () => closeSheet(selected: true),
+                        );
+                      },
+                    ),
+                collectionMethod: collectionMethod,
+                onClose: closeSheet,
+                scaffoldMessenger: scaffoldMessenger,
+                locationHelper: locationHelper,
+                onTaskUpdated: (updatedTask) => context.read<B>().saveTaskEdit(
+                  CalendarEvent.taskUpdated(task: updatedTask),
                 ),
+                onOccurrenceUpdated: shouldUpdateOccurrence
+                    ? (
+                        updatedTask,
+                        scope, {
+                        required bool scheduleTouched,
+                        required bool checklistTouched,
+                        required bool completionTouched,
+                      }) async {
+                        if (scheduleTouched ||
+                            checklistTouched ||
+                            completionTouched) {
+                          return await context.read<B>().saveTaskEdit(
+                            CalendarEvent.taskOccurrenceUpdated(
+                              taskId: baseId,
+                              occurrenceId: task.id,
+                              scheduledTime: scheduleTouched
+                                  ? updatedTask.scheduledTime
+                                  : null,
+                              duration: scheduleTouched
+                                  ? updatedTask.duration
+                                  : null,
+                              endDate: scheduleTouched
+                                  ? updatedTask.endDate
+                                  : null,
+                              isCompleted: completionTouched
+                                  ? updatedTask.isCompleted
+                                  : null,
+                              checklist: checklistTouched
+                                  ? updatedTask.checklist
+                                  : null,
+                              range: scheduleTouched ? scope.range : null,
+                            ),
+                          );
+                        }
+                        return null;
+                      }
+                    : null,
+                onTaskDeleted: (taskId) {
+                  context.read<B>().add(
+                    CalendarEvent.taskDeleted(taskId: taskId),
+                  );
+                },
               ),
-            );
-          },
-        );
-        return selected == true;
-      } finally {
-        TaskEditSessionTracker.instance.end(task.id, resolvedBloc);
-      }
-    };
+            ),
+          );
+        },
+      );
+      return selected == true;
+    } finally {
+      TaskEditSessionTracker.instance.end(task.id, bloc);
+    }
   }
 
   final BuildContext modalContext = context.calendarModalContext;
   ModalRoute<void>? searchRoute;
   try {
     await showAdaptiveBottomSheet<void>(
+      useRootNavigator: true,
       context: modalContext,
       isScrollControlled: true,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
@@ -267,14 +254,16 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
       showCloseButton: false,
       builder: (sheetContext) {
         searchRoute = ModalRoute.of<void>(sheetContext);
-        final B resolvedBloc = resolveBloc();
-        return _CalendarTaskSearchSheet<B>(
-          bloc: resolvedBloc,
-          taskTileBuilder: taskTileBuilder,
-          requiresLongPressForDrag: requiresLongPressForDrag,
-          excludedTaskIds: excludedTaskIds,
-          targetPath: resolvedTargetPath,
-          onTaskSelected: onTaskSelected ?? defaultHandler,
+        return BlocProvider<B>.value(
+          value: bloc,
+          child: _CalendarTaskSearchSheet<B>(
+            bloc: bloc,
+            taskTileBuilder: taskTileBuilder,
+            requiresLongPressForDrag: requiresLongPressForDrag,
+            excludedTaskIds: excludedTaskIds,
+            targetPath: targetPath,
+            onTaskSelected: openEditor,
+          ),
         );
       },
     );
@@ -304,7 +293,8 @@ class _CalendarTaskSearchSheet<B extends BaseCalendarBloc>
   final bool requiresLongPressForDrag;
   final Set<String> excludedTaskIds;
   final CalendarCriticalPath? targetPath;
-  final Future<bool> Function(CalendarTask task) onTaskSelected;
+  final Future<bool> Function(BuildContext context, CalendarTask task)
+  onTaskSelected;
 
   @override
   State<_CalendarTaskSearchSheet<B>> createState() =>
@@ -314,7 +304,6 @@ class _CalendarTaskSearchSheet<B extends BaseCalendarBloc>
 class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     extends State<_CalendarTaskSearchSheet<B>> {
   final TextEditingController _queryController = TextEditingController();
-  final FocusNode _queryFocusNode = FocusNode();
   final AxiCollectionFocusController _resultsFocus =
       AxiCollectionFocusController();
   final ScrollController _resultsScroll = ScrollController();
@@ -325,7 +314,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
   @override
   void dispose() {
     _queryController.dispose();
-    _queryFocusNode.dispose();
     _resultsFocus.dispose();
     _resultsScroll.dispose();
     super.dispose();
@@ -341,9 +329,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     final String title = targetPath != null
         ? l10n.calendarTaskSearchAddToTitle(targetPath.name)
         : l10n.calendarTaskSearchTitle;
-    final String subtitle = targetPath != null
-        ? l10n.calendarTaskSearchAddToSubtitle
-        : l10n.calendarTaskSearchSubtitle;
     return BlocListener<B, CalendarState>(
       bloc: widget.bloc,
       listenWhen: (previous, current) =>
@@ -373,7 +358,9 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                     children: [
                       AxiSheetHeader(
                         title: Text(title),
-                        subtitle: Text(subtitle),
+                        subtitle: targetPath == null
+                            ? null
+                            : Text(l10n.calendarTaskSearchAddToSubtitle),
                         onClose: () => Navigator.of(context).pop(),
                       ),
                       Padding(
@@ -387,8 +374,8 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                             TaskTextField(
                               variant: AxiInputVariant.ghost,
                               controller: _queryController,
-                              focusNode: _queryFocusNode,
-                              hintText: l10n.calendarTaskSearchTitle,
+                              autofocus: true,
+                              hintText: l10n.commonSearch,
                               textInputAction: TextInputAction.search,
                               onSubmitted: _handleSubmitted,
                               onChanged: (_) => setState(() {}),
@@ -456,28 +443,26 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                           display.scheduledTime == null
                                           ? null
                                           : _ResultMetadata(display);
-                                      final bool useCustomTile =
-                                          widget.taskTileBuilder != null;
-                                      final Widget tile = useCustomTile
-                                          ? widget.taskTileBuilder!.call(
-                                              task,
-                                              visibleTask: display,
-                                              metadata: metadata,
-                                              requiresLongPress: widget
-                                                  .requiresLongPressForDrag,
-                                              onTap: () =>
-                                                  _handleTaskSelected(task),
-                                              onDragStart: () => Navigator.of(
-                                                context,
-                                              ).maybePop(),
-                                              allowContextMenu: false,
-                                            )
-                                          : _SearchResultTile(
-                                              task: display,
-                                              metadata: metadata,
-                                              onTap: () =>
-                                                  _handleTaskSelected(task),
-                                            );
+                                      final Widget tile =
+                                          widget.taskTileBuilder?.call(
+                                            task,
+                                            visibleTask: display,
+                                            metadata: metadata,
+                                            requiresLongPress:
+                                                widget.requiresLongPressForDrag,
+                                            onTap: () =>
+                                                _handleTaskSelected(task),
+                                            onDragStart: () => Navigator.of(
+                                              context,
+                                            ).maybePop(),
+                                            allowContextMenu: false,
+                                          ) ??
+                                          _SearchResultTile(
+                                            task: display,
+                                            metadata: metadata,
+                                            onTap: () =>
+                                                _handleTaskSelected(task),
+                                          );
                                       return AxiCollectionItem(
                                         key: ValueKey(task.id),
                                         itemKey: task.id,
@@ -550,7 +535,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
       );
       return;
     }
-    final selected = await widget.onTaskSelected(task);
+    final selected = await widget.onTaskSelected(context, task);
     if (!mounted || !selected || ModalRoute.of(context)?.isCurrent != true) {
       return;
     }

@@ -313,7 +313,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.selectionTapRegionGroup,
     required this.rowKey,
     required this.measuredBubbleWidth,
-    required this.animate,
+    required this.takeMessageArrival,
     required this.availableWidth,
     required this.inboundClampedBubbleWidth,
     required this.outboundClampedBubbleWidth,
@@ -351,7 +351,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final Object selectionTapRegionGroup;
   final Key? rowKey;
   final double? measuredBubbleWidth;
-  final bool animate;
+  final bool Function(String messageId) takeMessageArrival;
   final double availableWidth;
   final double inboundClampedBubbleWidth;
   final double outboundClampedBubbleWidth;
@@ -458,7 +458,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       selectionTapRegionGroup: selectionTapRegionGroup,
       rowKey: rowKey,
-      animate: animate,
+      takeMessageArrival: takeMessageArrival,
       onBubbleTap: onBubbleTap,
       onTapOutside: onTapOutside,
       onBubbleSizeChanged: onBubbleSizeChanged,
@@ -498,7 +498,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
     required this.rowKey,
-    required this.animate,
+    required this.takeMessageArrival,
     required this.onBubbleTap,
     required this.onTapOutside,
     required this.onBubbleSizeChanged,
@@ -550,7 +550,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
   final Key? rowKey;
-  final bool animate;
+  final bool Function(String messageId) takeMessageArrival;
   final VoidCallback? onBubbleTap;
   final TapRegionCallback? onTapOutside;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
@@ -593,6 +593,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       onBubbleTap: onBubbleTap,
     );
     return _ChatTimelineMessageRowView(
+      hasEmailBody: messageModel.isEmailBacked,
       hasBubbleText: bubbleContentData.bubbleTextChildren.isNotEmpty,
       messageId: messageModel.stanzaID,
       rowKey: rowKey,
@@ -613,7 +614,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       selectionTapRegionGroup: selectionTapRegionGroup,
-      animate: animate,
+      takeMessageArrival: takeMessageArrival,
       onBubbleTap: onBubbleTap,
       contextMenuActions: contextMenuActions,
       onTapOutside: onTapOutside,

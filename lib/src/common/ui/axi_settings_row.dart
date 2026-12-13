@@ -37,41 +37,44 @@ class AxiSettingsRow extends StatelessWidget {
       child: MergeSemantics(
         child: AxiAdaptiveRow(
           wrapWhenNeeded: false,
-          leading: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AxiSelectionArea(
-                child: Wrap(
-                  spacing: spacing.s,
-                  runSpacing: spacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: context.textTheme.small.strong.copyWith(
-                        color: titleColor ?? context.colorScheme.foreground,
-                      ),
-                    ),
-                    ?titleAccessory,
-                  ],
-                ),
-              ),
-              if (description != null && description.isNotEmpty) ...[
-                SizedBox(height: spacing.xs),
+          leading: Padding(
+            padding: EdgeInsets.symmetric(vertical: spacing.s),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 AxiSelectionArea(
-                  child: descriptionHighlight == null
-                      ? Text(description, style: context.textTheme.muted)
-                      : AxiHighlightedSubstringText(
-                          text: description,
-                          substring: descriptionHighlight!,
-                          style: context.textTheme.muted,
-                          highlightStyle: context.textTheme.muted.strong,
+                  child: Wrap(
+                    spacing: spacing.s,
+                    runSpacing: spacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: context.textTheme.small.strong.copyWith(
+                          color: titleColor ?? context.colorScheme.foreground,
                         ),
+                      ),
+                      ?titleAccessory,
+                    ],
+                  ),
                 ),
+                if (description != null && description.isNotEmpty) ...[
+                  SizedBox(height: spacing.xs),
+                  AxiSelectionArea(
+                    child: descriptionHighlight == null
+                        ? Text(description, style: context.textTheme.muted)
+                        : AxiHighlightedSubstringText(
+                            text: description,
+                            substring: descriptionHighlight!,
+                            style: context.textTheme.muted,
+                            highlightStyle: context.textTheme.muted.strong,
+                          ),
+                  ),
+                ],
+                if (status != null) ...[SizedBox(height: spacing.xs), status!],
               ],
-              if (status != null) ...[SizedBox(height: spacing.s), status!],
-            ],
+            ),
           ),
           trailing: ExcludeFocusTraversal(
             excluding: loading,

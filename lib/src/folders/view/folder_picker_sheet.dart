@@ -530,7 +530,7 @@ String _folderCollectionLabel(
   if (systemCollection != null) {
     return systemCollection.label(context.l10n);
   }
-  return collection.id;
+  return collection.displayTitle;
 }
 
 IconData _folderCollectionIconData(MessageCollectionEntry collection) {
@@ -686,6 +686,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
         return AxiInputDialog(
           primaryButtonWidth: AxiButtonWidth.expand,
           title: Text(l10n.folderCreateTitle),
+          maxWidth: context.sizing.authFormMaxWidth,
           callbackText: l10n.folderCreateAction,
           loading: submitting,
           canPop: !submitting,
@@ -700,14 +701,15 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text(l10n.folderNameLabel, style: context.textTheme.fieldLabel),
+                SizedBox(height: context.spacing.xs),
                 AxiTextFormField(
                   controller: _controller,
                   focusNode: _focusNode,
                   enabled: !submitting,
-                  autofocus: false,
+                  autofocus: true,
                   keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.done,
-                  placeholder: Text(l10n.folderNameLabel),
                   validator: (value) => _validateFolderName(value, state, l10n),
                   onSubmitted: (_) => unawaited(_submit(state)),
                 ),

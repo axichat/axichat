@@ -2430,7 +2430,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         realJid: realJid,
         affiliation: member.affiliation,
         role: member.role,
-        isPresent: false,
+        fromHistory: true,
       );
     }
   }
@@ -3600,8 +3600,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       occupantId: occupantId,
       nick: nick,
       realJid: normalizedRealJid,
-      isPresent: false,
-      persistSnapshot: false,
+      fromHistory: true,
     );
     return true;
   }
@@ -4098,6 +4097,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       }
       await joinRequestFuture;
     } on Exception catch (error, stackTrace) {
+      if (!joinCompleter.isCompleted) joinCompleter.future.ignore();
       _completeJoinAttempt(
         normalizedRoom,
         error: error,
@@ -6493,7 +6493,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     OccupantAffiliation? affiliation,
     OccupantRole? role,
     bool? isPresent,
-    bool persistSnapshot = true,
+    bool fromHistory = false,
   }) {
     final key = _roomKey(roomJid);
     final existing =
@@ -6507,6 +6507,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       occupantId,
       realJid: normalizedRealJid,
     );
+    if (fromHistory &&
+        (current?.isPresent == true || matchedOccupant?.isPresent == true)) {
+      return existing;
+    }
     final matchedOccupantId = matchedOccupant?.occupantId;
     if (matchedOccupantId != null && matchedOccupantId != resolvedOccupantId) {
       current ??= matchedOccupant;
@@ -6572,7 +6576,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     _publishRoomState(
       roomKey: key,
       room: room,
-      persistSnapshot: persistSnapshot && shouldPersistSnapshot,
+      persistSnapshot: !fromHistory && shouldPersistSnapshot,
     );
     if (clearedPendingInvitee) {
       fireAndForget(

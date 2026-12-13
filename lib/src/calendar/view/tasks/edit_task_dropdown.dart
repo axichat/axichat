@@ -52,9 +52,6 @@ const List<String> _emptyCategories = <String>[];
 const List<CalendarAttachment> _emptyAttachments = <CalendarAttachment>[];
 const List<CalendarRawProperty> _emptyRawProperties = <CalendarRawProperty>[];
 const List<TaskContextAction> _emptyInlineActions = <TaskContextAction>[];
-const double _taskPopoverMinWidth = 320.0;
-const int _initialPopoverRevision = 0;
-const int _popoverRevisionStep = 1;
 
 @immutable
 class TaskContextAction {
@@ -213,9 +210,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   bool get _canClearSchedule =>
       !widget.task.isOccurrence || widget.onOccurrenceUpdated == null;
-  final ScrollController _contentScrollController = ScrollController();
-  final ValueNotifier<int> _popoverBodyRevision = ValueNotifier<int>(
-    _initialPopoverRevision,
+  final ScrollController _contentScrollController = ScrollController(
+    keepScrollOffset: false,
   );
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
@@ -274,7 +270,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     _titleFocusNode.dispose();
     _scheduleFocusNode.dispose();
     _deadlineFocusNode.dispose();
-    _popoverBodyRevision.dispose();
     super.dispose();
   }
 
@@ -288,16 +283,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   void _handleMetadataChanged() {
     if (_suppressFieldTracking) return;
     _refresh();
-  }
-
-  void _bumpPopoverRevision() {
-    _popoverBodyRevision.value += _popoverRevisionStep;
-  }
-
-  @override
-  void setState(VoidCallback fn) {
-    super.setState(fn);
-    _bumpPopoverRevision();
   }
 
   @override
@@ -629,56 +614,15 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   @override
   Widget build(BuildContext context) {
-    final bool isSheet = widget.isSheet;
-    final List<TaskContextAction> inlineActions = widget.inlineActions;
-    final Widget popoverHeader = isSheet
-        ? AxiSheetHeader(
-            title: Text(context.l10n.calendarEditTaskTitle),
-            onClose: _handleCancel,
-            showCloseButton: false,
-            actions: [
-              if (inlineActions.isNotEmpty)
-                _EditTaskActionsMenu(
-                  key: ValueKey(widget.task.id),
-                  actions: inlineActions,
-                ),
-            ],
-          )
-        : ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _titleController,
-            builder: (context, value, _) {
-              final bool canSave = _validateEditedTitle(value.text) == null;
-              return AxiSheetHeader(
-                title: Text(context.l10n.calendarEditTaskTitle),
-                onClose: _handleCancel,
-                showCloseButton: false,
-                actions: [
-                  AxiIconButton.outline(
-                    iconData: Icons.check,
-                    semanticLabel: context.l10n.commonSave,
-                    tooltip: context.l10n.commonSave,
-                    onPressed: canSave && _pendingSave == null
-                        ? _handleSave
-                        : null,
-                    color: calendarPrimaryColor,
-                  ),
-                  AxiIconButton.outline(
-                    iconData: Icons.close,
-                    semanticLabel: context.l10n.calendarCloseTooltip,
-                    tooltip: context.l10n.calendarCloseTooltip,
-                    onPressed: _pendingSave == null ? _handleCancel : null,
-                    color: calendarSubtitleColor,
-                  ),
-                ],
-              );
-            },
-          );
-    final double surfaceRadius = context.radii.container;
-    final BorderRadius radius = isSheet
-        ? BorderRadius.vertical(top: Radius.circular(surfaceRadius))
-        : BorderRadius.circular(surfaceRadius);
-    final Color background = context.colorScheme.card;
-    final List<BoxShadow>? boxShadow = isSheet ? null : calendarElevation3;
+    final header = AxiSheetHeader(
+      title: Text(context.l10n.calendarEditTaskTitle),
+      onClose: _handleCancel,
+      showCloseButton: false,
+      actions: [
+        if (widget.inlineActions.isNotEmpty)
+          _EditTaskActionsMenu(actions: widget.inlineActions),
+      ],
+    );
     final CalendarMethod? method = widget.collectionMethod;
     final CalendarIcsMeta? icsMeta = widget.task.icsMeta;
     final List<CalendarRawProperty> rawProperties =
@@ -692,445 +636,262 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final bool showImportedParticipants =
         icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
-    Widget buildBody({required double keyboardInset}) {
-      final double scrollTopPadding = isSheet
-          ? context.spacing.s
-          : context.spacing.m;
-      final bool showOccurrenceScope =
-          widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
-      Widget actionRow() {
-        return ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _titleController,
-          builder: (context, value, _) {
-            final bool canSave = _validateEditedTitle(value.text) == null;
-            return _EditTaskActionsRow(
-              task: widget.task,
-              onDelete: () {
-                widget.onTaskDeleted(widget.task.id);
-                _dismiss();
-              },
-              onCancel: _handleCancel,
-              onSave: _handleSave,
-              canSave: canSave && _pendingSave == null,
-              saving: _pendingSave != null,
-              showDelete: true,
-            );
+    final bool showOccurrenceScope =
+        widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
+    final actionRow = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _titleController,
+      builder: (context, value, _) {
+        final bool canSave = _validateEditedTitle(value.text) == null;
+        return _EditTaskActionsRow(
+          onDelete: () {
+            widget.onTaskDeleted(widget.task.id);
+            _dismiss();
           },
+          onCancel: _handleCancel,
+          onSave: _handleSave,
+          canSave: canSave && _pendingSave == null,
+          saving: _pendingSave != null,
         );
-      }
-
-      final Widget footerActionRow = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_invalidTimeSlot) ...[
-            AxiErrorText(context.l10n.calendarTimeZoneInvalidSlot),
-            SizedBox(height: context.spacing.s),
-          ],
-          if (_saveFailure case final failure?) ...[
-            AxiErrorText(failure.resolve(context.l10n)),
-            SizedBox(height: context.spacing.s),
-          ],
-          if (_taskUnavailable) ...[
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                context.l10n.calendarTaskUnavailable,
-                style: context.textTheme.small.copyWith(
-                  color: context.colorScheme.destructive,
-                ),
+      },
+    );
+    final footerActionRow = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_invalidTimeSlot) ...[
+          AxiErrorText(context.l10n.calendarTimeZoneInvalidSlot),
+          SizedBox(height: context.spacing.s),
+        ],
+        if (_saveFailure case final failure?) ...[
+          AxiErrorText(failure.resolve(context.l10n)),
+          SizedBox(height: context.spacing.s),
+        ],
+        if (_taskUnavailable) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              context.l10n.calendarTaskUnavailable,
+              style: context.textTheme.small.copyWith(
+                color: context.colorScheme.destructive,
               ),
             ),
-            SizedBox(height: context.spacing.s),
-          ],
-          actionRow(),
+          ),
+          SizedBox(height: context.spacing.s),
         ],
-      );
-      final basicSections = <Widget>[
-        Column(
+        actionRow,
+      ],
+    );
+    final title = _EditTaskTitleField(
+      controller: _titleController,
+      validator: _validateEditedTitle,
+      onChanged: _handleTitleChanged,
+      focusNode: _titleFocusNode,
+    );
+    final completion = TaskCompletionToggle(
+      value: _isCompleted,
+      onChanged: (value) => _updateDraft(() {
+        _markTouched(_TaskEditField.completion);
+        _isCompleted = value;
+      }),
+    );
+    final occurrence = _EditTaskOccurrenceScopeSection(
+      scope: _occurrenceScope,
+
+      onChanged: (scope) => setState(() => _occurrenceScope = scope),
+    );
+    final priority = TaskPriorityToggles(
+      isImportant: _isImportant,
+      isUrgent: _isUrgent,
+      onImportantChanged: (value) => _updateDraft(() {
+        _markTouched(_TaskEditField.priority);
+        _isImportant = value;
+      }),
+      onUrgentChanged: (value) => _updateDraft(() {
+        _markTouched(_TaskEditField.priority);
+        _isUrgent = value;
+      }),
+    );
+    final description = _EditTaskDescriptionField(
+      controller: _descriptionController,
+      onChanged: _handleDescriptionChanged,
+      validator: _validateEditedDescription,
+    );
+    final location = _EditTaskLocationField(
+      controller: _locationController,
+      locationHelper: widget.locationHelper,
+      onChanged: _handleLocationChanged,
+    );
+    final details = <Widget>[
+      description,
+      SizedBox(height: context.spacing.m),
+      location,
+    ];
+    final sections = <AxiSheetSection>[
+      AxiSheetSection(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _EditTaskTitleField(
-              controller: _titleController,
-              validator: _validateEditedTitle,
-              onChanged: _handleTitleChanged,
-              focusNode: _titleFocusNode,
-              autovalidateMode: AutovalidateMode.disabled,
-              enabled: true,
-            ),
+            title,
             SizedBox(height: context.spacing.s),
-            _EditTaskCompletionToggle(
-              value: _isCompleted,
-              enabled: true,
-              onChanged: (value) => _updateDraft(() {
-                _markTouched(_TaskEditField.completion);
-                _isCompleted = value;
-              }),
-            ),
+            completion,
           ],
         ),
-        if (showOccurrenceScope)
-          _EditTaskOccurrenceScopeSection(
-            scope: _occurrenceScope,
-            enabled: true,
-            onChanged: (scope) => setState(() => _occurrenceScope = scope),
-          ),
-        Column(
+      ),
+      if (showOccurrenceScope) AxiSheetSection(child: occurrence),
+      AxiSheetSection(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TaskSectionHeader(title: context.l10n.calendarPriorityLabel),
             SizedBox(height: context.spacing.s),
-            _EditTaskPriorityRow(
-              isImportant: _isImportant,
-              isUrgent: _isUrgent,
-              enabled: true,
-              onImportantChanged: (value) => _updateDraft(() {
-                _markTouched(_TaskEditField.priority);
-                _isImportant = value;
-              }),
-              onUrgentChanged: (value) => _updateDraft(() {
-                _markTouched(_TaskEditField.priority);
-                _isUrgent = value;
-              }),
-            ),
+            priority,
           ],
         ),
-        Column(
+      ),
+      AxiSheetSection(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TaskSectionHeader(title: context.l10n.calendarTaskDetailsSection),
             SizedBox(height: context.spacing.s),
-            _EditTaskDescriptionField(
-              controller: _descriptionController,
-              onChanged: _handleDescriptionChanged,
-              validator: _validateEditedDescription,
-              enabled: true,
-            ),
-            SizedBox(height: context.spacing.m),
-            _EditTaskLocationField(
-              controller: _locationController,
-              locationHelper: widget.locationHelper,
-              onChanged: _handleLocationChanged,
-              enabled: true,
-            ),
+            ...details,
           ],
         ),
-      ];
-      if (isSheet) {
-        return ShadForm(
-          key: _formKey,
-          autovalidateMode: ShadAutovalidateMode.disabled,
-          fieldIdSeparator: null,
-          child: AxiSheetScaffold.sections(
-            header: popoverHeader,
-            footer: footerActionRow,
-            sections: [
-              for (final section in basicSections)
-                AxiSheetSection(child: section),
-              AxiSheetSection(
-                child: TaskChecklist(
-                  controller: _checklistController,
-                  enabled: true,
-                  showDivider: false,
-                ),
-              ),
-              AxiSheetSection(
-                child: _EditTaskScheduleSection(
-                  startFocusNode: _scheduleFocusNode,
-                  allowClear: _canClearSchedule,
-                  floating: widget.task.hasFloatingSchedule,
-                  start: _startTime,
-                  end: _endTime,
-                  onStartChanged: _handleStartChanged,
-                  onEndChanged: _handleEndChanged,
-                  enabled: true,
-                ),
-              ),
-              AxiSheetSection(
-                child: _EditTaskDeadlineField(
-                  focusNode: _deadlineFocusNode,
-                  deadline: _deadline,
-                  onChanged: _handleDeadlineChanged,
-                  enabled: true,
-                ),
-              ),
-              AxiSheetSection(
-                child: CalendarItemReminderField<B>(
-                  kind: ReminderKind.task,
-                  itemId: widget.task.baseId,
-                  start: _startTime,
-                  deadline: _deadline,
-                ),
-              ),
-              AxiSheetSection(
-                child: TaskRecurrenceSection(
-                  title: context.l10n.calendarRepeatLabel,
-                  value: _recurrence,
-                  onChanged: _handleRecurrenceChanged,
-                  referenceStart: _recurrenceReferenceStart,
-                  fallbackWeekday: _recurrenceFallbackWeekday,
-                  spacing: context.spacing.xs,
-                  chipSpacing: context.spacing.xs,
-                  chipRunSpacing: context.spacing.xs,
-                  weekdaySpacing: context.spacing.s,
-                  advancedSectionSpacing: context.spacing.m,
-                  endSpacing: context.spacing.m,
-                  fieldGap: context.spacing.m,
-                  enabled: true,
-                ),
-              ),
-              AxiSheetSection(
-                child: CalendarCategoriesField(
-                  controller: _metadata,
-                  enabled: true,
-                ),
-              ),
-              AxiSheetSection(
-                child: CalendarLinkGeoFields(
-                  controller: _metadata,
-                  enabled: true,
-                ),
-              ),
-              if (showInvitationStatus || showImportedParticipants)
-                AxiSheetSection(
-                  child: CalendarInvitationStatusField(
-                    method: method,
-                    sequence: sequence,
-                    rawProperties: rawProperties,
-                    organizer: icsMeta?.organizer,
-                    attendees: icsMeta?.attendees ?? const [],
-                  ),
-                ),
-              if (_attachments.isNotEmpty)
-                AxiSheetSection(
-                  child: CalendarAttachmentsField(attachments: _attachments),
-                ),
-              if (showDiagnostics)
-                AxiSheetSection(
-                  child: CalendarIcsDiagnosticsSection(icsMeta: icsMeta),
-                ),
-              AxiSheetSection(
-                child: _TaskCriticalPathMembership<B>(task: widget.task),
-              ),
-            ],
+      ),
+      AxiSheetSection(
+        child: TaskChecklist(
+          controller: _checklistController,
+          enabled: true,
+          showDivider: false,
+        ),
+      ),
+      AxiSheetSection(
+        child: _EditTaskScheduleSection(
+          startFocusNode: _scheduleFocusNode,
+          allowClear: _canClearSchedule,
+          floating: widget.task.hasFloatingSchedule,
+          start: _startTime,
+          end: _endTime,
+          onStartChanged: _handleStartChanged,
+          onEndChanged: _handleEndChanged,
+        ),
+      ),
+      AxiSheetSection(
+        child: _EditTaskDeadlineField(
+          focusNode: _deadlineFocusNode,
+          deadline: _deadline,
+          onChanged: _handleDeadlineChanged,
+        ),
+      ),
+      AxiSheetSection(
+        child: CalendarItemReminderField<B>(
+          kind: ReminderKind.task,
+          itemId: widget.task.baseId,
+          start: _startTime,
+          deadline: _deadline,
+        ),
+      ),
+      AxiSheetSection(
+        child: TaskRecurrenceSection(
+          title: context.l10n.calendarRepeatLabel,
+          value: _recurrence,
+          onChanged: _handleRecurrenceChanged,
+          referenceStart: _recurrenceReferenceStart,
+          fallbackWeekday: _recurrenceFallbackWeekday,
+          spacing: context.spacing.xs,
+          chipSpacing: context.spacing.xs,
+          chipRunSpacing: context.spacing.xs,
+          weekdaySpacing: context.spacing.s,
+          advancedSectionSpacing: context.spacing.m,
+          endSpacing: context.spacing.m,
+          fieldGap: context.spacing.m,
+          enabled: true,
+        ),
+      ),
+      AxiSheetSection(
+        child: CalendarCategoriesField(controller: _metadata, enabled: true),
+      ),
+      AxiSheetSection(
+        child: CalendarLinkGeoFields(controller: _metadata, enabled: true),
+      ),
+      if (showInvitationStatus || showImportedParticipants)
+        AxiSheetSection(
+          child: CalendarInvitationStatusField(
+            method: method,
+            sequence: sequence,
+            rawProperties: rawProperties,
+            organizer: icsMeta?.organizer,
+            attendees: icsMeta?.attendees ?? const [],
           ),
-        );
-      }
-      final EdgeInsets bodyHorizontalPadding = EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-      );
-
-      final Widget form = ShadForm(
-        key: _formKey,
-        autovalidateMode: ShadAutovalidateMode.disabled,
-        fieldIdSeparator: null,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            popoverHeader,
-            Flexible(
-              fit: FlexFit.loose,
-              child: ClipRect(
-                child: ScrollNotificationObserver(
-                  child: _EditTaskScrollBridge(
-                    scrollController: _contentScrollController,
-                    parentScrollController: widget.parentScrollController,
-                    child: SingleChildScrollView(
-                      controller: _contentScrollController,
-                      padding: EdgeInsets.only(top: scrollTopPadding),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.manual,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final child in <Widget>[
-                            for (
-                              var index = 0;
-                              index < basicSections.length;
-                              index++
-                            ) ...[
-                              if (index != 0) ...[
-                                SizedBox(height: context.spacing.m),
-                                const AxiSheetSectionDivider(),
-                                SizedBox(height: context.spacing.m),
-                              ],
-                              basicSections[index],
-                            ],
+        ),
+      if (_attachments.isNotEmpty)
+        AxiSheetSection(
+          child: CalendarAttachmentsField(attachments: _attachments),
+        ),
+      if (showDiagnostics)
+        AxiSheetSection(child: CalendarIcsDiagnosticsSection(icsMeta: icsMeta)),
+      AxiSheetSection(child: _TaskCriticalPathMembership<B>(task: widget.task)),
+    ];
+    final form = ShadForm(
+      key: _formKey,
+      autovalidateMode: ShadAutovalidateMode.disabled,
+      fieldIdSeparator: null,
+      child: widget.isSheet
+          ? AxiSheetScaffold.sections(
+              header: header,
+              footer: footerActionRow,
+              sections: sections,
+            )
+          : AxiSheetScaffold(
+              header: header,
+              footer: footerActionRow,
+              body: ScrollNotificationObserver(
+                child: _EditTaskScrollBridge(
+                  scrollController: _contentScrollController,
+                  parentScrollController: widget.parentScrollController,
+                  child: SingleChildScrollView(
+                    controller: _contentScrollController,
+                    padding: EdgeInsets.all(context.spacing.m),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (index, section) in sections.indexed) ...[
+                          if (index != 0) ...[
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
-                            TaskChecklist(
-                              controller: _checklistController,
-                              enabled: true,
-                              showDivider: false,
-                            ),
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            _EditTaskScheduleSection(
-                              startFocusNode: _scheduleFocusNode,
-                              allowClear: _canClearSchedule,
-                              floating: widget.task.hasFloatingSchedule,
-                              start: _startTime,
-                              end: _endTime,
-                              onStartChanged: _handleStartChanged,
-                              onEndChanged: _handleEndChanged,
-                              enabled: true,
-                            ),
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            _EditTaskDeadlineField(
-                              focusNode: _deadlineFocusNode,
-                              deadline: _deadline,
-                              onChanged: _handleDeadlineChanged,
-                              enabled: true,
-                            ),
-                            ...[
-                              SizedBox(height: context.spacing.m),
-                              const AxiSheetSectionDivider(),
-                              SizedBox(height: context.spacing.m),
-                              CalendarItemReminderField<B>(
-                                kind: ReminderKind.task,
-                                itemId: widget.task.baseId,
-                                start: _startTime,
-                                deadline: _deadline,
-                              ),
-                            ],
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            TaskRecurrenceSection(
-                              title: context.l10n.calendarRepeatLabel,
-                              value: _recurrence,
-                              onChanged: _handleRecurrenceChanged,
-                              referenceStart: _recurrenceReferenceStart,
-                              fallbackWeekday: _recurrenceFallbackWeekday,
-                              spacing: context.spacing.xs,
-                              chipSpacing: context.spacing.xs,
-                              chipRunSpacing: context.spacing.xs,
-                              weekdaySpacing: context.spacing.s,
-                              advancedSectionSpacing: context.spacing.m,
-                              endSpacing: context.spacing.m,
-                              fieldGap: context.spacing.m,
-                              enabled: true,
-                            ),
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            CalendarCategoriesField(
-                              controller: _metadata,
-                              enabled: true,
-                            ),
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            CalendarLinkGeoFields(
-                              controller: _metadata,
-                              enabled: true,
-                            ),
-                            if (showInvitationStatus ||
-                                showImportedParticipants) ...[
-                              SizedBox(height: context.spacing.m),
-                              const AxiSheetSectionDivider(),
-                              SizedBox(height: context.spacing.m),
-                              CalendarInvitationStatusField(
-                                method: method,
-                                sequence: sequence,
-                                rawProperties: rawProperties,
-                                organizer: icsMeta?.organizer,
-                                attendees: icsMeta?.attendees ?? const [],
-                              ),
-                            ],
-                            if (_attachments.isNotEmpty) ...[
-                              SizedBox(height: context.spacing.m),
-                              const AxiSheetSectionDivider(),
-                              SizedBox(height: context.spacing.m),
-                              CalendarAttachmentsField(
-                                attachments: _attachments,
-                              ),
-                            ],
-                            if (showDiagnostics) ...[
-                              SizedBox(height: context.spacing.m),
-                              const AxiSheetSectionDivider(),
-                              SizedBox(height: context.spacing.m),
-                              CalendarIcsDiagnosticsSection(icsMeta: icsMeta),
-                            ],
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            _TaskCriticalPathMembership<B>(task: widget.task),
-                          ])
-                            AxiSheetBodyItem(
-                              horizontalPadding: bodyHorizontalPadding,
-                              child: child,
-                            ),
+                          ],
+                          section.child,
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.only(bottom: isSheet ? keyboardInset : 0),
-              child: footerActionRow,
-            ),
-          ],
-        ),
-      );
-
-      if (!isSheet) {
-        return form;
-      }
-
-      return form;
-    }
-
-    final editor = LayoutBuilder(
-      builder: (context, constraints) {
-        final double resolvedMaxHeight = isSheet && constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : constraints.hasBoundedHeight &&
-                  constraints.maxHeight < widget.maxHeight
-            ? constraints.maxHeight
-            : widget.maxHeight;
-        final mediaQuery = MediaQuery.of(context);
-        final double keyboardInset = mediaQuery.viewInsets.bottom;
-        final BoxBorder? popoverBorder = isSheet
-            ? null
-            : Border.fromBorderSide(
-                context.borderSide.copyWith(color: calendarBorderColor),
-              );
-        final Widget surfaceBody = ValueListenableBuilder<int>(
-          valueListenable: _popoverBodyRevision,
-          builder: (context, _, _) {
-            return buildBody(keyboardInset: keyboardInset);
-          },
-        );
-        final Widget surfaced = _TaskPopoverSurface(
-          width: isSheet ? double.infinity : calendarTaskPopoverWidth,
-          constraints: BoxConstraints(
-            maxHeight: resolvedMaxHeight,
-            minWidth: _taskPopoverMinWidth,
-          ),
-          radius: radius,
-          background: background,
-          border: popoverBorder,
-          boxShadow: boxShadow ?? const <BoxShadow>[],
-          child: surfaceBody,
-        );
-
-        if (isSheet) {
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: resolvedMaxHeight),
-            child: surfaceBody,
-          );
-        }
-        return surfaced;
-      },
     );
-    final surfaces = isSheet
+    final editor = widget.isSheet
+        ? LayoutBuilder(
+            builder: (context, constraints) => ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.hasBoundedHeight
+                    ? constraints.maxHeight
+                    : widget.maxHeight,
+              ),
+              child: form,
+            ),
+          )
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: widget.maxHeight),
+            child: SizedBox(
+              width: calendarTaskPopoverWidth,
+              child: AxiModalSurface(
+                cornerRadius: context.radii.container,
+                child: form,
+              ),
+            ),
+          );
+    final surfaces = widget.isSheet
         ? AxiSurfaceScope.maybeControllerOf(context)
         : null;
     return ListenableBuilder(
@@ -1618,50 +1379,8 @@ class _EditTaskScrollBridge extends StatelessWidget {
   }
 }
 
-class _TaskPopoverSurface extends StatelessWidget {
-  const _TaskPopoverSurface({
-    required this.child,
-    required this.width,
-    required this.radius,
-    required this.background,
-    required this.border,
-    required this.boxShadow,
-    this.constraints,
-  });
-
-  final Widget child;
-  final double width;
-  final BorderRadius radius;
-  final Color background;
-  final BoxBorder? border;
-  final List<BoxShadow> boxShadow;
-  final BoxConstraints? constraints;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: radius,
-          border: border,
-          boxShadow: boxShadow,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: ConstrainedBox(
-            constraints: constraints ?? const BoxConstraints(),
-            child: SizedBox(width: width, child: child),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _EditTaskActionsMenu extends StatelessWidget {
-  const _EditTaskActionsMenu({super.key, required this.actions});
+  const _EditTaskActionsMenu({required this.actions});
 
   final List<TaskContextAction> actions;
 
@@ -1671,7 +1390,7 @@ class _EditTaskActionsMenu extends StatelessWidget {
       listenable: Listenable.merge(
         actions.map((action) => action.enabledListenable).toList(),
       ),
-      builder: (context, _) => AxiMenuPopover(
+      builder: (context, _) => AxiMore(
         actions: [
           for (final action in actions)
             AxiMenuAction(
@@ -1683,12 +1402,6 @@ class _EditTaskActionsMenu extends StatelessWidget {
               onPressed: action.onSelected,
             ),
         ],
-        triggerBuilder: (toggle) => AxiIconButton.outline(
-          iconData: Icons.more_vert,
-          semanticLabel: context.l10n.commonMoreOptions,
-          tooltip: context.l10n.commonMoreOptions,
-          onPressed: toggle,
-        ),
       ),
     );
   }
@@ -1700,16 +1413,12 @@ class _EditTaskTitleField extends StatelessWidget {
     required this.validator,
     required this.onChanged,
     this.focusNode,
-    required this.autovalidateMode,
-    required this.enabled,
   });
 
   final TextEditingController controller;
   final FormFieldValidator<String> validator;
   final ValueChanged<String> onChanged;
   final FocusNode? focusNode;
-  final AutovalidateMode autovalidateMode;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1725,9 +1434,9 @@ class _EditTaskTitleField extends StatelessWidget {
           hintText: '',
           onChanged: onChanged,
           validator: validator,
-          autovalidateMode: autovalidateMode,
+          autovalidateMode: AutovalidateMode.disabled,
           textInputAction: TextInputAction.done,
-          enabled: enabled,
+          enabled: true,
         ),
         TaskFieldCharacterHint(controller: controller),
       ],
@@ -1739,13 +1448,11 @@ class _EditTaskDescriptionField extends StatelessWidget {
   const _EditTaskDescriptionField({
     required this.controller,
     required this.onChanged,
-    required this.enabled,
     required this.validator,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
-  final bool enabled;
   final FormFieldValidator<String> validator;
 
   @override
@@ -1759,7 +1466,7 @@ class _EditTaskDescriptionField extends StatelessWidget {
       minLines: 2,
       maxLines: 4,
       textCapitalization: TextCapitalization.sentences,
-      enabled: enabled,
+      enabled: true,
       validator: validator,
     );
   }
@@ -1770,13 +1477,11 @@ class _EditTaskLocationField extends StatelessWidget {
     required this.controller,
     required this.locationHelper,
     required this.onChanged,
-    required this.enabled,
   });
 
   final TextEditingController controller;
   final LocationAutocompleteHelper locationHelper;
   final ValueChanged<String> onChanged;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1788,7 +1493,7 @@ class _EditTaskLocationField extends StatelessWidget {
       textCapitalization: TextCapitalization.words,
       autocomplete: locationHelper,
       onChanged: onChanged,
-      enabled: enabled,
+      enabled: true,
     );
   }
 }
@@ -1802,7 +1507,6 @@ class _EditTaskScheduleSection extends StatelessWidget {
     required this.end,
     required this.onStartChanged,
     required this.onEndChanged,
-    required this.enabled,
   });
 
   final FocusNode startFocusNode;
@@ -1812,7 +1516,6 @@ class _EditTaskScheduleSection extends StatelessWidget {
   final DateTime? end;
   final ValueChanged<DateTime?> onStartChanged;
   final ValueChanged<DateTime?> onEndChanged;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1825,7 +1528,7 @@ class _EditTaskScheduleSection extends StatelessWidget {
       end: end,
       onStartChanged: onStartChanged,
       onEndChanged: onEndChanged,
-      enabled: enabled,
+      enabled: true,
     );
   }
 }
@@ -1834,12 +1537,10 @@ class _EditTaskOccurrenceScopeSection extends StatelessWidget {
   const _EditTaskOccurrenceScopeSection({
     required this.scope,
     required this.onChanged,
-    required this.enabled,
   });
 
   final OccurrenceUpdateScope scope;
   final ValueChanged<OccurrenceUpdateScope> onChanged;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1859,7 +1560,7 @@ class _EditTaskOccurrenceScopeSection extends StatelessWidget {
                 (option) => _OccurrenceScopeChip(
                   label: option.label(context.l10n),
                   isSelected: option == scope,
-                  onPressed: enabled ? () => onChanged(option) : null,
+                  onPressed: () => onChanged(option),
                 ),
               )
               .toList(growable: false),
@@ -1896,13 +1597,11 @@ class _EditTaskDeadlineField extends StatelessWidget {
     required this.focusNode,
     required this.deadline,
     required this.onChanged,
-    required this.enabled,
   });
 
   final FocusNode focusNode;
   final DateTime? deadline;
   final ValueChanged<DateTime?> onChanged;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1916,56 +1615,9 @@ class _EditTaskDeadlineField extends StatelessWidget {
           focusNode: focusNode,
           value: deadline,
           onChanged: onChanged,
-          enabled: enabled,
+          enabled: true,
         ),
       ],
-    );
-  }
-}
-
-class _EditTaskPriorityRow extends StatelessWidget {
-  const _EditTaskPriorityRow({
-    required this.isImportant,
-    required this.isUrgent,
-    required this.onImportantChanged,
-    required this.onUrgentChanged,
-    required this.enabled,
-  });
-
-  final bool isImportant;
-  final bool isUrgent;
-  final ValueChanged<bool> onImportantChanged;
-  final ValueChanged<bool> onUrgentChanged;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return TaskPriorityToggles(
-      isImportant: isImportant,
-      isUrgent: isUrgent,
-      onImportantChanged: enabled ? onImportantChanged : null,
-      onUrgentChanged: enabled ? onUrgentChanged : null,
-    );
-  }
-}
-
-class _EditTaskCompletionToggle extends StatelessWidget {
-  const _EditTaskCompletionToggle({
-    required this.value,
-    required this.onChanged,
-    required this.enabled,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return TaskCompletionToggle(
-      value: value,
-      onChanged: onChanged,
-      enabled: enabled,
     );
   }
 }
@@ -2006,33 +1658,28 @@ class _TaskCriticalPathMembership<B extends BaseCalendarBloc>
 
 class _EditTaskActionsRow extends StatelessWidget {
   const _EditTaskActionsRow({
-    required this.task,
     required this.onDelete,
     required this.onCancel,
     required this.onSave,
     required this.canSave,
     required this.saving,
-    required this.showDelete,
   });
 
-  final CalendarTask task;
   final VoidCallback onDelete;
   final VoidCallback onCancel;
   final VoidCallback onSave;
   final bool canSave;
   final bool saving;
-  final bool showDelete;
 
   @override
   Widget build(BuildContext context) {
     return AxiSheetActions(
       gap: context.spacing.s,
       children: [
-        if (showDelete)
-          TaskDestructiveButton(
-            label: context.l10n.commonDelete,
-            onPressed: saving ? null : onDelete,
-          ),
+        TaskDestructiveButton(
+          label: context.l10n.commonDelete,
+          onPressed: saving ? null : onDelete,
+        ),
         const Spacer(),
         TaskSecondaryButton(
           label: context.l10n.commonCancel,
@@ -2040,6 +1687,7 @@ class _EditTaskActionsRow extends StatelessWidget {
         ),
         TaskPrimaryButton(
           label: context.l10n.commonSave,
+          isBusy: saving,
           onPressed: canSave ? onSave : null,
         ),
       ],

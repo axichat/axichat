@@ -16,7 +16,6 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -38,93 +37,77 @@ class MeetingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colorScheme.background,
-      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-      floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
-          ? null
-          : BlocSelector<MeetingBloc, MeetingState, bool>(
-              selector: (state) => state.canCreateMeeting,
-              builder: (context, canCreateMeeting) =>
-                  BlocSelector<
-                    CalendarBloc,
-                    CalendarState,
-                    CalendarCollection?
-                  >(
-                    selector: (state) => state.model.collection,
-                    builder: (context, collection) => _NewMeetingButton(
-                      collection: collection,
-                      enabled: canCreateMeeting,
-                    ),
-                  ),
+    final addMeeting = BlocSelector<MeetingBloc, MeetingState, bool>(
+      selector: (state) => state.canCreateMeeting,
+      builder: (context, canCreateMeeting) =>
+          BlocSelector<CalendarBloc, CalendarState, CalendarCollection?>(
+            selector: (state) => state.model.collection,
+            builder: (context, collection) => _NewMeetingButton(
+              collection: collection,
+              enabled: canCreateMeeting,
             ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _MeetingsHeader(showBack: showBack),
-            Expanded(
-              child: BlocBuilder<MeetingBloc, MeetingState>(
-                buildWhen: (previous, current) =>
-                    previous.startup != current.startup ||
-                    previous.requests != current.requests ||
-                    previous.upcoming != current.upcoming ||
-                    previous.history != current.history,
-                builder: (context, state) {
-                  if (state.startup != MeetingStartup.ready) {
-                    return Center(
-                      child: AxiProgressIndicator(
-                        semanticsLabel: context.l10n.meetingsTitle,
-                      ),
-                    );
-                  }
-                  return _MeetingsReadyView(
-                    requests: state.requests,
-                    upcoming: state.upcoming,
-                    history: state.history,
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sizing = context.sizing;
+        final inline =
+            constraints.maxWidth >=
+            MediaQuery.textScalerOf(context).scale(
+              sizing.desktopPrimaryPaneMinWidth +
+                  sizing.desktopSecondaryPaneMinWidth,
+            );
+        return BlocBuilder<MeetingBloc, MeetingState>(
+          buildWhen: (previous, current) =>
+              previous.startup != current.startup ||
+              previous.requests != current.requests ||
+              previous.upcoming != current.upcoming ||
+              previous.history != current.history,
+          builder: (context, state) => _MeetingsView(
+            showBack: showBack,
+            action: addMeeting,
+            inline: inline,
+            ready: state.startup == MeetingStartup.ready,
+            requests: state.requests,
+            upcoming: state.upcoming,
+            history: state.history,
+          ),
+        );
+      },
     );
   }
 }
 
 enum _MeetingsTab { requests, upcoming, history }
 
-class _MeetingsReadyView extends StatefulWidget {
-  const _MeetingsReadyView({
+class _MeetingsView extends StatefulWidget {
+  const _MeetingsView({
+    required this.showBack,
+    required this.action,
+    required this.inline,
+    required this.ready,
     required this.requests,
     required this.upcoming,
     required this.history,
   });
 
+  final bool showBack;
+  final Widget action;
+  final bool inline;
+  final bool ready;
   final List<MeetingDetails> requests;
   final List<MeetingDetails> upcoming;
   final List<MeetingDetails> history;
 
   @override
-  State<_MeetingsReadyView> createState() => _MeetingsReadyViewState();
+  State<_MeetingsView> createState() => _MeetingsViewState();
 }
 
-class _MeetingsReadyViewState extends State<_MeetingsReadyView>
+class _MeetingsViewState extends State<_MeetingsView>
     with TickerProviderStateMixin {
   TabController? _tabController;
-  late _MeetingsTab _activeTab;
-  late final Map<_MeetingsTab, String?> _selectedKeys;
-
-  @override
-  void initState() {
-    super.initState();
-    _activeTab = _MeetingsTab.requests;
-    _selectedKeys = <_MeetingsTab, String?>{
-      for (final _MeetingsTab tab in _MeetingsTab.values)
-        tab: _entriesFor(tab).firstOrNull?.key.value,
-    };
-  }
+  _MeetingsTab _activeTab = _MeetingsTab.requests;
+  final _selectedKeys = <_MeetingsTab, String>{};
 
   @override
   void didChangeDependencies() {
@@ -145,16 +128,12 @@ class _MeetingsReadyViewState extends State<_MeetingsReadyView>
   }
 
   @override
-  void didUpdateWidget(covariant _MeetingsReadyView oldWidget) {
+  void didUpdateWidget(covariant _MeetingsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    for (final _MeetingsTab tab in _MeetingsTab.values) {
-      final List<MeetingDetails> entries = _entriesFor(tab);
-      final String? selectedKey = _selectedKeys[tab];
-      if (selectedKey == null ||
-          !entries.any((entry) => entry.key.value == selectedKey)) {
-        _selectedKeys[tab] = entries.firstOrNull?.key.value;
-      }
-    }
+    _selectedKeys.removeWhere(
+      (tab, key) =>
+          !_entriesFor(tab).any((meeting) => meeting.key.value == key),
+    );
   }
 
   @override
@@ -167,37 +146,81 @@ class _MeetingsReadyViewState extends State<_MeetingsReadyView>
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AxiContentTabBar(
-          controller: _tabController,
-          selectedIndex: _activeTab.index,
-          labels: <String>[
-            context.l10n.meetingsRequestsTab,
-            context.l10n.meetingsUpcomingTab,
-            context.l10n.meetingsHistoryTab,
-          ],
-          badgeCounts: <int>[widget.requests.length],
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
+    final split =
+        widget.inline && MediaQuery.sizeOf(context).width >= smallScreen;
+    final reading =
+        widget.ready && !split && _selectedKeys.containsKey(_activeTab);
+    final tabs = AxiContentTabBar(
+      alignment: widget.inline ? TabAlignment.start : TabAlignment.fill,
+      controller: _tabController,
+      selectedIndex: _activeTab.index,
+      labels: [
+        context.l10n.meetingsRequestsTab,
+        context.l10n.meetingsUpcomingTab,
+        context.l10n.meetingsHistoryTab,
+      ],
+      badgeCounts: [widget.requests.length],
+    );
+    return AxiSurfacePopScope(
+      canPop: !reading,
+      onBlockedPop: _closeMeeting,
+      child: Scaffold(
+        backgroundColor: context.colorScheme.background,
+        floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
+        floatingActionButton:
+            widget.inline ||
+                reading ||
+                MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : widget.action,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final tab in _MeetingsTab.values)
-                _MeetingsTabContent(
-                  key: PageStorageKey(tab),
-                  entries: _entriesFor(tab),
-                  emptyLabel: _emptyLabel(context, tab),
-                  selectedMeetingKey: _selectedKeys[tab],
-                  onSelected: (meeting) => _selectMeeting(tab, meeting),
+              if (!reading) ...[
+                _MeetingsHeader(
+                  showBack: widget.showBack,
+                  action: widget.inline ? widget.action : null,
+                  tabs: widget.ready && widget.inline ? tabs : null,
                 ),
+                if (widget.ready && !widget.inline) tabs,
+              ],
+              Expanded(
+                child: !widget.ready
+                    ? Center(
+                        child: AxiProgressIndicator(
+                          semanticsLabel: context.l10n.meetingsTitle,
+                        ),
+                      )
+                    : TabBarView(
+                        controller: _tabController,
+                        physics: reading
+                            ? const NeverScrollableScrollPhysics()
+                            : null,
+                        children: [
+                          for (final tab in _MeetingsTab.values)
+                            _MeetingsTabContent(
+                              key: PageStorageKey(tab),
+                              split: split,
+                              entries: _entriesFor(tab),
+                              emptyLabel: _emptyLabel(context, tab),
+                              selectedMeetingKey: _selectedKeys[tab],
+                              onSelected: (meeting) => setState(
+                                () => _selectedKeys[tab] = meeting.key.value,
+                              ),
+                              onBack: _closeMeeting,
+                            ),
+                        ],
+                      ),
+              ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
+
+  void _closeMeeting() => setState(() => _selectedKeys.remove(_activeTab));
 
   List<MeetingDetails> _entriesFor(_MeetingsTab tab) => switch (tab) {
     _MeetingsTab.requests => widget.requests,
@@ -217,28 +240,33 @@ class _MeetingsReadyViewState extends State<_MeetingsReadyView>
     }
     setState(() => _activeTab = _MeetingsTab.values[_tabController!.index]);
   }
-
-  void _selectMeeting(_MeetingsTab tab, MeetingDetails meeting) {
-    if (ResponsiveHelper.isExpanded(context)) {
-      setState(() => _selectedKeys[tab] = meeting.key.value);
-      return;
-    }
-    showMeetingDetailsPage(context, meeting: meeting);
-  }
 }
 
 class _MeetingsHeader extends StatelessWidget {
-  const _MeetingsHeader({required this.showBack});
+  const _MeetingsHeader({
+    required this.showBack,
+    required this.action,
+    this.tabs,
+  });
+
+  final Widget? tabs;
+
+  final Widget? action;
 
   final bool showBack;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: context.spacing.s,
+    final spacing = context.spacing;
+    final title = AxiSelectionArea(
+      child: Text(
+        context.l10n.meetingsTitle,
+        style: context.textTheme.pageTitle,
       ),
+    );
+    return Container(
+      constraints: BoxConstraints(minHeight: context.sizing.appBarHeight),
+      padding: EdgeInsets.symmetric(horizontal: spacing.m),
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: Row(
         children: [
@@ -260,14 +288,14 @@ class _MeetingsHeader extends StatelessWidget {
             ),
             SizedBox(width: context.spacing.s),
           ],
-          Expanded(
-            child: AxiSelectionArea(
-              child: Text(
-                context.l10n.meetingsTitle,
-                style: context.textTheme.pageTitle,
-              ),
-            ),
-          ),
+          if (tabs case final strip?) ...[
+            title,
+            SizedBox(width: spacing.m),
+            Expanded(child: strip),
+            SizedBox(width: spacing.m),
+          ] else
+            Expanded(child: title),
+          ?action,
         ],
       ),
     );
@@ -282,6 +310,7 @@ class _NewMeetingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final zone = context.displayTimeZone;
     return AxiFab(
       text: context.l10n.meetingsNewAction,
       tooltip: context.l10n.meetingsNewAction,
@@ -291,8 +320,8 @@ class _NewMeetingButton extends StatelessWidget {
               context,
               seed: MeetingEditorSeed(
                 collection: collection,
-                prefilledTimeZone: context.displayTimeZone.id,
-                prefilledStart: context.displayTimeZone.followsDevice
+                prefilledTimeZone: zone.id,
+                prefilledStart: zone.followsDevice
                     ? null
                     : DateTime.timestamp(),
               ),
@@ -306,16 +335,20 @@ class _NewMeetingButton extends StatelessWidget {
 class _MeetingsTabContent extends StatelessWidget {
   const _MeetingsTabContent({
     super.key,
+    required this.split,
     required this.entries,
     required this.emptyLabel,
     required this.selectedMeetingKey,
     required this.onSelected,
+    required this.onBack,
   });
 
+  final bool split;
   final List<MeetingDetails> entries;
   final String emptyLabel;
   final String? selectedMeetingKey;
   final ValueChanged<MeetingDetails> onSelected;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -327,48 +360,45 @@ class _MeetingsTabContent extends StatelessWidget {
         ),
       );
     }
-    if (!ResponsiveHelper.isExpanded(context)) {
-      return _MeetingsList(
+    final selected = split && selectedMeetingKey == null
+        ? entries.first.key.value
+        : selectedMeetingKey;
+    return AxiAdaptiveLayout(
+      allowSplitView: split,
+      primaryFraction: calendarSidebarWidthDefaultFraction,
+      showSecondary: selected != null,
+      invertPriority: true,
+      onCompactSecondaryDismiss: () {
+        onBack();
+        return true;
+      },
+      primaryChild: _MeetingsList(
+        split: split,
         entries: entries,
-        selectedMeetingKey: null,
+        selectedMeetingKey: selected,
         onSelected: onSelected,
-      );
-    }
-    final MeetingDetails? selected = entries
-        .where((entry) => entry.key.value == selectedMeetingKey)
-        .firstOrNull;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: ResponsiveHelper.sidebarDimensions(context).defaultWidth,
-          child: _MeetingsList(
-            entries: entries,
-            selectedMeetingKey: selectedMeetingKey,
-            onSelected: onSelected,
-          ),
-        ),
-        VerticalDivider(width: context.borderSide.width),
-        Expanded(
-          child: selected == null
-              ? const _MeetingSelectionPlaceholder()
-              : MeetingDetailsPage(
-                  meetingKey: selected.key.value,
-                  embedded: true,
-                ),
-        ),
-      ],
+      ),
+      secondaryChild: selected == null
+          ? const SizedBox.shrink()
+          : MeetingDetailsPage(
+              key: PageStorageKey<String>(selected),
+              meetingKey: selected,
+              embedded: true,
+              onBack: split ? null : onBack,
+            ),
     );
   }
 }
 
 class _MeetingsList extends StatelessWidget {
   const _MeetingsList({
+    required this.split,
     required this.entries,
     required this.selectedMeetingKey,
     required this.onSelected,
   });
 
+  final bool split;
   final List<MeetingDetails> entries;
   final String? selectedMeetingKey;
   final ValueChanged<MeetingDetails> onSelected;
@@ -380,6 +410,7 @@ class _MeetingsList extends StatelessWidget {
       children: [
         for (final MeetingDetails entry in entries) ...[
           _MeetingListEntry(
+            split: split,
             meeting: entry,
             selected: entry.key.value == selectedMeetingKey,
             onPressed: () => onSelected(entry),
@@ -391,38 +422,15 @@ class _MeetingsList extends StatelessWidget {
   }
 }
 
-class _MeetingSelectionPlaceholder extends StatelessWidget {
-  const _MeetingSelectionPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.groups_outlined,
-            size: context.sizing.iconButtonSize,
-            color: context.colorScheme.mutedForeground,
-          ),
-          SizedBox(height: context.spacing.s),
-          Text(
-            context.l10n.meetingDetailsTitle,
-            style: context.textTheme.muted,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MeetingListEntry extends StatelessWidget {
   const _MeetingListEntry({
+    required this.split,
     required this.meeting,
     required this.selected,
     required this.onPressed,
   });
 
+  final bool split;
   final MeetingDetails meeting;
   final bool selected;
   final VoidCallback onPressed;
@@ -473,7 +481,7 @@ class _MeetingListEntry extends StatelessWidget {
             ...statusLabels,
             meeting.localAccountAddress,
           ].join('\n'),
-          trailing: ResponsiveHelper.isExpanded(context)
+          trailing: split
               ? null
               : Icon(
                   Icons.chevron_right,
@@ -557,25 +565,26 @@ void showMeetingDetailsPage(
 }) {
   final locate = context.read;
   final theme = ShadTheme.of(context);
+  final content = MultiBlocProvider(
+    providers: [
+      BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
+      BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
+      BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
+      BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
+      BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+    ],
+    child: ShadTheme(
+      data: theme,
+      child: MeetingDetailsPage(
+        meetingKey: meeting.key.value,
+        openedFromChat: openedFromChat,
+      ),
+    ),
+  );
   Navigator.of(context).push<void>(
     axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
-      builder: (_) => MultiBlocProvider(
-        providers: [
-          BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
-          BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-          BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-          BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-          BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-        ],
-        child: ShadTheme(
-          data: theme,
-          child: MeetingDetailsPage(
-            meetingKey: meeting.key.value,
-            openedFromChat: openedFromChat,
-          ),
-        ),
-      ),
+      builder: (_) => content,
     ),
   );
 }
@@ -585,11 +594,13 @@ class MeetingDetailsPage extends StatelessWidget {
     super.key,
     required this.meetingKey,
     this.embedded = false,
+    this.onBack,
     this.openedFromChat = false,
   });
 
   final String meetingKey;
   final bool embedded;
+  final VoidCallback? onBack;
   final bool openedFromChat;
 
   @override
@@ -601,12 +612,7 @@ class MeetingDetailsPage extends StatelessWidget {
           return _MeetingUnavailable(embedded: embedded);
         }
         final Widget content = ListView(
-          padding: EdgeInsets.fromLTRB(
-            context.spacing.m,
-            context.spacing.m,
-            context.spacing.m,
-            context.spacing.m,
-          ),
+          padding: EdgeInsets.all(context.spacing.m),
           children: [
             MeetingActionCard(
               meetingDetails: selectedMeeting,
@@ -632,7 +638,9 @@ class MeetingDetailsPage extends StatelessWidget {
           children: [
             _MeetingDetailsHeader(
               meeting: selectedMeeting,
-              showBack: !embedded,
+              onBack: embedded
+                  ? onBack
+                  : () => Navigator.of(context).maybePop(),
             ),
             Expanded(child: content),
           ],
@@ -655,6 +663,7 @@ class _MeetingDetailsActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final zone = context.displayTimeZone;
     return BlocSelector<
       MeetingBloc,
       MeetingState,
@@ -682,7 +691,7 @@ class _MeetingDetailsActions extends StatelessWidget {
                   size: context.sizing.menuItemIconSize,
                 ),
                 onPressed: status.canSend
-                    ? () => _scheduleAgain(context)
+                    ? () => _scheduleAgain(context, zone)
                     : null,
                 child: Text(l10n.meetingScheduleAgain),
               ),
@@ -724,7 +733,10 @@ class _MeetingDetailsActions extends StatelessWidget {
     );
   }
 
-  Future<void> _scheduleAgain(BuildContext context) async {
+  Future<void> _scheduleAgain(
+    BuildContext context,
+    DisplayTimeZone zone,
+  ) async {
     final start = meeting.scheduling?.sourceStart;
     final now = DateTime.now();
     final wall = start == null
@@ -735,7 +747,7 @@ class _MeetingDetailsActions extends StatelessWidget {
             collection: meeting.scheduling?.model?.collection,
           );
     final localNow = meeting.isAllDay
-        ? context.displayTimeZone.display(now)
+        ? zone.display(now)
         : wall?.wallTime ?? now;
     final today = DateUtils.dateOnly(localNow);
     final firstDate =
@@ -830,8 +842,8 @@ class _MeetingSourceActionState extends State<_MeetingSourceAction> {
         stanzaId: source.sourceMessageId,
         deltaAccountId: source.key.deltaAccountId,
       );
-      if (!mounted) return;
-      if (!opened) {
+      if (!mounted || opened == ChatOpenResult.cancelled) return;
+      if (opened == ChatOpenResult.unavailable) {
         FeedbackSystem.showError(
           context,
           context.l10n.meetingSourceUnavailable,
@@ -921,10 +933,10 @@ class _MeetingUnavailable extends StatelessWidget {
 }
 
 class _MeetingDetailsHeader extends StatelessWidget {
-  const _MeetingDetailsHeader({required this.meeting, this.showBack = false});
+  const _MeetingDetailsHeader({required this.meeting, required this.onBack});
 
   final MeetingDetails meeting;
-  final bool showBack;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -934,7 +946,7 @@ class _MeetingDetailsHeader extends StatelessWidget {
         : meetingTitle;
     return Container(
       padding: EdgeInsetsDirectional.fromSTEB(
-        showBack ? context.spacing.s : context.spacing.m,
+        onBack != null ? context.spacing.s : context.spacing.m,
         context.spacing.s,
         context.spacing.m,
         context.spacing.s,
@@ -942,12 +954,12 @@ class _MeetingDetailsHeader extends StatelessWidget {
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: Row(
         children: [
-          if (showBack) ...[
+          if (onBack != null) ...[
             AxiIconButton.ghost(
               iconData: Icons.arrow_back,
               semanticLabel: context.l10n.commonBack,
               tooltip: context.l10n.commonBack,
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: onBack,
             ),
             SizedBox(width: context.spacing.xxs),
           ],

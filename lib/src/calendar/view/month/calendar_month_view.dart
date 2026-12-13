@@ -194,6 +194,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final DateTime monthAnchor = widget.state.selectedDate;
     final _MonthGrid grid = _MonthGrid.forMonth(monthAnchor);
     final Map<DateTime, List<DayEvent>> eventsByDate = _eventsForGrid(
@@ -231,56 +232,77 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.m,
-                  vertical: context.spacing.xs,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatMonthYear(monthAnchor),
-                        style: context.textTheme.sectionTitle,
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final dates = MaterialLocalizations.of(context);
+                  final addLabel =
+                      '${l10n.calendarDayEventsAdd} ${dates.formatMediumDate(_focusedDate)}';
+                  void addEvent() => widget.onCreateEvent(_focusedDate);
+                  return Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.m,
+                      vertical: context.spacing.xs,
                     ),
-                    AxiIconButton.ghost(
-                      iconData: Icons.chevron_left,
-                      semanticLabel: context.l10n.calendarPreviousUnit(
-                        context.l10n.calendarViewMonth,
+                    child: AxiAdaptiveRow(
+                      allowLeadingWrap: true,
+                      leading: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              dates.formatMonthYear(monthAnchor),
+                              style: context.textTheme.sectionTitle,
+                            ),
+                          ),
+                          SizedBox(width: context.spacing.s),
+                          AxiIconButton.ghost(
+                            iconData: Icons.chevron_left,
+                            semanticLabel: l10n.calendarPreviousUnit(
+                              l10n.calendarViewMonth,
+                            ),
+                            tooltip: l10n.calendarPreviousUnit(
+                              l10n.calendarViewMonth,
+                            ),
+                            onPressed: () => widget.onDateSelected(
+                              shiftedCalendarDate(widget.state, -1),
+                            ),
+                          ),
+                          AxiIconButton.ghost(
+                            iconData: Icons.chevron_right,
+                            semanticLabel: l10n.calendarNextUnit(
+                              l10n.calendarViewMonth,
+                            ),
+                            tooltip: l10n.calendarNextUnit(
+                              l10n.calendarViewMonth,
+                            ),
+                            onPressed: () => widget.onDateSelected(
+                              shiftedCalendarDate(widget.state, 1),
+                            ),
+                          ),
+                        ],
                       ),
-                      tooltip: context.l10n.calendarPreviousUnit(
-                        context.l10n.calendarViewMonth,
-                      ),
-                      onPressed: () => widget.onDateSelected(
-                        shiftedCalendarDate(widget.state, -1),
-                      ),
+                      trailing:
+                          constraints.maxWidth >=
+                              context.sizing.calendarMonthOverviewBreakpoint
+                          ? AxiButton.secondary(
+                              leading: Icon(
+                                Icons.add,
+                                size: context.sizing.menuItemIconSize,
+                              ),
+                              tooltip: addLabel,
+                              semanticLabel: addLabel,
+                              onPressed: addEvent,
+                              child: Text(l10n.calendarDayEventsAdd),
+                            )
+                          : AxiIconButton.secondary(
+                              iconData: Icons.add,
+                              tooltip: addLabel,
+                              semanticLabel: addLabel,
+                              onPressed: addEvent,
+                            ),
                     ),
-                    AxiIconButton.ghost(
-                      iconData: Icons.chevron_right,
-                      semanticLabel: context.l10n.calendarNextUnit(
-                        context.l10n.calendarViewMonth,
-                      ),
-                      tooltip: context.l10n.calendarNextUnit(
-                        context.l10n.calendarViewMonth,
-                      ),
-                      onPressed: () => widget.onDateSelected(
-                        shiftedCalendarDate(widget.state, 1),
-                      ),
-                    ),
-                    SizedBox(width: context.spacing.s),
-                    AxiIconButton.secondary(
-                      iconData: Icons.add,
-                      semanticLabel:
-                          '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
-                      tooltip:
-                          '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
-                      onPressed: () => widget.onCreateEvent(_focusedDate),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
               Divider(
                 height: context.borderSide.width,
@@ -295,6 +317,16 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                     final EdgeInsets contentInset = EdgeInsets.symmetric(
                       horizontal: context.spacing.m,
                     );
+                    final sizing = context.sizing;
+                    final cellMinHeight =
+                        ((constraints.maxHeight -
+                                    sizing.calendarWeekHeaderHeight) /
+                                grid.weeks.length)
+                            .floorToDouble()
+                            .clamp(
+                              sizing.iconButtonTapTarget,
+                              sizing.calendarMonthCellMinHeight,
+                            );
                     return CustomScrollView(
                       key: ValueKey(
                         DateTime(monthAnchor.year, monthAnchor.month),
@@ -338,6 +370,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                                       children: [
                                         for (final week in grid.weeks)
                                           _MonthWeekRow(
+                                            cellMinHeight: cellMinHeight,
                                             week: week,
                                             month: monthAnchor.month,
                                             selectedDate:
@@ -736,8 +769,11 @@ class _MonthAgenda extends StatelessWidget {
                     meeting.isAllDay
                         ? context.l10n.meetingAllDayLabel
                         : context.l10n.commonRangeLabel(
-                            TimeFormatter.formatTime(meeting.start),
-                            TimeFormatter.formatTime(meeting.end),
+                            TimeFormatter.formatLocalTime(
+                              context,
+                              meeting.start,
+                            ),
+                            TimeFormatter.formatLocalTime(context, meeting.end),
                           ),
                     style: context.textTheme.metadata,
                   ),
@@ -826,6 +862,7 @@ class _WeekdayHeaderRow extends StatelessWidget {
 
 class _MonthWeekRow extends StatelessWidget {
   const _MonthWeekRow({
+    required this.cellMinHeight,
     required this.week,
     required this.month,
     required this.selectedDate,
@@ -841,6 +878,7 @@ class _MonthWeekRow extends StatelessWidget {
     required this.onEditEvent,
   });
 
+  final double cellMinHeight;
   final List<DateTime> week;
   final int month;
   final DateTime selectedDate;
@@ -862,6 +900,7 @@ class _MonthWeekRow extends StatelessWidget {
           .map(
             (DateTime day) => Expanded(
               child: _MonthDayTile(
+                cellMinHeight: cellMinHeight,
                 key: ValueKey(day),
                 date: day,
                 focusNode: focusNodes[day]!,
@@ -894,6 +933,7 @@ class _MonthWeekRow extends StatelessWidget {
 
 class _MonthDayTile extends StatelessWidget {
   const _MonthDayTile({
+    required this.cellMinHeight,
     super.key,
     required this.date,
     required this.focusNode,
@@ -910,6 +950,7 @@ class _MonthDayTile extends StatelessWidget {
     required this.onEditEvent,
   });
 
+  final double cellMinHeight;
   final DateTime date;
   final FocusNode focusNode;
   final bool skipTraversal;
@@ -1002,9 +1043,7 @@ class _MonthDayTile extends StatelessWidget {
                 cursor: SystemMouseCursors.click,
                 onTap: () => onSelected(date),
                 child: Container(
-                  constraints: BoxConstraints(
-                    minHeight: context.sizing.calendarMonthCellMinHeight,
-                  ),
+                  constraints: BoxConstraints(minHeight: cellMinHeight),
                   decoration: BoxDecoration(
                     color: background,
                     border: Border(

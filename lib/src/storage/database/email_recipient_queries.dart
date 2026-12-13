@@ -74,33 +74,39 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
         );
   }
 
-  Expression<bool> _recipientFolderScope(Expression<String> collectionId) {
+  Expression<bool> _contactRuleMembership(Expression<String> collectionId) =>
+      existsQuery(
+        select(privateContactRecords)..where(
+          (entry) =>
+              entry.active.equals(true) &
+              entry.folderCollectionId.equalsExp(collectionId) &
+              (entry.addressKey.equalsExp(chats.peerJid.lower()) |
+                  entry.addressKey.equalsExp(chats.emailAddress.lower())),
+        ),
+      );
+
+  Expression<bool> _matchesRecipientHeader(Expression<String> collectionId) {
     final header = alias(emailRecipients, 'folder_header');
     return existsQuery(
-          select(messageCollections)..where(
-            (entry) =>
-                entry.id.equalsExp(collectionId) & entry.active.equals(true),
-          ),
-        ) &
-        (_hasExplicitFolderMembership(collectionId, activeOnly: true) |
-            existsQuery(
-              select(header)..where(
-                (entry) =>
-                    entry.chatId.equalsExp(messages.chatId) &
-                    entry.messageId.equalsExp(messages.stanzaID) &
-                    _recipientRuleMembership(collectionId, header: entry),
-              ),
-            ) |
-            existsQuery(
-              select(privateContactRecords)..where(
-                (entry) =>
-                    entry.active.equals(true) &
-                    entry.folderCollectionId.equalsExp(collectionId) &
-                    (entry.addressKey.equalsExp(chats.peerJid.lower()) |
-                        entry.addressKey.equalsExp(chats.emailAddress.lower())),
-              ),
-            ));
+      select(header)..where(
+        (entry) =>
+            entry.chatId.equalsExp(messages.chatId) &
+            entry.messageId.equalsExp(messages.stanzaID) &
+            _recipientRuleMembership(collectionId, header: entry),
+      ),
+    );
   }
+
+  Expression<bool> _recipientFolderScope(Expression<String> collectionId) =>
+      existsQuery(
+        select(messageCollections)..where(
+          (entry) =>
+              entry.id.equalsExp(collectionId) & entry.active.equals(true),
+        ),
+      ) &
+      (_hasExplicitFolderMembership(collectionId, activeOnly: true) |
+          _matchesRecipientHeader(collectionId) |
+          _contactRuleMembership(collectionId));
 
   static String _recipientAddress(String value) {
     final address = validatedEmailAddress(value)?.toLowerCase();
@@ -312,6 +318,37 @@ WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
           ))
           .watch();
 
+  Expression<bool> _recipientMessageVisible({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<MessageTransport, Set<String>> ownedSenderAddresses,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) =>
+      chatsAccessor
+          ._requestExpression(
+            unknownSenderPolicy: unknownSenderPolicy,
+            ownedSenderAddresses: ownedSenderAddresses,
+            requestPlacements: requestPlacements,
+          )
+          .not() &
+      notExistsQuery(
+        select(emailBlocklist)..where(
+          (entry) =>
+              entry.ruleId.equalsExp(messages.senderJid.lower()) |
+              entry.ruleId.equalsExp(
+                const Constant(EmailBlockRule.mailboxPrefix) +
+                    chats.accountJid.lower() +
+                    const Constant(' ') +
+                    messages.senderJid.lower(),
+              ),
+        ),
+      ) &
+      messages.retracted.equals(false) &
+      messages.providerSpam.equals(false) &
+      messages.warning.equalsValue(MessageWarning.emailSpamQuarantined).not() &
+      chats.spam.equals(false) &
+      chats.hidden.equals(false);
+
   JoinedSelectStatement<HasResultSet, dynamic> _recipientMessages({
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
@@ -373,32 +410,11 @@ WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
       }
     }
     result.where(
-      chatsAccessor
-              ._requestExpression(
-                unknownSenderPolicy: unknownSenderPolicy,
-                ownedSenderAddresses: ownedSenderAddresses,
-                requestPlacements: requestPlacements,
-              )
-              .not() &
-          notExistsQuery(
-            select(emailBlocklist)..where(
-              (entry) =>
-                  entry.ruleId.equalsExp(messages.senderJid.lower()) |
-                  entry.ruleId.equalsExp(
-                    const Constant(EmailBlockRule.mailboxPrefix) +
-                        chats.accountJid.lower() +
-                        const Constant(' ') +
-                        messages.senderJid.lower(),
-                  ),
-            ),
-          ) &
-          messages.retracted.equals(false) &
-          messages.providerSpam.equals(false) &
-          messages.warning
-              .equalsValue(MessageWarning.emailSpamQuarantined)
-              .not() &
-          chats.spam.equals(false) &
-          chats.hidden.equals(false),
+      _recipientMessageVisible(
+        unknownSenderPolicy: unknownSenderPolicy,
+        ownedSenderAddresses: ownedSenderAddresses,
+        requestPlacements: requestPlacements,
+      ),
     );
     if (accountJid != null) {
       result.where(_recipientSearchAccount(accountJid));
@@ -698,58 +714,6 @@ LIMIT ?
             row.readTable(messageCollections).id,
       },
     );
-  }
-
-  Stream<Map<String, Set<String>>> watchRecipientRuleFolderChats({
-    UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
-    Map<({String accountJid, String peerJid}), ChatRequestPlacement>
-        requestPlacements =
-        const {},
-  }) {
-    final selection =
-        _recipientMessages(
-            includeFrom: true,
-            unknownSenderPolicy: unknownSenderPolicy,
-            ownedSenderAddresses: ownedSenderAddresses,
-            requestPlacements: requestPlacements,
-            includeMessageData: false,
-            additionalJoins: [
-              innerJoin(
-                recipientFolderRules,
-                recipientFolderRules.accountJid.equalsExp(chats.accountJid) &
-                    _ruleMatchesHeader(recipientFolderRules, emailRecipients),
-                useColumns: false,
-              ),
-              innerJoin(
-                messageCollections,
-                messageCollections.id.equalsExp(
-                      recipientFolderRules.collectionId,
-                    ) &
-                    messageCollections.active.equals(true),
-                useColumns: false,
-              ),
-            ],
-          )
-          ..where(
-            _isReceivedEmail &
-                recipientFolderRules.enabled.equals(true) &
-                recipientFolderRules.deleted.equals(false) &
-                _hasExplicitFolderMembership(
-                  recipientFolderRules.collectionId,
-                ).not(),
-          )
-          ..addColumns([recipientFolderRules.collectionId, chats.chatId])
-          ..groupBy([recipientFolderRules.collectionId, chats.chatId]);
-    return selection.watch().map((rows) {
-      final result = <String, Set<String>>{};
-      for (final row in rows) {
-        final collectionId = row.read(recipientFolderRules.collectionId)!;
-        final chatId = row.read(chats.chatId)!;
-        result.putIfAbsent(collectionId, () => {}).add(chatId);
-      }
-      return result;
-    });
   }
 
   Future<void> saveRecipientFolderRule(RecipientFolderRule rule) async {

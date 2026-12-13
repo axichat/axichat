@@ -267,7 +267,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 side: context.borderSide,
               ),
             ),
-            child: preview,
+            child: Padding(padding: EdgeInsets.all(spacing.s), child: preview),
           ),
       ],
     );

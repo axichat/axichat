@@ -7,6 +7,7 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/storage/models.dart' show SystemMessageCollection;
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/widgets.dart';
@@ -67,6 +68,7 @@ class ChatSessionProviders extends StatelessWidget {
         ),
         BlocProvider(
           create: (_) => FoldersCubit(
+            collectionId: SystemMessageCollection.important.id,
             xmppService: xmppService,
             emailService: emailService,
             chatId: chatId,

@@ -254,7 +254,6 @@ class _PdfPreviewState extends State<_PdfPreview> {
                 ),
               ),
             ),
-            SizedBox(height: spacing.s),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -275,6 +274,8 @@ class _PdfPreviewState extends State<_PdfPreview> {
                           initialPageNumber: pageNumber,
                           params: PdfViewerParams(
                             backgroundColor: context.colorScheme.background,
+                            sizeDelegateProvider:
+                                const PdfViewerSizeDelegateProviderSmart(),
                             layoutStrategy: SequentialPagesLayout(
                               margin: spacing.s,
                               spacing: spacing.s,
@@ -399,8 +400,7 @@ class _PdfPageReading extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final page = state.page;
-    return AxiModalSurface(
-      backgroundColor: context.colorScheme.background,
+    return Padding(
       padding: EdgeInsets.all(context.spacing.m),
       child: SingleChildScrollView(
         child: Column(

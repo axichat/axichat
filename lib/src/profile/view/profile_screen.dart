@@ -18,7 +18,6 @@ import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
-import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
@@ -102,10 +101,6 @@ class ProfileScreen extends StatelessWidget {
           BlocProvider.value(value: locate<ConnectivityCubit>()),
           BlocProvider(
             create: (context) =>
-                EmailContactImportCubit(emailService: emailService),
-          ),
-          BlocProvider(
-            create: (context) =>
                 EmailEncryptionCubit(emailService: emailService)
                   ..refreshActiveAccount(),
           ),
@@ -168,7 +163,7 @@ class _ProfileBodyState extends State<_ProfileBody>
       GlobalKey<NavigatorState>();
   final GlobalKey _settingsScrollKey = GlobalKey();
   final ScrollController _settingsScrollController = ScrollController();
-  final ValueNotifier<double> _settingsScrollOffset = ValueNotifier<double>(0);
+  final ValueNotifier<FocusNode?> _visibleSection = ValueNotifier(null);
   final SettingsSectionAnchors _settingsAnchors = SettingsSectionAnchors();
 
   @override
@@ -235,7 +230,7 @@ class _ProfileBodyState extends State<_ProfileBody>
   void dispose() {
     widget.onVisibilityChanged(false);
     _settingsScrollController.dispose();
-    _settingsScrollOffset.dispose();
+    _visibleSection.dispose();
     _settingsAnchors.dispose();
     super.dispose();
   }
@@ -313,14 +308,19 @@ class _ProfileBodyState extends State<_ProfileBody>
                 top: false,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final profileWideLayoutMinWidth =
-                        sizing.profileWideSidebarMaxWidth +
-                        sizing.profileWideSettingsMinWidth +
-                        spacing.m +
-                        (spacing.l * 2);
+                    final sidebarSpace =
+                        constraints.maxWidth -
+                        sizing.profileWideSettingsMinWidth -
+                        spacing.l * 2 -
+                        context.borderSide.width;
                     return _ProfileMainView(
-                      isWideLayout:
-                          constraints.maxWidth >= profileWideLayoutMinWidth,
+                      sidebarWidth:
+                          sidebarSpace < sizing.profileWideSidebarMinWidth
+                          ? null
+                          : sidebarSpace.clamp(
+                              sizing.profileWideSidebarMinWidth,
+                              sizing.profileWideSidebarMaxWidth,
+                            ),
                       connectivityState: connectivityState,
                       demoOffline: demoOffline,
                       applicationVersion: _applicationVersion,
@@ -329,7 +329,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                       settingsScrollKey: _settingsScrollKey,
                       settingsAnchors: _settingsAnchors,
                       settingsScrollController: _settingsScrollController,
-                      settingsScrollOffset: _settingsScrollOffset,
+                      visibleSection: _visibleSection,
                       linkedXmppAccountsAvailable:
                           widget.linkedXmppAccountsAvailable,
                       locate: widget.locate,
@@ -467,7 +467,7 @@ class _ProfilePageScaffold extends StatelessWidget {
 
 class _ProfileMainView extends StatelessWidget {
   const _ProfileMainView({
-    required this.isWideLayout,
+    required this.sidebarWidth,
     required this.connectivityState,
     required this.demoOffline,
     required this.applicationVersion,
@@ -476,13 +476,13 @@ class _ProfileMainView extends StatelessWidget {
     required this.settingsScrollKey,
     required this.settingsAnchors,
     required this.settingsScrollController,
-    required this.settingsScrollOffset,
+    required this.visibleSection,
     required this.linkedXmppAccountsAvailable,
     required this.locate,
     required this.onNavigate,
   });
 
-  final bool isWideLayout;
+  final double? sidebarWidth;
   final ConnectivityState connectivityState;
   final bool demoOffline;
   final String? applicationVersion;
@@ -491,7 +491,7 @@ class _ProfileMainView extends StatelessWidget {
   final Key settingsScrollKey;
   final SettingsSectionAnchors settingsAnchors;
   final ScrollController settingsScrollController;
-  final ValueNotifier<double> settingsScrollOffset;
+  final ValueNotifier<FocusNode?> visibleSection;
   final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
   final ValueChanged<ProfilePage> onNavigate;
@@ -505,6 +505,20 @@ class _ProfileMainView extends StatelessWidget {
         .state
         .endpointConfig
         .smtpEnabled;
+    final l10n = context.l10n;
+    final sections = [
+      (settingsAnchors.important, l10n.settingsSectionImportant),
+      (settingsAnchors.account, l10n.settingsSectionAccount),
+      (settingsAnchors.data, l10n.settingsSectionData),
+      (settingsAnchors.appearance, l10n.settingsSectionAppearance),
+      (settingsAnchors.notifications, l10n.settingsSectionNotifications),
+      (settingsAnchors.security, l10n.settingsSectionSecurity),
+      (settingsAnchors.chatPreferences, l10n.settingsSectionChats),
+      if (emailEnabled)
+        (settingsAnchors.emailPreferences, l10n.settingsSectionEmail),
+      (settingsAnchors.about, l10n.settingsSectionAbout),
+    ];
+    final isWideLayout = sidebarWidth != null;
     final card = _ProfileCardSection(
       connectivityState: connectivityState,
       demoOffline: demoOffline,
@@ -512,10 +526,15 @@ class _ProfileMainView extends StatelessWidget {
       locate: locate,
       onNavigate: onNavigate,
     );
-    final settings = NotificationListener<ScrollNotification>(
+    final settings = NotificationListener<Notification>(
       onNotification: (notification) {
-        if (notification.metrics.axis == Axis.vertical) {
-          settingsScrollOffset.value = notification.metrics.pixels;
+        final metrics = switch (notification) {
+          ScrollNotification(depth: 0, :final metrics) ||
+          ScrollMetricsNotification(depth: 0, :final metrics) => metrics,
+          _ => null,
+        };
+        if (isWideLayout && metrics != null && metrics.axis == Axis.vertical) {
+          _trackSection(metrics, sections);
         }
         return false;
       },
@@ -523,7 +542,7 @@ class _ProfileMainView extends StatelessWidget {
         key: settingsScrollKey,
         controller: settingsScrollController,
         padding: isWideLayout
-            ? EdgeInsets.only(top: spacing.m)
+            ? EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.m)
             : EdgeInsets.zero,
         child: FocusTraversalGroup(
           child: Column(
@@ -545,11 +564,7 @@ class _ProfileMainView extends StatelessWidget {
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const _ProfileStatusHeader(),
-                            SizedBox(height: spacing.s),
-                            card,
-                          ],
+                          children: [const UpdateStatusBanner(), card],
                         ),
                       ),
                     ),
@@ -558,14 +573,11 @@ class _ProfileMainView extends StatelessWidget {
                 SizedBox(height: spacing.s),
               ],
               Align(
-                alignment: Alignment.topCenter,
+                alignment: AlignmentDirectional.topStart,
                 child: ConstrainedBox(
-                  constraints: isWideLayout
-                      ? BoxConstraints(
-                          minWidth: sizing.profileWideSettingsMinWidth,
-                          maxWidth: sizing.profileCompactMaxWidth,
-                        )
-                      : const BoxConstraints(),
+                  constraints: BoxConstraints(
+                    maxWidth: sizing.desktopListMaxWidth,
+                  ),
                   child: _SettingsPanel(
                     showTopDivider: !isWideLayout,
                     isWideLayout: isWideLayout,
@@ -586,24 +598,12 @@ class _ProfileMainView extends StatelessWidget {
     if (!isWideLayout) {
       return settings;
     }
-    final sidebarPadding = EdgeInsets.symmetric(
-      horizontal: spacing.l,
-      vertical: spacing.m,
-    );
-    final jumpMenuPadding = EdgeInsetsDirectional.only(
-      start: spacing.l,
-      end: spacing.l,
-      top: spacing.m,
-      bottom: spacing.m,
-    );
+    final sidebarPadding = EdgeInsets.all(spacing.m);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: sizing.profileWideSidebarMaxWidth,
-            minWidth: sizing.profileWideSidebarMinWidth,
-          ),
+        SizedBox(
+          width: sidebarWidth,
           child: ColoredBox(
             color: sidebarColor,
             child: FocusTraversalGroup(
@@ -615,25 +615,15 @@ class _ProfileMainView extends StatelessWidget {
                       padding: sidebarPadding,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const _ProfileStatusHeader(),
-                          SizedBox(height: spacing.m),
-                          card,
-                          SizedBox(height: spacing.s),
-                        ],
+                        children: [const UpdateStatusBanner(), card],
                       ),
                     ),
-                    ShadSeparator.horizontal(
-                      thickness: context.borderSide.width,
-                      color: context.colorScheme.border,
-                    ),
+                    const AxiModalEdgeDivider(),
                     Padding(
-                      padding: jumpMenuPadding,
+                      padding: sidebarPadding,
                       child: _SettingsJumpMenu(
-                        anchors: settingsAnchors,
-                        emailEnabled: emailEnabled,
-                        scrollOffsetListenable: settingsScrollOffset,
-                        textAlign: TextAlign.right,
+                        sections: sections,
+                        visibleSection: visibleSection,
                       ),
                     ),
                   ],
@@ -649,6 +639,31 @@ class _ProfileMainView extends StatelessWidget {
         Expanded(child: settings),
       ],
     );
+  }
+
+  void _trackSection(
+    ScrollMetrics metrics,
+    List<(FocusNode, String)> sections,
+  ) {
+    if (metrics.maxScrollExtent > 0 && metrics.extentAfter == 0) {
+      visibleSection.value = sections.last.$1;
+      return;
+    }
+    FocusNode? current;
+    for (final (node, _) in sections) {
+      final heading = node.context?.findRenderObject();
+      if (heading is! RenderBox || !heading.attached || !heading.hasSize) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(heading);
+      if (viewport == null) continue;
+      if (viewport case RenderBox(hasSize: false)) continue;
+      if (viewport.getOffsetToReveal(heading, 0).offset > metrics.pixels) break;
+      current = node;
+    }
+    if (current != null || metrics.extentBefore == 0) {
+      visibleSection.value = current;
+    }
   }
 }
 
@@ -683,118 +698,101 @@ class _ProfileCardSection extends StatelessWidget {
         final subtitleStyle = context.textTheme.muted.copyWith(
           color: context.colorScheme.mutedForeground,
         );
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final spacing = context.spacing;
-            final sizing = context.sizing;
-            final headerSpacing = spacing.m;
-            final bool wideCard =
-                isWideLayout &&
-                constraints.maxWidth >= sizing.composeWindowMinWidth;
-            final double statusFieldMaxWidth = wideCard
-                ? sizing.profileHeaderWideMaxWidth
-                : sizing.profileHeaderCompactMaxWidth;
-            final header = Align(
-              alignment: Alignment.center,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: statusFieldMaxWidth),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _EditableAvatarButton(
-                      onTap: () => onNavigate(ProfilePage.avatar),
-                    ),
-                    SizedBox(width: headerSpacing),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Hero(
-                            tag: 'title',
+        final spacing = context.spacing;
+        final sizing = context.sizing;
+        final statusFieldMaxWidth = isWideLayout
+            ? sizing.profileHeaderWideMaxWidth
+            : sizing.profileHeaderCompactMaxWidth;
+        final header = Align(
+          alignment: isWideLayout
+              ? AlignmentDirectional.centerStart
+              : Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: statusFieldMaxWidth),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _EditableAvatarButton(
+                  onTap: () => onNavigate(ProfilePage.avatar),
+                ),
+                SizedBox(width: spacing.m),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Hero(
+                        tag: 'title',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: Text(
+                            profileState.username,
+                            style: usernameStyle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: spacing.xs),
+                      SelectionArea(
+                        child: AxiTooltip(
+                          builder: (_) => ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: sizing.menuMaxWidth,
+                            ),
+                            child: Text(
+                              l10n.profileJidDescription,
+                              textAlign: TextAlign.left,
+                            ),
+                          ),
+                          child: Hero(
+                            tag: 'subtitle',
                             child: Material(
                               color: Colors.transparent,
                               child: Text(
-                                profileState.username,
-                                style: usernameStyle,
-                                maxLines: 1,
+                                profileState.jid,
+                                style: subtitleStyle,
                                 overflow: TextOverflow.ellipsis,
+                                maxLines: 2,
                               ),
                             ),
                           ),
-                          SizedBox(height: spacing.xs),
-                          SelectionArea(
-                            child: AxiTooltip(
-                              builder: (_) => ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: sizing.menuMaxWidth,
-                                ),
-                                child: Text(
-                                  l10n.profileJidDescription,
-                                  textAlign: TextAlign.left,
-                                ),
-                              ),
-                              child: Hero(
-                                tag: 'subtitle',
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: Text(
-                                    profileState.jid,
-                                    style: subtitleStyle,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-            final Widget profileCard = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: spacing.s,
-              children: [
-                header,
-                SizedBox(height: spacing.s),
-                Align(
-                  alignment: Alignment.center,
-                  child: ConnectionStatusIndicators(
-                    xmppState: connectionState,
-                    emailState: _emailStateFor(
-                      connectivityState,
-                      demoOffline: demoOffline,
-                    ),
-                    emailEnabled: demoOffline
-                        ? true
-                        : connectivityState.emailEnabled,
-                    networkUnavailable: connectivityState.isNetworkUnavailable,
-                    showTransportLabels: true,
+                    ],
                   ),
                 ),
               ],
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: spacing.s,
-              children: [profileCard],
-            );
-          },
+            ),
+          ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing.m,
+          children: [
+            header,
+            Align(
+              alignment: isWideLayout
+                  ? AlignmentDirectional.centerStart
+                  : Alignment.center,
+              child: ConnectionStatusIndicators(
+                xmppState: connectionState,
+                emailState: _emailStateFor(
+                  connectivityState,
+                  demoOffline: demoOffline,
+                ),
+                emailEnabled: demoOffline
+                    ? true
+                    : connectivityState.emailEnabled,
+                networkUnavailable: connectivityState.isNetworkUnavailable,
+                showTransportLabels: true,
+              ),
+            ),
+          ],
         );
       },
     );
   }
-}
-
-class _ProfileStatusHeader extends StatelessWidget {
-  const _ProfileStatusHeader();
-
-  @override
-  Widget build(BuildContext context) => const UpdateStatusBanner();
 }
 
 class _EditableAvatarButton extends StatefulWidget {
@@ -966,74 +964,33 @@ class _SettingsPanel extends StatelessWidget {
 
 class _SettingsJumpMenu extends StatelessWidget {
   const _SettingsJumpMenu({
-    required this.anchors,
-    required this.emailEnabled,
-    required this.scrollOffsetListenable,
-    required this.textAlign,
+    required this.sections,
+    required this.visibleSection,
   });
 
-  final SettingsSectionAnchors anchors;
-  final bool emailEnabled;
-  final ValueListenable<double> scrollOffsetListenable;
-  final TextAlign textAlign;
+  final List<(FocusNode, String)> sections;
+  final ValueListenable<FocusNode?> visibleSection;
 
   @override
   Widget build(BuildContext context) {
-    final sectionNodes = <FocusNode>[
-      anchors.important,
-      anchors.account,
-      anchors.data,
-      anchors.appearance,
-      anchors.notifications,
-      anchors.security,
-      anchors.chatPreferences,
-      if (emailEnabled) anchors.emailPreferences,
-      anchors.about,
-    ];
-    final sectionLabels = <String>[
-      context.l10n.settingsSectionImportant,
-      context.l10n.settingsSectionAccount,
-      context.l10n.settingsSectionData,
-      context.l10n.settingsSectionAppearance,
-      context.l10n.settingsSectionNotifications,
-      context.l10n.settingsSectionSecurity,
-      context.l10n.settingsSectionChats,
-      if (emailEnabled) context.l10n.settingsSectionEmail,
-      context.l10n.settingsSectionAbout,
-    ];
-    final Alignment menuAlignment = switch (textAlign) {
-      TextAlign.right => Alignment.centerRight,
-      TextAlign.center => Alignment.center,
-      _ => Alignment.centerLeft,
-    };
-    return LayoutBuilder(
-      builder: (context, constraints) => ValueListenableBuilder<double>(
-        valueListenable: scrollOffsetListenable,
-        builder: (context, scrollOffset, child) {
-          final int selectedIndex = _resolveSelectedIndex(
-            scrollOffset,
-            sectionNodes,
-          );
-          return Align(
-            alignment: menuAlignment,
-            child: IntrinsicWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: context.spacing.xs,
-                children: [
-                  for (final entry in sectionLabels.indexed)
-                    _SettingsJumpLink(
-                      label: entry.$2,
-                      onTap: () => _jumpTo(context, sectionNodes[entry.$1]),
-                      textAlign: textAlign,
-                      selected: selectedIndex == entry.$1,
-                    ),
-                ],
+    return ValueListenableBuilder<FocusNode?>(
+      valueListenable: visibleSection,
+      builder: (context, current, child) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.xs,
+          children: [
+            for (final (node, label) in sections)
+              AxiListButton(
+                selected: current == null
+                    ? node == sections.first.$1
+                    : current == node,
+                onPressed: () => _jumpTo(context, node),
+                child: Text(label),
               ),
-            ),
-          );
-        },
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -1048,63 +1005,6 @@ class _SettingsJumpMenu extends StatelessWidget {
           ? Duration.zero
           : baseAnimationDuration,
       curve: _profileFadeCurve,
-    );
-  }
-
-  int _resolveSelectedIndex(double scrollOffset, List<FocusNode> nodes) {
-    final double currentOffset = scrollOffset.clamp(0, double.infinity);
-    const double sectionThreshold = 2 / 3;
-    int selectedIndex = 0;
-    for (final entry in nodes.indexed) {
-      if (entry.$1 == nodes.length - 1) {
-        break;
-      }
-      final RenderObject? renderObject = entry.$2.context?.findRenderObject();
-      if (renderObject is! RenderBox || !renderObject.hasSize) {
-        continue;
-      }
-      final viewport = RenderAbstractViewport.maybeOf(renderObject);
-      if (viewport == null) {
-        continue;
-      }
-      if (viewport case RenderBox(hasSize: false)) {
-        continue;
-      }
-      final double revealOffset = viewport
-          .getOffsetToReveal(renderObject, 0)
-          .offset;
-      final double thresholdOffset =
-          revealOffset + renderObject.size.height * sectionThreshold;
-      if (currentOffset >= thresholdOffset) {
-        selectedIndex = entry.$1 + 1;
-      } else {
-        break;
-      }
-    }
-    return selectedIndex;
-  }
-}
-
-class _SettingsJumpLink extends StatelessWidget {
-  const _SettingsJumpLink({
-    required this.label,
-    required this.onTap,
-    required this.textAlign,
-    required this.selected,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final TextAlign textAlign;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiListButton(
-      selected: selected,
-      foregroundColor: context.colorScheme.mutedForeground,
-      onPressed: onTap,
-      child: Text(label, textAlign: textAlign),
     );
   }
 }

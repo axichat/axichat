@@ -44,7 +44,6 @@ Future<void> showBlocklistAddSheet(BuildContext context, {String? address}) {
     context: context,
     isScrollControlled: true,
     preferDialogOnMobile: true,
-    useRootNavigator: false,
     surfacePadding: EdgeInsets.zero,
     builder: (sheetContext) {
       return MultiBlocProvider(

@@ -17,6 +17,7 @@ import 'package:axichat/src/calendar/bloc/guest/guest_calendar_bloc.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/chat/view/chat.dart' show ChatBackController;
 import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/capability.dart';
@@ -180,6 +181,10 @@ class _AxichatState extends State<Axichat> {
         RepositoryProvider.value(value: _reminderController),
         RepositoryProvider<SystemShareTargetService>(
           create: (context) => SystemShareTargetService(),
+        ),
+        RepositoryProvider<ChatBackController>(
+          create: (_) => ChatBackController(),
+          dispose: (controller) => controller.dispose(),
         ),
         RepositoryProvider<ComposerHandoffQueue>(
           create: (context) => ComposerHandoffQueue(),
@@ -576,6 +581,9 @@ class _AxichatState extends State<Axichat> {
                     ),
                     BlocProvider(
                       create: (context) => ChatsCubit(
+                        prepareChatSwitch: context
+                            .read<ChatBackController>()
+                            .prepareSwitch,
                         xmppService: context.read<XmppService>(),
                         emailService:
                             context
@@ -819,7 +827,9 @@ class MaterialAxichat extends StatefulWidget {
     final baseSizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
     final sizing = baseSizing.copyWith(
       iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
-      chatTileMinHeight: 56,
+      chatTileMinHeight: env.isDesktopPlatform
+          ? baseSizing.chatTileMinHeight
+          : 56,
       buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
       popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
       popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
@@ -2206,6 +2216,21 @@ class ToggleCalendarIntent extends Intent {
 
 class OpenFindActionIntent extends Intent {
   const OpenFindActionIntent();
+}
+
+class BlockWindowShortcuts extends StatelessWidget {
+  const BlockWindowShortcuts({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Actions(
+    actions: {
+      ComposeIntent: DoNothingAction(),
+      ToggleSearchIntent: DoNothingAction(),
+      OpenFindActionIntent: DoNothingAction(),
+      ToggleCalendarIntent: DoNothingAction(),
+    },
+    child: child,
+  );
 }
 
 class _ShortcutBindings extends StatelessWidget {

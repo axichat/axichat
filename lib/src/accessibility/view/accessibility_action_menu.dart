@@ -16,7 +16,6 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart'
     show AxiDisabledActionFeedback;
-import 'package:axichat/src/common/ui/ui.dart' as axi_ui;
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -33,7 +32,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:equatable/equatable.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -235,7 +233,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
             purpose: AccessibilityFlowPurpose.reviewUnread,
           ),
           icon: Icons.mark_chat_unread_outlined,
-          badge: totalUnread > 0 ? totalUnread.toString() : null,
+          badge: totalUnread > 0 ? totalUnread : null,
           highlight:
               totalUnread > 0 &&
               !state.dismissedHighlights.contains(summaryDismissId),
@@ -264,9 +262,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
           icon: contact.isGroup
               ? Icons.groups_2_outlined
               : Icons.chat_bubble_outline,
-          badge: contact.unreadCount > 0
-              ? contact.unreadCount.toString()
-              : null,
+          badge: contact.unreadCount > 0 ? contact.unreadCount : null,
         ),
       )
       .toList();
@@ -374,9 +370,7 @@ List<AccessibilityMenuSection> _contactSectionsFor(
                   contact: contact,
                 ),
           icon: contact.isGroup ? Icons.groups_outlined : Icons.person_outline,
-          badge: contact.unreadCount > 0
-              ? contact.unreadCount.toString()
-              : null,
+          badge: contact.unreadCount > 0 ? contact.unreadCount : null,
         ),
       )
       .toList();
@@ -419,7 +413,7 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
         contact: contact,
       ),
       icon: Icons.mark_chat_unread_outlined,
-      badge: contact.unreadCount.toString(),
+      badge: contact.unreadCount,
       highlight: !state.dismissedHighlights.contains(dismissId),
       dismissId: dismissId,
     );
@@ -724,68 +718,17 @@ String? _attachmentLabelFor(
 
 String _messageId(Message message) => message.stanzaID;
 
-class AccessibilityActionMenu extends StatefulWidget {
+class AccessibilityActionMenu extends StatelessWidget {
   const AccessibilityActionMenu({super.key});
-
-  @override
-  State<AccessibilityActionMenu> createState() =>
-      _AccessibilityActionMenuState();
-}
-
-class _AccessibilityActionMenuState extends State<AccessibilityActionMenu> {
-  bool Function(KeyEvent event)? _globalShortcutHandler;
-
-  @override
-  void initState() {
-    super.initState();
-    _globalShortcutHandler = _handleGlobalShortcut;
-    HardwareKeyboard.instance.addHandler(_globalShortcutHandler!);
-  }
-
-  @override
-  void dispose() {
-    final handler = _globalShortcutHandler;
-    if (handler != null) {
-      HardwareKeyboard.instance.removeHandler(handler);
-    }
-    super.dispose();
-  }
-
-  bool _handleGlobalShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent) return false;
-    if (event.logicalKey != LogicalKeyboardKey.keyK) return false;
-    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
-    final hasMeta =
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight) ||
-        pressed.contains(LogicalKeyboardKey.meta);
-    final hasControl =
-        pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.control);
-    if (!hasMeta && !hasControl) return false;
-    final locate = context.read;
-    locate<AccessibilityActionBloc>().add(const AccessibilityMenuOpened());
-    return true;
-  }
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<AccessibilityActionBloc, AccessibilityActionState>(
       builder: (context, state) {
-        const duration = baseAnimationDuration;
-        return IgnorePointer(
-          ignoring: !state.visible,
-          child: AnimatedOpacity(
-            opacity: state.visible ? 1 : 0,
-            duration: duration,
-            curve: Curves.easeInOutCubic,
-            child: state.visible
-                ? BlockSemantics(
-                    blocking: true,
-                    child: _AccessibilityMenuScaffold(data: state),
-                  )
-                : const SizedBox.shrink(),
+        if (!state.visible) return const SizedBox.shrink();
+        return BlockSemantics(
+          child: BlockWindowShortcuts(
+            child: _AccessibilityMenuScaffold(data: state),
           ),
         );
       },
@@ -826,10 +769,9 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     with WidgetsBindingObserver {
   final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'accessibility_menu_scope',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
-  final GlobalKey<_AccessibilitySectionListState> _sectionsListKey =
-      GlobalKey();
-  final GlobalKey<_AccessibilitySectionListState> _actionsListKey = GlobalKey();
+  final _listKey = GlobalKey<_AccessibilitySectionListState>();
   final GlobalKey<_MessageCarouselState> _messageCarouselKey = GlobalKey();
   final GlobalKey _legendGroupKey = GlobalKey(debugLabel: 'legend_group');
   final GlobalKey _composerGroupKey = GlobalKey(debugLabel: 'composer_group');
@@ -856,24 +798,16 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   final TextEditingController _composerController = TextEditingController();
   FocusNode? _restoreFocusNode;
   Object? _lastFocusedGroup;
-  bool _wasVisible = false;
   bool _isEditingText = false;
   String? _lastAnnouncedStep;
-  bool Function(KeyEvent event)? _menuShortcutHandler;
 
   @override
   void initState() {
     super.initState();
     _menuState = _AccessibilityMenuState.initial(widget.data);
-    _isEditingText = _isTextInputFocused();
+    _restoreFocusNode = FocusManager.instance.primaryFocus;
     FocusManager.instance.addListener(_handleFocusChange);
-    _menuShortcutHandler = _handleMenuShortcut;
-    HardwareKeyboard.instance.addHandler(_menuShortcutHandler!);
-    _wasVisible = state.visible;
-    if (_wasVisible) {
-      _restoreFocusNode = FocusManager.instance.primaryFocus;
-      _scheduleInitialFocus();
-    }
+    _scheduleInitialFocus();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -924,33 +858,14 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }
 
   void _handleStateChange(_AccessibilityMenuState previous) {
-    if (state.visible && !_wasVisible) {
-      _restoreFocusNode = FocusManager.instance.primaryFocus;
+    if (previous.currentEntry.kind != state.currentEntry.kind ||
+        previous.currentEntry.conversationId !=
+            state.currentEntry.conversationId ||
+        previous.myJid != state.myJid) {
       _lastFocusedGroup = null;
-      _scheduleInitialFocus();
-      _announceStepChange();
-    } else if (!state.visible && _wasVisible) {
-      _focusScopeNode.unfocus();
-      final previous = _restoreFocusNode;
-      _restoreFocusNode = null;
-      _lastFocusedGroup = null;
-      if (previous != null &&
-          previous.context != null &&
-          previous.canRequestFocus) {
-        previous.requestFocus();
-      }
-      _lastAnnouncedStep = null;
-    }
-    if (state.currentEntry != previous.currentEntry && state.visible) {
-      _scheduleInitialFocus();
-    }
-    final addedMessageSection =
-        !_hasMessageSection(previous) && _hasMessageSection(state);
-    if (state.visible && addedMessageSection) {
       _scheduleInitialFocus();
     }
     _announceStepChange();
-    _wasVisible = state.visible;
   }
 
   void _closeMenu() {
@@ -1644,10 +1559,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   @override
   void dispose() {
-    final handler = _menuShortcutHandler;
-    if (handler != null) {
-      HardwareKeyboard.instance.removeHandler(handler);
-    }
     FocusManager.instance.removeListener(_handleFocusChange);
     WidgetsBinding.instance.removeObserver(this);
     _shortcutLegendFocusNode.dispose();
@@ -1655,6 +1566,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _composerFocusNode.dispose();
     _newContactFocusNode.dispose();
     _actionsFocusNode.dispose();
+    final opener = _restoreFocusNode;
+    if (_focusScopeNode.hasFocus &&
+        opener?.context?.mounted == true &&
+        opener!.canRequestFocus) {
+      opener.requestFocus();
+    }
     _focusScopeNode.dispose();
     _scrollController.dispose();
     _composerController.dispose();
@@ -1680,25 +1597,14 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       LogicalKeyboardKey.arrowUp,
       shift: true,
     );
-    final nextGroupKeySet = LogicalKeySet(
-      LogicalKeyboardKey.shift,
-      LogicalKeyboardKey.arrowDown,
-    );
-    final previousGroupKeySet = LogicalKeySet(
-      LogicalKeyboardKey.shift,
-      LogicalKeyboardKey.arrowUp,
-    );
     const nextItemActivator = SingleActivator(LogicalKeyboardKey.arrowDown);
     const previousItemActivator = SingleActivator(LogicalKeyboardKey.arrowUp);
     const firstItemActivator = SingleActivator(LogicalKeyboardKey.home);
     const lastItemActivator = SingleActivator(LogicalKeyboardKey.end);
-    const activateItemActivator = SingleActivator(LogicalKeyboardKey.enter);
     final shortcuts = <ShortcutActivator, Intent>{
       escapeActivator: const _AccessibilityDismissIntent(),
       nextGroupActivator: const _NextGroupIntent(),
       previousGroupActivator: const _PreviousGroupIntent(),
-      nextGroupKeySet: const _NextGroupIntent(),
-      previousGroupKeySet: const _PreviousGroupIntent(),
       if (!_isEditingText) ...{
         nextItemActivator: const _NextItemIntent(),
         previousItemActivator: const _PreviousItemIntent(),
@@ -1706,9 +1612,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         lastItemActivator: const _LastItemIntent(),
       },
     };
-    final scrimColor = context.colorScheme.foreground.withValues(
-      alpha: context.motion.tapFocusAlpha + context.motion.tapHoverAlpha,
-    );
     return _AccessibilityMenuScope(
       owner: this,
       state: state,
@@ -1717,7 +1620,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
           Positioned.fill(
             child: GestureDetector(
               onTap: () => _closeMenu(),
-              child: ColoredBox(color: scrimColor),
+              child: ColoredBox(color: context.dialogBarrierColor),
             ),
           ),
           SafeArea(
@@ -1755,7 +1658,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                           _messageCarousel?.firstMessage();
                           return null;
                         }
-                        _withList((list) => list.focusFirstItem());
                         return null;
                       },
                     ),
@@ -1765,16 +1667,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                           _messageCarousel?.lastMessage();
                           return null;
                         }
-                        _withList((list) => list.focusLastItem());
-                        return null;
-                      },
-                    ),
-                    _ActivateItemIntent: CallbackAction<_ActivateItemIntent>(
-                      onInvoke: (_) {
-                        if (_currentGroup() == _messageCarouselKey) {
-                          return null;
-                        }
-                        _withList((list) => list.activateFocused());
                         return null;
                       },
                     ),
@@ -1830,70 +1722,42 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                             ),
                                           ),
                                           Expanded(
-                                            child: LayoutBuilder(
-                                              builder: (context, bodyConstraints) => Scrollbar(
-                                                controller: _scrollController,
-                                                child: SingleChildScrollView(
-                                                  controller: _scrollController,
-                                                  physics:
-                                                      const ClampingScrollPhysics(),
-                                                  padding: EdgeInsets.all(
-                                                    spacing.m,
-                                                  ),
-                                                  clipBehavior: Clip.hardEdge,
-                                                  child: ConstrainedBox(
-                                                    constraints: BoxConstraints(
-                                                      minHeight: bodyConstraints
-                                                          .maxHeight,
+                                            child: FocusTraversalGroup(
+                                              policy: OrderedTraversalPolicy(),
+                                              child: _AccessibilityChatScope(
+                                                state: state,
+                                                builder: (context, chatState) =>
+                                                    _AccessibilityActionContent(
+                                                      state: state,
+                                                      chatState: chatState,
+                                                      listKey: _listKey,
+                                                      legendFocusNode:
+                                                          _shortcutLegendFocusNode,
+                                                      messageFocusNode:
+                                                          _messageFocusNode,
+                                                      composerFocusNode:
+                                                          _composerFocusNode,
+                                                      newContactFocusNode:
+                                                          _newContactFocusNode,
+                                                      legendGroupKey:
+                                                          _legendGroupKey,
+                                                      messageCarouselKey:
+                                                          _messageCarouselKey,
+                                                      composerGroupKey:
+                                                          _composerGroupKey,
+                                                      actionsGroupKey:
+                                                          _actionsGroupKey,
+                                                      actionsFocusNode:
+                                                          _actionsFocusNode,
+                                                      newContactGroupKey:
+                                                          _newContactGroupKey,
+                                                      scrollController:
+                                                          _scrollController,
+                                                      nextGroupActivator:
+                                                          nextGroupActivator,
+                                                      previousGroupActivator:
+                                                          previousGroupActivator,
                                                     ),
-                                                    child: FocusTraversalGroup(
-                                                      policy:
-                                                          OrderedTraversalPolicy(),
-                                                      child: _AccessibilityChatScope(
-                                                        state: state,
-                                                        builder: (context, chatState) => _AccessibilityActionContent(
-                                                          state: state,
-                                                          chatState: chatState,
-                                                          sectionsListKey:
-                                                              _sectionsListKey,
-                                                          actionsListKey:
-                                                              _actionsListKey,
-                                                          enableActivationShortcut:
-                                                              !_isEditingText,
-                                                          legendFocusNode:
-                                                              _shortcutLegendFocusNode,
-                                                          messageFocusNode:
-                                                              _messageFocusNode,
-                                                          composerFocusNode:
-                                                              _composerFocusNode,
-                                                          newContactFocusNode:
-                                                              _newContactFocusNode,
-                                                          legendGroupKey:
-                                                              _legendGroupKey,
-                                                          messageCarouselKey:
-                                                              _messageCarouselKey,
-                                                          composerGroupKey:
-                                                              _composerGroupKey,
-                                                          actionsGroupKey:
-                                                              _actionsGroupKey,
-                                                          actionsFocusNode:
-                                                              _actionsFocusNode,
-                                                          newContactGroupKey:
-                                                              _newContactGroupKey,
-                                                          viewportHeight:
-                                                              bodyConstraints
-                                                                  .maxHeight,
-                                                          activateItemActivator:
-                                                              activateItemActivator,
-                                                          nextGroupActivator:
-                                                              nextGroupActivator,
-                                                          previousGroupActivator:
-                                                              previousGroupActivator,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
                                               ),
                                             ),
                                           ),
@@ -1918,25 +1782,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     );
   }
 
-  void _withList(void Function(_AccessibilitySectionListState list) action) {
-    final group = _currentGroup();
-    final list = _listForGroup(group);
-    if (list == null || list.isEditingText) return;
-    action(list);
-  }
-
   _MessageCarouselState? get _messageCarousel =>
       _messageCarouselKey.currentState;
-
-  _AccessibilitySectionListState? _listForGroup(Object? group) {
-    if (group == _actionsListKey) {
-      return _actionsListKey.currentState;
-    }
-    if (group == _sectionsListKey) {
-      return _sectionsListKey.currentState;
-    }
-    return null;
-  }
 
   void _handleDirectionalMove({required bool forward}) {
     final current = _currentGroup();
@@ -1963,9 +1810,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       _moveWithinGroup(_legendGroupKey, forward: forward);
       return;
     }
-    _withList(
-      (list) => forward ? list.focusNextItem() : list.focusPreviousItem(),
-    );
   }
 
   void _moveWithinGroup(GlobalKey key, {required bool forward}) {
@@ -2010,13 +1854,13 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       order.add(_actionsGroupKey);
     }
     if (isConversation && hasSections) {
-      order.add(_actionsListKey);
+      order.add(_listKey);
     }
     if (hasNewContact) {
       order.add(_newContactGroupKey);
     }
     if (!isConversation && hasSections) {
-      order.add(_sectionsListKey);
+      order.add(_listKey);
     }
     return order;
   }
@@ -2045,7 +1889,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   void _focusGroup(Object group) {
     _lastFocusedGroup = group;
-    _focusScopeNode.requestFocus();
     if (group == _legendGroupKey) {
       _shortcutLegendFocusNode.requestFocus();
     } else if (group == _messageCarouselKey) {
@@ -2054,47 +1897,18 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       _composerFocusNode.requestFocus();
     } else if (group == _actionsGroupKey) {
       _actionsFocusNode.requestFocus();
-    } else if (group == _actionsListKey) {
-      _actionsListKey.currentState?.focusInitial(fallbackIndex: 0);
     } else if (group == _newContactGroupKey) {
       _newContactFocusNode.requestFocus();
-    } else if (group == _sectionsListKey) {
-      _sectionsListKey.currentState?.focusInitial();
-    } else {
-      return;
+    } else if (group == _listKey) {
+      _listKey.currentState?.focusCurrent();
     }
-    _scrollGroupIntoView(group);
   }
 
-  void _scrollGroupIntoView(Object group) {
-    final context = _groupContext(group);
-    if (context == null) return;
-    _ensureVisible(context);
-  }
-
-  BuildContext? _groupContext(Object group) {
-    if (group is GlobalKey) {
-      return group.currentContext;
-    }
-    return null;
-  }
-
-  Object? _currentGroup() {
-    final focus = FocusManager.instance.primaryFocus;
-    final focusContext = focus?.context;
-    if (focusContext == null) return null;
-    return _AccessibilityGroupMarker.maybeOf(focusContext);
-  }
-
-  bool _hasMessageSection(_AccessibilityMenuState state) => _sectionsFor(
-    context,
-    state,
-  ).any((section) => section.id == 'chat-messages');
+  Object? _currentGroup() => _AccessibilityGroupMarker.maybeOfFocus();
 
   void _scheduleInitialFocus() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _focusScopeNode.requestFocus();
       final groups = _groupOrder();
       Object? target =
           _lastFocusedGroup != null && groups.contains(_lastFocusedGroup)
@@ -2112,45 +1926,15 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }
 
   void _handleFocusChange() {
-    final editing = _isTextInputFocused();
-    if (!mounted) return;
-    if (editing != _isEditingText) {
-      setState(() {
-        _isEditingText = editing;
-      });
-    }
+    if (!mounted || !_focusScopeNode.hasFocus) return;
     final primary = FocusManager.instance.primaryFocus;
-    final primaryContext = primary?.context;
-    if (state.visible && primaryContext != null) {
-      _ensureVisible(primaryContext);
+    if (primary == null || primary.context?.mounted != true) return;
+    if (primary.isTextInputFocused != _isEditingText) {
+      setState(() => _isEditingText = primary.isTextInputFocused);
     }
-    if (state.visible &&
-        (primary == null || primary.context == null) &&
-        _groupOrder().isNotEmpty) {
-      _scheduleInitialFocus();
+    if (_currentGroup() != _listKey) {
+      primary.context?.findRenderObject()?.showOnScreen();
     }
-  }
-
-  bool _handleMenuShortcut(KeyEvent event) {
-    if (!state.visible ||
-        event is! KeyDownEvent ||
-        ModalRoute.isCurrentOf(context) == false) {
-      return false;
-    }
-    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
-    final hasShift =
-        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-        pressed.contains(LogicalKeyboardKey.shiftRight) ||
-        pressed.contains(LogicalKeyboardKey.shift);
-    if (hasShift && event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      _focusNextGroup();
-      return true;
-    }
-    if (hasShift && event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      _focusPreviousGroup();
-      return true;
-    }
-    return false;
   }
 
   void _announceStepChange() {
@@ -2169,33 +1953,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     });
   }
 
-  void _ensureVisible(BuildContext context) {
-    final scrollable = Scrollable.maybeOf(context);
-    if (scrollable == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !state.visible) return;
-      Scrollable.ensureVisible(
-        context,
-        duration: baseAnimationDuration,
-        curve: Curves.easeInOutCubic,
-        alignment: 0.1,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-      );
-    });
-  }
-
   String? _stepLabel(_AccessibilityStepEntry entry) =>
       _stepLabelFor(context, entry);
-}
-
-bool _isTextInputFocused() {
-  final focus = FocusManager.instance.primaryFocus;
-  final focusContext = focus?.context;
-  if (focusContext == null) return false;
-  if (!focusContext.mounted) return false;
-  final focusedWidget = focusContext.widget;
-  return focusedWidget is widgets.EditableText ||
-      focusedWidget is axi_ui.EditableText;
 }
 
 class _AccessibilityGroupMarker extends InheritedWidget {
@@ -2203,9 +1962,13 @@ class _AccessibilityGroupMarker extends InheritedWidget {
 
   final Object group;
 
-  static Object? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_AccessibilityGroupMarker>()
-      ?.group;
+  static Object? maybeOfFocus() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return null;
+    return context
+        .getInheritedWidgetOfExactType<_AccessibilityGroupMarker>()
+        ?.group;
+  }
 
   @override
   bool updateShouldNotify(covariant _AccessibilityGroupMarker oldWidget) =>
@@ -2302,9 +2065,7 @@ class _AccessibilityActionContent extends StatelessWidget {
   const _AccessibilityActionContent({
     required this.state,
     required this.chatState,
-    required this.sectionsListKey,
-    required this.actionsListKey,
-    required this.enableActivationShortcut,
+    required this.listKey,
     required this.legendFocusNode,
     required this.messageFocusNode,
     required this.composerFocusNode,
@@ -2315,17 +2076,14 @@ class _AccessibilityActionContent extends StatelessWidget {
     required this.actionsGroupKey,
     required this.actionsFocusNode,
     required this.newContactGroupKey,
-    required this.viewportHeight,
-    required this.activateItemActivator,
+    required this.scrollController,
     required this.nextGroupActivator,
     required this.previousGroupActivator,
   });
 
   final _AccessibilityMenuState state;
   final AccessibilityChatState? chatState;
-  final GlobalKey<_AccessibilitySectionListState> sectionsListKey;
-  final GlobalKey<_AccessibilitySectionListState> actionsListKey;
-  final bool enableActivationShortcut;
+  final GlobalKey<_AccessibilitySectionListState> listKey;
   final FocusNode legendFocusNode;
   final FocusNode messageFocusNode;
   final FocusNode composerFocusNode;
@@ -2336,8 +2094,7 @@ class _AccessibilityActionContent extends StatelessWidget {
   final GlobalKey composerGroupKey;
   final GlobalKey actionsGroupKey;
   final GlobalKey newContactGroupKey;
-  final double viewportHeight;
-  final ShortcutActivator activateItemActivator;
+  final ScrollController scrollController;
   final ShortcutActivator nextGroupActivator;
   final ShortcutActivator previousGroupActivator;
 
@@ -2399,11 +2156,6 @@ class _AccessibilityActionContent extends StatelessWidget {
         : sections.where((section) => section.id != 'chat-messages').toList();
     final hasMessages = messageSections.isNotEmpty;
     final hasSections = actionSections.isNotEmpty;
-    final conversationListHeight = _conversationListHeight(
-      viewportHeight,
-      context.sizing,
-    );
-    final rootListHeight = _rootListHeight(viewportHeight, context.sizing);
     const statusOrder = NumericFocusOrder(1);
     const legendOrder = NumericFocusOrder(2);
     const messagesOrder = NumericFocusOrder(3);
@@ -2433,167 +2185,147 @@ class _AccessibilityActionContent extends StatelessWidget {
             ? context.l10n.draftPartialSendNotice
             : null);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FocusTraversalOrder(
-          order: legendOrder,
-          child: _AccessibilityGroupMarker(
-            group: legendGroupKey,
-            child: _KeyboardShortcutLegend(
-              firstEntryFocusNode: legendFocusNode,
-              groupKey: legendGroupKey,
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0) {
+          listKey.currentState?.revealAfterResize(
+            notification.metrics.viewportDimension,
+          );
+        }
+        return false;
+      },
+      child: Scrollbar(
+        controller: scrollController,
+        child: CustomScrollView(
+          controller: scrollController,
+          physics: const ClampingScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.all(spacing.m),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FocusTraversalOrder(
+                      order: legendOrder,
+                      child: _AccessibilityGroupMarker(
+                        group: legendGroupKey,
+                        child: _KeyboardShortcutLegend(
+                          firstEntryFocusNode: legendFocusNode,
+                          groupKey: legendGroupKey,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: spacing.s),
+                    if (bannerStatus != null)
+                      FocusTraversalOrder(
+                        order: statusOrder,
+                        child: _AccessibilityBanner(
+                          message: bannerStatus,
+                          color: context.colorScheme.card,
+                          foreground: statusForeground,
+                          icon: Icons.check_circle,
+                        ),
+                      ),
+                    if (bannerError != null)
+                      FocusTraversalOrder(
+                        order: statusOrder,
+                        child: _AccessibilityBanner(
+                          message: bannerError,
+                          color: context.colorScheme.destructive.withValues(
+                            alpha: context.motion.tapHoverAlpha,
+                          ),
+                          foreground: context.colorScheme.destructive,
+                          icon: Icons.error_outline,
+                        ),
+                      ),
+                    if (bannerStatus != null || bannerError != null)
+                      SizedBox(height: spacing.s),
+                    if (messageSection != null)
+                      FocusTraversalOrder(
+                        order: messagesOrder,
+                        child: _AccessibilityGroupMarker(
+                          group: messageCarouselKey,
+                          child: _MessageCarousel(
+                            key: messageCarouselKey,
+                            section: messageSection,
+                            chat: chatState?.chat,
+                            focusNode: messageFocusNode,
+                            initialIndex: messageInitialIndex(
+                              messageSection.items,
+                              activeUnreadCount(
+                                _activeConversationIdFor(state.currentEntry),
+                                currentRecipients,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (hasMessages) SizedBox(height: spacing.s),
+                    if (hasComposer)
+                      _AccessibilityComposerSurface(
+                        state: state,
+                        enabled: !state.busy,
+                        composerOrder: composerOrder,
+                        actionsOrder: actionsOrder,
+                        composerFocusNode: composerFocusNode,
+                        actionsFocusNode: actionsFocusNode,
+                        composerGroupKey: composerGroupKey,
+                        actionsGroupKey: actionsGroupKey,
+                        nextGroupActivator: nextGroupActivator,
+                        previousGroupActivator: previousGroupActivator,
+                      ),
+                    if (hasNewContact)
+                      FocusTraversalOrder(
+                        order: newContactOrder,
+                        child: _AccessibilityGroupMarker(
+                          group: newContactGroupKey,
+                          child: _NewContactSection(
+                            state: state,
+                            focusNode: newContactFocusNode,
+                            groupKey: newContactGroupKey,
+                            nextGroupActivator: nextGroupActivator,
+                            previousGroupActivator: previousGroupActivator,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (hasSections)
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  left: spacing.m,
+                  right: spacing.m,
+                  bottom: spacing.m,
+                ),
+                sliver: FocusTraversalOrder(
+                  order: isConversation ? actionsListOrder : sectionsOrder,
+                  child: _AccessibilityGroupMarker(
+                    group: listKey,
+                    child: _AccessibilitySectionList(
+                      sections: actionSections,
+                      headerLabel: headerTitle,
+                      autofocus: !isConversation,
+                      key: listKey,
+                      scrollController: scrollController,
+                    ),
+                  ),
+                ),
+              )
+            else if (!isConversation && !hasNewContact)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(context.l10n.accessibilityNoActionsAvailable),
+                ),
+              ),
+          ],
         ),
-        SizedBox(height: spacing.s),
-        if (bannerStatus != null)
-          FocusTraversalOrder(
-            order: statusOrder,
-            child: _AccessibilityBanner(
-              message: bannerStatus,
-              color: context.colorScheme.card,
-              foreground: statusForeground,
-              icon: Icons.check_circle,
-            ),
-          ),
-        if (bannerError != null)
-          FocusTraversalOrder(
-            order: statusOrder,
-            child: _AccessibilityBanner(
-              message: bannerError,
-              color: context.colorScheme.destructive.withValues(
-                alpha: context.motion.tapHoverAlpha,
-              ),
-              foreground: context.colorScheme.destructive,
-              icon: Icons.error_outline,
-            ),
-          ),
-        if (bannerStatus != null || bannerError != null)
-          SizedBox(height: spacing.s),
-        if (messageSection != null)
-          FocusTraversalOrder(
-            order: messagesOrder,
-            child: _AccessibilityGroupMarker(
-              group: messageCarouselKey,
-              child: _MessageCarousel(
-                key: messageCarouselKey,
-                section: messageSection,
-                chat: chatState?.chat,
-                focusNode: messageFocusNode,
-                initialIndex: messageInitialIndex(
-                  messageSection.items,
-                  activeUnreadCount(
-                    _activeConversationIdFor(state.currentEntry),
-                    currentRecipients,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (hasMessages) SizedBox(height: spacing.s),
-        if (hasComposer)
-          _AccessibilityComposerSurface(
-            state: state,
-            enabled: !state.busy,
-            composerOrder: composerOrder,
-            actionsOrder: actionsOrder,
-            composerFocusNode: composerFocusNode,
-            actionsFocusNode: actionsFocusNode,
-            composerGroupKey: composerGroupKey,
-            actionsGroupKey: actionsGroupKey,
-            nextGroupActivator: nextGroupActivator,
-            previousGroupActivator: previousGroupActivator,
-          ),
-        if (hasNewContact)
-          FocusTraversalOrder(
-            order: newContactOrder,
-            child: _AccessibilityGroupMarker(
-              group: newContactGroupKey,
-              child: _NewContactSection(
-                state: state,
-                focusNode: newContactFocusNode,
-                groupKey: newContactGroupKey,
-                nextGroupActivator: nextGroupActivator,
-                previousGroupActivator: previousGroupActivator,
-              ),
-            ),
-          ),
-        if (isConversation && hasSections) SizedBox(height: spacing.s),
-        if (isConversation && hasSections)
-          SizedBox(
-            height: conversationListHeight,
-            child: FocusTraversalOrder(
-              order: actionsListOrder,
-              child: _AccessibilityGroupMarker(
-                group: actionsListKey,
-                child: Shortcuts(
-                  shortcuts: enableActivationShortcut
-                      ? {activateItemActivator: const _ActivateItemIntent()}
-                      : const {},
-                  child: _AccessibilitySectionList(
-                    key: actionsListKey,
-                    sections: actionSections,
-                    headerLabel: headerTitle,
-                    autofocus: false,
-                    initialIndex: 0,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (!isConversation && hasSections)
-          SizedBox(
-            height: rootListHeight,
-            child: FocusTraversalOrder(
-              order: sectionsOrder,
-              child: _AccessibilityGroupMarker(
-                group: sectionsListKey,
-                child: Shortcuts(
-                  shortcuts: enableActivationShortcut
-                      ? {activateItemActivator: const _ActivateItemIntent()}
-                      : const {},
-                  child: _AccessibilitySectionList(
-                    key: sectionsListKey,
-                    sections: actionSections,
-                    headerLabel: headerTitle,
-                    autofocus: !hasComposer && !hasNewContact && !hasMessages,
-                  ),
-                ),
-              ),
-            ),
-          )
-        else if (!isConversation && !hasSections && !hasNewContact)
-          SizedBox(
-            height: rootListHeight,
-            child: FocusTraversalOrder(
-              order: sectionsOrder,
-              child: Center(
-                child: Text(context.l10n.accessibilityNoActionsAvailable),
-              ),
-            ),
-          ),
-      ],
+      ),
     );
-  }
-
-  double _conversationListHeight(double viewportHeight, AxiSizing sizing) {
-    final heightShare = sizing.dialogMaxHeightFraction / 3;
-    final minHeight = sizing.menuItemHeight * 5;
-    final maxHeight = sizing.menuItemHeight * 8;
-    final heightFromViewport = viewportHeight * heightShare;
-    final boundedHeight = heightFromViewport.clamp(minHeight, maxHeight);
-    return boundedHeight.toDouble();
-  }
-
-  double _rootListHeight(double viewportHeight, AxiSizing sizing) {
-    final heightShare = sizing.dialogMaxHeightFraction / 2;
-    final minHeight = sizing.menuItemHeight * 6;
-    final maxHeight = sizing.menuItemHeight * 12;
-    final heightFromViewport = viewportHeight * heightShare;
-    final boundedHeight = heightFromViewport.clamp(minHeight, maxHeight);
-    return boundedHeight.toDouble();
   }
 }
 
@@ -2908,51 +2640,20 @@ class _KeyboardShortcutLegend extends StatelessWidget {
     return Column(
       key: groupKey,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xs,
       children: [
-        FocusScope(
-          child: Builder(
-            builder: (context) {
-              final hasFocus = FocusScope.of(context).hasFocus;
-              final spacing = context.spacing;
-              final borderColor = hasFocus
-                  ? context.colorScheme.primary
-                  : context.colorScheme.border;
-              final borderWidth = hasFocus
-                  ? context.sizing.progressIndicatorStrokeWidth * 2
-                  : context.sizing.progressIndicatorStrokeWidth;
-              return SizedBox(
-                width: double.infinity,
-                child: AnimatedContainer(
-                  duration: baseAnimationDuration,
-                  padding: EdgeInsets.all(spacing.xs),
-                  decoration: BoxDecoration(
-                    borderRadius: context.radius,
-                    border: Border.all(color: borderColor, width: borderWidth),
-                    color: context.colorScheme.card,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        headingLevel: 2,
-                        child: Text(
-                          l10n.accessibilityKeyboardShortcutsTitle,
-                          style: context.textTheme.small,
-                        ),
-                      ),
-                      SizedBox(height: spacing.xxs),
-                      Wrap(
-                        spacing: spacing.xxs,
-                        runSpacing: spacing.xxs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: entries,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+        Semantics(
+          headingLevel: 2,
+          child: Text(
+            l10n.accessibilityKeyboardShortcutsTitle,
+            style: context.textTheme.sectionLabelM,
           ),
+        ),
+        Wrap(
+          spacing: context.spacing.s,
+          runSpacing: context.spacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: entries,
         ),
       ],
     );
@@ -2979,40 +2680,36 @@ class _ShortcutLegendEntry extends StatelessWidget {
       focusNode: focusNode,
       child: Builder(
         builder: (context) {
-          final hasFocus = Focus.of(context).hasFocus;
-          final borderColor = hasFocus
-              ? context.colorScheme.primary
-              : context.colorScheme.border;
-          final borderWidth = hasFocus
-              ? context.sizing.progressIndicatorStrokeWidth * 2
-              : context.sizing.progressIndicatorStrokeWidth;
+          final focused = Focus.of(context).hasFocus;
           return Semantics(
             label: context.l10n.accessibilityKeyboardShortcutAnnouncement(
               description,
             ),
             focusable: true,
+            focused: focused,
             readOnly: true,
-            child: AnimatedContainer(
-              duration: baseAnimationDuration,
+            excludeSemantics: true,
+            child: DecoratedBox(
               decoration: BoxDecoration(
+                color: focused ? context.colorScheme.muted : Colors.transparent,
                 borderRadius: context.radius,
-                border: Border.all(color: borderColor, width: borderWidth),
-                color: context.colorScheme.muted.withValues(
-                  alpha: context.motion.tapHoverAlpha / 2,
-                ),
+                border: focused
+                    ? Border.fromBorderSide(
+                        context.borderSide.copyWith(
+                          color: context.colorScheme.primary,
+                        ),
+                      )
+                    : null,
               ),
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.xs,
-                  vertical: spacing.xxs,
-                ),
+                padding: EdgeInsets.all(spacing.xs),
                 child: Wrap(
                   spacing: spacing.xs,
                   runSpacing: spacing.xxs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(label, style: textStyle),
-                    ShortcutHint(shortcut: shortcut, dense: true),
+                    ShortcutHint(shortcut: shortcut),
                   ],
                 ),
               ),
@@ -3593,7 +3290,7 @@ class _ActionButtonsGroup extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(context.l10n.commonSend),
-                  ShortcutHint(shortcut: activateShortcut, dense: true),
+                  ShortcutHint(shortcut: activateShortcut),
                 ],
               ),
             );
@@ -4366,14 +4063,14 @@ class _AccessibilitySectionList extends StatefulWidget {
     super.key,
     required this.sections,
     required this.headerLabel,
-    this.autofocus = true,
-    this.initialIndex,
+    required this.autofocus,
+    required this.scrollController,
   });
 
   final List<AccessibilityMenuSection> sections;
-  final String headerLabel;
+  final String? headerLabel;
   final bool autofocus;
-  final int? initialIndex;
+  final ScrollController scrollController;
 
   @override
   State<_AccessibilitySectionList> createState() =>
@@ -4381,296 +4078,113 @@ class _AccessibilitySectionList extends StatefulWidget {
 }
 
 class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
-  final ScrollController _scrollController = ScrollController();
-  List<FocusNode> _itemNodes = <FocusNode>[];
-  int? _lastFocusedIndex;
-  bool _hasFocusedItem = false;
+  final _controller = AxiCollectionFocusController();
 
-  bool get isEditingText {
-    final focus = FocusManager.instance.primaryFocus;
-    if (focus == null) return false;
-    final focusContext = focus.context;
-    if (focusContext == null || !focusContext.mounted) return false;
-    return focusContext.widget is widgets.EditableText ||
-        focusContext.widget is axi_ui.EditableText;
-  }
+  double? _viewportHeight;
 
-  @override
-  void initState() {
-    super.initState();
-    _refreshStructure();
-  }
+  void focusCurrent() => unawaited(_controller.focusCurrent());
 
-  @override
-  void didUpdateWidget(covariant _AccessibilitySectionList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _refreshStructure();
+  void revealAfterResize(double height) {
+    final previous = _viewportHeight;
+    _viewportHeight = height;
+    if (previous == null ||
+        height == previous ||
+        _AccessibilityGroupMarker.maybeOfFocus() != widget.key) {
+      return;
+    }
+    focusCurrent();
   }
 
   @override
   void dispose() {
-    _disposeNodes();
-    _scrollController.dispose();
+    _controller.dispose();
     super.dispose();
-  }
-
-  void focusFirstItem() => _focusIndex(0);
-  void focusLastItem() => _focusIndex(_itemNodes.length - 1);
-  void focusInitial({int? fallbackIndex}) {
-    final current = _currentIndex();
-    if (current != null) {
-      _focusIndex(current);
-      return;
-    }
-    _focusIndex(fallbackIndex ?? widget.initialIndex ?? 0);
-  }
-
-  void focusNextItem() {
-    final current = _currentIndex();
-    _focusIndex(current == null ? 0 : current + 1);
-  }
-
-  void focusPreviousItem() {
-    final current = _currentIndex();
-    _focusIndex(current == null ? 0 : current - 1);
   }
 
   @override
   Widget build(BuildContext context) {
-    final children = <Widget>[];
-    var nodeIndex = 0;
+    final l10n = context.l10n;
     final spacing = context.spacing;
-    for (
-      var sectionIndex = 0;
-      sectionIndex < widget.sections.length;
-      sectionIndex++
-    ) {
-      final section = widget.sections[sectionIndex];
-      final sectionLabel =
-          section.title ?? context.l10n.accessibilityActionsTitle;
-      final isDuplicateTitle =
-          section.title != null && section.title == widget.headerLabel;
-      children.add(
-        Semantics(
-          container: true,
-          label: context.l10n.accessibilitySectionSummary(
-            sectionLabel,
-            section.items.length,
-          ),
-          child: section.title != null && !isDuplicateTitle
-              ? Padding(
-                  padding: EdgeInsets.only(bottom: spacing.s),
-                  child: Semantics(
-                    headingLevel: 2,
-                    child: Text(
-                      section.title!,
-                      style: context.textTheme.sectionLabelM,
+    final rows = [
+      for (final section in widget.sections)
+        for (final item in section.items)
+          (section: section, item: item, key: (section.id, item.id)),
+    ];
+    final indexes = <Key, int>{
+      for (final (index, row) in rows.indexed) ValueKey(row.key): index,
+    };
+    return SliverSemantics(
+      label: l10n.accessibilityActionListLabel(rows.length),
+      hint: l10n.accessibilityActionListHint,
+      container: true,
+      explicitChildNodes: true,
+      sliver: AxiCollectionFocus.sliver(
+        controller: _controller,
+        autofocus: widget.autofocus,
+        itemKeys: [for (final row in rows) row.key],
+        revealItem: (key) => revealAxiCollectionItem(
+          context: context,
+          itemKey: key,
+          collectionController: _controller,
+          scrollController: widget.scrollController,
+        ),
+        child: SliverList.builder(
+          itemCount: rows.length,
+          findChildIndexCallback: (key) => indexes[key],
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final item = row.item;
+            final section = row.section;
+            final sectionLabel =
+                section.title ?? l10n.accessibilityActionsTitle;
+            return AxiCollectionItem(
+              key: ValueKey(row.key),
+              itemKey: row.key,
+              traverseChildren: item.dismissId != null,
+              builder: (context, focusNode) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (identical(item, section.items.first))
+                    Semantics(
+                      container: true,
+                      headingLevel: 2,
+                      excludeSemantics: true,
+                      label: l10n.accessibilitySectionSummary(
+                        sectionLabel,
+                        section.items.length,
+                      ),
+                      child:
+                          section.title != null &&
+                              section.title != widget.headerLabel
+                          ? Padding(
+                              padding: EdgeInsets.only(
+                                top: index == 0 ? 0 : spacing.s,
+                                bottom: spacing.xs,
+                              ),
+                              child: Text(
+                                sectionLabel,
+                                style: context.textTheme.sectionLabelM,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  Padding(
+                    padding: EdgeInsets.only(bottom: spacing.xs),
+                    child: _AccessibilityActionTile(
+                      item: item,
+                      index: index,
+                      totalCount: rows.length,
+                      sectionLabel: sectionLabel,
+                      focusNode: focusNode,
                     ),
                   ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      );
-      for (final item in section.items) {
-        final focusNode = nodeIndex < _itemNodes.length
-            ? _itemNodes[nodeIndex]
-            : null;
-        children.add(
-          Padding(
-            padding: EdgeInsets.only(bottom: spacing.s),
-            child: SyncedEditControl(
-              reason:
-                  item.action is AccessibilityInviteDecisionAction &&
-                      (item.action as AccessibilityInviteDecisionAction).accept
-                  ? context.contactOfflineReason
-                  : null,
-              child: _AccessibilityActionTile(
-                item: item,
-                index: nodeIndex,
-                totalCount: _itemNodes.length,
-                sectionLabel: sectionLabel,
-                focusNode: focusNode,
-                autofocus: widget.autofocus && nodeIndex == 0,
-                onFocused: () => _lastFocusedIndex = nodeIndex,
-                onFocusChanged: (hasFocus) =>
-                    _handleFocusChanged(nodeIndex, hasFocus),
-                onTap: () => _handleMenuAction(context, item.action),
-                onDismiss: item.dismissId == null
-                    ? null
-                    : () => _AccessibilityMenuScope.of(context)._handleAction(
-                        AccessibilityDismissHighlightAction(
-                          highlightId: item.dismissId!,
-                        ),
-                      ),
+                ],
               ),
-            ),
-          ),
-        );
-        nodeIndex++;
-      }
-      final hasMoreSections = sectionIndex < widget.sections.length - 1;
-      if (hasMoreSections) {
-        children.add(SizedBox(height: spacing.s));
-      }
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final borderColor = _hasFocusedItem
-            ? context.colorScheme.primary
-            : context.colorScheme.border;
-        final borderWidth = _hasFocusedItem
-            ? context.sizing.progressIndicatorStrokeWidth * 2
-            : context.sizing.progressIndicatorStrokeWidth;
-        return Semantics(
-          container: true,
-          label: context.l10n.accessibilityActionListLabel(_itemNodes.length),
-          hint: context.l10n.accessibilityActionListHint,
-          explicitChildNodes: true,
-          child: AnimatedContainer(
-            duration: baseAnimationDuration,
-            padding: EdgeInsets.all(spacing.xs),
-            decoration: BoxDecoration(
-              borderRadius: context.radius,
-              border: Border.all(color: borderColor, width: borderWidth),
-            ),
-            child: ListView.builder(
-              controller: _scrollController,
-              physics: const ClampingScrollPhysics(),
-              semanticChildCount: children.length,
-              itemCount: children.length,
-              itemBuilder: (context, index) => children[index],
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
-  }
-
-  void _refreshStructure() {
-    final itemCount = widget.sections.fold<int>(
-      0,
-      (total, section) => total + section.items.length,
-    );
-    if (itemCount != _itemNodes.length) {
-      _disposeNodes();
-      _itemNodes = List.generate(
-        itemCount,
-        (index) => FocusNode(debugLabel: 'accessibility-item-$index'),
-      );
-    }
-    if (_lastFocusedIndex != null &&
-        (_lastFocusedIndex! < 0 || _lastFocusedIndex! >= _itemNodes.length)) {
-      _lastFocusedIndex = null;
-    }
-    _hasFocusedItem = _itemNodes.any((node) => node.hasFocus);
-    if (widget.autofocus &&
-        _itemNodes.isNotEmpty &&
-        _lastFocusedIndex == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          final target = (widget.initialIndex ?? 0).clamp(
-            0,
-            _itemNodes.length - 1,
-          );
-          _focusIndex(target);
-        }
-      });
-    }
-  }
-
-  void activateFocused() {
-    final current = _currentIndex();
-    if (current == null || current < 0 || current >= _itemNodes.length) return;
-    final item = _itemForIndex(current);
-    if (item == null ||
-        item.disabled ||
-        item.kind == AccessibilityMenuItemKind.readOnly) {
-      return;
-    }
-    if (!mounted) return;
-    _handleMenuAction(context, item.action);
-  }
-
-  int? _currentIndex() {
-    if (_itemNodes.isEmpty) return null;
-    if (_lastFocusedIndex != null &&
-        _lastFocusedIndex! >= 0 &&
-        _lastFocusedIndex! < _itemNodes.length &&
-        _itemNodes[_lastFocusedIndex!].hasFocus) {
-      return _lastFocusedIndex;
-    }
-    final index = _itemNodes.indexWhere((node) => node.hasFocus);
-    return index == -1 ? null : index;
-  }
-
-  AccessibilityMenuItem? _itemForIndex(int index) {
-    var cursor = 0;
-    for (final section in widget.sections) {
-      for (final item in section.items) {
-        if (cursor == index) {
-          return item;
-        }
-        cursor++;
-      }
-    }
-    return null;
-  }
-
-  void _focusIndex(int index) {
-    if (_itemNodes.isEmpty) return;
-    final previousIndex = _lastFocusedIndex;
-    final clamped = index.clamp(0, _itemNodes.length - 1);
-    final focusNode = _itemNodes[clamped];
-    _lastFocusedIndex = clamped;
-    if (!focusNode.hasFocus) {
-      focusNode.requestFocus();
-    }
-    _scrollToIndex(clamped, previousIndex);
-  }
-
-  void _handleFocusChanged(int index, bool hasFocus) {
-    if (!mounted) return;
-    if (hasFocus) {
-      final previousIndex = _lastFocusedIndex;
-      _lastFocusedIndex = index;
-      _scrollToIndex(index, previousIndex);
-      if (!_hasFocusedItem) {
-        setState(() {
-          _hasFocusedItem = true;
-        });
-      }
-      return;
-    }
-    final anyFocused = _itemNodes.any((node) => node.hasFocus);
-    if (_hasFocusedItem != anyFocused) {
-      setState(() {
-        _hasFocusedItem = anyFocused;
-      });
-    }
-  }
-
-  void _scrollToIndex(int index, int? previousIndex) {
-    if (index < 0 || index >= _itemNodes.length) return;
-    final focusContext = _itemNodes[index].context;
-    if (focusContext == null) return;
-    final movingUp = previousIndex != null && index < previousIndex;
-    final alignmentPolicy = movingUp
-        ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
-        : ScrollPositionAlignmentPolicy.keepVisibleAtEnd;
-    Scrollable.ensureVisible(
-      focusContext,
-      duration: baseAnimationDuration,
-      curve: Curves.easeInOutCubic,
-      alignment: movingUp ? 0.05 : 0.95,
-      alignmentPolicy: alignmentPolicy,
-    );
-  }
-
-  void _disposeNodes() {
-    for (final node in _itemNodes) {
-      node.dispose();
-    }
-    _itemNodes = <FocusNode>[];
   }
 }
 
@@ -4680,172 +4194,117 @@ class _AccessibilityActionTile extends StatelessWidget {
     required this.index,
     required this.totalCount,
     required this.sectionLabel,
-    required this.onTap,
-    this.onDismiss,
-    this.focusNode,
-    this.autofocus = false,
-    this.onFocused,
-    this.onFocusChanged,
+    required this.focusNode,
   });
 
   final AccessibilityMenuItem item;
   final int index;
   final int totalCount;
   final String sectionLabel;
-  final VoidCallback onTap;
-  final VoidCallback? onDismiss;
-  final FocusNode? focusNode;
-  final bool autofocus;
-  final VoidCallback? onFocused;
-  final ValueChanged<bool>? onFocusChanged;
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final spacing = context.spacing;
-    final isReadOnly = item.kind == AccessibilityMenuItemKind.readOnly;
-    final tileColor = item.highlight
-        ? context.colorScheme.primary.withValues(
-            alpha: context.motion.tapHoverAlpha,
-          )
-        : context.colorScheme.card;
-    final foreground = item.destructive
-        ? context.colorScheme.destructive
-        : context.colorScheme.foreground;
-    final positionLabel = context.l10n.accessibilityActionItemPosition(
+    final position = l10n.accessibilityActionItemPosition(
       index + 1,
       totalCount,
       sectionLabel,
     );
-    final semanticsLabel = [
+    final label = [
       item.label,
-      if (item.description != null && item.description!.isNotEmpty)
-        item.description!,
+      if (item.description case final text? when text.isNotEmpty) text,
+      if (item.badge case final count?) count.toString(),
     ].join(', ');
-    return Focus(
-      focusNode: focusNode,
-      autofocus: autofocus,
-      canRequestFocus: true,
-      onFocusChange: (hasFocus) {
-        if (hasFocus) {
-          onFocused?.call();
-        }
-        onFocusChanged?.call(hasFocus);
-      },
-      child: Builder(
-        builder: (context) {
-          final hasFocus = Focus.of(context).hasFocus;
-          final borderColor = hasFocus
-              ? context.colorScheme.primary
-              : context.colorScheme.border;
-          final borderWidth = hasFocus
-              ? context.sizing.progressIndicatorStrokeWidth * 2
-              : context.sizing.progressIndicatorStrokeWidth;
-          final isEnabled = isReadOnly ? true : !item.disabled;
-          return Semantics(
-            button: !isReadOnly,
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.label,
+          style: item.destructive
+              ? context.textTheme.p.copyWith(
+                  color: context.colorScheme.destructive,
+                )
+              : context.textTheme.p,
+        ),
+        if (item.description case final text? when text.isNotEmpty)
+          Text(text, style: context.textTheme.muted),
+      ],
+    );
+    if (item.kind == AccessibilityMenuItemKind.readOnly) {
+      return Focus(
+        focusNode: focusNode,
+        child: Builder(
+          builder: (context) => Semantics(
+            label: label,
+            value: position,
+            hint: l10n.accessibilityActionReadOnlyHint,
+            readOnly: true,
             focusable: true,
-            label: semanticsLabel,
-            enabled: isEnabled,
-            value: positionLabel,
-            onTap: isReadOnly || item.disabled ? null : onTap,
-            hint: isReadOnly
-                ? context.l10n.accessibilityActionReadOnlyHint
-                : item.disabled
-                ? null
-                : context.l10n.accessibilityActionActivateHint,
-            child: AnimatedContainer(
-              duration: baseAnimationDuration,
+            focused: Focus.of(context).hasFocus,
+            excludeSemantics: true,
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: tileColor,
+                color: Focus.of(context).hasFocus
+                    ? context.colorScheme.muted
+                    : Colors.transparent,
                 borderRadius: context.radius,
-                border: Border.all(color: borderColor, width: borderWidth),
-                boxShadow: [
-                  if (hasFocus)
-                    BoxShadow(
-                      color: context.colorScheme.primary.withValues(
-                        alpha:
-                            context.motion.tapSplashAlpha +
-                            (context.motion.tapHoverAlpha / 4),
-                      ),
-                      blurRadius: context.sizing.modalShadowBlur / 4,
-                      offset: Offset(0, context.sizing.modalShadowOffsetY / 8),
-                    ),
-                ],
               ),
-              child: Material(
-                type: MaterialType.transparency,
-                borderRadius: context.radius,
-                child: InkWell(
-                  onTap: isReadOnly || item.disabled ? null : onTap,
-                  borderRadius: context.radius,
-                  focusColor: context.colorScheme.primary.withValues(
-                    alpha:
-                        context.motion.tapHoverAlpha +
-                        (context.motion.tapHoverAlpha / 4),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.m,
-                      vertical: spacing.s,
-                    ),
-                    child: Row(
-                      children: [
-                        if (item.icon != null)
-                          Padding(
-                            padding: EdgeInsets.only(right: spacing.s),
-                            child: Icon(item.icon, color: foreground),
-                          ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(item.label, style: context.textTheme.p),
-                              if (item.description != null)
-                                Text(
-                                  item.description!,
-                                  style: context.textTheme.muted,
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (item.badge != null)
-                          Container(
-                            decoration: BoxDecoration(
-                              color: context.colorScheme.secondary.withValues(
-                                alpha:
-                                    context.motion.tapSplashAlpha +
-                                    (context.motion.tapHoverAlpha / 4),
-                              ),
-                              borderRadius: context.radius,
-                            ),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: spacing.s,
-                              vertical: spacing.xs,
-                            ),
-                            child: Text(
-                              item.badge!,
-                              style: context.textTheme.small,
-                            ),
-                          ),
-                        if (onDismiss != null) ...[
-                          SizedBox(width: spacing.s),
-                          AxiIconButton.ghost(
-                            iconData: Icons.notifications_off_outlined,
-                            tooltip: context.l10n.commonDismiss,
-                            semanticLabel:
-                                context.l10n.accessibilityDismissHighlight,
-                            onPressed: onDismiss,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+              child: Padding(
+                padding: EdgeInsets.all(spacing.s),
+                child: content,
               ),
             ),
-          );
-        },
-      ),
+          ),
+        ),
+      );
+    }
+    final disabledReason = switch (item.action) {
+      AccessibilityInviteDecisionAction(accept: true) =>
+        context.contactOfflineReason,
+      _ => null,
+    };
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            value: position,
+            hint: item.disabled || disabledReason != null
+                ? null
+                : l10n.accessibilityActionActivateHint,
+            child: AxiListButton(
+              semanticLabel: label,
+              selected: item.highlight,
+              focusNode: focusNode,
+              disabledReason: disabledReason,
+              foregroundColor: item.destructive
+                  ? context.colorScheme.destructive
+                  : null,
+              leading: item.icon == null
+                  ? null
+                  : Icon(item.icon, size: context.sizing.iconButtonIconSize),
+              trailing: item.badge == null
+                  ? null
+                  : AxiCountBadge(count: item.badge!),
+              onPressed: item.disabled || disabledReason != null
+                  ? null
+                  : () => _handleMenuAction(context, item.action),
+              child: content,
+            ),
+          ),
+        ),
+        if (item.dismissId case final highlightId?)
+          AxiIconButton.ghost(
+            iconData: Icons.notifications_off_outlined,
+            tooltip: l10n.commonDismiss,
+            semanticLabel: l10n.accessibilityDismissHighlight,
+            onPressed: () => _AccessibilityMenuScope.of(context)._handleAction(
+              AccessibilityDismissHighlightAction(highlightId: highlightId),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -4876,8 +4335,4 @@ class _FirstItemIntent extends Intent {
 
 class _LastItemIntent extends Intent {
   const _LastItemIntent();
-}
-
-class _ActivateItemIntent extends Intent {
-  const _ActivateItemIntent();
 }

@@ -21,7 +21,7 @@ extension AxiFormValidation on FormState {
       FocusScope.of(context),
     );
     if (ordered.isNotEmpty) {
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(ordered.first);
+      ordered.first.revealInvalidInput();
     }
     return false;
   }
@@ -35,18 +35,29 @@ extension TextInputFocusManager on FocusManager {
 }
 
 extension TextInputFocusNode on FocusNode {
+  void revealInvalidInput() {
+    if (!canRequestFocus || context?.mounted != true) return;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(this);
+  }
+
   bool get isTextInputFocused {
-    if (axi.isRegisteredEditableTextFocusNode(this)) {
-      return true;
-    }
-    final BuildContext? focusContext = context;
-    if (focusContext == null || !focusContext.mounted) {
+    final focusContext = context;
+    if (focusContext is! Element ||
+        !focusContext.mounted ||
+        focusContext.renderObject?.attached != true) {
       return false;
     }
-    return _isTextInputWidget(focusContext.widget);
+    if (axi.isRegisteredEditableTextFocusNode(this)) return true;
+    final widget = focusContext.widget;
+    if (widget is EditableText || widget is axi.EditableText) return true;
+    return widget is Focus &&
+        identical(widget.focusNode, this) &&
+        identical(
+          focusContext
+              .findAncestorStateOfType<EditableTextState>()
+              ?.widget
+              .focusNode,
+          this,
+        );
   }
-}
-
-bool _isTextInputWidget(Widget widget) {
-  return widget is EditableText || widget is axi.EditableText;
 }

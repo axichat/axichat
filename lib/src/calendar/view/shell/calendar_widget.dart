@@ -16,17 +16,14 @@ import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
-import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
 
@@ -96,10 +93,6 @@ class _CalendarWidgetState
     extends CalendarExperienceState<CalendarWidget, CalendarBloc> {
   @override
   bool get meetingSchedulingEnabled => widget.meetingSchedulingEnabled;
-
-  @override
-  VoidCallback get onOpenMeetings =>
-      () => showMeetingsPage(context);
 
   late final CalendarHoverTitleController _hoverTitleController =
       CalendarHoverTitleController();
@@ -311,13 +304,10 @@ class _CalendarWidgetState
         CalendarNavSurface(
           child: CalendarTaskPageMobileHeader(
             state: state,
+            onOpenMeetings: () => showMeetingsPage(context),
             onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
             onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: buildNavigationSearchAction(
-              context,
-              state,
-              false,
-            ),
+            onSearchRequested: openTaskSearch,
             transferMenu: CalendarTransferMenu<CalendarBloc>(state: state),
             errorBanner: errorBanner,
           ),
@@ -354,16 +344,6 @@ class _CalendarWidgetState
       showCalendarSync: true,
       child: calendarBody,
     );
-  }
-
-  @override
-  VoidCallback? buildNavigationSearchAction(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) {
-    final locate = context.read;
-    return () => _openTaskSearch(locate<CalendarBloc>(), locate: locate);
   }
 
   @override
@@ -433,45 +413,6 @@ class _CalendarWidgetState
               ),
         );
       },
-    );
-  }
-
-  Future<void> _openTaskSearch(
-    CalendarBloc bloc, {
-    T Function<T>()? locate,
-  }) async {
-    final TaskSidebarState<CalendarBloc>? sidebarState =
-        sidebarKey.currentState;
-    await showCalendarTaskSearch(
-      clipboardController: taskClipboardController,
-      context: calendarModalContext,
-      bloc: bloc,
-      locate: locate,
-      requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
-      onTaskSelected: sidebarState?.showTaskEditor,
-      taskTileBuilder: sidebarState == null
-          ? null
-          : (
-              CalendarTask task, {
-              required CalendarTask visibleTask,
-              Widget? metadata,
-              Widget? trailing,
-              bool requiresLongPress = false,
-              VoidCallback? onTap,
-              VoidCallback? onDragStart,
-              bool allowContextMenu = false,
-            }) => TaskSidebarSearchTaskTile<CalendarBloc>(
-              key: ValueKey(task.id),
-              sidebar: sidebarState,
-              task: task,
-              visibleTask: visibleTask,
-              metadata: metadata,
-              trailing: trailing,
-              requiresLongPress: requiresLongPress,
-              onTap: onTap,
-              onDragStart: onDragStart,
-              allowContextMenu: allowContextMenu,
-            ),
     );
   }
 

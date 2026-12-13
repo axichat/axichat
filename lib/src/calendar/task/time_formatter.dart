@@ -11,8 +11,12 @@ class TimeFormatter {
     return DateFormat.Hm().format(time);
   }
 
-  static String formatTimeOfDay(BuildContext context, TimeOfDay time) {
-    return time.format(context);
+  static String formatLocalTime(BuildContext context, DateTime time) {
+    final locale = Localizations.localeOf(context).toString();
+    final format = MediaQuery.alwaysUse24HourFormatOf(context)
+        ? DateFormat.Hm(locale)
+        : DateFormat.jm(locale);
+    return format.format(time);
   }
 
   static String formatSyncTime(AppLocalizations l10n, DateTime time) {
@@ -60,8 +64,8 @@ class TimeFormatter {
     AppLocalizations l10n,
     DateTime dateTime,
   ) {
-    final String dateLabel = formatFriendlyDate(dateTime);
-    final String timeLabel = formatTime(dateTime);
+    final String dateLabel = DateFormat.yMMMd(l10n.localeName).format(dateTime);
+    final String timeLabel = DateFormat.jm(l10n.localeName).format(dateTime);
     return l10n.commonDateTimeLabel(dateLabel, timeLabel);
   }
 }

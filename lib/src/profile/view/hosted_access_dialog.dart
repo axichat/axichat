@@ -16,14 +16,11 @@ Future<void> showHostedAccountAccessDialog(
   required String accountJid,
   String? title,
 }) {
-  final locate = context.read;
-  return showFadeScaleDialog<void>(
-    context: context,
-    builder: (_) => BlocProvider.value(
-      value: locate<ProfileCubit>(),
-      child: _HostedAccessDialog(accountJid: accountJid, title: title),
-    ),
+  final dialog = BlocProvider.value(
+    value: context.read<ProfileCubit>(),
+    child: _HostedAccessDialog(accountJid: accountJid, title: title),
   );
+  return showFadeScaleDialog<void>(context: context, builder: (_) => dialog);
 }
 
 class HostedAccountAccessButton extends StatelessWidget {

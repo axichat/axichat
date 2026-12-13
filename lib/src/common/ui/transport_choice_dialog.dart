@@ -391,12 +391,17 @@ Future<Contact?> selectConversationRecipient(
 Future<void> openContactConversation(
   BuildContext context, {
   required Contact target,
+  VoidCallback? onChatSelected,
   AddressTransportHintBehavior hintBehavior =
       AddressTransportHintBehavior.autoAcceptHint,
 }) async {
   final existing = target.chat;
   if (existing != null && !existing.canChooseConversationAccount) {
     await context.read<ChatsCubit>().openChat(jid: existing.chatId);
+    if (context.mounted &&
+        context.read<ChatsCubit>().state.openJid == existing.chatId) {
+      onChatSelected?.call();
+    }
     return;
   }
   final recipient = await selectConversationRecipient(
@@ -407,13 +412,17 @@ Future<void> openContactConversation(
   );
   if (!context.mounted || recipient == null) return;
   final chat = recipient.chat;
-  if (chat == null || context.read<ChatsCubit>().state.openJid == chat.chatId) {
-    return;
+  if (chat == null) return;
+  if (context.read<ChatsCubit>().state.openJid != chat.chatId) {
+    await context.read<ChatsCubit>().openChat(
+      jid: chat.chatId,
+      composerTransport: recipient.configuredTransport,
+    );
   }
-  await context.read<ChatsCubit>().openChat(
-    jid: chat.chatId,
-    composerTransport: recipient.configuredTransport,
-  );
+  if (context.mounted &&
+      context.read<ChatsCubit>().state.openJid == chat.chatId) {
+    onChatSelected?.call();
+  }
 }
 
 Future<MessageTransport?> resolveAddressTransportChoice(
@@ -644,128 +653,123 @@ _showConversationAccountDialog(
   }
   final showReview = review != null && available.isNotEmpty;
   var dontShowAgain = false;
-  final locate = context.read;
-  return showFadeScaleDialog<
-    ({String account, EmailSendConfirmationDecision? emailConfirmation})
-  >(
-    context: context,
-    builder: (context) => BlocProvider.value(
-      value: locate<ProfileCubit>(),
-      child: StatefulBuilder(
-        builder: (context, setSelection) {
-          final l10n = context.l10n;
-          final options = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final account in accounts)
-                _ConversationAccountDialogOption(
-                  key: ValueKey(account.address),
-                  account: account,
-                  transport: transport,
-                  current:
-                      !confirmSend &&
-                      sameNormalizedAddressValue(
-                        account.address,
-                        selectedAccount,
-                      ),
-                  confirmSend: confirmSend,
-                  onOpen: confirmSend
-                      ? null
-                      : () => Navigator.of(context).pop((
-                          account: account.address,
-                          emailConfirmation: null,
-                        )),
-                ),
-            ],
-          );
-          final accountRows = confirmSend && available.isNotEmpty
-              ? RadioGroup<String>(
-                  groupValue: selected,
-                  onChanged: (address) =>
-                      setSelection(() => selected = address),
-                  child: options,
-                )
-              : options;
-          return AxiDialog(
-            constraints: BoxConstraints(
-              maxWidth: showReview
-                  ? context.sizing.dialogMaxWidth
-                  : context.sizing.accountMenuMaxWidth,
-            ),
-            insetPadding: EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.l,
-            ),
-            edgeToEdgeBody: accounts.isNotEmpty && !showReview,
-            title: Text(
-              available.isEmpty
-                  ? (confirmSend
-                        ? l10n.noSendingAccountForRecipients
-                        : l10n.conversationAccountUnavailable)
-                  : showReview
-                  ? l10n.emailSendConfirmTitle
-                  : title ?? l10n.chatForwardedFromLabel,
-              style: context.modalHeaderTextStyle,
-            ),
-            actions: [
-              AxiButton.outline(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(l10n.commonCancel),
-              ),
-              if (confirmSend && available.isNotEmpty)
-                AxiButton.primary(
-                  onPressed: switch (selected) {
-                    final account? => () => Navigator.of(context).pop((
-                      account: account,
-                      emailConfirmation: showReview
-                          ? EmailSendConfirmationDecision(
-                              confirmed: true,
-                              dontShowAgain: dontShowAgain,
-                            )
-                          : null,
-                    )),
-                    null => null,
-                  },
-                  child: Text(l10n.commonSend),
-                ),
-            ],
-            child: showReview
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: context.spacing.s,
-                    children: [
-                      Text(
-                        l10n.chatForwardedFromLabel,
-                        style: context.textTheme.small,
-                      ),
-                      accountRows,
-                      EmailSendReviewContent(
-                        recipients: review.recipients,
-                        body: review.body,
-                        attachmentNames: review.attachmentNames,
-                        onDontShowAgainChanged: (value) =>
-                            dontShowAgain = value,
-                      ),
-                    ],
-                  )
-                : accounts.isEmpty
-                ? (confirmSend
-                      ? const SizedBox.shrink()
-                      : AxiErrorText(l10n.conversationAccountUnavailable))
-                : Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.spacing.xs,
-                      vertical: context.spacing.s,
+  final dialog = BlocProvider.value(
+    value: context.read<ProfileCubit>(),
+    child: StatefulBuilder(
+      builder: (context, setSelection) {
+        final l10n = context.l10n;
+        final options = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final account in accounts)
+              _ConversationAccountDialogOption(
+                key: ValueKey(account.address),
+                account: account,
+                transport: transport,
+                current:
+                    !confirmSend &&
+                    sameNormalizedAddressValue(
+                      account.address,
+                      selectedAccount,
                     ),
-                    child: accountRows,
+                confirmSend: confirmSend,
+                onOpen: confirmSend
+                    ? null
+                    : () => Navigator.of(context).pop((
+                        account: account.address,
+                        emailConfirmation: null,
+                      )),
+              ),
+          ],
+        );
+        final accountRows = confirmSend && available.isNotEmpty
+            ? RadioGroup<String>(
+                groupValue: selected,
+                onChanged: (address) => setSelection(() => selected = address),
+                child: options,
+              )
+            : options;
+        return AxiDialog(
+          constraints: BoxConstraints(
+            maxWidth: showReview
+                ? context.sizing.dialogMaxWidth
+                : context.sizing.accountMenuMaxWidth,
+          ),
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.l,
+          ),
+          edgeToEdgeBody: accounts.isNotEmpty && !showReview,
+          title: Text(
+            available.isEmpty
+                ? (confirmSend
+                      ? l10n.noSendingAccountForRecipients
+                      : l10n.conversationAccountUnavailable)
+                : showReview
+                ? l10n.emailSendConfirmTitle
+                : title ?? l10n.chatForwardedFromLabel,
+            style: context.modalHeaderTextStyle,
+          ),
+          actions: [
+            AxiButton.outline(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.commonCancel),
+            ),
+            if (confirmSend && available.isNotEmpty)
+              AxiButton.primary(
+                onPressed: switch (selected) {
+                  final account? => () => Navigator.of(context).pop((
+                    account: account,
+                    emailConfirmation: showReview
+                        ? EmailSendConfirmationDecision(
+                            confirmed: true,
+                            dontShowAgain: dontShowAgain,
+                          )
+                        : null,
+                  )),
+                  null => null,
+                },
+                child: Text(l10n.commonSend),
+              ),
+          ],
+          child: showReview
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: context.spacing.s,
+                  children: [
+                    Text(
+                      l10n.chatForwardedFromLabel,
+                      style: context.textTheme.small,
+                    ),
+                    accountRows,
+                    EmailSendReviewContent(
+                      recipients: review.recipients,
+                      body: review.body,
+                      attachmentNames: review.attachmentNames,
+                      onDontShowAgainChanged: (value) => dontShowAgain = value,
+                    ),
+                  ],
+                )
+              : accounts.isEmpty
+              ? (confirmSend
+                    ? const SizedBox.shrink()
+                    : AxiErrorText(l10n.conversationAccountUnavailable))
+              : Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.xs,
+                    vertical: context.spacing.s,
                   ),
-          );
-        },
-      ),
+                  child: accountRows,
+                ),
+        );
+      },
     ),
   );
+  return showFadeScaleDialog<
+    ({String account, EmailSendConfirmationDecision? emailConfirmation})
+  >(context: context, builder: (_) => dialog);
 }
 
 class _ConversationAccountDialogOption extends StatefulWidget {

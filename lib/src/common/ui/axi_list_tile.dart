@@ -8,6 +8,68 @@ import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+class AxiListSummary extends StatelessWidget {
+  const AxiListSummary({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions,
+    this.titleWidth,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? actions;
+  final double? titleWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    if (subtitle == null && actions == null) return title;
+    final sizing = context.sizing;
+    final scaler = MediaQuery.textScalerOf(context);
+    final spacing = context.spacing;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columnWidth = scaler.scale(
+          titleWidth ?? sizing.desktopPrimaryPaneMinWidth,
+        );
+        final previewWidth = scaler.scale(sizing.desktopSecondaryPaneMinWidth);
+        final actionWidth = scaler.scale(sizing.desktopPrimaryPaneMinWidth);
+        final separateActions =
+            constraints.hasBoundedWidth &&
+            actions != null &&
+            constraints.maxWidth >= columnWidth + spacing.m + actionWidth;
+        final contentWidth = separateActions
+            ? constraints.maxWidth - spacing.m - actionWidth
+            : constraints.maxWidth;
+        final content =
+            constraints.hasBoundedWidth &&
+                contentWidth >= columnWidth + spacing.m + previewWidth
+            ? Row(
+                spacing: spacing.m,
+                children: [
+                  SizedBox(width: columnWidth, child: title),
+                  if (subtitle case final details?) Expanded(child: details),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [title, ?subtitle, if (!separateActions) ?actions],
+              );
+        if (!separateActions) return content;
+        return Row(
+          spacing: spacing.m,
+          children: [
+            Expanded(child: content),
+            SizedBox(width: actionWidth, child: actions),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class AxiListTile extends StatefulWidget {
   const AxiListTile({
     super.key,
@@ -273,21 +335,24 @@ class _AxiListTileState extends State<AxiListTile> {
     }
 
     if (widget.showFocusIndicator) {
-      child = DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: ShapeDecoration(
-          shape: RoundedSuperellipseBorder(
-            borderRadius: context.radius,
-            side:
-                _focused &&
-                    (widget.focusNode?.hasPrimaryFocus ?? true) &&
-                    FocusManager.instance.highlightMode ==
-                        FocusHighlightMode.traditional
-                ? context.borderSide.copyWith(color: colors.ring)
-                : BorderSide.none,
+      final tile = child;
+      child = Builder(
+        builder: (context) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: context.radius,
+              side:
+                  _focused &&
+                      Focus.maybeOf(context)?.hasPrimaryFocus == true &&
+                      FocusManager.instance.highlightMode ==
+                          FocusHighlightMode.traditional
+                  ? context.borderSide.copyWith(color: colors.ring)
+                  : BorderSide.none,
+            ),
           ),
+          child: tile,
         ),
-        child: child,
       );
     }
 

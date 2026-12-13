@@ -35,18 +35,21 @@ class AxiAttachmentDropTarget extends StatefulWidget {
 class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
   var _dragging = false;
   ModalRoute<dynamic>? _route;
+  bool _visible = true;
 
   bool get _dropEnabled =>
       widget.enabled &&
       widget.onDropped != null &&
       axiAttachmentDropTargetPlatformEnabled;
 
-  bool get _dropEnabledForRoute => _dropEnabled && (_route?.isCurrent ?? true);
+  bool get _dropEnabledForRoute =>
+      _visible && _dropEnabled && (_route?.isCurrent ?? true);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    _visible = TickerMode.valuesOf(context).enabled;
     if (!_dropEnabledForRoute && _dragging) {
       _dragging = false;
     }

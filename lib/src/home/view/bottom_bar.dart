@@ -17,7 +17,7 @@ class _NexusTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AxiContentTabBar(
     surfaceKey: const ValueKey<String>('home-nexus-tabs-surface'),
-    contentSized: true,
+    alignment: TabAlignment.center,
     labels: [for (final tab in tabs) tab.label],
     badgeCounts: [for (final tab in tabs) badgeCounts[tab.id] ?? 0],
     badgeKeys: [
@@ -359,7 +359,6 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final chatsState = context.watch<ChatsCubit>().state;
-    final homeBadgeCount = widget.homeBadgeCount;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomViewPadding = MediaQuery.viewPaddingOf(context).bottom;
     return AxiNowTicker(
@@ -371,6 +370,18 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
               ? context.watch<CalendarBloc>().state
               : null,
           builder: (context, now, alertBadgeCounts) {
+            final badges = {
+              for (final (destination, count) in [
+                (HomeDestination.home, widget.homeBadgeCount),
+                (HomeDestination.grid, alertBadgeCounts.scheduled),
+                (HomeDestination.sidebar, alertBadgeCounts.unscheduled),
+              ])
+                if (count > 0)
+                  destination: AxiCountBadgeMetrics.resolve(
+                    context,
+                    count: count,
+                  ),
+            };
             return DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.card,
@@ -426,7 +437,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                       final bool tasksSwitchHintActive =
                           dragHintActive && dragSourceTab == 0;
                       final avatar = SelfAxiAvatar(
-                        size: sizing.iconButtonIconSize + spacing.xxs,
+                        size: sizing.iconButtonIconSize,
                       );
                       final navBar = GNav(
                         key: _bottomNavBarKey,
@@ -440,7 +451,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                         tabBorderRadius: context.radii.squircle,
                         curve: Curves.easeInOutCubic,
                         gap: spacing.s,
-                        iconSize: sizing.iconButtonIconSize + spacing.xxs,
+                        iconSize: sizing.iconButtonIconSize,
                         color: colors.mutedForeground,
                         activeColor: colors.foreground,
                         textStyle: context.textTheme.small.strong,
@@ -470,13 +481,13 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                         },
                         tabs: [
                           GButton(
-                            icon: LucideIcons.house,
+                            icon: LucideIcons300.house,
                             text: context.l10n.homeBottomNavHome,
                             leading: _HomeBottomNavBadgeIcon(
-                              iconData: LucideIcons.house,
-                              badgeCount: homeBadgeCount,
+                              iconData: LucideIcons300.house,
+                              badge: badges[HomeDestination.home],
                               color: homeColor,
-                              iconSize: sizing.iconButtonIconSize + spacing.xxs,
+                              iconSize: sizing.iconButtonIconSize,
                               badgeKey: const ValueKey<String>(
                                 'home-bottom-nav-badge-home',
                               ),
@@ -485,23 +496,22 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                             iconActiveColor: colors.foreground,
                           ),
                           GButton(
-                            icon: LucideIcons.fileText,
+                            icon: LucideIcons300.fileText,
                             text: context.l10n.homeTabDrafts,
                             iconColor: colors.mutedForeground,
                             iconActiveColor: colors.foreground,
                           ),
                           GButton(
                             key: _scheduleTargetKey,
-                            icon: LucideIcons.calendarClock,
+                            icon: LucideIcons300.calendarClock,
                             text: context.l10n.homeRailCalendar,
                             leading: AxiAttentionShake(
                               enabled: scheduleSwitchHintActive,
                               child: _HomeBottomNavBadgeIcon(
-                                iconData: LucideIcons.calendarClock,
-                                badgeCount: alertBadgeCounts.scheduled,
+                                iconData: LucideIcons300.calendarClock,
+                                badge: badges[HomeDestination.grid],
                                 color: scheduleColor,
-                                iconSize:
-                                    sizing.iconButtonIconSize + spacing.xxs,
+                                iconSize: sizing.iconButtonIconSize,
                               ),
                             ),
                             iconColor: calendarDisabled
@@ -513,16 +523,15 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                           ),
                           GButton(
                             key: _tasksTargetKey,
-                            icon: LucideIcons.squareCheck,
+                            icon: LucideIcons300.squareCheck,
                             text: context.l10n.calendarFragmentTaskLabel,
                             leading: AxiAttentionShake(
                               enabled: tasksSwitchHintActive,
                               child: _HomeBottomNavBadgeIcon(
-                                iconData: LucideIcons.squareCheck,
-                                badgeCount: alertBadgeCounts.unscheduled,
+                                iconData: LucideIcons300.squareCheck,
+                                badge: badges[HomeDestination.sidebar],
                                 color: tasksColor,
-                                iconSize:
-                                    sizing.iconButtonIconSize + spacing.xxs,
+                                iconSize: sizing.iconButtonIconSize,
                               ),
                             ),
                             iconColor: calendarDisabled
@@ -533,7 +542,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                                 : colors.foreground,
                           ),
                           GButton(
-                            icon: LucideIcons.user,
+                            icon: LucideIcons300.user,
                             text: context.l10n.settingsButtonLabel,
                             leading: avatar,
                             iconColor: colors.mutedForeground,
@@ -621,9 +630,15 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                                     final requiredWidth =
                                         labelWidth +
                                         navBar.gap +
+                                        badges.values.fold<double>(
+                                          0,
+                                          (width, badge) =>
+                                              width +
+                                              spacing.xs +
+                                              badge.size.width,
+                                        ) +
                                         tabs.length *
                                             (sizing.iconButtonIconSize +
-                                                spacing.xxs +
                                                 navBar.padding.horizontal +
                                                 navBar.tabMargin.horizontal);
                                     final tabsWidget =
@@ -636,9 +651,12 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                                                   in tabs.indexed)
                                                 Expanded(
                                                   key: tab.key,
-                                                  child: AxiIconButton(
-                                                    iconData: tab.icon,
-                                                    icon: tab.leading,
+                                                  child: AxiButton.ghost(
+                                                    widthBehavior:
+                                                        AxiButtonWidth.expand,
+                                                    padding: EdgeInsets.zero,
+                                                    minTapTargetHeight: sizing
+                                                        .iconButtonTapTarget,
                                                     semanticLabel: tab.text,
                                                     tooltip: tab.text,
                                                     selected:
@@ -653,6 +671,16 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                                                         : () => navBar
                                                               .onTabChange
                                                               ?.call(index),
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child:
+                                                          tab.leading ??
+                                                          Icon(
+                                                            tab.icon,
+                                                            size:
+                                                                navBar.iconSize,
+                                                          ),
+                                                    ),
                                                   ),
                                                 ),
                                             ],
@@ -693,36 +721,27 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
 class _HomeBottomNavBadgeIcon extends StatelessWidget {
   const _HomeBottomNavBadgeIcon({
     required this.iconData,
-    required this.badgeCount,
+    required this.badge,
     required this.color,
     required this.iconSize,
     this.badgeKey,
   });
 
   final IconData iconData;
-  final int badgeCount;
+  final AxiCountBadgeMetrics? badge;
   final Color color;
   final double iconSize;
   final Key? badgeKey;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final badgeDiameter = context.sizing.iconButtonIconSize;
-    return Stack(
-      clipBehavior: Clip.none,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.xs,
       children: [
         Icon(iconData, color: color, size: iconSize),
-        if (badgeCount > 0)
-          PositionedDirectional(
-            top: -spacing.s,
-            end: -spacing.s,
-            child: AxiCountBadge(
-              key: badgeKey,
-              count: badgeCount,
-              diameter: badgeDiameter,
-            ),
-          ),
+        if (badge case final metrics?)
+          AxiCountBadge(key: badgeKey, count: metrics.count, metrics: metrics),
       ],
     );
   }

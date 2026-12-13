@@ -4352,12 +4352,6 @@ abstract class AppLocalizations {
   /// **', then log in here. Or choose a custom server.'**
   String get signupRegisterFormSuffix;
 
-  /// No description provided for @signupRegisterSheetSuffix.
-  ///
-  /// In en, this message translates to:
-  /// **', then log in here.'**
-  String get signupRegisterSheetSuffix;
-
   /// No description provided for @signupCustomServerDomainRequired.
   ///
   /// In en, this message translates to:
@@ -8305,6 +8299,12 @@ abstract class AppLocalizations {
   /// **'Room names cannot contain {character}.'**
   String chatsRoomNameInvalidCharacterError(Object character);
 
+  /// No description provided for @chatUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat is no longer available.'**
+  String get chatUnavailable;
+
   /// No description provided for @chatsArchiveTitle.
   ///
   /// In en, this message translates to:
@@ -11526,6 +11526,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Drag canceled'**
   String get calendarDragCanceled;
+
+  /// No description provided for @calendarDensity.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar density'**
+  String get calendarDensity;
 
   /// No description provided for @calendarZoomLabelCompact.
   ///
@@ -14979,11 +14985,11 @@ abstract class AppLocalizations {
   /// **'Enter a recovery email.'**
   String get recoveryEmailRequired;
 
-  /// No description provided for @recoveryCodePlaceholder.
+  /// No description provided for @recoveryCodeLabel.
   ///
   /// In en, this message translates to:
-  /// **'Code'**
-  String get recoveryCodePlaceholder;
+  /// **'{length}-digit code'**
+  String recoveryCodeLabel(int length);
 
   /// No description provided for @recoveryCodeRequired.
   ///
@@ -15002,12 +15008,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'If the account and recovery email match, a code was sent. Check your inbox and spam folder.'**
   String get recoveryNeutralEmailSent;
-
-  /// No description provided for @recoveryEnterCodeHere.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the six-digit code here.'**
-  String get recoveryEnterCodeHere;
 
   /// No description provided for @recoveryAuthenticatorCodeHint.
   ///
@@ -17464,6 +17464,12 @@ abstract class AppLocalizations {
   /// **'Pause video'**
   String get attachmentPauseVideo;
 
+  /// No description provided for @avatarApplyColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply color'**
+  String get avatarApplyColor;
+
   /// No description provided for @avatarColorCodeLabel.
   ///
   /// In en, this message translates to:
@@ -17967,6 +17973,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Repair requested'**
   String get verificationRepairRequested;
+
+  /// Provider shown for setup guidance when a direct connection is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} (unavailable)'**
+  String emailProviderUnavailable(String provider);
 
   /// No description provided for @emailProviderOther.
   ///

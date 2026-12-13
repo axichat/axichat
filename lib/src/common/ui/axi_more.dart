@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/app.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -101,13 +100,8 @@ class _AxiMoreState extends State<AxiMore> {
       listenable: popoverController,
       builder: (context, _) => AxiPopover(
         controller: popoverController,
-        anchor:
-            widget.anchor ??
-            (ShadAnchorAuto(
-              targetAnchor: AlignmentDirectional.bottomEnd,
-              followerAnchor: AlignmentDirectional.bottomStart,
-              offset: Offset(0, context.spacing.xs),
-            )),
+        anchor: widget.anchor,
+        scrollableMenu: widget.anchor == null,
         preserveTextInputFocus: widget.preserveTextInputFocus,
         closeOnTapOutside: true,
         padding: EdgeInsets.zero,

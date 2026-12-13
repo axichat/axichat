@@ -260,21 +260,20 @@ class RoomMembersContent extends StatelessWidget {
   }
 
   Future<void> _handleInvite(BuildContext context) async {
-    final locate = context.read;
+    final providers = [
+      BlocProvider.value(value: context.read<ChatsCubit>()),
+      BlocProvider.value(value: context.read<RosterCubit>()),
+      BlocProvider.value(value: context.read<ProfileCubit>()),
+      BlocProvider.value(value: context.read<SettingsCubit>()),
+    ];
     await showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      useRootNavigator: false,
       surfacePadding: EdgeInsets.zero,
       semanticsLabel: context.l10n.mucInviteUsers,
       builder: (sheetContext) => MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: locate<ChatsCubit>()),
-          BlocProvider.value(value: locate<RosterCubit>()),
-          BlocProvider.value(value: locate<ProfileCubit>()),
-          BlocProvider.value(value: locate<SettingsCubit>()),
-        ],
+        providers: providers,
         child: _InviteChipsSheet(
           onInvite: onInvite,
           onClose: () => Navigator.of(sheetContext).pop(),
@@ -289,7 +288,6 @@ class RoomMembersContent extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      useRootNavigator: false,
       showCloseButton: false,
       dialogMaxWidth: dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
@@ -537,6 +535,7 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
+          alignment: WrapAlignment.spaceBetween,
           spacing: spacing.s,
           runSpacing: spacing.s,
           children: [
@@ -559,45 +558,52 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
                         ),
                 ),
               ),
-            if (widget.onLeaveRoom != null)
-              AxiButton(
-                variant: AxiButtonVariant.destructiveGhost,
-                onPressed: _busy
-                    ? null
-                    : () => _handleConfirmedAction(
-                        action: _RoomManagementAction.leave,
-                        onConfirmed: widget.onLeaveRoom!,
-                        title: l10n.mucLeaveRoomConfirmTitle,
-                        message: l10n.mucLeaveRoomConfirmBody,
-                        confirmLabel: l10n.mucLeaveRoom,
-                        timeoutMessage: l10n.chatLeaveRoomFailed,
+            if (widget.onLeaveRoom != null || widget.onDestroyRoom != null)
+              Wrap(
+                spacing: spacing.s,
+                runSpacing: spacing.s,
+                children: [
+                  if (widget.onLeaveRoom != null)
+                    AxiButton(
+                      variant: AxiButtonVariant.destructiveGhost,
+                      onPressed: _busy
+                          ? null
+                          : () => _handleConfirmedAction(
+                              action: _RoomManagementAction.leave,
+                              onConfirmed: widget.onLeaveRoom!,
+                              title: l10n.mucLeaveRoomConfirmTitle,
+                              message: l10n.mucLeaveRoomConfirmBody,
+                              confirmLabel: l10n.mucLeaveRoom,
+                              timeoutMessage: l10n.chatLeaveRoomFailed,
+                            ),
+                      loading: _loadingAction == _RoomManagementAction.leave,
+                      leading: Icon(
+                        LucideIcons.logOut,
+                        size: sizing.menuItemIconSize,
                       ),
-                loading: _loadingAction == _RoomManagementAction.leave,
-                leading: Icon(
-                  LucideIcons.logOut,
-                  size: sizing.menuItemIconSize,
-                ),
-                child: Text(l10n.mucLeaveRoom),
-              ),
-            if (widget.onDestroyRoom != null)
-              AxiButton(
-                variant: AxiButtonVariant.destructiveGhost,
-                onPressed: _busy
-                    ? null
-                    : () => _handleConfirmedAction(
-                        action: _RoomManagementAction.destroy,
-                        onConfirmed: widget.onDestroyRoom!,
-                        title: l10n.mucDestroyRoomConfirmTitle,
-                        message: l10n.mucDestroyRoomConfirmBody,
-                        confirmLabel: l10n.mucDestroyRoom,
-                        timeoutMessage: l10n.chatDestroyRoomFailed,
+                      child: Text(l10n.mucLeaveRoom),
+                    ),
+                  if (widget.onDestroyRoom != null)
+                    AxiButton(
+                      variant: AxiButtonVariant.destructiveGhost,
+                      onPressed: _busy
+                          ? null
+                          : () => _handleConfirmedAction(
+                              action: _RoomManagementAction.destroy,
+                              onConfirmed: widget.onDestroyRoom!,
+                              title: l10n.mucDestroyRoomConfirmTitle,
+                              message: l10n.mucDestroyRoomConfirmBody,
+                              confirmLabel: l10n.mucDestroyRoom,
+                              timeoutMessage: l10n.chatDestroyRoomFailed,
+                            ),
+                      loading: _loadingAction == _RoomManagementAction.destroy,
+                      leading: Icon(
+                        LucideIcons.trash2,
+                        size: sizing.menuItemIconSize,
                       ),
-                loading: _loadingAction == _RoomManagementAction.destroy,
-                leading: Icon(
-                  LucideIcons.trash2,
-                  size: sizing.menuItemIconSize,
-                ),
-                child: Text(l10n.mucDestroyRoom),
+                      child: Text(l10n.mucDestroyRoom),
+                    ),
+                ],
               ),
           ],
         ),
@@ -820,18 +826,6 @@ class _MemberTileState extends State<_MemberTile>
     final spacing = context.spacing;
     final sizing = context.sizing;
     final avatarKey = widget.occupant.avatarKey;
-    final overlayAlpha = context.motion.tapFocusAlpha;
-    final tileBackgroundColor = widget.isSelf
-        ? Color.alphaBlend(
-            colors.primary.withValues(alpha: overlayAlpha),
-            colors.card,
-          )
-        : colors.card;
-    final surfaceBorderColor = context.borderSide.color;
-    final shape = RoundedSuperellipseBorder(
-      borderRadius: context.radius,
-      side: context.borderSide,
-    );
     final avatar = ExcludeSemantics(
       child: HydratedAxiAvatar(
         avatar: AvatarPresentation.avatar(
@@ -878,10 +872,6 @@ class _MemberTileState extends State<_MemberTile>
         );
       }),
     ];
-    final cutoutGap = spacing.xxs;
-    final iconButtonSize = sizing.iconButtonSize;
-    final iconCutoutThickness = iconButtonSize + (cutoutGap * 2);
-    final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final menuActions = actionSpecs
         .map(
           (action) => AxiMenuAction(
@@ -900,8 +890,8 @@ class _MemberTileState extends State<_MemberTile>
         )
         .toList(growable: false);
 
-    final tile = AxiListTile(
-      focusNode: widget.focusNode,
+    final interactiveTile = AxiListTile(
+      focusNode: _hasActionPanel ? widget.focusNode : null,
       skipTraversal: true,
       onTap: _hasActionPanel ? _popoverController.toggle : null,
       leading: avatar,
@@ -919,8 +909,32 @@ class _MemberTileState extends State<_MemberTile>
         if (widget.subtitle.isNotEmpty) widget.subtitle,
         if (_actionBusy) widget.l10n.commonWorking,
       ].join(' • '),
-      paintSurface: false,
-      tapBounce: false,
+      selected: widget.isSelf,
+      actions: [
+        if (_hasActionPanel)
+          AxiPopover(
+            controller: _popoverController,
+            semanticsLabel: menuLabel,
+            closeOnTapOutside: true,
+            padding: EdgeInsets.zero,
+            decoration: ShadDecoration.none,
+            shadows: const <BoxShadow>[],
+            popover: (context) => AxiMenu(
+              actions: menuActions,
+              footer: _error == null
+                  ? null
+                  : _MemberActionError(error: _error!),
+            ),
+            child: AxiIconButton.ghost(
+              iconData: LucideIcons.ellipsisVertical,
+              tooltip: menuLabel,
+              semanticLabel: menuLabel,
+              skipTraversal: true,
+              loading: _actionBusy,
+              onPressed: _actionBusy ? null : _popoverController.toggle,
+            ),
+          ),
+      ],
       contentPadding: EdgeInsetsDirectional.fromSTEB(
         spacing.m,
         spacing.xs,
@@ -929,51 +943,6 @@ class _MemberTileState extends State<_MemberTile>
       ),
     );
 
-    final cutouts = !_hasActionPanel
-        ? const <CutoutSpec>[]
-        : <CutoutSpec>[
-            CutoutSpec(
-              edge: CutoutEdge.right,
-              alignment: const Alignment(1, 0),
-              depth: iconCutoutDepth,
-              thickness: iconCutoutThickness,
-              cornerRadius: context.radii.squircle,
-              child: AxiPopover(
-                controller: _popoverController,
-                semanticsLabel: menuLabel,
-                closeOnTapOutside: true,
-                padding: EdgeInsets.zero,
-                decoration: ShadDecoration.none,
-                shadows: const <BoxShadow>[],
-                popover: (context) => AxiMenu(
-                  actions: menuActions,
-                  footer: _error == null
-                      ? null
-                      : _MemberActionError(error: _error!),
-                ),
-                child: _MemberActionsMenuButton(
-                  backgroundColor: tileBackgroundColor,
-                  loading: _actionBusy,
-                  onPressed: _actionBusy ? null : _popoverController.toggle,
-                  semanticLabel: menuLabel,
-                ),
-              ),
-            ),
-          ];
-
-    final tileSurface = CutoutSurface(
-      backgroundColor: tileBackgroundColor,
-      borderColor: surfaceBorderColor,
-      cutouts: cutouts,
-      shape: shape,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxWidth = constraints.maxWidth;
-          return SizedBox(width: maxWidth, child: tile);
-        },
-      ),
-    );
-    final interactiveTile = tileSurface.withTapBounce(enabled: _hasActionPanel);
     final Widget row;
     if (!_hasActionPanel) {
       row = Focus(
@@ -1074,42 +1043,6 @@ class _MemberActionError extends StatelessWidget {
   }
 }
 
-class _MemberActionsMenuButton extends StatelessWidget {
-  const _MemberActionsMenuButton({
-    required this.backgroundColor,
-    required this.loading,
-    required this.onPressed,
-    required this.semanticLabel,
-  });
-
-  final Color backgroundColor;
-  final bool loading;
-  final VoidCallback? onPressed;
-  final String semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final sizing = context.sizing;
-    return AxiIconButton(
-      iconData: LucideIcons.ellipsisVertical,
-      tooltip: semanticLabel,
-      semanticLabel: semanticLabel,
-      skipTraversal: true,
-      onPressed: onPressed,
-      loading: loading,
-      iconSize: sizing.iconButtonIconSize,
-      buttonSize: sizing.iconButtonSize,
-      tapTargetSize: sizing.iconButtonSize,
-      color: colors.mutedForeground,
-      backgroundColor: backgroundColor,
-      borderColor: colors.border,
-      borderWidth: context.borderSide.width,
-      cornerRadius: context.radii.squircle,
-    );
-  }
-}
-
 class _MemberActionDescriptor {
   const _MemberActionDescriptor({
     required this.label,
@@ -1197,7 +1130,6 @@ class RoomAvatarEditorSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      useRootNavigator: false,
       showCloseButton: false,
       dialogMaxWidth: dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,

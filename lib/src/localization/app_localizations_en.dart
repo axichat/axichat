@@ -2477,9 +2477,6 @@ class AppLocalizationsEn extends AppLocalizations {
       ', then log in here. Or choose a custom server.';
 
   @override
-  String get signupRegisterSheetSuffix => ', then log in here.';
-
-  @override
   String get signupCustomServerDomainRequired =>
       'Enter a custom server domain.';
 
@@ -4746,6 +4743,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get chatUnavailable => 'This chat is no longer available.';
+
+  @override
   String get chatsArchiveTitle => 'Archive';
 
   @override
@@ -6648,6 +6648,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarDragCanceled => 'Drag canceled';
+
+  @override
+  String get calendarDensity => 'Calendar density';
 
   @override
   String get calendarZoomLabelCompact => 'Compact';
@@ -8758,7 +8761,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recoveryEmailRequired => 'Enter a recovery email.';
 
   @override
-  String get recoveryCodePlaceholder => 'Code';
+  String recoveryCodeLabel(int length) {
+    return '$length-digit code';
+  }
 
   @override
   String get recoveryCodeRequired => 'Enter the code.';
@@ -8769,9 +8774,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recoveryNeutralEmailSent =>
       'If the account and recovery email match, a code was sent. Check your inbox and spam folder.';
-
-  @override
-  String get recoveryEnterCodeHere => 'Enter the six-digit code here.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>
@@ -10216,6 +10218,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentPauseVideo => 'Pause video';
 
   @override
+  String get avatarApplyColor => 'Apply color';
+
+  @override
   String get avatarColorCodeLabel => 'Color code (AARRGGBB)';
 
   @override
@@ -10486,6 +10491,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => 'Repair requested';
+
+  @override
+  String emailProviderUnavailable(String provider) {
+    return '$provider (unavailable)';
+  }
 
   @override
   String get emailProviderOther => 'Other / custom domain';

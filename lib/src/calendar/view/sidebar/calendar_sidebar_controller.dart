@@ -46,9 +46,10 @@ class CalendarSidebarController extends ChangeNotifier {
 
     final double clampedMin = minWidth;
     final double clampedMax = maxWidth < clampedMin ? clampedMin : maxWidth;
-    final double nextWidth = _state.hasUserResized
-        ? _state.width.clamp(clampedMin, clampedMax)
-        : defaultWidth.clamp(clampedMin, clampedMax);
+    final nextWidth = (_state.preferredWidth ?? defaultWidth).clamp(
+      clampedMin,
+      clampedMax,
+    );
 
     _updateState(
       _state.copyWith(
@@ -78,7 +79,9 @@ class CalendarSidebarController extends ChangeNotifier {
       _state.maxWidth,
     );
     if (nextWidth != _state.width) {
-      _updateState(_state.copyWith(width: nextWidth, hasUserResized: true));
+      _updateState(
+        _state.copyWith(width: nextWidth, preferredWidth: nextWidth),
+      );
     }
   }
 
@@ -86,7 +89,7 @@ class CalendarSidebarController extends ChangeNotifier {
     _updateState(
       _state.copyWith(
         width: defaultWidth.clamp(_state.minWidth, _state.maxWidth),
-        hasUserResized: false,
+        resetPreferredWidth: true,
       ),
     );
   }
@@ -163,7 +166,7 @@ class CalendarSidebarState extends Equatable {
     required this.width,
     required this.minWidth,
     required this.maxWidth,
-    this.hasUserResized = false,
+    this.preferredWidth,
     this.isResizing = false,
     this.showAdvancedOptions = false,
     this.expandedSection,
@@ -174,7 +177,8 @@ class CalendarSidebarState extends Equatable {
   final double width;
   final double minWidth;
   final double maxWidth;
-  final bool hasUserResized;
+  final double? preferredWidth;
+  bool get hasUserResized => preferredWidth != null;
   final bool isResizing;
   final bool showAdvancedOptions;
   final CalendarSidebarSection? expandedSection;
@@ -185,7 +189,8 @@ class CalendarSidebarState extends Equatable {
     double? width,
     double? minWidth,
     double? maxWidth,
-    bool? hasUserResized,
+    double? preferredWidth,
+    bool resetPreferredWidth = false,
     bool? isResizing,
     bool? showAdvancedOptions,
     CalendarSidebarSection? expandedSection,
@@ -199,7 +204,9 @@ class CalendarSidebarState extends Equatable {
       width: width ?? this.width,
       minWidth: minWidth ?? this.minWidth,
       maxWidth: maxWidth ?? this.maxWidth,
-      hasUserResized: hasUserResized ?? this.hasUserResized,
+      preferredWidth: resetPreferredWidth
+          ? null
+          : preferredWidth ?? this.preferredWidth,
       isResizing: isResizing ?? this.isResizing,
       showAdvancedOptions: showAdvancedOptions ?? this.showAdvancedOptions,
       expandedSection: expandedSectionSpecified
@@ -219,7 +226,7 @@ class CalendarSidebarState extends Equatable {
     width,
     minWidth,
     maxWidth,
-    hasUserResized,
+    preferredWidth,
     isResizing,
     showAdvancedOptions,
     expandedSection,

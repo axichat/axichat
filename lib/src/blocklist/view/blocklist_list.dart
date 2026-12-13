@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/blocklist/view/blocklist_tile.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -119,7 +120,9 @@ class _BlocklistListBody extends StatelessWidget {
       child: ListView.builder(
         padding: EdgeInsets.only(
           top: spacing.m,
-          bottom: spacing.xxl + sizing.buttonHeightRegular,
+          bottom: EnvScope.of(context).navPlacement == NavPlacement.rail
+              ? spacing.m
+              : spacing.xxl + sizing.buttonHeightRegular,
         ),
         itemCount: items.length,
         itemBuilder: (context, index) {

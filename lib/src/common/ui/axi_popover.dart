@@ -229,8 +229,9 @@ class AxiPopoverController extends ShadPopoverController {
   }
 }
 
-final class _AxiTapRegionGroups extends StatelessWidget {
-  const _AxiTapRegionGroups({
+final class AxiPopoverRegion extends StatelessWidget {
+  const AxiPopoverRegion({
+    super.key,
     required this.child,
     required this.groupIds,
     this.onTapOutside,
@@ -243,7 +244,7 @@ final class _AxiTapRegionGroups extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final groups = groupIds.toSet().toList(growable: false);
-    Widget result = child;
+    Widget result = _AxiTransientSurfaceScope(groupIds: groups, child: child);
     for (int index = groups.length - 1; index >= 0; index--) {
       result = TapRegion(
         groupId: groups[index],
@@ -253,42 +254,6 @@ final class _AxiTapRegionGroups extends StatelessWidget {
       );
     }
     return result;
-  }
-}
-
-class AxiMenuPopover extends StatefulWidget {
-  const AxiMenuPopover({
-    super.key,
-    required this.actions,
-    required this.triggerBuilder,
-  });
-
-  final List<AxiMenuAction> actions;
-  final Widget Function(VoidCallback toggle) triggerBuilder;
-
-  @override
-  State<AxiMenuPopover> createState() => _AxiMenuPopoverState();
-}
-
-class _AxiMenuPopoverState extends State<AxiMenuPopover> {
-  final _controller = AxiPopoverController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiPopover(
-      controller: _controller,
-      padding: EdgeInsets.zero,
-      decoration: ShadDecoration.none,
-      shadows: const [],
-      popover: (_) => AxiMenu(actions: widget.actions),
-      child: widget.triggerBuilder(_controller.toggle),
-    );
   }
 }
 
@@ -314,8 +279,20 @@ class AxiPopover extends StatefulWidget {
     this.useSameGroupIdForChild = true,
     this.preserveTextInputFocus = false,
     this.avoidKeyboard = false,
+    this.layoutDelegate,
     this.scrollableMenu = false,
-  }) : assert(!scrollableMenu || (anchor == null && !avoidKeyboard));
+    this.closeOnAnchorScroll = true,
+  }) : assert(
+         !scrollableMenu ||
+             (!avoidKeyboard &&
+                 (anchor == null ||
+                     anchor is ShadGlobalAnchor ||
+                     anchor is ShadAnchorAuto)),
+       ),
+       assert(
+         layoutDelegate == null ||
+             (anchor == null && !scrollableMenu && !avoidKeyboard),
+       );
 
   final WidgetBuilder popover;
   final Widget child;
@@ -339,7 +316,11 @@ class AxiPopover extends StatefulWidget {
 
   final bool avoidKeyboard;
 
+  final SingleChildLayoutDelegate Function(Rect anchor)? layoutDelegate;
+
   final bool scrollableMenu;
+
+  final bool closeOnAnchorScroll;
 
   @override
   State<AxiPopover> createState() => _AxiPopoverState();
@@ -361,7 +342,10 @@ final class _AxiPopoverState extends State<AxiPopover>
   late final _AxiOutsideTouchTapGestureRecognizer _outsideTouchTapRecognizer;
   ScrollPosition? _menuScrollPosition;
 
-  bool get _usesLayoutPortal => widget.avoidKeyboard || widget.scrollableMenu;
+  bool get _usesLayoutPortal =>
+      widget.avoidKeyboard ||
+      widget.scrollableMenu ||
+      widget.layoutDelegate != null;
 
   @override
   bool get isAxiSurfaceOpen => widget.controller.isOpen;
@@ -420,6 +404,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     if (oldWidget.controller != widget.controller ||
         oldWidget.preserveTextInputFocus != widget.preserveTextInputFocus ||
         oldWidget.avoidKeyboard != widget.avoidKeyboard ||
+        (oldWidget.layoutDelegate == null) != (widget.layoutDelegate == null) ||
         oldWidget.scrollableMenu != widget.scrollableMenu) {
       _inputPopoverAnimation.value = widget.controller.isOpen ? 1 : 0;
       _syncLayoutPortal(_inputPopoverAnimation.status);
@@ -456,7 +441,9 @@ final class _AxiPopoverState extends State<AxiPopover>
 
   void _syncMenuScrollPosition() {
     _setMenuScrollPosition(
-      widget.scrollableMenu && widget.controller.isOpen
+      widget.scrollableMenu &&
+              widget.closeOnAnchorScroll &&
+              widget.controller.isOpen
           ? Scrollable.maybeOf(context)?.position
           : null,
     );
@@ -577,33 +564,25 @@ final class _AxiPopoverState extends State<AxiPopover>
           requestFocus: _shouldRequestFocus,
           semanticsLabel: widget.semanticsLabel,
           onKeyEvent: _handleEscape,
-          child: _AxiTransientSurfaceScope(
-            groupIds: surfaceGroupIds,
-            child: AxiMenuDismissScope(
-              autofocus: widget.controller._openedWithKeyboard,
-              requestFocus: _shouldRequestFocus,
-              revealWithinMenu: widget.scrollableMenu,
-              dismiss: widget.controller.hide,
-              onTraverseOutside: widget.controller.traverseOutside,
-              child: Builder(builder: widget.popover),
-            ),
+          child: AxiMenuDismissScope(
+            autofocus: widget.controller._openedWithKeyboard,
+            requestFocus: _shouldRequestFocus,
+            revealWithinMenu: widget.scrollableMenu,
+            dismiss: widget.controller.hide,
+            onTraverseOutside: widget.controller.traverseOutside,
+            child: Builder(builder: widget.popover),
           ),
         ),
       );
-      if (!shouldWrapSurface) {
-        return _AxiTapRegionGroups(
-          groupIds: surfaceGroupIds,
-          onTapOutside: widget.closeOnTapOutside ? _handleTapOutside : null,
+      if (shouldWrapSurface) {
+        built = AxiModalSurface(
+          backgroundColor: context.colorScheme.popover,
+          borderColor: context.colorScheme.border,
+          padding: EdgeInsets.all(context.spacing.m),
           child: built,
         );
       }
-      built = AxiModalSurface(
-        backgroundColor: context.colorScheme.popover,
-        borderColor: context.colorScheme.border,
-        padding: EdgeInsets.all(context.spacing.m),
-        child: built,
-      );
-      return _AxiTapRegionGroups(
+      return AxiPopoverRegion(
         groupIds: surfaceGroupIds,
         onTapOutside: widget.closeOnTapOutside ? _handleTapOutside : null,
         child: built,
@@ -617,11 +596,12 @@ final class _AxiPopoverState extends State<AxiPopover>
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _handleEscape,
-      child: _AxiTapRegionGroups(groupIds: childGroupIds, child: widget.child),
+      child: AxiPopoverRegion(groupIds: childGroupIds, child: widget.child),
     );
     final Widget popoverWidget;
     if (widget.scrollableMenu) {
       popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
+        overlayLocation: OverlayChildLocation.rootOverlay,
         controller: _layoutPortal,
         child: trigger,
         overlayChildBuilder: (context, layout) => MediaQuery.fromView(
@@ -629,15 +609,24 @@ final class _AxiPopoverState extends State<AxiPopover>
           child: Builder(
             builder: (context) {
               final media = MediaQuery.of(context);
-              final overlay = Overlay.of(context).context.findRenderObject();
+              final overlay = Overlay.of(
+                context,
+                rootOverlay: true,
+              ).context.findRenderObject();
               if (overlay is! RenderBox || !overlay.attached) {
                 return const SizedBox.shrink();
               }
-              final bounds = (media.padding + media.viewInsets)
+              final insets =
+                  media.padding +
+                  media.viewInsets +
+                  (widget.anchor is ShadGlobalAnchor
+                      ? EdgeInsets.all(context.spacing.s)
+                      : EdgeInsets.symmetric(vertical: context.spacing.s));
+              final origin = overlay.localToGlobal(Offset.zero);
+              final bounds = insets
                   .deflateRect(Offset.zero & media.size)
-                  .shift(-overlay.localToGlobal(Offset.zero))
-                  .intersect(Offset.zero & layout.overlaySize)
-                  .deflate(context.spacing.s);
+                  .shift(-origin)
+                  .intersect(Offset.zero & layout.overlaySize);
               final anchor = MatrixUtils.transformRect(
                 layout.childPaintTransform,
                 Offset.zero & layout.childSize,
@@ -654,7 +643,12 @@ final class _AxiPopoverState extends State<AxiPopover>
                     rect: bounds,
                     child: CustomSingleChildLayout(
                       delegate: _ScrollableMenuLayout(
-                        anchor: anchor.shift(-bounds.topLeft),
+                        anchor: switch (widget.anchor) {
+                          ShadGlobalAnchor(:final offset) =>
+                            (offset - origin - bounds.topLeft) & Size.zero,
+                          _ => anchor.shift(-bounds.topLeft),
+                        },
+                        allowOverlap: widget.anchor != null,
                         gap: context.spacing.xs,
                         textDirection: Directionality.of(context),
                       ),
@@ -670,7 +664,7 @@ final class _AxiPopoverState extends State<AxiPopover>
           ),
         ),
       );
-    } else if (widget.avoidKeyboard) {
+    } else if (widget.avoidKeyboard || widget.layoutDelegate != null) {
       popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
         controller: _layoutPortal,
         child: trigger,
@@ -689,7 +683,7 @@ final class _AxiPopoverState extends State<AxiPopover>
               final anchor = MatrixUtils.transformRect(
                 layout.childPaintTransform,
                 Offset.zero & layout.childSize,
-              );
+              ).shift(-safeBounds.topLeft);
               return TapRegion(
                 groupId: _groupId,
                 behavior: HitTestBehavior.deferToChild,
@@ -699,10 +693,12 @@ final class _AxiPopoverState extends State<AxiPopover>
                       Positioned.fromRect(
                         rect: safeBounds,
                         child: CustomSingleChildLayout(
-                          delegate: _AboveAnchorLayout(
-                            anchor: anchor.shift(-safeBounds.topLeft),
-                            gap: context.spacing.xs,
-                          ),
+                          delegate:
+                              widget.layoutDelegate?.call(anchor) ??
+                              _AboveAnchorLayout(
+                                anchor: anchor,
+                                gap: context.spacing.xs,
+                              ),
                           child: AxiPopoverFade(
                             animation: _inputPopoverAnimation,
                             child: Builder(builder: resolvedPopoverBuilder),
@@ -783,6 +779,7 @@ final class _AxiPopoverState extends State<AxiPopover>
 class _ScrollableMenuLayout extends SingleChildLayoutDelegate {
   const _ScrollableMenuLayout({
     required this.anchor,
+    required this.allowOverlap,
     required this.gap,
     required this.textDirection,
   });
@@ -790,11 +787,13 @@ class _ScrollableMenuLayout extends SingleChildLayoutDelegate {
   final Rect anchor;
   final double gap;
   final TextDirection textDirection;
+  final bool allowOverlap;
 
   double _heightBelow(double height) => height - anchor.bottom - gap;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    if (allowOverlap) return constraints.loosen();
     final height = constraints.maxHeight;
     return BoxConstraints.loose(
       Size(
@@ -806,7 +805,9 @@ class _ScrollableMenuLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final x = textDirection == TextDirection.ltr
+    final x = anchor.isEmpty
+        ? anchor.left - childSize.width / 2
+        : textDirection == TextDirection.ltr
         ? anchor.right - childSize.width
         : anchor.left;
     final y = childSize.height <= _heightBelow(size.height)
@@ -822,7 +823,8 @@ class _ScrollableMenuLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(_ScrollableMenuLayout oldDelegate) =>
       anchor != oldDelegate.anchor ||
       gap != oldDelegate.gap ||
-      textDirection != oldDelegate.textDirection;
+      textDirection != oldDelegate.textDirection ||
+      allowOverlap != oldDelegate.allowOverlap;
 }
 
 class _AboveAnchorLayout extends SingleChildLayoutDelegate {
@@ -900,7 +902,7 @@ class _AxiPopoverFocusState extends State<_AxiPopoverFocus> {
           namesRoute: widget.semanticsLabel != null,
           label: widget.semanticsLabel,
           explicitChildNodes: true,
-          child: widget.child,
+          child: BlockWindowShortcuts(child: widget.child),
         ),
       ),
     );

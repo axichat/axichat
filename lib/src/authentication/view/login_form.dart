@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
@@ -201,7 +202,11 @@ class _LoginFormState extends State<LoginForm> {
         final spacing = context.spacing;
         final sizing = context.sizing;
         final horizontalPadding = EdgeInsets.zero;
-        final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, spacing.l);
+        final sectionGap =
+            MediaQuery.sizeOf(context).height < compactDeviceBreakpoint
+            ? spacing.s
+            : spacing.l;
+        final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, sectionGap);
         final errorMessagePadding = EdgeInsets.only(bottom: spacing.m);
         final errorText = switch (state) {
           AuthenticationFailure(:final message) => message.resolve(
@@ -335,7 +340,9 @@ class _LoginFormState extends State<LoginForm> {
                               ),
                             ),
                           ),
-                          SizedBox(height: spacing.fieldGap),
+                          SizedBox(
+                            height: math.min(sectionGap, spacing.fieldGap),
+                          ),
                           FocusTraversalOrder(
                             order: const NumericFocusOrder(1),
                             child: Padding(
@@ -378,7 +385,7 @@ class _LoginFormState extends State<LoginForm> {
                         ),
                       ),
                     ],
-                    SizedBox(height: spacing.l),
+                    SizedBox(height: sectionGap),
                     Padding(
                       padding: horizontalPadding,
                       child: AxiCheckboxFormField(

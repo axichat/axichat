@@ -2327,9 +2327,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupRegisterFormSuffix => ' 创建 axi.im 账户，然后在此登录。你也可以选择自定义服务器。';
 
   @override
-  String get signupRegisterSheetSuffix => ' 创建 axi.im 账户，然后在此登录。';
-
-  @override
   String get signupCustomServerDomainRequired => '请输入自定义服务器域名。';
 
   @override
@@ -4500,6 +4497,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get chatUnavailable => '此聊天已不可用。';
+
+  @override
   String get chatsArchiveTitle => '存档';
 
   @override
@@ -6321,6 +6321,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarDragCanceled => '拖动已取消';
+
+  @override
+  String get calendarDensity => '日历密度';
 
   @override
   String get calendarZoomLabelCompact => '紧凑';
@@ -8283,7 +8286,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryEmailRequired => '请输入恢复邮箱。';
 
   @override
-  String get recoveryCodePlaceholder => '验证码';
+  String recoveryCodeLabel(int length) {
+    return '$length 位验证码';
+  }
 
   @override
   String get recoveryCodeRequired => '请输入验证码。';
@@ -8293,9 +8298,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recoveryNeutralEmailSent => '如果帐户和恢复邮箱匹配，验证码已发送。请检查收件箱和垃圾邮件文件夹。';
-
-  @override
-  String get recoveryEnterCodeHere => '在此输入六位验证码。';
 
   @override
   String get recoveryAuthenticatorCodeHint => '请输入身份验证器应用中的验证码。';
@@ -9657,6 +9659,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentPauseVideo => '暂停视频';
 
   @override
+  String get avatarApplyColor => '应用颜色';
+
+  @override
   String get avatarColorCodeLabel => '颜色代码（AARRGGBB）';
 
   @override
@@ -9914,6 +9919,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => '已请求修复';
+
+  @override
+  String emailProviderUnavailable(String provider) {
+    return '$provider（暂不可用）';
+  }
 
   @override
   String get emailProviderOther => '其他／自定义域名';
@@ -12835,9 +12845,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupRegisterFormSuffix => ' 建立 axi.im 帳戶，然後在此登入。你亦可選擇自訂伺服器。';
 
   @override
-  String get signupRegisterSheetSuffix => ' 建立 axi.im 帳戶，然後在此登入。';
-
-  @override
   String get signupCustomServerDomainRequired => '請輸入自訂伺服器網域。';
 
   @override
@@ -15009,6 +15016,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
+  String get chatUnavailable => '此對話已無法使用。';
+
+  @override
   String get chatsArchiveTitle => '封存';
 
   @override
@@ -16830,6 +16840,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarDragCanceled => '拖曳已取消';
+
+  @override
+  String get calendarDensity => '日曆密度';
 
   @override
   String get calendarZoomLabelCompact => '精簡';
@@ -18793,7 +18806,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoveryEmailRequired => '請輸入復原電郵。';
 
   @override
-  String get recoveryCodePlaceholder => '驗證碼';
+  String recoveryCodeLabel(int length) {
+    return '$length 位驗證碼';
+  }
 
   @override
   String get recoveryCodeRequired => '請輸入驗證碼。';
@@ -18803,9 +18818,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get recoveryNeutralEmailSent => '如果帳戶與復原電郵相符，驗證碼已傳送。請檢查收件匣及垃圾郵件資料夾。';
-
-  @override
-  String get recoveryEnterCodeHere => '在此輸入六位驗證碼。';
 
   @override
   String get recoveryAuthenticatorCodeHint => '請輸入驗證器應用程式中的驗證碼。';
@@ -20166,6 +20178,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentPauseVideo => '暫停影片';
 
   @override
+  String get avatarApplyColor => '套用顏色';
+
+  @override
   String get avatarColorCodeLabel => '顏色代碼（AARRGGBB）';
 
   @override
@@ -20423,6 +20438,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get verificationRepairRequested => '已請求修復';
+
+  @override
+  String emailProviderUnavailable(String provider) {
+    return '$provider（暫不可用）';
+  }
 
   @override
   String get emailProviderOther => '其他／自訂網域';

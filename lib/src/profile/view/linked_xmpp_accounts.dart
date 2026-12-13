@@ -106,7 +106,7 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
             : context.l10n.linkedXmppEditAccount;
         final form = _LinkedXmppAccountForm(
           showTitle: widget.pageBuilder == null,
-          key: ValueKey<String>(selectedAccountJid ?? 'new'),
+          key: ValueKey<String?>(selectedAccountJid),
           account: selectedAccount,
           status: selectedAccountJid == null
               ? null
@@ -193,20 +193,10 @@ class _LinkedXmppAccountList extends StatelessWidget {
                     color: context.colorScheme.mutedForeground,
                   ),
                   onPressed: state.busy ? null : () => onEdit(account),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: spacing.s),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: spacing.xs,
-                      children: [
-                        Text(
-                          account.accountJid,
-                          style: context.textTheme.accountLabel,
-                        ),
-                        _LinkedXmppStatusChip(
-                          status: state.statuses[account.accountJid],
-                        ),
-                      ],
+                  child: AxiAccountStatusLabel(
+                    address: account.accountJid,
+                    status: _LinkedXmppStatusChip(
+                      status: state.statuses[account.accountJid],
                     ),
                   ),
                 ),

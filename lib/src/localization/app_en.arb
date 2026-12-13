@@ -949,7 +949,6 @@
   "signupCustomEndpointRequired": "Choose a server to continue.",
   "signupRegisterPrefix": "Create your axi.im account at ",
   "signupRegisterFormSuffix": ", then log in here. Or choose a custom server.",
-  "signupRegisterSheetSuffix": ", then log in here.",
   "signupCustomServerDomainRequired": "Enter a custom server domain.",
   "authCustomServerTrailingDot": "Remove the dot at the end of the server domain.",
   "signupCaptchaUnavailable": "Captcha unavailable",
@@ -1918,6 +1917,7 @@
       "character": {}
     }
   },
+  "chatUnavailable": "This chat is no longer available.",
   "chatsArchiveTitle": "Archive",
   "chatsArchiveEmpty": "No archived chats yet",
   "calendarTileNow": "Now: {title}",
@@ -2730,6 +2730,7 @@
   "calendarShortcutRedo": "Ctrl/Cmd+Shift+Z",
   "commonShortcutTooltip": "{tooltip} ({shortcut})",
   "calendarDragCanceled": "Drag canceled",
+  "calendarDensity": "Calendar density",
   "calendarZoomLabelCompact": "Compact",
   "calendarZoomLabelComfort": "Comfort",
   "calendarZoomLabelExpanded": "Expanded",
@@ -4012,11 +4013,17 @@
   "recoveryAxiAccountRequired": "Enter an axi.im account.",
   "recoveryEmailPlaceholder": "Recovery email",
   "recoveryEmailRequired": "Enter a recovery email.",
-  "recoveryCodePlaceholder": "Code",
+  "recoveryCodeLabel": "{length}-digit code",
+  "@recoveryCodeLabel": {
+    "placeholders": {
+      "length": {
+        "type": "int"
+      }
+    }
+  },
   "recoveryCodeRequired": "Enter the code.",
   "recoveryCodeIncomplete": "Enter the 6-digit code.",
   "recoveryNeutralEmailSent": "If the account and recovery email match, a code was sent. Check your inbox and spam folder.",
-  "recoveryEnterCodeHere": "Enter the six-digit code here.",
   "recoveryAuthenticatorCodeHint": "Enter the code from your authenticator app.",
   "recoveryNewPasswordHint": "Choose a new password for this account.",
   "recoveryPasswordResetComplete": "Password reset complete. You can log in with the new password.",
@@ -4525,6 +4532,7 @@
   "attachmentDownloadVideo": "Download video",
   "attachmentPlayVideo": "Play video",
   "attachmentPauseVideo": "Pause video",
+  "avatarApplyColor": "Apply color",
   "avatarColorCodeLabel": "Color code (AARRGGBB)",
   "avatarColorCodeInvalid": "Enter 8 hexadecimal digits: alpha, red, green, blue.",
   "avatarColorPresetAccent": "Accent",
@@ -4630,6 +4638,15 @@
   "messageErrorOmemoSessionRepairRequired": "Could not decrypt this message.",
   "verificationRepairDescription": "Repair reconnects this device’s encryption session. It cannot recover messages that were never encrypted for this device.",
   "verificationRepairRequested": "Repair requested",
+  "emailProviderUnavailable": "{provider} (unavailable)",
+  "@emailProviderUnavailable": {
+    "description": "Provider shown for setup guidance when a direct connection is unavailable.",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
   "emailProviderOther": "Other / custom domain",
   "linkedXmppCredentialsRejected": "The server rejected sign-in. Check the account address and password.",
   "emailPresetMismatch": "Choose the provider for this email domain or select Other / custom domain.",

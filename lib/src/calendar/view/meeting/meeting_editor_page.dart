@@ -283,12 +283,13 @@ void showMeetingEditorPage(
   VoidCallback? onSent,
   required T Function<T>() locate,
 }) {
+  final editor = _MeetingEditorProviders(
+    locate: locate,
+    child: MeetingEditorPage(seed: seed, onSent: onSent),
+  );
   final route = axiHorizontalPageRoute<void>(
     platform: defaultTargetPlatform,
-    builder: (_) => _MeetingEditorProviders(
-      locate: locate,
-      child: MeetingEditorPage(seed: seed, onSent: onSent),
-    ),
+    builder: (_) => editor,
   );
   Navigator.of(
     context,
@@ -300,39 +301,38 @@ Future<void> showMeetingQuickAddModal(
   BuildContext context, {
   required MeetingEditorSeed seed,
   required T Function<T>() locate,
-}) => showAdaptiveBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  enableDrag: false,
-  useRootNavigator: true,
-  dialogMaxWidth: context.sizing.dialogMaxWidth,
-  surfacePadding: EdgeInsets.zero,
-  showCloseButton: false,
-  builder: (_) => _MeetingEditorProviders(
+}) {
+  final editor = _MeetingEditorProviders(
     locate: locate,
     child: MeetingEditorPage(seed: seed, quickAdd: true),
-  ),
-);
-
-class _MeetingEditorProviders extends StatelessWidget {
-  const _MeetingEditorProviders({required this.locate, required this.child});
-
-  final T Function<T>() locate;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => MultiBlocProvider(
-    providers: [
-      BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
-      BlocProvider<NotificationRequestCubit>.value(
-        value: locate<NotificationRequestCubit>(),
-      ),
-      BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-      BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-      BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-    ],
-    child: child,
   );
+  return showAdaptiveBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    enableDrag: false,
+    useRootNavigator: true,
+    dialogMaxWidth: context.sizing.dialogMaxWidth,
+    surfacePadding: EdgeInsets.zero,
+    showCloseButton: false,
+    builder: (_) => editor,
+  );
+}
+
+class _MeetingEditorProviders extends MultiBlocProvider {
+  _MeetingEditorProviders({
+    required T Function<T>() locate,
+    required super.child,
+  }) : super(
+         providers: [
+           BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
+           BlocProvider<NotificationRequestCubit>.value(
+             value: locate<NotificationRequestCubit>(),
+           ),
+           BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
+           BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
+           BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+         ],
+       );
 }
 
 class MeetingEditorPage extends StatelessWidget {
@@ -625,223 +625,205 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                       onSend: _send,
                       onCancel: busy ? null : _requestClose,
                     ),
-                    body: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: context.sizing.dialogMaxWidth,
+                    body: Form(
+                      key: _formKey,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: context.spacing.m,
                         ),
-                        child: Form(
-                          key: _formKey,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: context.spacing.m,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: context.spacing.m,
+                              ),
+                              child: _MeetingBasicsSection(
+                                titleController: _titleController,
+                                selectedDeltaAccountId: _deltaAccountId,
+                                retainedAccountAddress:
+                                    widget.seed.account?.address,
+                                accountLocked:
+                                    widget.seed.account != null ||
+                                    presentation.effectiveMeetingKey != null,
+                                autofocus: false,
+                                enabled: !interactionDisabled,
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: context.spacing.m,
-                                  ),
-                                  child: _MeetingBasicsSection(
-                                    titleController: _titleController,
-                                    selectedDeltaAccountId: _deltaAccountId,
-                                    retainedAccountAddress:
-                                        widget.seed.account?.address,
-                                    accountLocked:
-                                        widget.seed.account != null ||
-                                        presentation.effectiveMeetingKey !=
-                                            null,
-                                    autofocus: false,
-                                    enabled: !interactionDisabled,
-                                  ),
+                            Divider(
+                              height: context.spacing.l,
+                              color: context.borderSide.color,
+                              thickness: context.borderSide.width,
+                            ),
+                            _MeetingPeopleSection(
+                              inputController: _guestInputController,
+                              inputFocusNode: _guestInputFocus,
+                              inputError: _guestInputError
+                                  ? context
+                                        .l10n
+                                        .composerPendingRecipientRequired
+                                  : null,
+                              initialGuests: _guests,
+                              initialRemovedGuests: _removedGuests,
+                              originalGuestAddresses: _participantBaseline(
+                                presentation.projectedMeeting,
+                              ),
+                              initialRoles: _guestRoles,
+                              requestResponses: _requestResponses,
+                              enabled: !interactionDisabled,
+                              tapRegionGroup: _guestInputGroup,
+                              onChanged:
+                                  (
+                                    guests,
+                                    removedGuests,
+                                    roles,
+                                    requestResponses,
+                                  ) {
+                                    setState(() {
+                                      _guests = guests;
+                                      _removedGuests = removedGuests;
+                                      _guestRoles = roles;
+                                      _requestResponses = requestResponses;
+                                    });
+                                  },
+                            ),
+                            Divider(
+                              height: context.spacing.l,
+                              color: context.borderSide.color,
+                              thickness: context.borderSide.width,
+                            ),
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: context.spacing.m,
+                              ),
+                              child: _MeetingScheduleSection(
+                                showAdvanced:
+                                    !widget.quickAdd || _detailsExpanded,
+                                initialStart: _start,
+                                quickAddDate: widget.seed.prefilledDate,
+                                initialEnd: _end,
+                                initialAllDay: _allDay,
+                                initialRecurrence: _recurrence,
+                                initialReminders: _reminders,
+                                showReminders:
+                                    presentation.projectedMeeting == null,
+                                timeZoneController: _timeZoneController,
+                                collection: widget.seed.collection,
+                                isRangeValid: (start, end, allDay) =>
+                                    _resolveRange(start, end, allDay) != null,
+                                shiftEnd: _shiftEnd,
+                                enabled: !interactionDisabled,
+                                onChanged:
+                                    (
+                                      start,
+                                      end,
+                                      allDay,
+                                      recurrence,
+                                      reminders,
+                                    ) {
+                                      setState(() {
+                                        _start = start;
+                                        _end = end;
+                                        _allDay = allDay;
+                                        _recurrence = recurrence;
+                                        _reminders = reminders;
+                                      });
+                                    },
+                              ),
+                            ),
+                            Divider(
+                              height: context.spacing.l,
+                              color: context.borderSide.color,
+                              thickness: context.borderSide.width,
+                            ),
+                            if (presentation.projectedMeeting != null)
+                              MeetingLocalReminders(
+                                key: ValueKey(
+                                  presentation.projectedMeeting!.key.value,
                                 ),
-                                Divider(
-                                  height: context.spacing.l,
-                                  color: context.borderSide.color,
-                                  thickness: context.borderSide.width,
+                                meetingKey:
+                                    presentation.projectedMeeting!.key.value,
+                              ),
+                            if (widget.quickAdd) ...[
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: context.spacing.m,
                                 ),
-                                _MeetingPeopleSection(
-                                  inputController: _guestInputController,
-                                  inputFocusNode: _guestInputFocus,
-                                  inputError: _guestInputError
-                                      ? context
-                                            .l10n
-                                            .composerPendingRecipientRequired
-                                      : null,
-                                  initialGuests: _guests,
-                                  initialRemovedGuests: _removedGuests,
-                                  originalGuestAddresses: _participantBaseline(
-                                    presentation.projectedMeeting,
-                                  ),
-                                  initialRoles: _guestRoles,
-                                  requestResponses: _requestResponses,
+                                child: AxiDisclosureButton(
+                                  label: context.l10n.calendarAdvancedLabel,
+                                  expanded: _detailsExpanded,
+                                  onPressed: interactionDisabled
+                                      ? null
+                                      : () => setState(
+                                          () => _detailsExpanded =
+                                              !_detailsExpanded,
+                                        ),
+                                ),
+                              ),
+                              SizedBox(height: context.spacing.m),
+                            ],
+                            Visibility(
+                              visible: !widget.quickAdd || _detailsExpanded,
+                              maintainState: true,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: context.spacing.m,
+                                ),
+                                child: _MeetingDetailsSection(
+                                  locationController: _locationController,
+                                  meetingUrlController: _meetingUrlController,
+                                  conferenceController: _conferenceController,
+                                  conferences:
+                                      widget
+                                          .seed
+                                          .icsMeta
+                                          ?.attendeeConferences ??
+                                      const [],
+                                  descriptionController: _descriptionController,
                                   enabled: !interactionDisabled,
-                                  tapRegionGroup: _guestInputGroup,
-                                  onChanged:
-                                      (
-                                        guests,
-                                        removedGuests,
-                                        roles,
-                                        requestResponses,
-                                      ) {
-                                        setState(() {
-                                          _guests = guests;
-                                          _removedGuests = removedGuests;
-                                          _guestRoles = roles;
-                                          _requestResponses = requestResponses;
-                                        });
-                                      },
+                                  groupId: _guestInputGroup,
                                 ),
-                                Divider(
-                                  height: context.spacing.l,
-                                  color: context.borderSide.color,
-                                  thickness: context.borderSide.width,
-                                ),
-                                Padding(
+                              ),
+                            ),
+                            if (_reviewFailure case final failure?) ...[
+                              SizedBox(height: context.spacing.m),
+                              Semantics(
+                                liveRegion: true,
+                                child: Padding(
                                   padding: EdgeInsets.symmetric(
                                     horizontal: context.spacing.m,
                                   ),
-                                  child: _MeetingScheduleSection(
-                                    showAdvanced:
-                                        !widget.quickAdd || _detailsExpanded,
-                                    initialStart: _start,
-                                    quickAddDate: widget.seed.prefilledDate,
-                                    initialEnd: _end,
-                                    initialAllDay: _allDay,
-                                    initialRecurrence: _recurrence,
-                                    initialReminders: _reminders,
-                                    showReminders:
-                                        presentation.projectedMeeting == null,
-                                    timeZoneController: _timeZoneController,
-                                    collection: widget.seed.collection,
-                                    isRangeValid: (start, end, allDay) =>
-                                        _resolveRange(start, end, allDay) !=
-                                        null,
-                                    shiftEnd: _shiftEnd,
-                                    enabled: !interactionDisabled,
-                                    onChanged:
-                                        (
-                                          start,
-                                          end,
-                                          allDay,
-                                          recurrence,
-                                          reminders,
-                                        ) {
-                                          setState(() {
-                                            _start = start;
-                                            _end = end;
-                                            _allDay = allDay;
-                                            _recurrence = recurrence;
-                                            _reminders = reminders;
-                                          });
-                                        },
+                                  child: AxiErrorText(
+                                    failure.resolve(context.l10n),
                                   ),
                                 ),
-                                Divider(
-                                  height: context.spacing.l,
-                                  color: context.borderSide.color,
-                                  thickness: context.borderSide.width,
+                              ),
+                            ] else if (presentation.action?.status.isFailure ==
+                                true) ...[
+                              SizedBox(height: context.spacing.m),
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: context.spacing.m,
                                 ),
-                                if (presentation.projectedMeeting != null)
-                                  MeetingLocalReminders(
-                                    key: ValueKey(
-                                      presentation.projectedMeeting!.key.value,
-                                    ),
-                                    meetingKey: presentation
-                                        .projectedMeeting!
-                                        .key
-                                        .value,
-                                  ),
-                                if (widget.quickAdd) ...[
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: context.spacing.m,
-                                    ),
-                                    child: AxiDisclosureButton(
-                                      label: context.l10n.calendarAdvancedLabel,
-                                      expanded: _detailsExpanded,
-                                      onPressed: interactionDisabled
-                                          ? null
-                                          : () => setState(
-                                              () => _detailsExpanded =
-                                                  !_detailsExpanded,
-                                            ),
-                                    ),
-                                  ),
-                                  SizedBox(height: context.spacing.m),
-                                ],
-                                Visibility(
-                                  visible: !widget.quickAdd || _detailsExpanded,
-                                  maintainState: true,
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: context.spacing.m,
-                                    ),
-                                    child: _MeetingDetailsSection(
-                                      locationController: _locationController,
-                                      meetingUrlController:
-                                          _meetingUrlController,
-                                      conferenceController:
-                                          _conferenceController,
-                                      conferences:
-                                          widget
-                                              .seed
-                                              .icsMeta
-                                              ?.attendeeConferences ??
-                                          const [],
-                                      descriptionController:
-                                          _descriptionController,
-                                      enabled: !interactionDisabled,
-                                      groupId: _guestInputGroup,
-                                    ),
-                                  ),
-                                ),
-                                if (_reviewFailure case final failure?) ...[
-                                  SizedBox(height: context.spacing.m),
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: context.spacing.m,
+                                child: MeetingActionFailure(
+                                  action: presentation.action!,
+                                  recipientLabels:
+                                      meetingComposerRecipientLabels(
+                                        context.l10n,
+                                        <ComposerRecipient>[
+                                          ..._guests,
+                                          ..._removedGuests,
+                                        ],
                                       ),
-                                      child: AxiErrorText(
-                                        failure.resolve(context.l10n),
-                                      ),
-                                    ),
-                                  ),
-                                ] else if (presentation
-                                        .action
-                                        ?.status
-                                        .isFailure ==
-                                    true) ...[
-                                  SizedBox(height: context.spacing.m),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: context.spacing.m,
-                                    ),
-                                    child: MeetingActionFailure(
-                                      action: presentation.action!,
-                                      recipientLabels:
-                                          meetingComposerRecipientLabels(
-                                            context.l10n,
-                                            <ComposerRecipient>[
-                                              ..._guests,
-                                              ..._removedGuests,
-                                            ],
-                                          ),
-                                      message:
-                                          presentation.action?.failure ==
-                                              MeetingFailure.invalidMeeting
-                                          ? context.l10n.meetingScheduleRequired
-                                          : null,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+                                  message:
+                                      presentation.action?.failure ==
+                                          MeetingFailure.invalidMeeting
+                                      ? context.l10n.meetingScheduleRequired
+                                      : null,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -1345,20 +1327,23 @@ class _MeetingEditorSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (quickAdd) {
-      return AxiSheetScaffold.sections(
-        header: header,
-        footer: footer,
-        sections: [AxiSheetSection.edge(child: body)],
-      );
-    }
+    final content = AxiSheetScaffold.sections(
+      header: header,
+      footer: footer,
+      sections: [AxiSheetSection.edge(child: body)],
+    );
+    if (quickAdd) return content;
     return Scaffold(
       backgroundColor: context.colorScheme.background,
       body: SafeArea(
-        child: AxiSheetScaffold.sections(
-          header: header,
-          footer: footer,
-          sections: [AxiSheetSection.edge(child: body)],
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.sizing.dialogMaxWidth,
+            ),
+            child: content,
+          ),
         ),
       ),
     );
@@ -1899,15 +1884,13 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                 fallbackWeekday: _start.weekday,
                 enabled: widget.enabled,
               ),
-              ...[
-                SizedBox(height: context.spacing.m),
-                CalendarTimeZoneField(
-                  controller: widget.timeZoneController,
-                  wallTime: _start,
-                  enabled: widget.enabled && !_allDay,
-                  validator: _timeZoneError,
-                ),
-              ],
+              SizedBox(height: context.spacing.m),
+              CalendarTimeZoneField(
+                controller: widget.timeZoneController,
+                wallTime: _start,
+                enabled: widget.enabled && !_allDay,
+                validator: _timeZoneError,
+              ),
               if (widget.showReminders) ...[
                 SizedBox(height: context.spacing.l),
                 ReminderPreferencesField(
@@ -2319,40 +2302,33 @@ class _MeetingEditorActions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const AxiSheetSectionDivider(),
-        Align(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: context.sizing.dialogMaxWidth,
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: context.spacing.s,
-                children: [
-                  if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),
-                  if (!hasEnded || loading)
-                    AxiButton.primary(
-                      loading: loading,
-                      tooltip: actionLabel,
-                      onPressed: enabled ? onSend : null,
-                      leading: Icon(
-                        LucideIcons.send,
-                        size: context.sizing.menuItemIconSize,
-                      ),
-                      child: Text(actionLabel),
-                    ),
-                  AxiButton.outline(
-                    onPressed: onCancel,
-                    child: Text(context.l10n.commonCancel),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.s,
+            children: [
+              if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),
+              if (!hasEnded || loading)
+                AxiButton.primary(
+                  loading: loading,
+                  tooltip: actionLabel,
+                  onPressed: enabled ? onSend : null,
+                  leading: Icon(
+                    LucideIcons.send,
+                    size: context.sizing.menuItemIconSize,
                   ),
-                ],
+                  child: Text(actionLabel),
+                ),
+              AxiButton.outline(
+                onPressed: onCancel,
+                child: Text(context.l10n.commonCancel),
               ),
-            ),
+            ],
           ),
         ),
       ],

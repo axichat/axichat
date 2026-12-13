@@ -908,16 +908,6 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
               enabled: true,
               readOnly: !enabled,
               controller: codeController,
-              validator: (text) {
-                final value = text.trim();
-                if (value.isEmpty) {
-                  return context.l10n.recoveryCodeRequired;
-                }
-                if (value.length != AxiOtpFormField.defaultLength) {
-                  return context.l10n.recoveryCodeIncomplete;
-                }
-                return null;
-              },
             ),
           ],
         ],
@@ -1272,16 +1262,6 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
               enabled: true,
               readOnly: !enabled,
               controller: codeController,
-              validator: (text) {
-                final value = text.trim();
-                if (value.isEmpty) {
-                  return context.l10n.recoveryCodeRequired;
-                }
-                if (value.length != AxiOtpFormField.defaultLength) {
-                  return context.l10n.recoveryCodeIncomplete;
-                }
-                return null;
-              },
             ),
           ],
         ],

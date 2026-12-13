@@ -25,34 +25,34 @@ class ChatsAddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final locate = context.read;
     return AxiButton.secondary(
       width: context.sizing.buttonHeightRegular,
       padding: EdgeInsets.all(context.spacing.xs),
       tooltip: l10n.chatsCreateGroupChatTooltip,
       semanticLabel: l10n.chatsCreateGroupChatTooltip,
       leading: Icon(LucideIcons.users, size: context.sizing.iconButtonIconSize),
-      onPressed: () => showFadeScaleDialog(
-        context: context,
-        useRootNavigator: true,
-        barrierDismissible: false,
-        builder: (context) {
-          final colors = context.colorScheme;
-          return MultiBlocProvider(
-            providers: [
-              BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-              BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-              BlocProvider<AvatarEditorCubit>(
-                create: (_) => AvatarEditorCubit(
-                  xmppService: locate<XmppService>(),
-                  templates: buildDefaultAvatarTemplates(),
-                )..initializeCarousel(colors),
-              ),
-            ],
-            child: const _ChatRoomCreateDialog(),
-          );
-        },
-      ),
+      onPressed: () {
+        final colors = context.colorScheme;
+        final xmppService = context.read<XmppService>();
+        final dialog = MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: context.read<ChatsCubit>()),
+            BlocProvider.value(value: context.read<ProfileCubit>()),
+            BlocProvider<AvatarEditorCubit>(
+              create: (context) => AvatarEditorCubit(
+                xmppService: xmppService,
+                templates: buildDefaultAvatarTemplates(),
+              )..initializeCarousel(colors),
+            ),
+          ],
+          child: const _ChatRoomCreateDialog(),
+        );
+        showFadeScaleDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => dialog,
+        );
+      },
     );
   }
 }

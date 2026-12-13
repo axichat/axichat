@@ -356,8 +356,7 @@ class _CompactTaskTile extends StatelessWidget {
     final double leadingInset = compactShareFragment
         ? context.spacing.xxs
         : context.spacing.m;
-    final l10n = context.l10n;
-    final String? scheduleLabel = _compactTaskScheduleLabel(l10n, task);
+    final String? scheduleLabel = _compactTaskScheduleLabel(context, task);
     return TaskTileSurface(
       margin: margin,
       decoration: BoxDecoration(
@@ -395,7 +394,7 @@ class _CompactTaskTile extends StatelessWidget {
   }
 }
 
-String? _compactTaskScheduleLabel(AppLocalizations l10n, CalendarTask task) {
+String? _compactTaskScheduleLabel(BuildContext context, CalendarTask task) {
   final DateTime? start = task.scheduledTime;
   if (start == null) {
     return null;
@@ -404,15 +403,15 @@ String? _compactTaskScheduleLabel(AppLocalizations l10n, CalendarTask task) {
   if (end != null && end.isAfter(start)) {
     if (DateUtils.isSameDay(start, end)) {
       final String dateLabel = TimeFormatter.formatFriendlyDate(start);
-      final String startTime = TimeFormatter.formatTime(start);
-      final String endTime = TimeFormatter.formatTime(end);
+      final String startTime = TimeFormatter.formatLocalTime(context, start);
+      final String endTime = TimeFormatter.formatLocalTime(context, end);
       return '$dateLabel · $startTime – $endTime';
     }
     final String startLabel = TimeFormatter.formatFriendlyDate(start);
     final String endLabel = TimeFormatter.formatFriendlyDate(end);
     return '$startLabel → $endLabel';
   }
-  return TimeFormatter.formatFriendlyDateTime(l10n, start);
+  return TimeFormatter.formatFriendlyDateTime(context.l10n, start);
 }
 
 class _MediumTaskTile extends StatelessWidget {

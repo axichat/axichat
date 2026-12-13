@@ -20,45 +20,31 @@ Future<void> showRecipientFolderRuleEditor(
   String? accountJid,
   String? address,
 }) {
-  final locate = context.read;
-  locate<FoldersCubit>().clearRuleFailure();
-  final theme = ShadTheme.of(context);
-  return showAdaptiveBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
-    builder: (_) => ShadTheme(
-      data: theme,
-      child: BlocProvider.value(
-        value: locate<FoldersCubit>(),
-        child: _RecipientRuleEditor(
-          rule: rule,
-          accountJid: accountJid,
-          address: address,
-        ),
-      ),
-    ),
+  context.read<FoldersCubit>().clearRuleFailure();
+  return _showRulesSheet(
+    context,
+    _RecipientRuleEditor(rule: rule, accountJid: accountJid, address: address),
   );
 }
 
-Future<void> showRecipientFolderRules(BuildContext context) {
-  final locate = context.read;
-  final theme = ShadTheme.of(context);
+Future<void> showRecipientFolderRules(BuildContext context) =>
+    _showRulesSheet(context, const _RecipientRulesList());
+
+Future<void> _showRulesSheet(BuildContext context, Widget child) {
+  final sheet = ShadTheme(
+    data: ShadTheme.of(context),
+    child: BlocProvider.value(
+      value: context.read<FoldersCubit>(),
+      child: child,
+    ),
+  );
   return showAdaptiveBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
     surfacePadding: EdgeInsets.zero,
-    builder: (_) => ShadTheme(
-      data: theme,
-      child: BlocProvider.value(
-        value: locate<FoldersCubit>(),
-        child: const _RecipientRulesList(),
-      ),
-    ),
+    builder: (_) => sheet,
   );
 }
 
@@ -343,7 +329,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         SizedBox(height: context.spacing.s),
         AxiDropdown<String?>(
           value: _account,
-          enabled: !busy,
+          enabled: !busy && state.mailboxes.isNotEmpty,
           semanticLabel: l10n.emailRecipientMailbox,
           options: [
             AxiDropdownOption(
@@ -378,7 +364,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           keyboardType: TextInputType.emailAddress,
           autocorrect: false,
           semanticsLabel: l10n.chatForwardedFromLabel,
-          placeholder: Text(l10n.emailRecipientExactAddress),
+          placeholder: Text(l10n.chatMessageDetailsSenderLabel),
         ),
         if (fromInvalid) AxiErrorText(l10n.externalEmailAccountInvalidAddress),
         SizedBox(height: context.spacing.m),

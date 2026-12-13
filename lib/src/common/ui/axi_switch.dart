@@ -29,7 +29,8 @@ class AxiSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final control = switch (EnvScope.of(context).platform) {
+    final platform = EnvScope.of(context).platform;
+    final control = switch (platform) {
       TargetPlatform.iOS => CupertinoSwitch(
         value: value,
         onChanged: enabled ? onChanged : null,
@@ -39,55 +40,42 @@ class AxiSwitch extends StatelessWidget {
         thumbColor: colors.primaryForeground,
         inactiveThumbColor: colors.foreground,
       ),
-      _ => Semantics(
-        toggled: value,
-        enabled: enabled && onChanged != null,
-        child: AxiButton.ghost(
-          focusNode: focusNode,
-          padding: EdgeInsets.zero,
-          onPressed: enabled && onChanged != null
-              ? () => onChanged!(!value)
-              : null,
-          child: SizedBox(
+      _ => SizedBox(
+        width: context.sizing.switchWidth,
+        height: context.sizing.iconButtonTapTarget,
+        child: Center(
+          child: Container(
             width: context.sizing.switchWidth,
-            height: context.sizing.iconButtonTapTarget,
-            child: Center(
+            height: context.sizing.switchHeight,
+            padding: EdgeInsets.all(context.spacing.xs),
+            decoration: ShapeDecoration(
+              color: enabled
+                  ? (value ? checkedTrackColor ?? colors.primary : colors.muted)
+                  : colors.muted,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: context.radius,
+                side: context.borderSide,
+              ),
+            ),
+            child: AnimatedAlign(
+              alignment: value
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+              duration: context.reduceOrnamentalMotion
+                  ? Duration.zero
+                  : baseAnimationDuration,
+              curve: Curves.easeOutCubic,
               child: Container(
-                width: context.sizing.switchWidth,
-                height: context.sizing.switchHeight,
-                padding: EdgeInsets.all(context.spacing.xs),
+                width: context.sizing.switchThumbSize,
+                height: context.sizing.switchThumbSize,
                 decoration: ShapeDecoration(
-                  color: enabled
-                      ? (value
-                            ? checkedTrackColor ?? colors.primary
-                            : colors.muted)
-                      : colors.muted,
+                  color: !enabled
+                      ? colors.mutedForeground
+                      : value
+                      ? colors.primaryForeground
+                      : colors.foreground,
                   shape: RoundedSuperellipseBorder(
                     borderRadius: context.radius,
-                    side: context.borderSide,
-                  ),
-                ),
-                child: AnimatedAlign(
-                  alignment: value
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  duration: context.reduceOrnamentalMotion
-                      ? Duration.zero
-                      : baseAnimationDuration,
-                  curve: Curves.easeOutCubic,
-                  child: Container(
-                    width: context.sizing.switchThumbSize,
-                    height: context.sizing.switchThumbSize,
-                    decoration: ShapeDecoration(
-                      color: !enabled
-                          ? colors.mutedForeground
-                          : value
-                          ? colors.primaryForeground
-                          : colors.foreground,
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: context.radius,
-                      ),
-                    ),
                   ),
                 ),
               ),
@@ -96,35 +84,50 @@ class AxiSwitch extends StatelessWidget {
         ),
       ),
     };
-    return MergeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          control,
-          if (label != null || sublabel != null) ...[
-            SizedBox(width: context.spacing.s),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (label != null)
-                    DefaultTextStyle(
-                      style: context.textTheme.body,
-                      child: label!,
-                    ),
-                  if (label != null && sublabel != null)
-                    SizedBox(height: context.spacing.xs),
-                  if (sublabel != null)
-                    DefaultTextStyle(
-                      style: context.textTheme.supporting,
-                      child: sublabel!,
-                    ),
-                ],
-              ),
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        control,
+        if (label != null || sublabel != null) ...[
+          SizedBox(width: context.spacing.s),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (label != null)
+                  DefaultTextStyle(
+                    style: context.textTheme.body,
+                    child: label!,
+                  ),
+                if (label != null && sublabel != null)
+                  SizedBox(height: context.spacing.xs),
+                if (sublabel != null)
+                  DefaultTextStyle(
+                    style: context.textTheme.supporting,
+                    child: sublabel!,
+                  ),
+              ],
             ),
-          ],
+          ),
         ],
+      ],
+    );
+    if (platform == TargetPlatform.iOS) {
+      return MergeSemantics(child: content);
+    }
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        enabled: enabled && onChanged != null,
+        child: AxiButton.ghost(
+          focusNode: focusNode,
+          padding: EdgeInsets.zero,
+          onPressed: enabled && onChanged != null
+              ? () => onChanged!(!value)
+              : null,
+          child: content,
+        ),
       ),
     );
   }

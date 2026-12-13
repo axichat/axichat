@@ -36,13 +36,6 @@ sealed class ChatTimelineSpecialItem extends ChatTimelineItem {
   const ChatTimelineSpecialItem({required super.id, required super.createdAt});
 }
 
-sealed class ChatTimelineTailSpacerItem extends ChatTimelineSpecialItem {
-  const ChatTimelineTailSpacerItem({
-    required super.id,
-    required super.createdAt,
-  });
-}
-
 final class ChatTimelineSystemStatusItem extends ChatTimelineSpecialItem {
   const ChatTimelineSystemStatusItem({
     required super.id,
@@ -275,14 +268,6 @@ bool chatTimelineItemsShouldChain(
   return currentGroupKey != null &&
       currentGroupKey.isNotEmpty &&
       currentGroupKey == neighborGroupKey;
-}
-
-final class ChatTimelineComposerOverlaySpacerItem
-    extends ChatTimelineTailSpacerItem {
-  const ChatTimelineComposerOverlaySpacerItem({
-    required super.id,
-    required super.createdAt,
-  });
 }
 
 final class ChatTimelineUnreadDividerItem extends ChatTimelineSpecialItem {

@@ -9,6 +9,8 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/home/view/home_screen.dart'
+    show HomeScreen, HomeDetailScope;
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
@@ -99,6 +101,7 @@ final class _ReaderDestination {
 
 Future<void> showEmailMessageReader(
   BuildContext context, {
+  HomeDetailScope? pane,
   required String chatId,
   required String stanzaId,
   ({bool allowRemoteActivity, bool imagesApproved, bool renderHtml})? original,
@@ -109,45 +112,48 @@ Future<void> showEmailMessageReader(
       return;
     }
   }
-  final result = await showAdaptiveBottomSheet<_ReaderDestination>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    surfacePadding: EdgeInsets.zero,
-    builder: (_) => MultiBlocProvider(
-      providers: [
-        BlocProvider.value(value: locate<SettingsCubit>()),
-        if (original == null) ...[
-          BlocProvider.value(value: locate<ProfileCubit>()),
-          BlocProvider.value(value: locate<DraftCubit>()),
-          BlocProvider.value(value: locate<ChatsCubit>()),
-          BlocProvider<EmailMessageRecipientsCubit>(
-            create: (_) => EmailMessageRecipientsCubit(
-              messageService: locate<XmppService>(),
-              chatId: chatId,
-              messageId: stanzaId,
-            ),
-          ),
-        ] else
-          BlocProvider.value(value: locate<BlocklistCubit>()),
-        BlocProvider<EmailMessageReaderCubit>(
-          create: (_) => EmailMessageReaderCubit(
+  final reader = MultiBlocProvider(
+    providers: [
+      BlocProvider.value(value: locate<SettingsCubit>()),
+      if (original == null) ...[
+        BlocProvider.value(value: locate<ProfileCubit>()),
+        BlocProvider.value(value: locate<DraftCubit>()),
+        BlocProvider.value(value: locate<ChatsCubit>()),
+        BlocProvider<EmailMessageRecipientsCubit>(
+          create: (_) => EmailMessageRecipientsCubit(
+            messageService: locate<XmppService>(),
             chatId: chatId,
-            stanzaId: stanzaId,
-            xmppService: locate<XmppService>(),
-            emailService: locate<EmailService>(),
-            verifiedPartsOnly: original != null,
-            allowRemoteActivity: original?.allowRemoteActivity != false,
+            messageId: stanzaId,
           ),
         ),
-      ],
-      child: EmailMessageReader(
-        chatId: chatId,
-        stanzaId: stanzaId,
-        original: original,
+      ] else
+        BlocProvider.value(value: locate<BlocklistCubit>()),
+      BlocProvider<EmailMessageReaderCubit>(
+        create: (_) => EmailMessageReaderCubit(
+          chatId: chatId,
+          stanzaId: stanzaId,
+          xmppService: locate<XmppService>(),
+          emailService: locate<EmailService>(),
+          verifiedPartsOnly: original != null,
+          allowRemoteActivity: original?.allowRemoteActivity != false,
+        ),
       ),
+    ],
+    child: EmailMessageReader(
+      chatId: chatId,
+      stanzaId: stanzaId,
+      original: original,
     ),
   );
+  final result = pane != null
+      ? await pane.show<_ReaderDestination>(reader, itemKey: (chatId, stanzaId))
+      : await showAdaptiveBottomSheet<_ReaderDestination>(
+          context: context,
+          useRootNavigator: true,
+          isScrollControlled: true,
+          surfacePadding: EdgeInsets.zero,
+          builder: (_) => reader,
+        );
   if (result == null || !context.mounted) return;
   if (result.message.chatId != chatId || result.message.stanzaID != stanzaId) {
     throw StateError('Email reader returned another message.');
@@ -156,6 +162,11 @@ Future<void> showEmailMessageReader(
     openComposeDraft(context, seed: draft);
   } else {
     await locate<ChatsCubit>().openChat(jid: chatId);
+    if (pane != null &&
+        context.mounted &&
+        locate<ChatsCubit>().state.openJid == chatId) {
+      HomeScreen.revealChatsForIntent(context);
+    }
   }
 }
 
@@ -595,91 +606,89 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
   }
 
   Future<void> _details(EmailMessageView view) {
-    final locate = context.read;
-    return showFadeScaleDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      builder: (context) => BlocProvider.value(
-        value: locate<EmailMessageRecipientsCubit>(),
-        child: Builder(
-          builder: (context) {
-            final l10n = context.l10n;
-            final groups = context.watch<EmailMessageRecipientsCubit>().groups;
-            final material = MaterialLocalizations.of(context);
-            final timestamp = context.displayTimeZone.displayOptional(
-              view.message.timestamp,
-            );
-            final entries = <(String, String)>[
-              (l10n.chatMessageDetailsSenderLabel, view.message.senderJid),
-              if (!view.message.isFromAccount(view.chat.accountJid))
-                for (final address in view.message.addressedEmailSubaddresses)
-                  (l10n.emailAddressedTo, address)
-              else if (view.message.originalEmailSenderName case final name?)
-                (l10n.emailSentAs, name),
-              for (final group in groups.entries)
-                if (group.value.isNotEmpty)
-                  (
-                    group.key == EmailRecipientKind.to
-                        ? l10n.emailRecipientTo
-                        : l10n.emailRecipientCc,
-                    group.value.map((entry) => entry.address).join('\n'),
-                  ),
-              if (view.chat.accountJid case final String account)
-                (l10n.emailRecipientMailbox, account),
-              (
-                l10n.chatMessageSubjectLabel,
-                view.message.displaySubject ?? l10n.draftNoSubject,
-              ),
-              if (timestamp != null)
+    final dialog = BlocProvider.value(
+      value: context.read<EmailMessageRecipientsCubit>(),
+      child: Builder(
+        builder: (context) {
+          final l10n = context.l10n;
+          final groups = context.watch<EmailMessageRecipientsCubit>().groups;
+          final material = MaterialLocalizations.of(context);
+          final timestamp = context.displayTimeZone.displayOptional(
+            view.message.timestamp,
+          );
+          final entries = <(String, String)>[
+            (l10n.chatMessageDetailsSenderLabel, view.message.senderJid),
+            if (!view.message.isFromAccount(view.chat.accountJid))
+              for (final address in view.message.addressedEmailSubaddresses)
+                (l10n.emailAddressedTo, address)
+            else if (view.message.originalEmailSenderName case final name?)
+              (l10n.emailSentAs, name),
+            for (final group in groups.entries)
+              if (group.value.isNotEmpty)
                 (
-                  l10n.chatForwardedDateLabel,
-                  l10n.commonDateTimeLabel(
-                    material.formatFullDate(timestamp),
-                    material.formatTimeOfDay(
-                      TimeOfDay.fromDateTime(timestamp),
-                      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
-                        context,
-                      ),
+                  group.key == EmailRecipientKind.to
+                      ? l10n.emailRecipientTo
+                      : l10n.emailRecipientCc,
+                  group.value.map((entry) => entry.address).join('\n'),
+                ),
+            if (view.chat.accountJid case final String account)
+              (l10n.emailRecipientMailbox, account),
+            (
+              l10n.chatMessageSubjectLabel,
+              view.message.displaySubject ?? l10n.draftNoSubject,
+            ),
+            if (timestamp != null)
+              (
+                l10n.chatForwardedDateLabel,
+                l10n.commonDateTimeLabel(
+                  material.formatFullDate(timestamp),
+                  material.formatTimeOfDay(
+                    TimeOfDay.fromDateTime(timestamp),
+                    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                      context,
                     ),
                   ),
                 ),
-              if (genuineEmailMessageId(view.message.originID)
-                  case final String messageId)
-                (l10n.emailInternetMessageIdLabel, messageId),
-              if (view.attachments.isNotEmpty)
-                (
-                  l10n.draftAttachmentsLabel,
-                  view.attachments.values
-                      .map((file) => file.filename)
-                      .join('\n'),
-                ),
-            ];
-            return AxiDialog(
-              title: Text(l10n.chatActionDetails),
-              child: AxiSelectionArea(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: context.spacing.s,
-                  children: [
-                    for (final (label, value) in entries)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            style: context.textTheme.fieldLabelSecondary,
-                          ),
-                          Text(value, style: context.textTheme.body),
-                        ],
-                      ),
-                  ],
-                ),
               ),
-            );
-          },
-        ),
+            if (genuineEmailMessageId(view.message.originID)
+                case final String messageId)
+              (l10n.emailInternetMessageIdLabel, messageId),
+            if (view.attachments.isNotEmpty)
+              (
+                l10n.draftAttachmentsLabel,
+                view.attachments.values.map((file) => file.filename).join('\n'),
+              ),
+          ];
+          return AxiDialog(
+            title: Text(l10n.chatActionDetails),
+            child: AxiSelectionArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.s,
+                children: [
+                  for (final (label, value) in entries)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: context.textTheme.fieldLabelSecondary,
+                        ),
+                        Text(value, style: context.textTheme.body),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
+    );
+    return showFadeScaleDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => dialog,
     );
   }
 

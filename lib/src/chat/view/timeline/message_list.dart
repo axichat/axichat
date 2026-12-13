@@ -195,6 +195,7 @@ class _ChatHistoryScope extends InheritedWidget {
   const _ChatHistoryScope({
     required this.controller,
     required this.revealItem,
+    this.onTimelineMetricsChanged,
     required this.onEnterItem,
     required this.isSeeking,
     required this.onWriteRequested,
@@ -204,6 +205,7 @@ class _ChatHistoryScope extends InheritedWidget {
 
   final AxiCollectionFocusController controller;
   final Future<bool> Function(Object) revealItem;
+  final VoidCallback? onTimelineMetricsChanged;
   final ValueChanged<String> onEnterItem;
   final bool Function() isSeeking;
   final VoidCallback? onWriteRequested;
@@ -217,6 +219,7 @@ class _ChatHistoryScope extends InheritedWidget {
       oldWidget.controller != controller ||
       oldWidget.chatId != chatId ||
       oldWidget.revealItem != revealItem ||
+      oldWidget.onTimelineMetricsChanged != onTimelineMetricsChanged ||
       oldWidget.onEnterItem != onEnterItem ||
       oldWidget.isSeeking != isSeeking ||
       oldWidget.onWriteRequested != onWriteRequested;
@@ -737,6 +740,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   bool _handleScrollMetrics(ScrollMetricsNotification notification) {
     if (notification.depth == 0 && !widget.showSearchResults) {
       _updateScrollToBottom(notification.metrics);
+      _ChatHistoryScope.maybeOf(context)?.onTimelineMetricsChanged?.call();
     }
     return false;
   }

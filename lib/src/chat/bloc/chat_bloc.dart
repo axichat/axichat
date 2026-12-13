@@ -555,7 +555,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatLeaveRoomRequested>(_onLeaveRoomRequested);
     on<ChatDestroyRoomRequested>(_onDestroyRoomRequested);
     on<ChatNicknameChangeRequested>(_onNicknameChangeRequested);
-    on<ChatRoomMembersOpened>(_onChatRoomMembersOpened);
+    on<ChatRoomMembersOpened>(
+      _onChatRoomMembersOpened,
+      transformer: droppable(),
+    );
     on<ChatRoomAvatarChangeRequested>(
       _onRoomAvatarChangeRequested,
       transformer: sequential(),
@@ -573,7 +576,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _chatSubscription = _chatsService.chatStream(selectedChatId).listen((
         chat,
       ) {
-        if (chat == null && state.chat == null) {
+        if (chat == null &&
+            state.chat == null &&
+            sessionMode.allowsRemoteActivity) {
           return;
         }
         add(_ChatUpdated(chat));
@@ -1923,7 +1928,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<void> _ensureMucMembership(Chat chat) async {
     if (chat.type != ChatType.groupChat) return;
-    if (!_xmppAllowedForChat(chat)) return;
+    if (!_xmppAllowedForChat(chat) ||
+        kEnableDemoChats && _messageService.demoOfflineMode) {
+      return;
+    }
     try {
       await _mucService.ensureJoined(
         roomJid: chat.chatId,
@@ -1960,61 +1968,73 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatRoomMembersOpened event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
     final chat = state.chat;
     if (chat == null || chat.type != ChatType.groupChat) return;
-    final chatId = _bareJid(chat.chatId);
-    if (chatId == null) return;
-    RoomState roomState =
-        _mucService.roomStateFor(chat.chatId) ??
-        _mucService.roomStateForOrEmpty(chat.chatId);
-    if (_bareJid(state.chat?.chatId) != chatId) return;
-    if (emit.isDone) return;
+    final roomJid = chat.peerJid;
+    if (!_xmppAllowedForChat(chat) ||
+        roomJid == null ||
+        roomJid != chat.chatId ||
+        chat.accountJid != _chatsService.myJid) {
+      emit(state.copyWith(roomMembersStatus: RequestStatus.failure));
+      return;
+    }
+    bool current() =>
+        !_isClosing && !emit.isDone && state.chat?.chatId == chat.chatId;
+    final initial = _mucService.roomStateForOrEmpty(roomJid);
     emit(
       state.copyWith(
-        roomState: roomState,
-        roomMemberSections: _buildRoomMemberSections(roomState),
+        roomMembersStatus: RequestStatus.loading,
+        roomState: initial,
+        roomMemberSections: _buildRoomMemberSections(initial),
       ),
     );
     try {
-      roomState = await _mucService.prepareRoomMemberState(
-        roomJid: chat.chatId,
+      var room = initial;
+      try {
+        room = await _mucService.prepareRoomMemberState(roomJid: roomJid);
+      } on XmppException catch (error, stackTrace) {
+        _log.safeFine(_roomStateWarmFailedLogMessage, error, stackTrace);
+      }
+      if (!current()) return;
+      emit(
+        state.copyWith(
+          roomState: room,
+          roomMemberSections: _buildRoomMemberSections(room),
+        ),
       );
-    } on Exception catch (error, stackTrace) {
-      _log.safeFine(_roomStateWarmFailedLogMessage, error, stackTrace);
+      await _ensureMucMembership(chat);
+      if (!current()) return;
+      final latest = _mucService.roomStateFor(roomJid) ?? room;
+      emit(
+        state.copyWith(
+          roomState: latest,
+          roomMemberSections: _buildRoomMemberSections(latest),
+        ),
+      );
+      await _refreshRoomAffiliations(chat: chat, roomState: latest);
+    } finally {
+      if (current()) {
+        emit(
+          state.copyWith(
+            roomMembersStatus: state.roomState?.isReadyForMessaging == true
+                ? RequestStatus.success
+                : RequestStatus.failure,
+          ),
+        );
+      }
     }
-    if (_bareJid(state.chat?.chatId) != chatId) return;
-    if (emit.isDone) return;
-    emit(
-      state.copyWith(
-        roomState: roomState,
-        roomMemberSections: _buildRoomMemberSections(roomState),
-      ),
-    );
-    if (emit.isDone) return;
-    await _ensureMucMembership(chat);
-    if (_bareJid(state.chat?.chatId) != chatId) return;
-    if (emit.isDone) return;
-    final latestRoomState = _mucService.roomStateFor(chat.chatId) ?? roomState;
-    emit(
-      state.copyWith(
-        roomState: latestRoomState,
-        roomMemberSections: _buildRoomMemberSections(latestRoomState),
-      ),
-    );
-    if (emit.isDone) return;
-    await _refreshRoomAffiliations(chat: chat, roomState: latestRoomState);
   }
 
   Future<void> _refreshRoomAffiliations({
     required Chat chat,
     required RoomState roomState,
   }) async {
-    if (!roomState.hasSelfPresence) return;
-    final roomJid = _bareJid(chat.chatId);
-    if (roomJid == null || roomJid.isEmpty) return;
+    if (!roomState.isReadyForMessaging ||
+        kEnableDemoChats && _messageService.demoOfflineMode) {
+      return;
+    }
+    final roomJid = roomState.roomJid;
+    if (roomJid != chat.peerJid || roomJid.isEmpty) return;
     final affiliation = roomState.myAffiliation;
     Future<void> refreshIfAllowed(
       OccupantAffiliation queriedAffiliation,
@@ -2133,7 +2153,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final previousSubscription = _pinnedSubscription;
     _pinnedSubscription = null;
     await _detachAndCancelSubscription(previousSubscription);
-    if (_isClosing || isClosed) return;
+    if (_isClosing ||
+        _pinnedMessagesSourceKey != sourceKey ||
+        state.chatUnavailable) {
+      return;
+    }
     if (sourceKey == null) {
       _pinnedSubscription = null;
       add(
@@ -2179,7 +2203,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final previousSubscription = _typingParticipantsSubscription;
     _typingParticipantsSubscription = null;
     await _detachAndCancelSubscription(previousSubscription);
-    if (isClosed) return;
+    if (_isClosing || state.chatUnavailable) return;
     _typingParticipantsSubscription = _chatsService
         .typingParticipantsStream(chat.chatId)
         .listen(
@@ -2215,47 +2239,55 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await subscription.cancel();
   }
 
+  Future<void> _releaseChatSubscriptions() async {
+    _pendingUnreadEmailTimelineBodies.clear();
+    _referencedMessagesGeneration += 1;
+    _messageSubscriptionGeneration += 1;
+    _referencedMessageIds = const {};
+    _clearVisibleEmailContentMessagesForCurrentChat();
+    _releaseRetainedMucPresence();
+    _typingTimer?.cancel();
+    _typingTimer = null;
+    _pinnedMessagesSourceKey = null;
+    _relatedChatHistoryPrincipalChatId = null;
+    _linkedXmppAccountStatusJid = null;
+    _clearLastSeenPinnedMessageCache();
+    final cancellations = [
+      _detachAndCancelSubscription(_referencedMessagesSubscription),
+      _detachAndCancelSubscription(_encryptionDevicesSubscription),
+      _detachAndCancelSubscription(_messageSubscription),
+      _detachAndCancelSubscription(_relatedChatHistorySubscription),
+      _detachAndCancelSubscription(_linkedXmppAccountStatusSubscription),
+      _detachAndCancelSubscription(_pinnedSubscription),
+      _detachAndCancelSubscription(_roomSubscription),
+      _detachAndCancelSubscription(_roomChatsSubscription),
+      _detachAndCancelSubscription(_roomSelfAvatarSubscription),
+      _detachAndCancelSubscription(_typingParticipantsSubscription),
+      _syncFileMetadataSubscriptions(const {}),
+    ];
+    _referencedMessagesSubscription = null;
+    _encryptionDevicesSubscription = null;
+    _messageSubscription = null;
+    _relatedChatHistorySubscription = null;
+    _linkedXmppAccountStatusSubscription = null;
+    _pinnedSubscription = null;
+    _roomSubscription = null;
+    _roomChatsSubscription = null;
+    _roomSelfAvatarSubscription = null;
+    _typingParticipantsSubscription = null;
+    await Future.wait(cancellations);
+  }
+
   @override
   Future<void> close() async {
     _isClosing = true;
-    _pendingUnreadEmailTimelineBodies.clear();
-    _referencedMessagesGeneration += 1;
-    await _detachAndCancelSubscription(_referencedMessagesSubscription);
-    _referencedMessagesSubscription = null;
     _chatSettingActionsDetached.complete();
-    _clearVisibleEmailContentMessagesForCurrentChat();
     _restageUnresolvedUnreadBoundarySeed();
-    _releaseRetainedMucPresence();
-    await _detachAndCancelSubscription(_chatSubscription);
-    await _detachAndCancelSubscription(_encryptionDevicesSubscription);
-    final messageSubscription = _messageSubscription;
-    _messageSubscription = null;
-    await _detachAndCancelSubscription(messageSubscription);
-    final relatedChatHistorySubscription = _relatedChatHistorySubscription;
-    _relatedChatHistorySubscription = null;
-    await _detachAndCancelSubscription(relatedChatHistorySubscription);
-    final linkedXmppAccountStatusSubscription =
-        _linkedXmppAccountStatusSubscription;
-    _linkedXmppAccountStatusSubscription = null;
-    await _detachAndCancelSubscription(linkedXmppAccountStatusSubscription);
-    final pinnedSubscription = _pinnedSubscription;
-    _pinnedSubscription = null;
-    await _detachAndCancelSubscription(pinnedSubscription);
-    final roomSubscription = _roomSubscription;
-    _roomSubscription = null;
-    await _detachAndCancelSubscription(roomSubscription);
-    final rosterSubscription = _rosterSubscription;
-    _rosterSubscription = null;
-    await _detachAndCancelSubscription(rosterSubscription);
-    final roomChatsSubscription = _roomChatsSubscription;
-    _roomChatsSubscription = null;
-    await _detachAndCancelSubscription(roomChatsSubscription);
-    final roomSelfAvatarSubscription = _roomSelfAvatarSubscription;
-    _roomSelfAvatarSubscription = null;
-    await _detachAndCancelSubscription(roomSelfAvatarSubscription);
-    final typingParticipantsSubscription = _typingParticipantsSubscription;
-    _typingParticipantsSubscription = null;
-    await _detachAndCancelSubscription(typingParticipantsSubscription);
+    await Future.wait([
+      _detachAndCancelSubscription(_chatSubscription),
+      _detachAndCancelSubscription(_rosterSubscription),
+      _releaseChatSubscriptions(),
+    ]);
     final emailSyncSubscription = _emailSyncSubscription;
     _emailSyncSubscription = null;
     await _detachAndCancelSubscription(emailSyncSubscription);
@@ -2273,18 +2305,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final connectivitySubscription = _connectivitySubscription;
     _connectivitySubscription = null;
     await _detachAndCancelSubscription(connectivitySubscription);
-    final metadataSubscription = _fileMetadataSubscription;
-    _fileMetadataSubscription = null;
-    _trackedFileMetadataIds = const <String>{};
-    _fileMetadataRetryAttempts = _emptyMessageCount;
-    _fileMetadataSubscriptionCancelling = true;
-    try {
-      await metadataSubscription?.cancel();
-    } finally {
-      _fileMetadataSubscriptionCancelling = false;
-    }
-    _typingTimer?.cancel();
-    _typingTimer = null;
     _autoDownloadAttemptedMetadataIds.clear();
     _lifecycleListener?.dispose();
     _lifecycleListener = null;
@@ -2320,21 +2340,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final chat = event.chat;
     if (chat == null) {
-      _pendingUnreadEmailTimelineBodies.clear();
       _openingEmailUnreadRequest = null;
       _openingUnreadEmailIds = null;
       _emailMessagesDisplayedDuringOpening.clear();
-      _referencedMessagesGeneration += 1;
-      final referencedSubscription = _referencedMessagesSubscription;
-      _referencedMessagesSubscription = null;
-      _referencedMessageIds = const {};
-      final messageSubscription = _messageSubscription;
-      _messageSubscription = null;
-      _messageSubscriptionGeneration += 1;
-      _clearVisibleEmailContentMessagesForCurrentChat();
+      _initialChatSideEffectsStarted = false;
+      _preChatMessagesSeen = false;
+      final released = _releaseChatSubscriptions();
       emit(
         state.copyWith(
           chat: null,
+          chatUnavailable: true,
           items: const [],
           emailTimelineBodies: const {},
           messagesLoaded: false,
@@ -2342,12 +2357,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           attachmentGroupLeaderByMessageId: const {},
           quotedMessagesById: const {},
           pinnedMessages: const [],
+          pinnedMessagesStatus: ChatPinnedMessagesStatus.idle,
+          latestPinnedMessageNotice: null,
+          relatedChatHistory: const [],
+          roomState: null,
+          roomMemberSections: const [],
+          roomMembersStatus: RequestStatus.none,
           focused: null,
+          typing: false,
           typingParticipants: const [],
         ),
       );
-      await referencedSubscription?.cancel();
-      await messageSubscription?.cancel();
+      await released;
       return;
     }
     _assertOwnsChat(chat);
@@ -2481,6 +2502,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     var nextState = state.copyWith(
       chat: chat,
+      chatUnavailable: false,
       showAlert: chat.alert != null && state.chat?.alert == null,
       roomState: nextRoomState,
       roomMemberSections: nextRoomState == null
@@ -5493,8 +5515,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _fileMetadataSubscriptionCancelling = false;
       }
     }
-    if (isClosed) return;
-    if (normalizedIds.isEmpty) return;
+    if (_isClosing ||
+        state.chatUnavailable ||
+        normalizedIds.isEmpty ||
+        !identical(_trackedFileMetadataIds, normalizedIds)) {
+      return;
+    }
     _fileMetadataSubscription = _messageService
         .fileMetadataByIdsStream(normalizedIds)
         .listen(

@@ -82,6 +82,7 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
   final BuildContext modalContext = context.calendarModalContext;
   final calendarBloc = context.read<B>();
   return showAdaptiveBottomSheet<DayEventEditorResult>(
+    useRootNavigator: true,
     context: modalContext,
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,

@@ -26,6 +26,52 @@ class AxiRouteVisibility extends InheritedWidget {
       current != oldWidget.current;
 }
 
+class AxiShellVisibility extends StatefulWidget {
+  const AxiShellVisibility({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<AxiShellVisibility> createState() => _AxiShellVisibilityState();
+}
+
+class _AxiShellVisibilityState extends State<AxiShellVisibility> {
+  FocusNode? _returnFocus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = FocusScope.of(context);
+    if (ModalRoute.isCurrentOf(context) == false) {
+      FocusNode? control = scope.focusedChild;
+      while (control is FocusScopeNode && control.focusedChild != null) {
+        control = control.focusedChild;
+      }
+      if (control != null) _returnFocus = control;
+      return;
+    }
+    final control = _returnFocus;
+    _returnFocus = null;
+    if (control != null &&
+        control.context?.mounted == true &&
+        control.parent != null &&
+        control.ancestors.contains(scope)) {
+      scope.autofocus(control);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AxiRouteVisibility(
+    current: AxiRouteVisibility.isCurrentOf(context),
+    child: ExcludeFocus(
+      excluding:
+          ModalRoute.isCurrentOf(context) == false &&
+          !FocusScope.of(context).hasFocus,
+      child: widget.child,
+    ),
+  );
+}
+
 mixin AxiVisibilityState<T extends StatefulWidget> on State<T> {
   late final AppLifecycleListener _visibilityLifecycle;
   ValueListenable<TickerModeData>? _visibilityTickerMode;

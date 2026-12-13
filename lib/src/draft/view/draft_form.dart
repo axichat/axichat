@@ -78,6 +78,7 @@ class DraftForm extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.activeTab = false,
     this.onWindowTitleChanged,
     this.minimumContentHeight,
   }) : autosaveEnabled = autosaveEnabled ?? (id == null);
@@ -103,6 +104,7 @@ class DraftForm extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final ValueChanged<Draft>? onDraftSaved;
+  final bool activeTab;
   final ValueChanged<String>? onWindowTitleChanged;
   final double? minimumContentHeight;
 
@@ -299,6 +301,7 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController = TextEditingController(text: widget.subject)
       ..addListener(_subjectListener);
     _bodyFocusNode = FocusNode();
+    if (widget.activeTab) _bodyFocusNode.requestFocus();
     if (widget.id == null &&
         (widget.quoteTarget != null || _forwardedBlocks.isNotEmpty)) {
       _bodyTextController.selection = const TextSelection.collapsed(offset: 0);
@@ -358,6 +361,9 @@ class DraftFormState extends State<DraftForm> {
   @override
   void didUpdateWidget(covariant DraftForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.activeTab && !oldWidget.activeTab) {
+      _bodyFocusNode.requestFocus();
+    }
     final newId = widget.id;
     if (newId != null && newId != id) {
       id = newId;
@@ -947,14 +953,7 @@ class DraftFormState extends State<DraftForm> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.only(
-                          bottom: MediaQuery.viewPaddingOf(context).bottom,
-                        ),
-                        child: form,
-                      ),
-                    ),
+                    Expanded(child: form),
                     if (_recipients.canSaveDraft)
                       Padding(
                         padding: EdgeInsets.symmetric(
@@ -1797,7 +1796,10 @@ class DraftFormState extends State<DraftForm> {
         ? _xmppRecipientInputFocusNode
         : null;
     if (focusNode == null) return true;
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(focusNode);
+    setState(
+      () => _sendErrorMessage = context.l10n.composerPendingRecipientRequired,
+    );
+    focusNode.revealInvalidInput();
     return false;
   }
 

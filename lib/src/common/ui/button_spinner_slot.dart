@@ -46,6 +46,7 @@ class ButtonSpinnerSlot extends StatelessWidget {
           duration: duration,
           curve: curve,
           width: isVisible ? gap : 0,
+          height: 0,
         ),
       ],
     );

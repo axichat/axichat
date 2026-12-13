@@ -106,6 +106,10 @@ enum ExternalEmailProvider {
 
   String label(AppLocalizations l10n) =>
       this == other ? l10n.emailProviderOther : nameLabel;
+  String setupLabel(AppLocalizations l10n) => this == microsoft
+      ? l10n.emailProviderUnavailable(nameLabel)
+      : label(l10n);
+
   String instructions(AppLocalizations l10n) => switch (this) {
     gmail => l10n.emailProviderGmailHelp,
     fastmail => l10n.emailProviderFastmailHelp,

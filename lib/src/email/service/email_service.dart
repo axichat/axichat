@@ -9653,10 +9653,12 @@ class EmailService {
     Chat chat, {
     bool includeStoredUnread = false,
   }) async {
-    if (!_canProcessDeltaWork || chat.type != ChatType.chat) return null;
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
-        epoch == _deltaOperationQueueEpoch && _canProcessDeltaWork;
+        epoch == _deltaOperationQueueEpoch &&
+        _canProcessDeltaWork &&
+        hasActiveSession;
+    if (!isCurrent() || chat.type != ChatType.chat) return null;
     final peer = MessageTransport.email.addressKey(chat.peerJid);
     if (peer == null) return null;
     try {
@@ -17060,9 +17062,9 @@ class EmailService {
   }
 
   bool _emailContentNeedsBodyHydration(Message message) =>
-      !message.hasCurrentEmailBodyProjection ||
-      (_acceptsRuntimeWork && message.needsEmailTextSource) ||
-      message.rfc822BodyStatus.isPendingDownload;
+      message.rfc822BodyStatus.isPendingDownload ||
+      (hasActiveSession && !message.hasCurrentEmailBodyProjection) ||
+      (_acceptsRuntimeWork && message.needsEmailTextSource);
 
   bool _emailContentPreparationComplete(
     Message message,
@@ -18023,7 +18025,7 @@ class EmailService {
 
   Future<DeltaQuotedMessage?> getQuotedMessage(Message message) async {
     final deltaId = message.deltaMsgId;
-    if (deltaId == null) return null;
+    if (deltaId == null || !hasActiveSession) return null;
     await _ensureReady();
     final accountId = await _storedDeltaAccountIdForBodyHydration(message);
     if (accountId == null) {

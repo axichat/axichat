@@ -18,6 +18,8 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 class CalendarLayoutTheme {
   const CalendarLayoutTheme({
     this.timeColumnWidth = 44.0,
+    this.ruleWidth = calendarBorderStroke,
+    this.indicatorRadius = axiSpaceXs,
     this.minimumSlotHeight = 0,
     this.minimumDayColumnWidth = 0,
     this.popoverGap = 12.0,
@@ -40,12 +42,6 @@ class CalendarLayoutTheme {
     this.sidebarMaxWidthFraction = calendarSidebarWidthMaxFraction,
     this.sidebarScrollbarThickness = calendarSidebarScrollbarThickness,
     this.sidebarScrollbarRadius = calendarSidebarScrollbarRadius,
-    this.zoomControlsElevation = calendarZoomControlsElevation,
-    this.zoomControlsBorderRadius = calendarZoomControlsBorderRadius,
-    this.zoomControlsPaddingHorizontal = axiSpaceS,
-    this.zoomControlsPaddingVertical = axiSpaceXxs,
-    this.zoomControlsLabelPaddingHorizontal = axiSpaceS,
-    this.zoomControlsIconSize = calendarZoomControlsIconSize,
     this.dragWidthDebounceDelay = calendarDragWidthDebounceDelay,
     this.edgeAutoPageDebounceDelay = calendarAutoPageDebounceDelay,
     this.splitPreviewAnimationDuration =
@@ -55,6 +51,8 @@ class CalendarLayoutTheme {
   });
 
   final double timeColumnWidth;
+  final double ruleWidth;
+  final double indicatorRadius;
   final double minimumSlotHeight;
   final double minimumDayColumnWidth;
   final double popoverGap;
@@ -77,12 +75,6 @@ class CalendarLayoutTheme {
   final double sidebarMaxWidthFraction;
   final double sidebarScrollbarThickness;
   final double sidebarScrollbarRadius;
-  final double zoomControlsElevation;
-  final double zoomControlsBorderRadius;
-  final double zoomControlsPaddingHorizontal;
-  final double zoomControlsPaddingVertical;
-  final double zoomControlsLabelPaddingHorizontal;
-  final double zoomControlsIconSize;
   final Duration dragWidthDebounceDelay;
   final Duration edgeAutoPageDebounceDelay;
   final Duration splitPreviewAnimationDuration;
@@ -108,13 +100,12 @@ class CalendarLayoutTheme {
           labels?.extent.timeAxis.height ?? material.minimumSlotHeight,
       minimumDayColumnWidth:
           labels?.extent.dayColumnWidth ?? material.minimumDayColumnWidth,
-      eventHorizontalInset: spacing.s,
+      ruleWidth: context.borderSide.width,
+      indicatorRadius: sizing.calendarMonthActivitySize,
+      eventHorizontalInset: spacing.xs,
       eventColumnGap: 0,
       dayViewHourHeight: sizing.calendarDayViewHourHeight,
       sidebarMinWidth: sizing.calendarSidebarMinWidth,
-      zoomControlsPaddingHorizontal: spacing.s,
-      zoomControlsPaddingVertical: spacing.xxs,
-      zoomControlsLabelPaddingHorizontal: spacing.s,
     );
   }
 }
@@ -124,46 +115,75 @@ class CalendarTimeLabelLayout extends StatelessWidget {
 
   final Widget child;
 
+  static List<String> hoursOf(BuildContext context) {
+    final labels = context
+        .dependOnInheritedWidgetOfExactType<_CalendarTimeLabelScope>();
+    if (labels != null) return labels.hourLabels;
+    final locale = context.l10n.localeName;
+    final format = MediaQuery.alwaysUse24HourFormatOf(context)
+        ? DateFormat.Hm(locale)
+        : DateFormat.j(locale);
+    return List.generate(
+      Duration.hoursPerDay,
+      (hour) => format.format(DateTime(2024, 1, 1, hour)),
+      growable: false,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => _CalendarTimeLabelBuilder(
-    hourStyle: context.textTheme.label,
-    minuteStyle: context.textTheme.labelSm,
-    dayStyle: context.textTheme.label.strong.copyWith(
-      letterSpacing: calendarDayHeaderLetterSpacing,
-    ),
-    dayTextDirection: Directionality.of(context),
-    dayLabels: [
-      for (final weekday in [
-        for (var index = 1; index <= DateTime.daysPerWeek; index++)
-          DateFormat(
-            'EEE',
-            context.l10n.localeName,
-          ).format(DateTime(2024, 1, index)).toUpperCase(),
-      ])
-        for (var day = 1; day <= 31; day++)
-          context.l10n.commonWeekdayDayLabel(weekday, day),
-    ],
-    textScaler: MediaQuery.textScalerOf(context),
-    horizontalPadding: context.spacing.xs * 2,
-    verticalPadding: context.spacing.xxs,
-    builder: (context, extent) =>
-        _CalendarTimeLabelScope(extent: extent, child: child),
-  );
+  Widget build(BuildContext context) {
+    final hours = hoursOf(context);
+    return _CalendarTimeLabelBuilder(
+      hourLabels: hours,
+      hourStyle: context.textTheme.label.strong,
+      minuteStyle: context.textTheme.labelSm,
+      dayStyle: context.textTheme.label.strong.copyWith(
+        letterSpacing: calendarDayHeaderLetterSpacing,
+      ),
+      dayTextDirection: Directionality.of(context),
+      dayLabels: [
+        for (final weekday in [
+          for (var index = 1; index <= DateTime.daysPerWeek; index++)
+            DateFormat(
+              'EEE',
+              context.l10n.localeName,
+            ).format(DateTime(2024, 1, index)).toUpperCase(),
+        ])
+          for (var day = 1; day <= 31; day++)
+            context.l10n.commonWeekdayDayLabel(weekday, day),
+      ],
+      textScaler: MediaQuery.textScalerOf(context),
+      horizontalPadding: context.spacing.xs * 2,
+      verticalPadding: context.spacing.xxs,
+      builder: (context, extent) => _CalendarTimeLabelScope(
+        extent: extent,
+        hourLabels: hours,
+        child: child,
+      ),
+    );
+  }
 }
 
 class _CalendarTimeLabelScope extends InheritedWidget {
-  const _CalendarTimeLabelScope({required this.extent, required super.child});
+  const _CalendarTimeLabelScope({
+    required this.extent,
+    required this.hourLabels,
+    required super.child,
+  });
+  final List<String> hourLabels;
 
   final ({Size timeAxis, double dayColumnWidth}) extent;
 
   @override
   bool updateShouldNotify(_CalendarTimeLabelScope oldWidget) =>
-      extent != oldWidget.extent;
+      extent != oldWidget.extent ||
+      !listEquals(hourLabels, oldWidget.hourLabels);
 }
 
 class _CalendarTimeLabelBuilder
     extends AbstractLayoutBuilder<({Size timeAxis, double dayColumnWidth})> {
   const _CalendarTimeLabelBuilder({
+    required this.hourLabels,
     required this.hourStyle,
     required this.minuteStyle,
     required this.dayStyle,
@@ -175,6 +195,7 @@ class _CalendarTimeLabelBuilder
     required this.builder,
   });
 
+  final List<String> hourLabels;
   final TextStyle hourStyle;
   final TextStyle minuteStyle;
   final TextStyle dayStyle;
@@ -214,7 +235,8 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
   ({Size timeAxis, double dayColumnWidth})? _extent;
 
   set configuration(_CalendarTimeLabelBuilder value) {
-    if (_configuration.hourStyle != value.hourStyle ||
+    if (!listEquals(_configuration.hourLabels, value.hourLabels) ||
+        _configuration.hourStyle != value.hourStyle ||
         _configuration.minuteStyle != value.minuteStyle ||
         _configuration.dayStyle != value.dayStyle ||
         _configuration.dayTextDirection != value.dayTextDirection ||
@@ -256,12 +278,9 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
       width = math.max(width, painter.width);
       height = math.max(height, painter.height);
     }
-    for (var hour = 0; hour < Duration.hoursPerDay; hour++) {
+    for (final label in configuration.hourLabels) {
       painter
-        ..text = TextSpan(
-          text: calendarHourLabel(hour),
-          style: configuration.hourStyle,
-        )
+        ..text = TextSpan(text: label, style: configuration.hourStyle)
         ..layout();
       width = math.max(width, painter.width);
       height = math.max(height, painter.height);
@@ -350,15 +369,21 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
   }
 }
 
-String calendarHourLabel(int hour) {
-  final normalized = hour % Duration.hoursPerDay;
-  if (normalized == 0) return '12 AM';
-  if (normalized < 12) return '$normalized AM';
-  if (normalized == 12) return '12 PM';
-  return '${normalized - 12} PM';
+class CalendarZoomScope extends InheritedNotifier<ValueNotifier<int>> {
+  const CalendarZoomScope({
+    super.key,
+    required ValueNotifier<int> zoom,
+    required super.child,
+  }) : super(notifier: zoom);
+
+  static ValueNotifier<int>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CalendarZoomScope>()?.notifier;
 }
 
 class CalendarZoomLevel {
+  static const int compactIndex = 0;
+  static const int defaultIndex = 1;
+
   const CalendarZoomLevel({
     required this.hourHeight,
     required this.daySubdivisions,

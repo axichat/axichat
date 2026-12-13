@@ -775,7 +775,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
             action: AxiMenuAction(
               key: (segment.id, splitTime, 'split'),
               label: context.l10n.calendarSplitTaskAtTime(
-                TimeFormatter.formatTime(splitTime),
+                TimeFormatter.formatLocalTime(context, splitTime),
               ),
               leading: const Icon(Icons.call_split),
               onPressed: () => _handleSplitSegmentAt(segment, splitTime),
@@ -1017,7 +1017,6 @@ class _FreeBusyGridSurface extends StatelessWidget {
                           verticalScrollController: verticalController,
                           minutesPerStep: _freeBusyMinutesPerStep,
                           timeLabelInset: context.spacing.xs,
-                          timeTickInset: context.spacing.xxs,
                           interactionController: interactionController,
                           availabilityWindows:
                               const <CalendarAvailabilityWindow>[],
@@ -1237,7 +1236,7 @@ class _FreeBusyTaskTile extends StatelessWidget {
       interactionController: interactionController,
       focusNode: isReadOnly ? null : focusNode,
       semanticLabel:
-          '$resolvedTitle, ${TimeFormatter.formatFriendlyDate(segment.start)}, ${TimeFormatter.formatTime(segment.start)}–${TimeFormatter.formatTime(segment.end)}',
+          '$resolvedTitle, ${TimeFormatter.formatFriendlyDate(segment.start)}, ${TimeFormatter.formatLocalTime(context, segment.start)}–${TimeFormatter.formatLocalTime(context, segment.end)}',
       onKeyboardActivate: onEdit,
       task: task,
       onResizePreview: isReadOnly ? null : onResizePreview,

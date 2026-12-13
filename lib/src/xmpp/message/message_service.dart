@@ -9129,6 +9129,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     ),
   );
 
+  Stream<Map<String, int>> folderUnreadCountsStream() =>
+      _chatListQueryInputs().switchMap(
+        (input) => createSingleItemStream<Map<String, int>, XmppDatabase>(
+          watchFunction: (db) async => db.watchFolderUnreadCounts(
+            unknownSenderPolicy: input.policy,
+            ownedSenderAddresses: input.ownedSenderAddresses,
+            requestPlacements: input.placements,
+          ),
+        ),
+      );
+
   Stream<List<FolderMessageItem>> messageCollectionItemsStream(
     String collectionId, {
     String? chatId,
@@ -9221,18 +9232,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ),
     ),
   );
-
-  Stream<Map<String, Set<String>>> recipientRuleFolderChatsStream() =>
-      _chatListQueryInputs().switchMap(
-        (input) =>
-            createSingleItemStream<Map<String, Set<String>>, XmppDatabase>(
-              watchFunction: (db) async => db.watchRecipientRuleFolderChats(
-                unknownSenderPolicy: input.policy,
-                ownedSenderAddresses: input.ownedSenderAddresses,
-                requestPlacements: input.placements,
-              ),
-            ),
-      );
 
   Future<RecipientFolderRule> saveRecipientFolderRule({
     String? ruleId,

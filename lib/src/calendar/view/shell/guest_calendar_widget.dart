@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
@@ -20,8 +19,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.d
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
-import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_loading_overlay.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
@@ -32,13 +29,13 @@ class GuestCalendarWidget extends StatefulWidget {
   const GuestCalendarWidget({
     super.key,
     this.showBackButton = true,
-    this.showPreviewOverlay = false,
-    bool? handleSystemBackToLogin,
-  }) : handleSystemBackToLogin = handleSystemBackToLogin ?? showBackButton;
+    this.onActivatePreview,
+    this.onBackToLogin,
+  });
 
   final bool showBackButton;
-  final bool showPreviewOverlay;
-  final bool handleSystemBackToLogin;
+  final VoidCallback? onActivatePreview;
+  final VoidCallback? onBackToLogin;
 
   @override
   State<GuestCalendarWidget> createState() => _GuestCalendarWidgetState();
@@ -53,9 +50,6 @@ class _GuestCalendarWidgetState
   );
   late final GlobalKey<NavigatorState> _calendarNavigatorKey =
       GlobalKey<NavigatorState>();
-  bool _previewOverlayDismissed = false;
-  bool _showOverflowViewActions = false;
-  bool _includeWeekViewAction = false;
   final FocusNode _dateFocusNode = FocusNode(
     debugLabel: 'Guest calendar date navigator',
   );
@@ -65,14 +59,14 @@ class _GuestCalendarWidgetState
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
 
-  bool get _previewCovered =>
-      widget.showPreviewOverlay && !_previewOverlayDismissed;
+  bool get _previewCovered => widget.onActivatePreview != null;
 
   @override
   FocusNode get navigationDateFocusNode => _dateFocusNode;
 
   @override
-  bool get calendarKeyboardAutofocus => !widget.showPreviewOverlay;
+  bool get calendarKeyboardAutofocus =>
+      widget.onBackToLogin == null && !_previewCovered;
 
   @override
   bool get calendarKeyboardEnabled => !_previewCovered;
@@ -87,6 +81,12 @@ class _GuestCalendarWidgetState
   void didUpdateWidget(covariant GuestCalendarWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncPreviewFocus();
+    if (oldWidget.onActivatePreview != null &&
+        !_previewCovered &&
+        _dateFocusNode.context != null &&
+        _dateFocusNode.canRequestFocus) {
+      _dateFocusNode.requestFocus();
+    }
   }
 
   void _syncPreviewFocus() {
@@ -94,14 +94,6 @@ class _GuestCalendarWidgetState
       ..canRequestFocus = !_previewCovered
       ..descendantsAreFocusable = !_previewCovered
       ..descendantsAreTraversable = !_previewCovered;
-  }
-
-  void _revealPreview() {
-    setState(() => _previewOverlayDismissed = true);
-    _syncPreviewFocus();
-    if (_dateFocusNode.context != null && _dateFocusNode.canRequestFocus) {
-      _dateFocusNode.requestFocus();
-    }
   }
 
   @override
@@ -134,29 +126,6 @@ class _GuestCalendarWidgetState
     CalendarResponsiveSpec spec,
     bool usesDesktopLayout,
   ) => spec.modalMargin;
-
-  @override
-  ValueChanged<CalendarNavigationLayoutState>?
-  buildNavigationLayoutStateListener(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) {
-    return _handleNavigationLayoutStateChanged;
-  }
-
-  void _handleNavigationLayoutStateChanged(
-    CalendarNavigationLayoutState layoutState,
-  ) {
-    if (_showOverflowViewActions == layoutState.showOverflowViewActions &&
-        _includeWeekViewAction == layoutState.includeWeekViewAction) {
-      return;
-    }
-    setState(() {
-      _showOverflowViewActions = layoutState.showOverflowViewActions;
-      _includeWeekViewAction = layoutState.includeWeekViewAction;
-    });
-  }
 
   @override
   CalendarMobileTabShell buildMobileTabShell(
@@ -208,11 +177,7 @@ class _GuestCalendarWidgetState
             state: state,
             onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
             onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: buildNavigationSearchAction(
-              context,
-              state,
-              false,
-            ),
+            onSearchRequested: openTaskSearch,
             transferMenu: _GuestTransferMenu(
               state: state,
               showViewActions: false,
@@ -245,37 +210,53 @@ class _GuestCalendarWidgetState
       modalAnchorKey: _calendarModalAnchorKey,
       useSheetBottomSafeArea: true,
       requestFocus: !_previewCovered,
-      child: CalendarHoverTitleScope(
-        controller: _hoverTitleController,
-        child: SafeArea(
-          top: true,
-          bottom: false,
-          child: Column(
-            children: [
-              _GuestBanner(
-                onNavigateBack: _handleBannerBackNavigation,
-                showBackButton: widget.showBackButton,
-                transferMenu: ListenableBuilder(
-                  listenable: mobileTabController,
-                  builder: (context, child) =>
-                      usesDesktopLayout || mobileTabController.index == 0
-                      ? child!
-                      : const SizedBox.shrink(),
-                  child: _GuestTransferMenu(
-                    state: state,
-                    showViewActions: _showOverflowViewActions,
-                    includeWeekViewAction: _includeWeekViewAction,
-                  ),
+      child: AxiToaster(
+        child: CalendarTaskFeedbackObserver<GuestCalendarBloc>(
+          onEvent: (event) => context.read<GuestCalendarBloc>().add(event),
+          child: CalendarReminderPermissionFeedback<GuestCalendarBloc>(
+            child: CalendarHoverTitleScope(
+              controller: _hoverTitleController,
+              child: SafeArea(
+                top: true,
+                bottom: false,
+                child: Column(
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) => _GuestBanner(
+                        onNavigateBack: _handleBannerBackNavigation,
+                        showBackButton: widget.showBackButton,
+                        transferMenu: ListenableBuilder(
+                          listenable: mobileTabController,
+                          builder: (context, child) =>
+                              usesDesktopLayout ||
+                                  mobileTabController.index == 0
+                              ? child!
+                              : const SizedBox.shrink(),
+                          child: _GuestTransferMenu(
+                            state: state,
+                            showViewActions:
+                                calendarNavigationUsesCompactViewControls(
+                                  context: context,
+                                  maxWidth: constraints.maxWidth,
+                                  sidebarVisible: usesDesktopLayout,
+                                ),
+                            includeWeekViewAction:
+                                calendarNavigationSupportsWeekView(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(child: layout),
+                  ],
                 ),
               ),
-              Expanded(child: layout),
-            ],
+            ),
           ),
         ),
       ),
     );
     return _GuestSystemBackScope(
-      handleSystemBackToLogin: widget.handleSystemBackToLogin,
+      handleSystemBackToLogin: widget.showBackButton,
       onNavigateBack: _handleSystemBackNavigation,
       child: Stack(
         children: [
@@ -283,10 +264,8 @@ class _GuestCalendarWidgetState
             focusScopeNode: _calendarFocusScope,
             child: ExcludeSemantics(excluding: _previewCovered, child: content),
           ),
-          if (_previewCovered)
-            Positioned.fill(
-              child: _GuestDesktopOverlay(onPressed: _revealPreview),
-            ),
+          if (widget.onActivatePreview case final reveal?)
+            Positioned.fill(child: _GuestDesktopOverlay(onPressed: reveal)),
         ],
       ),
     );
@@ -306,71 +285,11 @@ class _GuestCalendarWidgetState
 
   void _navigateBackToLogin() {
     FocusManager.instance.primaryFocus?.unfocus();
-    context.go('/login');
-  }
-
-  @override
-  Widget wrapWithTaskFeedback(BuildContext context, Widget child) {
-    return Builder(
-      builder: (context) {
-        final locate = context.read;
-        return CalendarTaskFeedbackObserver<GuestCalendarBloc>(
-          onEvent: (event) => locate<GuestCalendarBloc>().add(event),
-          child: CalendarReminderPermissionFeedback<GuestCalendarBloc>(
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  VoidCallback? buildNavigationSearchAction(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) {
-    final locate = context.read;
-    return () => _openTaskSearch(calendarBloc, locate: locate);
-  }
-
-  Future<void> _openTaskSearch(
-    GuestCalendarBloc bloc, {
-    T Function<T>()? locate,
-  }) async {
-    final TaskSidebarState<GuestCalendarBloc>? sidebarState =
-        sidebarKey.currentState;
-    await showCalendarTaskSearch(
-      clipboardController: taskClipboardController,
-      context: calendarModalContext,
-      bloc: bloc,
-      locate: locate,
-      requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
-      onTaskSelected: sidebarState?.showTaskEditor,
-      taskTileBuilder: sidebarState == null
-          ? null
-          : (
-              CalendarTask task, {
-              required CalendarTask visibleTask,
-              Widget? metadata,
-              Widget? trailing,
-              bool requiresLongPress = false,
-              VoidCallback? onTap,
-              VoidCallback? onDragStart,
-              bool allowContextMenu = false,
-            }) => TaskSidebarSearchTaskTile<GuestCalendarBloc>(
-              key: ValueKey(task.id),
-              sidebar: sidebarState,
-              task: task,
-              visibleTask: visibleTask,
-              metadata: metadata,
-              trailing: trailing,
-              requiresLongPress: requiresLongPress,
-              onTap: onTap,
-              onDragStart: onDragStart,
-              allowContextMenu: allowContextMenu,
-            ),
-    );
+    if (widget.onBackToLogin case final goBack?) {
+      goBack();
+    } else {
+      context.go('/login');
+    }
   }
 
   @override
@@ -408,9 +327,9 @@ class _GuestCalendarWidgetState
   }
 
   Future<void> _handleBannerBackNavigation() async {
-    final navigator = GoRouter.of(
-      context,
-    ).routerDelegate.navigatorKey.currentState;
+    final navigator = widget.onBackToLogin == null
+        ? GoRouter.of(context).routerDelegate.navigatorKey.currentState
+        : _calendarNavigatorKey.currentState;
     if (navigator != null && await navigator.maybePop()) {
       return;
     }
@@ -440,19 +359,16 @@ class _GuestSystemBackScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!handleSystemBackToLogin) {
-      return child;
-    }
     return PopScope(
-      canPop: false,
+      canPop: !handleSystemBackToLogin,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
+        if (didPop || !handleSystemBackToLogin) {
           return;
         }
         onNavigateBack();
       },
       child: NotificationListener<NavigationNotification>(
-        onNotification: (_) => true,
+        onNotification: (_) => handleSystemBackToLogin,
         child: child,
       ),
     );

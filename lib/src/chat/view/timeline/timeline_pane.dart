@@ -145,12 +145,31 @@ class _ChatConversationPane extends StatelessWidget {
     return Column(
       children: [
         pinnedPanel,
-        if (searchPanel != null)
-          Flexible(child: SingleChildScrollView(child: searchPanel!)),
         Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [timelineViewport, const AxiSnackBarViewport()],
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                if (searchPanel case final panel?)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: math
+                          .max(
+                            context.sizing.listTileTwoLineMinHeight,
+                            constraints.maxHeight -
+                                context.sizing.listTileTwoLineMinHeight,
+                          )
+                          .clamp(0.0, constraints.maxHeight),
+                    ),
+                    child: SingleChildScrollView(primary: false, child: panel),
+                  ),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [timelineViewport, const AxiSnackBarViewport()],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         bottomPane,
@@ -197,9 +216,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.outboundClampedBubbleWidth,
     required this.messageRowMaxWidth,
     required this.selectionExtrasPreferredMaxWidth,
-    required this.sourceBanner,
-    required this.overlayNotices,
-    required this.composerOverlayBanner,
     required this.shareRequestStatus,
     required this.copyEnabled,
     required this.bubbleRegionRegistry,
@@ -211,7 +227,7 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onUserScrollIntent,
     required this.messageKeys,
     required this.bubbleWidthByMessageId,
-    required this.shouldAnimateMessage,
+    required this.takeMessageArrival,
     required this.isPinnedMessage,
     required this.isPinActionActiveMessage,
     required this.canTogglePinMessage,
@@ -280,9 +296,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final double outboundClampedBubbleWidth;
   final double messageRowMaxWidth;
   final double selectionExtrasPreferredMaxWidth;
-  final Widget? sourceBanner;
-  final Widget? overlayNotices;
-  final Widget? composerOverlayBanner;
   final RequestStatus shareRequestStatus;
   final bool copyEnabled;
   final _BubbleRegionRegistry bubbleRegionRegistry;
@@ -294,7 +307,7 @@ class _ChatMainTimelineList extends StatelessWidget {
   final VoidCallback onUserScrollIntent;
   final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
-  final bool Function(Message message) shouldAnimateMessage;
+  final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
   final bool Function(Message message) isPinActionActiveMessage;
   final bool Function(Message message) canTogglePinMessage;
@@ -511,9 +524,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 messageRowMaxWidth: messageRowMaxWidth,
                 selectionExtrasPreferredMaxWidth:
                     selectionExtrasPreferredMaxWidth,
-                sourceBanner: sourceBanner,
-                overlayNotices: overlayNotices,
-                composerOverlayBanner: composerOverlayBanner,
                 shareRequestStatus: shareRequestStatus,
                 copyEnabled: copyEnabled,
                 bubbleRegionRegistry: bubbleRegionRegistry,
@@ -522,7 +532,7 @@ class _ChatMainTimelineList extends StatelessWidget {
                 unreadDividerKey: unreadDividerKey,
                 messageKeys: messageKeys,
                 bubbleWidthByMessageId: bubbleWidthByMessageId,
-                shouldAnimateMessage: shouldAnimateMessage,
+                takeMessageArrival: takeMessageArrival,
                 isPinnedMessage: isPinnedMessage,
                 isPinActionActiveMessage: isPinActionActiveMessage,
                 canTogglePinMessage: canTogglePinMessage,

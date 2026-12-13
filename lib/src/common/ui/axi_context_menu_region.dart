@@ -36,7 +36,7 @@ class AxiContextMenu extends StatelessWidget {
   final Widget child;
   final List<Widget> items;
   final AxiPopoverController controller;
-  final ShadAnchorBase? anchor;
+  final ShadGlobalAnchor? anchor;
   final BoxConstraints? constraints;
   final ValueChanged<bool>? onHoverArea;
   final EdgeInsetsGeometry? padding;
@@ -52,7 +52,8 @@ class AxiContextMenu extends StatelessWidget {
     if (items.isEmpty) return child;
     return AxiPopover(
       controller: controller,
-      anchor: anchor,
+      anchor: anchor ?? const ShadAnchorAuto(),
+      scrollableMenu: true,
       closeOnTapOutside: true,
       onTapOutside: onDismissedOutside,
       padding: padding ?? EdgeInsets.zero,
@@ -83,6 +84,7 @@ class AxiContextMenu extends StatelessWidget {
           dismiss: controller.hide,
           onTraverseOutside: controller.traverseOutside,
           autofocus: focusPolicy?.autofocus ?? false,
+          revealWithinMenu: true,
           requestFocus: focusPolicy?.requestFocus ?? true,
           child: ShadMouseArea(
             groupId: groupId,
@@ -362,7 +364,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
   AxiPopoverController get controller =>
       widget.controller ?? (_controller ??= AxiPopoverController());
 
-  ShadAnchorBase? _anchor;
+  ShadGlobalAnchor? _anchor;
   int? _pendingOpeningPointer;
   int? _pendingSecondaryPointer;
   final bool _isContextMenuAlreadyDisabled =
@@ -552,7 +554,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
 
     final menu = AxiContextMenu(
       key: ObjectKey(controller),
-      anchor: _anchor ?? ShadAnchorAuto(offset: Offset(0, context.spacing.xxs)),
+      anchor: _anchor,
       controller: controller,
       items: widget.items,
       groupId: widget.groupId,

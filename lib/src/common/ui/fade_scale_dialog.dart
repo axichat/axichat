@@ -19,7 +19,7 @@ Future<T?> showFadeScaleDialog<T>({
   bool barrierDismissible = true,
   Color? barrierColor,
   String? barrierLabel,
-  bool useRootNavigator = false,
+  bool useRootNavigator = true,
   RouteSettings? routeSettings,
   Offset? anchorPoint,
   bool useSafeArea = true,

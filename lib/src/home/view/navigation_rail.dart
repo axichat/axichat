@@ -3,90 +3,10 @@
 
 part of 'package:axichat/src/home/view/home_screen.dart';
 
-class _HomeShellRailLayout extends StatelessWidget {
-  const _HomeShellRailLayout({
-    required this.tabs,
-    required this.homeTabIndex,
-    required this.bottomNavIndex,
-    required this.onHomeTabSelected,
-    required this.selectedBottomIndex,
-    required this.calendarAvailable,
-    required this.meetingsActive,
-    required this.onMeetingsSelected,
-    required this.collapsed,
-    required this.onCollapsedChanged,
-    required this.onBottomNavSelected,
-    required this.badgeCounts,
-    required this.child,
-  });
-
-  final List<HomeTabEntry> tabs;
-  final ValueListenable<int> homeTabIndex;
-  final ValueListenable<int> bottomNavIndex;
-  final ValueChanged<int> onHomeTabSelected;
-  final int selectedBottomIndex;
-  final bool calendarAvailable;
-  final bool meetingsActive;
-  final VoidCallback onMeetingsSelected;
-  final bool collapsed;
-  final ValueChanged<bool> onCollapsedChanged;
-  final ValueChanged<int> onBottomNavSelected;
-  final Map<HomeTab, int> badgeCounts;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: homeTabIndex,
-      builder: (context, selectedIndex, _) {
-        if (tabs.isEmpty) {
-          return child;
-        }
-        assert(
-          selectedBottomIndex >= 0 &&
-              selectedBottomIndex < HomeDestination.values.length,
-          'Invalid primary destination',
-        );
-        final bool profileActive =
-            !meetingsActive &&
-            selectedBottomIndex == HomeDestination.settings.index;
-        final bool calendarActive =
-            !meetingsActive &&
-            HomeDestination.values[selectedBottomIndex].isCalendar;
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _HomeShellNavigationRail(
-              tabs: tabs,
-              selectedIndex: selectedBottomIndex == HomeDestination.drafts.index
-                  ? tabs.indexWhere((tab) => tab.id == HomeTab.drafts)
-                  : selectedIndex,
-              homeTabIndex: homeTabIndex,
-              bottomNavIndex: bottomNavIndex,
-              onHomeTabSelected: onHomeTabSelected,
-              collapsed: collapsed,
-              calendarAvailable: calendarAvailable,
-              meetingsActive: meetingsActive,
-              onMeetingsSelected: onMeetingsSelected,
-              calendarActive: calendarActive,
-              profileActive: profileActive,
-              onBottomNavSelected: onBottomNavSelected,
-              onCollapsedChanged: onCollapsedChanged,
-              badgeCounts: badgeCounts,
-            ),
-            Expanded(child: child),
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _HomeShellNavigationRail extends StatelessWidget {
   const _HomeShellNavigationRail({
     required this.tabs,
     required this.selectedIndex,
-    required this.homeTabIndex,
     required this.bottomNavIndex,
     required this.onHomeTabSelected,
     required this.collapsed,
@@ -102,7 +22,6 @@ class _HomeShellNavigationRail extends StatelessWidget {
 
   final List<HomeTabEntry> tabs;
   final int selectedIndex;
-  final ValueListenable<int> homeTabIndex;
   final ValueListenable<int> bottomNavIndex;
   final ValueChanged<int> onHomeTabSelected;
   final bool collapsed;
@@ -139,12 +58,11 @@ class _HomeShellNavigationRail extends StatelessWidget {
     onBottomNavSelected(targetIndex);
   }
 
-  void _selectHomeTab(BuildContext context, int index) {
+  void _selectHomeTab(int index) {
     if (tabs[index].id == HomeTab.drafts) {
       onBottomNavSelected(HomeDestination.drafts.index);
       return;
     }
-    onBottomNavSelected(0);
     onHomeTabSelected(index);
   }
 
@@ -154,7 +72,7 @@ class _HomeShellNavigationRail extends StatelessWidget {
       tabs: tabs,
       selectedIndex: selectedIndex,
       collapsed: collapsed,
-      onDestinationSelected: (index) => _selectHomeTab(context, index),
+      onDestinationSelected: _selectHomeTab,
       calendarAvailable: calendarAvailable,
       meetingsActive: meetingsActive,
       onMeetingsSelected: onMeetingsSelected,
@@ -196,30 +114,29 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
-    final shortcut = findActionShortcut(EnvScope.of(context).platform);
-    final shortcutText = shortcutLabel(context, shortcut);
     final l10n = context.l10n;
-    if (collapsed) {
-      return AxiIconButton.ghost(
-        iconData: LucideIcons.lifeBuoy,
-        semanticLabel: l10n.accessibilityActionsShortcutTooltip(shortcutText),
-        tooltip: l10n.accessibilityActionsShortcutTooltip(shortcutText),
-        onPressed: () => locate<AccessibilityActionBloc>().add(
-          const AccessibilityMenuOpened(),
-        ),
-      );
-    }
-    final label = l10n.accessibilityActionsLabel;
-    return AxiListButton(
-      collapsed: collapsed,
-      collapsedIconData: LucideIcons.lifeBuoy,
-      collapsedTooltip: l10n.accessibilityActionsShortcutTooltip(shortcutText),
-      collapsedSemanticLabel: label,
-      leading: const Icon(LucideIcons.lifeBuoy),
-      child: Text(label, overflow: TextOverflow.ellipsis),
+    final button = AxiListButton(
+      semanticLabel: l10n.accessibilityActionsLabel,
+      padding: EdgeInsets.all(context.spacing.s),
+      leading: Icon(
+        LucideIcons300.lifeBuoy,
+        size: context.sizing.iconButtonIconSize,
+      ),
       onPressed: () => locate<AccessibilityActionBloc>().add(
         const AccessibilityMenuOpened(),
       ),
+      child: collapsed ? const SizedBox.shrink() : Text(l10n.commonActions),
+    );
+    if (!collapsed) return button;
+    final shortcut = findActionShortcut(EnvScope.of(context).platform);
+    return AxiTooltip(
+      preferTrailing: true,
+      builder: (_) => Text(
+        l10n.accessibilityActionsShortcutTooltip(
+          shortcutLabel(context, shortcut),
+        ),
+      ),
+      child: button,
     );
   }
 }
@@ -237,19 +154,19 @@ class _HomeNavigationRailFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = <Widget>[];
-    items.add(_AccessibilityFindActionRailItem(collapsed: collapsed));
-    if (items.isNotEmpty) {
-      items.add(SizedBox(height: context.spacing.m));
-    }
-    items.add(
-      _ProfileRailItem(
-        collapsed: collapsed,
-        selected: profileActive,
-        onBottomNavSelected: onBottomNavSelected,
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _AccessibilityFindActionRailItem(collapsed: collapsed),
+        SizedBox(height: context.spacing.s),
+        _ProfileRailItem(
+          collapsed: collapsed,
+          selected: profileActive,
+          onBottomNavSelected: onBottomNavSelected,
+        ),
+      ],
     );
-    return Column(mainAxisSize: MainAxisSize.min, children: items);
   }
 }
 
@@ -268,59 +185,61 @@ class _ProfileRailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final label = l10n.settingsButtonLabel;
+    final spacing = context.spacing;
     final sizing = context.sizing;
     final textTheme = context.textTheme;
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        final avatar = SelfAxiAvatar(size: sizing.iconButtonSize);
-        if (collapsed) {
-          return AxiIconButton.ghost(
-            iconData: LucideIcons.user,
-            icon: avatar,
-            tooltip: label,
-            semanticLabel: label,
-            selected: selected,
-            onPressed: onBottomNavSelected == null
-                ? null
-                : () => onBottomNavSelected!(HomeDestination.settings.index),
-          );
-        }
-        return AxiListButton(
+        final button = AxiListButton(
           selected: selected,
-          collapsed: collapsed,
-          collapsedIconData: LucideIcons.user,
-          collapsedTooltip: label,
-          collapsedSemanticLabel: label,
           semanticLabel: label,
-          leading: avatar,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            spacing.xs,
+            spacing.s,
+            spacing.s,
+            spacing.s,
+          ),
+          leading: SelfAxiAvatar(size: sizing.buttonHeightSm),
+          trailing: Icon(
+            LucideIcons300.settings,
+            size: sizing.menuItemIconSize,
+          ),
           onPressed: onBottomNavSelected == null
               ? null
               : () => onBottomNavSelected!(HomeDestination.settings.index),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                state.username,
-                style: textTheme.small.strong,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-              ),
-              Text(
-                state.jid,
-                style: textTheme.muted,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-              ),
-            ],
-          ),
+          child: collapsed
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.username,
+                      style: textTheme.small.strong,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                    Text(
+                      state.jid,
+                      style: textTheme.muted,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ],
+                ),
+        );
+        if (!collapsed) return button;
+        return AxiTooltip(
+          preferTrailing: true,
+          builder: (_) => Text(label),
+          child: button,
         );
       },
     );
   }
 }
 
-class _HomeNavigationRail extends StatefulWidget {
+class _HomeNavigationRail extends StatelessWidget {
   const _HomeNavigationRail({
     required this.tabs,
     required this.selectedIndex,
@@ -352,31 +271,9 @@ class _HomeNavigationRail extends StatefulWidget {
   final ValueChanged<bool>? onCollapsedChanged;
 
   @override
-  State<_HomeNavigationRail> createState() => _HomeNavigationRailState();
-}
-
-class _HomeNavigationRailState extends State<_HomeNavigationRail> {
-  int _controllerIndex = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _controllerIndex = widget.selectedIndex;
-  }
-
-  @override
-  void didUpdateWidget(covariant _HomeNavigationRail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedIndex != _controllerIndex) {
-      _controllerIndex = widget.selectedIndex;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final selectedIndex = _controllerIndex;
-    if (widget.tabs.isEmpty) {
+    if (tabs.isEmpty) {
       return const SizedBox.shrink();
     }
     return AxiNowTicker(
@@ -384,45 +281,45 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
       builder: (context, nowListenable) {
         return CalendarAlertBadgeBuilder(
           clock: nowListenable,
-          calendar: widget.calendarAvailable
+          calendar: calendarAvailable
               ? context.watch<CalendarBloc>().state
               : null,
           builder: (context, now, alertBadgeCounts) {
             final calendarDestinationIndex = _calendarDestinationIndex();
             final destinations = <AxiRailDestination>[];
-            for (final tab in widget.tabs) {
+            for (final tab in tabs) {
               destinations.add(
                 AxiRailDestination(
                   icon: _tabIcon(tab.id),
                   label: tab.label,
-                  badgeCount: widget.badgeCounts[tab.id] ?? 0,
+                  badgeCount: badgeCounts[tab.id] ?? 0,
                 ),
               );
               if (calendarDestinationIndex != null &&
                   destinations.length == calendarDestinationIndex) {
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons.calendarClock,
+                    icon: LucideIcons300.calendarClock,
                     label: l10n.homeRailCalendar,
                     badgeCount: alertBadgeCounts.total,
                   ),
                 );
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons.usersRound,
+                    icon: LucideIcons300.video,
                     label: l10n.meetingsTitle,
                   ),
                 );
               }
             }
             assert(
-              selectedIndex >= 0 && selectedIndex < widget.tabs.length,
+              selectedIndex >= 0 && selectedIndex < tabs.length,
               'selectedIndex must be within tab bounds',
             );
             final effectiveSelectedIndex =
-                widget.meetingsActive && calendarDestinationIndex != null
+                meetingsActive && calendarDestinationIndex != null
                 ? calendarDestinationIndex + 1
-                : widget.calendarActive && calendarDestinationIndex != null
+                : calendarActive && calendarDestinationIndex != null
                 ? calendarDestinationIndex
                 : _destinationIndexForTab(
                     selectedIndex,
@@ -433,33 +330,39 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                   effectiveSelectedIndex < destinations.length,
               'effectiveSelectedIndex must be within destination bounds',
             );
+            final sizing = context.sizing;
             return SafeArea(
               left: false,
               right: false,
               child: AxiNavigationRail(
                 destinations: destinations,
                 selectedIndex: effectiveSelectedIndex,
-                showSelection: !widget.profileActive,
-                collapsed: widget.collapsed,
-                onToggleCollapse: widget.onCollapsedChanged == null
+                showSelection: !profileActive,
+                collapsed: collapsed,
+                onToggleCollapse: onCollapsedChanged == null
                     ? null
-                    : () => widget.onCollapsedChanged!(!widget.collapsed),
+                    : () => onCollapsedChanged!(!collapsed),
                 toggleExpandedTooltip: l10n.homeRailHideMenu,
                 toggleCollapsedTooltip: l10n.homeRailShowMenu,
                 backgroundColor: context.colorScheme.card,
-                footer: _HomeNavigationRailFooter(
-                  collapsed: widget.collapsed,
-                  profileActive: widget.profileActive,
-                  onBottomNavSelected: widget.onBottomNavSelected,
+                maxExpandedWidth:
+                    MediaQuery.sizeOf(context).width -
+                    sizing.buttonHeightSm -
+                    sizing.desktopPrimaryPaneMinWidth -
+                    sizing.desktopSecondaryPaneMinWidth,
+                footerBuilder: (_, compact) => _HomeNavigationRailFooter(
+                  collapsed: compact,
+                  profileActive: profileActive,
+                  onBottomNavSelected: onBottomNavSelected,
                 ),
                 onDestinationSelected: (index) {
                   final calendarIndex = _calendarDestinationIndex();
                   if (calendarIndex != null && index == calendarIndex) {
-                    widget.onCalendarSelected();
+                    onCalendarSelected();
                     return;
                   }
                   if (calendarIndex != null && index == calendarIndex + 1) {
-                    widget.onMeetingsSelected();
+                    onMeetingsSelected();
                     return;
                   }
                   final tabIndex = _tabIndexForDestination(
@@ -467,8 +370,7 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                     calendarIndex,
                   );
                   if (tabIndex == null) return;
-                  setState(() => _controllerIndex = tabIndex);
-                  widget.onDestinationSelected(tabIndex);
+                  onDestinationSelected(tabIndex);
                 },
               ),
             );
@@ -479,8 +381,8 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
   }
 
   int? _calendarDestinationIndex() {
-    if (!widget.calendarAvailable) return null;
-    return widget.tabs.length;
+    if (!calendarAvailable) return null;
+    return tabs.length;
   }
 
   int _destinationIndexForTab(int tabIndex, int? calendarDestinationIndex) {
@@ -507,20 +409,20 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
 IconData _tabIcon(HomeTab tab) {
   switch (tab) {
     case HomeTab.chats:
-      return LucideIcons.messagesSquare;
+      return LucideIcons300.messageCircle;
     case HomeTab.unknownSenders:
-      return LucideIcons.inbox;
+      return LucideIcons300.inbox;
     case HomeTab.contacts:
-      return LucideIcons.users;
+      return LucideIcons300.contact;
     case HomeTab.invites:
-      return LucideIcons.userPlus;
+      return LucideIcons300.userPlus;
     case HomeTab.blocked:
-      return LucideIcons.userX;
+      return LucideIcons300.userX;
     case HomeTab.drafts:
-      return LucideIcons.fileText;
+      return LucideIcons300.fileText;
     case HomeTab.spam:
-      return LucideIcons.shieldAlert;
+      return LucideIcons300.shieldAlert;
     case HomeTab.folders:
-      return LucideIcons.folder;
+      return LucideIcons300.folder;
   }
 }

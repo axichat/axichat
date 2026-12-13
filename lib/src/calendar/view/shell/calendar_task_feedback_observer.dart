@@ -81,6 +81,7 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
     FeedbackSystem.showSuccess(
       context,
       message,
+      alignment: Alignment.bottomRight,
       action: _CalendarUndoAction(
         changes: _undoFeedbackChanges.stream,
         isAvailable: () =>
@@ -111,6 +112,7 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
       context,
       message,
       title: l10n.calendarTaskRemovedTitle,
+      alignment: Alignment.bottomRight,
       action: _CalendarUndoAction(
         changes: _undoFeedbackChanges.stream,
         isAvailable: () =>

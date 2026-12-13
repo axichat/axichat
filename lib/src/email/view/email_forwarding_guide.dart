@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -242,14 +243,14 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
         child: Scaffold(
           backgroundColor: context.colorScheme.background,
           body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
+            child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: context.sizing.dialogMaxWidth,
                 ),
                 child: AxiPinnedScrollView(
-                  fillViewport: true,
+                  fillViewport:
+                      EnvScope.of(context).formFactor != FormFactor.desktop,
                   header: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -680,33 +681,31 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
       return;
     }
     _dialogShownForAccount = accountJid;
-    if (!mounted) {
-      return;
-    }
-    final locate = context.read;
+    final page = RepositoryProvider<Capability>.value(
+      value: context.read<Capability>(),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<NotificationRequestCubit>()),
+          BlocProvider.value(value: context.read<SettingsCubit>()),
+          BlocProvider.value(value: context.read<AuthenticationCubit>()),
+        ],
+        child: AccountWelcomePage(
+          accountJid: accountJid,
+          showNotifications: showNotifications,
+          showRecoveryPrompt: showRecoveryPrompt,
+          onRecoveryDismissed: () =>
+              settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+        ),
+      ),
+    );
+
     await Navigator.of(context).push<void>(
       axiHorizontalPageRoute<void>(
         platform: defaultTargetPlatform,
         duration: context.reduceOrnamentalMotion
             ? Duration.zero
             : baseAnimationDuration,
-        builder: (context) => RepositoryProvider<Capability>.value(
-          value: locate<Capability>(),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider.value(value: locate<NotificationRequestCubit>()),
-              BlocProvider.value(value: locate<SettingsCubit>()),
-              BlocProvider.value(value: locate<AuthenticationCubit>()),
-            ],
-            child: AccountWelcomePage(
-              accountJid: accountJid,
-              showNotifications: showNotifications,
-              showRecoveryPrompt: showRecoveryPrompt,
-              onRecoveryDismissed: () =>
-                  settingsCubit.dismissRecoveryWelcomeFor(accountJid),
-            ),
-          ),
-        ),
+        builder: (_) => page,
       ),
     );
   }

@@ -124,10 +124,10 @@ class AxiContentTabBar extends StatelessWidget {
     this.badgeKeys = const <Key>[],
     required this.badgeCounts,
     required this.selectedIndex,
-    this.contentSized = false,
+    this.alignment = TabAlignment.fill,
   });
 
-  final bool contentSized;
+  final TabAlignment alignment;
   final List<String> labels;
   final TabController? controller;
   final Key? surfaceKey;
@@ -144,13 +144,17 @@ class AxiContentTabBar extends StatelessWidget {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final motion = context.motion;
+    final inline = alignment == TabAlignment.start;
+    final fitLabels = alignment != TabAlignment.fill;
     final int safeSelectedIndex = selectedIndex
         .clamp(0, labels.length - 1)
         .toInt();
     return DecoratedBox(
       key: surfaceKey,
       position: DecorationPosition.foreground,
-      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
+      decoration: BoxDecoration(
+        border: inline ? null : Border(bottom: context.borderSide),
+      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final textPainter = TextPainter(
@@ -177,7 +181,7 @@ class AxiContentTabBar extends StatelessWidget {
             final badgeFootprint = count > 0
                 ? badgeSize.width + spacing.xxs
                 : 0;
-            if (!contentSized) {
+            if (!fitLabels) {
               tabWidth = math.max(
                 tabWidth,
                 textPainter.width + (spacing.m) * 2 + badgeFootprint * 2,
@@ -190,7 +194,7 @@ class AxiContentTabBar extends StatelessWidget {
           }
           textPainter.dispose();
           final scrollable =
-              contentSized || tabWidth * labels.length > constraints.maxWidth;
+              fitLabels || tabWidth * labels.length > constraints.maxWidth;
           return TabBarTheme(
             data: TabBarThemeData(
               indicator: const BoxDecoration(),
@@ -210,13 +214,11 @@ class AxiContentTabBar extends StatelessWidget {
             ),
             child: AxiTabBar(
               controller: controller,
-              backgroundColor: colors.card,
+              backgroundColor: inline ? colors.background : colors.card,
               isScrollableOverride: scrollable,
-              tabAlignmentOverride: contentSized
-                  ? TabAlignment.center
-                  : scrollable
+              tabAlignmentOverride: !fitLabels && scrollable
                   ? TabAlignment.start
-                  : TabAlignment.fill,
+                  : alignment,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: context.borderSide.width,
               indicatorPadding: EdgeInsets.symmetric(horizontal: spacing.m),
@@ -235,7 +237,7 @@ class AxiContentTabBar extends StatelessWidget {
                           ? badgeCounts[index]
                           : 0,
                       selected: index == safeSelectedIndex,
-                      width: contentSized ? null : tabWidth,
+                      width: fitLabels ? null : tabWidth,
                     ),
                   ),
                 );

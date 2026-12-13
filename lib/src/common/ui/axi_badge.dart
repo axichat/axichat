@@ -58,6 +58,32 @@ class AxiStatusChip extends StatelessWidget {
   }
 }
 
+class AxiAccountStatusLabel extends StatelessWidget {
+  const AxiAccountStatusLabel({
+    super.key,
+    required this.address,
+    required this.status,
+  });
+
+  final String address;
+  final Widget status;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: spacing.s,
+      overflowSpacing: spacing.xs,
+      overflowAlignment: OverflowBarAlignment.start,
+      children: [
+        Text(address, style: context.textTheme.accountLabel),
+        status,
+      ],
+    );
+  }
+}
+
 @immutable
 class AxiCountBadgeMetrics {
   const AxiCountBadgeMetrics({

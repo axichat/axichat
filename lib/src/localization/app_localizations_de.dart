@@ -2531,9 +2531,6 @@ class AppLocalizationsDe extends AppLocalizations {
       ' und melde dich dann hier an. Oder wähle einen eigenen Server.';
 
   @override
-  String get signupRegisterSheetSuffix => ' und melde dich dann hier an.';
-
-  @override
   String get signupCustomServerDomainRequired =>
       'Gib die Domain eines eigenen Servers ein.';
 
@@ -4847,6 +4844,9 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get chatUnavailable => 'Dieser Chat ist nicht mehr verfügbar.';
+
+  @override
   String get chatsArchiveTitle => 'Archiv';
 
   @override
@@ -6780,6 +6780,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarDragCanceled => 'Ziehen abgebrochen';
+
+  @override
+  String get calendarDensity => 'Kalenderdichte';
 
   @override
   String get calendarZoomLabelCompact => 'Kompakt';
@@ -8933,7 +8936,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get recoveryEmailRequired => 'Gib eine Wiederherstellungs-E-Mail ein.';
 
   @override
-  String get recoveryCodePlaceholder => 'Code';
+  String recoveryCodeLabel(int length) {
+    return '$length-stelliger Code';
+  }
 
   @override
   String get recoveryCodeRequired => 'Gib den Code ein.';
@@ -8944,9 +8949,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get recoveryNeutralEmailSent =>
       'Wenn Konto und Wiederherstellungs-E-Mail übereinstimmen, wurde ein Code gesendet. Prüfe deinen Posteingang und Spamordner.';
-
-  @override
-  String get recoveryEnterCodeHere => 'Gib den sechsstelligen Code hier ein.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>
@@ -10409,6 +10411,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get attachmentPauseVideo => 'Video pausieren';
 
   @override
+  String get avatarApplyColor => 'Farbe anwenden';
+
+  @override
   String get avatarColorCodeLabel => 'Farbcode (AARRGGBB)';
 
   @override
@@ -10683,6 +10688,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => 'Reparatur angefordert';
+
+  @override
+  String emailProviderUnavailable(String provider) {
+    return '$provider (nicht verfügbar)';
+  }
 
   @override
   String get emailProviderOther => 'Andere / eigene Domain';

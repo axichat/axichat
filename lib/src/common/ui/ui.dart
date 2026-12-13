@@ -425,7 +425,6 @@ const calendarSlotHighlightOpacity = 0.1;
 const calendarTaskGhostOpacity = 0.45;
 const calendarSplitPreviewGhostOpacity = 0.55;
 const calendarSplitPreviewBaseFadeOpacity = 0.28;
-const calendarZoomControlsBackgroundOpacity = 0.95;
 const calendarDayHeaderHighlightOpacity = 0.05;
 const calendarTimeDividerOpacity = 0.3;
 const calendarTodayColumnHighlightOpacity = 0.03;
@@ -445,17 +444,12 @@ const calendarVisibleHourRows = 24;
 const calendarWeekHeaderHeight = 40.0;
 const calendarMonthCellMinHeight = 120.0;
 const calendarBorderStroke = 1.0;
-const calendarSubSlotBorderStroke = 0.5;
 
 const calendarTaskPopoverWidth = 360.0;
 
 const calendarGridPopoverMaxHeight = 728.0;
 
 const calendarSidebarPopoverMaxHeight = 644.0;
-
-const calendarTaskPopoverFallbackHeight = 560.0;
-
-const calendarTaskPopoverMinHeight = 160.0;
 
 const calendarQuickAddModalMaxWidth = 400.0;
 
@@ -480,9 +474,6 @@ const calendarCompletionTileActiveBorderWidth = 2.0;
 const calendarCompletionTileInactiveBorderWidth = 1.0;
 const calendarSidebarToggleDuration = Duration(milliseconds: 180);
 
-const calendarZoomControlsElevation = 3.0;
-const calendarZoomControlsBorderRadius = 24.0;
-const calendarZoomControlsIconSize = 18.0;
 const calendarZoomLabelTextStyle = TextStyle(
   fontSize: 12,
   fontWeight: FontWeight.w600,

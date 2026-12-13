@@ -61,25 +61,24 @@ Future<void> showCalendarAvailabilityShareViewer({
   String? ownerLabel,
   String? chatLabel,
 }) {
+  final screen = MultiBlocProvider(
+    providers: [
+      BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
+      if (enableChatCalendar)
+        BlocProvider<ChatCalendarBloc>.value(value: locate<ChatCalendarBloc>()),
+    ],
+    child: CalendarAvailabilityShareViewerScreen(
+      share: share,
+      enableChatCalendar: enableChatCalendar,
+      onRequest: onRequest,
+      ownerLabel: ownerLabel,
+      chatLabel: chatLabel,
+    ),
+  );
   return Navigator.of(context).push(
     axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
-      builder: (routeContext) => MultiBlocProvider(
-        providers: [
-          BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
-          if (enableChatCalendar)
-            BlocProvider<ChatCalendarBloc>.value(
-              value: locate<ChatCalendarBloc>(),
-            ),
-        ],
-        child: CalendarAvailabilityShareViewerScreen(
-          share: share,
-          enableChatCalendar: enableChatCalendar,
-          onRequest: onRequest,
-          ownerLabel: ownerLabel,
-          chatLabel: chatLabel,
-        ),
-      ),
+      builder: (_) => screen,
     ),
   );
 }
@@ -545,7 +544,7 @@ class _AvailabilityViewerGridContent extends StatelessWidget {
             start: start,
             end: end,
             ownerLabel: ownerLabel,
-            l10n: context.l10n,
+            context: context,
           ),
         ).copyWithViewportHeight(height);
       },
@@ -640,13 +639,13 @@ String _formatTileTitle({
   required DateTime start,
   required DateTime end,
   required String ownerLabel,
-  required AppLocalizations l10n,
+  required BuildContext context,
 }) {
-  final String timeLabel = _formatTimeRange(start, end);
+  final String timeLabel = _formatTimeRange(context, start, end);
   final String baseLabel = _formatTileBaseLabel(
     type: type,
     ownerLabel: ownerLabel,
-    l10n: l10n,
+    l10n: context.l10n,
   );
   if (timeLabel.isEmpty) {
     return baseLabel;
@@ -672,9 +671,9 @@ String _formatTileBaseLabel({
   return l10n.calendarFreeBusyFree;
 }
 
-String _formatTimeRange(DateTime start, DateTime end) {
-  final String startLabel = TimeFormatter.formatTime(start);
-  final String endLabel = TimeFormatter.formatTime(end);
+String _formatTimeRange(BuildContext context, DateTime start, DateTime end) {
+  final String startLabel = TimeFormatter.formatLocalTime(context, start);
+  final String endLabel = TimeFormatter.formatLocalTime(context, end);
   if (startLabel == endLabel) {
     return startLabel;
   }

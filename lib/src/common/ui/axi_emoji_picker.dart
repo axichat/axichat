@@ -365,7 +365,6 @@ class _AxiEmojiSearchViewState extends SearchViewState<_AxiEmojiSearchView> {
     closeSkinToneOverlay();
     _resultsScope.dispose();
     _backFocus.dispose();
-    focusNode.dispose();
     super.dispose();
   }
 

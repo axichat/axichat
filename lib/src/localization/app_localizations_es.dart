@@ -2526,9 +2526,6 @@ class AppLocalizationsEs extends AppLocalizations {
       ' y luego inicia sesión aquí. O elige un servidor personalizado.';
 
   @override
-  String get signupRegisterSheetSuffix => ' y luego inicia sesión aquí.';
-
-  @override
   String get signupCustomServerDomainRequired =>
       'Introduce el dominio de un servidor personalizado.';
 
@@ -4834,6 +4831,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get chatUnavailable => 'Este chat ya no está disponible.';
+
+  @override
   String get chatsArchiveTitle => 'Archivo';
 
   @override
@@ -6771,6 +6771,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarDragCanceled => 'Arrastre cancelado';
+
+  @override
+  String get calendarDensity => 'Densidad del calendario';
 
   @override
   String get calendarZoomLabelCompact => 'Compacto';
@@ -8915,7 +8918,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get recoveryEmailRequired => 'Introduce un correo de recuperación.';
 
   @override
-  String get recoveryCodePlaceholder => 'Código';
+  String recoveryCodeLabel(int length) {
+    return 'Código de $length dígitos';
+  }
 
   @override
   String get recoveryCodeRequired => 'Introduce el código.';
@@ -8926,10 +8931,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get recoveryNeutralEmailSent =>
       'Si la cuenta y el correo de recuperación coinciden, se ha enviado un código. Revisa tu bandeja de entrada y la carpeta de spam.';
-
-  @override
-  String get recoveryEnterCodeHere =>
-      'Introduce aquí el código de seis dígitos.';
 
   @override
   String get recoveryAuthenticatorCodeHint =>
@@ -10396,6 +10397,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get attachmentPauseVideo => 'Pausar vídeo';
 
   @override
+  String get avatarApplyColor => 'Aplicar color';
+
+  @override
   String get avatarColorCodeLabel => 'Código de color (AARRGGBB)';
 
   @override
@@ -10669,6 +10673,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get verificationRepairRequested => 'Reparación solicitada';
+
+  @override
+  String emailProviderUnavailable(String provider) {
+    return '$provider (no disponible)';
+  }
 
   @override
   String get emailProviderOther => 'Otro / dominio propio';

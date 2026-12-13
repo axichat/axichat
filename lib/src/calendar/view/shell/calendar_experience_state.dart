@@ -6,6 +6,7 @@ import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:flutter/foundation.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,6 +24,7 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_alert_badge_builder.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
@@ -30,6 +32,8 @@ import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_tab_mixin.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_error_banner.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_grid_host.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
+    show CalendarZoomLevel, CalendarZoomScope;
 import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_keyboard_scope.dart';
@@ -55,6 +59,9 @@ abstract class CalendarExperienceState<
   late final AnimationController _tasksTabPulseController;
   late final Animation<double> _tasksTabPulse;
   bool _usesMobileLayout = false;
+  final _wideZoom = ValueNotifier(CalendarZoomLevel.defaultIndex);
+  final _compactZoom = ValueNotifier(CalendarZoomLevel.compactIndex);
+  final GlobalKey _gridKey = GlobalKey();
   final GlobalKey<TaskSidebarState<B>> _sidebarKey =
       GlobalKey<TaskSidebarState<B>>();
   final CalendarTaskClipboardController _taskClipboardController =
@@ -102,13 +109,6 @@ abstract class CalendarExperienceState<
   }
 
   @protected
-  GlobalKey<TaskSidebarState<B>> get sidebarKey => _sidebarKey;
-
-  @protected
-  CalendarTaskClipboardController get taskClipboardController =>
-      _taskClipboardController;
-
-  @protected
   ValueNotifier<bool> get cancelBucketHoverNotifier =>
       _cancelBucketHoverNotifier;
 
@@ -131,8 +131,6 @@ abstract class CalendarExperienceState<
 
   @protected
   bool get meetingSchedulingEnabled => false;
-
-  VoidCallback? get onOpenMeetings => null;
 
   @override
   void initState() {
@@ -172,6 +170,8 @@ abstract class CalendarExperienceState<
     _mobileTabController.removeListener(_handleCalendarTaskDragTipTabChanged);
     _mobileTabController.dispose();
     _tasksTabPulseController.dispose();
+    _wideZoom.dispose();
+    _compactZoom.dispose();
     _taskClipboardController.dispose();
     _cancelBucketHoverNotifier.dispose();
     _gridDragCompletionRevision.dispose();
@@ -207,7 +207,7 @@ abstract class CalendarExperienceState<
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<B, CalendarState>(
+    final experience = BlocConsumer<B, CalendarState>(
       listener: (context, state) {
         handleStateChanges(context, state);
         _handleFocusedCriticalPathNoticeStateChanged(state);
@@ -249,9 +249,7 @@ abstract class CalendarExperienceState<
         final Widget sidebar = CalendarSidebarHost<B>(
           key: PageStorageKey((B, calendarBloc.id, 'calendar-tasks-scroll')),
           sidebarKey: _sidebarKey,
-          bottomContentPadding: usesDesktopLayout || onOpenMeetings == null
-              ? 0
-              : context.sizing.buttonHeightRegular + context.spacing.l,
+          onEditTask: () => _mobileTabController.index = 1,
           onDragSessionStarted: _handleCalendarSidebarDragSessionStarted,
           onDragSessionEnded: _handleCalendarSidebarDragSessionEnded,
           onDragGlobalPositionChanged:
@@ -311,14 +309,22 @@ abstract class CalendarExperienceState<
         );
         final Widget tabSwitcher = usesDesktopLayout
             ? const SizedBox.shrink()
-            : buildDragAwareTabBar(
-                context: context,
-                bottomInset: tabSwitcherBottomInset,
-                scheduleTabLabel: buildScheduleTabLabel(context),
-                tasksTabLabel: buildTasksTabLabel(
-                  context,
-                  highlightTasksTab,
-                  _tasksTabPulse,
+            : AxiNowTicker(
+                interval: calendarClockTickInterval,
+                builder: (context, clock) => CalendarAlertBadgeBuilder(
+                  clock: clock,
+                  calendar: calendarState,
+                  builder: (context, now, counts) => buildDragAwareTabBar(
+                    context: context,
+                    bottomInset: tabSwitcherBottomInset,
+                    scheduledCount: counts.scheduled,
+                    unscheduledCount: counts.unscheduled,
+                    scheduleTabLabel: const Icon(LucideIcons300.calendarClock),
+                    tasksTabLabel: _TasksTabIcon(
+                      highlight: highlightTasksTab,
+                      animation: _tasksTabPulse,
+                    ),
+                  ),
                 ),
               );
         final Widget cancelBucket = usesDesktopLayout
@@ -342,25 +348,9 @@ abstract class CalendarExperienceState<
           usesDesktopLayout: usesDesktopLayout,
           desktopTopHeader: desktopTopHeader,
           desktopBodyHeader: desktopBodyHeader,
-          sidebar: usesDesktopLayout || onOpenMeetings == null
-              ? sidebar
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    sidebar,
-                    if (mediaQuery.viewInsets.bottom == 0)
-                      PositionedDirectional(
-                        end: context.spacing.m,
-                        bottom: context.spacing.m,
-                        child: AxiFab(
-                          text: context.l10n.meetingsTitle,
-                          iconData: Icons.groups_outlined,
-                          onPressed: onOpenMeetings,
-                        ),
-                      ),
-                  ],
-                ),
+          sidebar: sidebar,
           calendarGrid: AxiContextMenu(
+            key: _gridKey,
             controller: _quickAddController,
             anchor: _quickAddPosition == null
                 ? null
@@ -427,6 +417,7 @@ abstract class CalendarExperienceState<
           alwaysShow: false,
           child: layout,
         );
+
         _updateTasksTabPulse(highlightTasksTab);
         final Color surfaceColor = resolveSurfaceColor(context);
         final bool resizeForKeyboard = shouldResizeForKeyboard(
@@ -449,62 +440,73 @@ abstract class CalendarExperienceState<
               onNavigateNext: () => _handleKeyboardNavigate(state, 1),
               onJumpToToday: () => _handleKeyboardJumpToToday(state),
               onCancelDrag: isAnyDragActive ? _handleKeyboardCancelDrag : null,
-              child: wrapWithTaskFeedback(
-                context,
-                Scaffold(
-                  backgroundColor: surfaceColor,
-                  resizeToAvoidBottomInset: resizeForKeyboard,
-                  body: Stack(
-                    children: [
-                      buildScaffoldBody(
+              child: Scaffold(
+                backgroundColor: surfaceColor,
+                resizeToAvoidBottomInset: resizeForKeyboard,
+                body: Stack(
+                  children: [
+                    CalendarZoomScope(
+                      zoom: spec.sizeClass == CalendarSizeClass.compact
+                          ? _compactZoom
+                          : _wideZoom,
+                      child: buildScaffoldBody(
                         context,
                         state,
                         usesDesktopLayout,
                         onboardingLayout,
                       ),
-                      if (state.focusedCriticalPath case final path?
-                          when focusedCriticalPathNoticeActive &&
-                              _dismissedFocusedPathId != path.id)
-                        Positioned(
-                          bottom: 0,
-                          left: 0,
-                          right: 0,
-                          child: SafeArea(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: context.spacing.m,
-                                vertical: context.spacing.s,
-                              ),
-                              child: CalendarFeedbackSurface(
-                                feedback: FeedbackMessage(
-                                  message: context.l10n
-                                      .calendarCriticalPathFocusedNotice(
-                                        path.name,
-                                      ),
-                                  tone: FeedbackTone.info,
-                                  actionLabel:
-                                      context.l10n.calendarCriticalPathUnfocus,
-                                  onAction: () => context.read<B>().add(
-                                    CalendarEvent.criticalPathUnfocused(
-                                      pathId: path.id,
+                    ),
+                    if (state.focusedCriticalPath case final path?
+                        when focusedCriticalPathNoticeActive &&
+                            _dismissedFocusedPathId != path.id)
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: SafeArea(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.spacing.m,
+                              vertical: context.spacing.s,
+                            ),
+                            child: CalendarFeedbackSurface(
+                              feedback: FeedbackMessage(
+                                message: context.l10n
+                                    .calendarCriticalPathFocusedNotice(
+                                      path.name,
                                     ),
+                                tone: FeedbackTone.info,
+                                actionLabel:
+                                    context.l10n.calendarCriticalPathUnfocus,
+                                onAction: () => context.read<B>().add(
+                                  CalendarEvent.criticalPathUnfocused(
+                                    pathId: path.id,
                                   ),
                                 ),
-                                onDismiss: () => setState(
-                                  () => _dismissedFocusedPathId = path.id,
-                                ),
+                              ),
+                              onDismiss: () => setState(
+                                () => _dismissedFocusedPathId = path.id,
                               ),
                             ),
                           ),
                         ),
-                      if (shouldShowLoadingOverlay(state))
-                        buildLoadingOverlay(context),
-                    ],
-                  ),
+                      ),
+                    if (shouldShowLoadingOverlay(state))
+                      buildLoadingOverlay(context),
+                  ],
                 ),
               ),
             ),
           ),
+        );
+      },
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(size: constraints.constrain(media.size)),
+          child: experience,
         );
       },
     );
@@ -844,11 +846,6 @@ abstract class CalendarExperienceState<
     CalendarResponsiveSpec spec,
     bool usesDesktopLayout,
   ) {
-    final VoidCallback? searchAction = buildNavigationSearchAction(
-      context,
-      state,
-      usesDesktopLayout,
-    );
     final CalendarChatAcl? chatAcl = buildNavigationChatAcl(state);
     final String? chatTitle = buildNavigationChatTitle(state);
     final Widget base = CalendarNavigation(
@@ -875,14 +872,9 @@ abstract class CalendarExperienceState<
       onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
       canUndo: state.canUndo,
       canRedo: state.canRedo,
-      onSearchRequested: searchAction,
+      onSearchRequested: openTaskSearch,
       chatAcl: chatAcl,
       chatTitle: chatTitle,
-      onLayoutStateChanged: buildNavigationLayoutStateListener(
-        context,
-        state,
-        usesDesktopLayout,
-      ),
     );
     final EdgeInsets? padding = navigationPadding(spec, usesDesktopLayout);
     if (padding == null) {
@@ -917,19 +909,37 @@ abstract class CalendarExperienceState<
   ) => null;
 
   @protected
-  VoidCallback? buildNavigationSearchAction(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) => null;
-
-  @protected
-  ValueChanged<CalendarNavigationLayoutState>?
-  buildNavigationLayoutStateListener(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) => null;
+  Future<void> openTaskSearch() => showCalendarTaskSearch<B>(
+    context: calendarModalContext,
+    bloc: calendarBloc,
+    clipboardController: _taskClipboardController,
+    taskTileBuilder:
+        (
+          task, {
+          required visibleTask,
+          metadata,
+          trailing,
+          requiresLongPress = false,
+          onTap,
+          onDragStart,
+          allowContextMenu = false,
+        }) {
+          final sidebar = _sidebarKey.currentState;
+          if (sidebar == null) return null;
+          return TaskSidebarSearchTaskTile<B>(
+            key: ValueKey(task.id),
+            sidebar: sidebar,
+            task: task,
+            visibleTask: visibleTask,
+            metadata: metadata,
+            trailing: trailing,
+            requiresLongPress: sidebar.requiresLongPressForDrag,
+            onTap: onTap,
+            onDragStart: onDragStart,
+            allowContextMenu: allowContextMenu,
+          );
+        },
+  );
 
   Widget? buildErrorBanner(
     BuildContext context,
@@ -952,25 +962,6 @@ abstract class CalendarExperienceState<
     bool usesDesktopLayout,
   ) => null;
 
-  Widget buildScheduleTabLabel(BuildContext context) {
-    return AxiNowTicker(
-      interval: calendarClockTickInterval,
-      builder: (context, nowListenable) {
-        return CalendarAlertBadgeBuilder(
-          clock: nowListenable,
-          calendar: context.watch<B>().state,
-          builder: (context, now, alertBadgeCounts) {
-            return _CalendarBottomNavBadgeIcon(
-              iconData: LucideIcons.calendarClock,
-              badgeCount: alertBadgeCounts.scheduled,
-              iconSize: context.sizing.iconButtonIconSize + context.spacing.xxs,
-            );
-          },
-        );
-      },
-    );
-  }
-
   double resolveTabSwitcherBottomInset(
     BuildContext context,
     MediaQueryData mediaQuery,
@@ -989,53 +980,6 @@ abstract class CalendarExperienceState<
 
   double _keyboardAdjustedBottomInset(MediaQueryData mediaQuery) {
     return mediaQuery.viewInsets.bottom > 0 ? 0 : mediaQuery.viewPadding.bottom;
-  }
-
-  Widget buildTasksTabLabel(
-    BuildContext context,
-    bool highlight,
-    Animation<double> animation,
-  ) {
-    return AxiNowTicker(
-      interval: calendarClockTickInterval,
-      builder: (context, nowListenable) {
-        return CalendarAlertBadgeBuilder(
-          clock: nowListenable,
-          calendar: context.watch<B>().state,
-          builder: (context, now, alertBadgeCounts) {
-            final colors = context.colorScheme;
-            final iconSize =
-                context.sizing.iconButtonIconSize + context.spacing.xxs;
-            final baseIcon = _CalendarBottomNavBadgeIcon(
-              iconData: LucideIcons.squareCheck,
-              badgeCount: alertBadgeCounts.unscheduled,
-              iconSize: iconSize,
-            );
-            if (!highlight) {
-              return baseIcon;
-            }
-            return AnimatedBuilder(
-              animation: animation,
-              builder: (context, _) {
-                final t = animation.value;
-                final iconColor = Color.lerp(
-                  colors.foreground,
-                  colors.primary,
-                  t,
-                )!;
-                return Transform.scale(
-                  scale: 1 + (0.12 * t),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: iconColor, size: iconSize),
-                    child: baseIcon,
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
-    );
   }
 
   CalendarMobileTabShell buildMobileTabShell(
@@ -1071,8 +1015,6 @@ abstract class CalendarExperienceState<
       state.isLoading &&
       state.model.tasks.isEmpty &&
       state.model.dayEvents.isEmpty;
-
-  Widget wrapWithTaskFeedback(BuildContext context, Widget child) => child;
 
   Color resolveSurfaceColor(BuildContext context);
 
@@ -1210,34 +1152,26 @@ class CalendarQuickAddDialog extends StatelessWidget {
   );
 }
 
-class _CalendarBottomNavBadgeIcon extends StatelessWidget {
-  const _CalendarBottomNavBadgeIcon({
-    required this.iconData,
-    required this.badgeCount,
-    required this.iconSize,
-  });
+class _TasksTabIcon extends StatelessWidget {
+  const _TasksTabIcon({required this.highlight, required this.animation});
 
-  final IconData iconData;
-  final int badgeCount;
-  final double iconSize;
+  final bool highlight;
+  final Animation<double> animation;
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final badgeDiameter = context.sizing.iconButtonIconSize;
-    final Color iconColor =
-        IconTheme.of(context).color ?? context.colorScheme.foreground;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Icon(iconData, color: iconColor, size: iconSize),
-        if (badgeCount > 0)
-          PositionedDirectional(
-            top: -spacing.s,
-            end: -spacing.s,
-            child: AxiCountBadge(count: badgeCount, diameter: badgeDiameter),
-          ),
-      ],
+    const icon = Icon(LucideIcons300.squareCheck);
+    if (!highlight) return icon;
+    final colors = context.colorScheme;
+    return AnimatedBuilder(
+      animation: animation,
+      child: icon,
+      builder: (context, child) => IconTheme.merge(
+        data: IconThemeData(
+          color: Color.lerp(colors.foreground, colors.primary, animation.value),
+        ),
+        child: child!,
+      ),
     );
   }
 }
@@ -1274,10 +1208,21 @@ class _CalendarExperienceLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     if (usesDesktopLayout) {
       return CalendarDesktopSplitScaffold(
-        topHeader: desktopTopHeader,
+        topHeader: desktopTopHeader == null
+            ? null
+            : AxiPaneActivity(
+                onUse: () => tabController.index = 0,
+                child: desktopTopHeader!,
+              ),
         bodyHeader: desktopBodyHeader,
-        sidebar: sidebar,
-        content: calendarGrid,
+        sidebar: AxiPaneActivity(
+          onUse: () => tabController.index = 1,
+          child: sidebar,
+        ),
+        content: AxiPaneActivity(
+          onUse: () => tabController.index = 0,
+          child: calendarGrid,
+        ),
       );
     }
     return CalendarMobileSplitScaffold(

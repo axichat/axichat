@@ -42,7 +42,14 @@ class EndpointConfigSheet extends StatefulWidget {
     final commandSurface = resolveCommandSurface(context);
     final bool compact = commandSurface == CommandSurface.sheet;
     final sizing = context.sizing;
-    final locate = context.read;
+    final sheet = BlocProvider<SettingsCubit>.value(
+      value: context.read<SettingsCubit>(),
+      child: EndpointConfigSheet(
+        compact: compact,
+        mode: mode,
+        initialConfig: initialConfig,
+      ),
+    );
     return showAdaptiveBottomSheet<EndpointConfig>(
       context: context,
       isScrollControlled: true,
@@ -51,14 +58,7 @@ class EndpointConfigSheet extends StatefulWidget {
       showDragHandle: compact,
       dialogMaxWidth: sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
-      builder: (_) => BlocProvider<SettingsCubit>.value(
-        value: locate<SettingsCubit>(),
-        child: EndpointConfigSheet(
-          compact: compact,
-          mode: mode,
-          initialConfig: initialConfig,
-        ),
-      ),
+      builder: (_) => sheet,
     );
   }
 
@@ -72,7 +72,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
   final FocusNode _domainFocusNode = FocusNode();
 
   EndpointConfig? _draftConfig;
-  String? _errorText;
+  final _domainFormKey = GlobalKey<FormState>();
   bool _working = false;
 
   @override
@@ -103,8 +103,9 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     super.dispose();
   }
 
-  EndpointConfig _resolveConfig(EndpointConfig current) {
-    final candidate = _domainController.text.trim();
+  EndpointConfig _resolveConfig(String input) {
+    final current = _draftConfig!;
+    final candidate = input.trim();
     final resolvedDomain = widget.mode.isSignup && candidate.isEmpty
         ? ''
         : candidate.isEmpty
@@ -127,33 +128,28 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     );
   }
 
-  Future<void> _save() async {
-    final baseConfig =
-        _draftConfig ?? context.read<SettingsCubit>().state.endpointConfig;
-    final updated = _resolveConfig(baseConfig);
+  String? _validateDomain(String input) {
+    final updated = _resolveConfig(input);
     if (widget.mode.isSignup &&
-        (updated.domain.trim().isEmpty ||
-            updated.requiresCustomSignupEndpoint)) {
-      setState(() {
-        _errorText = context.l10n.signupCustomServerDomainRequired;
-      });
-      _domainFocusNode.requestFocus();
-      return;
+        (updated.domain.isEmpty || updated.requiresCustomSignupEndpoint)) {
+      return context.l10n.signupCustomServerDomainRequired;
     }
     try {
       updated.validateForSubmission();
       if (InternetAddress.tryParse(xmppDomainToAscii(updated.domain)) != null) {
-        throw const FormatException('The custom server must be a domain name.');
+        return context.l10n.signupCustomServerDomainRequired;
       }
     } on FormatException {
-      setState(
-        () => _errorText = updated.domain.endsWith('.')
-            ? context.l10n.authCustomServerTrailingDot
-            : context.l10n.signupCustomServerDomainRequired,
-      );
-      _domainFocusNode.requestFocus();
-      return;
+      return updated.domain.endsWith('.')
+          ? context.l10n.authCustomServerTrailingDot
+          : context.l10n.signupCustomServerDomainRequired;
     }
+    return null;
+  }
+
+  Future<void> _save() async {
+    if (!_domainFormKey.currentState!.validateAndFocus()) return;
+    final updated = _resolveConfig(_domainController.text);
     setState(() => _working = true);
     try {
       if (!widget.mode.isSignup) {
@@ -183,10 +179,8 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = context.textTheme;
     final spacing = context.spacing;
-    final config =
-        _draftConfig ?? context.watch<SettingsCubit>().state.endpointConfig;
+    final config = _draftConfig!;
 
     return PopScope(
       canPop: !_working,
@@ -216,45 +210,29 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ],
         ),
         children: [
-          if (widget.mode.isSignup) ...[
-            SignupRegisterLink(
-              suffix: context.l10n.signupRegisterSheetSuffix,
-              style: textTheme.muted,
-            ),
-            SizedBox(height: spacing.s),
-            _AxiImParagraph(
-              text: context.l10n.authCustomServerSignupDescription,
-            ),
-          ] else
-            _AxiImParagraph(text: context.l10n.authCustomServerDescription),
-          SizedBox(height: spacing.s),
-          _AxiImParagraph(text: context.l10n.authCustomServerLinkAccounts),
-          if (_errorText != null) ...[
-            SizedBox(height: spacing.s),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                _errorText!,
-                style: textTheme.small.copyWith(
-                  color: context.colorScheme.destructive,
-                ),
-              ),
-            ),
-          ],
+          _AxiImParagraph(
+            text: widget.mode.isSignup
+                ? context.l10n.authCustomServerSignupDescription
+                : context.l10n.authCustomServerDescription,
+          ),
           SizedBox(height: spacing.m),
-          AxiTextFormField(
-            variant: AxiInputVariant.outlined,
-            focusNode: _domainFocusNode,
-            label: context.l10n.authEndpointDomainPlaceholder,
-            autofocus: false,
-            enabled: !_working,
-            semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
-            autocorrect: false,
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.next,
-            maxLines: 1,
+          Form(
+            key: _domainFormKey,
+            child: AxiTextFormField(
+              validator: _validateDomain,
 
-            controller: _domainController,
+              focusNode: _domainFocusNode,
+              label: context.l10n.authEndpointDomainPlaceholder,
+              autofocus: false,
+              enabled: !_working,
+              semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
+              maxLines: 1,
+
+              controller: _domainController,
+            ),
           ),
           SizedBox(height: spacing.s),
           _ToggleTile(
@@ -267,7 +245,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ),
           SizedBox(height: spacing.s),
           AxiTextFormField(
-            variant: AxiInputVariant.outlined,
             autocorrect: false,
             label: context.l10n.authCustomServerEmailPublicTokenPlaceholder,
             keyboardType: TextInputType.text,
@@ -280,6 +257,10 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
 
             controller: _emailProvisioningPublicTokenController,
           ),
+          if (!widget.mode.isSignup) ...[
+            SizedBox(height: spacing.s),
+            _AxiImParagraph(text: context.l10n.authCustomServerLinkAccounts),
+          ],
         ],
       ),
     );

@@ -6,13 +6,10 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_acl.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
@@ -192,11 +189,7 @@ class _ChatCalendarWidgetState
             state: state,
             onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
             onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: buildNavigationSearchAction(
-              context,
-              state,
-              false,
-            ),
+            onSearchRequested: openTaskSearch,
             transferMenu: CalendarTransferMenu<ChatCalendarBloc>(state: state),
             errorBanner: errorBanner,
           ),
@@ -241,16 +234,6 @@ class _ChatCalendarWidgetState
   }
 
   @override
-  VoidCallback? buildNavigationSearchAction(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) {
-    final locate = context.read;
-    return () => _openTaskSearch(locate<ChatCalendarBloc>(), locate: locate);
-  }
-
-  @override
   Widget? buildNavigationTrailingActions(
     BuildContext context,
     CalendarState state,
@@ -292,45 +275,6 @@ class _ChatCalendarWidgetState
           ],
         );
       },
-    );
-  }
-
-  Future<void> _openTaskSearch(
-    ChatCalendarBloc bloc, {
-    T Function<T>()? locate,
-  }) async {
-    final TaskSidebarState<ChatCalendarBloc>? sidebarState =
-        sidebarKey.currentState;
-    await showCalendarTaskSearch(
-      clipboardController: taskClipboardController,
-      context: calendarModalContext,
-      bloc: bloc,
-      locate: locate,
-      requiresLongPressForDrag: sidebarState?.requiresLongPressForDrag ?? false,
-      onTaskSelected: sidebarState?.showTaskEditor,
-      taskTileBuilder: sidebarState == null
-          ? null
-          : (
-              CalendarTask task, {
-              required CalendarTask visibleTask,
-              Widget? metadata,
-              Widget? trailing,
-              bool requiresLongPress = false,
-              VoidCallback? onTap,
-              VoidCallback? onDragStart,
-              bool allowContextMenu = false,
-            }) => TaskSidebarSearchTaskTile<ChatCalendarBloc>(
-              key: ValueKey(task.id),
-              sidebar: sidebarState,
-              task: task,
-              visibleTask: visibleTask,
-              metadata: metadata,
-              trailing: trailing,
-              requiresLongPress: requiresLongPress,
-              onTap: onTap,
-              onDragStart: onDragStart,
-              allowContextMenu: allowContextMenu,
-            ),
     );
   }
 

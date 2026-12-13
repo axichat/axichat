@@ -22,17 +22,6 @@ class ArchivesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ArchivesView(locate: locate);
-  }
-}
-
-class _ArchivesView extends StatelessWidget {
-  const _ArchivesView({required this.locate});
-
-  final T Function<T>() locate;
-
-  @override
-  Widget build(BuildContext context) {
     return BlocBuilder<ChatsCubit, ChatsState>(
       bloc: locate<ChatsCubit>(),
       builder: (context, chatsState) {
@@ -60,6 +49,7 @@ class _ArchivesView extends StatelessWidget {
             final archivedItems = chatsState.archivedItems;
             return Scaffold(
               appBar: AppBar(
+                centerTitle: false,
                 title: AxiSelectionArea(child: Text(l10n.chatsArchiveTitle)),
                 leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                 leading: Padding(
@@ -85,36 +75,46 @@ class _ArchivesView extends StatelessWidget {
                         color: context.colorScheme.foreground,
                       ),
                     )
-                  : AxiCollectionListView(
-                      emptyLabel: l10n.chatsArchiveEmpty,
-                      empty: ExcludeSemantics(
-                        child: Center(
-                          child: Text(
-                            l10n.chatsArchiveEmpty,
-                            style: context.textTheme.muted,
-                          ),
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: sizing.desktopListMaxWidth,
                         ),
-                      ),
-                      itemKeys: [for (final chat in archivedItems) chat.chatId],
-                      itemBuilder: (context, index, focusNode) =>
-                          ListItemPadding(
-                            child: ChatListTile(
-                              item: archivedItems[index],
-                              focusNode: focusNode,
-                              selectionActive: selectionActive,
-                              isSelected: chatsState.selectedJids.contains(
-                                archivedItems[index].chatId,
+                        child: AxiCollectionListView(
+                          emptyLabel: l10n.chatsArchiveEmpty,
+                          empty: ExcludeSemantics(
+                            child: Center(
+                              child: Text(
+                                l10n.chatsArchiveEmpty,
+                                style: context.textTheme.muted,
                               ),
-                              isOpen:
-                                  chatsState.openJid ==
-                                  archivedItems[index].chatId,
-                              selfIdentity: selfIdentity,
-                              archivedContext: true,
-                              onArchivedTap: (chat) => ArchivedChatRoute(
-                                jid: chat.chatId,
-                              ).push(context),
                             ),
                           ),
+                          itemKeys: [
+                            for (final chat in archivedItems) chat.chatId,
+                          ],
+                          itemBuilder: (context, index, focusNode) =>
+                              ListItemPadding(
+                                child: ChatListTile(
+                                  item: archivedItems[index],
+                                  focusNode: focusNode,
+                                  selectionActive: selectionActive,
+                                  isSelected: chatsState.selectedJids.contains(
+                                    archivedItems[index].chatId,
+                                  ),
+                                  isOpen:
+                                      chatsState.openJid ==
+                                      archivedItems[index].chatId,
+                                  selfIdentity: selfIdentity,
+                                  archivedContext: true,
+                                  onArchivedTap: (chat) => ArchivedChatRoute(
+                                    jid: chat.chatId,
+                                  ).push(context),
+                                ),
+                              ),
+                        ),
+                      ),
                     ),
               bottomNavigationBar: selectionActive
                   ? ChatSelectionActionBar(selectedChats: selectedChats)

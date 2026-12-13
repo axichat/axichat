@@ -52,95 +52,79 @@ class _ChatTimelineViewport extends StatelessWidget {
         : hideTimelineUntilInitialReadiness
         ? _ChatTimelineLoadingPhase.waitingForInitialReadiness
         : _ChatTimelineLoadingPhase.ready;
-    final spacing = context.spacing;
-    return KeyedSubtree(
-      key: messageListKey,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerMove: onPointerMove,
-        onPointerUp: onPointerUp,
-        onPointerCancel: onPointerCancel,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (loadingPhase.paintsTimeline)
-              FocusRegion(
-                role: FocusRegionRole.content,
-                label: context.l10n.accessibilityMessagesTitle,
-                onEnter: _ChatHistoryScope.maybeOf(
-                  context,
-                )?.controller.focusCurrent,
-                child: messageList,
-              ),
-            if (loadingPhase.paintsTimeline && typingVisible)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: spacing.s,
-                child: IgnorePointer(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.s),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: context.colorScheme.card,
-                          borderRadius: BorderRadius.circular(
-                            context.radii.pill,
-                          ),
-                          border: Border.all(color: context.colorScheme.border),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: spacing.m,
-                            vertical: spacing.s,
-                          ),
-                          child: _TypingIndicatorPill(
-                            participants: typingAvatars,
-                            avatarPaths: typingAvatarPaths,
-                          ),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, viewport) => Column(
+                children: [
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: messageListKey,
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerMove: onPointerMove,
+                        onPointerUp: onPointerUp,
+                        onPointerCancel: onPointerCancel,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (loadingPhase.paintsTimeline)
+                              FocusRegion(
+                                role: FocusRegionRole.content,
+                                label: context.l10n.accessibilityMessagesTitle,
+                                onEnter: _ChatHistoryScope.maybeOf(
+                                  context,
+                                )?.controller.focusCurrent,
+                                child: messageList,
+                              ),
+                            _ChatTimelineLoadingOverlay(
+                              phase: loadingPhase,
+                              backgroundColor: context.colorScheme.background,
+                            ),
+                            if (active)
+                              const MessageOperationOverlayAnchor.timeline(
+                                child: SizedBox.expand(),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            _ChatTimelineLoadingOverlay(
-              phase: loadingPhase,
-              backgroundColor: context.colorScheme.background,
-            ),
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Column(
-                  children: [
-                    Expanded(
-                      child: active
-                          ? const MessageOperationOverlayAnchor.timeline(
-                              child: SizedBox.expand(),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    if (loadingPhase.paintsTimeline)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: constraints.maxHeight,
-                        ),
-                        child: SingleChildScrollView(
-                          primary: false,
-                          reverse: true,
-                          child: _ComposerBottomOverlay(
-                            sourceBanner: sourceBanner,
-                            notices: notices,
-                            banner: banner,
-                          ),
+                  if (loadingPhase.paintsTimeline)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: viewport.maxHeight,
+                      ),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        reverse: true,
+                        child: _ComposerBottomOverlay(
+                          sourceBanner: sourceBanner,
+                          notices: notices,
+                          banner: banner,
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          if (loadingPhase == _ChatTimelineLoadingPhase.ready &&
+              typingVisible &&
+              constraints.maxHeight >= context.sizing.listTileTwoLineMinHeight)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.s,
+                vertical: context.spacing.xs,
+              ),
+              child: _TypingIndicatorPill(
+                participants: typingAvatars,
+                avatarPaths: typingAvatarPaths,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -283,7 +267,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onTimelineItemUnmounted,
     required this.messageKeys,
     required this.bubbleWidthByMessageId,
-    required this.shouldAnimateMessage,
+    required this.takeMessageArrival,
     required this.isPinnedMessage,
     required this.isPinActionActiveMessage,
     required this.canTogglePinMessage,
@@ -404,7 +388,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final ValueChanged<String> onTimelineItemUnmounted;
   final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
-  final bool Function(Message message) shouldAnimateMessage;
+  final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
   final bool Function(Message message) isPinActionActiveMessage;
   final bool Function(Message message) canTogglePinMessage;
@@ -659,9 +643,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             outboundClampedBubbleWidth: outboundClampedBubbleWidth,
             messageRowMaxWidth: messageRowMaxWidth,
             selectionExtrasPreferredMaxWidth: selectionExtrasPreferredMaxWidth,
-            sourceBanner: sourceBanner,
-            overlayNotices: overlayNotices,
-            composerOverlayBanner: composerOverlayBanner,
             shareRequestStatus: shareRequestStatus,
             copyEnabled: copyEnabled,
             bubbleRegionRegistry: bubbleRegionRegistry,
@@ -673,7 +654,7 @@ class _ChatMainConversationSection extends StatelessWidget {
             onUserScrollIntent: onUserScrollIntent,
             messageKeys: messageKeys,
             bubbleWidthByMessageId: bubbleWidthByMessageId,
-            shouldAnimateMessage: shouldAnimateMessage,
+            takeMessageArrival: takeMessageArrival,
             isPinnedMessage: isPinnedMessage,
             isPinActionActiveMessage: isPinActionActiveMessage,
             canTogglePinMessage: canTogglePinMessage,
@@ -705,7 +686,7 @@ class _ChatMainConversationSection extends StatelessWidget {
             onBubbleSizeChanged: onBubbleSizeChanged,
             onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
           ),
-          typingVisible: typingVisible,
+          typingVisible: typingVisible && searchPanel == null,
           typingAvatars: typingAvatars,
           typingAvatarPaths: typingAvatarPaths,
           sourceBanner: sourceBanner == null

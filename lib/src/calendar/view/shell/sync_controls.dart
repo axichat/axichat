@@ -23,6 +23,8 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
+    show CalendarZoomScope, calendarZoomLevelsFromContext;
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -228,6 +230,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     final bool hasCalendarData = state.model.hasCalendarData;
+    final zoom = CalendarZoomScope.maybeOf(context);
     final zone = context.displayTimeZone;
     final zoneName =
         zone.id?.replaceAll('_', ' ') ?? context.l10n.calendarUseDeviceTimeZone;
@@ -252,6 +255,22 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
               date: state.selectedDate,
             ),
           ),
+          if (zoom != null &&
+              state.viewMode != CalendarView.month &&
+              CalendarTaskPageOverflowScope.maybeOf(context) == null)
+            for (final (index, level) in calendarZoomLevelsFromContext(
+              context,
+            ).indexed)
+              AxiMenuAction(
+                key: ('calendar-density', index),
+                sectionLabel: index == 0 ? context.l10n.calendarDensity : null,
+                label: level.localizedLabel(context.l10n),
+                selected: index == zoom.value,
+                trailing: index == zoom.value
+                    ? const Icon(LucideIcons.check)
+                    : null,
+                onPressed: () => zoom.value = index,
+              ),
         ],
         busy: _busy,
         ghost: widget.ghost,

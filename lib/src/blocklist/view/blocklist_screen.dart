@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/blocklist/view/blocklist_list.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,65 +18,69 @@ class BlocklistScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final sizing = context.sizing;
+    final inline = EnvScope.of(context).navPlacement == NavPlacement.rail;
     return Scaffold(
       backgroundColor: context.colorScheme.background,
-      appBar: AppBar(
-        title: AxiSelectionArea(
-          child: Text(
-            context.l10n.profileBlocklistTitle,
-            style: context.pageTitleTextStyle,
-          ),
-        ),
-        centerTitle: false,
-        backgroundColor: context.colorScheme.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        shape: Border(bottom: context.borderSide),
-        leadingWidth: sizing.iconButtonTapTarget + spacing.m,
-        leading: Padding(
-          padding: EdgeInsets.only(left: spacing.m),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
-              width: sizing.iconButtonSize,
-              height: sizing.iconButtonSize,
-              child: AxiIconButton.ghost(
-                iconData: LucideIcons.arrowLeft,
-                semanticLabel: context.l10n.commonBack,
-                tooltip: context.l10n.commonBack,
-                onPressed: () => Navigator.of(context).maybePop(),
+      floatingActionButton: inline ? null : const _BlocklistActions(),
+      body: SafeArea(
+        child: Column(
+          children: [
+            AxiAppBar(
+              showTitle: false,
+              expandHeight: true,
+              leading: Row(
+                spacing: spacing.s,
+                children: [
+                  AxiIconButton.ghost(
+                    iconData: Directionality.of(context) == TextDirection.ltr
+                        ? LucideIcons.arrowLeft
+                        : LucideIcons.arrowRight,
+                    semanticLabel: context.l10n.commonBack,
+                    tooltip: context.l10n.commonBack,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: spacing.m,
+                      runSpacing: spacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        AxiSelectionArea(
+                          child: Text(
+                            context.l10n.profileBlocklistTitle,
+                            style: context.pageTitleTextStyle,
+                          ),
+                        ),
+                        if (inline) const _BlocklistActions(),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
+            const Expanded(child: BlocklistList(bindHomeSearch: false)),
+          ],
         ),
-      ),
-      floatingActionButton: const _BlocklistFloatingActions(),
-      body: const ColoredBox(
-        color: Colors.transparent,
-        child: BlocklistList(bindHomeSearch: false),
       ),
     );
   }
 }
 
-class _BlocklistFloatingActions extends StatelessWidget {
-  const _BlocklistFloatingActions();
+class _BlocklistActions extends StatelessWidget {
+  const _BlocklistActions();
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    return BlocBuilder<BlocklistCubit, BlocklistState>(
-      buildWhen: (previous, current) => previous.items != current.items,
-      builder: (context, state) {
+    return BlocSelector<BlocklistCubit, BlocklistState, bool>(
+      selector: (state) => state.items?.isNotEmpty == true,
+      builder: (context, hasEntries) {
         return Wrap(
           alignment: WrapAlignment.end,
           spacing: spacing.s,
           runSpacing: spacing.s,
           children: [
-            if (state.items?.isNotEmpty ?? false)
-              const BlocklistUnblockAllFab(),
+            if (hasEntries) const BlocklistUnblockAllFab(),
             const BlocklistAddButton(),
           ],
         );

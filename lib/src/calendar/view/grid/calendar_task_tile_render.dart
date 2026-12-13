@@ -344,6 +344,8 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       task.scheduledTime != null &&
       size.height > 0;
 
+  bool get _usesTouchHandles => _handleExtent > 10;
+
   bool get _showHandles {
     final double available = (size.height - 4).clamp(0.0, double.infinity);
     return enableInteractions &&
@@ -364,7 +366,10 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
-    if (!_showHandles) {
+    if (!_showHandles ||
+        (!_usesTouchHandles &&
+            !_resizeActive &&
+            interactionController.hoveredTaskId.value != task.id)) {
       return;
     }
     final Canvas canvas = context.canvas;
@@ -904,7 +909,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       return null;
     }
     final double width = size.width;
-    if (_handleExtent > 10 && width.isFinite && width > 0) {
+    if (_usesTouchHandles && width.isFinite && width > 0) {
       final double handleWidth = math.max(
         _touchHandleHorizontalMin,
         math.min(

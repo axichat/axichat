@@ -87,7 +87,7 @@ class FoldersState extends Equatable {
     required this.collections,
     required this.memberships,
     required this.contactFolderRules,
-    required this.unreadChats,
+    this.unreadByFolder = const <String, int>{},
     required this.items,
     this.hasMoreItems = false,
     this.hasMoreLocalItems = false,
@@ -100,7 +100,6 @@ class FoldersState extends Equatable {
     this.loadingActions = const <FoldersActionLoading>{},
     this.actionId = 0,
     this.recipientRules = const [],
-    this.recipientRuleChats = const {},
     this.mailboxes = const [],
     this.ruleSaving = false,
     this.ruleFailed = false,
@@ -111,7 +110,7 @@ class FoldersState extends Equatable {
   final List<MessageCollectionEntry>? collections;
   final List<MessageCollectionMembershipEntry>? memberships;
   final Map<String, String> contactFolderRules;
-  final List<Chat>? unreadChats;
+  final Map<String, int> unreadByFolder;
   final List<FolderMessageItem>? items;
   final bool hasMoreItems;
   final bool hasMoreLocalItems;
@@ -124,7 +123,6 @@ class FoldersState extends Equatable {
   final Set<FoldersActionLoading> loadingActions;
   final int actionId;
   final List<RecipientFolderRule> recipientRules;
-  final Map<String, Set<String>> recipientRuleChats;
   final List<String> mailboxes;
   final bool ruleSaving;
   final bool ruleFailed;
@@ -214,12 +212,10 @@ class FoldersState extends Equatable {
   }
 
   FoldersState copyWith({
-    String? collectionId,
-    String? chatId,
     List<MessageCollectionEntry>? collections,
     List<MessageCollectionMembershipEntry>? memberships,
     Map<String, String>? contactFolderRules,
-    List<Chat>? unreadChats,
+    Map<String, int>? unreadByFolder,
     List<FolderMessageItem>? items,
     bool clearItems = false,
     bool? hasMoreItems,
@@ -233,7 +229,6 @@ class FoldersState extends Equatable {
     Set<FoldersActionLoading>? loadingActions,
     int? actionId,
     List<RecipientFolderRule>? recipientRules,
-    Map<String, Set<String>>? recipientRuleChats,
     List<String>? mailboxes,
     bool? ruleSaving,
     bool? ruleFailed,
@@ -241,16 +236,15 @@ class FoldersState extends Equatable {
     final nextActionState = actionState ?? this.actionState;
     return FoldersState(
       recipientRules: recipientRules ?? this.recipientRules,
-      recipientRuleChats: recipientRuleChats ?? this.recipientRuleChats,
       mailboxes: mailboxes ?? this.mailboxes,
       ruleSaving: ruleSaving ?? this.ruleSaving,
       ruleFailed: ruleFailed ?? this.ruleFailed,
-      collectionId: collectionId ?? this.collectionId,
-      chatId: chatId ?? this.chatId,
+      collectionId: collectionId,
+      chatId: chatId,
       collections: collections ?? this.collections,
       memberships: memberships ?? this.memberships,
       contactFolderRules: contactFolderRules ?? this.contactFolderRules,
-      unreadChats: unreadChats ?? this.unreadChats,
+      unreadByFolder: unreadByFolder ?? this.unreadByFolder,
       items: clearItems ? null : items ?? this.items,
       hasMoreItems: hasMoreItems ?? this.hasMoreItems,
       hasMoreLocalItems: hasMoreLocalItems ?? this.hasMoreLocalItems,
@@ -273,7 +267,6 @@ class FoldersState extends Equatable {
   @override
   List<Object?> get props => [
     recipientRules,
-    recipientRuleChats,
     mailboxes,
     ruleSaving,
     ruleFailed,
@@ -282,7 +275,7 @@ class FoldersState extends Equatable {
     collections,
     memberships,
     contactFolderRules,
-    unreadChats,
+    unreadByFolder,
     items,
     hasMoreItems,
     hasMoreLocalItems,
