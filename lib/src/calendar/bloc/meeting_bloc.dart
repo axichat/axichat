@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:axichat/src/calendar/scheduling/meeting_attendance_service.dart';
 
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
@@ -201,7 +202,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
               occurrence.end.year,
               occurrence.end.month,
               occurrence.end.day,
-            ).add(const Duration(days: 1))
+            ).addCalendarDays(1)
           : occurrence.end;
       if (occurrenceBoundary != null && occurrenceBoundary.isAfter(now)) {
         if (nextBoundary == null || occurrenceBoundary.isBefore(nextBoundary)) {
@@ -282,8 +283,18 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
+    final targetKey = event.targetMeetingKey;
+    final meeting = targetKey == null ? null : state.meetingForKey(targetKey);
+    if (meeting?.hasEndedAt(_now()) == true) {
+      _emitFailure(
+        emit,
+        event,
+        MeetingFailure.reviewOutdated,
+        recipientOutcomes,
+      );
+      return;
+    }
     if (event is MeetingResponseSendRequested) {
-      final meeting = state.meetingForKey(event.meetingKey);
       final current = meeting?.requestSource?.scheduling;
       final reviewed = event.reviewedRequest;
       if (meeting == null ||
@@ -302,9 +313,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     }
     if (event is MeetingInvitationSendRequested ||
         event is MeetingUpdateSendRequested) {
-      final current = event.targetMeetingKey == null
-          ? null
-          : state.meetingForKey(event.targetMeetingKey!)?.scheduling;
+      final current = meeting?.scheduling;
       final reviewed = event.reviewedRequest;
       if (current?.sequence != reviewed?.sequence ||
           current?.dtStamp != reviewed?.dtStamp) {
@@ -606,8 +615,10 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     update(MeetingActionStatus.sending);
     var status = MeetingActionStatus.failure;
     try {
+      final meeting = _meetingForSend(event.meetingKey);
+      if (meeting.hasEndedAt(_now())) return;
       await _schedulingService.saveAttendance(
-        meeting: _meetingForSend(event.meetingKey),
+        meeting: meeting,
         status: event.status,
       );
       status = MeetingActionStatus.success;
@@ -644,12 +655,15 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     var status = MeetingActionStatus.failure;
     try {
       await _reminderWrites.run(() async {
+        final meeting = _meetingForSend(event.meetingKey);
+        if (meeting.hasEndedAt(_now())) return;
         await _schedulingService.setReminderPreferences(
-          meeting: _meetingForSend(event.meetingKey),
+          meeting: meeting,
           reminders: event.reminders,
         );
+        status = MeetingActionStatus.success;
       });
-      status = MeetingActionStatus.success;
+    } on MeetingSchedulingNotFoundException {
     } on FileSystemException {
     } finally {
       final remaining = state.pendingReminderSaves[event.actionKey]! - 1;

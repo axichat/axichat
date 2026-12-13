@@ -9298,6 +9298,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingConvertAction => 'Besprechung aus diesem Eintrag erstellen';
 
   @override
+  String get meetingScheduleAgain => 'Erneut planen';
+
+  @override
+  String get meetingScheduleAgainInvalid =>
+      'Diese Uhrzeit ist an diesem Datum nicht verfügbar. Wähle ein anderes Datum.';
+
+  @override
   String get meetingEditAction => 'Besprechung bearbeiten';
 
   @override

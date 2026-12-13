@@ -2947,6 +2947,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime newStart,
     required DateTime newEnd,
   }) {
+    if (context.read<MeetingBloc>().state.endedMeetingKeys.contains(
+      meeting.details.key.value,
+    )) {
+      return;
+    }
     final attendees =
         meeting.details.scheduling?.attendees ?? const <CalendarAttendee>[];
     if (attendees.isEmpty) {
@@ -4712,6 +4717,11 @@ class _CalendarGridContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final endedMeetingKeys = gridState.widget.meetingSchedulingEnabled
+        ? context.select<MeetingBloc, Set<String>>(
+            (bloc) => bloc.state.endedMeetingKeys,
+          )
+        : const <String>{};
     return ValueListenableBuilder<int>(
       valueListenable:
           gridState._taskInteractionController.resizePreviewRevision,
@@ -4814,6 +4824,7 @@ class _CalendarGridContent extends StatelessWidget {
               )) {
             if (meeting.calendarMeeting.canReschedule &&
                 gridState.widget.meetingSchedulingEnabled &&
+                !endedMeetingKeys.contains(meeting.details.key.value) &&
                 meeting.start.year == date.year &&
                 meeting.start.month == date.month &&
                 meeting.start.day == date.day) {
@@ -5189,9 +5200,9 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
                   _selectedRecipientKeys.contains(recipient.recipientKey),
             )
             .toList(growable: false);
-        final bool canSend = state.canSendFromAccount(
-          meeting.details.key.deltaAccountId,
-        );
+        final bool canSend =
+            !state.endedMeetingKeys.contains(meetingKey) &&
+            state.canSendFromAccount(meeting.details.key.deltaAccountId);
         return AxiDialog(
           canPop: !sending,
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),

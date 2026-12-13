@@ -3855,6 +3855,8 @@
   "meetingTypeTask": "Aufgabe",
   "meetingTypeMeeting": "Besprechung",
   "meetingConvertAction": "Besprechung aus diesem Eintrag erstellen",
+  "meetingScheduleAgain": "Erneut planen",
+  "meetingScheduleAgainInvalid": "Diese Uhrzeit ist an diesem Datum nicht verfügbar. Wähle ein anderes Datum.",
   "meetingEditAction": "Besprechung bearbeiten",
   "meetingRelayWarning": "Die E-Mail wurde von einem anderen Absender weitergeleitet. Die RSVP-Identität stammt aus der Kalenderantwort.",
   "meetingReplyAccepted": "{address} hat zugesagt",

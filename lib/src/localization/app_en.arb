@@ -4118,6 +4118,8 @@
   "meetingTypeTask": "Task",
   "meetingTypeMeeting": "Meeting",
   "meetingConvertAction": "Create meeting from this item",
+  "meetingScheduleAgain": "Schedule again",
+  "meetingScheduleAgainInvalid": "That time is unavailable on this date. Choose another date.",
   "meetingEditAction": "Edit meeting",
   "meetingRelayWarning": "The email was relayed by a different sender. The RSVP identity came from the calendar reply.",
   "meetingExternalMailboxUnavailable": "Meeting actions for {mailbox} are unavailable on this device.",

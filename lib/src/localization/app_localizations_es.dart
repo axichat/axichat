@@ -9284,6 +9284,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get meetingConvertAction => 'Crear reunión a partir de este elemento';
 
   @override
+  String get meetingScheduleAgain => 'Volver a programar';
+
+  @override
+  String get meetingScheduleAgainInvalid =>
+      'Esa hora no está disponible en esta fecha. Elige otra fecha.';
+
+  @override
   String get meetingEditAction => 'Editar reunión';
 
   @override

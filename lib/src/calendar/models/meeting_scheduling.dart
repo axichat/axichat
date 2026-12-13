@@ -147,6 +147,15 @@ class MeetingDraft {
   String get timeZone => start.tzid?.trim() ?? '';
 }
 
+extension MeetingSchedule on CalendarSchedulingMessage {
+  CalendarDateTime? get sourceStart {
+    final task = model?.tasks.values.firstOrNull;
+    return task == null
+        ? null
+        : const CalendarIcsCodec().schedulingTaskStart(task, model?.collection);
+  }
+}
+
 bool _usesZonedRecurrence(CalendarTask task, CalendarCollection? collection) =>
     const CalendarIcsCodec().schedulingRecurrenceSource(task, collection) !=
     null;
@@ -846,6 +855,8 @@ class MeetingDetails {
       _presentedTask?.effectiveReminders ??
       _presentedDayEvent?.effectiveReminders ??
       ReminderPreferences.defaults();
+
+  bool hasEndedAt(DateTime now) => historyBoundary?.isAfter(now) == false;
 
   DateTime? get historyBoundary {
     final CalendarModel? model = scheduling?.model;

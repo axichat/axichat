@@ -3855,6 +3855,8 @@
   "meetingTypeTask": "Tâche",
   "meetingTypeMeeting": "Réunion",
   "meetingConvertAction": "Créer une réunion à partir de cet élément",
+  "meetingScheduleAgain": "Planifier à nouveau",
+  "meetingScheduleAgainInvalid": "Cette heure est indisponible à cette date. Choisissez une autre date.",
   "meetingEditAction": "Modifier la réunion",
   "meetingRelayWarning": "L’e-mail a été relayé par un autre expéditeur. L’identité de la réponse provient de la réponse du calendrier.",
   "meetingReplyAccepted": "{address} a accepté",

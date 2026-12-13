@@ -3855,6 +3855,8 @@
   "meetingTypeTask": "Tarea",
   "meetingTypeMeeting": "Reunión",
   "meetingConvertAction": "Crear reunión a partir de este elemento",
+  "meetingScheduleAgain": "Volver a programar",
+  "meetingScheduleAgainInvalid": "Esa hora no está disponible en esta fecha. Elige otra fecha.",
   "meetingEditAction": "Editar reunión",
   "meetingRelayWarning": "El correo fue retransmitido por otro remitente. La identidad de la respuesta proviene de la respuesta del calendario.",
   "meetingReplyAccepted": "{address} aceptó",

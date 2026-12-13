@@ -9118,6 +9118,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingConvertAction => 'Create meeting from this item';
 
   @override
+  String get meetingScheduleAgain => 'Schedule again';
+
+  @override
+  String get meetingScheduleAgainInvalid =>
+      'That time is unavailable on this date. Choose another date.';
+
+  @override
   String get meetingEditAction => 'Edit meeting';
 
   @override

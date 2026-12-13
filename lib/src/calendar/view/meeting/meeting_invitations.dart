@@ -95,33 +95,30 @@ class MeetingCard extends StatelessWidget {
         onOpen: onOpen,
       );
     }
-    final DateTime? start = compact && sourceMessage != null
-        ? sourceMessage.start
-        : details.start;
-    final DateTime? end = compact && sourceMessage != null
-        ? sourceMessage.end
-        : details.end;
+    final source = compact ? sourceMessage : null;
+    final schedule = source == null ? details.scheduling : source.scheduling;
+    final sourceStart = schedule?.sourceStart;
+    final zone = context.watch<SettingsCubit>().state.calendarDisplayTimeZone;
+    final rawStart = source == null ? details.start : source.start;
+    final rawEnd = source == null ? details.end : source.end;
+    final zoned =
+        sourceStart != null && !sourceStart.isFloating && !sourceStart.isAllDay;
+    final start = zoned && rawStart != null ? zone.display(rawStart) : rawStart;
+    final end = zoned && rawEnd != null ? zone.display(rawEnd) : rawEnd;
     final String? location = details.location?.trim();
     final String? meetingUrl = details.url?.trim();
     final String? description = details.description?.trim();
     final attendees =
         details.scheduling?.attendees ?? const <CalendarAttendee>[];
-    final String? range = start == null
-        ? null
-        : _meetingRangeLabel(
-            context,
-            start: start,
-            end: end,
-            allDay: compact && sourceMessage != null
-                ? sourceMessage.isAllDay
-                : details.isAllDay,
-          );
     final bool responding =
         details.responseRequested &&
         action?.status.isSending == true &&
         action?.kind == MeetingActionKind.response;
     final bool canRespond =
-        details.canSendResponse && actionsEnabled && onResponse != null;
+        !hasEnded &&
+        details.canSendResponse &&
+        actionsEnabled &&
+        onResponse != null;
     if (compact) {
       final meetingModel = sourceMessage?.scheduling.model;
       final sourceTask = meetingModel?.tasks.values.firstOrNull;
@@ -138,6 +135,7 @@ class MeetingCard extends StatelessWidget {
           : null;
       return _CompactMeetingCard(
         footer: messageFooter,
+        hasEnded: hasEnded,
         title: compactSourceText?.trim() == title ? null : title,
         lifecycle:
             sourceMessage != null &&
@@ -149,10 +147,16 @@ class MeetingCard extends StatelessWidget {
                 details.isCurrentIncomingRequest(sourceMessage)
             ? details.responseStatus
             : null,
-        range: range,
-        displayedTimeZone:
-            start != null && !(sourceMessage?.isAllDay ?? details.isAllDay)
-            ? start.timeZoneName
+        range: start == null
+            ? null
+            : _meetingRangeLabel(
+                context,
+                start: start,
+                end: end,
+                allDay: source?.isAllDay ?? details.isAllDay,
+              ),
+        displayedTimeZone: zoned && start != null
+            ? _meetingZoneLabel(context.l10n, start, end)
             : null,
         location: sourceMessage == null
             ? location
@@ -185,7 +189,9 @@ class MeetingCard extends StatelessWidget {
     }
     return _MeetingDetailsContent(
       details: details,
-      range: range,
+      start: start,
+      end: end,
+      sourceStart: sourceStart,
       location: location,
       meetingUrl: meetingUrl,
       description: description,
@@ -416,7 +422,9 @@ class _CalendarAttachmentItem extends StatelessWidget {
 class _MeetingDetailsContent extends StatelessWidget {
   const _MeetingDetailsContent({
     required this.details,
-    required this.range,
+    required this.start,
+    required this.end,
+    required this.sourceStart,
     required this.location,
     required this.meetingUrl,
     required this.description,
@@ -433,7 +441,9 @@ class _MeetingDetailsContent extends StatelessWidget {
   });
 
   final MeetingDetails details;
-  final String? range;
+  final DateTime? start;
+  final DateTime? end;
+  final CalendarDateTime? sourceStart;
   final String? location;
   final String? meetingUrl;
   final String? description;
@@ -510,7 +520,12 @@ class _MeetingDetailsContent extends StatelessWidget {
               ],
             ),
           ),
-        if (!canRespond && details.canSendResponse)
+        if (!canRespond &&
+            details.canSendResponse &&
+            (!hasEnded ||
+                details.lifecycle != MeetingLifecycle.needsAction ||
+                details.latestLocalReply != null ||
+                action != null))
           _MeetingSection(
             title: details.responseRequested
                 ? context.l10n.meetingInvitationStatusLabel
@@ -519,7 +534,9 @@ class _MeetingDetailsContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: context.spacing.s,
               children: [
-                MeetingStatusChip(lifecycle: details.lifecycle),
+                if (!hasEnded ||
+                    details.lifecycle != MeetingLifecycle.needsAction)
+                  MeetingStatusChip(lifecycle: details.lifecycle),
                 ?responseNotice,
                 _MeetingResponseFeedback(
                   reply: details.latestLocalReply,
@@ -554,18 +571,18 @@ class _MeetingDetailsContent extends StatelessWidget {
           )
         : null;
     final summary = <Widget>[
-      if (range != null)
+      if (start case final displayedStart?)
         _MeetingScheduleSummary(
-          range: range!,
+          range: _meetingRangeLabel(
+            context,
+            start: displayedStart,
+            end: end,
+            allDay: details.isAllDay,
+          ),
           status: scheduleStatus,
-          displayedStart: details.start!,
-          displayedEnd: details.end,
-          sourceStart: task == null
-              ? null
-              : const CalendarIcsCodec().schedulingTaskStart(
-                  task,
-                  model?.collection,
-                ),
+          displayedStart: displayedStart,
+          displayedEnd: end,
+          sourceStart: sourceStart,
           collection: model?.collection,
           allDay: details.isAllDay,
           recurring: details.isRecurring,
@@ -601,6 +618,7 @@ class _MeetingDetailsContent extends StatelessWidget {
         _MeetingSection(
           title: context.l10n.meetingPeopleLabel,
           child: _MeetingPeople(
+            hasEnded: hasEnded,
             details: details,
             attendees: attendees,
             sourceAction: sourceAction,
@@ -620,7 +638,8 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
         ),
         actions,
-        if (details.lifecycle != MeetingLifecycle.invalid &&
+        if (!hasEnded &&
+            details.lifecycle != MeetingLifecycle.invalid &&
             (details.role.canManage || details.role.canRespond))
           _MeetingSection(
             title: context.l10n.meetingLocalRemindersTitle,
@@ -652,7 +671,9 @@ class MeetingLocalReminders extends StatelessWidget {
       ({MeetingDetails? meeting, MeetingActionState? action})
     >(
       selector: (state) => (
-        meeting: state.meetingForKey(meetingKey),
+        meeting: state.endedMeetingKeys.contains(meetingKey)
+            ? null
+            : state.meetingForKey(meetingKey),
         action: state.actionFor('reminder:$meetingKey'),
       ),
       builder: (context, presentation) {
@@ -913,6 +934,7 @@ class _MeetingConferenceLinkState extends State<MeetingConferenceLink> {
 
 class _MeetingPeople extends StatefulWidget {
   const _MeetingPeople({
+    required this.hasEnded,
     required this.details,
     required this.attendees,
     required this.sourceAction,
@@ -921,6 +943,7 @@ class _MeetingPeople extends StatefulWidget {
   final MeetingDetails details;
   final List<CalendarAttendee> attendees;
   final Widget? sourceAction;
+  final bool hasEnded;
 
   @override
   State<_MeetingPeople> createState() => _MeetingPeopleState();
@@ -1001,8 +1024,9 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           _MeetingAttendeeSummary(
             attendee: attendee,
             showStatus:
-                widget.details.lifecycle != MeetingLifecycle.cancelled ||
-                attendee.status != CalendarParticipantStatus.needsAction,
+                attendee.status != CalendarParticipantStatus.needsAction ||
+                (!widget.hasEnded &&
+                    widget.details.lifecycle != MeetingLifecycle.cancelled),
           ),
         ],
         if (widget.attendees.length > 5) ...[
@@ -1051,6 +1075,14 @@ class _MeetingNotice extends StatelessWidget {
   }
 }
 
+String _meetingZoneLabel(
+  AppLocalizations l10n,
+  DateTime start,
+  DateTime? end,
+) => end != null && end.timeZoneName != start.timeZoneName
+    ? l10n.commonRangeLabel(start.timeZoneName, end.timeZoneName)
+    : start.timeZoneName;
+
 class _MeetingScheduleSummary extends StatelessWidget {
   const _MeetingScheduleSummary({
     required this.range,
@@ -1096,12 +1128,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
           );
     final String? displayedZone = allDay || source == null || source.isFloating
         ? null
-        : end != null && end.timeZoneName != displayedStart.timeZoneName
-        ? context.l10n.commonRangeLabel(
-            displayedStart.timeZoneName,
-            end.timeZoneName,
-          )
-        : displayedStart.timeZoneName;
+        : _meetingZoneLabel(context.l10n, displayedStart, end);
     final recurrenceLabel = rule == null
         ? null
         : TaskShareFormatter.describeRecurrence(
@@ -1333,6 +1360,7 @@ class _CompactMeetingCard extends StatelessWidget {
     this.footer,
     required this.title,
     required this.lifecycle,
+    required this.hasEnded,
     required this.responseStatus,
     required this.range,
     required this.displayedTimeZone,
@@ -1354,6 +1382,7 @@ class _CompactMeetingCard extends StatelessWidget {
   final String? title;
   final Widget? footer;
   final MeetingLifecycle lifecycle;
+  final bool hasEnded;
   final CalendarParticipantStatus? responseStatus;
   final String? range;
   final String? displayedTimeZone;
@@ -1412,7 +1441,17 @@ class _CompactMeetingCard extends StatelessWidget {
                 style: context.textTheme.label,
               ),
             ),
-          if (!canRespond)
+          if (hasEnded)
+            _MeetingSummaryLine(
+              child: Text(
+                context.l10n.meetingStatusPast,
+                style: context.textTheme.fieldLabel,
+              ),
+            ),
+          if (!canRespond &&
+              (!hasEnded ||
+                  (lifecycle != MeetingLifecycle.scheduled &&
+                      lifecycle != MeetingLifecycle.needsAction)))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
@@ -1559,9 +1598,9 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseInFlight:
               action?.kind == MeetingActionKind.response &&
               action?.status.isSending == true,
-          hasEnded:
-              !widget.compact &&
-              state.endedMeetingKeys.contains(widget.meetingDetails.key.value),
+          hasEnded: state.endedMeetingKeys.contains(
+            widget.meetingDetails.key.value,
+          ),
         );
       },
       builder: (context, presentation) {
@@ -1579,10 +1618,11 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
               )
             : null;
         final card = MeetingCard(
-          responseNotice:
-              widget.meetingDetails.canSendResponse &&
-                  widget.meetingDetails.responseRequested &&
-                  !presentation.canSend
+          responseNotice: presentation.hasEnded
+              ? null
+              : widget.meetingDetails.canSendResponse &&
+                    widget.meetingDetails.responseRequested &&
+                    !presentation.canSend
               ? _MeetingNotice(
                   iconData: Icons.info_outline,
                   message: context.l10n.meetingExternalMailboxUnavailable(

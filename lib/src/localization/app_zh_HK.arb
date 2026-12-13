@@ -3855,6 +3855,8 @@
   "meetingTypeTask": "工作",
   "meetingTypeMeeting": "會議",
   "meetingConvertAction": "從此項目建立會議",
+  "meetingScheduleAgain": "再次安排",
+  "meetingScheduleAgainInvalid": "所選日期的該時間不可用。請選擇其他日期。",
   "meetingEditAction": "編輯會議",
   "meetingRelayWarning": "此電郵由其他寄件者轉寄。回覆身分來自日曆回覆內容。",
   "meetingReplyAccepted": "{address} 已接受",

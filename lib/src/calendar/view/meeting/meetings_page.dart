@@ -7,7 +7,10 @@ import 'package:go_router/go_router.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
@@ -423,6 +426,7 @@ class _MeetingListEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? title = meeting.title?.trim();
+    final zone = context.watch<SettingsCubit>().state.calendarDisplayTimeZone;
     return BlocSelector<
       MeetingBloc,
       MeetingState,
@@ -434,9 +438,22 @@ class _MeetingListEntry extends StatelessWidget {
       ),
       builder: (context, presentation) {
         final start = presentation.start;
+        final String? dateLabel;
+        if (start == null) {
+          dateLabel = null;
+        } else if (meeting.isAllDay) {
+          dateLabel = TimeFormatter.formatFriendlyDate(start);
+        } else if (meeting.scheduling?.sourceStart?.isFloating == true) {
+          dateLabel = TimeFormatter.formatFriendlyDateTime(context.l10n, start);
+        } else {
+          final displayed = zone.display(start);
+          dateLabel =
+              '${TimeFormatter.formatFriendlyDateTime(context.l10n, displayed)} ${displayed.timeZoneName}';
+        }
         final bool showLifecycle =
             !presentation.hasEnded ||
-            meeting.lifecycle != MeetingLifecycle.scheduled;
+            (meeting.lifecycle != MeetingLifecycle.scheduled &&
+                meeting.lifecycle != MeetingLifecycle.needsAction);
         final statusLabels = [
           if (presentation.hasEnded) context.l10n.meetingStatusPast,
           if (showLifecycle) meetingStatusLabel(context, meeting.lifecycle),
@@ -448,8 +465,7 @@ class _MeetingListEntry extends StatelessWidget {
             title == null || title.isEmpty
                 ? context.l10n.meetingUntitledTitle
                 : title,
-            if (start != null)
-              TimeFormatter.formatFriendlyDateTime(context.l10n, start),
+            ?dateLabel,
             ...statusLabels,
             meeting.localAccountAddress,
           ].join('\n'),
@@ -501,12 +517,9 @@ class _MeetingListEntry extends StatelessWidget {
                           runSpacing: context.spacing.xs,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (start != null)
+                            if (dateLabel != null)
                               Text(
-                                TimeFormatter.formatFriendlyDateTime(
-                                  context.l10n,
-                                  start,
-                                ),
+                                dateLabel,
                                 style: context.textTheme.supporting,
                               ),
                             if (presentation.hasEnded)
@@ -521,11 +534,7 @@ class _MeetingListEntry extends StatelessWidget {
                       else
                         Text(
                           [
-                            if (start != null)
-                              TimeFormatter.formatFriendlyDateTime(
-                                context.l10n,
-                                start,
-                              ),
+                            ?dateLabel,
                             ...statusLabels,
                           ].join(context.l10n.commonListSeparator),
                           maxLines: 1,
@@ -612,7 +621,10 @@ class MeetingDetailsPage extends StatelessWidget {
               meetingDetails: selectedMeeting,
               detailsActions:
                   selectedMeeting.canEdit || selectedMeeting.canCancel
-                  ? _MeetingDetailsActions(meeting: selectedMeeting)
+                  ? _MeetingDetailsActions(
+                      key: ValueKey(selectedMeeting.key.value),
+                      meeting: selectedMeeting,
+                    )
                   : null,
               sourceAction:
                   openedFromChat || selectedMeeting.requestSource != null
@@ -645,7 +657,7 @@ class MeetingDetailsPage extends StatelessWidget {
 }
 
 class _MeetingDetailsActions extends StatelessWidget {
-  const _MeetingDetailsActions({required this.meeting});
+  const _MeetingDetailsActions({super.key, required this.meeting});
 
   final MeetingDetails meeting;
 
@@ -655,11 +667,12 @@ class _MeetingDetailsActions extends StatelessWidget {
     return BlocSelector<
       MeetingBloc,
       MeetingState,
-      ({bool canSend, bool cancelling})
+      ({bool canSend, bool cancelling, bool hasEnded})
     >(
       selector: (state) {
         final action = state.actionFor(meeting.key.value);
         return (
+          hasEnded: state.endedMeetingKeys.contains(meeting.key.value),
           canSend: state.canSendFromAccount(meeting.key.deltaAccountId),
           cancelling:
               action?.kind == MeetingActionKind.cancellation &&
@@ -669,7 +682,21 @@ class _MeetingDetailsActions extends StatelessWidget {
       builder: (context, status) => Row(
         spacing: context.spacing.s,
         children: [
-          if (meeting.canEdit)
+          if (status.hasEnded)
+            Flexible(
+              child: AxiButton.outline(
+                minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                leading: Icon(
+                  Icons.event_repeat_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                onPressed: status.canSend
+                    ? () => _scheduleAgain(context)
+                    : null,
+                child: Text(l10n.meetingScheduleAgain),
+              ),
+            )
+          else if (meeting.canEdit)
             Flexible(
               child: AxiButton.outline(
                 minTapTargetHeight: context.sizing.iconButtonTapTarget,
@@ -689,7 +716,7 @@ class _MeetingDetailsActions extends StatelessWidget {
                 child: Text(l10n.chatActionEdit),
               ),
             ),
-          if (meeting.canCancel)
+          if (!status.hasEnded && meeting.canCancel)
             Flexible(
               flex: 2,
               child: AxiButton.destructiveGhost(
@@ -704,6 +731,78 @@ class _MeetingDetailsActions extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _scheduleAgain(BuildContext context) async {
+    final start = meeting.scheduling?.sourceStart;
+    final now = DateTime.now();
+    final wall = start == null
+        ? null
+        : const CalendarIcsCodec().schedulingWallTimeForSource(
+            instant: now,
+            source: start,
+            collection: meeting.scheduling?.model?.collection,
+          );
+    final localNow = wall?.wallTime ?? now;
+    final today = DateUtils.dateOnly(localNow);
+    final firstDate =
+        start != null &&
+            !TimeOfDay.fromDateTime(
+              start.value,
+            ).isAfter(TimeOfDay.fromDateTime(localNow))
+        ? today.addCalendarDays(1)
+        : today;
+    var month = DateTime(firstDate.year, firstDate.month);
+    final seed = await showAdaptiveBottomSheet<MeetingEditorSeed>(
+      context: context,
+      showCloseButton: false,
+      isScrollControlled: true,
+      dialogMaxWidth: context.sizing.dialogMaxWidth,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setState) {
+          void changeMonth(DateTime date) => setState(() => month = date);
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CalendarDatePickerHeader(
+                  label: DateFormat.yMMMM().format(month),
+                  onPrevious: !month.isAfter(firstDate)
+                      ? null
+                      : () =>
+                            changeMonth(DateTime(month.year, month.month - 1)),
+                  onNext: () =>
+                      changeMonth(DateTime(month.year, month.month + 1)),
+                  onClose: () => Navigator.of(sheetContext).pop(),
+                ),
+                CalendarDatePickerGrid(
+                  visibleMonth: month,
+                  selectedDate: null,
+                  initialDate: firstDate,
+                  minDate: firstDate,
+                  maxDate: null,
+                  isDateWithinBounds: (date) => !date.isBefore(firstDate),
+                  onVisibleMonthChanged: changeMonth,
+                  onDaySelected: (date) {
+                    final next = MeetingEditorSeed.scheduleAgain(meeting, date);
+                    if (next == null) {
+                      FeedbackSystem.showError(
+                        context,
+                        context.l10n.meetingScheduleAgainInvalid,
+                      );
+                      return;
+                    }
+                    Navigator.of(sheetContext).pop(next);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (seed == null || !context.mounted) return;
+    showMeetingEditorPage(context, seed: seed, locate: context.read);
   }
 }
 

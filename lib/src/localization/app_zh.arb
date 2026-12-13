@@ -3855,6 +3855,8 @@
   "meetingTypeTask": "任务",
   "meetingTypeMeeting": "会议",
   "meetingConvertAction": "从此项目创建会议",
+  "meetingScheduleAgain": "再次安排",
+  "meetingScheduleAgainInvalid": "所选日期的该时间不可用。请选择其他日期。",
   "meetingEditAction": "编辑会议",
   "meetingRelayWarning": "此电子邮件由其他发件人转发。回复身份来自日历回复内容。",
   "meetingReplyAccepted": "{address} 已接受",

@@ -74,6 +74,83 @@ class MeetingEditorSeed {
     );
   }
 
+  static MeetingEditorSeed? scheduleAgain(
+    MeetingDetails details,
+    DateTime date,
+  ) {
+    if (!details.role.canManage || details.scheduling?.model == null) {
+      return null;
+    }
+    final original = MeetingEditorSeed.fromMeeting(details: details);
+    final start = original.start;
+    final end = original.end;
+    if (start == null || end == null) return null;
+    final wall = start.value.copyWith(isUtc: true);
+    final shifted = wall.addCalendarDays(date.calendarDaysSince(wall));
+    final newStart = start.copyWith(value: shifted);
+    final DateTime newEnd;
+    if (start.isAllDay || start.isFloating) {
+      newEnd = shifted.add(end.value.copyWith(isUtc: true).difference(wall));
+    } else {
+      const codec = CalendarIcsCodec();
+      final oldStart = details.start;
+      final oldEnd = details.end;
+      final instant = codec.resolveSchedulingDateTime(
+        newStart,
+        original.collection,
+      );
+      if (oldStart == null || oldEnd == null || instant == null) return null;
+      final finish = codec.schedulingWallTimeForSource(
+        instant: instant.add(oldEnd.difference(oldStart)),
+        source: newStart,
+        collection: original.collection,
+      );
+      if (finish == null) return null;
+      newEnd = finish.wallTime;
+    }
+    final shiftedEnd = newStart.copyWith(value: newEnd);
+    if (const CalendarIcsCodec().resolveSchedulingRange(
+          start: newStart,
+          end: shiftedEnd,
+          collection: original.collection,
+        ) ==
+        null) {
+      return null;
+    }
+    final definitions = original.collection?.timeZones
+        .where((definition) => definition.tzid == start.tzid)
+        .toList();
+    return _RepeatedMeetingSeed(
+      account: original.account!,
+      title: original.title,
+      location: original.location,
+      description: original.description,
+      start: newStart,
+      end: shiftedEnd,
+      collection: definitions == null || definitions.isEmpty
+          ? null
+          : CalendarCollection(
+              id: const Uuid().v4(),
+              name: original.title,
+              timeZone: start.tzid,
+              timeZones: definitions,
+            ),
+      icsMeta: CalendarIcsMeta(
+        url: original.meetingUrl,
+        rawProperties: [for (final link in details.conferences) link.property],
+        attendees: [
+          for (final attendee in details.participants)
+            CalendarAttendee(
+              address: attendee.address,
+              commonName: attendee.commonName,
+              role: attendee.role,
+              rsvp: true,
+            ),
+        ],
+      ),
+    );
+  }
+
   final CalendarTask? task;
   final DayEvent? dayEvent;
   final CalendarCollection? collection;
@@ -211,6 +288,32 @@ class MeetingEditorSeed {
       task?.occurrenceOverrides ?? const {};
 }
 
+final class _RepeatedMeetingSeed extends MeetingEditorSeed {
+  const _RepeatedMeetingSeed({
+    required super.account,
+    required super.collection,
+    required this.title,
+    required this.location,
+    required this.description,
+    required this.start,
+    required this.end,
+    required this.icsMeta,
+  });
+
+  @override
+  final String title;
+  @override
+  final String? location;
+  @override
+  final String? description;
+  @override
+  final CalendarDateTime start;
+  @override
+  final CalendarDateTime end;
+  @override
+  final CalendarIcsMeta icsMeta;
+}
+
 void showMeetingEditorPage(
   BuildContext context, {
   MeetingEditorSeed seed = const MeetingEditorSeed(),
@@ -283,52 +386,18 @@ class MeetingEditorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<
-      MeetingBloc,
-      MeetingState,
-      ({int deltaAccountId, String address})?
-    >(
-      selector: (state) {
-        final MeetingAccount? account;
-        if (seed.existingMeetingKey != null && seed.account != null) {
-          account = seed.account;
-        } else {
-          account = null;
-        }
-        return account == null
-            ? null
-            : (
-                deltaAccountId: account.deltaAccountId,
-                address: account.address,
-              );
-      },
-      builder: (context, account) {
-        return _MeetingEditorForm(
-          seed: seed,
-          account: account == null
-              ? null
-              : MeetingAccount(
-                  deltaAccountId: account.deltaAccountId,
-                  address: account.address,
-                ),
-          onSent: onSent,
-          quickAdd: quickAdd,
-        );
-      },
-    );
+    return _MeetingEditorForm(seed: seed, onSent: onSent, quickAdd: quickAdd);
   }
 }
 
 class _MeetingEditorForm extends StatefulWidget {
   const _MeetingEditorForm({
     required this.seed,
-    required this.account,
     required this.onSent,
     required this.quickAdd,
   });
 
   final MeetingEditorSeed seed;
-  final MeetingAccount? account;
   final VoidCallback? onSent;
   final bool quickAdd;
 
@@ -387,7 +456,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     _collectionId = _initialCollectionId();
     _componentId = _initialComponentId();
     _existingMeetingKey = widget.seed.existingMeetingKey;
-    _deltaAccountId = widget.account?.deltaAccountId;
+    _deltaAccountId = widget.seed.account?.deltaAccountId;
     _guests = widget.seed.initialGuests
         .map(_recipientFromAttendee)
         .toList(growable: false);
@@ -411,14 +480,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     _recurrence = RecurrenceFormValue.fromRule(widget.seed.recurrence);
     _requestResponses = widget.seed.requestResponses;
     _initialValues = _formValues;
-  }
-
-  @override
-  void didUpdateWidget(covariant _MeetingEditorForm oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_deltaAccountId == null && widget.account != null) {
-      _deltaAccountId = widget.account!.deltaAccountId;
-    }
   }
 
   @override
@@ -531,9 +592,12 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                 final String? effectiveMeetingKey = _effectiveMeetingKey(state);
                 return (
                   action: _currentAction(state),
-                  canSend: state.canCreateMeeting,
+                  canSend:
+                      state.canCreateMeeting &&
+                      !state.endedMeetingKeys.contains(effectiveMeetingKey),
                   effectiveMeetingKey: effectiveMeetingKey,
-                  hasAccount: _effectiveMeetingKey(state) == null
+                  hasAccount:
+                      effectiveMeetingKey == null && widget.seed.account == null
                       ? state.accounts.isNotEmpty
                       : _selectedAccount(state) != null,
                   projectedMeeting: effectiveMeetingKey == null
@@ -613,8 +677,9 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                     retainedAccountAddress:
                                         widget.seed.account?.address,
                                     accountLocked:
+                                        widget.seed.account != null ||
                                         presentation.effectiveMeetingKey !=
-                                        null,
+                                            null,
                                     autofocus: false,
                                     enabled: !interactionDisabled,
                                   ),
@@ -949,7 +1014,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     }
     final String? meetingKey = _effectiveMeetingKey(meetingState);
     int? deltaAccountId;
-    if (meetingKey != null) {
+    if (meetingKey != null || widget.seed.account != null) {
       deltaAccountId = _selectedAccount(meetingState)?.deltaAccountId;
     } else {
       _confirmationPending.value = true;
@@ -1094,6 +1159,11 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (sendRecipients.isEmpty) {
       return;
     }
+    if (widget.seed.account != null &&
+        _selectedAccount(context.read<MeetingBloc>().state) == null) {
+      setState(() => _reviewFailure = MeetingFailure.sendFailed);
+      return;
+    }
     _deltaAccountId = draft.deltaAccountId;
     _submittedRoute = ModalRoute.of(context);
     final String? seededMeetingKey = _existingMeetingKey;
@@ -1139,9 +1209,15 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
 
   MeetingAccount? _selectedAccount(MeetingState state) {
     final int? selectedDeltaAccountId = _deltaAccountId;
-    return selectedDeltaAccountId == null
-        ? null
-        : state.accountFor(selectedDeltaAccountId);
+    if (selectedDeltaAccountId == null) return null;
+    final account = state.accountFor(selectedDeltaAccountId);
+    final expected = widget.seed.account;
+    if (expected != null &&
+        (account == null ||
+            !sameBareAddress(account.address, expected.address))) {
+      return null;
+    }
+    return account;
   }
 
   void _handleAction(BuildContext context, MeetingState state) {

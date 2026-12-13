@@ -9328,6 +9328,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Créer une réunion à partir de cet élément';
 
   @override
+  String get meetingScheduleAgain => 'Planifier à nouveau';
+
+  @override
+  String get meetingScheduleAgainInvalid =>
+      'Cette heure est indisponible à cette date. Choisissez une autre date.';
+
+  @override
   String get meetingEditAction => 'Modifier la réunion';
 
   @override

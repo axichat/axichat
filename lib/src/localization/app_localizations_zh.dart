@@ -8616,6 +8616,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingConvertAction => '从此项目创建会议';
 
   @override
+  String get meetingScheduleAgain => '再次安排';
+
+  @override
+  String get meetingScheduleAgainInvalid => '所选日期的该时间不可用。请选择其他日期。';
+
+  @override
   String get meetingEditAction => '编辑会议';
 
   @override
@@ -19102,6 +19108,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingConvertAction => '從此項目建立會議';
+
+  @override
+  String get meetingScheduleAgain => '再次安排';
+
+  @override
+  String get meetingScheduleAgainInvalid => '所選日期的該時間不可用。請選擇其他日期。';
 
   @override
   String get meetingEditAction => '編輯會議';

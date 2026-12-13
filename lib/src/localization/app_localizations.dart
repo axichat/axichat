@@ -15627,6 +15627,18 @@ abstract class AppLocalizations {
   /// **'Create meeting from this item'**
   String get meetingConvertAction;
 
+  /// No description provided for @meetingScheduleAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule again'**
+  String get meetingScheduleAgain;
+
+  /// No description provided for @meetingScheduleAgainInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That time is unavailable on this date. Choose another date.'**
+  String get meetingScheduleAgainInvalid;
+
   /// No description provided for @meetingEditAction.
   ///
   /// In en, this message translates to:

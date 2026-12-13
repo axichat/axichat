@@ -770,7 +770,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                     fit: showDeliveryModes ? FlexFit.loose : FlexFit.tight,
                     child: AxiAdaptiveRow(
                       mainAxisSize: MainAxisSize.min,
-                      wrapWhenNeeded: false,
+                      wrapWhenNeeded: !showDeliveryModes,
                       spacing: showDeliveryModes ? spacing.xs : spacing.s,
                       leading: Text(
                         context.designMode.isRefined
