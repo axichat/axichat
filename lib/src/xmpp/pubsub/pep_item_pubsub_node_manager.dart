@@ -151,13 +151,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     required bool older,
     required Future<bool> Function(List<TPayload>) apply,
     Set<String>? recentCursors,
-    int? limit,
     Duration? readTimeout,
   }) async {
     if (_position?.epoch != epoch) _position = _PubSubPagePosition(epoch);
     final position = _position!;
-    final amount = limit ?? historyPageSize;
-    assert(amount > 0 && amount <= historyPageSize);
     final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
     );
@@ -233,7 +230,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           nodeId,
           backwards: backwards,
           cursor: cursor,
-          limit: amount,
+          limit: historyPageSize,
         ),
         () => (
           items: const <mox.PubSubItem>[],
@@ -398,7 +395,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       position.missingIds.addAll(position.retryIds);
     }
     final batch = position.missingIds
-        .take(amount)
+        .take(historyPageSize)
         .take(maxConcurrentItemRequests)
         .toList();
     SafeLogging.traceRefresh('pubsub inventory lookup count=${batch.length}');

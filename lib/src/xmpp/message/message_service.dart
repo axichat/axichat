@@ -4495,7 +4495,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             epoch: pageStream,
             older: older,
             recentCursors: recentCursors,
-            limit: manager.historyPageSize - visibleDrafts.length,
             readTimeout: remainingCatchUpTime(),
             apply: (items) =>
                 _draftSyncOperations.run(() => importItems(items)),
@@ -5022,12 +5021,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await node.subscribe();
         requireCurrent();
         final revision = node.nodeSession.subscriptionRevision;
-        var remaining = node.historyPageSize;
         while (isCurrent?.call() != false) {
           final page = await node.readHistoryPage(
             older: true,
             epoch: stream,
-            limit: remaining,
             readTimeout: PubSubManager.itemRequestTimeout,
             apply: (items) => _messageCollectionHistoryQueue.run(() async {
               requireCurrent();
@@ -5055,7 +5052,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ).first.timeout(PubSubManager.itemRequestTimeout);
           requireCurrent();
           if (rows.length >= target) break;
-          remaining = (target - rows.length).clamp(1, node.historyPageSize);
         }
       });
     } on TimeoutException {
