@@ -20,7 +20,9 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_html/flutter_html.dart';
+import 'package:html/dom.dart' as dom;
 import 'package:mime/mime.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 const Duration _emailImageDownloadTimeout = Duration(seconds: 15);
 const Duration _emailImageDecodeTimeout = Duration(seconds: 2);
@@ -152,23 +154,73 @@ List<HtmlExtension> createEmailHtmlExtensions({
   ];
 }
 
-class _EmailQuoteExtension extends TagWrapExtension {
-  _EmailQuoteExtension(Color? foregroundColor)
-    : super(
-        tagsToWrap: {'blockquote'},
-        builder: (child) =>
-            _EmailQuotedBlock(foregroundColor: foregroundColor, child: child),
-      );
+void deferEmailQuote(dom.Element quote) {
+  final placeholder = _EmailQuotePlaceholder();
+  quote.replaceWith(placeholder);
+  placeholder.content.append(quote);
+}
+
+class _EmailQuotePlaceholder extends dom.Element {
+  _EmailQuotePlaceholder() : super.tag('blockquote');
+
+  final content = dom.Element.tag('body');
+}
+
+class _EmailQuoteExtension extends HtmlExtension {
+  const _EmailQuoteExtension(this.foregroundColor);
+
+  final Color? foregroundColor;
+
+  @override
+  Set<String> get supportedTags => const {'blockquote'};
+
+  @override
+  bool matches(ExtensionContext context) =>
+      context.node is _EmailQuotePlaceholder;
 
   @override
   StyledElement prepare(
     ExtensionContext context,
     List<StyledElement> children,
   ) => super.prepare(context, children)..style = Style(display: Display.block);
+
+  @override
+  InlineSpan build(ExtensionContext context) {
+    final placeholder = context.node as _EmailQuotePlaceholder;
+    final parser = context.parser;
+    final inherited = context.style!;
+    return WidgetSpan(
+      child: _EmailQuotedBlock(
+        key: ObjectKey(placeholder),
+        foregroundColor: foregroundColor,
+        child: Builder(
+          builder: (_) => Html.fromElement(
+            documentElement: placeholder.content,
+            shrinkWrap: parser.shrinkWrap,
+            extensions: parser.extensions,
+            style: {
+              ...parser.style,
+              'body': inherited.copyOnlyInherited(
+                parser.style['body'] ?? Style(),
+              ),
+            },
+            onLinkTap: parser.onLinkTap,
+            onAnchorTap: parser.onAnchorTap,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
+enum _QuoteDisplay { collapsed, loading, expanded }
+
 class _EmailQuotedBlock extends StatefulWidget {
-  const _EmailQuotedBlock({required this.child, this.foregroundColor});
+  const _EmailQuotedBlock({
+    super.key,
+    required this.child,
+    this.foregroundColor,
+  });
 
   final Widget child;
   final Color? foregroundColor;
@@ -177,8 +229,35 @@ class _EmailQuotedBlock extends StatefulWidget {
   State<_EmailQuotedBlock> createState() => _EmailQuotedBlockState();
 }
 
-class _EmailQuotedBlockState extends State<_EmailQuotedBlock> {
-  bool _expanded = false;
+class _EmailQuotedBlockState extends State<_EmailQuotedBlock>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _spinner;
+  _QuoteDisplay _display = _QuoteDisplay.collapsed;
+
+  @override
+  void dispose() {
+    _spinner?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    switch (_display) {
+      case _QuoteDisplay.loading:
+        return;
+      case _QuoteDisplay.expanded:
+        setState(() => _display = _QuoteDisplay.collapsed);
+      case _QuoteDisplay.collapsed:
+        _spinner ??= AnimationController(
+          vsync: this,
+          value:
+              baseAnimationDuration.inMicroseconds /
+              CircularProgressIndicator.defaultAnimationDuration.inMicroseconds,
+        );
+        setState(() => _display = _QuoteDisplay.loading);
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) setState(() => _display = _QuoteDisplay.expanded);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -187,12 +266,18 @@ class _EmailQuotedBlockState extends State<_EmailQuotedBlock> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: context.spacing.xs,
       children: [
-        EmailQuotedHistoryToggle(
-          expanded: _expanded,
-          foregroundColor: widget.foregroundColor,
-          onPressed: () => setState(() => _expanded = !_expanded),
+        ProgressIndicatorTheme(
+          data: ProgressIndicatorTheme.of(
+            context,
+          ).copyWith(controller: _spinner),
+          child: EmailQuotedHistoryToggle(
+            expanded: _display == _QuoteDisplay.expanded,
+            loading: _display == _QuoteDisplay.loading,
+            foregroundColor: widget.foregroundColor,
+            onPressed: _toggle,
+          ),
         ),
-        if (_expanded)
+        if (_display == _QuoteDisplay.expanded)
           LayoutBuilder(
             builder: (context, constraints) =>
                 constraints.maxWidth <= context.sizing.menuMinWidth
@@ -1051,6 +1136,7 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
   const EmailQuotedHistoryToggle({
     super.key,
     required this.expanded,
+    this.loading = false,
     required this.onPressed,
     this.foregroundColor,
     this.details = const [],
@@ -1058,6 +1144,7 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
   });
 
   final bool expanded;
+  final bool loading;
   final VoidCallback onPressed;
   final Color? foregroundColor;
   final List<InlineSpan> details;
@@ -1071,6 +1158,11 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
       spacing: context.spacing.xs,
       children: [
         ChatInlineAction(
+          leading: Icon(
+            expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+            size: context.sizing.menuItemIconSize,
+          ),
+          loading: loading,
           label: expanded
               ? context.l10n.chatEmailCollapseQuoted
               : context.l10n.chatEmailExpandQuoted,

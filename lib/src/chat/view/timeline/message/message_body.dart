@@ -237,6 +237,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         parent.insertBefore(html_dom.Element.tag('br'), group);
       }
       _groupVisibleQuotes(group, hideUnquotedText: false);
+      deferEmailQuote(group);
     }
   }
 

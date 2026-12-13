@@ -8590,6 +8590,9 @@ class _ChatState extends State<_ChatSession> {
       final dividerPrepared = await _prepareTimelineItemContextForScroll(
         ChatBloc.unreadDividerScrollTargetMessageId,
         jumpBeforeWaiting: true,
+        limitForwardJump:
+            context.read<ChatBloc>().state.chat?.defaultTransport.isEmail ==
+            true,
         isCurrent: () => _unreadDividerScrollRequestActive(requestId),
       );
       if (!dividerPrepared || !_unreadDividerScrollRequestActive(requestId)) {
@@ -8738,6 +8741,7 @@ class _ChatState extends State<_ChatSession> {
     required bool Function() hasTargetContext,
     required ({int min, int max})? Function() mountedIndexRange,
     bool jumpBeforeWaiting = false,
+    bool limitForwardJump = false,
     bool Function()? isCurrent,
   }) async {
     bool canSeek() => mounted && (isCurrent?.call() ?? true);
@@ -8817,9 +8821,25 @@ class _ChatState extends State<_ChatSession> {
               );
       } else if (currentTargetIndex > mountedRange.max) {
         lowerOffsetBound = math.max(lowerOffsetBound, _scrollController.offset);
-        targetOffset = clampOffset(
-          (lowerOffsetBound + currentUpperOffsetBound()) / 2,
-        );
+        targetOffset = (lowerOffsetBound + currentUpperOffsetBound()) / 2;
+        if (limitForwardJump) {
+          final estimate =
+              maxScrollExtent *
+              (currentTargetIndex - mountedRange.max) /
+              currentItemCount;
+          final item = _cachedTimelineItems[mountedRange.max];
+          final row = item is ChatTimelineMessageItem
+              ? _globalLayoutRect(
+                  _messageKeys[item.messageModel.stanzaID]?.currentContext,
+                )
+              : null;
+          final viewport = _messageListViewportRect();
+          final step = row != null && viewport != null
+              ? math.max(estimate, viewport.top - row.top)
+              : estimate;
+          targetOffset = math.min(targetOffset, lowerOffsetBound + step);
+        }
+        targetOffset = clampOffset(targetOffset);
         if ((targetOffset - _scrollController.offset).abs() < 1) {
           targetOffset = currentUpperOffsetBound();
         }
@@ -8886,6 +8906,7 @@ class _ChatState extends State<_ChatSession> {
   Future<bool> _prepareTimelineItemContextForScroll(
     String itemId, {
     bool jumpBeforeWaiting = false,
+    bool limitForwardJump = false,
     bool Function()? isCurrent,
   }) {
     return _duringHistorySeek(
@@ -8895,6 +8916,7 @@ class _ChatState extends State<_ChatSession> {
         hasTargetContext: () => _hasTimelineItemContext(itemId),
         mountedIndexRange: _mountedTimelineItemIndexRange,
         jumpBeforeWaiting: jumpBeforeWaiting,
+        limitForwardJump: limitForwardJump,
         isCurrent: isCurrent,
       ),
     );

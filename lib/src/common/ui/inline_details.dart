@@ -15,22 +15,30 @@ class ChatInlineAction extends StatelessWidget {
     required this.onPressed,
     this.foregroundColor,
     this.size = AxiButtonSize.regular,
+    this.leading,
+    this.loading = false,
   });
 
   final String label;
   final VoidCallback onPressed;
   final Color? foregroundColor;
   final AxiButtonSize size;
+  final Widget? leading;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): onPressed,
-        const SingleActivator(LogicalKeyboardKey.space): onPressed,
-      },
+      bindings: loading
+          ? const {}
+          : {
+              const SingleActivator(LogicalKeyboardKey.enter): onPressed,
+              const SingleActivator(LogicalKeyboardKey.space): onPressed,
+            },
       child: AxiButton.link(
         size: size,
+        leading: leading,
+        loading: loading,
         padding: EdgeInsetsDirectional.only(
           top: context.spacing.s,
           end: context.spacing.m,
