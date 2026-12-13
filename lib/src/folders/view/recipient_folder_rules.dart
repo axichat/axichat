@@ -303,21 +303,21 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         onClose: busy ? null : () => Navigator.of(context).maybePop(),
       ),
       footer: AxiSheetActions(
+        primaryAction: AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          loading: state.ruleSaving,
+          disabledReason: offlineReason,
+          onPressed:
+              busy ||
+                  offlineReason != null ||
+                  !state.mailboxes.contains(_account) ||
+                  !folders.any((folder) => folder.id == _collection) ||
+                  !validConditions
+              ? null
+              : () => unawaited(_save()),
+          child: Text(l10n.commonSave),
+        ),
         children: [
-          AxiButton.primary(
-            widthBehavior: AxiButtonWidth.expand,
-            loading: state.ruleSaving,
-            disabledReason: offlineReason,
-            onPressed:
-                busy ||
-                    offlineReason != null ||
-                    !state.mailboxes.contains(_account) ||
-                    !folders.any((folder) => folder.id == _collection) ||
-                    !validConditions
-                ? null
-                : () => unawaited(_save()),
-            child: Text(l10n.commonSave),
-          ),
           if (widget.rule != null)
             AxiButton.destructiveGhost(
               onPressed: busy || offlineReason != null

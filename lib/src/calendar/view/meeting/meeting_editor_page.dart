@@ -2464,12 +2464,12 @@ class _MeetingEditorActions extends StatelessWidget {
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                runSpacing: context.spacing.s,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.s,
                 children: [
                   AxiButton.primary(
-                    widthBehavior: AxiButtonWidth.expand,
                     loading: loading,
                     tooltip: actionLabel,
                     onPressed: enabled ? onSend : null,

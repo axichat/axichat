@@ -1327,30 +1327,13 @@ class _SignupFormState extends State<SignupForm>
                           final showBackButton = _currentIndex >= 1;
                           final showNextButton =
                               _currentIndex < _formKeys.length - 1;
-                          final showSubmitButton = !showNextButton;
-                          final showSkipPasswordButton =
-                              showNextButton && isPasswordStep;
-
-                          final backButton = AxiAnimatedSize(
-                            duration: baseAnimationDuration,
-                            curve: Curves.easeInOut,
-                            alignment: Alignment.centerLeft,
-                            child: showBackButton
-                                ? Padding(
-                                    padding: EdgeInsets.only(right: spacing.s),
-                                    child: AxiButton.secondary(
-                                      onPressed: !formEnabled || isCheckingPwned
-                                          ? null
-                                          : _goToPreviousSignupStep,
-                                      child: Text(context.l10n.commonBack),
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          );
-
-                          final continueButton = showNextButton
-                              ? AxiButton.primary(
-                                  widthBehavior: AxiButtonWidth.expand,
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: spacing.fieldGap,
+                            children: [
+                              if (showNextButton)
+                                AxiButton.primary(
                                   loading: isCheckingPwned,
                                   onPressed:
                                       !formEnabled ||
@@ -1362,10 +1345,24 @@ class _SignupFormState extends State<SignupForm>
                                         },
                                   child: Text(context.l10n.signupContinue),
                                 )
-                              : const SizedBox.shrink();
-
-                          final skipPasswordButton = showSkipPasswordButton
-                              ? AxiButton.secondary(
+                              else
+                                AxiButton.primary(
+                                  loading: isBusy,
+                                  onPressed:
+                                      !formEnabled || avatarState.processing
+                                      ? null
+                                      : () => _onPressed(context),
+                                  child: Text(context.l10n.authSignUp),
+                                ),
+                              if (showBackButton)
+                                AxiButton.secondary(
+                                  onPressed: !formEnabled || isCheckingPwned
+                                      ? null
+                                      : _goToPreviousSignupStep,
+                                  child: Text(context.l10n.commonBack),
+                                ),
+                              if (showNextButton && isPasswordStep)
+                                AxiButton.secondary(
                                   onPressed:
                                       !formEnabled ||
                                           isCheckingPwned ||
@@ -1374,37 +1371,7 @@ class _SignupFormState extends State<SignupForm>
                                       : () =>
                                             _handleSkipPasswordPressed(context),
                                   child: Text(context.l10n.signupSkipPassword),
-                                )
-                              : const SizedBox.shrink();
-
-                          final submitButton = showSubmitButton
-                              ? AxiButton.primary(
-                                  widthBehavior: AxiButtonWidth.expand,
-                                  loading: isBusy,
-                                  onPressed:
-                                      !formEnabled || avatarState.processing
-                                      ? null
-                                      : () => _onPressed(context),
-                                  child: Text(context.l10n.authSignUp),
-                                )
-                              : const SizedBox.shrink();
-
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (showNextButton) continueButton,
-                              if (showSubmitButton) submitButton,
-                              if (showBackButton || showSkipPasswordButton) ...[
-                                SizedBox(height: spacing.fieldGap),
-                                AxiSeparatedActions(
-                                  leading: [if (showBackButton) backButton],
-                                  trailing: [
-                                    if (showSkipPasswordButton)
-                                      skipPasswordButton,
-                                  ],
                                 ),
-                              ],
                             ],
                           );
                         },

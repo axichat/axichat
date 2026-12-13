@@ -1636,13 +1636,13 @@ class _NicknameSheetState extends State<_NicknameSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final Widget actions = AxiDialogActions(
+      primaryAction: AxiButton.primary(
+        widthBehavior: AxiButtonWidth.expand,
+        onPressed: _submission == null ? _submit : null,
+        loading: _submission != null,
+        child: Text(l10n.mucUpdateNickname),
+      ),
       children: [
-        AxiButton.primary(
-          widthBehavior: AxiButtonWidth.expand,
-          onPressed: _submission == null ? _submit : null,
-          loading: _submission != null,
-          child: Text(l10n.mucUpdateNickname),
-        ),
         AxiButton.outline(
           onPressed: _submission != null
               ? null

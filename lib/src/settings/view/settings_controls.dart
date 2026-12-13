@@ -1336,6 +1336,7 @@ class _EmailSenderDisplayNameDialogState
         AxiModalDismissRegion(
           enabled: _submission == null,
           child: AxiButton.outline(
+            widthBehavior: AxiButtonWidth.expand,
             onPressed: _submission == null
                 ? () => closeSheetWithKeyboardDismiss(
                     context,
@@ -1346,6 +1347,7 @@ class _EmailSenderDisplayNameDialogState
           ),
         ),
         AxiButton.outline(
+          widthBehavior: AxiButtonWidth.expand,
           loading: _submission == _EmailSenderDisplayNameSubmission.reset,
           disabledReason: context.settingOfflineReason,
           onPressed: _submission == null && context.canEditSynced
@@ -2630,14 +2632,49 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
 
+  ScrollNotificationObserverState? _scrollObserver;
+
   @override
   void dispose() {
+    _stopWaitingForLayout();
     _actionFocus.dispose();
     _formFocus.dispose();
     super.dispose();
   }
 
+  void _stopWaitingForLayout() {
+    _scrollObserver?.removeListener(_revealForm);
+    _scrollObserver = null;
+  }
+
+  void _revealForm(ScrollNotification notification) {
+    if (notification is! ScrollUpdateNotification ||
+        notification.scrollDelta != null ||
+        notification.context !=
+            Scrollable.maybeOf(context)?.notificationContext) {
+      return;
+    }
+    _stopWaitingForLayout();
+    final form = _formFocus.context;
+    if (form == null || !_expanded) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        form,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : context.motion.composerBannerTransitionDuration,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
+
   void _toggleFeedback() {
+    if (_expanded) {
+      _stopWaitingForLayout();
+    } else {
+      _scrollObserver = ScrollNotificationObserver.maybeOf(context);
+      _scrollObserver?.addListener(_revealForm);
+    }
     setState(() {
       _expanded = !_expanded;
     });
@@ -2668,35 +2705,14 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
           onPressed: _toggleFeedback,
           focusNode: _actionFocus,
         ),
-        AnimatedSize(
-          duration: context.reduceOrnamentalMotion
-              ? Duration.zero
-              : context.motion.composerBannerTransitionDuration,
-          alignment: Alignment.topCenter,
-          onEnd: () {
-            final formContext = _formFocus.context;
-            if (_expanded && formContext != null) {
-              unawaited(
-                Scrollable.ensureVisible(
-                  formContext,
-                  duration: context.reduceOrnamentalMotion
-                      ? Duration.zero
-                      : context.motion.composerBannerTransitionDuration,
-                  alignmentPolicy:
-                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-                ),
-              );
-            }
-          },
-          child: FocusScope(
-            node: _formFocus,
-            child: _FeedbackFormCard(
-              visible: _expanded,
-              recipientAddress: widget.recipientAddress,
-              accountJid: widget.accountJid,
-              promptActionsVisible: false,
-              onSent: _handleSent,
-            ),
+        FocusScope(
+          node: _formFocus,
+          child: _FeedbackFormCard(
+            visible: _expanded,
+            recipientAddress: widget.recipientAddress,
+            accountJid: widget.accountJid,
+            promptActionsVisible: false,
+            onSent: _handleSent,
           ),
         ),
       ],

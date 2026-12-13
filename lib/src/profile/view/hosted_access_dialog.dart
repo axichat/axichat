@@ -136,19 +136,21 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
             state.sendingAccess.failure ==
                 HostedRefreshFailure.credentialsRequired ||
             state.sendingAccess.failure == HostedRefreshFailure.authentication;
+        final actionWidth = showPasswords
+            ? AxiButtonWidth.expand
+            : AxiButtonWidth.fit;
         return AxiDialog(
           title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
           actions: [
             if (state.usesHostedPolicy)
               AxiButton.primary(
-                widthBehavior: showPasswords
-                    ? AxiButtonWidth.expand
-                    : AxiButtonWidth.fit,
+                widthBehavior: actionWidth,
                 loading: refreshing,
                 onPressed: refreshing ? null : _refresh,
                 child: Text(context.l10n.hostedAccessRefresh),
               ),
             AxiButton.secondary(
+              widthBehavior: actionWidth,
               onPressed: () => Navigator.of(context).pop(),
               child: Text(context.l10n.commonClose),
             ),

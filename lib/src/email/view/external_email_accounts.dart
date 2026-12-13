@@ -845,10 +845,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                           : context.textTheme.small,
                     ),
                   ),
-                Wrap(
-                  alignment: WrapAlignment.end,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: spacing.s,
-                  runSpacing: spacing.s,
                   children: [
                     AxiButton.primary(
                       widthBehavior: AxiButtonWidth.expand,
@@ -875,6 +874,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       ),
                     ),
                     AxiButton.outline(
+                      widthBehavior: AxiButtonWidth.expand,
                       onPressed: _busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),
                     ),

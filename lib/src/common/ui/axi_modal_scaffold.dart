@@ -451,22 +451,21 @@ class AxiModalActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actionLayout = _AxiModalActionsLayout(
-      gap: gap ?? context.spacing.s,
-      children: children,
-    );
     final Widget content = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.s + context.spacing.xs,
         vertical: context.spacing.s,
       ),
       child: switch (primaryAction) {
-        null => actionLayout,
+        null => _AxiModalActionsLayout(
+          gap: gap ?? context.spacing.s,
+          children: children,
+        ),
         final action => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: context.spacing.s,
-          children: [action, if (children.isNotEmpty) actionLayout],
+          spacing: gap ?? context.spacing.s,
+          children: [action, ...children],
         ),
       },
     );

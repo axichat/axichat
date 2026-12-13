@@ -738,10 +738,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                           : context.textTheme.small,
                     ),
                   ),
-                Wrap(
-                  alignment: WrapAlignment.end,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: spacing.s,
-                  runSpacing: spacing.s,
                   children: [
                     AxiButton.primary(
                       widthBehavior: AxiButtonWidth.expand,
@@ -757,6 +756,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                       ),
                     ),
                     AxiButton.outline(
+                      widthBehavior: AxiButtonWidth.expand,
                       onPressed: widget.state.busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),
                     ),

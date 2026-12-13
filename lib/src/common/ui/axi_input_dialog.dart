@@ -61,6 +61,7 @@ class AxiInputDialog extends StatelessWidget {
         enabled: canPop,
         child: AxiButton.outline(
           key: const ValueKey('input-dialog-cancel'),
+          widthBehavior: primaryButtonWidth,
           autofocus: autofocusCancel,
           onPressed: canPop
               ? () => closeSheetWithKeyboardDismiss(

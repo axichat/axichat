@@ -200,7 +200,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
             onPressed: canSubmit ? _submit : null,
           ),
           children: [
-            if (isEditing) ...[
+            if (isEditing)
               TaskDestructiveButton(
                 label: widget.editSeries
                     ? l10n.calendarDayEventDeleteSeries
@@ -210,8 +210,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   context,
                 ).pop(const DayEventEditorResult.deleted()),
               ),
-              const Spacer(),
-            ],
             AxiModalDismissRegion(
               child: TaskSecondaryButton(
                 label: context.l10n.commonCancel,
