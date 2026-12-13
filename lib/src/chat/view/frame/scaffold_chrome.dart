@@ -365,8 +365,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         const addressStatusSeparator = ' · ';
         final secondaryLabel = switch ((
           addressLabel.isNotEmpty &&
-              (!context.designMode.isRefined ||
-                  !sameBareAddress(addressLabel, chatTitle)),
+              (!sameBareAddress(addressLabel, chatTitle)),
           statusLabel.isNotEmpty &&
               !sameNormalizedAddressValue(statusLabel, addressLabel) &&
               !sameNormalizedAddressValue(statusLabel, chatTitle),
@@ -378,9 +377,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         };
         final avatarTooltip = isGroupChat ? context.l10n.chatRoomMembers : null;
         final titleStyle = context.pageTitleTextStyle;
-        final subtitleStyle = context.designMode.isRefined
-            ? context.textTheme.metadata
-            : context.textTheme.muted;
+        final subtitleStyle = context.textTheme.metadata;
         final textScaler =
             MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
 
@@ -479,11 +476,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
         );
         final showTitleAvatar =
             canShowTitleAvatar &&
-            (!context.designMode.isRefined ||
-                availableTitleWidth >=
-                    context.sizing.iconButtonSize +
-                        avatarTitleSpacing +
-                        titleMinWidth);
+            (availableTitleWidth >=
+                context.sizing.iconButtonSize +
+                    avatarTitleSpacing +
+                    titleMinWidth);
         return _ChatHeaderLayout(
           identityInset: leadingWidth + appBarTitleSpacing,
           child: Scaffold(
@@ -694,20 +690,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
               ),
             ),
           );
-    final Widget? sendingAccount = linkedAccountLabel.isEmpty
-        ? null
-        : AxiTooltip(
-            builder: (context) => Text(linkedAccountLabel),
-            child: AxiSelectionArea(
-              child: Text(
-                chatEntity!.accountJid!,
-                semanticsLabel: linkedAccountLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: subtitleStyle,
-              ),
-            ),
-          );
     return AppBar(
       toolbarHeight: toolbarHeight,
       scrolledUnderElevation: 0,
@@ -812,20 +794,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                 onRename: owner._promptContactRename,
                               ),
                             ),
-                            if (context.designMode.isRefined)
-                              ?recipientAddress
-                            else if (recipientAddress != null &&
-                                sendingAccount != null)
-                              AxiAdaptiveRow(
-                                mainAxisSize: MainAxisSize.min,
-                                wrapWhenNeeded: false,
-                                leading: recipientAddress,
-                                trailing: sendingAccount,
-                              )
-                            else if (recipientAddress != null)
-                              recipientAddress
-                            else
-                              ?sendingAccount,
+                            ?recipientAddress,
                           ],
                         ),
                       ),

@@ -39,7 +39,7 @@ class AxiAppBar extends StatelessWidget {
       ],
     );
     final Widget content = showTitle
-        ? context.designMode.isRefined && trailing != null
+        ? trailing != null
               ? AxiAdaptiveRow(leading: title, trailing: trailing!)
               : OverflowBar(
                   alignment: MainAxisAlignment.spaceBetween,

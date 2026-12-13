@@ -536,15 +536,7 @@ class _AxiButtonState extends State<AxiButton> {
         );
         final TextStyle baseTextStyle = widget.size == AxiButtonSize.inline
             ? context.textTheme.small
-            : context.designMode.isRefined
-            ? context.textTheme.buttonLabel
-            : switch (widget.size) {
-                AxiButtonSize.inline => context.textTheme.small,
-                AxiButtonSize.sm => context.textTheme.label,
-                AxiButtonSize.toolbar => context.textTheme.buttonLabel,
-                AxiButtonSize.regular => context.textTheme.small,
-                AxiButtonSize.lg => context.textTheme.small,
-              };
+            : context.textTheme.buttonLabel;
         final textStyle = baseTextStyle.copyWith(
           color: foreground,
           decoration: widget.variant.textDecoration(),

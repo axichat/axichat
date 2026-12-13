@@ -18,7 +18,7 @@ class AxiTextFormField extends StatefulWidget {
     this.placeholder,
     this.label,
     this.semanticsLabel,
-    this.variant = AxiInputVariant.ghost,
+    this.variant = AxiInputVariant.outlined,
     this.keyboardType,
     this.enabled,
     this.readOnly = false,
@@ -129,11 +129,13 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
   @override
   Widget build(BuildContext context) {
     final input = AxiInputFormField(
-      semanticsLabel: widget.semanticsLabel,
+      semanticsLabel: widget.semanticsLabel ?? widget.label,
       controller: widget.controller,
       focusNode: _focusNode,
       canRequestFocus: widget.canRequestFocus,
-      placeholder: widget.semanticsLabel != null && widget.placeholder != null
+      placeholder:
+          (widget.semanticsLabel != null || widget.label != null) &&
+              widget.placeholder != null
           ? ExcludeSemantics(child: widget.placeholder!)
           : widget.placeholder,
       variant: widget.variant,
@@ -160,9 +162,7 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       enableSuggestions: widget.enableSuggestions,
       textInputAction: widget.textInputAction,
       autofocus: widget.autofocus ?? false,
-      style:
-          widget.style ??
-          (context.designMode.isRefined ? context.textTheme.fieldInput : null),
+      style: widget.style ?? context.textTheme.fieldInput,
       placeholderStyle: widget.placeholderStyle,
       placeholderAlignment: widget.placeholderAlignment,
       inputPadding: widget.inputPadding,
@@ -180,13 +180,10 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Offstage(
-          offstage: !context.designMode.isRefined,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.labelGap),
-            child: Text(widget.label!, style: context.textTheme.fieldLabel),
-          ),
+        ExcludeSemantics(
+          child: Text(widget.label!, style: context.textTheme.fieldLabel),
         ),
+        SizedBox(height: context.spacing.labelGap),
         input,
       ],
     );

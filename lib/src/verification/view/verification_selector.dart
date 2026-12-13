@@ -172,7 +172,7 @@ class VerificationSelector extends StatelessWidget {
                     trust.label,
                   )),
                   initialValue: trust.label,
-                  placeholder: Text(l10n.verificationAddLabelPlaceholder),
+                  label: l10n.verificationAddLabelPlaceholder,
                   enabled: !state.busy,
                   onSubmitted: (label) => context
                       .read<VerificationCubit>()

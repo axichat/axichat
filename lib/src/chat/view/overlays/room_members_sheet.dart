@@ -141,43 +141,22 @@ class RoomMembersContent extends StatelessWidget {
         memberSections.isEmpty && !showMembersLoading && roomState.hasJoinError;
     final roomJoinFailureDetail = roomState.joinErrorText?.trim();
     final Widget content = Column(
-      crossAxisAlignment: context.designMode.isRefined
-          ? CrossAxisAlignment.stretch
-          : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (context.designMode.isRefined)
-          AxiSheetHeader(
-            title: Text(l10n.mucMembersTitle),
-            onClose: onClose,
-            showCloseButton: onClose != null,
-            actions: [
-              if (canInvite)
-                AxiIconButton.ghost(
-                  iconData: LucideIcons.userPlus,
-                  semanticLabel: l10n.mucInviteUser,
-                  tooltip: l10n.mucInviteUser,
-                  onPressed: () => _handleInvite(context),
-                ),
-            ],
-          )
-        else
-          Container(
-            decoration: BoxDecoration(
-              border: Border(bottom: context.borderSide),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              spacing.m,
-              spacing.m,
-              spacing.m,
-              spacing.s,
-            ),
-            child: _HeaderRow(
-              canInvite: canInvite,
-              onInviteTap: () => _handleInvite(context),
-              onClose: onClose,
-              l10n: l10n,
-            ),
-          ),
+        AxiSheetHeader(
+          title: Text(l10n.mucMembersTitle),
+          onClose: onClose,
+          showCloseButton: onClose != null,
+          actions: [
+            if (canInvite)
+              AxiIconButton.ghost(
+                iconData: LucideIcons.userPlus,
+                semanticLabel: l10n.mucInviteUser,
+                tooltip: l10n.mucInviteUser,
+                onPressed: () => _handleInvite(context),
+              ),
+          ],
+        ),
         SizedBox(height: spacing.s),
         if (showAvatarSection)
           Padding(
@@ -193,24 +172,7 @@ class RoomMembersContent extends StatelessWidget {
                   : null,
             ),
           ),
-        if (!context.designMode.isRefined) ...[
-          if (onChangeNickname != null ||
-              onLeaveRoom != null ||
-              onDestroyRoom != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
-              child: _RoomManagementActions(
-                onPromptNickname: onChangeNickname == null
-                    ? null
-                    : () => _promptNickname(context),
-                onLeaveRoom: onLeaveRoom,
-                onDestroyRoom: roomState.myAffiliation.isOwner
-                    ? onDestroyRoom
-                    : null,
-                currentNickname: currentNickname,
-              ),
-            ),
-        ],
+
         SizedBox(height: spacing.s),
         Expanded(
           child: Padding(
@@ -273,26 +235,24 @@ class RoomMembersContent extends StatelessWidget {
                   ),
           ),
         ),
-        if (context.designMode.isRefined) ...[
-          const AxiModalSectionDivider(),
-          SizedBox(height: spacing.s),
-          if (onChangeNickname != null ||
-              onLeaveRoom != null ||
-              onDestroyRoom != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
-              child: _RoomManagementActions(
-                onPromptNickname: onChangeNickname == null
-                    ? null
-                    : () => _promptNickname(context),
-                onLeaveRoom: onLeaveRoom,
-                onDestroyRoom: roomState.myAffiliation.isOwner
-                    ? onDestroyRoom
-                    : null,
-                currentNickname: currentNickname,
-              ),
+        const AxiModalSectionDivider(),
+        SizedBox(height: spacing.s),
+        if (onChangeNickname != null ||
+            onLeaveRoom != null ||
+            onDestroyRoom != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
+            child: _RoomManagementActions(
+              onPromptNickname: onChangeNickname == null
+                  ? null
+                  : () => _promptNickname(context),
+              onLeaveRoom: onLeaveRoom,
+              onDestroyRoom: roomState.myAffiliation.isOwner
+                  ? onDestroyRoom
+                  : null,
+              currentNickname: currentNickname,
             ),
-        ],
+          ),
       ],
     );
 
@@ -477,7 +437,7 @@ class _RoomAvatarSection extends StatelessWidget {
         ),
       ],
     );
-    if (context.designMode.isRefined && editButton != null) {
+    if (editButton != null) {
       return AxiAdaptiveRow(
         allowLeadingWrap: true,
         leading: identity,
@@ -601,9 +561,7 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
               ),
             if (widget.onLeaveRoom != null)
               AxiButton(
-                variant: context.designMode.isRefined
-                    ? AxiButtonVariant.destructiveGhost
-                    : AxiButtonVariant.destructive,
+                variant: AxiButtonVariant.destructiveGhost,
                 onPressed: _busy
                     ? null
                     : () => _handleConfirmedAction(
@@ -623,9 +581,7 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
               ),
             if (widget.onDestroyRoom != null)
               AxiButton(
-                variant: context.designMode.isRefined
-                    ? AxiButtonVariant.destructiveGhost
-                    : AxiButtonVariant.destructive,
+                variant: AxiButtonVariant.destructiveGhost,
                 onPressed: _busy
                     ? null
                     : () => _handleConfirmedAction(
@@ -1667,8 +1623,8 @@ class _NicknameSheetState extends State<_NicknameSheet> {
                 controller: _controller,
                 autofocus: false,
                 readOnly: _submission != null,
-                semanticsLabel: l10n.contactsNicknameLabel,
-                placeholder: Text(l10n.mucEnterNicknamePlaceholder),
+                label: l10n.contactsNicknameLabel,
+
                 validator: (value) => value.trim().isEmpty
                     ? l10n.mucEnterNicknamePlaceholder
                     : null,
@@ -1685,51 +1641,6 @@ class _NicknameSheetState extends State<_NicknameSheet> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({
-    required this.canInvite,
-    required this.onInviteTap,
-    required this.onClose,
-    required this.l10n,
-  });
-
-  final bool canInvite;
-  final Future<void> Function()? onInviteTap;
-  final VoidCallback? onClose;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final headerStyle = context.modalHeaderTextStyle;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: spacing.s,
-      runSpacing: spacing.s,
-      children: [
-        Text(l10n.mucMembersTitle, style: headerStyle),
-        if (canInvite)
-          AxiButton.outline(
-            size: AxiButtonSize.toolbar,
-            onPressed: onInviteTap,
-            leading: Icon(LucideIcons.userPlus, size: sizing.menuItemIconSize),
-            child: Text(l10n.mucInviteUser),
-          ),
-        if (onClose != null) ...[
-          AxiIconButton(
-            iconData: LucideIcons.x,
-            semanticLabel: l10n.commonClose,
-            tooltip: l10n.commonClose,
-            onPressed: onClose,
-          ),
-        ],
-      ],
     );
   }
 }

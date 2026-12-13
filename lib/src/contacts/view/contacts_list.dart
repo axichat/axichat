@@ -316,7 +316,7 @@ class ContactsActionGroup extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         const ContactsSortControl(),
-        if (!context.designMode.isRefined) const ContactsRequestsButton(),
+
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
@@ -405,7 +405,7 @@ class ContactsRequestsButton extends StatelessWidget {
             useRootNavigator: true,
             isScrollControlled: true,
             surfacePadding: EdgeInsets.zero,
-            preferDialogOnMobile: !context.designMode.isRefined && count == 0,
+
             semanticsLabel: l10n.contactsRequestsTitle,
             builder: (context) => MultiBlocProvider(
               providers: [
@@ -419,41 +419,28 @@ class ContactsRequestsButton extends StatelessWidget {
           );
         }
 
-        if (context.designMode.isRefined) {
-          return AxiListButton(
-            key: const ValueKey('contact-requests'),
-            leading: Icon(
-              LucideIcons.userRoundPlus,
-              size: context.sizing.menuItemIconSize,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (count != null && count > 0) ...[
-                  AxiCountBadge(count: count),
-                  SizedBox(width: context.spacing.s),
-                ],
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
-                ),
-              ],
-            ),
-            onPressed: onPressed,
-            child: Text(l10n.contactsRequestsTitle),
-          );
-        }
-        return AxiIconButton.outline(
+        return AxiListButton(
           key: const ValueKey('contact-requests'),
-          semanticLabel: count == null
-              ? l10n.contactsRequestsTitle
-              : l10n.contactsRequestsAction(count),
-          tooltip: count == null
-              ? l10n.contactsRequestsTitle
-              : l10n.contactsRequestsAction(count),
-          iconData: LucideIcons.userRoundCheck,
+          leading: Icon(
+            LucideIcons.userRoundPlus,
+            size: context.sizing.menuItemIconSize,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (count != null && count > 0) ...[
+                AxiCountBadge(count: count),
+                SizedBox(width: context.spacing.s),
+              ],
+              Icon(
+                LucideIcons.chevronRight,
+                size: context.sizing.menuItemIconSize,
+                color: context.colorScheme.mutedForeground,
+              ),
+            ],
+          ),
           onPressed: onPressed,
+          child: Text(l10n.contactsRequestsTitle),
         );
       },
     );
@@ -485,9 +472,7 @@ class _ContactsImportButtonContent extends StatelessWidget {
       builder: (context, emailEnabled) {
         if (!emailEnabled) {
           return AxiFab(
-            variant: context.designMode.isRefined
-                ? AxiButtonVariant.secondary
-                : AxiButtonVariant.primary,
+            variant: AxiButtonVariant.secondary,
             tooltip: l10n.emailContactsImportAccountRequired,
             iconData: LucideIcons.userRoundPlus,
             text: l10n.emailContactsImportAction,
@@ -501,9 +486,7 @@ class _ContactsImportButtonContent extends StatelessWidget {
           selector: (state) => state is EmailContactImportInProgress,
           builder: (context, loading) {
             return AxiFab(
-              variant: context.designMode.isRefined
-                  ? AxiButtonVariant.secondary
-                  : AxiButtonVariant.primary,
+              variant: AxiButtonVariant.secondary,
               disabledReason: context.contactOfflineReason,
               tooltip: l10n.emailContactsImportTitle,
               iconData: LucideIcons.userRoundPlus,
@@ -573,15 +556,14 @@ class _ContactsListBody extends StatelessWidget {
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (context.designMode.isRefined)
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: spacing.m,
-                    right: spacing.m,
-                    top: spacing.m,
-                  ),
-                  child: const ContactsRequestsButton(),
+              Padding(
+                padding: EdgeInsets.only(
+                  left: spacing.m,
+                  right: spacing.m,
+                  top: spacing.m,
                 ),
+                child: const ContactsRequestsButton(),
+              ),
             ],
           ),
           emptyLabel: filtered
@@ -1175,9 +1157,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
               style: context.textTheme.fieldLabel,
             ),
             AxiTextFormField(
-              variant: context.designMode.isRefined
-                  ? AxiInputVariant.outlined
-                  : AxiInputVariant.ghost,
               semanticsLabel: l10n.contactsDisplayNameLabel,
               enabled: !busy,
               textInputAction: TextInputAction.done,
@@ -1327,14 +1306,12 @@ class _ContactDetailsSheet extends StatelessWidget {
                         contact: currentContact,
                         blocked: contactBlocked,
                       ),
-                      if (context.designMode.isRefined) ...[
-                        SizedBox(height: spacing.m),
-                        _ContactDetailsActions(
-                          contact: currentContact,
-                          emailEnabled: emailEnabled,
-                          group: _ContactDetailsActionGroup.messaging,
-                        ),
-                      ],
+                      SizedBox(height: spacing.m),
+                      _ContactDetailsActions(
+                        contact: currentContact,
+                        emailEnabled: emailEnabled,
+                        group: _ContactDetailsActionGroup.messaging,
+                      ),
                       if (detailRows.isNotEmpty) ...[
                         SizedBox(height: spacing.m),
                         _ContactDetailsInfoCard(
@@ -2114,9 +2091,7 @@ class _ContactRuleButtonLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       _contactFolderRuleActionLabel(context.l10n, contact),
-      textAlign: context.designMode.isRefined
-          ? TextAlign.start
-          : TextAlign.center,
+      textAlign: TextAlign.start,
     );
   }
 }
@@ -2389,55 +2364,17 @@ class _ContactDetailsActions extends StatelessWidget {
             ),
           ],
         ],
-        _ContactDetailsActionGroup.primary when context.designMode.isRefined =>
-          [
-            AxiListButton(
-              loading:
-                  contactsState.isContactActionLoading(
-                    action: ContactActionType.favorite,
-                    address: addressKey,
-                  ) ||
-                  contactsState.isContactActionLoading(
-                    action: ContactActionType.unfavorite,
-                    address: addressKey,
-                  ),
-              disabledReason: context.contactOfflineReason,
-              onPressed: disabled || !context.canEditSynced
-                  ? null
-                  : () => context.read<ContactsCubit>().setFavorited(
-                      contact: contact,
-                      favorited: !contact.favorited,
-                    ),
-              leading: Icon(
-                contact.favorited ? LucideIcons.starOff : LucideIcons.star,
-              ),
-              child: Text(
-                contact.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
-              ),
-            ),
-            AxiListButton(
-              loading: isRenaming,
-              disabledReason: context.contactOfflineReason,
-              onPressed: disabled || !context.canEditSynced
-                  ? null
-                  : () => _renameContact(context),
-              leading: const Icon(LucideIcons.pencil),
-              trailing: const Icon(LucideIcons.chevronRight),
-              child: Text(l10n.commonRename),
-            ),
-            AxiListButton(
-              disabledReason: context.contactOfflineReason,
-              onPressed: disabled || !context.canEditSynced
-                  ? null
-                  : () => _showFolderRule(context),
-              leading: const Icon(LucideIcons.folder),
-              trailing: const Icon(LucideIcons.chevronRight),
-              child: _ContactRuleButtonLabel(contact: contact),
-            ),
-          ],
         _ContactDetailsActionGroup.primary => [
-          AxiButton.outline(
-            widthBehavior: AxiButtonWidth.expand,
+          AxiListButton(
+            loading:
+                contactsState.isContactActionLoading(
+                  action: ContactActionType.favorite,
+                  address: addressKey,
+                ) ||
+                contactsState.isContactActionLoading(
+                  action: ContactActionType.unfavorite,
+                  address: addressKey,
+                ),
             disabledReason: context.contactOfflineReason,
             onPressed: disabled || !context.canEditSynced
                 ? null
@@ -2452,79 +2389,33 @@ class _ContactDetailsActions extends StatelessWidget {
               contact.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
             ),
           ),
-          SizedBox(height: spacing.s),
-          AxiButton.outline(
-            widthBehavior: AxiButtonWidth.expand,
+          AxiListButton(
             loading: isRenaming,
             disabledReason: context.contactOfflineReason,
             onPressed: disabled || !context.canEditSynced
                 ? null
                 : () => _renameContact(context),
             leading: const Icon(LucideIcons.pencil),
+            trailing: const Icon(LucideIcons.chevronRight),
             child: Text(l10n.commonRename),
           ),
-          SizedBox(height: spacing.s),
-          AxiButton.outline(
-            widthBehavior: AxiButtonWidth.expand,
+          AxiListButton(
             disabledReason: context.contactOfflineReason,
             onPressed: disabled || !context.canEditSynced
                 ? null
                 : () => _showFolderRule(context),
             leading: const Icon(LucideIcons.folder),
+            trailing: const Icon(LucideIcons.chevronRight),
             child: _ContactRuleButtonLabel(contact: contact),
           ),
-          if (normalizedAddressValue(contact.address) != null) ...[
-            SizedBox(height: spacing.s),
-            AxiButton.outline(
-              widthBehavior: AxiButtonWidth.expand,
-              onPressed: disabled ? null : () => _openChat(context),
-              child: Text(l10n.commonOpen),
-            ),
-          ],
-          if (normalizedAddressValue(contact.address) != null) ...[
-            SizedBox(height: spacing.s),
-            AxiButton.outline(
-              widthBehavior: AxiButtonWidth.expand,
-              onPressed: disabled ? null : () => _compose(context),
-              child: Text(l10n.draftCompose),
-            ),
-          ],
         ],
-        _ContactDetailsActionGroup.destructive
-            when context.designMode.isRefined =>
-          [
-            if (contact.hasXmppRoster || contact.hasEmailContact)
-              AxiListButton(
-                variant: contactBlocked
-                    ? AxiButtonVariant.ghost
-                    : AxiButtonVariant.destructiveGhost,
-                loading: blockOperationInFlight,
-                disabledReason: blockUnavailable
-                    ? l10n.conversationAccountUnavailable
-                    : null,
-                onPressed: blockAction,
-                leading: Icon(
-                  contactBlocked ? LucideIcons.userCheck : LucideIcons.userX,
-                ),
-                child: Text(blockLabel),
-              ),
-            if (contact.hasPrivateContact ||
-                contact.hasXmppRoster ||
-                contact.hasEmailContact)
-              AxiListButton.destructiveGhost(
-                loading: isRemoving,
-                disabledReason: context.contactOfflineReason,
-                onPressed: disabled || !context.canEditSynced
-                    ? null
-                    : () => _removeContact(context),
-                leading: const Icon(LucideIcons.userMinus),
-                child: Text(l10n.contactsRemoveContactLabel),
-              ),
-          ],
+
         _ContactDetailsActionGroup.destructive => [
           if (contact.hasXmppRoster || contact.hasEmailContact)
-            AxiButton.destructive(
-              widthBehavior: AxiButtonWidth.expand,
+            AxiListButton(
+              variant: contactBlocked
+                  ? AxiButtonVariant.ghost
+                  : AxiButtonVariant.destructiveGhost,
               loading: blockOperationInFlight,
               disabledReason: blockUnavailable
                   ? l10n.conversationAccountUnavailable
@@ -2535,21 +2426,16 @@ class _ContactDetailsActions extends StatelessWidget {
               ),
               child: Text(blockLabel),
             ),
-          if ((contact.hasXmppRoster || contact.hasEmailContact) &&
-              (contact.hasPrivateContact ||
-                  contact.hasXmppRoster ||
-                  contact.hasEmailContact))
-            SizedBox(height: spacing.s),
           if (contact.hasPrivateContact ||
               contact.hasXmppRoster ||
               contact.hasEmailContact)
-            AxiButton.destructive(
-              widthBehavior: AxiButtonWidth.expand,
+            AxiListButton.destructiveGhost(
               loading: isRemoving,
               disabledReason: context.contactOfflineReason,
               onPressed: disabled || !context.canEditSynced
                   ? null
                   : () => _removeContact(context),
+              leading: const Icon(LucideIcons.userMinus),
               child: Text(l10n.contactsRemoveContactLabel),
             ),
         ],
@@ -2685,7 +2571,7 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
             textInputAction: widget.kind == ContactDetailFieldKind.address
                 ? TextInputAction.newline
                 : TextInputAction.done,
-            placeholder: Text(_contactDetailFieldLabel(l10n, widget.kind)),
+
             onSubmitted: _save != null
                 ? null
                 : (_) {

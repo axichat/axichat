@@ -277,9 +277,7 @@ class _ChatCalendarWidgetState
               ),
             AxiMenuAction(
               key: 'toggle-completed',
-              sectionLabel: context.designMode.isRefined
-                  ? context.l10n.calendarActions
-                  : null,
+              sectionLabel: context.l10n.calendarActions,
               icon: settings.hideCompletedScheduled
                   ? Icons.visibility
                   : Icons.visibility_off,

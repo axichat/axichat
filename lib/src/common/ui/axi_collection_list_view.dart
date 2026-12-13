@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -215,7 +214,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
       revealItem: _revealItem,
       emptyLabel: widget.emptyLabel,
       child: widget.itemKeys.isEmpty
-          ? context.designMode.isRefined && widget.footer == null
+          ? widget.footer == null
                 ? SliverFillRemaining(
                     hasScrollBody: false,
                     child: widget.empty ?? const SizedBox.shrink(),

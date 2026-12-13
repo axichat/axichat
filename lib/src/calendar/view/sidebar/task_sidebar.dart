@@ -4318,40 +4318,16 @@ class _SelectionTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.designMode.isRefined) {
-      return TaskTextField(
-        controller: controller,
-        labelText: label,
-        hintText: hint,
-        enabled: enabled,
-        minLines: minLines,
-        maxLines: maxLines,
-        textInputAction: textInputAction,
-        onChanged: onChanged,
-        variant: AxiInputVariant.outlined,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: context.textTheme.labelSm.strong.copyWith(
-            color: calendarSubtitleColor,
-            letterSpacing: 0.6,
-          ),
-        ),
-        SizedBox(height: context.spacing.xs),
-        TaskTextField(
-          controller: controller,
-          hintText: hint,
-          enabled: enabled,
-          minLines: minLines,
-          maxLines: maxLines,
-          textInputAction: textInputAction,
-          onChanged: onChanged,
-        ),
-      ],
+    return TaskTextField(
+      controller: controller,
+      labelText: label,
+      hintText: hint,
+      enabled: enabled,
+      minLines: minLines,
+      maxLines: maxLines,
+      textInputAction: textInputAction,
+      onChanged: onChanged,
+      variant: AxiInputVariant.outlined,
     );
   }
 }
@@ -4375,38 +4351,15 @@ class _SelectionLocationField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.designMode.isRefined) {
-      return TaskLocationField(
-        controller: controller,
-        labelText: label,
-        hintText: hint,
-        textCapitalization: TextCapitalization.words,
-        enabled: enabled,
-        onChanged: onChanged,
-        autocomplete: helper,
-        variant: AxiInputVariant.outlined,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: context.textTheme.labelSm.strong.copyWith(
-            color: calendarSubtitleColor,
-            letterSpacing: 0.6,
-          ),
-        ),
-        SizedBox(height: context.spacing.xs),
-        TaskLocationField(
-          controller: controller,
-          hintText: hint,
-          textCapitalization: TextCapitalization.words,
-          enabled: enabled,
-          onChanged: onChanged,
-          autocomplete: helper,
-        ),
-      ],
+    return TaskLocationField(
+      controller: controller,
+      labelText: label,
+      hintText: hint,
+      textCapitalization: TextCapitalization.words,
+      enabled: enabled,
+      onChanged: onChanged,
+      autocomplete: helper,
+      variant: AxiInputVariant.outlined,
     );
   }
 }
@@ -4959,9 +4912,7 @@ class _AddTaskSection extends StatelessWidget {
                           final bool enabled =
                               hasSidebarFormValues() && !isTaskFormActionLocked;
                           final button = AxiButton(
-                            variant: context.designMode.isRefined
-                                ? AxiButtonVariant.ghost
-                                : AxiButtonVariant.outline,
+                            variant: AxiButtonVariant.ghost,
                             onPressed: enabled ? onClearFieldsPressed : null,
                             child: Text(l10n.commonClear),
                           );
@@ -5304,9 +5255,9 @@ class _CollapsedAddTaskSection extends StatelessWidget {
         child: SizedBox(
           width: double.infinity,
           child: ConstrainedBox(
-            constraints: context.designMode.isRefined
-                ? BoxConstraints(minHeight: context.sizing.menuItemHeight)
-                : const BoxConstraints(),
+            constraints: BoxConstraints(
+              minHeight: context.sizing.menuItemHeight,
+            ),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               heightFactor: 1,
@@ -5914,11 +5865,7 @@ class _CollapsedTaskPreview extends StatelessWidget {
               : Text(
                   context.l10n.commonBulletLabel(tasks[index].title),
                   semanticsLabel: tasks[index].title,
-                  style: context.designMode.isRefined
-                      ? context.textTheme.compactBody
-                      : context.textTheme.label.copyWith(
-                          color: calendarSubtitleColor,
-                        ),
+                  style: context.textTheme.compactBody,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -6579,9 +6526,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
               return TaskTextFormField(
                 controller: widget.titleController,
                 focusNode: widget.titleFocusNode,
-                hintText: context.designMode.isRefined
-                    ? l10n.calendarTaskEntryHint
-                    : l10n.calendarTaskTitleHint,
+                hintText: l10n.calendarTaskEntryHint,
                 minLines: 1,
                 maxLines: null,
                 keyboardType: TextInputType.text,
@@ -6593,9 +6538,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                     : null,
                 validator: (title) =>
                     TaskTitleValidation.validate(title ?? '', l10n),
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
+                variant: AxiInputVariant.outlined,
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: context.spacing.m,
                   vertical: context.spacing.s,
@@ -7375,32 +7318,19 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                 }
               },
               onPointerCancel: (_) => _titleFocusedAtPointerDown = null,
-              child: context.designMode.isRefined
-                  ? AxiButton.primary(
-                      key: const ValueKey('calendar-main-add-task-button'),
-                      loading: widget.loading,
-                      onPressed: canAdd ? _submitFromButton : null,
-                      trailing: widget.loading
-                          ? null
-                          : const TaskEnterKeyIndicator(),
-                      child: Text(l10n.commonAdd),
-                    )
-                  : AxiIconButton(
-                      key: const ValueKey('calendar-main-add-task-button'),
-                      iconData: Icons.add,
-                      semanticLabel: l10n.commonAdd,
-                      tooltip: l10n.commonAdd,
-                      loading: widget.loading,
-                      onPressed: canAdd ? _submitFromButton : null,
-                    ),
+              child: AxiButton.primary(
+                key: const ValueKey('calendar-main-add-task-button'),
+                loading: widget.loading,
+                onPressed: canAdd ? _submitFromButton : null,
+                trailing: widget.loading ? null : const TaskEnterKeyIndicator(),
+                child: Text(l10n.commonAdd),
+              ),
             );
             final field = TaskTextFormField(
               key: const ValueKey('calendar-main-task-title-input'),
               controller: widget.controller,
               focusNode: widget.focusNode,
-              hintText: context.designMode.isRefined
-                  ? l10n.calendarTaskEntryHint
-                  : l10n.calendarTaskTitleHint,
+              hintText: l10n.calendarTaskEntryHint,
               minLines: 1,
               maxLines: null,
               keyboardType: TextInputType.text,
@@ -7415,22 +7345,16 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
               errorText: widget.autovalidateMode == AutovalidateMode.always
                   ? validationError
                   : null,
-              variant: context.designMode.isRefined
-                  ? AxiInputVariant.outlined
-                  : AxiInputVariant.ghost,
-              trailingAction: context.designMode.isRefined
-                  ? null
-                  : submitButton,
+              variant: AxiInputVariant.outlined,
+              trailingAction: null,
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 field,
                 TaskFieldCharacterHint(controller: widget.controller),
-                if (context.designMode.isRefined) ...[
-                  SizedBox(height: context.spacing.s),
-                  submitButton,
-                ],
+                SizedBox(height: context.spacing.s),
+                submitButton,
               ],
             );
           },
@@ -7476,31 +7400,11 @@ class _AdvancedToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    if (context.designMode.isRefined) {
-      return AxiDisclosureButton(
-        label: l10n.calendarAdvancedLabel,
-        expanded: uiState.showAdvancedOptions,
-        onPressed: onPressed,
-      );
-    }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: AxiButton.ghost(
-        size: AxiButtonSize.sm,
-        onPressed: onPressed,
-        padding: EdgeInsets.symmetric(vertical: context.spacing.s),
-        leading: Icon(
-          uiState.showAdvancedOptions ? Icons.expand_less : Icons.expand_more,
-          size: context.sizing.menuItemIconSize,
-          color: context.colorScheme.mutedForeground,
-        ),
-        child: Text(
-          l10n.calendarAdvancedLabel,
-          style: context.textTheme.label.copyWith(
-            color: context.colorScheme.mutedForeground,
-          ),
-        ),
-      ),
+
+    return AxiDisclosureButton(
+      label: l10n.calendarAdvancedLabel,
+      expanded: uiState.showAdvancedOptions,
+      onPressed: onPressed,
     );
   }
 }
@@ -7674,32 +7578,20 @@ class _AdvancedOptions extends StatelessWidget {
             children: [
               TaskDescriptionField(
                 controller: descriptionController,
-                labelText: context.designMode.isRefined
-                    ? l10n.calendarDescriptionLabel
-                    : null,
-                hintText: context.designMode.isRefined
-                    ? ''
-                    : l10n.calendarDescriptionHint,
+                labelText: l10n.calendarDescriptionLabel,
+                hintText: '',
                 validator: (value) =>
                     TaskTitleValidation.validateDescription(value, l10n),
                 minLines: 2,
                 maxLines: 4,
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
+                variant: AxiInputVariant.outlined,
               ),
               SizedBox(height: context.spacing.m),
               TaskLocationField(
                 controller: locationController,
-                labelText: context.designMode.isRefined
-                    ? l10n.calendarLocationLabel
-                    : null,
-                hintText: context.designMode.isRefined
-                    ? ''
-                    : l10n.calendarLocationHint,
-                variant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : AxiInputVariant.ghost,
+                labelText: l10n.calendarLocationLabel,
+                hintText: '',
+                variant: AxiInputVariant.outlined,
                 autocomplete: locationHelper,
               ),
             ],

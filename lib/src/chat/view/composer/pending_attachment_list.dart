@@ -368,12 +368,8 @@ class _PendingFileAttachment extends StatelessWidget {
     final sizing = context.sizing;
     final borderRadius = BorderRadius.circular(context.radii.squircle);
     final isFailed = pending.status == PendingAttachmentStatus.failed;
-    final background = isFailed && !context.designMode.isRefined
-        ? colors.destructive
-        : colors.card;
-    final foreground = isFailed && !context.designMode.isRefined
-        ? colors.destructiveForeground
-        : colors.foreground;
+    final background = colors.card;
+    final foreground = colors.foreground;
     final borderColor = isFailed ? colors.destructive : colors.border;
     final sizeLabel = formatBytes(pending.attachment.sizeBytes, context.l10n);
     return Container(
@@ -418,9 +414,7 @@ class _PendingFileAttachment extends StatelessWidget {
                     Text(
                       sizeLabel,
                       style: context.textTheme.metadata.copyWith(
-                        color: isFailed && !context.designMode.isRefined
-                            ? foreground
-                            : colors.mutedForeground,
+                        color: colors.mutedForeground,
                       ),
                     ),
                     if (!isFailed &&
@@ -435,9 +429,7 @@ class _PendingFileAttachment extends StatelessWidget {
                     pending.errorMessage?.label(context.l10n) ??
                         context.l10n.chatAttachmentStatusFailed,
                     style: context.textTheme.metadata.copyWith(
-                      color: context.designMode.isRefined
-                          ? colors.destructive
-                          : foreground,
+                      color: colors.destructive,
                     ),
                   ),
               ],

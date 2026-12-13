@@ -103,13 +103,11 @@ class _AxiMoreState extends State<AxiMore> {
         controller: popoverController,
         anchor:
             widget.anchor ??
-            (context.designMode.isRefined
-                ? ShadAnchorAuto(
-                    targetAnchor: AlignmentDirectional.bottomEnd,
-                    followerAnchor: AlignmentDirectional.bottomStart,
-                    offset: Offset(0, context.spacing.xs),
-                  )
-                : null),
+            (ShadAnchorAuto(
+              targetAnchor: AlignmentDirectional.bottomEnd,
+              followerAnchor: AlignmentDirectional.bottomStart,
+              offset: Offset(0, context.spacing.xs),
+            )),
         preserveTextInputFocus: widget.preserveTextInputFocus,
         closeOnTapOutside: true,
         padding: EdgeInsets.zero,

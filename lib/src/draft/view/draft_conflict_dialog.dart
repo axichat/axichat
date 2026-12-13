@@ -234,11 +234,9 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
         context.l10n.draftConflictTitle,
         style: context.modalHeaderTextStyle,
       ),
-      description: context.designMode.isRefined
-          ? _error == null
-                ? null
-                : AxiErrorText(context.l10n.draftConflictUnavailable)
-          : Text(context.l10n.draftConflictDescription),
+      description: _error == null
+          ? null
+          : AxiErrorText(context.l10n.draftConflictUnavailable),
       actions: [
         AxiModalDismissRegion(
           enabled: !_resolving,
@@ -252,44 +250,36 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
             child: Text(context.l10n.commonCancel),
           ),
         ),
-        if (context.designMode.isRefined)
-          AxiButton.primary(
-            loading: _resolving,
-            onPressed: !_resolving && _selectedVersion != null
-                ? () => _resolve(_selectedVersion!)
-                : null,
-            child: Text(context.l10n.draftConflictKeepVersion),
-          ),
+        AxiButton.primary(
+          loading: _resolving,
+          onPressed: !_resolving && _selectedVersion != null
+              ? () => _resolve(_selectedVersion!)
+              : null,
+          child: Text(context.l10n.draftConflictKeepVersion),
+        ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (context.designMode.isRefined) ...[
-            Text(
-              context.l10n.draftConflictDescription,
-              style: context.textTheme.muted,
-            ),
-            SizedBox(height: spacing.m),
-          ],
+          Text(
+            context.l10n.draftConflictDescription,
+            style: context.textTheme.muted,
+          ),
+          SizedBox(height: spacing.m),
           for (final value in widget.heads) ...[
             AxiListButton(
-              selected:
-                  context.designMode.isRefined && _selectedVersion == value,
+              selected: _selectedVersion == value,
               onPressed: _resolving
                   ? null
                   : () {
-                      if (context.designMode.isRefined) {
-                        setState(() => _selectedVersion = value);
-                      } else {
-                        _resolve(value);
-                      }
+                      setState(() => _selectedVersion = value);
                     },
               semanticLabel: _DraftConflictValueContent.semanticLabel(
                 context,
                 value,
               ),
               trailing: Icon(
-                context.designMode.isRefined && _selectedVersion != value
+                _selectedVersion != value
                     ? Icons.radio_button_unchecked
                     : Icons.check_rounded,
                 size: context.sizing.menuItemIconSize,
@@ -297,13 +287,6 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
               child: _DraftConflictValueContent(value: value),
             ),
             if (value != widget.heads.last) SizedBox(height: spacing.xs),
-          ],
-          if (_error != null && !context.designMode.isRefined) ...[
-            SizedBox(height: spacing.s),
-            AxiErrorText(switch (_error!) {
-              _DraftConflictDialogError.unavailable =>
-                context.l10n.draftConflictUnavailable,
-            }),
           ],
         ],
       ),

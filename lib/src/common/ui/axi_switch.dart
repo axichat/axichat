@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiSwitch extends StatelessWidget {
   const AxiSwitch({
@@ -29,17 +28,6 @@ class AxiSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.designMode.isRefined) {
-      return ShadSwitch(
-        value: value,
-        onChanged: onChanged,
-        enabled: enabled,
-        label: label,
-        sublabel: sublabel,
-        focusNode: focusNode,
-        checkedTrackColor: checkedTrackColor,
-      );
-    }
     final colors = context.colorScheme;
     final control = switch (EnvScope.of(context).platform) {
       TargetPlatform.iOS => CupertinoSwitch(

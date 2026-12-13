@@ -372,9 +372,7 @@ class _ChatTileSlot extends StatelessWidget {
         horizontalPadding,
         textScaler.scale(spacing.xs),
         horizontalPadding,
-        textScaler.scale(
-          context.designMode.isRefined ? spacing.xs : spacing.xs + spacing.xxs,
-        ),
+        textScaler.scale(spacing.xs),
       ),
       child: ChatListTile(
         item: chat,
@@ -400,17 +398,11 @@ class _GroupChatTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     return _ChatTitleText(
       title: title,
       favorited: favorited,
       group: true,
-      style: context.designMode.isRefined
-          ? context.textTheme.chatTitle
-          : context.textTheme.small.copyWith(
-              color: colors.foreground,
-              fontWeight: FontWeight.w700,
-            ),
+      style: context.textTheme.chatTitle,
     );
   }
 }
@@ -434,12 +426,7 @@ class _VerifiedChatTitle extends StatelessWidget {
           child: _ChatTitleText(
             title: title,
             favorited: favorited,
-            style: context.designMode.isRefined
-                ? context.textTheme.chatTitle
-                : context.textTheme.small.copyWith(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
+            style: context.textTheme.chatTitle,
           ),
         ),
         SizedBox(width: spacing.xs),
@@ -501,11 +488,7 @@ class _EmailChatTitle extends StatelessWidget {
           child: _ChatTitleText(
             title: title,
             favorited: chat.favorited,
-            style: context.designMode.isRefined
-                ? context.textTheme.chatTitle
-                : context.textTheme.small.strong.copyWith(
-                    color: colors.foreground,
-                  ),
+            style: context.textTheme.chatTitle,
           ),
         ),
       ],
@@ -1298,7 +1281,6 @@ class _ChatListTileState extends State<ChatListTile>
               textScaler.scale(1);
     final selectionActive = widget.selectionActive;
     final isSelected = widget.isSelected;
-    final isOpen = widget.isOpen;
     final bool operationPending = _pendingOperation != null;
 
     final brightness = context.brightness;
@@ -1380,12 +1362,12 @@ class _ChatListTileState extends State<ChatListTile>
         maxWidth: scaled(sizing.iconButtonTapTarget),
         maxHeight: scaled(sizing.iconButtonTapTarget),
       ),
-      selected: isSelected || (!context.designMode.isRefined && isOpen),
+      selected: isSelected,
       paintSurface: false,
       showFocusIndicator: false,
       contentPadding: tilePadding,
       minTileHeight: scaled(sizing.chatTileMinHeight),
-      minVerticalPadding: context.designMode.isRefined ? spacing.xs : null,
+      minVerticalPadding: spacing.xs,
       horizontalTitleGap: isEmailChatRow ? null : scaled(spacing.s),
       tapBounce: false,
       leading: isEmailChatRow
@@ -1412,11 +1394,9 @@ class _ChatListTileState extends State<ChatListTile>
               : _ChatTitleText(
                   title: displayName,
                   favorited: item.favorited,
-                  style: context.designMode.isRefined
-                      ? (showUnreadBadge
-                            ? context.textTheme.chatTitleUnread
-                            : context.textTheme.chatTitle)
-                      : context.textTheme.small.strong,
+                  style: (showUnreadBadge
+                      ? context.textTheme.chatTitleUnread
+                      : context.textTheme.chatTitle),
                 ),
         ),
       ),
@@ -1480,10 +1460,8 @@ class _ChatListTileState extends State<ChatListTile>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          final inset = scaled(iconCutoutDepth);
-          final bodyWidth = (maxWidth - inset).clamp(0.0, maxWidth);
           return SizedBox(
-            width: context.designMode.isRefined ? maxWidth : bodyWidth,
+            width: maxWidth,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

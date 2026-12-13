@@ -158,7 +158,7 @@ class _AxiToasterState extends State<ShadToaster>
     if (front == null ||
         !front.shown ||
         front.remaining == null ||
-        (front.expanded && context.designMode.isRefined) ||
+        (front.expanded) ||
         _accessibleNavigation ||
         _heldPointers.isNotEmpty ||
         _focusNode.hasFocus ||
@@ -374,16 +374,10 @@ class _ToastCardStack extends StatelessWidget {
         .toList();
     final selectedIndex = selected == null ? -1 : entries.indexOf(selected!);
     return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: context.designMode.isRefined
-            ? context.sizing.toastMaxWidth
-            : context.sizing.dialogMaxWidth,
-      ),
+      constraints: BoxConstraints(maxWidth: context.sizing.toastMaxWidth),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: context.designMode.isRefined
-            ? CrossAxisAlignment.stretch
-            : CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(
             child: Padding(
@@ -430,7 +424,7 @@ class _ToastCardStack extends StatelessWidget {
               ),
             ),
           ),
-          if (entries.length > 1 && context.designMode.isRefined) ...[
+          if (entries.length > 1) ...[
             SizedBox(height: context.spacing.s),
             Align(
               alignment: AlignmentDirectional.centerEnd,

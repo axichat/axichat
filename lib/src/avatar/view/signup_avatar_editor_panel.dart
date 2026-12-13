@@ -227,9 +227,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
         : (_lastPreviewBytes?.isNotEmpty == true ? _lastPreviewBytes : null);
     final previewSize = sizing.iconButtonTapTarget * 1.5;
     final buttonWidthBehavior = AxiButtonWidth.expand;
-    final buttonSize = context.designMode.isRefined
-        ? AxiButtonSize.regular
-        : AxiButtonSize.sm;
+    final buttonSize = AxiButtonSize.regular;
     Widget preview = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -317,11 +315,9 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           )
         : preview;
 
-    return context.designMode.isRefined
-        ? AxiModalSurface(
-            padding: EdgeInsets.all(spacing.m),
-            child: previewAndCrop,
-          )
-        : ShadCard(padding: EdgeInsets.all(spacing.m), child: previewAndCrop);
+    return AxiModalSurface(
+      padding: EdgeInsets.all(spacing.m),
+      child: previewAndCrop,
+    );
   }
 }

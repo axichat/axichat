@@ -36,39 +36,14 @@ class AccountTileHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final address = accountJid;
     if (address == null) return title;
-    if (context.designMode.isRefined) {
-      return AxiAdaptiveRow(
-        wrapWhenBothLong: true,
-        leading: title,
-        trailing: AccountAddressLabel(
-          address: address,
-          triggerMode: accountTooltipTrigger,
-        ),
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: title),
-        SizedBox(width: context.spacing.s),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: AxiTooltip(
-              triggerMode: accountTooltipTrigger,
-              builder: (context) =>
-                  Text(context.l10n.chatsLinkedThrough(address)),
-              child: Text(
-                context.l10n.chatsThruAccount(address),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                semanticsLabel: context.l10n.chatsLinkedThrough(address),
-                style: context.textTheme.muted,
-              ),
-            ),
-          ),
-        ),
-      ],
+
+    return AxiAdaptiveRow(
+      wrapWhenBothLong: true,
+      leading: title,
+      trailing: AccountAddressLabel(
+        address: address,
+        triggerMode: accountTooltipTrigger,
+      ),
     );
   }
 }
@@ -91,9 +66,7 @@ class AccountAddressLabel extends StatelessWidget {
       triggerMode: triggerMode,
       builder: (context) => Text(context.l10n.chatsAccountLabel(address)),
       child: Text(
-        context.designMode.isRefined
-            ? address
-            : context.l10n.chatsAccountLabel(address),
+        address,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: textAlign,

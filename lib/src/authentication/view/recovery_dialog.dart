@@ -775,9 +775,6 @@ class _RecoveryUsernameFields extends StatelessWidget {
       children: [
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
-          variant: context.designMode.isRefined
-              ? AxiInputVariant.outlined
-              : AxiInputVariant.ghost,
           autofocus: autofocus,
           key: const ValueKey('recovery-username-field'),
           focusNode: focusNode,
@@ -788,9 +785,7 @@ class _RecoveryUsernameFields extends StatelessWidget {
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           label: context.l10n.authUsername,
-          placeholder: context.designMode.isRefined
-              ? null
-              : Text(context.l10n.authUsername),
+
           trailing: const _RecoveryAxiImSuffix(),
           validator: (text) {
             final value = text.trim();
@@ -859,9 +854,6 @@ class _RecoveryEmailFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
-          variant: context.designMode.isRefined
-              ? AxiInputVariant.outlined
-              : AxiInputVariant.ghost,
           focusNode: emailFocusNode,
           autofocus: autofocus && usernameController.text.trim().isNotEmpty,
           autocorrect: false,
@@ -871,9 +863,7 @@ class _RecoveryEmailFields extends StatelessWidget {
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           label: context.l10n.recoveryEmailTitle,
-          placeholder: context.designMode.isRefined
-              ? null
-              : Text(context.l10n.recoveryEmailPlaceholder),
+
           validator: (text) {
             if (text.trim().isEmpty) {
               return context.l10n.recoveryEmailRequired;

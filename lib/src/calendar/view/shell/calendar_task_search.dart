@@ -385,6 +385,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             TaskTextField(
+                              variant: AxiInputVariant.ghost,
                               controller: _queryController,
                               focusNode: _queryFocusNode,
                               hintText: l10n.calendarTaskSearchTitle,

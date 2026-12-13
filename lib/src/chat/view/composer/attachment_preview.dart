@@ -1282,24 +1282,15 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                   ? null
                   : AxiIconButton.ghost(
                       iconData: LucideIcons.eye,
-                      icon: context.designMode.isRefined
-                          ? Icon(
-                              LucideIcons.eye,
-                              color: context.chatTheme.mediaForeground,
-                              size: context.sizing.iconButtonIconSize,
-                              shadows:
-                                  context.textTheme.attachmentMetadata.shadows,
-                            )
-                          : null,
-                      color: context.designMode.isRefined
-                          ? context.chatTheme.mediaForeground
-                          : null,
-                      hoverColor: context.designMode.isRefined
-                          ? context.chatTheme.mediaForeground
-                          : null,
-                      pressedColor: context.designMode.isRefined
-                          ? context.chatTheme.mediaForeground
-                          : null,
+                      icon: Icon(
+                        LucideIcons.eye,
+                        color: context.chatTheme.mediaForeground,
+                        size: context.sizing.iconButtonIconSize,
+                        shadows: context.textTheme.attachmentMetadata.shadows,
+                      ),
+                      color: context.chatTheme.mediaForeground,
+                      hoverColor: context.chatTheme.mediaForeground,
+                      pressedColor: context.chatTheme.mediaForeground,
                       semanticLabel: context.l10n.chatAttachmentPreview,
                       tooltip: context.l10n.chatAttachmentPreview,
                       onPressed:
@@ -1602,7 +1593,7 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
         ),
       );
     }
-    if (context.designMode.isRefined && !galleryTapMode) {
+    if (!galleryTapMode) {
       return _AttachmentSurface(
         child: Semantics(
           liveRegion: true,
@@ -1682,12 +1673,7 @@ class _ImageAttachmentFrame extends StatelessWidget {
               };
         return _AttachmentMediaFrame(
           targetWidth: targetWidth,
-          aspectRatio:
-              galleryLayout == null &&
-                  galleryTapMode &&
-                  !context.designMode.isRefined
-              ? aspectRatio
-              : null,
+          aspectRatio: null,
           child: builder(
             context,
             aspectRatio: aspectRatio,
@@ -2829,8 +2815,7 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
         );
         final double minimumPreviewWidth = math.max(
           _attachmentMetadataOverlayMinWidth(context),
-          actionRowMinWidth +
-              (context.designMode.isRefined ? spacing.s * 2 : 0),
+          actionRowMinWidth + (spacing.s * 2),
         );
         final double metadataHeight = messageDetails.isEmpty
             ? sizing.attachmentPreviewMetadataHeight
@@ -2955,7 +2940,7 @@ class _ImageAttachmentPreviewFooter extends StatelessWidget {
         ),
       ],
     );
-    if (!context.designMode.isRefined) return content;
+
     return AxiModalSurface(
       backgroundColor: ghostColors.background,
       borderColor: Colors.transparent,
@@ -3278,9 +3263,7 @@ class _FileAttachmentState extends State<_FileAttachment>
             : null,
       );
     }
-    final fileNameStyle = context.designMode.isRefined
-        ? context.textTheme.fieldLabel
-        : context.textTheme.small.copyWith(fontWeight: FontWeight.w600);
+    final fileNameStyle = context.textTheme.fieldLabel;
     if (!hasLocalFile &&
         widget.downloadDelegate != null &&
         !widget.galleryTapMode) {
@@ -3453,15 +3436,9 @@ class _FileAttachmentState extends State<_FileAttachment>
               ),
               Text(
                 sizeLabel,
-                maxLines: context.designMode.isRefined ? null : 1,
-                overflow: context.designMode.isRefined
-                    ? TextOverflow.clip
-                    : TextOverflow.ellipsis,
-                style: context.designMode.isRefined
-                    ? context.textTheme.metadata
-                    : context.textTheme.small.copyWith(
-                        color: colors.mutedForeground,
-                      ),
+                maxLines: null,
+                overflow: TextOverflow.clip,
+                style: context.textTheme.metadata,
               ),
               if (_error case final error?)
                 Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -4168,12 +4145,8 @@ class _RemoteImageAttachment extends StatelessWidget {
                         Expanded(
                           child: _AttachmentFileNameText(
                             filename: metadata.filename,
-                            maxLines: context.designMode.isRefined ? 2 : 1,
-                            style: context.designMode.isRefined
-                                ? context.textTheme.fieldLabel
-                                : context.textTheme.small.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                            maxLines: 2,
+                            style: context.textTheme.fieldLabel,
                           ),
                         ),
                       ],
@@ -4182,11 +4155,7 @@ class _RemoteImageAttachment extends StatelessWidget {
                       sizeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.designMode.isRefined
-                          ? context.textTheme.metadata
-                          : context.textTheme.small.copyWith(
-                              color: colors.mutedForeground,
-                            ),
+                      style: context.textTheme.metadata,
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -4298,12 +4267,8 @@ class _RemoteVideoAttachment extends StatelessWidget {
                         Expanded(
                           child: _AttachmentFileNameText(
                             filename: metadata.filename,
-                            maxLines: context.designMode.isRefined ? 2 : 1,
-                            style: context.designMode.isRefined
-                                ? context.textTheme.fieldLabel
-                                : context.textTheme.small.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                            maxLines: 2,
+                            style: context.textTheme.fieldLabel,
                           ),
                         ),
                       ],
@@ -4312,11 +4277,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
                       sizeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.designMode.isRefined
-                          ? context.textTheme.metadata
-                          : context.textTheme.small.copyWith(
-                              color: colors.mutedForeground,
-                            ),
+                      style: context.textTheme.metadata,
                     ),
                     if (error case final message?)
                       Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -4422,8 +4383,7 @@ class _AttachmentTimelineDetails extends StatelessWidget {
     if (details.isEmpty) {
       return const SizedBox.shrink();
     }
-    if (context.designMode.isRefined &&
-        _AttachmentSurfaceScope.maybeOf(context)?.galleryTapMode == true) {
+    if (_AttachmentSurfaceScope.maybeOf(context)?.galleryTapMode == true) {
       return Text.rich(
         TextSpan(children: details),
         style: context.textTheme.metadata,
@@ -4495,39 +4455,23 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
               ),
       );
     }
-    final curveDepth = spacing.m;
     final metadataSummary = _AttachmentMetadataSummary(
       metadata: metadata,
       hasLocalFile: hasLocalFile,
-      details: context.designMode.isRefined
-          ? _attachmentPreviewDetailsWithColor(
-              details,
-              context.chatTheme.mediaForeground,
-              sourceColor: colors.foreground,
-              fallbackStyle: context.textTheme.attachmentMetadata,
-            )
-          : details,
+      details: _attachmentPreviewDetailsWithColor(
+        details,
+        context.chatTheme.mediaForeground,
+        sourceColor: colors.foreground,
+        fallbackStyle: context.textTheme.attachmentMetadata,
+      ),
       detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-      foregroundColor: context.designMode.isRefined
-          ? context.chatTheme.mediaForeground
-          : colors.foreground,
-      supportingColor: context.designMode.isRefined
-          ? context.chatTheme.mediaForeground
-          : colors.foreground,
-      titleStyle: context.designMode.isRefined
-          ? context.textTheme.attachmentTitle
-          : null,
-      metadataStyle: context.designMode.isRefined
-          ? context.textTheme.attachmentMetadata
-          : null,
+      foregroundColor: context.chatTheme.mediaForeground,
+      supportingColor: context.chatTheme.mediaForeground,
+      titleStyle: context.textTheme.attachmentTitle,
+      metadataStyle: context.textTheme.attachmentMetadata,
     );
     final content = Padding(
-      padding: EdgeInsets.fromLTRB(
-        spacing.s,
-        context.designMode.isRefined ? spacing.s : spacing.l + curveDepth,
-        spacing.s,
-        spacing.s,
-      ),
+      padding: EdgeInsets.fromLTRB(spacing.s, spacing.s, spacing.s, spacing.s),
       child: trailing == null
           ? metadataSummary
           : Row(
@@ -4540,24 +4484,8 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
             ),
     );
     final caption = trailing == null ? IgnorePointer(child: content) : content;
-    if (context.designMode.isRefined) {
-      return _AttachmentMediaLayers(media: media, vignette: caption);
-    }
-    return Stack(
-      fit: stackFit,
-      children: [
-        media,
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: CustomPaint(
-            painter: _AttachmentVignettePainter.themed(context),
-            child: caption,
-          ),
-        ),
-      ],
-    );
+
+    return _AttachmentMediaLayers(media: media, vignette: caption);
   }
 }
 
@@ -4570,16 +4498,12 @@ class _AttachmentVignettePainter extends CustomPainter {
 
   factory _AttachmentVignettePainter.themed(BuildContext context) =>
       _AttachmentVignettePainter(
-        topColor:
-            (context.designMode.isRefined
-                    ? context.chatTheme.mediaOverlay
-                    : context.colorScheme.card)
-                .withValues(alpha: context.motion.hiddenOpacity),
-        bottomColor:
-            (context.designMode.isRefined
-                    ? context.chatTheme.mediaOverlay
-                    : context.colorScheme.card)
-                .withValues(alpha: context.motion.attachmentVignetteOpacity),
+        topColor: (context.chatTheme.mediaOverlay).withValues(
+          alpha: context.motion.hiddenOpacity,
+        ),
+        bottomColor: (context.chatTheme.mediaOverlay).withValues(
+          alpha: context.motion.attachmentVignetteOpacity,
+        ),
         curveDepth: context.spacing.m,
       );
 
@@ -4704,54 +4628,27 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     );
     final resolvedForeground = foregroundColor ?? colors.foreground;
     final resolvedSupporting = supportingColor ?? colors.mutedForeground;
-    if (wrapDetails || context.designMode.isRefined) {
-      final supportingStyle = (metadataStyle ?? context.textTheme.metadata)
-          .copyWith(color: resolvedSupporting);
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing.xs,
-        children: [
-          _AttachmentFileNameText(
-            filename: metadata.filename,
-            maxLines: 2,
-            style: (titleStyle ?? context.textTheme.fieldLabel).copyWith(
-              color: resolvedForeground,
-            ),
-          ),
-          AttachmentCaptionDetails(
-            sizeLabel: sizeLabel,
-            details: details,
-            style: supportingStyle,
-            pendingLabel: pendingLabel,
-          ),
-        ],
-      );
-    }
+
+    final supportingStyle = (metadataStyle ?? context.textTheme.metadata)
+        .copyWith(color: resolvedSupporting);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: spacing.xxs,
+      spacing: spacing.xs,
       children: [
         _AttachmentFileNameText(
           filename: metadata.filename,
           maxLines: 2,
-          style: context.textTheme.small.copyWith(
+          style: (titleStyle ?? context.textTheme.fieldLabel).copyWith(
             color: resolvedForeground,
-            fontWeight: FontWeight.w600,
           ),
         ),
-        Text(
-          pendingLabel ?? sizeLabel,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.muted.copyWith(color: resolvedSupporting),
+        AttachmentCaptionDetails(
+          sizeLabel: sizeLabel,
+          details: details,
+          style: supportingStyle,
+          pendingLabel: pendingLabel,
         ),
-        if (details.isNotEmpty)
-          _AttachmentTimelineDetails(
-            details: details,
-            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          ),
       ],
     );
   }

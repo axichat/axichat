@@ -4,27 +4,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum UiDesignMode {
-  current,
-  refined;
-
-  bool get isRefined => this == refined;
-}
-
-class UiDesignTheme extends ThemeExtension<UiDesignTheme> {
-  const UiDesignTheme(this.mode);
-
-  final UiDesignMode mode;
-
-  @override
-  UiDesignTheme copyWith({UiDesignMode? mode}) =>
-      UiDesignTheme(mode ?? this.mode);
-
-  @override
-  UiDesignTheme lerp(UiDesignTheme? other, double t) =>
-      other == null || t < 0.5 ? this : other;
-}
-
 extension AxiSemanticTextTheme on ShadTextTheme {
   TextStyle get authTitle => custom['axi.authTitle'] ?? h3;
   TextStyle get pageTitle => custom['axi.pageTitle'] ?? h4;

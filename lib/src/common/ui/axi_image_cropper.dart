@@ -491,10 +491,7 @@ class _CropNumericFieldsState extends State<_CropNumericFields> {
           ])
             AxiTextFormField(
               controller: field.controller,
-              semanticsLabel: field.label,
-              description: ExcludeSemantics(
-                child: Text(field.label, style: context.textTheme.small),
-              ),
+              label: field.label,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
                 signed: true,

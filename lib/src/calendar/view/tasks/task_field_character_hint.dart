@@ -31,8 +31,7 @@ class TaskFieldCharacterHint extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) {
         final int length = TaskTitleValidation.characterCount(value.text);
-        if (context.designMode.isRefined &&
-            length < limit * _warningThreshold) {
+        if (length < limit * _warningThreshold) {
           return const SizedBox.shrink();
         }
         final bool overLimit = length > limit;

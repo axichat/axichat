@@ -1823,16 +1823,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                       explicitChildNodes: true,
                                       child: Column(
                                         children: [
-                                          if (context.designMode.isRefined)
-                                            Padding(
-                                              padding: EdgeInsets.all(
-                                                spacing.m,
-                                              ),
-                                              child:
-                                                  _AccessibilityMenuNavigation(
-                                                    state: state,
-                                                  ),
+                                          Padding(
+                                            padding: EdgeInsets.all(spacing.m),
+                                            child: _AccessibilityMenuNavigation(
+                                              state: state,
                                             ),
+                                          ),
                                           Expanded(
                                             child: LayoutBuilder(
                                               builder: (context, bodyConstraints) => Scrollbar(
@@ -2441,10 +2437,6 @@ class _AccessibilityActionContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!context.designMode.isRefined) ...[
-          _AccessibilityMenuNavigation(state: state),
-          SizedBox(height: spacing.s),
-        ],
         FocusTraversalOrder(
           order: legendOrder,
           child: _AccessibilityGroupMarker(
@@ -2653,59 +2645,29 @@ class _AccessibilityMenuHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final findShortcut = findActionShortcut(EnvScope.of(context).platform);
-    final escapeShortcutValue = escapeShortcut();
     final spacing = context.spacing;
-    if (context.designMode.isRefined) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (onBack != null) ...[
-                AxiIconButton.ghost(
-                  onPressed: onBack,
-                  iconData: Icons.arrow_back,
-                  semanticLabel: context.l10n.commonBack,
-                  tooltip: context.l10n.commonBack,
-                ),
-                SizedBox(width: spacing.s),
-              ],
-              Expanded(
-                child: Semantics(
-                  headingLevel: 1,
-                  child: Text(breadcrumb, style: context.textTheme.pageTitle),
-                ),
-              ),
-              SizedBox(width: spacing.s),
-              AxiIconButton.ghost(
-                onPressed: onClose,
-                iconData: Icons.close,
-                semanticLabel: context.l10n.commonClose,
-                tooltip: context.l10n.commonClose,
-              ),
-            ],
-          ),
-          if (breadcrumbs.length > 1) ...[
-            SizedBox(height: spacing.s),
-            _BreadcrumbChain(labels: breadcrumbs, onSelected: onCrumbSelected),
-          ],
-        ],
-      );
-    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            if (onBack != null)
+            if (onBack != null) ...[
               AxiIconButton.ghost(
                 onPressed: onBack,
                 iconData: Icons.arrow_back,
                 semanticLabel: context.l10n.commonBack,
                 tooltip: context.l10n.commonBack,
               ),
-            const Spacer(),
+              SizedBox(width: spacing.s),
+            ],
+            Expanded(
+              child: Semantics(
+                headingLevel: 1,
+                child: Text(breadcrumb, style: context.textTheme.pageTitle),
+              ),
+            ),
+            SizedBox(width: spacing.s),
             AxiIconButton.ghost(
               onPressed: onClose,
               iconData: Icons.close,
@@ -2714,32 +2676,10 @@ class _AccessibilityMenuHeader extends StatelessWidget {
             ),
           ],
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              headingLevel: 1,
-              child: Text(breadcrumb, style: context.textTheme.h3),
-            ),
-            SizedBox(height: spacing.xs),
-            if (breadcrumbs.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(bottom: spacing.xs),
-                child: _BreadcrumbChain(
-                  labels: breadcrumbs,
-                  onSelected: onCrumbSelected,
-                ),
-              ),
-            Wrap(
-              spacing: spacing.s,
-              runSpacing: spacing.xs,
-              children: [
-                ShortcutHint(shortcut: findShortcut, dense: true),
-                ShortcutHint(shortcut: escapeShortcutValue, dense: true),
-              ],
-            ),
-          ],
-        ),
+        if (breadcrumbs.length > 1) ...[
+          SizedBox(height: spacing.s),
+          _BreadcrumbChain(labels: breadcrumbs, onSelected: onCrumbSelected),
+        ],
       ],
     );
   }

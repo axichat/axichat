@@ -317,18 +317,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                         : UnknownSenderPolicy.requests,
                   ),
             ),
-            if (!context.designMode.isRefined) ...[
-              _SettingsActionButton(
-                iconData: LucideIcons.link,
-                label: context.l10n.profileConnectChatAccounts,
-                onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
-              ),
-              _SettingsActionButton(
-                iconData: LucideIcons.mailPlus,
-                label: context.l10n.profileConnectEmailAccounts,
-                onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
-              ),
-            ],
+
             _SettingsSectionHeader(
               focusNode: widget.anchors?.account,
               label: context.l10n.settingsSectionAccount,
@@ -1367,13 +1356,14 @@ class _EmailSenderDisplayNameDialogState
           SizedBox(height: context.spacing.s),
           AxiTextFormField(
             controller: _controller,
+            label: l10n.contactsDisplayNameLabel,
             semanticsLabel: l10n.settingsEmailSenderDisplayName,
             readOnly: _submission != null,
             autofocus: false,
             keyboardType: TextInputType.name,
             textInputAction: TextInputAction.done,
             maxLines: 1,
-            placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
+
             onSubmitted: (_) {
               if (_submission == null) {
                 _save();
@@ -2541,6 +2531,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
               builder: (context, emailState) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: spacing.s,
                   children: [
                     AxiButton.primary(
                       leading: Icon(
@@ -2557,47 +2548,40 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                       child: Text(l10n.commonSend),
                     ),
                     if (widget.promptActionsVisible) ...[
-                      SizedBox(height: spacing.xs),
-                      Wrap(
-                        spacing: spacing.s,
-                        runSpacing: spacing.s,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          AxiButton.outline(
-                            busy: _pendingAction != null,
-                            onPressed:
+                      AxiButton.outline(
+                        busy: _pendingAction != null,
+                        onPressed:
+                            _pendingAction == null &&
+                                !emailState.sendStatus.isLoading
+                            ? _confirmAlreadyResponded
+                            : null,
+                        child: Text(l10n.profileFeedbackAlreadyResponded),
+                      ),
+                      AxiButton.ghost(
+                        busy: _pendingAction != null,
+                        onPressed:
+                            _pendingAction == null &&
+                                !emailState.sendStatus.isLoading
+                            ? _hide
+                            : null,
+                        child: Text(l10n.profileFeedbackHide),
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: IntrinsicWidth(
+                          child: AxiCheckboxFormField(
+                            initialValue: _dontAskAgain,
+                            enabled:
                                 _pendingAction == null &&
-                                    !emailState.sendStatus.isLoading
-                                ? _confirmAlreadyResponded
-                                : null,
-                            child: Text(l10n.profileFeedbackAlreadyResponded),
+                                !emailState.sendStatus.isLoading,
+                            inputLabel: Text(l10n.profileFeedbackDontAskAgain),
+                            onChanged: (value) {
+                              setState(() {
+                                _dontAskAgain = value;
+                              });
+                            },
                           ),
-                          AxiButton.ghost(
-                            busy: _pendingAction != null,
-                            onPressed:
-                                _pendingAction == null &&
-                                    !emailState.sendStatus.isLoading
-                                ? _hide
-                                : null,
-                            child: Text(l10n.profileFeedbackHide),
-                          ),
-                          IntrinsicWidth(
-                            child: AxiCheckboxFormField(
-                              initialValue: _dontAskAgain,
-                              enabled:
-                                  _pendingAction == null &&
-                                  !emailState.sendStatus.isLoading,
-                              inputLabel: Text(
-                                l10n.profileFeedbackDontAskAgain,
-                              ),
-                              onChanged: (value) {
-                                setState(() {
-                                  _dontAskAgain = value;
-                                });
-                              },
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ],

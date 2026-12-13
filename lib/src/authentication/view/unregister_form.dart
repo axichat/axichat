@@ -81,33 +81,23 @@ class _UnregisterFormState extends State<UnregisterForm> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: context.designMode.isRefined
-                  ? context.sizing.authFormMaxWidth
-                  : double.infinity,
+              maxWidth: context.sizing.authFormMaxWidth,
             ),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: context.designMode.isRefined
-                    ? CrossAxisAlignment.stretch
-                    : CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Focus(
                     autofocus: true,
                     child: Semantics(
                       header: true,
                       child: Padding(
-                        padding: context.designMode.isRefined
-                            ? EdgeInsets.symmetric(horizontal: spacing.s)
-                            : EdgeInsets.zero,
+                        padding: EdgeInsets.symmetric(horizontal: spacing.s),
                         child: Text(
-                          context.designMode.isRefined
-                              ? context.l10n.profileDeleteAccount
-                              : UnregisterForm.title(context.l10n),
-                          style: context.designMode.isRefined
-                              ? context.textTheme.authTitle
-                              : context.textTheme.h3,
+                          context.l10n.profileDeleteAccount,
+                          style: context.textTheme.authTitle,
                         ),
                       ),
                     ),
@@ -127,27 +117,21 @@ class _UnregisterFormState extends State<UnregisterForm> {
                           )
                         : const SizedBox.shrink(),
                   ),
-                  if (context.designMode.isRefined) ...[
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: spacing.s),
-                      child: Text(
-                        context.l10n.authUnregisterConfirmMessage,
-                        style: context.textTheme.supporting,
-                      ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                    child: Text(
+                      context.l10n.authUnregisterConfirmMessage,
+                      style: context.textTheme.supporting,
                     ),
-                    SizedBox(height: spacing.m),
-                  ],
+                  ),
+                  SizedBox(height: spacing.m),
                   if (passwordWasSkipped)
                     Padding(
                       padding: unregisterFieldPadding,
                       child: Text(
                         context.l10n.authDeviceOnlyPasswordManagedDeleteHint,
-                        textAlign: context.designMode.isRefined
-                            ? TextAlign.start
-                            : TextAlign.center,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.supporting
-                            : context.textTheme.small,
+                        textAlign: TextAlign.start,
+                        style: context.textTheme.supporting,
                       ),
                     ),
                   if (state is AuthenticationUnregisterFailure)
@@ -155,9 +139,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                       padding: unregisterErrorPadding,
                       child: Text(
                         state.message.resolve(context.l10n),
-                        textAlign: context.designMode.isRefined
-                            ? TextAlign.start
-                            : TextAlign.center,
+                        textAlign: TextAlign.start,
                         style: context.textTheme.small.copyWith(
                           color: context.colorScheme.destructive,
                         ),
@@ -176,11 +158,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                         autofillHints: const [AutofillHints.password],
                       ),
                     ),
-                  SizedBox(
-                    height: context.designMode.isRefined
-                        ? spacing.l
-                        : spacing.s,
-                  ),
+                  SizedBox(height: spacing.l),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: spacing.s),
                     child: AxiButton.destructive(

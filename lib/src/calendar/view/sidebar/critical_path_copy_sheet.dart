@@ -83,9 +83,7 @@ class _CalendarCriticalPathCopyDecisionSheetState
     final l10n = context.l10n;
     final header = AxiSheetHeader(
       title: Text(l10n.chatCriticalPathCopyTitle),
-      subtitle: context.designMode.isRefined
-          ? null
-          : Text(l10n.chatCriticalPathCopySubtitle),
+      subtitle: null,
       onClose: () => Navigator.of(context).maybePop(),
     );
     return AxiSheetScaffold.scroll(
@@ -103,13 +101,11 @@ class _CalendarCriticalPathCopyDecisionSheetState
         children: const [],
       ),
       children: [
-        if (context.designMode.isRefined) ...[
-          Text(
-            l10n.chatCriticalPathCopySubtitle,
-            style: context.textTheme.supporting,
-          ),
-          SizedBox(height: context.spacing.m),
-        ],
+        Text(
+          l10n.chatCriticalPathCopySubtitle,
+          style: context.textTheme.supporting,
+        ),
+        SizedBox(height: context.spacing.m),
         _CriticalPathCopySectionLabel(
           text: l10n.chatCriticalPathCopyPreviewLabel,
         ),

@@ -34,7 +34,7 @@ class AxiOtpFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AxiTextFormField(
-    semanticsLabel: context.l10n.recoveryCodePlaceholder,
+    label: context.l10n.recoveryCodePlaceholder,
     controller: controller,
     focusNode: focusNode,
     autofocus: autofocus,
@@ -44,7 +44,6 @@ class AxiOtpFormField extends StatelessWidget {
     keyboardType: TextInputType.number,
     textInputAction: TextInputAction.done,
     autofillHints: const [AutofillHints.oneTimeCode],
-    placeholder: Text(context.l10n.recoveryCodePlaceholder),
     validator: (text) {
       if (text.trim().isEmpty) {
         return context.l10n.recoveryCodeRequired;

@@ -3,7 +3,6 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 export 'package:axichat/src/common/ui/focus_region.dart';
 export 'package:axichat/src/common/ui/axi_collection_focus.dart';
@@ -147,22 +146,10 @@ const interFontFamily = 'Inter';
 const interFontFallback = <String>[dmSansFontFamily, emojiFontFamily];
 
 extension ModalTypography on BuildContext {
-  TextStyle get modalHeaderTextStyle => designMode.isRefined
-      ? textTheme.sectionTitle
-      : ShadTheme.of(this).textTheme.large;
+  TextStyle get modalHeaderTextStyle => textTheme.sectionTitle;
 
   TextStyle get pageTitleTextStyle {
-    if (designMode.isRefined) return textTheme.pageTitle;
-    final theme = ShadTheme.of(this);
-    if (defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS) {
-      return theme.textTheme.h4.copyWith(color: theme.colorScheme.foreground);
-    }
-    return theme.textTheme.h4.copyWith(
-      fontFamily: interFontFamily,
-      fontFamilyFallback: interFontFallback,
-      color: theme.colorScheme.foreground,
-    );
+    return textTheme.pageTitle;
   }
 }
 

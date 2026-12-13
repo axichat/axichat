@@ -197,23 +197,12 @@ class _LoginFormState extends State<LoginForm> {
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;
         final showRecovery =
-            context.designMode.isRefined &&
-            state.config.isAxiImDomain &&
-            widget.onRecovery != null;
+            state.config.isAxiImDomain && widget.onRecovery != null;
         final spacing = context.spacing;
         final sizing = context.sizing;
-        final horizontalPadding = context.designMode.isRefined
-            ? EdgeInsets.zero
-            : EdgeInsets.symmetric(horizontal: spacing.s);
-        final errorPadding = EdgeInsets.fromLTRB(
-          context.designMode.isRefined ? 0 : spacing.s,
-          context.designMode.isRefined ? 0 : spacing.m,
-          context.designMode.isRefined ? 0 : spacing.s,
-          context.designMode.isRefined ? spacing.l : spacing.s,
-        );
-        final errorMessagePadding = context.designMode.isRefined
-            ? EdgeInsets.only(bottom: spacing.m)
-            : EdgeInsets.fromLTRB(spacing.s, spacing.s, spacing.s, spacing.m);
+        final horizontalPadding = EdgeInsets.zero;
+        final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, spacing.l);
+        final errorMessagePadding = EdgeInsets.only(bottom: spacing.m);
         final errorText = switch (state) {
           AuthenticationFailure(:final message) => message.resolve(
             context.l10n,
@@ -231,11 +220,7 @@ class _LoginFormState extends State<LoginForm> {
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: context.designMode.isRefined
-                      ? sizing.authFormMaxWidth
-                      : sizing.dialogMaxWidth,
-                ),
+                constraints: BoxConstraints(maxWidth: sizing.authFormMaxWidth),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -248,16 +233,12 @@ class _LoginFormState extends State<LoginForm> {
                       child: AxiSelectionArea(
                         child: Text(
                           context.l10n.authLogin,
-                          style: context.designMode.isRefined
-                              ? context.textTheme.authTitle
-                              : context.pageTitleTextStyle,
+                          style: context.textTheme.authTitle,
                         ),
                       ),
                     ),
                     Padding(
-                      padding:
-                          context.designMode.isRefined &&
-                              (errorText == null || errorText.isEmpty)
+                      padding: (errorText == null || errorText.isEmpty)
                           ? EdgeInsets.zero
                           : errorMessagePadding,
                       child: errorText == null || errorText.isEmpty
@@ -292,9 +273,7 @@ class _LoginFormState extends State<LoginForm> {
                                   textField: true,
                                   child: AxiTextFormField(
                                     key: loginUsernameKey,
-                                    variant: context.designMode.isRefined
-                                        ? AxiInputVariant.outlined
-                                        : AxiInputVariant.ghost,
+
                                     focusNode: _usernameFocusNode,
                                     autofocus: false,
                                     autocorrect: false,
@@ -313,9 +292,7 @@ class _LoginFormState extends State<LoginForm> {
                                       AutofillHints.username,
                                     ],
                                     label: context.l10n.authUsername,
-                                    placeholder: context.designMode.isRefined
-                                        ? null
-                                        : Text(context.l10n.authUsername),
+
                                     enabled: widget.enabled,
                                     readOnly: isBusy,
                                     controller: _jidTextController,
@@ -358,11 +335,7 @@ class _LoginFormState extends State<LoginForm> {
                               ),
                             ),
                           ),
-                          SizedBox(
-                            height: context.designMode.isRefined
-                                ? spacing.fieldGap
-                                : spacing.s,
-                          ),
+                          SizedBox(height: spacing.fieldGap),
                           FocusTraversalOrder(
                             order: const NumericFocusOrder(1),
                             child: Padding(
@@ -405,26 +378,18 @@ class _LoginFormState extends State<LoginForm> {
                         ),
                       ),
                     ],
-                    SizedBox(
-                      height: context.designMode.isRefined
-                          ? spacing.l
-                          : spacing.m,
-                    ),
+                    SizedBox(height: spacing.l),
                     Padding(
                       padding: horizontalPadding,
                       child: AxiCheckboxFormField(
                         key: _rememberMeFieldKey,
-                        alignment: context.designMode.isRefined
-                            ? AlignmentDirectional.centerStart
-                            : null,
+                        alignment: AlignmentDirectional.centerStart,
                         enabled: widget.enabled,
                         busy: isBusy,
                         initialValue: rememberMe,
                         inputLabel: Text(
                           context.l10n.authRememberMeLabel,
-                          style: context.designMode.isRefined
-                              ? context.textTheme.secondaryControl
-                              : null,
+                          style: context.textTheme.secondaryControl,
                         ),
                         onChanged: (value) async {
                           setState(() {
@@ -436,11 +401,7 @@ class _LoginFormState extends State<LoginForm> {
                         },
                       ),
                     ),
-                    SizedBox(
-                      height: context.designMode.isRefined
-                          ? spacing.s
-                          : spacing.l,
-                    ),
+                    SizedBox(height: spacing.s),
                     Padding(
                       padding: horizontalPadding,
                       child: AxiAnimatedSize(
@@ -461,8 +422,6 @@ class _LoginFormState extends State<LoginForm> {
                         ),
                       ),
                     ),
-                    if (!context.designMode.isRefined)
-                      SizedBox(height: spacing.m),
                   ],
                 ),
               ),

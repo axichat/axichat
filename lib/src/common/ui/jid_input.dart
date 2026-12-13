@@ -54,6 +54,7 @@ class JidInput extends StatelessWidget {
           AddressAutocompleteOptions(options: options, onSelected: onSelected),
       fieldViewBuilder: (context, controller, focus, selectHighlighted) {
         final input = AxiTextInput(
+          variant: AxiInputVariant.outlined,
           groupId: EditableText,
           semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
           controller: controller,
@@ -81,6 +82,13 @@ class JidInput extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            ExcludeSemantics(
+              child: Text(
+                context.l10n.linkedXmppAccountJidLabel,
+                style: context.textTheme.fieldLabel,
+              ),
+            ),
+            SizedBox(height: context.spacing.labelGap),
             input,
             if (errorText != null)
               Padding(

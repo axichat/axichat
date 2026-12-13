@@ -63,14 +63,8 @@ class _PasswordInputState extends State<PasswordInput> {
         widget.semanticsLabel ?? widget.placeholder ?? defaultLabel;
     final readOnly = !widget.enabled || widget.readOnly;
     return AxiTextFormField(
-      variant: context.designMode.isRefined
-          ? AxiInputVariant.outlined
-          : AxiInputVariant.ghost,
       semanticsLabel: semanticsLabel,
       label: widget.showLabel ? semanticsLabel : null,
-      placeholder: context.designMode.isRefined
-          ? null
-          : Text(widget.placeholder ?? defaultLabel),
       readOnly: readOnly,
       canRequestFocus: !readOnly,
       focusNode: widget.focusNode,
@@ -92,9 +86,7 @@ class _PasswordInputState extends State<PasswordInput> {
       trailing: AxiIconButton.ghost(
         semanticLabel: obscure ? l10n.authShowPassword : l10n.authHidePassword,
         tooltip: obscure ? l10n.authShowPassword : l10n.authHidePassword,
-        backgroundColor: context.designMode.isRefined
-            ? Colors.transparent
-            : context.colorScheme.muted,
+        backgroundColor: Colors.transparent,
         color: context.colorScheme.mutedForeground,
         borderColor: Colors.transparent,
         iconData: obscure ? LucideIcons.eyeOff : LucideIcons.eye,

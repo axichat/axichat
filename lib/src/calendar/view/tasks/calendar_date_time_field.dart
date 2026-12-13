@@ -702,9 +702,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   Widget build(BuildContext context) {
     final bool enabled = widget.enabled;
     final String placeholder = widget.placeholder.isEmpty
-        ? (context.designMode.isRefined
-              ? context.l10n.calendarSetDeadline
-              : context.l10n.calendarDeadlinePlaceholder)
+        ? (context.l10n.calendarSetDeadline)
         : widget.placeholder;
     final borderColor = _borderColor(widget.value);
     final backgroundColor = _backgroundColor(widget.value);
@@ -1257,9 +1255,7 @@ class _DeadlineNavigationButton extends StatelessWidget {
     final double buttonSize = context.sizing.buttonHeightRegular;
 
     return AxiIconButton.raw(
-      variant: context.designMode.isRefined
-          ? AxiIconButtonVariant.ghost
-          : AxiIconButtonVariant.outline,
+      variant: AxiIconButtonVariant.ghost,
       semanticLabel: semanticLabel,
       tooltip: semanticLabel,
       iconData: icon,
@@ -1436,9 +1432,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
     final today = CalendarDateInputClock.of(context).display(DateTime.now());
     final spacing = context.spacing;
-    final EdgeInsets datePadding = context.designMode.isRefined
-        ? EdgeInsets.zero
-        : AxiButtonSize.sm.padding(spacing);
+    final EdgeInsets datePadding = EdgeInsets.zero;
 
     final days = List<DateTime>.generate(
       DateTime.daysPerWeek * 6,
@@ -1449,9 +1443,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: spacing.s),
       child: CalendarDateGridViewport(
-        dateStyle: context.designMode.isRefined
-            ? context.textTheme.body
-            : context.textTheme.label,
+        dateStyle: context.textTheme.body,
         horizontalDatePadding: datePadding.horizontal,
         verticalDatePadding: datePadding.vertical,
         columnGap: spacing.xs,
@@ -1472,11 +1464,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                   child: Center(
                     child: Text(
                       weekdayLabels[i],
-                      style: context.designMode.isRefined
-                          ? context.textTheme.metadata
-                          : context.textTheme.labelSm.strong.copyWith(
-                              color: calendarTimeLabelColor,
-                            ),
+                      style: context.textTheme.metadata,
                     ),
                   ),
                 ),
@@ -1548,9 +1536,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                                           DateUtils.addDaysToDate(weekStart, 7),
                                         )
                                   ? AxiButtonVariant.secondary
-                                  : context.designMode.isRefined
-                                  ? AxiButtonVariant.ghost
-                                  : AxiButtonVariant.outline,
+                                  : AxiButtonVariant.ghost,
                               size: AxiButtonSize.regular,
                               padding: datePadding,
                               widthBehavior: AxiButtonWidth.expand,
@@ -1563,19 +1549,13 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                                     },
                               child: Text(
                                 '${date.day}',
-                                style: context.designMode.isRefined
-                                    ? context.textTheme.body.copyWith(
-                                        color: isSelected
-                                            ? context
-                                                  .colorScheme
-                                                  .primaryForeground
-                                            : isDisabled || date.month != month
-                                            ? context
-                                                  .colorScheme
-                                                  .mutedForeground
-                                            : context.colorScheme.foreground,
-                                      )
-                                    : null,
+                                style: context.textTheme.body.copyWith(
+                                  color: isSelected
+                                      ? context.colorScheme.primaryForeground
+                                      : isDisabled || date.month != month
+                                      ? context.colorScheme.mutedForeground
+                                      : context.colorScheme.foreground,
+                                ),
                               ),
                             ),
                           ),
@@ -1646,16 +1626,6 @@ class _DeadlineTimeSelectors extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!context.designMode.isRefined)
-            Text(
-              context.l10n.commonTimeLabel,
-              style: context.textTheme.labelSm.strong.copyWith(
-                color: calendarSubtitleColor,
-                letterSpacing: 0.3,
-              ),
-            ),
-          if (!context.designMode.isRefined)
-            SizedBox(height: context.spacing.s),
           Row(
             children: [
               Expanded(
@@ -1707,24 +1677,7 @@ class _DeadlineTimeDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final TextStyle labelStyle = context.designMode.isRefined
-        ? context.textTheme.fieldLabelSecondary
-        : context.textTheme.labelSm.strong.copyWith(
-            color: calendarSubtitleColor,
-            letterSpacing: 0.3,
-          );
-    final ShadDecoration dropdownDecoration = ShadDecoration(
-      color: calendarContainerColor,
-      border: ShadBorder.all(
-        color: calendarBorderColor,
-        radius: BorderRadius.circular(calendarBorderRadius),
-        width: context.borderSide.width,
-      ),
-    );
-    final EdgeInsets dropdownPadding = EdgeInsets.symmetric(
-      horizontal: spacing.m,
-      vertical: spacing.s,
-    );
+    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
     final Icon dropdownIcon = Icon(
       Icons.keyboard_arrow_down_rounded,
       size: context.sizing.menuItemIconSize,
@@ -1741,15 +1694,9 @@ class _DeadlineTimeDropdown extends StatelessWidget {
             value: selectedValue,
             enabled: enabled,
             semanticLabel: label,
-            buttonSize: context.designMode.isRefined
-                ? AxiButtonSize.regular
-                : AxiButtonSize.sm,
-            minWidth: context.designMode.isRefined
-                ? constraints.maxWidth
-                : null,
-            widthBehavior: context.designMode.isRefined
-                ? AxiButtonWidth.expand
-                : AxiButtonWidth.fit,
+            buttonSize: AxiButtonSize.regular,
+            minWidth: constraints.maxWidth,
+            widthBehavior: AxiButtonWidth.expand,
             onChanged: (selected) {
               onSelected(selected);
             },
@@ -1763,10 +1710,8 @@ class _DeadlineTimeDropdown extends StatelessWidget {
                 )
                 .toList(growable: false),
             selectedBuilder: (context, value) => Text(formatter(value)),
-            decoration: context.designMode.isRefined
-                ? null
-                : dropdownDecoration,
-            padding: context.designMode.isRefined ? null : dropdownPadding,
+            decoration: null,
+            padding: null,
             trailing: dropdownIcon,
           ),
         ),
@@ -1818,9 +1763,7 @@ class _DeadlinePickerActions extends StatelessWidget {
         children: [
           if (hasValue && onClear != null)
             AxiButton(
-              variant: context.designMode.isRefined
-                  ? AxiButtonVariant.ghost
-                  : AxiButtonVariant.outline,
+              variant: AxiButtonVariant.ghost,
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
@@ -1831,9 +1774,7 @@ class _DeadlinePickerActions extends StatelessWidget {
             children: [
               AxiModalDismissRegion(
                 child: AxiButton(
-                  variant: context.designMode.isRefined
-                      ? AxiButtonVariant.ghost
-                      : AxiButtonVariant.outline,
+                  variant: AxiButtonVariant.ghost,
                   onPressed: onCancel,
                   child: Text(context.l10n.commonCancel),
                 ),

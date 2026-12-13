@@ -122,7 +122,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
           state.status == AttachmentPdfStatus.passwordRejected ||
           state.status == AttachmentPdfStatus.unlocking) {
         return SizedBox(
-          height: context.designMode.isRefined ? null : widget.maxHeight,
+          height: null,
           child: _PdfPasswordPrompt(
             rejected: state.status == AttachmentPdfStatus.passwordRejected,
             loading: state.status == AttachmentPdfStatus.unlocking,
@@ -145,9 +145,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
           state.status == AttachmentPdfStatus.empty) {
         final content = Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: context.designMode.isRefined
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
               liveRegion: true,
@@ -159,7 +157,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
               ),
             ),
             if (state.status == AttachmentPdfStatus.failed) ...[
-              if (context.designMode.isRefined) SizedBox(height: spacing.m),
+              SizedBox(height: spacing.m),
               AxiButton.outline(
                 onPressed: () => context.read<AttachmentPdfCubit>().open(),
                 child: Text(l10n.commonRetry),
@@ -167,15 +165,10 @@ class _PdfPreviewState extends State<_PdfPreview> {
             ],
           ],
         );
-        return context.designMode.isRefined
-            ? AxiModalSurface(
-                padding: EdgeInsets.all(spacing.m),
-                child: content,
-              )
-            : SizedBox(
-                height: widget.maxHeight,
-                child: Center(child: content),
-              );
+        return AxiModalSurface(
+          padding: EdgeInsets.all(spacing.m),
+          child: content,
+        );
       }
       final pageNumber = state.pageNumber;
       final documentRef = state.documentRef;
@@ -209,14 +202,10 @@ class _PdfPreviewState extends State<_PdfPreview> {
                 ),
               ),
               child: Padding(
-                padding: context.designMode.isRefined
-                    ? EdgeInsets.all(spacing.xs)
-                    : EdgeInsets.zero,
+                padding: EdgeInsets.all(spacing.xs),
                 child: Text(
                   l10n.attachmentPdfPageSummary(pageNumber, state.pageCount),
-                  style: context.designMode.isRefined
-                      ? context.textTheme.fieldLabel
-                      : context.textTheme.p,
+                  style: context.textTheme.fieldLabel,
                 ),
               ),
             ),
@@ -234,41 +223,26 @@ class _PdfPreviewState extends State<_PdfPreview> {
       return SizedBox(
         height: widget.maxHeight,
         child: Column(
-          crossAxisAlignment: context.designMode.isRefined
-              ? CrossAxisAlignment.stretch
-              : CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ColoredBox(
-              color: context.designMode.isRefined
-                  ? context.colorScheme.card
-                  : Colors.transparent,
+              color: context.colorScheme.card,
               child: Padding(
-                padding: context.designMode.isRefined
-                    ? EdgeInsets.all(spacing.s)
-                    : EdgeInsets.zero,
+                padding: EdgeInsets.all(spacing.s),
                 child: Wrap(
-                  alignment: context.designMode.isRefined
-                      ? WrapAlignment.spaceBetween
-                      : WrapAlignment.start,
+                  alignment: WrapAlignment.spaceBetween,
                   spacing: spacing.s,
                   runSpacing: spacing.s,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (context.designMode.isRefined)
-                      Wrap(
-                        spacing: spacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: pageControls,
-                      )
-                    else
-                      ...pageControls,
+                    Wrap(
+                      spacing: spacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: pageControls,
+                    ),
                     AxiButton(
-                      variant: context.designMode.isRefined
-                          ? AxiButtonVariant.ghost
-                          : AxiButtonVariant.outline,
-                      size: context.designMode.isRefined
-                          ? AxiButtonSize.toolbar
-                          : AxiButtonSize.regular,
+                      variant: AxiButtonVariant.ghost,
+                      size: AxiButtonSize.toolbar,
                       onPressed: _toggleTextView,
                       child: Text(
                         _showText
@@ -374,9 +348,7 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
     final l10n = context.l10n;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: context.designMode.isRefined
-          ? CrossAxisAlignment.stretch
-          : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           liveRegion: true,
@@ -384,37 +356,21 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
             widget.rejected
                 ? l10n.attachmentPdfPasswordIncorrect
                 : l10n.attachmentPdfPasswordRequired,
-            style: context.designMode.isRefined
-                ? (widget.rejected
-                      ? context.textTheme.error
-                      : context.textTheme.p)
+            style: widget.rejected
+                ? context.textTheme.error
                 : context.textTheme.p,
           ),
         ),
-        SizedBox(height: context.designMode.isRefined ? spacing.m : spacing.s),
-        if (context.designMode.isRefined)
-          PasswordInput(
-            controller: _password,
-            semanticsLabel: l10n.attachmentPdfPasswordLabel,
-            readOnly: widget.loading,
-            maxLength: null,
-            textInputAction: TextInputAction.done,
-            onSubmitted: widget.loading ? null : (_) => _submit(),
-          )
-        else
-          AxiTextField(
-            controller: _password,
-            obscureText: true,
-            readOnly: widget.loading,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(
-              labelText: l10n.attachmentPdfPasswordLabel,
-            ),
-            onSubmitted: widget.loading ? null : (_) => _submit(),
-          ),
-        SizedBox(height: context.designMode.isRefined ? spacing.l : spacing.s),
+        SizedBox(height: spacing.m),
+        PasswordInput(
+          controller: _password,
+          semanticsLabel: l10n.attachmentPdfPasswordLabel,
+          readOnly: widget.loading,
+          maxLength: null,
+          textInputAction: TextInputAction.done,
+          onSubmitted: widget.loading ? null : (_) => _submit(),
+        ),
+        SizedBox(height: spacing.l),
         AxiButton.primary(
           onPressed: widget.loading ? null : _submit,
           loading: widget.loading,
@@ -423,19 +379,9 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
         ),
       ],
     );
-    if (context.designMode.isRefined) {
-      return AxiModalSurface(
-        padding: EdgeInsets.all(spacing.m),
-        child: SingleChildScrollView(child: content),
-      );
-    }
-    return Center(
-      child: SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-          child: content,
-        ),
-      ),
+    return AxiModalSurface(
+      padding: EdgeInsets.all(spacing.m),
+      child: SingleChildScrollView(child: content),
     );
   }
 }
@@ -476,8 +422,7 @@ class _PdfPageReading extends StatelessWidget {
                   style: context.textTheme.p,
                 ),
               ),
-              if (context.designMode.isRefined)
-                SizedBox(height: context.spacing.m),
+              SizedBox(height: context.spacing.m),
               AxiButton.outline(
                 onPressed: () {
                   final number = state.pageNumber;

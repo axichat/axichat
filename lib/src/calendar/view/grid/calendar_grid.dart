@@ -3168,9 +3168,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           icon: task.isCompleted ? Icons.undo : Icons.check_circle_outline,
           label: task.isCompleted
               ? l10n.calendarTaskMarkIncomplete
-              : context.designMode.isRefined
-              ? l10n.calendarTaskCompleteAction
-              : l10n.calendarTaskMarkComplete,
+              : l10n.calendarTaskCompleteAction,
           onSelected: () => _toggleTaskCompletion(task),
         ),
       );

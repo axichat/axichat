@@ -25,7 +25,6 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final motion = context.motion;
     final spacing = context.spacing;
     final sizing = context.sizing;
     return TweenAnimationBuilder<double>(
@@ -34,8 +33,7 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
       curve: Curves.easeInOut,
       builder: (context, animatedFraction, child) {
         final fillColor =
-            context.designMode.isRefined &&
-                assessment.strengthLevel == AuthPasswordStrengthLevel.empty
+            assessment.strengthLevel == AuthPasswordStrengthLevel.empty
             ? colors.mutedForeground
             : _colorForLevel(assessment.strengthLevel, colors);
         final barHeight = sizing.progressIndicatorBarHeight;
@@ -64,9 +62,7 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
                 Container(
                   height: barHeight,
                   decoration: BoxDecoration(
-                    color: context.designMode.isRefined
-                        ? colors.border
-                        : colors.muted.withValues(alpha: motion.tapHoverAlpha),
+                    color: colors.border,
                     borderRadius: barRadius,
                   ),
                 ),

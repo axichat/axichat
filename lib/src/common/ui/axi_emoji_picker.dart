@@ -208,30 +208,28 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
               customBottomActionBar: (config, state, showSearchView) =>
                   FocusScope(
                     node: _footerScope,
-                    child: context.designMode.isRefined
-                        ? Padding(
-                            padding: EdgeInsets.all(spacing.s),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: AxiButton.ghost(
-                                    size: AxiButtonSize.toolbar,
-                                    onPressed: showSearchView,
-                                    leading: _searchIcon,
-                                    child: Text(l10n.commonSearch),
-                                  ),
-                                ),
-                                if (widget.textEditingController != null)
-                                  AxiIconButton.ghost(
-                                    iconData: Icons.backspace,
-                                    tooltip: l10n.emojiBackspace,
-                                    semanticLabel: l10n.emojiBackspace,
-                                    onPressed: state.onBackspacePressed,
-                                  ),
-                              ],
+                    child: Padding(
+                      padding: EdgeInsets.all(spacing.s),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: AxiButton.ghost(
+                              size: AxiButtonSize.toolbar,
+                              onPressed: showSearchView,
+                              leading: _searchIcon,
+                              child: Text(l10n.commonSearch),
                             ),
-                          )
-                        : DefaultBottomActionBar(config, state, showSearchView),
+                          ),
+                          if (widget.textEditingController != null)
+                            AxiIconButton.ghost(
+                              iconData: Icons.backspace,
+                              tooltip: l10n.emojiBackspace,
+                              semanticLabel: l10n.emojiBackspace,
+                              onPressed: state.onBackspacePressed,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
               backgroundColor: colors.background,
               buttonColor: colors.background,

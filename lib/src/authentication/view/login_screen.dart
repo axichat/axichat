@@ -321,12 +321,10 @@ class LoginScreenState extends State<LoginScreen>
                         sizing.composeWindowWidth - spacing.m * 2,
                       );
                       return AxiAppBar(
-                        startInset: context.designMode.isRefined
-                            ? math.max(
-                                spacing.m,
-                                (formPaneWidth - formMaxWidth) / 2,
-                              )
-                            : null,
+                        startInset: math.max(
+                          spacing.m,
+                          (formPaneWidth - formMaxWidth) / 2,
+                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -350,29 +348,9 @@ class LoginScreenState extends State<LoginScreen>
                   AxiAnimatedSize(
                     duration: baseAnimationDuration,
                     curve: Curves.easeInOut,
-                    child:
-                        showGuestCalendarShortcut &&
-                            !context.designMode.isRefined
-                        ? Column(
-                            key: const ValueKey('auth-guest-calendar-shortcut'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SizedBox(height: spacing.s),
-                              AxiButton.outline(
-                                key: const ValueKey(
-                                  'auth-guest-calendar-button',
-                                ),
-                                size: AxiButtonSize.sm,
-                                onPressed: () => context.go('/guest-calendar'),
-                                child: Text(l10n.authGuestCalendarCta),
-                              ),
-                            ],
-                          )
-                        : const SizedBox.shrink(
-                            key: ValueKey(
-                              'auth-guest-calendar-shortcut-hidden',
-                            ),
-                          ),
+                    child: const SizedBox.shrink(
+                      key: ValueKey('auth-guest-calendar-shortcut-hidden'),
+                    ),
                   ),
                 ],
               );
@@ -390,9 +368,7 @@ class LoginScreenState extends State<LoginScreen>
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           AxiAnimatedSize(
-                            alignment: context.designMode.isRefined
-                                ? Alignment.topCenter
-                                : Alignment.center,
+                            alignment: Alignment.topCenter,
                             duration: baseAnimationDuration,
                             curve: Curves.easeInOut,
                             child: AnimatedCrossFade(
@@ -406,11 +382,9 @@ class LoginScreenState extends State<LoginScreen>
                               firstChild: IgnorePointer(
                                 ignoring: _selectedFlow != _AuthFlow.login,
                                 child: Padding(
-                                  padding: context.designMode.isRefined
-                                      ? EdgeInsets.symmetric(
-                                          horizontal: spacing.m,
-                                        )
-                                      : EdgeInsets.all(spacing.m),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: spacing.m,
+                                  ),
                                   child: LoginForm(
                                     onEdited: () {
                                       _manualLoginStarted = true;
@@ -430,11 +404,9 @@ class LoginScreenState extends State<LoginScreen>
                               secondChild: IgnorePointer(
                                 ignoring: _selectedFlow != _AuthFlow.signup,
                                 child: Padding(
-                                  padding: context.designMode.isRefined
-                                      ? EdgeInsets.symmetric(
-                                          horizontal: spacing.m,
-                                        )
-                                      : EdgeInsets.all(spacing.m),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: spacing.m,
+                                  ),
                                   child: SignupForm(
                                     key: _signupFormKey,
                                     endpointConfig: _signupEndpointConfig,
@@ -452,74 +424,28 @@ class LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ),
-                          if (!context.designMode.isRefined) ...[
-                            SizedBox(height: spacing.m),
-                            BlocSelector<
-                              AuthenticationCubit,
-                              AuthenticationState,
-                              bool
-                            >(
-                              selector: (state) => state.config.isAxiImDomain,
-                              builder: (context, isAxiImDomain) {
-                                if (showProgressBar ||
-                                    _selectedFlow != _AuthFlow.login ||
-                                    !isAxiImDomain) {
-                                  return const SizedBox.shrink();
-                                }
-                                return Center(
-                                  child: AxiButton(
-                                    size: AxiButtonSize.sm,
-                                    variant: AxiButtonVariant.link,
-                                    onPressed: formsDisabled
-                                        ? null
-                                        : () async =>
-                                              await _showRecoveryDialog(),
-                                    child: Text(
-                                      l10n.authForgotUsernameOrPassword,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
                         ],
                       ),
                     ),
                   ),
-                  if (context.designMode.isRefined || !showProgressBar)
-                    SizedBox(
-                      height: context.designMode.isRefined
-                          ? spacing.l
-                          : spacing.m,
-                    ),
+                  SizedBox(height: spacing.l),
                   AnimatedSwitcher(
                     duration: baseAnimationDuration,
                     layoutBuilder: (currentChild, previousChildren) =>
-                        context.designMode.isRefined
-                        ? currentChild ?? const SizedBox.shrink()
-                        : AnimatedSwitcher.defaultLayoutBuilder(
-                            currentChild,
-                            previousChildren,
-                          ),
+                        currentChild ?? const SizedBox.shrink(),
                     child: showProgressBar
                         ? Padding(
                             key: const ValueKey('auth-progress-bar'),
-                            padding: context.designMode.isRefined
-                                ? EdgeInsets.symmetric(horizontal: spacing.m)
-                                : EdgeInsets.zero,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: spacing.m,
+                            ),
                             child: Center(
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(
-                                  maxWidth: context.designMode.isRefined
-                                      ? sizing.authFormMaxWidth
-                                      : sizing.composeWindowWidth,
+                                  maxWidth: sizing.authFormMaxWidth,
                                 ),
                                 child: Padding(
-                                  padding: context.designMode.isRefined
-                                      ? EdgeInsets.zero
-                                      : EdgeInsets.symmetric(
-                                          horizontal: spacing.m,
-                                        ),
+                                  padding: EdgeInsets.zero,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -574,24 +500,16 @@ class LoginScreenState extends State<LoginScreen>
                               children: [
                                 Center(
                                   child: AxiButton(
-                                    size: context.designMode.isRefined
-                                        ? AxiButtonSize.regular
-                                        : AxiButtonSize.sm,
-                                    variant: context.designMode.isRefined
-                                        ? AxiButtonVariant.ghost
-                                        : AxiButtonVariant.link,
-                                    leading: context.designMode.isRefined
-                                        ? Icon(
-                                            LucideIcons.arrowLeft,
-                                            size: sizing.iconButtonIconSize,
-                                          )
-                                        : null,
-                                    trailing: context.designMode.isRefined
-                                        ? Icon(
-                                            null,
-                                            size: sizing.iconButtonIconSize,
-                                          )
-                                        : null,
+                                    size: AxiButtonSize.regular,
+                                    variant: AxiButtonVariant.ghost,
+                                    leading: Icon(
+                                      LucideIcons.arrowLeft,
+                                      size: sizing.iconButtonIconSize,
+                                    ),
+                                    trailing: Icon(
+                                      null,
+                                      size: sizing.iconButtonIconSize,
+                                    ),
                                     busy: _signupChoiceOperation != null,
                                     onPressed:
                                         formsDisabled ||
@@ -602,12 +520,8 @@ class LoginScreenState extends State<LoginScreen>
                                         : () => _selectFlow(_AuthFlow.login),
                                     child: Text(
                                       _selectedFlow == _AuthFlow.login
-                                          ? context.designMode.isRefined
-                                                ? l10n.authSignUp
-                                                : l10n.authToggleSignup
-                                          : context.designMode.isRefined
-                                          ? l10n.authLogin
-                                          : l10n.authToggleLogin,
+                                          ? l10n.authSignUp
+                                          : l10n.authLogin,
                                     ),
                                   ),
                                 ),
@@ -628,15 +542,11 @@ class LoginScreenState extends State<LoginScreen>
                 primaryChild: LayoutBuilder(
                   builder: (context, constraints) {
                     return Align(
-                      alignment: context.designMode.isRefined
-                          ? Alignment.topCenter
-                          : Alignment.center,
+                      alignment: Alignment.topCenter,
                       child: SizedBox(
                         width: constraints.maxWidth,
                         child: SingleChildScrollView(
-                          padding: context.designMode.isRefined
-                              ? EdgeInsets.symmetric(vertical: spacing.l)
-                              : EdgeInsets.zero,
+                          padding: EdgeInsets.symmetric(vertical: spacing.l),
                           child: formContent,
                         ),
                       ),
@@ -682,16 +592,14 @@ class LoginScreenState extends State<LoginScreen>
                               fillViewport: true,
                               header: header,
                               body: Padding(
-                                padding: context.designMode.isRefined
-                                    ? EdgeInsets.symmetric(vertical: spacing.l)
-                                    : EdgeInsets.zero,
+                                padding: EdgeInsets.symmetric(
+                                  vertical: spacing.l,
+                                ),
                                 child: formContent,
                               ),
-                              footer: context.designMode.isRefined
-                                  ? _AuthGuestCalendarShortcut(
-                                      visible: showGuestCalendarShortcut,
-                                    )
-                                  : null,
+                              footer: _AuthGuestCalendarShortcut(
+                                visible: showGuestCalendarShortcut,
+                              ),
                             ),
                     ),
                   ),

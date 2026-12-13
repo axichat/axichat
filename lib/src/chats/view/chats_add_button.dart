@@ -330,11 +330,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                               liveRegion: true,
                               child: Text(
                                 avatarErrorText,
-                                style: context.designMode.isRefined
-                                    ? context.textTheme.error
-                                    : context.textTheme.small.copyWith(
-                                        color: context.colorScheme.destructive,
-                                      ),
+                                style: context.textTheme.error,
                               ),
                             ),
                           ),

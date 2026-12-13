@@ -8,7 +8,6 @@ import 'package:axichat/src/common/ui/ui.dart'
         axiBorders,
         axiSpacing,
         emojiFontFallback,
-        inputSubtextInsets,
         interFontFallback,
         interFontFamily;
 import 'package:axichat/src/settings/bloc/settings_cubit.dart' show ShadColor;
@@ -152,7 +151,6 @@ class AppTheme {
     required Brightness brightness,
     required TargetPlatform platform,
     ChatNeutrals neutrals = const ChatNeutrals(),
-    UiDesignMode designMode = UiDesignMode.refined,
   }) {
     final bool useAppleSystemTypography =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
@@ -232,23 +230,14 @@ class AppTheme {
       h4: heading(baseTextTheme.h4, foreground),
       lead: inter(baseTextTheme.lead, foreground),
       large: inter(baseTextTheme.large, foreground),
-      small: designMode.isRefined
-          ? semantic(14, 20, FontWeight.w400, foreground)
-          : inter(baseTextTheme.small, foreground),
-      p: designMode.isRefined
-          ? semantic(16, 24, FontWeight.w400, foreground)
-          : inter(baseTextTheme.p, foreground),
+      small: semantic(14, 20, FontWeight.w400, foreground),
+      p: semantic(16, 24, FontWeight.w400, foreground),
       blockquote: inter(baseTextTheme.blockquote, foreground),
       table: inter(baseTextTheme.table, foreground),
       list: inter(baseTextTheme.list, foreground),
       muted: inter(baseTextTheme.muted, mutedForeground),
       custom: {
-        'axi.authTitle': semantic(
-          designMode.isRefined ? 24 : 28,
-          designMode.isRefined ? 32 : 36,
-          FontWeight.w600,
-          foreground,
-        ),
+        'axi.authTitle': semantic(24, 32, FontWeight.w600, foreground),
         'axi.pageTitle': semantic(20, 28, FontWeight.w600, foreground),
         'axi.sectionTitle': semantic(16, 24, FontWeight.w600, foreground),
         'axi.chatTitle': semantic(16, 24, FontWeight.w500, foreground),
@@ -355,12 +344,8 @@ class AppTheme {
       colorScheme: patchedScheme,
       textTheme: textTheme,
       inputTheme: ShadInputTheme(
-        style: designMode.isRefined
-            ? textTheme.fieldInput
-            : textTheme.muted.copyWith(color: foreground),
-        placeholderStyle: designMode.isRefined
-            ? textTheme.fieldInput.copyWith(color: mutedForeground)
-            : textTheme.muted,
+        style: textTheme.fieldInput,
+        placeholderStyle: textTheme.fieldInput.copyWith(color: mutedForeground),
       ),
       ghostButtonTheme: ShadButtonTheme(
         foregroundColor: patchedScheme.foreground,
@@ -381,10 +366,8 @@ class AppTheme {
         expandActionsWhenTiny: false,
       ),
       decoration: ShadDecoration(
-        errorStyle: designMode.isRefined ? textTheme.error : null,
-        errorPadding: designMode.isRefined
-            ? EdgeInsets.symmetric(vertical: axiSpacing.xs)
-            : inputSubtextInsets,
+        errorStyle: textTheme.error,
+        errorPadding: EdgeInsets.symmetric(vertical: axiSpacing.xs),
         border: ShadBorder.fromBorderSide(
           ShadBorderSide(color: patchedScheme.border, width: axiBorders.width),
         ),

@@ -720,18 +720,14 @@ class AxiInputState extends State<AxiInput>
                 decoration: effectiveDecoration,
                 focused:
                     focused &&
-                    (!context.designMode.isRefined ||
-                        FocusManager.instance.highlightMode ==
-                            FocusHighlightMode.traditional),
+                    FocusManager.instance.highlightMode ==
+                        FocusHighlightMode.traditional,
                 child: Container(
                   constraints:
-                      widget.padding == null &&
-                          widget.variant != AxiInputVariant.plain
-                      ? BoxConstraints(
-                          minHeight: context.designMode.isRefined
-                              ? context.sizing.inputHeight
-                              : context.sizing.iconButtonTapTarget,
-                        )
+                      widget.variant == AxiInputVariant.outlined ||
+                          (widget.padding == null &&
+                              widget.variant != AxiInputVariant.plain)
+                      ? BoxConstraints(minHeight: context.sizing.inputHeight)
                       : null,
                   padding: widget.padding != null || isMultiline
                       ? effectivePadding
@@ -953,13 +949,10 @@ class _AxiInputSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final refinedOutline =
-        context.designMode.isRefined && variant == AxiInputVariant.outlined;
+    final outlined = variant == AxiInputVariant.outlined;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: refinedOutline
-            ? decoration.color ?? colors.card
-            : Colors.transparent,
+        color: outlined ? decoration.color ?? colors.card : Colors.transparent,
         shape: RoundedSuperellipseBorder(borderRadius: context.radius),
       ),
       child: DecoratedBox(
@@ -967,7 +960,7 @@ class _AxiInputSurface extends StatelessWidget {
         decoration: ShapeDecoration(
           shape: RoundedSuperellipseBorder(
             borderRadius: context.radius,
-            side: refinedOutline
+            side: outlined
                 ? context.borderSide.copyWith(
                     color: decoration.hasError == true
                         ? colors.destructive
@@ -980,7 +973,7 @@ class _AxiInputSurface extends StatelessWidget {
         ),
         child: ShadDecorator(
           focused: focused,
-          decoration: refinedOutline
+          decoration: outlined
               ? decoration.copyWith(
                   border: ShadBorder.none,
                   focusedBorder: ShadBorder.none,

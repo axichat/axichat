@@ -397,9 +397,7 @@ class _CalendarWidgetState
                     ),
                   AxiMenuAction(
                     key: 'meetings',
-                    sectionLabel: context.designMode.isRefined
-                        ? context.l10n.calendarActions
-                        : null,
+                    sectionLabel: context.l10n.calendarActions,
                     icon: Icons.calendar_today_outlined,
                     label: context.l10n.meetingsTitle,
                     trailing: Row(

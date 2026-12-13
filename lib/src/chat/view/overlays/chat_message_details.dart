@@ -92,11 +92,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                   ? l10n.chatMessageEncrypted
                   : l10n.chatMessageUnencrypted,
               size: sizing.menuItemIconSize,
-              color: context.designMode.isRefined
-                  ? colors.mutedForeground
-                  : transport.isEmail
-                  ? colors.destructive
-                  : colors.primary,
+              color: colors.mutedForeground,
             );
             final timestamp = context.displayTimeZone.displayOptional(
               message.timestamp,
@@ -297,9 +293,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 padding: EdgeInsets.all(spacing.m),
                 child: Column(
                   spacing: spacing.l,
-                  crossAxisAlignment: context.designMode.isRefined
-                      ? CrossAxisAlignment.stretch
-                      : CrossAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (projectedEmailBodyEntries.isNotEmpty)
                       Column(
@@ -493,9 +487,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                       ),
                     Column(
                       spacing: spacing.m,
-                      crossAxisAlignment: context.designMode.isRefined
-                          ? CrossAxisAlignment.stretch
-                          : CrossAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _MessageDetailsInfo(
                           label: l10n.chatMessageInfoTimestamp,
@@ -504,9 +496,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         Wrap(
                           spacing: spacing.l,
                           runSpacing: spacing.m,
-                          alignment: context.designMode.isRefined
-                              ? WrapAlignment.start
-                              : WrapAlignment.center,
+                          alignment: WrapAlignment.start,
                           children: [
                             _MessageDetailsInfo(
                               label: l10n.chatMessageInfoProtocol,
@@ -557,31 +547,19 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     if (metadataItems.isNotEmpty)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: context.designMode.isRefined
-                            ? CrossAxisAlignment.stretch
-                            : CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           AxiSelectionArea(
                             child: Text(
                               l10n.chatMessageDetailsMetadataLabel,
-                              style: context.designMode.isRefined
-                                  ? textTheme.sectionTitle
-                                  : textTheme.muted,
+                              style: textTheme.sectionTitle,
                             ),
                           ),
-                          if (context.designMode.isRefined)
-                            Column(
-                              spacing: spacing.m,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: metadataItems,
-                            )
-                          else
-                            Wrap(
-                              spacing: spacing.m,
-                              runSpacing: spacing.m,
-                              alignment: WrapAlignment.center,
-                              children: metadataItems,
-                            ),
+                          Column(
+                            spacing: spacing.m,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: metadataItems,
+                          ),
                         ],
                       ),
                     if (deltaMessageId != null)
@@ -728,24 +706,15 @@ class _MessageTextDumpSection extends StatelessWidget {
     final hasNote = trimmedNote.isNotEmpty;
     return Column(
       spacing: spacing.s,
-      crossAxisAlignment: context.designMode.isRefined
-          ? CrossAxisAlignment.stretch
-          : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AxiSelectionArea(
-          child: Text(
-            title,
-            style: context.designMode.isRefined
-                ? context.textTheme.sectionTitle
-                : context.textTheme.muted,
-          ),
+          child: Text(title, style: context.textTheme.sectionTitle),
         ),
         Wrap(
           spacing: spacing.s,
           runSpacing: spacing.s,
-          alignment: context.designMode.isRefined
-              ? WrapAlignment.start
-              : WrapAlignment.center,
+          alignment: WrapAlignment.start,
           children: [
             AxiButton(
               variant: AxiButtonVariant.secondary,
@@ -1037,18 +1006,12 @@ class _MessageDetailsInfo extends StatelessWidget {
         : null;
     final valueText = SelectableText(
       value,
-      textAlign: context.designMode.isRefined
-          ? TextAlign.start
-          : TextAlign.center,
-      style: context.designMode.isRefined
-          ? context.textTheme.body
-          : context.textTheme.small,
+      textAlign: TextAlign.start,
+      style: context.textTheme.body,
     );
     final valueRow = Row(
       mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: context.designMode.isRefined
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
         if (leading != null) ...[leading!, SizedBox(width: spacing.xs)],
         Flexible(fit: FlexFit.loose, child: valueText),
@@ -1057,19 +1020,12 @@ class _MessageDetailsInfo extends StatelessWidget {
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: context.designMode.isRefined
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AxiSelectionArea(
-          child: Text(
-            label,
-            style: context.designMode.isRefined
-                ? context.textTheme.supporting
-                : context.textTheme.muted,
-          ),
+          child: Text(label, style: context.textTheme.supporting),
         ),
-        if (context.designMode.isRefined) SizedBox(height: spacing.labelGap),
+        SizedBox(height: spacing.labelGap),
         valueRow,
       ],
     );

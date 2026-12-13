@@ -1378,9 +1378,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                         visible:
                             state.showAxichatInvitePrompt &&
                             !isChatBlocked &&
-                            (!context.designMode.isRefined ||
-                                (quotedMessage == null &&
-                                    composerErrorMessage == null)),
+                            ((quotedMessage == null &&
+                                composerErrorMessage == null)),
                         minimumVisibleDuration: Duration.zero,
                         slideOffset: context.motion.composerBannerSlideOffset,
                         child: AxichatInvitePrompt(

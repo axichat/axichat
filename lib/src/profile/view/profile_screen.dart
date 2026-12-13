@@ -284,11 +284,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                   body: SafeArea(
                     top: false,
                     child: _ProfileFormPage(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.designMode.isRefined
-                            ? spacing.l
-                            : spacing.m,
-                      ),
+                      padding: EdgeInsets.symmetric(vertical: spacing.l),
                       child: body,
                     ),
                   ),
@@ -303,11 +299,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                   body: SafeArea(
                     top: false,
                     child: _ProfileFormPage(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.designMode.isRefined
-                            ? spacing.l
-                            : spacing.m,
-                      ),
+                      padding: EdgeInsets.symmetric(vertical: spacing.l),
                       child: body,
                     ),
                   ),
@@ -1128,9 +1120,7 @@ class _ProfileFormPage extends StatelessWidget {
     final sizing = context.sizing;
     final spacing = context.spacing;
     return Align(
-      alignment: context.designMode.isRefined
-          ? Alignment.topCenter
-          : Alignment.center,
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: sizing.composeWindowExpandedWidth,
@@ -1138,12 +1128,10 @@ class _ProfileFormPage extends StatelessWidget {
         child: SingleChildScrollView(
           padding:
               padding ??
-              (context.designMode.isRefined
-                  ? EdgeInsets.symmetric(
-                      horizontal: spacing.m,
-                      vertical: spacing.l,
-                    )
-                  : EdgeInsets.all(spacing.m)),
+              (EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.l,
+              )),
           child: child,
         ),
       ),

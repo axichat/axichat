@@ -806,6 +806,202 @@ class _AxichatState extends State<Axichat> {
 class MaterialAxichat extends StatefulWidget {
   const MaterialAxichat({super.key});
 
+  static const ChatNeutrals _chatNeutrals = ChatNeutrals();
+
+  static ThemeData materialTheme(
+    BuildContext context,
+    ThemeData theme,
+    ShadThemeData shadTheme,
+  ) {
+    final env = Env(size: MediaQuery.sizeOf(context), platform: theme.platform);
+    final baseSpacing = env.isDesktopPlatform ? axiCompactSpacing : axiSpacing;
+    final spacing = baseSpacing.copyWith(xxs: 4);
+    final baseSizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
+    final sizing = baseSizing.copyWith(
+      iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
+      chatTileMinHeight: 56,
+      buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
+      popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
+      popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
+      popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
+      compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
+    );
+    final baseMotion = env.isDesktopPlatform ? axiDesktopMotion : axiMotion;
+    final motion = baseMotion.copyWith(
+      buttonBounceScale: 0.98,
+      buttonCompactBounceScale: 0.97,
+      iconButtonBounceScale: 0.97,
+      iconButtonCompactBounceScale: 0.97,
+    );
+    final bool useAppleSystemTypography = theme.platform.isApple;
+    final chatTokens = AppTheme.tokens(
+      brightness: theme.brightness,
+      neutrals: _chatNeutrals,
+    );
+    final materialColors = shadTheme.colorScheme;
+    final globalRadius = shadTheme.radius;
+    final buttonShape = SquircleBorder(cornerRadius: axiSquircleRadius);
+    final listTileShape = buttonShape;
+    final outlineInputBorder = OutlineInputBorder(
+      borderRadius: globalRadius,
+      borderSide: BorderSide(
+        color: materialColors.border,
+        width: axiBorders.width,
+      ),
+    );
+    final focusedInputBorder = outlineInputBorder.copyWith(
+      borderSide: BorderSide(
+        color: materialColors.primary,
+        width: axiBorders.width,
+      ),
+    );
+    final errorBorder = outlineInputBorder.copyWith(
+      borderSide: BorderSide(color: materialColors.destructive, width: 1),
+    );
+    final selectionOverlay = materialColors.primary.withValues(
+      alpha: theme.brightness == Brightness.dark ? 0.12 : 0.06,
+    );
+    final focusRingColor = materialColors.primary.withValues(
+      alpha: theme.brightness == Brightness.dark ? 0.25 : 0.15,
+    );
+    final TextTheme baseTextTheme = TextTheme(
+      displayLarge: shadTheme.textTheme.h1Large,
+      displayMedium: shadTheme.textTheme.h1,
+      displaySmall: shadTheme.textTheme.h2,
+      titleLarge: shadTheme.textTheme.h3,
+      titleMedium: shadTheme.textTheme.large,
+      titleSmall: shadTheme.textTheme.small,
+      bodyLarge: shadTheme.textTheme.p,
+      bodyMedium: shadTheme.textTheme.small,
+      bodySmall: shadTheme.textTheme.muted,
+      labelLarge: shadTheme.textTheme.muted,
+      labelMedium: shadTheme.textTheme.muted,
+      labelSmall: shadTheme.textTheme.muted,
+    );
+    final textThemeWithEmojiFallback = useAppleSystemTypography
+        ? baseTextTheme
+        : baseTextTheme.apply(
+            fontFamily: interFontFamily,
+            fontFamilyFallback: interFontFallback,
+          );
+    final appBarTitleStyle = shadTheme.textTheme.pageTitle;
+    final modalTitleStyle = shadTheme.textTheme.sectionTitle;
+    return theme.copyWith(
+      iconTheme: const IconThemeData(size: axiIconSize),
+      textTheme: textThemeWithEmojiFallback,
+      appBarTheme: theme.appBarTheme.copyWith(
+        titleTextStyle: appBarTitleStyle,
+        toolbarTextStyle: appBarTitleStyle,
+        toolbarHeight: sizing.appBarHeight,
+        elevation: sizing.appBarElevation,
+        scrolledUnderElevation: sizing.appBarScrolledUnderElevation,
+      ),
+      dialogTheme: theme.dialogTheme.copyWith(titleTextStyle: modalTitleStyle),
+      scaffoldBackgroundColor: materialColors.background,
+      dividerColor: materialColors.border,
+      cardColor: materialColors.card,
+      listTileTheme: ListTileThemeData(
+        shape: listTileShape,
+        tileColor: materialColors.card,
+        selectedTileColor: Color.alphaBlend(
+          selectionOverlay,
+          materialColors.card,
+        ),
+        textColor: materialColors.foreground,
+        iconColor: materialColors.foreground,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: materialColors.card,
+        focusColor: focusRingColor,
+        hoverColor: materialColors.card,
+        border: outlineInputBorder,
+        enabledBorder: outlineInputBorder,
+        disabledBorder: outlineInputBorder.copyWith(
+          borderSide: BorderSide(
+            color: materialColors.border.withValues(alpha: 0.6),
+            width: axiBorders.width,
+          ),
+        ),
+        focusedBorder: focusedInputBorder,
+        errorBorder: errorBorder,
+        focusedErrorBorder: errorBorder,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          backgroundColor: materialColors.primary,
+          foregroundColor: materialColors.primaryForeground,
+          shape: buttonShape,
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.m,
+            vertical: spacing.s,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          elevation: 0,
+          backgroundColor: materialColors.card,
+          foregroundColor: materialColors.foreground,
+          shape: buttonShape,
+          side: BorderSide(
+            color: materialColors.border,
+            width: axiBorders.width,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.m,
+            vertical: spacing.s,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: materialColors.foreground,
+          shape: buttonShape,
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.s,
+            vertical: spacing.xs,
+          ),
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: buttonShape,
+        materialTapTargetSize: env.isDesktopPlatform
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        side: BorderSide(color: materialColors.border, width: axiSpaceXxs),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll<double>(axiSpaceXs),
+        radius: const Radius.circular(999),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          final hovered =
+              states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused) ||
+              states.contains(WidgetState.dragged);
+          return hovered ? chatTokens.scrollbarHover : chatTokens.scrollbar;
+        }),
+      ),
+      extensions: [
+        ...theme.extensions.values.where(
+          (extension) => extension is! ChatThemeTokens,
+        ),
+        chatTokens,
+        axiBorders,
+        axiRadii,
+        spacing,
+        sizing,
+        motion,
+      ],
+    );
+  }
+
   @override
   State<MaterialAxichat> createState() => _MaterialAxichatState();
 }
@@ -814,7 +1010,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   final _deviceClock = ValueNotifier<DateTime>(DateTime.now());
   static final Logger _exitLogger = Logger('AppExit');
   static const Duration _exitCleanupTimeout = Duration(seconds: 8);
-  static const ChatNeutrals _chatNeutrals = ChatNeutrals();
 
   bool _shareIntentAwaitingRoute = false;
   bool _notificationIntentHandling = false;
@@ -953,13 +1148,13 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           shadColor: state.shadColor,
           brightness: Brightness.light,
           platform: defaultTargetPlatform,
-          neutrals: _chatNeutrals,
+          neutrals: MaterialAxichat._chatNeutrals,
         );
         final darkTheme = AppTheme.build(
           shadColor: state.shadColor,
           brightness: Brightness.dark,
           platform: defaultTargetPlatform,
-          neutrals: _chatNeutrals,
+          neutrals: MaterialAxichat._chatNeutrals,
         );
         final app = ShadApp.router(
           locale: localeOverride,
@@ -970,218 +1165,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           theme: lightTheme,
           darkTheme: darkTheme,
           themeMode: state.themeMode,
-          materialThemeBuilder: (context, theme) {
-            final env = Env(
-              size: MediaQuery.sizeOf(context),
-              platform: theme.platform,
-            );
-            final baseSpacing = env.isDesktopPlatform
-                ? axiCompactSpacing
-                : axiSpacing;
-            final spacing = baseSpacing.copyWith(xxs: 4);
-            final baseSizing = env.isDesktopPlatform
-                ? axiCompactSizing
-                : axiSizing;
-            final sizing = baseSizing.copyWith(
-              iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
-              chatTileMinHeight: 56,
-              buttonHeightRegular: env.isDesktopPlatform ? 40 : 48,
-              popupMenuItemHeight: env.isDesktopPlatform ? 32 : 48,
-              popupMenuItemIconSize: env.isDesktopPlatform ? 16 : 20,
-              popupMenuMaxHeight: env.isDesktopPlatform ? 320 : 512,
-              compactControlTapTarget: env.isDesktopPlatform ? 32 : 48,
-            );
-            final baseMotion = env.isDesktopPlatform
-                ? axiDesktopMotion
-                : axiMotion;
-            final motion = baseMotion.copyWith(
-              buttonBounceScale: 0.98,
-              buttonCompactBounceScale: 0.97,
-              iconButtonBounceScale: 0.97,
-              iconButtonCompactBounceScale: 0.97,
-            );
-            final bool useAppleSystemTypography = theme.platform.isApple;
-            final shadTheme = theme.brightness == Brightness.light
-                ? lightTheme
-                : darkTheme;
-            final chatTokens = AppTheme.tokens(
-              brightness: theme.brightness,
-              neutrals: _chatNeutrals,
-            );
-            final materialColors = shadTheme.colorScheme;
-            final globalRadius = shadTheme.radius;
-            final buttonShape = SquircleBorder(cornerRadius: axiSquircleRadius);
-            final listTileShape = buttonShape;
-            final outlineInputBorder = OutlineInputBorder(
-              borderRadius: globalRadius,
-              borderSide: BorderSide(
-                color: materialColors.border,
-                width: axiBorders.width,
+          materialThemeBuilder: (context, theme) =>
+              MaterialAxichat.materialTheme(
+                context,
+                theme,
+                theme.brightness == Brightness.light ? lightTheme : darkTheme,
               ),
-            );
-            final focusedInputBorder = outlineInputBorder.copyWith(
-              borderSide: BorderSide(
-                color: materialColors.primary,
-                width: axiBorders.width,
-              ),
-            );
-            final errorBorder = outlineInputBorder.copyWith(
-              borderSide: BorderSide(
-                color: materialColors.destructive,
-                width: 1,
-              ),
-            );
-            final selectionOverlay = materialColors.primary.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.12 : 0.06,
-            );
-            final focusRingColor = materialColors.primary.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.25 : 0.15,
-            );
-            final TextTheme baseTextTheme = TextTheme(
-              displayLarge: shadTheme.textTheme.h1Large,
-              displayMedium: shadTheme.textTheme.h1,
-              displaySmall: shadTheme.textTheme.h2,
-              titleLarge: shadTheme.textTheme.h3,
-              titleMedium: shadTheme.textTheme.large,
-              titleSmall: shadTheme.textTheme.small,
-              bodyLarge: shadTheme.textTheme.p,
-              bodyMedium: shadTheme.textTheme.small,
-              bodySmall: shadTheme.textTheme.muted,
-              labelLarge: shadTheme.textTheme.muted,
-              labelMedium: shadTheme.textTheme.muted,
-              labelSmall: shadTheme.textTheme.muted,
-            );
-            final textThemeWithEmojiFallback = useAppleSystemTypography
-                ? baseTextTheme
-                : baseTextTheme.apply(
-                    fontFamily: interFontFamily,
-                    fontFamilyFallback: interFontFallback,
-                  );
-            final appBarTitleStyle = shadTheme.textTheme.pageTitle;
-            final modalTitleStyle = shadTheme.textTheme.sectionTitle;
-            return theme.copyWith(
-              iconTheme: const IconThemeData(size: axiIconSize),
-              textTheme: textThemeWithEmojiFallback,
-              appBarTheme: theme.appBarTheme.copyWith(
-                titleTextStyle: appBarTitleStyle,
-                toolbarTextStyle: appBarTitleStyle,
-                toolbarHeight: sizing.appBarHeight,
-                elevation: sizing.appBarElevation,
-                scrolledUnderElevation: sizing.appBarScrolledUnderElevation,
-              ),
-              dialogTheme: theme.dialogTheme.copyWith(
-                titleTextStyle: modalTitleStyle,
-              ),
-              scaffoldBackgroundColor: materialColors.background,
-              dividerColor: materialColors.border,
-              cardColor: materialColors.card,
-              listTileTheme: ListTileThemeData(
-                shape: listTileShape,
-                tileColor: materialColors.card,
-                selectedTileColor: Color.alphaBlend(
-                  selectionOverlay,
-                  materialColors.card,
-                ),
-                textColor: materialColors.foreground,
-                iconColor: materialColors.foreground,
-              ),
-              inputDecorationTheme: InputDecorationTheme(
-                filled: true,
-                fillColor: materialColors.card,
-                focusColor: focusRingColor,
-                hoverColor: materialColors.card,
-                border: outlineInputBorder,
-                enabledBorder: outlineInputBorder,
-                disabledBorder: outlineInputBorder.copyWith(
-                  borderSide: BorderSide(
-                    color: materialColors.border.withValues(alpha: 0.6),
-                    width: axiBorders.width,
-                  ),
-                ),
-                focusedBorder: focusedInputBorder,
-                errorBorder: errorBorder,
-                focusedErrorBorder: errorBorder,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: spacing.m,
-                  vertical: spacing.s,
-                ),
-              ),
-              filledButtonTheme: FilledButtonThemeData(
-                style: FilledButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: materialColors.primary,
-                  foregroundColor: materialColors.primaryForeground,
-                  shape: buttonShape,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: spacing.m,
-                    vertical: spacing.s,
-                  ),
-                ),
-              ),
-              outlinedButtonTheme: OutlinedButtonThemeData(
-                style: OutlinedButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: materialColors.card,
-                  foregroundColor: materialColors.foreground,
-                  shape: buttonShape,
-                  side: BorderSide(
-                    color: materialColors.border,
-                    width: axiBorders.width,
-                  ),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: spacing.m,
-                    vertical: spacing.s,
-                  ),
-                ),
-              ),
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  foregroundColor: materialColors.foreground,
-                  shape: buttonShape,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: spacing.s,
-                    vertical: spacing.xs,
-                  ),
-                ),
-              ),
-              checkboxTheme: CheckboxThemeData(
-                shape: buttonShape,
-                materialTapTargetSize: env.isDesktopPlatform
-                    ? MaterialTapTargetSize.shrinkWrap
-                    : MaterialTapTargetSize.padded,
-                visualDensity: VisualDensity.standard,
-                side: BorderSide(
-                  color: materialColors.border,
-                  width: axiSpaceXxs,
-                ),
-              ),
-              scrollbarTheme: ScrollbarThemeData(
-                thickness: const WidgetStatePropertyAll<double>(axiSpaceXs),
-                radius: const Radius.circular(999),
-                thumbColor: WidgetStateProperty.resolveWith((states) {
-                  final hovered =
-                      states.contains(WidgetState.hovered) ||
-                      states.contains(WidgetState.focused) ||
-                      states.contains(WidgetState.dragged);
-                  return hovered
-                      ? chatTokens.scrollbarHover
-                      : chatTokens.scrollbar;
-                }),
-              ),
-              extensions: [
-                ...theme.extensions.values.where(
-                  (extension) => extension is! ChatThemeTokens,
-                ),
-                chatTokens,
-                const UiDesignTheme(UiDesignMode.refined),
-                axiBorders,
-                axiRadii,
-                spacing,
-                sizing,
-                motion,
-              ],
-            );
-          },
           routerConfig: _routerConfig,
           builder: (context, child) {
             final notificationStrings = AppLocalizations.of(
@@ -1637,8 +1626,8 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       _systemUiOverlayStyleFor(
         brightness: brightness,
         backgroundColor: brightness == Brightness.dark
-            ? _chatNeutrals.backgroundDark
-            : _chatNeutrals.backgroundLight,
+            ? MaterialAxichat._chatNeutrals.backgroundDark
+            : MaterialAxichat._chatNeutrals.backgroundLight,
       ),
     );
   }
@@ -2151,9 +2140,6 @@ extension ThemeExtension on BuildContext {
   ThemeData get materialTheme => Theme.of(this);
 
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;
-
-  UiDesignMode get designMode =>
-      Theme.of(this).extension<UiDesignTheme>()?.mode ?? UiDesignMode.refined;
 
   ShadTextTheme get textTheme => ShadTheme.of(this).textTheme;
 

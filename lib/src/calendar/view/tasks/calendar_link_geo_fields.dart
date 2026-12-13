@@ -16,7 +16,7 @@ class CalendarLinkGeoFields extends StatefulWidget {
     required this.controller,
     this.title,
     this.headerSize = TaskSectionLabelSize.medium,
-    this.inputVariant = AxiInputVariant.ghost,
+    this.inputVariant = AxiInputVariant.outlined,
     this.enabled = true,
   });
 

@@ -632,12 +632,7 @@ class _MeetingDetailsContent extends StatelessWidget {
           title: context.l10n.meetingDescriptionFieldLabel,
           child: AxiSelectionArea(
             child: description?.trim().isNotEmpty == true
-                ? Text(
-                    description!,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.fieldInput
-                        : context.textTheme.small,
-                  )
+                ? Text(description!, style: context.textTheme.fieldInput)
                 : const _MeetingMissingDetail(),
           ),
         ),
@@ -760,22 +755,11 @@ class _MeetingSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (context.designMode.isRefined)
-            AxiSelectionArea(
-              child: Text(title, style: context.textTheme.fieldLabelSecondary),
-            )
-          else
-            TaskSectionHeader(title: title, uppercase: false),
+          AxiSelectionArea(
+            child: Text(title, style: context.textTheme.fieldLabelSecondary),
+          ),
           SizedBox(height: context.spacing.s),
           child,
-          if (!context.designMode.isRefined) ...[
-            SizedBox(height: context.spacing.m),
-            Divider(
-              height: context.borderSide.width,
-              thickness: context.borderSide.width,
-              color: context.borderSide.color,
-            ),
-          ],
         ],
       ),
     );
@@ -986,44 +970,23 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
           ),
         if (!widget.details.role.canManage) ...[
           SizedBox(height: context.spacing.m),
-          if (context.designMode.isRefined)
-            _MeetingSummaryLine(
-              iconData: Icons.alternate_email,
-              heading: Text(
-                context.l10n.meetingLocalAccountLabel,
-                style: context.textTheme.metadata,
-              ),
-              child: SelectableText(
-                widget.details.localAccountAddress,
-                style: context.textTheme.accountLabel,
-              ),
-            )
-          else ...[
-            AxiSelectionArea(
-              child: Text(
-                context.l10n.meetingLocalAccountLabel,
-                style: context.textTheme.small.strong,
-              ),
+          _MeetingSummaryLine(
+            iconData: Icons.alternate_email,
+            heading: Text(
+              context.l10n.meetingLocalAccountLabel,
+              style: context.textTheme.metadata,
             ),
-            AxiSelectionArea(
-              child: Text(
-                widget.details.localAccountAddress,
-                style: context.textTheme.small,
-              ),
+            child: SelectableText(
+              widget.details.localAccountAddress,
+              style: context.textTheme.accountLabel,
             ),
-          ],
+          ),
         ],
         SizedBox(height: context.spacing.m),
-        if (context.designMode.isRefined)
-          Text(
-            context.l10n.meetingAttendeesTitle,
-            style: context.textTheme.fieldLabelSecondary,
-          )
-        else
-          TaskSectionHeader(
-            title: context.l10n.meetingAttendeesTitle,
-            uppercase: false,
-          ),
+        Text(
+          context.l10n.meetingAttendeesTitle,
+          style: context.textTheme.fieldLabelSecondary,
+        ),
         if (widget.attendees.isEmpty) ...[
           SizedBox(height: context.spacing.s),
           const _MeetingMissingDetail(),
@@ -1195,9 +1158,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
           iconData: Icons.event_outlined,
           child: Text(
             displayedZone == null ? range : '$range $displayedZone',
-            style: context.designMode.isRefined
-                ? context.textTheme.sectionTitle
-                : context.textTheme.label,
+            style: context.textTheme.sectionTitle,
           ),
         ),
         if (supportingDetails.isNotEmpty)
@@ -1273,36 +1234,21 @@ class _MeetingOrganizerSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = organizer?.commonName;
-    if (context.designMode.isRefined) {
-      return _MeetingSummaryLine(
-        iconData: Icons.person_outlined,
-        heading: Text(
-          context.l10n.meetingOrganizerTitle,
-          style: context.textTheme.metadata,
-        ),
-        child: Wrap(
-          spacing: context.spacing.s,
-          runSpacing: context.spacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (name != null && name.trim().isNotEmpty)
-              Text(name, style: context.textTheme.fieldLabel),
-            SelectableText(address, style: context.textTheme.accountLabel),
-          ],
-        ),
-      );
-    }
+
     return _MeetingSummaryLine(
       iconData: Icons.person_outlined,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      heading: Text(
+        context.l10n.meetingOrganizerTitle,
+        style: context.textTheme.metadata,
+      ),
+      child: Wrap(
+        spacing: context.spacing.s,
+        runSpacing: context.spacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
-            context.l10n.meetingOrganizerLabel(address),
-            style: context.textTheme.small.strong,
-          ),
           if (name != null && name.trim().isNotEmpty)
-            Text(name, style: context.textTheme.small),
+            Text(name, style: context.textTheme.fieldLabel),
+          SelectableText(address, style: context.textTheme.accountLabel),
         ],
       ),
     );
@@ -1327,19 +1273,9 @@ class _MeetingAttendeeSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            attendee.displayName,
-            style: (context.designMode.isRefined
-                ? context.textTheme.fieldLabel
-                : context.textTheme.small.strong),
-          ),
+          Text(attendee.displayName, style: (context.textTheme.fieldLabel)),
           if (attendee.displayName != attendee.address)
-            Text(
-              attendee.address,
-              style: context.designMode.isRefined
-                  ? context.textTheme.supporting
-                  : context.textTheme.small,
-            ),
+            Text(attendee.address, style: context.textTheme.supporting),
           if (role != null || status != null) ...[
             SizedBox(height: context.spacing.xs),
             Wrap(
@@ -2625,7 +2561,7 @@ class MeetingRecipientSelectionList extends StatelessWidget {
               itemKey: recipient.recipientKey.value,
               builder: (context, focusNode) => AxiListButton(
                 focusNode: focusNode,
-                dimWhenDisabled: !context.designMode.isRefined,
+                dimWhenDisabled: false,
                 selected: selectedRecipientKeys.contains(
                   recipient.recipientKey,
                 ),
@@ -3293,9 +3229,7 @@ String _meetingRangeLabel(
   if (end == null) {
     return startLabel;
   }
-  if (context.designMode.isRefined &&
-      !allDay &&
-      DateUtils.isSameDay(start, end)) {
+  if (!allDay && DateUtils.isSameDay(start, end)) {
     final String startTime = TimeFormatter.formatTime(start);
     final String endTime = TimeFormatter.formatTime(end);
     return context.l10n.commonDateTimeLabel(

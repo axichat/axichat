@@ -622,7 +622,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       horizontal: widget.horizontalPadding,
       vertical: spacing.s,
     );
-    final headerStyle = chipsBarHeaderTextStyle(context);
     final showEmailDeliveryInfo =
         widget.showEmailDeliveryInfo && emailRecipientCount > 1;
     final headerMinHeight = switch (widget.presentation) {
@@ -773,16 +772,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                       wrapWhenNeeded: !showDeliveryModes,
                       spacing: showDeliveryModes ? spacing.xs : spacing.s,
                       leading: Text(
-                        context.designMode.isRefined
-                            ? header
-                            : header.toUpperCase(),
+                        header,
                         maxLines: showDeliveryModes ? 1 : null,
                         overflow: showDeliveryModes
                             ? TextOverflow.ellipsis
                             : null,
-                        style: context.designMode.isRefined
-                            ? context.textTheme.secondaryControl
-                            : headerStyle,
+                        style: context.textTheme.secondaryControl,
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -795,27 +790,16 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                 selfIdentity: widget.selfIdentity,
                               ),
                             ),
-                          if (context.designMode.isRefined) ...[
-                            if (recipients.isNotEmpty)
-                              SizedBox(width: spacing.xs),
-                            Text(
-                              '· ${recipients.length}',
-                              style: context.textTheme.secondaryControl,
-                            ),
-                          ],
+                          if (recipients.isNotEmpty)
+                            SizedBox(width: spacing.xs),
+                          Text(
+                            '· ${recipients.length}',
+                            style: context.textTheme.secondaryControl,
+                          ),
                         ],
                       ),
                     ),
                   ),
-                  if (!context.designMode.isRefined) ...[
-                    SizedBox(width: spacing.s),
-                    ChipsBarCountBadge(
-                      duration: _animationDuration,
-                      count: recipients.length,
-                      expanded: !_barCollapsed,
-                      colors: colors,
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -910,9 +894,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                   label: transport.protocolLabel(l10n),
                                   labelInset:
                                       widget.presentation ==
-                                              RecipientChipsBarPresentation
-                                                  .form &&
-                                          context.designMode.isRefined
+                                          RecipientChipsBarPresentation.form
                                       ? recipientHeaderTextInset(context)
                                       : 0,
                                   count: widget.recipients
@@ -3053,8 +3035,7 @@ final class _RecipientAutocompleteOverlayState
     required String inputText,
   }) {
     final spacing = context.spacing;
-    final clearButtonWidth =
-        context.designMode.isRefined && inputText.isNotEmpty
+    final clearButtonWidth = inputText.isNotEmpty
         ? context.sizing.iconButtonSize
         : 0.0;
     final horizontalPadding =
@@ -3184,12 +3165,8 @@ final class _RecipientAutocompleteOverlayState
                       if (!added || !mounted) return;
                       _recomputeOptions();
                     },
-                    titleStyle: overlayContext.designMode.isRefined
-                        ? overlayContext.textTheme.body
-                        : overlayContext.textTheme.small,
-                    subtitleStyle: overlayContext.designMode.isRefined
-                        ? overlayContext.textTheme.metadata
-                        : overlayContext.textTheme.muted,
+                    titleStyle: overlayContext.textTheme.body,
+                    subtitleStyle: overlayContext.textTheme.metadata,
                     highlightedIndexListenable:
                         widget.highlightedIndexListenable,
                     maxHeight: maxHeight,
@@ -3249,9 +3226,7 @@ final class _RecipientAutocompleteOverlayState
                         autocorrect: false,
                         autofillHints: const [AutofillHints.email],
                         decoration: InputDecoration(
-                          suffixIcon:
-                              context.designMode.isRefined &&
-                                  value.text.isNotEmpty
+                          suffixIcon: value.text.isNotEmpty
                               ? AxiIconButton.ghost(
                                   iconData: LucideIcons.x,
                                   semanticLabel: context.l10n.commonClear,

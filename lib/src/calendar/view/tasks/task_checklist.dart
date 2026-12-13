@@ -228,13 +228,9 @@ class _TaskChecklistState extends State<TaskChecklist> {
               child: _ChecklistAddField(
                 enabled: widget.enabled,
                 controller: _newItemController,
-                placeholder: context.designMode.isRefined
-                    ? context.l10n.calendarChecklistAddHint
-                    : context.l10n.calendarAddChecklistItem,
+                placeholder: context.l10n.calendarChecklistAddHint,
                 focusNode: _newItemFocusNode,
-                inputVariant: context.designMode.isRefined
-                    ? AxiInputVariant.outlined
-                    : widget.inputVariant,
+                inputVariant: AxiInputVariant.outlined,
                 onSubmitted: () {
                   if (!widget.enabled) return;
                   widget.controller.commitPendingEntry();
@@ -480,14 +476,12 @@ class _ChecklistTextInput extends StatelessWidget {
       keyboardType: TextInputType.text,
       textInputAction: textInputAction ?? TextInputAction.done,
       placeholder: Text(placeholder),
-      style: context.designMode.isRefined ? context.textTheme.fieldInput : null,
+      style: context.textTheme.fieldInput,
       variant: variant,
-      padding: context.designMode.isRefined || variant == AxiInputVariant.ghost
-          ? EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
-            )
-          : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: context.spacing.s,
+      ),
     );
   }
 }

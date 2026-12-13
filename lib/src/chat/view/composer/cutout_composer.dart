@@ -95,10 +95,8 @@ class ChatCutoutComposer extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final horizontalInset = context.designMode.isRefined
-        ? spacing.m
-        : spacing.l;
-    final verticalInset = context.designMode.isRefined ? spacing.s : spacing.m;
+    final horizontalInset = spacing.m;
+    final verticalInset = spacing.s;
     final headerAwareTopInset = header == null ? verticalInset : spacing.s;
     final padding = EdgeInsets.fromLTRB(
       actions.any((action) => action.edge == CutoutEdge.left)
@@ -125,16 +123,14 @@ class ChatCutoutComposer extends StatelessWidget {
       ),
     };
 
-    final textStyle = context.designMode.isRefined
-        ? context.textTheme.body
-        : context.textTheme.p.copyWith(height: 1.2);
+    final textStyle = context.textTheme.body;
     final textStrutStyle = StrutStyle.fromTextStyle(
       textStyle,
       forceStrutHeight: true,
       height: textStyle.height,
       leading: 0,
     );
-    final cutoutGap = context.designMode.isRefined ? spacing.xs : spacing.xxs;
+    final cutoutGap = spacing.xs;
     final iconButtonSize = sizing.iconButtonSize;
     final defaultCutoutThickness = iconButtonSize + (cutoutGap * 2);
     final defaultCutoutDepth = (iconButtonSize / 2) + cutoutGap;
@@ -192,9 +188,7 @@ class ChatCutoutComposer extends StatelessWidget {
                       (sizing.iconButtonTapTarget + spacing.s) *
                       sideActionCount,
                 )
-              : context.designMode.isRefined
-              ? BoxConstraints(minHeight: sizing.composerMinHeight)
-              : const BoxConstraints(),
+              : BoxConstraints(minHeight: sizing.composerMinHeight),
           child: Padding(
             padding: padding,
             child: Column(

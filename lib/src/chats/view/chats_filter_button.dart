@@ -211,67 +211,27 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
           providers: [
             BlocProvider.value(value: widget.locate<ProfileCubit>()),
             BlocProvider.value(value: widget.locate<SettingsCubit>()),
-            if (context.designMode.isRefined) ...[
-              BlocProvider.value(value: widget.locate<AuthenticationCubit>()),
-              BlocProvider.value(value: widget.locate<ConnectivityCubit>()),
-            ],
+            BlocProvider.value(value: widget.locate<AuthenticationCubit>()),
+            BlocProvider.value(value: widget.locate<ConnectivityCubit>()),
           ],
-          child: context.designMode.isRefined
-              ? _ChatsAccountFilterMenu(
-                  locate: widget.locate,
-                  state: state,
-                  onSelected: (accountJid) {
-                    widget.locate<ChatsCubit>().selectAccount(accountJid);
-                    _controller.hide();
-                  },
-                  onHistory: () {
-                    _controller.hide();
-                    showHistoryImport(context);
-                  },
-                  onManage: (location) {
-                    _controller.hide();
-                    context.go(location);
-                  },
-                )
-              : AxiMenu(
-                  maxHeight: _chatsFilterMenuMaxHeight(popoverContext),
-                  actions: [
-                    AxiMenuAction(
-                      key: 'all-accounts',
-                      label: l10n.chatsAllAccounts,
-                      trailing: state.accountFilterJid == null
-                          ? const Icon(LucideIcons.check)
-                          : null,
-                      onPressed: () {
-                        widget.locate<ChatsCubit>().selectAccount(null);
-                        _controller.hide();
-                      },
-                    ),
-                    AxiMenuAction(
-                      key: "import-history",
-                      label: l10n.historyImportTitle,
-                      icon: LucideIcons.history,
-                      onPressed: () {
-                        _controller.hide();
-                        showHistoryImport(context);
-                      },
-                    ),
-                    for (final accountJid in state.accountJids)
-                      AxiMenuAction(
-                        key: accountJid,
-                        label: accountJid,
-                        trailing: state.accountFilterJid == accountJid
-                            ? const Icon(LucideIcons.check)
-                            : null,
-                        onPressed: () {
-                          widget.locate<ChatsCubit>().selectAccount(accountJid);
-                          _controller.hide();
-                        },
-                      ),
-                  ],
-                ),
+          child: _ChatsAccountFilterMenu(
+            locate: widget.locate,
+            state: state,
+            onSelected: (accountJid) {
+              widget.locate<ChatsCubit>().selectAccount(accountJid);
+              _controller.hide();
+            },
+            onHistory: () {
+              _controller.hide();
+              showHistoryImport(context);
+            },
+            onManage: (location) {
+              _controller.hide();
+              context.go(location);
+            },
+          ),
         ),
-        child: context.designMode.isRefined && state.accountFilterJid != null
+        child: state.accountFilterJid != null
             ? AxiButton.outline(
                 semanticLabel: tooltip,
                 tooltip: tooltip,

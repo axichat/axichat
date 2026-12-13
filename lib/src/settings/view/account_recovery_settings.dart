@@ -302,15 +302,9 @@ class _AccountRecoverySettingsPageState
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: context.designMode.isRefined
-              ? context.sizing.authFormMaxWidth
-              : double.infinity,
-        ),
+        constraints: BoxConstraints(maxWidth: context.sizing.authFormMaxWidth),
         child: Padding(
-          padding: context.designMode.isRefined
-              ? EdgeInsets.symmetric(horizontal: spacing.s)
-              : EdgeInsets.zero,
+          padding: EdgeInsets.symmetric(horizontal: spacing.s),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -321,12 +315,8 @@ class _AccountRecoverySettingsPageState
                   header: true,
                   child: Text(
                     AccountRecoverySettingsPage.title(context.l10n),
-                    textAlign: context.designMode.isRefined
-                        ? TextAlign.start
-                        : TextAlign.center,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.authTitle
-                        : context.textTheme.h3,
+                    textAlign: TextAlign.start,
+                    style: context.textTheme.authTitle,
                   ),
                 ),
               ),
@@ -335,16 +325,10 @@ class _AccountRecoverySettingsPageState
                 status == null
                     ? context.l10n.recoverySettingsPasswordDescription
                     : context.l10n.recoverySettingsDescription,
-                textAlign: context.designMode.isRefined
-                    ? TextAlign.start
-                    : TextAlign.center,
-                style: context.designMode.isRefined
-                    ? context.textTheme.supporting
-                    : context.textTheme.muted,
+                textAlign: TextAlign.start,
+                style: context.textTheme.supporting,
               ),
-              SizedBox(
-                height: context.designMode.isRefined ? spacing.l : spacing.m,
-              ),
+              SizedBox(height: spacing.l),
               if (status == null)
                 _RecoveryStatusPasswordForm(
                   autofocus: widget.active && _focusStatusPassword,
@@ -432,9 +416,7 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
         children: [
           _RecoverySettingsErrorText(errorText: errorText),
           Padding(
-            padding: context.designMode.isRefined
-                ? EdgeInsets.zero
-                : EdgeInsets.all(spacing.s),
+            padding: EdgeInsets.zero,
             child: PasswordInput(
               maxLength: null,
               controller: controller,
@@ -447,13 +429,9 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
               onEditingComplete: () async => await onSubmit(),
             ),
           ),
-          SizedBox(
-            height: context.designMode.isRefined ? spacing.l : spacing.s,
-          ),
+          SizedBox(height: spacing.l),
           Padding(
-            padding: context.designMode.isRefined
-                ? EdgeInsets.zero
-                : EdgeInsets.symmetric(horizontal: spacing.s),
+            padding: EdgeInsets.zero,
             child: AxiButton.primary(
               widthBehavior: AxiButtonWidth.expand,
               loading: loading,
@@ -897,9 +875,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               label: context.l10n.recoveryEmailTitle,
-              placeholder: context.designMode.isRefined
-                  ? null
-                  : Text(context.l10n.recoveryEmailPlaceholder),
+
               validator: (text) => text.trim().isEmpty
                   ? context.l10n.recoveryEmailRequired
                   : null,
@@ -1283,11 +1259,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
               value: currentSetup.secret,
             ),
             SizedBox(height: spacing.s),
-            if (!context.designMode.isRefined)
-              SelectableText(
-                currentSetup.otpauthUri,
-                style: context.textTheme.muted,
-              ),
+
             _RecoveryCopyButton(
               label: context.l10n.recoveryCopySetupUri,
               value: currentSetup.otpauthUri,
@@ -1377,9 +1349,7 @@ class _RecoveryTotpQrCode extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: context.designMode.isRefined
-              ? context.sizing.authenticatorQrSize
-              : context.sizing.profileHeaderCompactMaxWidth,
+          maxWidth: context.sizing.authenticatorQrSize,
         ),
         child: AxiModalSurface(
           backgroundColor: colors.background,

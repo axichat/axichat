@@ -158,16 +158,12 @@ class AxiContentTabBar extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
           );
           var tabWidth = constraints.maxWidth / labels.length;
-          var tabHeight = context.designMode.isRefined
-              ? sizing.contentTabHeight
-              : sizing.iconButtonSize;
+          var tabHeight = sizing.contentTabHeight;
           for (var index = 0; index < labels.length; index++) {
             textPainter
               ..text = TextSpan(
                 text: labels[index],
-                style: context.designMode.isRefined
-                    ? context.textTheme.buttonLabel
-                    : context.textTheme.small.strong,
+                style: context.textTheme.buttonLabel,
               )
               ..layout();
             final count = index < badgeCounts.length ? badgeCounts[index] : 0;
@@ -184,10 +180,7 @@ class AxiContentTabBar extends StatelessWidget {
             if (!contentSized) {
               tabWidth = math.max(
                 tabWidth,
-                textPainter.width +
-                    (context.designMode.isRefined ? spacing.m : spacing.xs) *
-                        2 +
-                    badgeFootprint * 2,
+                textPainter.width + (spacing.m) * 2 + badgeFootprint * 2,
               );
             }
             tabHeight = math.max(
@@ -200,16 +193,7 @@ class AxiContentTabBar extends StatelessWidget {
               contentSized || tabWidth * labels.length > constraints.maxWidth;
           return TabBarTheme(
             data: TabBarThemeData(
-              indicator: context.designMode.isRefined
-                  ? const BoxDecoration()
-                  : BoxDecoration(
-                      color: colors.primary.withValues(
-                        alpha: motion.tapSplashAlpha,
-                      ),
-                      borderRadius: BorderRadius.circular(
-                        context.radii.container,
-                      ),
-                    ),
+              indicator: const BoxDecoration(),
               labelPadding: EdgeInsets.zero,
               textScaler: MediaQuery.textScalerOf(context),
               splashBorderRadius: context.radius,
@@ -235,14 +219,7 @@ class AxiContentTabBar extends StatelessWidget {
                   : TabAlignment.fill,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: context.borderSide.width,
-              indicatorPadding: context.designMode.isRefined
-                  ? EdgeInsets.symmetric(horizontal: spacing.m)
-                  : EdgeInsets.fromLTRB(
-                      spacing.xs,
-                      spacing.xs,
-                      spacing.xs,
-                      spacing.xs + context.borderSide.width,
-                    ),
+              indicatorPadding: EdgeInsets.symmetric(horizontal: spacing.m),
               labelColor: colors.foreground,
               unselectedLabelColor: colors.foreground,
               tabs: List<Widget>.generate(labels.length, (index) {
@@ -308,11 +285,9 @@ class _ContentTabItem extends StatelessWidget {
               label,
               maxLines: 1,
               softWrap: false,
-              style: context.designMode.isRefined
-                  ? (selected
-                        ? context.textTheme.buttonLabel
-                        : context.textTheme.secondaryControl)
-                  : context.textTheme.small.strongIf(selected),
+              style: (selected
+                  ? context.textTheme.buttonLabel
+                  : context.textTheme.secondaryControl),
             ),
             if (badgeMetrics != null) ...[
               SizedBox(width: spacing.xs),
@@ -347,11 +322,9 @@ class _ContentTabItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: context.designMode.isRefined
-                      ? (selected
-                            ? context.textTheme.buttonLabel
-                            : context.textTheme.secondaryControl)
-                      : context.textTheme.small.strongIf(selected),
+                  style: (selected
+                      ? context.textTheme.buttonLabel
+                      : context.textTheme.secondaryControl),
                 ),
               ),
             )
@@ -380,11 +353,9 @@ class _ContentTabItem extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: context.designMode.isRefined
-                            ? (selected
-                                  ? context.textTheme.buttonLabel
-                                  : context.textTheme.secondaryControl)
-                            : context.textTheme.small.strongIf(selected),
+                        style: (selected
+                            ? context.textTheme.buttonLabel
+                            : context.textTheme.secondaryControl),
                       ),
                     ),
                     SizedBox(width: spacing.xxs),

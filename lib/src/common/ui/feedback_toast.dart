@@ -28,16 +28,10 @@ enum FeedbackTone {
     error => colors.destructive,
   };
 
-  Duration readingDuration(BuildContext context) => context.designMode.isRefined
-      ? switch (this) {
-          success => context.motion.shortSnackBarDuration,
-          info || warning || error => context.motion.longSnackBarDuration,
-        }
-      : switch (this) {
-          success || info => const Duration(seconds: 3),
-          warning => const Duration(seconds: 4),
-          error => const Duration(seconds: 5),
-        };
+  Duration readingDuration(BuildContext context) => switch (this) {
+    success => context.motion.shortSnackBarDuration,
+    info || warning || error => context.motion.longSnackBarDuration,
+  };
 }
 
 class FeedbackToast extends ShadToast {
@@ -280,13 +274,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
       ShadToastVariant.primary => theme.primaryToastTheme,
       ShadToastVariant.destructive => theme.destructiveToastTheme,
     };
-    final effectiveForegroundColor = context.designMode.isRefined
-        ? context.colorScheme.foreground
-        : switch (widget.variant) {
-            ShadToastVariant.primary => theme.colorScheme.foreground,
-            ShadToastVariant.destructive =>
-              theme.colorScheme.destructiveForeground,
-          };
+    final effectiveForegroundColor = context.colorScheme.foreground;
     final effectiveCloseIcon =
         widget.closeIcon ??
         AxiIconButton.ghost(
@@ -294,18 +282,10 @@ class _FeedbackToastState extends State<FeedbackToast> {
               widget.closeIconData ??
               effectiveToastTheme.closeIconData ??
               LucideIcons.x,
-          iconSize: context.designMode.isRefined
-              ? context.sizing.iconButtonIconSize
-              : context.sizing.inputSuffixIconSize,
-          buttonSize: context.designMode.isRefined
-              ? context.sizing.iconButtonSize
-              : context.sizing.inputSuffixButtonSize,
-          tapTargetSize: context.designMode.isRefined
-              ? context.sizing.iconButtonTapTarget
-              : context.sizing.inputSuffixButtonSize,
-          color: context.designMode.isRefined
-              ? context.colorScheme.mutedForeground
-              : effectiveForegroundColor.withValues(alpha: .5),
+          iconSize: context.sizing.iconButtonIconSize,
+          buttonSize: context.sizing.iconButtonSize,
+          tapTargetSize: context.sizing.iconButtonTapTarget,
+          color: context.colorScheme.mutedForeground,
           hoverColor: effectiveForegroundColor,
           pressedColor: effectiveForegroundColor,
           backgroundColor: Colors.transparent,
@@ -322,15 +302,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
             }
           },
         );
-    final effectiveTitleStyle =
-        widget.titleStyle ??
-        theme.textTheme.small.strong.copyWith(color: effectiveForegroundColor);
-    final effectiveDescriptionStyle =
-        widget.descriptionStyle ??
-        theme.textTheme.small.copyWith(
-          color: effectiveForegroundColor.withValues(alpha: .9),
-        );
-    final effectiveActionPadding = widget.actionPadding ?? EdgeInsets.zero;
     final bool compactWidth = FeedbackToast._isCompactToastWidth(
       MediaQuery.sizeOf(context).width,
     );
@@ -340,37 +311,17 @@ class _FeedbackToastState extends State<FeedbackToast> {
           horizontal: context.spacing.m,
           vertical: compactWidth ? context.spacing.xs : context.spacing.s,
         );
-    final effectiveCrossAxisAlignment =
-        widget.crossAxisAlignment ??
-        effectiveToastTheme.crossAxisAlignment ??
-        CrossAxisAlignment.center;
-    final messageContent = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.title != null)
-          DefaultTextStyle(style: effectiveTitleStyle, child: widget.title!),
-        if (widget.description != null)
-          DefaultTextStyle(
-            style: effectiveDescriptionStyle,
-            child: widget.description!,
-          ),
-      ],
-    );
 
     return Semantics(
       liveRegion: true,
       child: Dismissible(
         key: dismissibleKey,
-        direction: context.designMode.isRefined
-            ? switch ((widget.alignment ?? FeedbackToast._defaultAlignment).y) {
-                < 0 => DismissDirection.up,
-                > 0 => DismissDirection.down,
-                _ => DismissDirection.horizontal,
-              }
-            : compactWidth
-            ? DismissDirection.up
-            : DismissDirection.horizontal,
+        direction:
+            switch ((widget.alignment ?? FeedbackToast._defaultAlignment).y) {
+              < 0 => DismissDirection.up,
+              > 0 => DismissDirection.down,
+              _ => DismissDirection.horizontal,
+            },
         movementDuration: context.reduceOrnamentalMotion
             ? Duration.zero
             : baseAnimationDuration,
@@ -390,9 +341,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
             minWidth: compactWidth ? double.infinity : 0,
             maxWidth: compactWidth
                 ? double.infinity
-                : context.designMode.isRefined
-                ? context.sizing.toastMaxWidth
-                : context.sizing.dialogMaxWidth,
+                : context.sizing.toastMaxWidth,
             minHeight: context.sizing.menuItemHeight,
           ),
           child: FeedbackToastSurface(
@@ -400,40 +349,15 @@ class _FeedbackToastState extends State<FeedbackToast> {
             child: SingleChildScrollView(
               child: Padding(
                 padding: effectivePadding,
-                child: context.designMode.isRefined
-                    ? _RefinedToastContent(
-                        toast: widget,
-                        closeButton: effectiveCloseIcon,
-                        expanded: _expanded,
-                        onExpandedChanged: () {
-                          setState(() => _expanded = !_expanded);
-                          AxiToaster.setExpanded(context, _expanded);
-                        },
-                      )
-                    : AxiAdaptiveRow(
-                        mainAxisSize: compactWidth
-                            ? MainAxisSize.max
-                            : MainAxisSize.min,
-                        allowLeadingWrap: widget.action == null,
-                        leading: messageContent,
-                        trailing: Row(
-                          textDirection: widget.textDirection,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: effectiveCrossAxisAlignment,
-                          children: [
-                            if (widget.action != null)
-                              Flexible(
-                                child: Padding(
-                                  padding: effectiveActionPadding,
-                                  child: widget.action,
-                                ),
-                              ),
-                            if (widget.action != null)
-                              SizedBox(width: context.spacing.s),
-                            effectiveCloseIcon,
-                          ],
-                        ),
-                      ),
+                child: _RefinedToastContent(
+                  toast: widget,
+                  closeButton: effectiveCloseIcon,
+                  expanded: _expanded,
+                  onExpandedChanged: () {
+                    setState(() => _expanded = !_expanded);
+                    AxiToaster.setExpanded(context, _expanded);
+                  },
+                ),
               ),
             ),
           ),
@@ -455,82 +379,35 @@ class FeedbackToastSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.designMode.isRefined) {
-      return AxiModalSurface(
-        cornerRadius: context.radii.container,
-        child: toast is FeedbackToast
-            ? Stack(
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              context.colorScheme.feedbackTint(
-                                (toast as FeedbackToast).tone.color(
-                                  context.colorScheme,
-                                ),
+    return AxiModalSurface(
+      cornerRadius: context.radii.container,
+      child: toast is FeedbackToast
+          ? Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            context.colorScheme.feedbackTint(
+                              (toast as FeedbackToast).tone.color(
+                                context.colorScheme,
                               ),
-                              Colors.transparent,
-                            ],
-                          ),
+                            ),
+                            Colors.transparent,
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  child,
-                ],
-              )
-            : child,
-      );
-    }
-    final theme = ShadTheme.of(context);
-    final toastTheme = switch (toast.variant) {
-      ShadToastVariant.primary => theme.primaryToastTheme,
-      ShadToastVariant.destructive => theme.destructiveToastTheme,
-    };
-    final toneColor = switch (toast) {
-      FeedbackToast(tone: FeedbackTone.success) => theme.colorScheme.green,
-      _ => null,
-    };
-    final border =
-        toast.border ??
-        (toneColor == null
-            ? null
-            : ShadBorder.fromBorderSide(
-                ShadBorderSide(
-                  color: toneColor,
-                  width: context.borderSide.width,
                 ),
-              )) ??
-        toastTheme.border ??
-        ShadBorder.fromBorderSide(
-          ShadBorderSide(
-            color: theme.colorScheme.border,
-            width: axiBorders.width,
-          ),
-        );
-    final background =
-        toast.backgroundColor ??
-        (toneColor == null
-            ? null
-            : Color.alphaBlend(
-                toneColor.withValues(alpha: context.motion.tapHoverAlpha),
-                theme.colorScheme.card,
-              )) ??
-        toastTheme.backgroundColor ??
-        theme.colorScheme.background;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: border.toBorder(),
-        borderRadius: toast.radius ?? toastTheme.radius ?? theme.radius,
-        boxShadow: toast.shadows ?? toastTheme.shadows ?? ShadShadows.lg,
-        color: background,
-      ),
-      child: child,
+                child,
+              ],
+            )
+          : child,
     );
   }
 }

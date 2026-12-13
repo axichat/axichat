@@ -515,11 +515,9 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         final Color background = highlighted
             ? context.colorScheme.accent
             : context.colorScheme.background.withValues(alpha: 0);
-        final textStyle =
-            (context.designMode.isRefined
-                    ? context.textTheme.menuLabel
-                    : context.textTheme.small)
-                .copyWith(color: foreground);
+        final textStyle = (context.textTheme.menuLabel).copyWith(
+          color: foreground,
+        );
         final titlePainter = TextPainter(
           text: TextSpan(text: widget.action.label, style: textStyle),
           textDirection: Directionality.of(context),

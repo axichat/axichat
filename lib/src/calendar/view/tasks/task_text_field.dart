@@ -32,7 +32,7 @@ class TaskTextField extends StatelessWidget {
     this.suffix,
     this.trailingAction,
     this.contentPadding,
-    this.variant = AxiInputVariant.ghost,
+    this.variant = AxiInputVariant.outlined,
     this.textStyle,
     this.helperText,
     this.helperStyle,
@@ -94,13 +94,9 @@ class TaskTextField extends StatelessWidget {
       decoration: errorText == null
           ? null
           : const ShadDecoration(hasError: true),
-      style:
-          textStyle ??
-          (context.designMode.isRefined ? context.textTheme.fieldInput : null),
+      style: textStyle ?? context.textTheme.fieldInput,
       placeholderStyle: hintStyle,
-      placeholder:
-          hintText == null ||
-              (context.designMode.isRefined && hintText == labelText)
+      placeholder: hintText == null || hintText == labelText
           ? null
           : Text(hintText!),
       padding: resolvedPadding,
@@ -113,21 +109,13 @@ class TaskTextField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (labelText case final String label) ...[
-          Text(
-            label,
-            style:
-                labelStyle ??
-                (context.designMode.isRefined
-                    ? context.textTheme.fieldLabelSecondary
-                    : context.textTheme.small.copyWith(
-                        color: context.colorScheme.mutedForeground,
-                      )),
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: labelStyle ?? context.textTheme.fieldLabelSecondary,
+            ),
           ),
-          SizedBox(
-            height: context.designMode.isRefined
-                ? context.spacing.labelGap
-                : context.spacing.xs,
-          ),
+          SizedBox(height: context.spacing.labelGap),
         ],
         if (trailingAction case final Widget action)
           Row(

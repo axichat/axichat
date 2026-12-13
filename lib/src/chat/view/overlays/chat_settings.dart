@@ -33,13 +33,11 @@ class _ChatSettingsButtons extends StatelessWidget {
     final blockTransport = chat.defaultTransport;
     final itemPadding = EdgeInsets.symmetric(
       horizontal: context.spacing.m,
-      vertical: context.designMode.isRefined
-          ? context.spacing.s
-          : context.spacing.m,
+      vertical: context.spacing.s,
     );
     final encryptionControlAvailability = state.encryptionControlAvailability;
     final List<Widget> tiles = [
-      if (context.designMode.isRefined && !chat.isAxichatWelcomeThread)
+      if (!chat.isAxichatWelcomeThread)
         Padding(
           padding: EdgeInsets.all(context.spacing.m),
           child: Column(
@@ -110,14 +108,7 @@ class _ChatSettingsButtons extends StatelessWidget {
               onChanged: onViewFilterChanged,
             ),
           ),
-          if (showXmppCapabilities && !context.designMode.isRefined)
-            Padding(
-              padding: itemPadding,
-              child: _ChatCapabilitiesSection(
-                capabilities: state.xmppCapabilities,
-                isGroupChat: chat.type == ChatType.groupChat,
-              ),
-            ),
+
           if (chat.defaultTransport.isEmail)
             Padding(
               padding: itemPadding,
@@ -288,7 +279,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             const _ChatBlockControl(),
         ],
       ),
-      if (showXmppCapabilities && context.designMode.isRefined)
+      if (showXmppCapabilities)
         Padding(
           padding: EdgeInsets.symmetric(vertical: context.spacing.m),
           child: _ChatCapabilitiesSection(
@@ -405,37 +396,6 @@ class _ChatCapabilitiesSection extends StatefulWidget {
 class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
   bool _expanded = false;
 
-  String _formatFeatureLabel(String feature) {
-    final trimmed = feature.trim();
-    if (trimmed.isEmpty) return trimmed;
-    final normalized = trimmed
-        .replaceAll('urn:xmpp:', '')
-        .replaceAll('http://jabber.org/protocol/', '')
-        .replaceAll('jabber:iq:', '')
-        .replaceAll('urn:ietf:params:xml:ns:', '')
-        .replaceAll('/', ' ')
-        .replaceAll('#', ' ')
-        .replaceAll(':', ' ')
-        .replaceAll('_', ' ')
-        .replaceAll('-', ' ');
-    final parts = normalized
-        .split(RegExp(r'\\s+'))
-        .where((part) => part.trim().isNotEmpty)
-        .toList();
-    return parts
-        .map((part) {
-          final lower = part.toLowerCase();
-          if (lower.length <= 3) {
-            return lower.toUpperCase();
-          }
-          if (lower.length == 4 && lower == 'xep') {
-            return lower.toUpperCase();
-          }
-          return lower[0].toUpperCase() + lower.substring(1);
-        })
-        .join(' ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -463,128 +423,63 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     final List<_CapabilityEntry> entries = [
       if (supportsMarkers || supportsReceipts)
         _CapabilityEntry(
-          label: context.designMode.isRefined
-              ? l10n.chatCapabilityReadReceipts
-              : l10n.settingsChatReadReceipts,
+          label: l10n.chatCapabilityReadReceipts,
           detail: l10n.settingsChatReadReceiptsDescription,
         ),
       if (supportsTypingIndicators)
         _CapabilityEntry(
-          label: context.designMode.isRefined
-              ? l10n.chatCapabilityTypingIndicators
-              : l10n.settingsTypingIndicators,
+          label: l10n.chatCapabilityTypingIndicators,
           detail: l10n.settingsTypingIndicatorsDescription,
         ),
       if (supportsReactions)
         _CapabilityEntry(
-          label: context.designMode.isRefined
-              ? l10n.chatMessageReactionsLabel
-              : _formatFeatureLabel(mox.messageReactionsXmlns),
+          label: l10n.chatMessageReactionsLabel,
           detail: l10n.chatReactionsPrompt,
         ),
       if (supportsMam)
-        _CapabilityEntry(
-          label: context.designMode.isRefined
-              ? l10n.chatCapabilityMessageHistory
-              : _formatFeatureLabel(mox.mamXmlns),
-        ),
-      if (supportsMuc)
-        _CapabilityEntry(
-          label: context.designMode.isRefined
-              ? l10n.chatCapabilityGroupChat
-              : _formatFeatureLabel(mox.mucXmlns),
-        ),
+        _CapabilityEntry(label: l10n.chatCapabilityMessageHistory),
+      if (supportsMuc) _CapabilityEntry(label: l10n.chatCapabilityGroupChat),
       if (supportsMuc) _CapabilityEntry(label: l10n.mucSectionModerators),
     ];
 
-    if (context.designMode.isRefined) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const AxiModalEdgeDivider(),
-          _ChatSettingsColumn(
-            children: [
-              Semantics(
-                expanded: _expanded,
-                child: AxiListButton(
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  trailing: Icon(
-                    _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                    size: sizing.menuItemIconSize,
-                  ),
-                  child: Text(l10n.chatSettingsCapabilitiesTitle),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AxiModalEdgeDivider(),
+        _ChatSettingsColumn(
+          children: [
+            Semantics(
+              expanded: _expanded,
+              child: AxiListButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                trailing: Icon(
+                  _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  size: sizing.menuItemIconSize,
+                ),
+                child: Text(l10n.chatSettingsCapabilitiesTitle),
+              ),
+            ),
+            if (_expanded)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: spacing.s,
+                  children: [
+                    Text(subtitle, style: context.textTheme.metadata),
+                    if (entries.isEmpty)
+                      Text(
+                        l10n.chatSettingsCapabilitiesEmpty,
+                        style: context.textTheme.supporting,
+                      )
+                    else
+                      for (final entry in entries)
+                        Text(entry.label, style: context.textTheme.body),
+                  ],
                 ),
               ),
-              if (_expanded)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: spacing.m),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: spacing.s,
-                    children: [
-                      Text(subtitle, style: context.textTheme.metadata),
-                      if (entries.isEmpty)
-                        Text(
-                          l10n.chatSettingsCapabilitiesEmpty,
-                          style: context.textTheme.supporting,
-                        )
-                      else
-                        for (final entry in entries)
-                          Text(entry.label, style: context.textTheme.body),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(l10n.chatSettingsCapabilitiesTitle),
-        SizedBox(height: spacing.xs),
-        Text(subtitle, style: context.textTheme.muted),
-        SizedBox(height: spacing.s),
-        if (entries.isEmpty)
-          Text(
-            l10n.chatSettingsCapabilitiesEmpty,
-            style: context.textTheme.muted,
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final availableWidth = constraints.maxWidth;
-              final minTileWidth = math.max(
-                sizing.menuMinWidth,
-                sizing.menuItemHeight * 6,
-              );
-              final double spacingWidth = spacing.s;
-              final int columns = math.max(
-                1,
-                (availableWidth / (minTileWidth + spacingWidth)).floor(),
-              );
-              final double totalSpacing = spacingWidth * (columns - 1);
-              final double tileWidth =
-                  (availableWidth - totalSpacing) / columns;
-              return Wrap(
-                spacing: spacingWidth,
-                runSpacing: spacingWidth,
-                children: entries
-                    .map(
-                      (entry) => SizedBox(
-                        width: tileWidth,
-                        child: _CapabilityTile(
-                          label: entry.label,
-                          detail: entry.detail,
-                        ),
-                      ),
-                    )
-                    .toList(),
-              );
-            },
-          ),
+          ],
+        ),
       ],
     );
   }
@@ -595,32 +490,6 @@ class _CapabilityEntry {
 
   final String label;
   final String? detail;
-}
-
-class _CapabilityTile extends StatelessWidget {
-  const _CapabilityTile({required this.label, required this.detail});
-
-  final String label;
-  final String? detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final textTheme = context.textTheme;
-    return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.s),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label),
-          if (detail != null) ...[
-            SizedBox(height: spacing.xs),
-            Text(detail!, style: textTheme.muted),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 class _ChatSettingsRow extends StatelessWidget {

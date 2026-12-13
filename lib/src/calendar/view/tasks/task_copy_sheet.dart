@@ -78,9 +78,7 @@ class _CalendarTaskCopyDecisionSheetState
     final l10n = context.l10n;
     final header = AxiSheetHeader(
       title: Text(l10n.chatTaskCopyTitle),
-      subtitle: context.designMode.isRefined
-          ? null
-          : Text(l10n.chatTaskCopySubtitle),
+      subtitle: null,
       onClose: () => Navigator.of(context).maybePop(),
     );
     return AxiSheetScaffold.scroll(
@@ -98,10 +96,8 @@ class _CalendarTaskCopyDecisionSheetState
         children: const [],
       ),
       children: [
-        if (context.designMode.isRefined) ...[
-          Text(l10n.chatTaskCopySubtitle, style: context.textTheme.supporting),
-          SizedBox(height: context.spacing.m),
-        ],
+        Text(l10n.chatTaskCopySubtitle, style: context.textTheme.supporting),
+        SizedBox(height: context.spacing.m),
         _TaskCopySectionLabel(text: l10n.chatTaskCopyPreviewLabel),
         CalendarFragmentCard(
           fragment: CalendarFragment.task(task: widget.task),

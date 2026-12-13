@@ -42,11 +42,6 @@ class ComposerQuoteBanner extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final textTheme = context.textTheme;
-    final baseStyle = textTheme.p;
-    final senderStyle = baseStyle.copyWith(
-      color: colors.mutedForeground,
-      fontWeight: FontWeight.w600,
-    );
     final normalizedSenderLabel = senderLabel?.trim();
     final hasSenderLabel =
         normalizedSenderLabel != null && normalizedSenderLabel.isNotEmpty;
@@ -69,8 +64,7 @@ class ComposerQuoteBanner extends StatelessWidget {
               ),
             ],
           )
-        : context.designMode.isRefined
-        ? Column(
+        : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -97,34 +91,6 @@ class ComposerQuoteBanner extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.supporting,
-              ),
-            ],
-          )
-        : hasSenderLabel
-        ? ReplyingToPreviewText(
-            senderLabel: normalizedSenderLabel,
-            quoteText: previewText,
-            alignRight: isSelf,
-            textAlign: isSelf ? TextAlign.end : TextAlign.start,
-            replyPrefix: context.l10n.chatReplyingToComposer,
-            baseStyleOverride: baseStyle,
-            prefixStyleOverride: textTheme.sectionLabelLg,
-            senderStyleOverride: senderStyle,
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.l10n.chatReplyingToComposer,
-                style: textTheme.sectionLabelLg,
-              ),
-              SizedBox(height: spacing.xxs),
-              Text(
-                previewText,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: baseStyle.copyWith(color: colors.mutedForeground),
               ),
             ],
           );
@@ -372,12 +338,10 @@ class _ComposerQuoteBannerSurface extends StatelessWidget {
             border: Border(top: context.borderSide),
           ),
           child: Padding(
-            padding: context.designMode.isRefined
-                ? EdgeInsets.symmetric(
-                    horizontal: spacing.m,
-                    vertical: spacing.s,
-                  )
-                : EdgeInsets.all(spacing.m),
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.m,
+              vertical: spacing.s,
+            ),
             child: child,
           ),
         ),

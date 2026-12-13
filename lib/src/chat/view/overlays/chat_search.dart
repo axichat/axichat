@@ -172,26 +172,23 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                       ),
                     ),
                     SizedBox(width: spacing.s),
-                    if (context.designMode.isRefined) ...[
-                      AxiIconButton.ghost(
-                        iconData: LucideIcons.listFilter,
-                        buttonSize: context.sizing.inputHeight,
-                        tapTargetSize: context.sizing.inputHeight,
-                        semanticLabel: l10n.commonFilter,
-                        tooltip: l10n.commonFilter,
-                        selected:
-                            _filtersExpanded ||
-                            state.importantOnly ||
-                            state.excludeSubject ||
-                            state.subjectFilter != null ||
-                            state.filter != MessageTimelineFilter.directOnly ||
-                            state.sort != SearchSortOrder.newestFirst,
-                        onPressed: () => setState(
-                          () => _filtersExpanded = !_filtersExpanded,
-                        ),
-                      ),
-                      SizedBox(width: spacing.s),
-                    ],
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.listFilter,
+                      buttonSize: context.sizing.inputHeight,
+                      tapTargetSize: context.sizing.inputHeight,
+                      semanticLabel: l10n.commonFilter,
+                      tooltip: l10n.commonFilter,
+                      selected:
+                          _filtersExpanded ||
+                          state.importantOnly ||
+                          state.excludeSubject ||
+                          state.subjectFilter != null ||
+                          state.filter != MessageTimelineFilter.directOnly ||
+                          state.sort != SearchSortOrder.newestFirst,
+                      onPressed: () =>
+                          setState(() => _filtersExpanded = !_filtersExpanded),
+                    ),
+                    SizedBox(width: spacing.s),
                     AxiButton(
                       variant: AxiButtonVariant.ghost,
                       size: AxiButtonSize.lg,
@@ -203,15 +200,11 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                 ),
                 Visibility(
                   maintainState: true,
-                  visible: !context.designMode.isRefined || _filtersExpanded,
+                  visible: _filtersExpanded,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
-                        height: context.designMode.isRefined
-                            ? spacing.m
-                            : spacing.s,
-                      ),
+                      SizedBox(height: spacing.m),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Wrap(
@@ -362,8 +355,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                     ],
                   ),
                 ),
-                if (context.designMode.isRefined && !_filtersExpanded)
-                  SizedBox(height: spacing.s),
+                if (!_filtersExpanded) SizedBox(height: spacing.s),
                 Builder(
                   builder: (context) {
                     Widget? statusChild;

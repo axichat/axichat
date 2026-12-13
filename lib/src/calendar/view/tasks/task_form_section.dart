@@ -48,12 +48,7 @@ class TaskFormSection extends StatelessWidget {
           children: [
             Expanded(
               child: AxiSelectionArea(
-                child: Text(
-                  context.designMode.isRefined ? label : label.toUpperCase(),
-                  style: context.designMode.isRefined
-                      ? context.textTheme.sectionTitle
-                      : context.textTheme.sectionLabelM,
-                ),
+                child: Text(label, style: context.textTheme.sectionTitle),
               ),
             ),
             if (trailing != null) ...[
@@ -170,18 +165,10 @@ class TaskSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle style = context.designMode.isRefined
-        ? (size == TaskSectionLabelSize.small
-              ? context.textTheme.fieldLabel
-              : context.textTheme.sectionTitle)
-        : switch (size) {
-            TaskSectionLabelSize.small => context.textTheme.labelSm.strong,
-            TaskSectionLabelSize.large => context.textTheme.sectionLabelLg,
-            TaskSectionLabelSize.medium => context.textTheme.sectionLabelM,
-          };
-    final String displayTitle = uppercase && !context.designMode.isRefined
-        ? title.toUpperCase()
-        : title;
+    final TextStyle style = (size == TaskSectionLabelSize.small
+        ? context.textTheme.fieldLabel
+        : context.textTheme.sectionTitle);
+    final String displayTitle = title;
 
     return Padding(
       padding: padding,
@@ -239,38 +226,12 @@ class TaskSectionExpander extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget trailing = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (badge != null) ...[badge!, SizedBox(width: context.spacing.xxs)],
-      ],
+    final Widget header = AxiDisclosureButton(
+      label: title,
+      expanded: isExpanded,
+      onPressed: enabled ? onToggle : null,
+      trailing: badge,
     );
-    final Widget leading = Icon(
-      isExpanded ? Icons.expand_less : Icons.expand_more,
-      size: context.spacing.m,
-      color: calendarSubtitleColor,
-    );
-    final Widget header = context.designMode.isRefined
-        ? AxiDisclosureButton(
-            label: title,
-            expanded: isExpanded,
-            onPressed: enabled ? onToggle : null,
-            trailing: badge,
-          )
-        : AxiPlainHeaderButton(
-            onPressed: enabled ? onToggle : null,
-            padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
-            child: SizedBox(
-              width: double.infinity,
-              child: TaskSectionHeader(
-                title: title,
-                size: headerSize,
-                uppercase: uppercase,
-                leading: leading,
-                trailing: trailing,
-              ),
-            ),
-          );
     final Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -401,11 +362,7 @@ class TaskCompletionToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final ValueChanged<bool>? effectiveOnChanged = enabled ? onChanged : null;
     return PriorityCheckboxTile(
-      label:
-          label ??
-          (context.designMode.isRefined
-              ? context.l10n.calendarCompletedLabel
-              : context.l10n.calendarTaskMarkComplete),
+      label: label ?? (context.l10n.calendarCompletedLabel),
       value: value,
       color: calendarPrimaryColor,
       isIndeterminate: isIndeterminate,
@@ -439,7 +396,7 @@ class TaskTextFormField extends StatefulWidget {
     this.autovalidateMode,
     this.contentPadding,
     this.trailingAction,
-    this.variant = AxiInputVariant.ghost,
+    this.variant = AxiInputVariant.outlined,
     this.textStyle,
     this.errorText,
     this.errorStyle,
@@ -601,8 +558,7 @@ class TaskTitleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint =
-        context.designMode.isRefined && labelText != null && hintText.isEmpty
+    final String resolvedHint = labelText != null && hintText.isEmpty
         ? ''
         : hintText.isEmpty
         ? context.l10n.calendarTaskTitleHint
@@ -626,11 +582,7 @@ class TaskTitleField extends StatelessWidget {
       autovalidateMode: autovalidateMode,
       errorText: errorText,
       errorStyle: errorStyle,
-      variant:
-          variant ??
-          (context.designMode.isRefined
-              ? AxiInputVariant.outlined
-              : AxiInputVariant.ghost),
+      variant: variant ?? AxiInputVariant.outlined,
       contentPadding: contentPadding,
     );
   }
@@ -1299,9 +1251,7 @@ class TaskDestructiveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool disabled = isBusy || onPressed == null;
     return AxiButton(
-      variant: context.designMode.isRefined
-          ? AxiButtonVariant.destructiveGhost
-          : AxiButtonVariant.destructive,
+      variant: AxiButtonVariant.destructiveGhost,
       size: size,
       widthBehavior: widthBehavior,
       loading: isBusy,
@@ -1330,7 +1280,7 @@ class TaskDescriptionField extends StatelessWidget {
     this.onChanged,
     this.validator,
     this.contentPadding,
-    this.variant = AxiInputVariant.ghost,
+    this.variant = AxiInputVariant.outlined,
     this.groupId,
   });
 
@@ -1352,13 +1302,9 @@ class TaskDescriptionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint =
-        context.designMode.isRefined && labelText != null
+    final String resolvedHint = labelText != null
         ? (hintText == labelText ? '' : hintText ?? '')
-        : hintText ??
-              (context.designMode.isRefined
-                  ? context.l10n.calendarDescriptionLabel
-                  : context.l10n.calendarTaskDescriptionHint);
+        : hintText ?? context.l10n.calendarDescriptionLabel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -1380,12 +1326,11 @@ class TaskDescriptionField extends StatelessWidget {
           variant: variant,
           groupId: groupId,
         ),
-        if (context.designMode.isRefined)
-          TaskFieldCharacterHint(
-            controller: controller,
-            limit: calendarTaskDescriptionMaxLength,
-            showWarningText: false,
-          ),
+        TaskFieldCharacterHint(
+          controller: controller,
+          limit: calendarTaskDescriptionMaxLength,
+          showWarningText: false,
+        ),
       ],
     );
   }
@@ -1402,7 +1347,7 @@ class TaskLocationField extends StatefulWidget {
     this.autofocus = false,
     this.onChanged,
     this.contentPadding,
-    this.variant = AxiInputVariant.ghost,
+    this.variant = AxiInputVariant.outlined,
     this.autocomplete,
     this.autocompleteLimit = 6,
     this.enabled = true,
@@ -1449,14 +1394,11 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
   @override
   Widget build(BuildContext context) {
     final String resolvedHint =
-        context.designMode.isRefined &&
-            widget.labelText != null &&
+        widget.labelText != null &&
             (widget.hintText.isEmpty || widget.hintText == widget.labelText)
         ? ''
         : widget.hintText.isEmpty
-        ? (context.designMode.isRefined
-              ? context.l10n.calendarLocationLabel
-              : context.l10n.calendarTaskLocationHint)
+        ? (context.l10n.calendarLocationLabel)
         : widget.hintText;
     final helper = widget.autocomplete;
     if (helper == null || !widget.enabled) {
@@ -1697,11 +1639,7 @@ class _TaskLocationTextInput extends StatelessWidget {
         readOnly: readOnly,
         contentPadding: contentPadding,
         variant: variant,
-        suffix:
-            context.designMode.isRefined &&
-                enabled &&
-                !readOnly &&
-                value.text.isNotEmpty
+        suffix: enabled && !readOnly && value.text.isNotEmpty
             ? AxiIconButton.ghost(
                 iconData: Icons.close,
                 semanticLabel: context.l10n.commonClear,

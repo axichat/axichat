@@ -187,7 +187,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     final spacing = context.spacing;
     final config =
         _draftConfig ?? context.watch<SettingsCubit>().state.endpointConfig;
-    final placeholderStyle = textTheme.muted;
+
     return PopScope(
       canPop: !_working,
       child: AxiSheetScaffold.scroll(
@@ -243,13 +243,9 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ],
           SizedBox(height: spacing.m),
           AxiTextFormField(
-            variant: context.designMode.isRefined
-                ? AxiInputVariant.outlined
-                : AxiInputVariant.ghost,
+            variant: AxiInputVariant.outlined,
             focusNode: _domainFocusNode,
-            label: context.designMode.isRefined
-                ? context.l10n.authEndpointDomainPlaceholder
-                : null,
+            label: context.l10n.authEndpointDomainPlaceholder,
             autofocus: false,
             enabled: !_working,
             semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
@@ -257,15 +253,8 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.next,
             maxLines: 1,
-            placeholderAlignment: Alignment.centerLeft,
+
             controller: _domainController,
-            placeholder: context.designMode.isRefined
-                ? null
-                : Text(
-                    context.l10n.authEndpointDomainPlaceholder,
-                    style: placeholderStyle,
-                  ),
-            placeholderStyle: placeholderStyle,
           ),
           SizedBox(height: spacing.s),
           _ToggleTile(
@@ -278,13 +267,9 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           ),
           SizedBox(height: spacing.s),
           AxiTextFormField(
-            variant: context.designMode.isRefined
-                ? AxiInputVariant.outlined
-                : AxiInputVariant.ghost,
+            variant: AxiInputVariant.outlined,
             autocorrect: false,
-            label: context.designMode.isRefined
-                ? context.l10n.authCustomServerEmailPublicTokenPlaceholder
-                : null,
+            label: context.l10n.authCustomServerEmailPublicTokenPlaceholder,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.next,
             maxLines: 1,
@@ -292,13 +277,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             semanticsLabel:
                 context.l10n.authCustomServerEmailPublicTokenPlaceholder,
             onSubmitted: _working ? null : (_) => _save(),
-            placeholder: context.designMode.isRefined
-                ? null
-                : Text(
-                    context.l10n.authCustomServerEmailPublicTokenPlaceholder,
-                    style: placeholderStyle,
-                  ),
-            placeholderStyle: placeholderStyle,
+
             controller: _emailProvisioningPublicTokenController,
           ),
         ],
@@ -347,9 +326,7 @@ class SignupRegisterLink extends StatelessWidget {
     final l10n = context.l10n;
     return Text.rich(
       TextSpan(
-        style: context.designMode.isRefined
-            ? context.textTheme.supporting
-            : style,
+        style: context.textTheme.supporting,
         children: [
           TextSpan(text: l10n.signupRegisterPrefix),
           if (Capability.canOpenExternalAccountPages)

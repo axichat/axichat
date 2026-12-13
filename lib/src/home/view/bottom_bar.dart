@@ -373,9 +373,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
           builder: (context, now, alertBadgeCounts) {
             return DecoratedBox(
               decoration: BoxDecoration(
-                color: context.designMode.isRefined
-                    ? colors.card
-                    : colors.background,
+                color: colors.card,
                 border: Border(top: context.borderSide),
               ),
               child: SafeArea(

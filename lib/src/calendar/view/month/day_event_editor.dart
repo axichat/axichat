@@ -284,7 +284,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   SizedBox(height: context.spacing.m),
                   TaskDescriptionField(
                     controller: _descriptionController,
-                    hintText: context.l10n.calendarOptionalDetails,
+                    labelText: l10n.calendarOptionalDetails,
                     minLines: 3,
                     maxLines: 3,
                   ),

@@ -127,10 +127,10 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
             focusNode: _focusNode,
             autofocus: false,
             readOnly: _submission != null,
-            semanticsLabel: l10n.chatContactRenamePlaceholder,
+            label: l10n.chatContactRenamePlaceholder,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.done,
-            placeholder: Text(l10n.chatContactRenamePlaceholder),
+
             onSubmitted: _submission == null ? (_) => _submit() : null,
           ),
           if (_failed) ...[

@@ -102,6 +102,7 @@ class _CalendarTextSelectionDialogState
         ),
       ],
       child: AxiTextInput(
+        variant: AxiInputVariant.outlined,
         semanticsLabel: l10n.chatChooseTextToAdd,
         controller: _controller,
         focusNode: _focusNode,

@@ -264,9 +264,7 @@ class _MeetingsHeader extends StatelessWidget {
             child: AxiSelectionArea(
               child: Text(
                 context.l10n.meetingsTitle,
-                style: context.designMode.isRefined
-                    ? context.textTheme.pageTitle
-                    : context.textTheme.h3,
+                style: context.textTheme.pageTitle,
               ),
             ),
           ),
@@ -503,9 +501,7 @@ class _MeetingListEntry extends StatelessWidget {
                         : title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.sectionTitle
-                        : context.textTheme.label,
+                    style: context.textTheme.sectionTitle,
                   ),
                 ],
               ),
@@ -517,36 +513,25 @@ class _MeetingListEntry extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(height: context.spacing.xxs),
-                      if (context.designMode.isRefined || presentation.hasEnded)
-                        Wrap(
-                          spacing: context.spacing.s,
-                          runSpacing: context.spacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (dateLabel != null)
-                              Text(
-                                dateLabel,
-                                style: context.textTheme.supporting,
-                              ),
-                            if (presentation.hasEnded)
-                              Text(
-                                context.l10n.meetingStatusPast,
-                                style: context.textTheme.fieldLabel,
-                              ),
-                            if (showLifecycle)
-                              MeetingStatusChip(lifecycle: meeting.lifecycle),
-                          ],
-                        )
-                      else
-                        Text(
-                          [
-                            ?dateLabel,
-                            ...statusLabels,
-                          ].join(context.l10n.commonListSeparator),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.small,
-                        ),
+                      Wrap(
+                        spacing: context.spacing.s,
+                        runSpacing: context.spacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (dateLabel != null)
+                            Text(
+                              dateLabel,
+                              style: context.textTheme.supporting,
+                            ),
+                          if (presentation.hasEnded)
+                            Text(
+                              context.l10n.meetingStatusPast,
+                              style: context.textTheme.fieldLabel,
+                            ),
+                          if (showLifecycle)
+                            MeetingStatusChip(lifecycle: meeting.lifecycle),
+                        ],
+                      ),
                       Text(
                         meeting.localAccountAddress,
                         style: context.textTheme.accountLabel,
@@ -972,9 +957,7 @@ class _MeetingDetailsHeader extends StatelessWidget {
                 title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.designMode.isRefined
-                    ? context.textTheme.pageTitle
-                    : context.pageTitleTextStyle,
+                style: context.textTheme.pageTitle,
               ),
             ),
           ),

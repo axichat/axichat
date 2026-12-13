@@ -82,12 +82,7 @@ class _SenderLabelBlock extends StatelessWidget {
         (secondaryLabel == null || secondaryLabel.isEmpty)) {
       return const SizedBox.shrink();
     }
-    final primaryStyle = context.designMode.isRefined
-        ? context.textTheme.fieldLabel
-        : context.textTheme.small.copyWith(
-            color: colors.mutedForeground,
-            fontWeight: FontWeight.w600,
-          );
+    final primaryStyle = context.textTheme.fieldLabel;
     final secondaryStyle = context.textTheme.muted.copyWith(
       color: colors.mutedForeground,
     );

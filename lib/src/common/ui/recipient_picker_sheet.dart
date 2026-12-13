@@ -250,9 +250,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   onRecipientAdded: _handleRecipientAdded,
                   onRecipientRemoved: _removeRecipient,
                   collapsedByDefault: false,
-                  horizontalPadding: context.designMode.isRefined
-                      ? spacing.s
-                      : EdgeInsets.zero.horizontal,
+                  horizontalPadding: spacing.s,
                   tapRegionGroup: _recipientTextInputTapRegionGroup,
                   recipientAddError: widget.recipientAddError,
                 ),

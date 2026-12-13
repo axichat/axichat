@@ -231,83 +231,57 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (context.designMode.isRefined)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.m,
-                    vertical: context.spacing.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          MaterialLocalizations.of(
-                            context,
-                          ).formatMonthYear(monthAnchor),
-                          style: context.textTheme.sectionTitle,
-                        ),
-                      ),
-                      AxiIconButton.ghost(
-                        iconData: Icons.chevron_left,
-                        semanticLabel: context.l10n.calendarPreviousUnit(
-                          context.l10n.calendarViewMonth,
-                        ),
-                        tooltip: context.l10n.calendarPreviousUnit(
-                          context.l10n.calendarViewMonth,
-                        ),
-                        onPressed: () => widget.onDateSelected(
-                          shiftedCalendarDate(widget.state, -1),
-                        ),
-                      ),
-                      AxiIconButton.ghost(
-                        iconData: Icons.chevron_right,
-                        semanticLabel: context.l10n.calendarNextUnit(
-                          context.l10n.calendarViewMonth,
-                        ),
-                        tooltip: context.l10n.calendarNextUnit(
-                          context.l10n.calendarViewMonth,
-                        ),
-                        onPressed: () => widget.onDateSelected(
-                          shiftedCalendarDate(widget.state, 1),
-                        ),
-                      ),
-                      SizedBox(width: context.spacing.s),
-                      AxiIconButton.secondary(
-                        iconData: Icons.add,
-                        semanticLabel:
-                            '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
-                        tooltip:
-                            '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
-                        onPressed: () => widget.onCreateEvent(_focusedDate),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: AxiButton.secondary(
-                      onPressed: () => widget.onCreateEvent(_focusedDate),
-                      constrainChild: true,
-                      leading: const Icon(Icons.add),
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: context.spacing.s,
-                        runSpacing: context.spacing.xs,
-                        children: [
-                          Text(context.l10n.calendarDayEventsAdd),
-                          Text(
-                            MaterialLocalizations.of(
-                              context,
-                            ).formatMediumDate(_focusedDate),
-                          ),
-                        ],
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.m,
+                  vertical: context.spacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatMonthYear(monthAnchor),
+                        style: context.textTheme.sectionTitle,
                       ),
                     ),
-                  ),
+                    AxiIconButton.ghost(
+                      iconData: Icons.chevron_left,
+                      semanticLabel: context.l10n.calendarPreviousUnit(
+                        context.l10n.calendarViewMonth,
+                      ),
+                      tooltip: context.l10n.calendarPreviousUnit(
+                        context.l10n.calendarViewMonth,
+                      ),
+                      onPressed: () => widget.onDateSelected(
+                        shiftedCalendarDate(widget.state, -1),
+                      ),
+                    ),
+                    AxiIconButton.ghost(
+                      iconData: Icons.chevron_right,
+                      semanticLabel: context.l10n.calendarNextUnit(
+                        context.l10n.calendarViewMonth,
+                      ),
+                      tooltip: context.l10n.calendarNextUnit(
+                        context.l10n.calendarViewMonth,
+                      ),
+                      onPressed: () => widget.onDateSelected(
+                        shiftedCalendarDate(widget.state, 1),
+                      ),
+                    ),
+                    SizedBox(width: context.spacing.s),
+                    AxiIconButton.secondary(
+                      iconData: Icons.add,
+                      semanticLabel:
+                          '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
+                      tooltip:
+                          '${context.l10n.calendarDayEventsAdd} ${MaterialLocalizations.of(context).formatMediumDate(_focusedDate)}',
+                      onPressed: () => widget.onCreateEvent(_focusedDate),
+                    ),
+                  ],
                 ),
+              ),
               Divider(
                 height: context.borderSide.width,
                 color: context.borderSide.color,
@@ -327,9 +301,8 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                       ),
                       controller: _monthScroll,
                       slivers: [
-                        if (context.designMode.isRefined &&
-                            constraints.maxWidth <
-                                context.sizing.calendarMonthOverviewBreakpoint)
+                        if (constraints.maxWidth <
+                            context.sizing.calendarMonthOverviewBreakpoint)
                           SliverPadding(
                             padding: contentInset,
                             sliver: _CompactMonthGrid(

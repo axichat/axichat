@@ -214,9 +214,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final bool loading = state is EmailContactImportInProgress;
         final bool busy = loading || _filePicker != null;
         final bool importEnabled = _selectedFile != null && !busy;
-        final TextStyle selectTextStyle = context.designMode.isRefined
-            ? context.textTheme.fieldInput
-            : context.textTheme.small;
+        final TextStyle selectTextStyle = context.textTheme.fieldInput;
         final EmailContactImportFailureReason? failureReason =
             state is EmailContactImportFailure ? state.reason : null;
         return AxiInputDialog(
@@ -238,15 +236,11 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
               SizedBox(height: spacing.m),
               Text(
                 l10n.emailContactsImportFormatLabel,
-                style: context.designMode.isRefined
-                    ? context.textTheme.fieldLabel
-                    : context.textTheme.small,
+                style: context.textTheme.fieldLabel,
               ),
               SizedBox(height: spacing.s),
               AxiDropdown<EmailContactImportFormat>(
-                buttonSize: context.designMode.isRefined
-                    ? AxiButtonSize.regular
-                    : AxiButtonSize.sm,
+                buttonSize: AxiButtonSize.regular,
                 semanticLabel: l10n.emailContactsImportFormatLabel,
                 value: _format,
                 widthBehavior: AxiButtonWidth.expand,
@@ -304,9 +298,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                   liveRegion: true,
                   child: Text(
                     _fileError ?? _failureMessage(l10n, failureReason!),
-                    style: context.designMode.isRefined
-                        ? context.textTheme.error
-                        : context.textTheme.small,
+                    style: context.textTheme.error,
                   ),
                 ),
               ],

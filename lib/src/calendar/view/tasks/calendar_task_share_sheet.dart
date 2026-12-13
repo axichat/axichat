@@ -180,12 +180,11 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
           ],
         ),
         sections: [
-          if (context.designMode.isRefined)
-            AxiSheetSection(
-              child: CalendarFragmentCard(
-                fragment: CalendarFragment.task(task: widget.task),
-              ),
+          AxiSheetSection(
+            child: CalendarFragmentCard(
+              fragment: CalendarFragment.task(task: widget.task),
             ),
+          ),
           AxiSheetSection.edge(
             child: RecipientChipsBar(
               presentation: RecipientChipsBarPresentation.form,
@@ -222,12 +221,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
             child: TaskDescriptionField(
               controller: _bodyController,
               enabled: !isSending,
-              labelText: context.designMode.isRefined
-                  ? l10n.calendarDescriptionLabel
-                  : l10n.calendarDescriptionHint,
-              hintText: context.designMode.isRefined
-                  ? ''
-                  : l10n.calendarDescriptionHint,
+              labelText: l10n.calendarDescriptionLabel,
+              hintText: '',
               minLines: messageMinLines,
               maxLines: messageMaxLines,
               contentPadding: messageContentPadding,

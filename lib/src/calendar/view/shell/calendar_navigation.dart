@@ -173,7 +173,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
       final update = context.read<SettingsCubit>().setHideCompletedTaskPage(
         hide,
       );
-      if (mounted && context.designMode.isRefined) {
+      if (mounted) {
         final updated = context.read<SettingsCubit>().state;
         if (updated.hideCompletedUnscheduled == hide &&
             updated.hideCompletedReminders == hide &&
@@ -214,9 +214,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         builder: (context, constraints) {
           final requiredWidth =
               context.sizing.iconButtonTapTarget * 6 +
-              (context.designMode.isRefined
-                  ? context.spacing.xs * 2 + context.spacing.s * 3
-                  : context.spacing.xs * 5);
+              (context.spacing.xs * 2 + context.spacing.s * 3);
           final showListControls = constraints.maxWidth >= requiredWidth;
           final listControls = <Widget>[
             CalendarTaskSortButton(
@@ -248,9 +246,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                 for (final mode in CalendarTaskListSortMode.values)
                   AxiMenuAction(
                     key: ('task-sort', mode),
-                    sectionLabel:
-                        context.designMode.isRefined &&
-                            mode == CalendarTaskListSortMode.values.first
+                    sectionLabel: mode == CalendarTaskListSortMode.values.first
                         ? l10n.calendarTaskSortTooltip
                         : null,
                     label: mode.label(l10n),
@@ -276,46 +272,23 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
             ],
             child: widget.transferMenu,
           );
-          if (context.designMode.isRefined) {
-            return Row(
-              children: [
-                if (showListControls) ...[
-                  ...listControls,
-                  SizedBox(width: context.spacing.s),
-                ],
-                const Spacer(),
-                _TrailingControls(
-                  isCompact: ResponsiveHelper.isCompact(context),
-                  hasUndoRedo: true,
-                  undoRedoGroup: history,
-                  onSearchRequested: widget.onSearchRequested,
-                ),
+
+          return Row(
+            children: [
+              if (showListControls) ...[
+                ...listControls,
                 SizedBox(width: context.spacing.s),
-                overflowMenu,
               ],
-            );
-          }
-          return Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                history,
-                SizedBox(width: context.spacing.xs),
-                AxiIconButton.outline(
-                  iconData: Icons.search,
-                  semanticLabel: l10n.commonSearch,
-                  tooltip: l10n.commonSearch,
-                  onPressed: widget.onSearchRequested,
-                ),
-                if (showListControls) ...[
-                  SizedBox(width: context.spacing.xs),
-                  ...listControls,
-                ],
-                SizedBox(width: context.spacing.xs),
-                overflowMenu,
-              ],
-            ),
+              const Spacer(),
+              _TrailingControls(
+                isCompact: ResponsiveHelper.isCompact(context),
+                hasUndoRedo: true,
+                undoRedoGroup: history,
+                onSearchRequested: widget.onSearchRequested,
+              ),
+              SizedBox(width: context.spacing.s),
+              overflowMenu,
+            ],
           );
         },
       ),
@@ -606,11 +579,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
           final bool collapseDateText =
               useCompactViewControls ||
               availableWidth < _compactDateLabelCollapseWidth;
-          final double navSpacing = context.designMode.isRefined
-              ? spacing.xs
-              : useCompactViewControls
-              ? spacing.s
-              : spacing.m;
+          final double navSpacing = spacing.xs;
           final Widget navRow = _NavigationButtonRow(
             dateFocusNode: _dateTriggerFocusNode,
             navButtons: navButtons,
@@ -664,39 +633,24 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                   style: context.textTheme.label.copyWith(
                     color: colors.mutedForeground,
                   ),
-                  child: context.designMode.isRefined
-                      ? AxiAdaptiveRow(
-                          leading: Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: navSpacing,
-                            runSpacing: context.spacing.xxs,
-                            children: [?widget.leadingActions, navRow],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              trailingRow,
-                              if (scopedTrailingActions != null) ...[
-                                SizedBox(width: context.spacing.s),
-                                scopedTrailingActions,
-                              ],
-                            ],
-                          ),
-                        )
-                      : Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          runAlignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: navSpacing,
-                          runSpacing: context.spacing.xxs,
-                          children: [
-                            if (widget.leadingActions != null)
-                              widget.leadingActions!,
-                            navRow,
-                            trailingRow,
-                            ?scopedTrailingActions,
-                          ],
-                        ),
+                  child: AxiAdaptiveRow(
+                    leading: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: navSpacing,
+                      runSpacing: context.spacing.xxs,
+                      children: [?widget.leadingActions, navRow],
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        trailingRow,
+                        if (scopedTrailingActions != null) ...[
+                          SizedBox(width: context.spacing.s),
+                          scopedTrailingActions,
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -821,11 +775,8 @@ class _TodayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bool canReturnToToday = onPressed != null;
-    final AxiButtonSize size = context.designMode.isRefined
-        ? AxiButtonSize.toolbar
-        : AxiButtonSize.regular;
-    final String? unavailableReason =
-        context.designMode.isRefined && !canReturnToToday
+    final AxiButtonSize size = AxiButtonSize.toolbar;
+    final String? unavailableReason = !canReturnToToday
         ? l10n.calendarAlreadyOnToday
         : null;
     return ConstrainedBox(
@@ -958,16 +909,14 @@ class _CompactNavButton extends StatelessWidget {
         : colors.mutedForeground;
     final Color background = highlighted ? colors.primary : colors.card;
     final Color border = highlighted ? colors.primary : colors.border;
-    final double buttonSize = dense && !context.designMode.isRefined
-        ? context.sizing.menuItemHeight
-        : context.sizing.iconButtonSize;
+    final double buttonSize = context.sizing.iconButtonSize;
     final double tapTarget = dense
         ? context.sizing.menuItemHeight
         : context.sizing.iconButtonTapTarget;
     final double iconSize = dense
         ? context.sizing.menuItemIconSize
         : context.sizing.iconButtonIconSize;
-    if (context.designMode.isRefined && !highlighted) {
+    if (!highlighted) {
       return AxiIconButton.outline(
         iconData: icon,
         onPressed: active ? onPressed : onUnavailablePressed,
@@ -1052,7 +1001,7 @@ class _UndoRedoGroup extends StatelessWidget {
           tooltip: context.l10n.calendarUndo,
           onPressed: canUndo ? onUndo : null,
           compact: isCompact,
-          unavailableReason: context.designMode.isRefined && !canUndo
+          unavailableReason: !canUndo
               ? context.l10n.calendarNothingToUndo
               : null,
         ),
@@ -1068,7 +1017,7 @@ class _UndoRedoGroup extends StatelessWidget {
           tooltip: context.l10n.calendarRedo,
           onPressed: canRedo ? onRedo : null,
           compact: isCompact,
-          unavailableReason: context.designMode.isRefined && !canRedo
+          unavailableReason: !canRedo
               ? context.l10n.calendarNothingToRedo
               : null,
         ),
@@ -1161,11 +1110,7 @@ class _TrailingControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double gap = context.designMode.isRefined
-        ? context.spacing.s
-        : isCompact
-        ? context.spacing.s
-        : context.spacing.m;
+    final double gap = context.spacing.s;
 
     final children = <Widget>[
       if (onSearchRequested != null)
@@ -1732,12 +1677,12 @@ class _DateLabelState extends State<_DateLabel>
   @override
   Widget build(BuildContext context) {
     final label = switch (widget.state.viewMode) {
+      CalendarView.month => _monthFormat.format(widget.state.selectedDate),
       CalendarView.day => _formatDay(widget.state.selectedDate),
       CalendarView.week => context.l10n.commonRangeLabel(
         _formatDay(widget.state.weekStart),
         _formatDay(widget.state.weekEnd),
       ),
-      CalendarView.month => _monthFormat.format(widget.state.selectedDate),
     };
     final bool hideText =
         widget.collapseText || MediaQuery.of(context).size.width < 420;

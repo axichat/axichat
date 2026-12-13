@@ -147,12 +147,7 @@ class _ScheduleField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.designMode.isRefined ? label : label.toUpperCase(),
-          style: context.designMode.isRefined
-              ? context.textTheme.fieldLabelSecondary
-              : context.textTheme.labelSm.strong,
-        ),
+        Text(label, style: context.textTheme.fieldLabelSecondary),
         SizedBox(height: spacing.s),
         CalendarDateTimeField(
           focusNode: focusNode,

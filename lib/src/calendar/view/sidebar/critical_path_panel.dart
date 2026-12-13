@@ -171,9 +171,7 @@ class CriticalPathPanel extends StatelessWidget {
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       padding: EdgeInsets.symmetric(
-        horizontal: context.designMode.isRefined
-            ? context.spacing.m
-            : context.spacing.s,
+        horizontal: context.spacing.m,
         vertical: isExpanded ? context.spacing.m : context.spacing.s,
       ),
       child: Column(
@@ -1660,11 +1658,7 @@ Future<String?> promptCriticalPathName({
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.done,
                     label: context.l10n.calendarCriticalPathNamePrompt,
-                    placeholder: context.designMode.isRefined
-                        ? null
-                        : Text(
-                            context.l10n.calendarCriticalPathNamePlaceholder,
-                          ),
+
                     validator: (value) {
                       final String trimmed = value.trim();
                       if (trimmed.isEmpty) {

@@ -194,14 +194,10 @@ class DraftComposerView extends StatelessWidget {
       horizontal: presentation.compact ? spacing.s : spacing.m,
     );
     final sectionSpacing = presentation.compact ? spacing.s : spacing.m;
-    final fieldPadding = presentation.compact || context.designMode.isRefined
-        ? EdgeInsets.symmetric(
-            horizontal: context.designMode.isRefined
-                ? recipientHeaderTextInset(context)
-                : spacing.s,
-            vertical: spacing.s,
-          )
-        : null;
+    final fieldPadding = EdgeInsets.symmetric(
+      horizontal: recipientHeaderTextInset(context),
+      vertical: spacing.s,
+    );
     final onAutosaveChanged = this.onAutosaveChanged;
 
     final prefix = Column(
@@ -294,15 +290,13 @@ class DraftComposerView extends StatelessWidget {
                           builder: (context, constraints) => AxiInput(
                             controller: subjectController,
                             focusNode: subjectFocusNode,
-                            style: context.designMode.isRefined
-                                ? textTheme.fieldInput
-                                : null,
+                            style: textTheme.fieldInput,
                             crossAxisAlignment: CrossAxisAlignment.center,
                             readOnly: !enabled,
                             retainInputConnectionOnReadOnly: true,
                             maxLines: 1,
                             padding: EdgeInsets.symmetric(
-                              horizontal: fieldPadding?.left ?? spacing.s,
+                              horizontal: fieldPadding.left,
                             ),
                             textInputAction: TextInputAction.next,
                             onSubmitted: enabled
@@ -383,6 +377,7 @@ class DraftComposerView extends StatelessWidget {
         label: l10n.draftMessageSemantics,
         textField: true,
         child: AxiTextFormField(
+          variant: AxiInputVariant.ghost,
           controller: bodyController,
           focusNode: bodyFocusNode,
           undoController: bodyUndoController,
@@ -428,14 +423,12 @@ class DraftComposerView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: sectionSpacing),
-        if (context.designMode.isRefined) ...[
-          ShadSeparator.horizontal(
-            color: context.borderSide.color,
-            thickness: context.borderSide.width,
-            margin: EdgeInsets.zero,
-          ),
-          SizedBox(height: spacing.m),
-        ],
+        ShadSeparator.horizontal(
+          color: context.borderSide.color,
+          thickness: context.borderSide.width,
+          margin: EdgeInsets.zero,
+        ),
+        SizedBox(height: spacing.m),
         Padding(
           padding: horizontalPadding,
           child: Column(
@@ -1139,9 +1132,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: EdgeInsetsDirectional.only(
-                  start: context.designMode.isRefined
-                      ? recipientHeaderTextInset(context)
-                      : 0,
+                  start: recipientHeaderTextInset(context),
                 ),
                 child: Row(
                   children: [

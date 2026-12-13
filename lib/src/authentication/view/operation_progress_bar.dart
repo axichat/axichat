@@ -169,7 +169,6 @@ class OperationProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final textTheme = context.textTheme;
-    final motion = context.motion;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final animationDuration = this.animationDuration;
@@ -188,28 +187,16 @@ class OperationProgressBar extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      textAlign: context.designMode.isRefined
-                          ? TextAlign.start
-                          : TextAlign.center,
-                      style: context.designMode.isRefined
-                          ? textTheme.secondaryControl
-                          : textTheme.muted,
+                      textAlign: TextAlign.start,
+                      style: textTheme.secondaryControl,
                     ),
-                    SizedBox(
-                      height: context.designMode.isRefined
-                          ? spacing.s
-                          : spacing.xs,
-                    ),
+                    SizedBox(height: spacing.s),
                     FractionallySizedBox(
-                      widthFactor: context.designMode.isRefined ? null : 0.75,
+                      widthFactor: null,
                       child: ShadProgress(
                         value: animation.value.clamp(0.0, 1.0),
                         minHeight: barHeight,
-                        backgroundColor: context.designMode.isRefined
-                            ? colors.border
-                            : colors.muted.withValues(
-                                alpha: motion.tapHoverAlpha,
-                              ),
+                        backgroundColor: colors.border,
                         color: colors.primary,
                         borderRadius: borderRadius,
                         innerBorderRadius: borderRadius,

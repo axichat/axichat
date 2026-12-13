@@ -90,8 +90,7 @@ abstract class CalendarExperienceState<
     final update = context.read<SettingsCubit>().setHideCompletedScheduled(
       hide,
     );
-    if (context.designMode.isRefined &&
-        context.read<SettingsCubit>().state.hideCompletedScheduled == hide) {
+    if (context.read<SettingsCubit>().state.hideCompletedScheduled == hide) {
       FeedbackSystem.showExplanation(
         context,
         hide

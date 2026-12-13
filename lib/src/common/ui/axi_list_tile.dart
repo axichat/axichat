@@ -202,12 +202,7 @@ class _AxiListTileState extends State<AxiListTile> {
               : AxiSelectionArea(
                   child: Text(
                     widget.title!,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.fieldLabel
-                        : context.textTheme.small.copyWith(
-                            color: colors.foreground,
-                            fontWeight: FontWeight.w700,
-                          ),
+                    style: context.textTheme.fieldLabel,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -234,11 +229,7 @@ class _AxiListTileState extends State<AxiListTile> {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: context.designMode.isRefined
-                        ? context.textTheme.supporting
-                        : context.textTheme.muted.copyWith(
-                            color: colors.mutedForeground,
-                          ),
+                    style: context.textTheme.supporting,
                   ),
                 )),
       trailing: widget.actions == null || widget.actions!.isEmpty

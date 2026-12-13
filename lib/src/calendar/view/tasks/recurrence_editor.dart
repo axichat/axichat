@@ -38,7 +38,6 @@ const int _recurrenceSecondMax = 59;
 const double _recurrenceCompactRadius = 10;
 const double _recurrenceIconTinySize = 14;
 const double _recurrenceIconSmallSize = 16;
-const double _recurrenceLabelLetterSpacing = 0.4;
 
 const List<CalendarWeekday> _orderedWeekdays = <CalendarWeekday>[
   CalendarWeekday.monday,
@@ -1386,9 +1385,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
       children: [
         Text(
           context.l10n.calendarRecurrenceRepeatEveryLabel,
-          style: context.designMode.isRefined
-              ? context.textTheme.fieldLabelSecondary
-              : context.textTheme.label.copyWith(color: calendarSubtitleColor),
+          style: context.textTheme.fieldLabelSecondary,
         ),
         SizedBox(
           width: widget.intervalWidth,
@@ -1415,15 +1412,8 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
                   enabled: widget.enabled,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
-                  variant: context.designMode.isRefined
-                      ? AxiInputVariant.outlined
-                      : AxiInputVariant.ghost,
-                  padding: context.designMode.isRefined
-                      ? null
-                      : EdgeInsets.symmetric(
-                          horizontal: context.spacing.xs,
-                          vertical: context.spacing.s,
-                        ),
+                  variant: AxiInputVariant.outlined,
+                  padding: null,
                   onChanged: (value) {
                     state.didChange(value);
                     _handleChanged(value);
@@ -1435,12 +1425,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
             ),
           ),
         ),
-        Text(
-          widget.unitLabel,
-          style: context.designMode.isRefined
-              ? context.textTheme.supporting
-              : context.textTheme.label.copyWith(color: calendarSubtitleColor),
-        ),
+        Text(widget.unitLabel, style: context.textTheme.supporting),
       ],
     );
   }
@@ -1487,17 +1472,8 @@ class _RecurrenceEndControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final _RecurrenceEndMode mode = _endModeForValue(value);
     final l10n = context.l10n;
-    final TextStyle labelStyle = context.designMode.isRefined
-        ? context.textTheme.fieldLabelSecondary
-        : context.textTheme.labelSm.strong.copyWith(
-            color: calendarSubtitleColor,
-            letterSpacing: _recurrenceLabelLetterSpacing,
-          );
-    final TextStyle helperStyle = context.designMode.isRefined
-        ? context.textTheme.supporting
-        : context.textTheme.labelSm.strong.copyWith(
-            color: calendarSubtitleColor,
-          );
+    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
+    final TextStyle helperStyle = context.textTheme.supporting;
     final DateTime? derivedUntil = _deriveUntilForCount(
       start: referenceStart,
       value: value,
@@ -1512,12 +1488,7 @@ class _RecurrenceEndControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.designMode.isRefined
-              ? l10n.calendarRecurrenceEndHeaderLabel
-              : l10n.calendarRecurrenceEndHeaderLabel.toUpperCase(),
-          style: labelStyle,
-        ),
+        Text(l10n.calendarRecurrenceEndHeaderLabel, style: labelStyle),
         SizedBox(height: context.spacing.s),
         Wrap(
           spacing: context.spacing.s,
@@ -1568,26 +1539,13 @@ class _RecurrenceEndControls extends StatelessWidget {
                   focusNode: countFocusNode,
                   enabled: enabled,
                   keyboardType: TextInputType.number,
-                  variant: context.designMode.isRefined
-                      ? AxiInputVariant.outlined
-                      : AxiInputVariant.ghost,
+                  variant: AxiInputVariant.outlined,
                   placeholder: Text(l10n.calendarRepeatTimes),
-                  placeholderStyle: context.designMode.isRefined
-                      ? context.textTheme.fieldInput.copyWith(
-                          color: context.colorScheme.mutedForeground,
-                        )
-                      : context.textTheme.label.copyWith(
-                          color: calendarSubtitleColor.withValues(alpha: 0.55),
-                        ),
-                  padding: context.designMode.isRefined
-                      ? null
-                      : EdgeInsets.symmetric(
-                          horizontal: context.spacing.xs,
-                          vertical: context.spacing.s,
-                        ),
-                  style: context.designMode.isRefined
-                      ? context.textTheme.fieldInput
-                      : context.textTheme.label,
+                  placeholderStyle: context.textTheme.fieldInput.copyWith(
+                    color: context.colorScheme.mutedForeground,
+                  ),
+                  padding: null,
+                  style: context.textTheme.fieldInput,
                   onChanged: (value) {
                     state.didChange(value);
                     onCountChanged(value);
@@ -1811,12 +1769,7 @@ class _RecurrenceAdvancedToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.designMode.isRefined
-        ? context.textTheme.secondaryControl
-        : context.textTheme.sectionLabelM.copyWith(
-            color: calendarSubtitleColor,
-            letterSpacing: _recurrenceLabelLetterSpacing,
-          );
+    final TextStyle labelStyle = context.textTheme.secondaryControl;
     final Color iconColor = calendarSubtitleColor;
     return AxiPlainHeaderButton(
       onPressed: onPressed,
@@ -1830,10 +1783,7 @@ class _RecurrenceAdvancedToggle extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  context.designMode.isRefined
-                      ? context.l10n.calendarRecurrenceAdvancedRulesLabel
-                      : context.l10n.calendarRecurrenceAdvancedRulesLabel
-                            .toUpperCase(),
+                  context.l10n.calendarRecurrenceAdvancedRulesLabel,
                   style: labelStyle,
                 ),
                 if (hasAdvancedData)
@@ -1909,35 +1859,16 @@ class _RecurrenceAdvancedSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.designMode.isRefined
-        ? context.textTheme.fieldLabelSecondary
-        : context.textTheme.labelSm.strong.copyWith(
-            color: context.colorScheme.mutedForeground,
-            letterSpacing: _recurrenceLabelLetterSpacing,
-          );
+    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.designMode.isRefined ? label : label.toUpperCase(),
-          style: labelStyle,
-        ),
+        Text(label, style: labelStyle),
         if (helper != null) ...[
           SizedBox(height: context.spacing.xxs),
-          Text(
-            helper!,
-            style: context.designMode.isRefined
-                ? context.textTheme.supporting
-                : context.textTheme.labelSm.copyWith(
-                    color: context.colorScheme.mutedForeground,
-                  ),
-          ),
+          Text(helper!, style: context.textTheme.supporting),
         ],
-        SizedBox(
-          height: context.designMode.isRefined
-              ? context.spacing.s
-              : context.spacing.xxs,
-        ),
+        SizedBox(height: context.spacing.s),
         child,
       ],
     );

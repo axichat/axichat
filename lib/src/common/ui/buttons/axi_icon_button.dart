@@ -296,9 +296,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
       valueListenable: _states,
       builder: (context, states, _) {
         final Color fallbackForeground = widget.selected == true
-            ? context.designMode.isRefined
-                  ? context.colorScheme.primary
-                  : context.colorScheme.foreground
+            ? context.colorScheme.primary
             : switch (widget.variant) {
                 AxiIconButtonVariant.destructive =>
                   context.colorScheme.destructive,
@@ -312,24 +310,15 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : context.borderSide.color);
         final Color variantBackground = switch (widget.variant) {
           AxiIconButtonVariant.outline => Colors.transparent,
-          AxiIconButtonVariant.ghost =>
-            context.designMode.isRefined
-                ? Colors.transparent
-                : context.colorScheme.secondary,
+          AxiIconButtonVariant.ghost => Colors.transparent,
           _ => context.colorScheme.card,
         };
         final Color baseBackground =
             widget.backgroundColor ?? variantBackground;
-        final bool isSelected = widget.selected == true;
         final Color hoverTint = context.colorScheme.primary.withValues(
           alpha: context.motion.tapHoverAlpha,
         );
-        final Color resolvedBackground =
-            (isSelected &&
-                !context.designMode.isRefined &&
-                widget.backgroundColor == null)
-            ? Color.alphaBlend(hoverTint, baseBackground)
-            : baseBackground;
+        final Color resolvedBackground = baseBackground;
         final bool enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
             !widget.loading &&
@@ -423,7 +412,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           borderRadius: widget.resolvedCornerRadius == null
               ? BorderRadius.circular(context.radii.squircle)
               : BorderRadius.circular(widget.resolvedCornerRadius!),
-          side: focused || (isSelected && !context.designMode.isRefined)
+          side: focused
               ? context.borderSide.copyWith(
                   color: focused
                       ? AppTheme.focusIndicatorColor(

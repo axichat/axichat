@@ -32,8 +32,7 @@ class AxiStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final Color foreground = switch (tone) {
-      AxiStatusChipTone.info =>
-        context.designMode.isRefined ? colors.info : colors.primary,
+      AxiStatusChipTone.info => colors.info,
       AxiStatusChipTone.success => colors.green,
       AxiStatusChipTone.warning => colors.warning,
       AxiStatusChipTone.error => colors.destructive,
@@ -81,12 +80,7 @@ class AxiCountBadgeMetrics {
         ? context.l10n.commonBadgeOverflowLabel
         : count.toString();
     final textPainter = TextPainter(
-      text: TextSpan(
-        text: displayText,
-        style: context.designMode.isRefined
-            ? context.textTheme.countBadge
-            : context.textTheme.small.copyWith(fontWeight: FontWeight.w700),
-      ),
+      text: TextSpan(text: displayText, style: context.textTheme.countBadge),
       maxLines: 1,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -94,21 +88,13 @@ class AxiCountBadgeMetrics {
     final textSize = textPainter.size;
     textPainter.dispose();
     final resolvedMinimumDiameter =
-        minimumDiameter ??
-        (context.designMode.isRefined
-            ? context.sizing.countBadgeMinHeight
-            : context.sizing.iconButtonIconSize);
+        minimumDiameter ?? (context.sizing.countBadgeMinHeight);
     return AxiCountBadgeMetrics(
       count: count,
       displayText: displayText,
       size: Size(
         math.max(resolvedMinimumDiameter, textSize.width + (spacing.xs * 2)),
-        math.max(
-          resolvedMinimumDiameter,
-          context.designMode.isRefined
-              ? textSize.height
-              : textSize.height + (spacing.xxs * 2),
-        ),
+        math.max(resolvedMinimumDiameter, textSize.height),
       ),
     );
   }
@@ -165,23 +151,15 @@ class AxiCountBadge extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.xs,
-              vertical: context.designMode.isRefined ? 0 : spacing.xxs,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: spacing.xs, vertical: 0),
             child: Center(
               child: Text(
                 resolvedMetrics.displayText,
                 maxLines: 1,
                 textAlign: TextAlign.center,
-                style: context.designMode.isRefined
-                    ? context.textTheme.countBadge.copyWith(
-                        color: textColor ?? colors.destructiveForeground,
-                      )
-                    : context.textTheme.small.copyWith(
-                        color: textColor ?? colors.destructiveForeground,
-                        fontWeight: FontWeight.w700,
-                      ),
+                style: context.textTheme.countBadge.copyWith(
+                  color: textColor ?? colors.destructiveForeground,
+                ),
               ),
             ),
           ),

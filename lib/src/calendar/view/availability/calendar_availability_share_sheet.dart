@@ -1393,7 +1393,7 @@ class _AvailabilityPresetNameField extends StatelessWidget {
           autofocus: false,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => Navigator.of(context).pop(controller.text),
-          variant: AxiInputVariant.ghost,
+          variant: AxiInputVariant.outlined,
           placeholder: Text(
             context.l10n.calendarAvailabilitySharePresetNameHint,
           ),

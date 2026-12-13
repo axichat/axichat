@@ -165,6 +165,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                           ),
                           SizedBox(height: spacing.xs),
                           AxiTextInput(
+                            variant: AxiInputVariant.outlined,
                             semanticsLabel: context.l10n.emailDemoMessageLabel,
                             controller: _messageController,
                             enabled: !isBusy,

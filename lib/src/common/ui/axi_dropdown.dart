@@ -324,8 +324,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (context.designMode.isRefined &&
-                      widthBehavior == AxiButtonWidth.expand)
+                  if (widthBehavior == AxiButtonWidth.expand)
                     Expanded(child: child)
                   else
                     Flexible(child: child),
@@ -358,14 +357,11 @@ class _AxiDropdownTrigger extends StatelessWidget {
           final triggerForeground = enabled ? foreground : disabledForeground;
           Widget content = ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: context.designMode.isRefined
-                  ? buttonSize.minHeight(context.sizing)
-                  : context.sizing.menuItemHeight,
+              minHeight: buttonSize.minHeight(context.sizing),
             ),
             child: Padding(
               padding:
-                  context.designMode.isRefined &&
-                      widthBehavior == AxiButtonWidth.expand &&
+                  widthBehavior == AxiButtonWidth.expand &&
                       buttonSize == AxiButtonSize.regular
                   ? ShadTheme.of(context).inputTheme.padding ??
                         buttonSize.padding(context.spacing)
@@ -377,8 +373,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (context.designMode.isRefined &&
-                      widthBehavior == AxiButtonWidth.expand)
+                  if (widthBehavior == AxiButtonWidth.expand)
                     Expanded(child: child)
                   else
                     Flexible(child: child),
@@ -396,16 +391,13 @@ class _AxiDropdownTrigger extends StatelessWidget {
             data: IconThemeData(color: triggerForeground),
             child: DefaultTextStyle(
               style:
-                  context.designMode.isRefined &&
-                      widthBehavior == AxiButtonWidth.expand &&
+                  widthBehavior == AxiButtonWidth.expand &&
                       buttonSize == AxiButtonSize.regular
                   ? context.textTheme.fieldInput.copyWith(
                       color: triggerForeground,
                     )
                   : context.textTheme.small.copyWith(color: triggerForeground),
-              textAlign:
-                  context.designMode.isRefined &&
-                      widthBehavior == AxiButtonWidth.expand
+              textAlign: widthBehavior == AxiButtonWidth.expand
                   ? TextAlign.start
                   : TextAlign.center,
               child: content,

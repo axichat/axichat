@@ -2770,12 +2770,7 @@ class _ChatState extends State<_ChatSession> {
       if (showErrorLabel)
         Text(
           context.l10n.chatErrorLabel,
-          style: context.designMode.isRefined
-              ? context.textTheme.destructiveAction
-              : context.textTheme.small.copyWith(
-                  color: textColor,
-                  fontWeight: FontWeight.w600,
-                ),
+          style: context.textTheme.destructiveAction,
         ),
       _ParsedMessageBody(
         contentKey: bubbleContentKey,
@@ -4253,24 +4248,22 @@ class _ChatState extends State<_ChatSession> {
         ? outboundMessageRowMaxWidth
         : inboundMessageRowMaxWidth;
     final isError = timelineMessageItem.messageModel.hasTimelineError;
-    final extraStyle = context.designMode.isRefined
-        ? self && !isError
-              ? context.textTheme.messageAnnotationOnAccent
-              : context.textTheme.messageAnnotation
-        : context.textTheme.muted.copyWith(fontStyle: FontStyle.italic);
-    final bubbleColor = isError && context.designMode.isRefined
+    final extraStyle = self && !isError
+        ? context.textTheme.messageAnnotationOnAccent
+        : context.textTheme.messageAnnotation;
+    final bubbleColor = isError
         ? colors.card
         : isError
         ? colors.destructive
         : self
         ? colors.primary
         : colors.card;
-    final borderColor = isError && context.designMode.isRefined
+    final borderColor = isError
         ? colors.destructive
         : self || isError
         ? Colors.transparent
         : chatTokens.recvEdge;
-    final textColor = isError && context.designMode.isRefined
+    final textColor = isError
         ? colors.foreground
         : isError
         ? colors.destructiveForeground
@@ -4284,14 +4277,10 @@ class _ChatState extends State<_ChatSession> {
     final baseTextStyle = context.textTheme.small.copyWith(
       color: textColor,
       fontSize: messageFontSize + selectionFontDelta,
-      height: context.designMode.isRefined
-          ? context.textTheme.body.height
-          : 1.3,
+      height: context.textTheme.body.height,
     );
     final linkStyle = baseTextStyle.copyWith(
-      color: self && !(isError && context.designMode.isRefined)
-          ? colors.primaryForeground
-          : colors.primary,
+      color: self && !(isError) ? colors.primaryForeground : colors.primary,
       decoration: TextDecoration.underline,
       fontWeight: FontWeight.w600,
     );
@@ -4304,17 +4293,11 @@ class _ChatState extends State<_ChatSession> {
             timelineMessageItem.renderedText,
           )
         : timelineMessageItem.renderedText;
-    final detailStyle =
-        (context.designMode.isRefined
-                ? context.textTheme.metadata
-                : context.textTheme.muted)
-            .copyWith(
-              color: textColor,
-              height: context.designMode.isRefined
-                  ? context.textTheme.metadata.height
-                  : 1.0,
-              textBaseline: TextBaseline.alphabetic,
-            );
+    final detailStyle = (context.textTheme.metadata).copyWith(
+      color: textColor,
+      height: context.textTheme.metadata.height,
+      textBaseline: TextBaseline.alphabetic,
+    );
     final surfaceDetailStyle = detailStyle.copyWith(color: colors.foreground);
 
     TextSpan iconDetailSpan(
@@ -6776,15 +6759,13 @@ class _ChatState extends State<_ChatSession> {
               ),
               actions: [
                 AxiButton(
-                  variant: dialogContext.designMode.isRefined
-                      ? AxiButtonVariant.destructiveGhost
-                      : AxiButtonVariant.destructive,
+                  variant: AxiButtonVariant.destructiveGhost,
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.discard),
                   child: Text(l10n.draftDiscard),
                 ),
-                if (!dialogContext.designMode.isRefined) const Spacer(),
+
                 AxiButton.outline(
                   onPressed: saving
                       ? null

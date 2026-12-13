@@ -504,9 +504,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           ),
           actions: [
             AxiButton(
-              variant: dialogContext.designMode.isRefined
-                  ? AxiButtonVariant.destructiveGhost
-                  : AxiButtonVariant.destructive,
+              variant: AxiButtonVariant.destructiveGhost,
               onPressed: () => pop(_EditTaskCloseAction.discard),
               child: Text(context.l10n.calendarEditDiscardChanges),
             ),
@@ -827,117 +825,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             header: popoverHeader,
             footer: footerActionRow,
             sections: [
-              if (context.designMode.isRefined)
-                for (final section in basicSections)
-                  AxiSheetSection(child: section)
-              else ...[
-                AxiSheetSection(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _EditTaskTitleField(
-                        controller: _titleController,
-                        validator: _validateEditedTitle,
-                        onChanged: _handleTitleChanged,
-                        focusNode: _titleFocusNode,
-                        autovalidateMode: AutovalidateMode.disabled,
-                        enabled: true,
-                      ),
-                      if (showOccurrenceScope) ...[
-                        SizedBox(height: context.spacing.m),
-                        _EditTaskOccurrenceScopeSection(
-                          scope: _occurrenceScope,
-                          enabled: true,
-                          onChanged: (scope) =>
-                              setState(() => _occurrenceScope = scope),
-                        ),
-                      ] else ...[
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskPriorityRow(
-                          isImportant: _isImportant,
-                          isUrgent: _isUrgent,
-                          enabled: true,
-                          onImportantChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.priority);
-                            _isImportant = value;
-                          }),
-                          onUrgentChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.priority);
-                            _isUrgent = value;
-                          }),
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskCompletionToggle(
-                          value: _isCompleted,
-                          enabled: true,
-                          onChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.completion);
-                            _isCompleted = value;
-                          }),
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskDescriptionField(
-                          controller: _descriptionController,
-                          onChanged: _handleDescriptionChanged,
-                          validator: _validateEditedDescription,
-                          enabled: true,
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskLocationField(
-                          controller: _locationController,
-                          locationHelper: widget.locationHelper,
-                          onChanged: _handleLocationChanged,
-                          enabled: true,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (showOccurrenceScope)
-                  AxiSheetSection(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _EditTaskPriorityRow(
-                          isImportant: _isImportant,
-                          isUrgent: _isUrgent,
-                          enabled: true,
-                          onImportantChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.priority);
-                            _isImportant = value;
-                          }),
-                          onUrgentChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.priority);
-                            _isUrgent = value;
-                          }),
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskCompletionToggle(
-                          value: _isCompleted,
-                          enabled: true,
-                          onChanged: (value) => _updateDraft(() {
-                            _markTouched(_TaskEditField.completion);
-                            _isCompleted = value;
-                          }),
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskDescriptionField(
-                          controller: _descriptionController,
-                          onChanged: _handleDescriptionChanged,
-                          validator: _validateEditedDescription,
-                          enabled: true,
-                        ),
-                        SizedBox(height: context.spacing.s),
-                        _EditTaskLocationField(
-                          controller: _locationController,
-                          locationHelper: widget.locationHelper,
-                          onChanged: _handleLocationChanged,
-                          enabled: true,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+              for (final section in basicSections)
+                AxiSheetSection(child: section),
               AxiSheetSection(
                 child: TaskChecklist(
                   controller: _checklistController,
@@ -1055,85 +944,17 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final child in <Widget>[
-                            if (context.designMode.isRefined) ...[
-                              for (
-                                var index = 0;
-                                index < basicSections.length;
-                                index++
-                              ) ...[
-                                if (index != 0) ...[
-                                  SizedBox(height: context.spacing.m),
-                                  const AxiSheetSectionDivider(),
-                                  SizedBox(height: context.spacing.m),
-                                ],
-                                basicSections[index],
-                              ],
-                            ] else ...[
-                              _EditTaskTitleField(
-                                controller: _titleController,
-                                validator: _validateEditedTitle,
-                                onChanged: _handleTitleChanged,
-                                focusNode: _titleFocusNode,
-                                autovalidateMode: AutovalidateMode.disabled,
-                                enabled: true,
-                              ),
-                              if (showOccurrenceScope) ...[
-                                SizedBox(height: context.spacing.m),
-                                _EditTaskOccurrenceScopeSection(
-                                  scope: _occurrenceScope,
-                                  enabled: true,
-                                  onChanged: (scope) =>
-                                      setState(() => _occurrenceScope = scope),
-                                ),
+                            for (
+                              var index = 0;
+                              index < basicSections.length;
+                              index++
+                            ) ...[
+                              if (index != 0) ...[
                                 SizedBox(height: context.spacing.m),
                                 const AxiSheetSectionDivider(),
                                 SizedBox(height: context.spacing.m),
-                              ] else
-                                SizedBox(height: context.spacing.s),
-                              _EditTaskPriorityRow(
-                                isImportant: _isImportant,
-                                isUrgent: _isUrgent,
-                                enabled: true,
-                                onImportantChanged: (value) => _updateDraft(() {
-                                  _markTouched(_TaskEditField.priority);
-                                  _isImportant = value;
-                                }),
-                                onUrgentChanged: (value) => _updateDraft(() {
-                                  _markTouched(_TaskEditField.priority);
-                                  _isUrgent = value;
-                                }),
-                              ),
-                              SizedBox(height: context.spacing.s),
-                              _EditTaskCompletionToggle(
-                                value: _isCompleted,
-                                enabled: true,
-                                onChanged: (value) => _updateDraft(() {
-                                  _markTouched(_TaskEditField.completion);
-                                  _isCompleted = value;
-                                }),
-                              ),
-                              SizedBox(
-                                height: context.designMode.isRefined
-                                    ? context.spacing.m
-                                    : context.spacing.s,
-                              ),
-                              _EditTaskDescriptionField(
-                                controller: _descriptionController,
-                                onChanged: _handleDescriptionChanged,
-                                validator: _validateEditedDescription,
-                                enabled: true,
-                              ),
-                              SizedBox(
-                                height: context.designMode.isRefined
-                                    ? context.spacing.m
-                                    : context.spacing.s,
-                              ),
-                              _EditTaskLocationField(
-                                controller: _locationController,
-                                locationHelper: widget.locationHelper,
-                                onChanged: _handleLocationChanged,
-                                enabled: true,
-                              ),
+                              ],
+                              basicSections[index],
                             ],
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
@@ -1700,9 +1521,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       }
     }
     if (!mounted) return false;
-    if (context.designMode.isRefined) {
-      FeedbackSystem.showSuccess(context, context.l10n.transferSaved);
-    }
+
+    FeedbackSystem.showSuccess(context, context.l10n.transferSaved);
+
     return true;
   }
 
@@ -1896,18 +1717,12 @@ class _EditTaskTitleField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TaskTitleField(
-          variant: context.designMode.isRefined
-              ? AxiInputVariant.outlined
-              : AxiInputVariant.ghost,
-          labelText: context.designMode.isRefined
-              ? context.l10n.commonTitle
-              : null,
+          variant: AxiInputVariant.outlined,
+          labelText: context.l10n.commonTitle,
           controller: controller,
           focusNode: focusNode,
           autofocus: false,
-          hintText: context.designMode.isRefined
-              ? ''
-              : context.l10n.calendarTaskTitleHint,
+          hintText: '',
           onChanged: onChanged,
           validator: validator,
           autovalidateMode: autovalidateMode,
@@ -1936,17 +1751,11 @@ class _EditTaskDescriptionField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TaskDescriptionField(
-      variant: context.designMode.isRefined
-          ? AxiInputVariant.outlined
-          : AxiInputVariant.ghost,
-      labelText: context.designMode.isRefined
-          ? context.l10n.calendarDescriptionLabel
-          : null,
+      variant: AxiInputVariant.outlined,
+      labelText: context.l10n.calendarDescriptionLabel,
       controller: controller,
       onChanged: onChanged,
-      hintText: context.designMode.isRefined
-          ? ''
-          : context.l10n.calendarDescriptionOptionalHint,
+      hintText: '',
       minLines: 2,
       maxLines: 4,
       textCapitalization: TextCapitalization.sentences,
@@ -1972,16 +1781,10 @@ class _EditTaskLocationField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TaskLocationField(
-      variant: context.designMode.isRefined
-          ? AxiInputVariant.outlined
-          : AxiInputVariant.ghost,
-      labelText: context.designMode.isRefined
-          ? context.l10n.calendarLocationLabel
-          : null,
+      variant: AxiInputVariant.outlined,
+      labelText: context.l10n.calendarLocationLabel,
       controller: controller,
-      hintText: context.designMode.isRefined
-          ? ''
-          : context.l10n.calendarLocationOptionalHint,
+      hintText: '',
       textCapitalization: TextCapitalization.words,
       autocomplete: locationHelper,
       onChanged: onChanged,

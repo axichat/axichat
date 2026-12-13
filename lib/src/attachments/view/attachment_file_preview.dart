@@ -654,9 +654,7 @@ class AttachmentPreviewDialog extends StatelessWidget {
                     width: maxWidth,
                     child: AttachmentPreviewMetadataSummary(
                       attachment: data.attachment,
-                      typeLabel:
-                          data.kind == AttachmentPreviewKind.calendar &&
-                              context.designMode.isRefined
+                      typeLabel: data.kind == AttachmentPreviewKind.calendar
                           ? context.l10n.homeRailCalendar
                           : null,
                     ),
@@ -870,20 +868,13 @@ class AttachmentPreviewContent extends StatelessWidget {
         maxWidth: maxWidth,
         maxHeight: maxHeight,
       ),
-      AttachmentPreviewKind.calendar =>
-        context.designMode.isRefined
-            ? AttachmentCalendarPreviewContent(
-                key: ValueKey((data.attachment.metadataId, data.file.path)),
-                model: data.calendarModel!,
-                textContent: data.textContent!,
-                maxWidth: maxWidth,
-                maxHeight: maxHeight,
-              )
-            : AttachmentTextPreviewContent(
-                textContent: data.textContent!,
-                maxWidth: maxWidth,
-                maxHeight: maxHeight,
-              ),
+      AttachmentPreviewKind.calendar => AttachmentCalendarPreviewContent(
+        key: ValueKey((data.attachment.metadataId, data.file.path)),
+        model: data.calendarModel!,
+        textContent: data.textContent!,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+      ),
       AttachmentPreviewKind.video => AttachmentVideoPreviewContent(
         data: data,
         maxWidth: maxWidth,
@@ -1373,7 +1364,6 @@ class _AttachmentVideoPreviewContentState
 
     final colors = context.colorScheme;
     final controller = _controller;
-    final ghostColors = AttachmentPreviewGhostColors.resolve(context);
     final targetSize = AttachmentPreviewSize(
       intrinsicSize: _videoIntrinsicSize(controller),
       maxWidth: widget.maxWidth,
@@ -1384,7 +1374,7 @@ class _AttachmentVideoPreviewContentState
       constraints: BoxConstraints(maxHeight: widget.maxHeight),
       child: SizedBox(
         width: targetSize.width,
-        height: context.designMode.isRefined ? null : targetSize.height,
+        height: null,
         child: AxiModalSurface(
           backgroundColor: colors.card,
           padding: EdgeInsets.zero,
@@ -1402,96 +1392,41 @@ class _AttachmentVideoPreviewContentState
               : ValueListenableBuilder<VideoPlayerValue>(
                   valueListenable: controller,
                   builder: (context, value, child) {
-                    if (context.designMode.isRefined) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: AspectRatio(
-                              aspectRatio: targetSize.width / targetSize.height,
-                              child: value.isInitialized
-                                  ? VideoPlayer(controller)
-                                  : Center(
-                                      child: AxiProgressIndicator(
-                                        color: colors.primary,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                          if (value.isInitialized)
-                            _AttachmentVideoControls(
-                              value: value,
-                              loading: _playbackOperation != null,
-                              enabled:
-                                  _playbackOperation == null && !value.hasError,
-                              onPlayPause: _togglePlayback,
-                              onSeekBack: () =>
-                                  _seekRelative(const Duration(seconds: -10)),
-                              onSeekForward: () =>
-                                  _seekRelative(const Duration(seconds: 10)),
-                            ),
-                          if (_playbackError != null || value.hasError)
-                            Padding(
-                              padding: EdgeInsets.all(context.spacing.s),
-                              child: Semantics(
-                                liveRegion: true,
-                                child: AxiErrorText(
-                                  _playbackError ??
-                                      context.l10n.chatAttachmentUnavailable,
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
-                    }
-                    return Stack(
-                      fit: StackFit.expand,
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (value.isInitialized)
-                          VideoPlayer(controller)
-                        else
-                          Center(
-                            child: AxiProgressIndicator(color: colors.primary),
-                          ),
-                        if (value.isInitialized)
-                          Center(
-                            child: AxiIconButton.ghost(
-                              iconData: value.isPlaying
-                                  ? LucideIcons.pause
-                                  : LucideIcons.play,
-                              semanticLabel: value.isPlaying
-                                  ? context.l10n.attachmentPauseVideo
-                                  : context.l10n.attachmentPlayVideo,
-                              tooltip: value.isPlaying
-                                  ? context.l10n.attachmentPauseVideo
-                                  : context.l10n.attachmentPlayVideo,
-                              color: ghostColors.foreground,
-                              backgroundColor: ghostColors.background,
-                              loading: _playbackOperation != null,
-                              onPressed: _playbackOperation == null
-                                  ? _togglePlayback
-                                  : null,
-                            ),
-                          ),
-                        if (_playbackError != null || value.hasError)
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: EdgeInsets.all(context.spacing.s),
-                              child: ColoredBox(
-                                color: colors.card,
-                                child: Padding(
-                                  padding: EdgeInsets.all(context.spacing.s),
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    child: AxiErrorText(
-                                      _playbackError ??
-                                          context
-                                              .l10n
-                                              .chatAttachmentUnavailable,
+                        Flexible(
+                          child: AspectRatio(
+                            aspectRatio: targetSize.width / targetSize.height,
+                            child: value.isInitialized
+                                ? VideoPlayer(controller)
+                                : Center(
+                                    child: AxiProgressIndicator(
+                                      color: colors.primary,
                                     ),
                                   ),
-                                ),
+                          ),
+                        ),
+                        if (value.isInitialized)
+                          _AttachmentVideoControls(
+                            value: value,
+                            loading: _playbackOperation != null,
+                            enabled:
+                                _playbackOperation == null && !value.hasError,
+                            onPlayPause: _togglePlayback,
+                            onSeekBack: () =>
+                                _seekRelative(const Duration(seconds: -10)),
+                            onSeekForward: () =>
+                                _seekRelative(const Duration(seconds: 10)),
+                          ),
+                        if (_playbackError != null || value.hasError)
+                          Padding(
+                            padding: EdgeInsets.all(context.spacing.s),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: AxiErrorText(
+                                _playbackError ??
+                                    context.l10n.chatAttachmentUnavailable,
                               ),
                             ),
                           ),
