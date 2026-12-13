@@ -1302,6 +1302,12 @@ extension MessageContent on Message {
     return value is String ? value : null;
   }
 
+  List<int>? get storedEmailPartIds {
+    final ids = pseudoMessageData?['emailPartIds'];
+    if (ids is! List || ids.any((id) => id is! int || id <= 0)) return null;
+    return ids.cast<int>();
+  }
+
   bool? get emailOriginalEnvelope =>
       switch (pseudoMessageData?['emailOriginalEnvelope']) {
         final bool value => value,
@@ -2957,8 +2963,8 @@ final class EmailMessageView {
           row._emailPartRoot(mailbox, row.deltaMsgId!) == root,
     );
     if (roots.length != 1) return null;
-    final ids = roots.single.pseudoMessageData?['emailPartIds'];
-    if (ids is! List || ids.any((id) => id is! int || id <= 0)) return null;
+    final ids = roots.single.storedEmailPartIds;
+    if (ids == null) return null;
     final expected = ids.toSet();
     final present = members.map((row) => row.deltaMsgId).toSet();
     if (expected.length != ids.length ||

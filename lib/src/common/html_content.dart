@@ -657,6 +657,21 @@ pre, code {
   static dom.Element? emailBodyDisplayDom(String html) =>
       _emailBodyDisplayDom(html, retainImages: false);
 
+  static bool hasEmailBodyContent(String? html) {
+    final source = normalizeHtml(html);
+    if (source == null) return false;
+    final cached = cachedEmailDerivations(source);
+    if (cached != null &&
+        (cached.visibleBodyText.isNotEmpty ||
+            cached.containsOriginalRemoteImages ||
+            cached.containsCidImages ||
+            cached.exceededBudget)) {
+      return true;
+    }
+    final preview = emailPreviewDom(source);
+    return preview.hasMedia || preview.body?.text.trim().isNotEmpty == true;
+  }
+
   static ({dom.Element? body, bool hasMedia}) emailPreviewDom(String html) {
     final body = _emailBodyDisplayDom(html, retainImages: true);
     if (body == null) return (body: null, hasMedia: false);

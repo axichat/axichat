@@ -106,6 +106,28 @@ final class ChatTimelineMeetingEmail {
   final Set<String> calendarAttachmentIds;
   final Map<String, Message> attachmentSources;
   final List<Message> messages;
+
+  bool get hasOriginalHtml => messages.any(
+    (message) =>
+        !message.hasGeneratedEmailAttachmentCaption &&
+        HtmlContentCodec.hasEmailBodyContent(message.htmlBody),
+  );
+
+  bool get hasUnloadedParts {
+    if (source.emailPartRoot == null) return false;
+    final ids = messages
+        .map((message) => message.storedEmailPartIds)
+        .nonNulls
+        .singleOrNull;
+    if (ids == null) return true;
+    return !messages
+        .map((message) => message.deltaMsgId)
+        .toSet()
+        .containsAll(ids);
+  }
+
+  bool get needsDownload =>
+      messages.any((message) => message.rfc822BodyStatus.isPendingDownload);
 }
 
 final class ChatTimelineMessageItem extends ChatTimelineItem {

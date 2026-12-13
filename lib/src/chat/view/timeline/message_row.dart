@@ -546,14 +546,14 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
 
 class _MeetingTimelineFooter extends StatelessWidget {
   const _MeetingTimelineFooter({
-    required this.source,
+    required this.email,
     required this.allowRemoteActivity,
     required this.imagesApproved,
     required this.details,
     required this.detailOpticalOffsetFactors,
   });
 
-  final Message source;
+  final ChatTimelineMeetingEmail email;
   final bool allowRemoteActivity;
   final bool imagesApproved;
   final List<InlineSpan> details;
@@ -561,25 +561,34 @@ class _MeetingTimelineFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final original = email.hasOriginalHtml;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AxiListButton(
-          onPressed: () => showEmailMessageReader(
-            context,
-            chatId: source.chatId,
-            stanzaId: source.stanzaID,
-            original: (
-              allowRemoteActivity: allowRemoteActivity,
-              imagesApproved: imagesApproved,
+        if (original ||
+            email.hasUnloadedParts ||
+            (allowRemoteActivity && email.needsDownload))
+          AxiListButton(
+            onPressed: () => showEmailMessageReader(
+              context,
+              chatId: email.source.chatId,
+              stanzaId: email.source.stanzaID,
+              original: (
+                renderHtml: original,
+                allowRemoteActivity: allowRemoteActivity,
+                imagesApproved: imagesApproved,
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              size: context.sizing.menuItemIconSize,
+            ),
+            child: Text(
+              original
+                  ? context.l10n.meetingViewOriginalEmail
+                  : context.l10n.chatEmailWebViewTipTitle,
             ),
           ),
-          trailing: Icon(
-            Icons.chevron_right,
-            size: context.sizing.menuItemIconSize,
-          ),
-          child: Text(context.l10n.meetingViewOriginalEmail),
-        ),
         if (details.isNotEmpty)
           Align(
             alignment: AlignmentDirectional.centerEnd,

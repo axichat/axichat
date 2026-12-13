@@ -4962,7 +4962,7 @@ class _ChatState extends State<_ChatSession> {
           ),
           messageFooter: attachmentId == meetingEmail.calendarAttachmentIds.last
               ? _MeetingTimelineFooter(
-                  source: meetingEmail.source,
+                  email: meetingEmail,
                   allowRemoteActivity: !widget.readOnly,
                   imagesApproved: _loadedEmailImageMessageIds.contains(
                     meetingEmail.source.stanzaID,
