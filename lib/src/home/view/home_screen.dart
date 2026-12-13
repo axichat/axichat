@@ -67,7 +67,6 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/email/view/email_message_reader.dart';
@@ -1415,7 +1414,6 @@ class _HomeShellTopFrame extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ConnectivityIndicator(reserveTopInsetWhenHidden: true),
-          const ServiceAdvisoryNotice.app(),
           Expanded(
             child: minimizedDraftsVisible
                 ? MobileMinimizedComposeFrame(

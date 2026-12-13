@@ -22,6 +22,7 @@ import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
 import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/profile/view/profile_screen.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
+import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -235,7 +236,7 @@ class HomeRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
-      HomeScreen(key: screenKey);
+      ServiceAdvisoryOverlay(child: HomeScreen(key: screenKey));
 }
 
 class MeetingsShellBranchData extends StatefulShellBranchData {
@@ -256,8 +257,10 @@ class MeetingsRoute extends TransitionGoRouteData
     if (!context.watch<CalendarStorageManager>().isAuthStorageReady) {
       return const Center(child: AxiProgressIndicator());
     }
-    return MeetingsPage(
-      showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
+    return ServiceAdvisoryOverlay(
+      child: MeetingsPage(
+        showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
+      ),
     );
   }
 }
@@ -301,14 +304,17 @@ class ProfileRoute extends TransitionGoRouteData
   void replace(BuildContext context) => context.replace(location);
 
   @override
-  Widget build(BuildContext context, GoRouterState state) => ProfileScreen(
-    initialPage: switch (state.uri.queryParameters[_sectionQueryKey]) {
-      accountRecoverySection => ProfilePage.accountRecovery,
-      linkedXmppAccountsSection => ProfilePage.linkedXmppAccounts,
-      externalEmailAccountsSection => ProfilePage.externalEmailAccounts,
-      _ => ProfilePage.main,
-    },
-  );
+  Widget build(BuildContext context, GoRouterState state) =>
+      ServiceAdvisoryOverlay(
+        child: ProfileScreen(
+          initialPage: switch (state.uri.queryParameters[_sectionQueryKey]) {
+            accountRecoverySection => ProfilePage.accountRecovery,
+            linkedXmppAccountsSection => ProfilePage.linkedXmppAccounts,
+            externalEmailAccountsSection => ProfilePage.externalEmailAccounts,
+            _ => ProfilePage.main,
+          },
+        ),
+      );
 }
 
 class HistoryImportRoute extends GoRouteData

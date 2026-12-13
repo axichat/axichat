@@ -12,6 +12,24 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+class ServiceAdvisoryOverlay extends StatelessWidget {
+  const ServiceAdvisoryOverlay({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      child,
+      const Align(
+        alignment: Alignment.topCenter,
+        child: ServiceAdvisoryNotice.app(),
+      ),
+    ],
+  );
+}
+
 class ServiceAdvisoryNotice extends StatelessWidget {
   const ServiceAdvisoryNotice.login({super.key})
     : _placement = ServiceAdvisoryPlacement.login;
@@ -75,7 +93,12 @@ class _ServiceAdvisorySurface extends StatelessWidget {
               color: accentColor,
             ),
             SizedBox(width: spacing.s),
-            Expanded(child: _ServiceAdvisoryBody(presentation: presentation)),
+            Expanded(
+              child: SingleChildScrollView(
+                primary: false,
+                child: _ServiceAdvisoryBody(presentation: presentation),
+              ),
+            ),
             SizedBox(width: spacing.xs),
             AxiIconButton.ghost(
               key: const ValueKey<String>('service-advisory-dismiss'),
@@ -94,13 +117,13 @@ class _ServiceAdvisorySurface extends StatelessWidget {
           color: backgroundColor,
           border: Border(bottom: context.borderSide),
         ),
-        child: SingleChildScrollView(child: content),
+        child: content,
       );
     }
     return AxiModalSurface(
       backgroundColor: backgroundColor,
       borderColor: accentColor,
-      child: SingleChildScrollView(child: content),
+      child: content,
     );
   }
 }
@@ -146,34 +169,20 @@ class _ServiceAdvisoryDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          advisory.title ?? fallbackTitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small,
-        ),
+        Text(advisory.title ?? fallbackTitle, style: context.textTheme.small),
         Text(
           context.l10n.serviceAdvisoryKindTiming(kindLabel, timing),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: context.textTheme.small,
         ),
         if (update?.message case final String message) ...[
           SizedBox(height: context.spacing.xs),
-          Text(
-            message,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small,
-          ),
+          Text(message, style: context.textTheme.small),
         ],
         if (update != null)
           Text(
             context.l10n.serviceAdvisoryUpdated(
               _formatServiceAdvisoryTime(context, update.publishedAt),
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: context.textTheme.small,
           ),
       ],
