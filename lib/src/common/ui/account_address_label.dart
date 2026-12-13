@@ -25,10 +25,12 @@ class AccountTileHeading extends StatelessWidget {
     super.key,
     required this.title,
     required this.accountJid,
+    this.accountTooltipTrigger = TooltipTriggerMode.manual,
   });
 
   final Widget title;
   final String? accountJid;
+  final TooltipTriggerMode accountTooltipTrigger;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,7 @@ class AccountTileHeading extends StatelessWidget {
         leading: title,
         trailing: AccountAddressLabel(
           address: address,
-          triggerMode: TooltipTriggerMode.manual,
+          triggerMode: accountTooltipTrigger,
         ),
       );
     }
@@ -52,7 +54,7 @@ class AccountTileHeading extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerRight,
             child: AxiTooltip(
-              triggerMode: TooltipTriggerMode.manual,
+              triggerMode: accountTooltipTrigger,
               builder: (context) =>
                   Text(context.l10n.chatsLinkedThrough(address)),
               child: Text(
@@ -84,10 +86,10 @@ class AccountAddressLabel extends StatelessWidget {
   final TooltipTriggerMode? triggerMode;
 
   @override
-  Widget build(BuildContext context) => AxiTooltip(
-    triggerMode: triggerMode,
-    builder: (context) => Text(context.l10n.chatsAccountLabel(address)),
-    child: AxiSelectionArea(
+  Widget build(BuildContext context) => AxiSelectionArea(
+    child: AxiTooltip(
+      triggerMode: triggerMode,
+      builder: (context) => Text(context.l10n.chatsAccountLabel(address)),
       child: Text(
         context.designMode.isRefined
             ? address

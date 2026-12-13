@@ -153,6 +153,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                       children: [
                         AccountTileHeading(
                           accountJid: isPrincipal ? null : invite.accountJid,
+                          accountTooltipTrigger: TooltipTriggerMode.tap,
                           title: Text(
                             invite.title,
                             maxLines: 1,
