@@ -142,42 +142,43 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
       >();
   static int _documentCacheBytes = 0;
 
-  html_dom.Document? _document;
-  html_widget.Html? _htmlBody;
-  GlobalKey _htmlAnchorKey = GlobalKey();
-  List<html_widget.HtmlExtension>? _extensions;
-  Map<String, html_widget.Style>? _styles;
-  bool? _extensionsShouldLoadImages;
-  bool? _extensionsCollapseQuotes;
-  double? _styleFallbackFontSize;
-  Color? _styleTextColor;
-  Color? _styleLinkColor;
+  late _EmailHtmlContent _content;
 
   @override
   void initState() {
     super.initState();
-    _refreshDocument();
+    _content = _EmailHtmlContent(widget, _displayDocument(), _handleLinkTap);
   }
 
   @override
   void didUpdateWidget(covariant _MessageHtmlBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.html != widget.html ||
+    final documentChanged =
+        oldWidget.html != widget.html ||
         oldWidget.collapseQuotes != widget.collapseQuotes ||
-        oldWidget.showQuoteControlsOnly != widget.showQuoteControlsOnly) {
-      _refreshDocument();
+        oldWidget.showQuoteControlsOnly != widget.showQuoteControlsOnly;
+    if (documentChanged ||
+        oldWidget.textStyle != widget.textStyle ||
+        oldWidget.textColor != widget.textColor ||
+        oldWidget.linkColor != widget.linkColor ||
+        oldWidget.shouldLoadImages != widget.shouldLoadImages) {
+      _content = _EmailHtmlContent(
+        widget,
+        documentChanged ? _displayDocument() : _content.document,
+        _handleLinkTap,
+      );
     }
   }
 
-  void _refreshDocument() {
+  void _handleLinkTap(String url) => widget.onLinkTap(url);
+
+  html_dom.Document _displayDocument() {
     final document = _documentForHtml(widget.html);
     final body = document.body;
     if (widget.collapseQuotes && body != null) {
       _groupVisibleQuotes(body, hideUnquotedText: widget.showQuoteControlsOnly);
     }
-    _document = document;
-    _htmlAnchorKey = GlobalKey();
-    _htmlBody = null;
+    return document;
   }
 
   static void _groupVisibleQuotes(
@@ -376,79 +377,11 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         second.body?.text.contains('mutated') != true;
   }
 
-  void _refreshRenderInputs(double fallbackFontSize) {
-    var parserInputsChanged = false;
-    var extensionsChanged = false;
-    void refreshExtensions() {
-      _extensionsShouldLoadImages = widget.shouldLoadImages;
-      _extensionsCollapseQuotes = widget.collapseQuotes;
-      _extensions = createEmailHtmlExtensions(
-        shouldLoadImages: widget.shouldLoadImages,
-        collapseQuotes: widget.collapseQuotes,
-        quoteForegroundColor: widget.linkColor,
-      );
-      if (widget.collapseQuotes) {
-        _extensions!.insert(
-          0,
-          _EmailQuoteTextExtension(
-            baseStyle: widget.textStyle,
-            linkStyle: widget.textStyle.copyWith(color: widget.linkColor),
-            onLinkTap: widget.onLinkTap,
-          ),
-        );
-      }
-      extensionsChanged = true;
-    }
-
-    if (_extensionsShouldLoadImages != widget.shouldLoadImages ||
-        _extensionsCollapseQuotes != widget.collapseQuotes) {
-      refreshExtensions();
-      parserInputsChanged = true;
-    }
-    if (_styleFallbackFontSize != fallbackFontSize ||
-        _styleTextColor != widget.textColor ||
-        _styleLinkColor != widget.linkColor) {
-      _styleFallbackFontSize = fallbackFontSize;
-      _styleTextColor = widget.textColor;
-      _styleLinkColor = widget.linkColor;
-      _styles = createEmailHtmlStyles(
-        fallbackFontSize: fallbackFontSize,
-        textColor: widget.textColor,
-        linkColor: widget.linkColor,
-      );
-      parserInputsChanged = true;
-    }
-    if (parserInputsChanged) {
-      if (!extensionsChanged) {
-        refreshExtensions();
-      }
-      _htmlAnchorKey = GlobalKey();
-      _htmlBody = null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final textTheme = context.textTheme;
-    final fallbackFontSize =
-        widget.textStyle.fontSize ??
-        textTheme.p.fontSize ??
-        textTheme.small.fontSize ??
-        context.sizing.menuItemIconSize;
-    _refreshRenderInputs(fallbackFontSize);
-    final body = _htmlBody ??= html_widget.Html.fromDom(
-      anchorKey: _htmlAnchorKey,
-      document: _document,
-      shrinkWrap: true,
-      extensions: _extensions!,
-      style: _styles!,
-      onLinkTap: (url, _, _) {
-        if (url != null) widget.onLinkTap(url);
-      },
-    );
     final children = [
       if (widget.exceededBudget) const EmailHtmlBudgetNotice(),
-      body,
+      _content,
     ];
     if (widget.collapseQuotes && widget.footer != null) {
       return Column(
@@ -466,6 +399,60 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   }
 }
 
+class _EmailHtmlContent extends StatelessWidget {
+  _EmailHtmlContent(_MessageHtmlBody source, this.document, this.onLinkTap)
+    : textStyle = source.textStyle,
+      textColor = source.textColor,
+      linkColor = source.linkColor,
+      shouldLoadImages = source.shouldLoadImages,
+      collapseQuotes = source.collapseQuotes;
+
+  final html_dom.Document document;
+  final ValueChanged<String> onLinkTap;
+  final TextStyle textStyle;
+  final Color textColor;
+  final Color linkColor;
+  final bool shouldLoadImages;
+  final bool collapseQuotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = context.textTheme;
+    final extensions = createEmailHtmlExtensions(
+      shouldLoadImages: shouldLoadImages,
+      collapseQuotes: collapseQuotes,
+      quoteForegroundColor: linkColor,
+    );
+    if (collapseQuotes) {
+      extensions.insert(
+        0,
+        _EmailQuoteTextExtension(
+          baseStyle: textStyle,
+          linkStyle: textStyle.copyWith(color: linkColor),
+          onLinkTap: onLinkTap,
+        ),
+      );
+    }
+    return html_widget.Html.fromDom(
+      document: document,
+      shrinkWrap: true,
+      extensions: extensions,
+      style: createEmailHtmlStyles(
+        fallbackFontSize:
+            textStyle.fontSize ??
+            textTheme.p.fontSize ??
+            textTheme.small.fontSize ??
+            context.sizing.menuItemIconSize,
+        textColor: textColor,
+        linkColor: linkColor,
+      ),
+      onLinkTap: (url, _, _) {
+        if (url != null) onLinkTap(url);
+      },
+    );
+  }
+}
+
 class _EmailQuoteTextExtension extends html_widget.HtmlExtension {
   const _EmailQuoteTextExtension({
     required this.baseStyle,
@@ -478,7 +465,7 @@ class _EmailQuoteTextExtension extends html_widget.HtmlExtension {
   final ValueChanged<String> onLinkTap;
 
   @override
-  Set<String> get supportedTags => {'axi-email-text'};
+  Set<String> get supportedTags => const {'axi-email-text'};
 
   @override
   InlineSpan build(html_widget.ExtensionContext context) {

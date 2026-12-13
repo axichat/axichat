@@ -526,7 +526,9 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
             child: Align(
               alignment: Alignment.topCenter,
               heightFactor: value,
-              child: Opacity(opacity: value, child: child),
+              child: !isSingleSelection && value == 0
+                  ? null
+                  : Opacity(opacity: value, child: child),
             ),
           );
         },

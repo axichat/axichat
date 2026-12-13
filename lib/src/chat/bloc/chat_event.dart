@@ -32,16 +32,10 @@ final class ChatRequestAccepted extends ChatEvent {
 }
 
 final class _ChatEmailTimelineBodiesRequested extends ChatEvent {
-  const _ChatEmailTimelineBodiesRequested({
-    required this.messages,
-    required this.fullHtml,
-  });
-
-  final List<Message> messages;
-  final Map<int, String> fullHtml;
+  const _ChatEmailTimelineBodiesRequested();
 
   @override
-  List<Object?> get props => [messages, fullHtml];
+  List<Object?> get props => const [];
 }
 
 final class ChatAxichatInvitePromptDismissed extends ChatEvent {

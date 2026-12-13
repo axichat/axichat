@@ -417,14 +417,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     on<_ChatEmailContentPreparationUpdated>(
       _onChatEmailContentPreparationUpdated,
+      transformer: sequential(),
     );
     on<_ChatEmailOriginalContentUpdated>(_onChatEmailOriginalContentUpdated);
     on<_ChatEmailFullMessageDownloaded>(_onChatEmailFullMessageDownloaded);
     on<ChatRenderedMessagesHydrationRequested>(
       _onChatRenderedMessagesHydrationRequested,
     );
-    on<ChatUnreadDividerScrollCompleted>(_onChatUnreadDividerScrollCompleted);
-    on<ChatUnreadDividerScrollAbandoned>(_onChatUnreadDividerScrollAbandoned);
+    on<ChatUnreadDividerScrollCompleted>(
+      (event, emit) => _finishUnreadDividerScroll(event.requestId, emit),
+    );
+    on<ChatUnreadDividerScrollAbandoned>(
+      (event, emit) => _finishUnreadDividerScroll(event.requestId, emit),
+    );
     on<_PinnedMessagesUpdated>(
       _onPinnedMessagesUpdated,
       transformer: restartable(),
@@ -779,8 +784,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       EmailContentPreparationSnapshot.empty;
   EmailOriginalContentSnapshot _emailOriginalContentSnapshot =
       EmailOriginalContentSnapshot.empty;
-  Map<EmailContentJobKey, Message> _pendingUnreadDividerEmailContentMessages =
-      const <EmailContentJobKey, Message>{};
+  List<Message> _unreadEmailParts = const [];
+  Set<String> _renderedEmailIds = const {};
   final _pendingUnreadEmailTimelineBodies =
       <
         String,
@@ -2390,7 +2395,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (!chatWasUninitialized) {
         _clearVisibleEmailContentMessagesForCurrentChat();
       }
-      _clearPendingUnreadDividerEmailContentMessages();
+      _unreadEmailParts = const [];
       _readThresholdMessageIds = const <String>{};
       _readThresholdExactEmailMessageIds = const <String>{};
       _pendingReadStateSyncRequest = null;
@@ -2839,7 +2844,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             : null,
         pendingUnreadBoundaryCount: _pendingUnreadBoundaryCount,
       );
-      final boundary = _resolveVisibleUnreadBoundaryMessageId(
+      final target = _visibleUnreadBoundary(
         boundaryMessageId: rawBoundary,
         messages: state.items,
         groupLeaderByMessageId: state.attachmentGroupLeaderByMessageId,
@@ -2847,6 +2852,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
         emailTimelineBodies: state.emailTimelineBodies,
       );
+      final boundary = target?.messageId;
       _continueUnreadBootstrapIfNeeded(
         rawBoundaryMessageId: rawBoundary,
         visibleBoundaryMessageId: boundary,
@@ -2858,20 +2864,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           );
       if (boundary != state.unreadBoundaryMessageId) {
         final shouldRequestUnreadScroll =
-            boundary != null && !_unreadBoundaryScrollRequested;
+            target != null && !_unreadBoundaryScrollRequested;
         if (shouldRequestUnreadScroll) {
           _unreadBoundaryScrollRequested = true;
-          _retainPendingUnreadDividerEmailContentMessages(
-            _unreadDividerEmailContentMessages(
-              messages: state.items,
-              unreadBoundaryMessageId: boundary,
-              groupLeaderByMessageId: state.attachmentGroupLeaderByMessageId,
-              attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
-              emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-              emailTimelineBodies: state.emailTimelineBodies,
-            ),
-          );
-          _requestPendingUnreadDividerEmailContentPreparation();
+          _prepareUnreadEmailParts(target.parts);
         }
         emit(
           _withEmailContentPreparationProjection(
@@ -3357,7 +3353,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     final emailTimelineBodies = _mergeUnreadEmailTimelineBodies(preparedBodies);
-    final unreadBoundary = _resolveVisibleUnreadBoundaryMessageId(
+    final target = _visibleUnreadBoundary(
       boundaryMessageId: rawUnreadBoundary,
       messages: filteredItems,
       groupLeaderByMessageId: prepared.groupLeaderByMessageId,
@@ -3365,6 +3361,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
       emailTimelineBodies: emailTimelineBodies,
     );
+    final unreadBoundary = target?.messageId;
     _continueUnreadBootstrapIfNeeded(
       rawBoundaryMessageId: rawUnreadBoundary,
       visibleBoundaryMessageId: unreadBoundary,
@@ -3379,7 +3376,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _sessionUnreadBoundaryResolved = true;
     }
     final shouldRequestUnreadScroll =
-        unreadBoundary != null && !_unreadBoundaryScrollRequested;
+        target != null && !_unreadBoundaryScrollRequested;
     if (shouldRequestUnreadScroll) {
       _unreadBoundaryScrollRequested = true;
     }
@@ -3409,17 +3406,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ? pendingScrollTargetMessageId
         : state.scrollTargetMessageId;
     if (shouldRequestUnreadScroll) {
-      _retainPendingUnreadDividerEmailContentMessages(
-        _unreadDividerEmailContentMessages(
-          messages: filteredItems,
-          unreadBoundaryMessageId: unreadBoundary,
-          groupLeaderByMessageId: prepared.groupLeaderByMessageId,
-          attachmentsByMessageId: prepared.attachmentsByMessageId,
-          emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-          emailTimelineBodies: emailTimelineBodies,
-        ),
-      );
-      _requestPendingUnreadDividerEmailContentPreparation();
+      _prepareUnreadEmailParts(target.parts);
     }
     final focused = state.focused;
     var focusedMessage = focused;
@@ -3626,7 +3613,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return false;
     }
     final emailTimelineBodies = _mergeUnreadEmailTimelineBodies(preparedBodies);
-    final unreadBoundary = _resolveVisibleUnreadBoundaryMessageId(
+    final target = _visibleUnreadBoundary(
       boundaryMessageId: rawUnreadBoundary,
       messages: filteredItems,
       groupLeaderByMessageId: prepared.groupLeaderByMessageId,
@@ -3634,6 +3621,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
       emailTimelineBodies: emailTimelineBodies,
     );
+    final unreadBoundary = target?.messageId;
     _continueUnreadBootstrapIfNeeded(
       rawBoundaryMessageId: rawUnreadBoundary,
       visibleBoundaryMessageId: unreadBoundary,
@@ -3648,7 +3636,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _sessionUnreadBoundaryResolved = true;
     }
     final shouldRequestUnreadScroll =
-        unreadBoundary != null && !_unreadBoundaryScrollRequested;
+        target != null && !_unreadBoundaryScrollRequested;
     if (shouldRequestUnreadScroll) {
       _unreadBoundaryScrollRequested = true;
     }
@@ -3672,17 +3660,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ? pendingScrollTargetMessageId
         : state.scrollTargetMessageId;
     if (shouldRequestUnreadScroll) {
-      _retainPendingUnreadDividerEmailContentMessages(
-        _unreadDividerEmailContentMessages(
-          messages: filteredItems,
-          unreadBoundaryMessageId: unreadBoundary,
-          groupLeaderByMessageId: prepared.groupLeaderByMessageId,
-          attachmentsByMessageId: prepared.attachmentsByMessageId,
-          emailFullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-          emailTimelineBodies: emailTimelineBodies,
-        ),
-      );
-      _requestPendingUnreadDividerEmailContentPreparation();
+      _prepareUnreadEmailParts(target.parts);
     }
     emit(
       _withEmailContentPreparationProjection(
@@ -3743,6 +3721,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
 
+    for (final part in _unreadEmailParts) {
+      addMessage(part);
+    }
     for (final message in messages) {
       addMessage(message);
     }
@@ -3851,6 +3832,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   void _clearVisibleEmailContentMessagesForCurrentChat() {
+    _renderedEmailIds = const {};
+    _unreadEmailParts = const [];
     final chatId = _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
       return;
@@ -3858,142 +3841,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _emailService?.clearVisibleEmailContentMessages(chatId);
   }
 
-  void _retainPendingUnreadDividerEmailContentMessages(
-    Iterable<Message> messages,
-  ) {
-    final retained = <EmailContentJobKey, Message>{};
-    for (final message in messages) {
-      if (!_messageBelongsToCurrentChat(message)) {
-        continue;
-      }
-      if (!_messageNeedsVisibleEmailContentPreparation(message)) {
-        continue;
-      }
-      final key = _emailContentJobKey(message);
-      if (key != null) {
-        retained[key] = message;
-      }
-    }
-    _pendingUnreadDividerEmailContentMessages =
-        Map<EmailContentJobKey, Message>.unmodifiable(retained);
-  }
-
-  void _clearPendingUnreadDividerEmailContentMessages() {
-    if (_pendingUnreadDividerEmailContentMessages.isEmpty) {
-      return;
-    }
-    _pendingUnreadDividerEmailContentMessages =
-        const <EmailContentJobKey, Message>{};
-  }
-
-  void _requestPendingUnreadDividerEmailContentPreparation() {
-    final emailService = _emailService;
-    if (emailService == null ||
-        _pendingUnreadDividerEmailContentMessages.isEmpty) {
-      return;
-    }
-    for (final message in _pendingUnreadDividerEmailContentMessages.values) {
-      unawaited(
-        emailService
-            .requestEmailContentPreparation(
-              message,
-              priority: EmailContentPreparationPriority.manual,
-            )
-            .catchError((Object error, StackTrace stackTrace) {
-              _log.fine(
-                'Initial unread email content preparation failed.',
-                error,
-                stackTrace,
-              );
-              return false;
-            }),
-      );
-    }
-    _refreshEmailContentPreparationSnapshot();
-  }
-
-  List<Message> _unreadDividerEmailContentMessages({
-    required List<Message> messages,
-    required String? unreadBoundaryMessageId,
-    required Map<String, String> groupLeaderByMessageId,
-    required Map<String, List<String>> attachmentsByMessageId,
-    required Map<int, String> emailFullHtmlByDeltaId,
-    required Map<String, EmailTimelineBody> emailTimelineBodies,
-  }) {
-    if (unreadBoundaryMessageId == null) {
-      return const <Message>[];
-    }
-    int? boundaryIndex;
-    for (var index = 0; index < messages.length; index += 1) {
-      if (messages[index].stanzaID == unreadBoundaryMessageId) {
-        boundaryIndex = index;
-        break;
-      }
-    }
-    if (boundaryIndex == null) {
-      return const <Message>[];
-    }
-    String? emailHtml(Message message) => EmailTimelineBody.resolvedHtmlFor(
-      message: message,
-      fullHtmlByDeltaId: emailFullHtmlByDeltaId,
-      bodies: emailTimelineBodies,
-    );
-    final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
-      messages: messages,
-      attachmentsForMessage: (message) =>
-          attachmentsByMessageId[_messageKey(message)] ?? const <String>[],
-      bodyTextForMessage: (message) => EmailTimelineBody.rfcBodyTextFor(
-        message: message,
-        resolvedHtmlBody: emailHtml(message),
-        bodies: emailTimelineBodies,
-      ),
-      htmlForMessage: emailHtml,
-      isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
-      requireMeaningfulBody: false,
-    );
-    final byMessageId = <String, Message>{};
-    final groupLeaderIds = <String>{};
-    final rfcGroupLeaderMessageIds = <String>{};
-    void addTrackedMessage(Message message) {
-      byMessageId[message.stanzaID] = message;
-      final leaderId = groupLeaderByMessageId[_messageKey(message)];
-      if (leaderId != null) {
-        groupLeaderIds.add(leaderId);
-      }
-      final group = rfcEmailGroupsByMessageId[message.stanzaID];
-      final groupLeaderMessageId = group?.leader.stanzaID;
-      if (groupLeaderMessageId != null && groupLeaderMessageId.isNotEmpty) {
-        rfcGroupLeaderMessageIds.add(groupLeaderMessageId);
-      }
-    }
-
-    for (var index = 0; index <= boundaryIndex; index += 1) {
-      addTrackedMessage(messages[index]);
-    }
-    if (groupLeaderIds.isNotEmpty || rfcGroupLeaderMessageIds.isNotEmpty) {
-      for (final message in messages) {
-        final leaderId = groupLeaderByMessageId[_messageKey(message)];
-        final group = rfcEmailGroupsByMessageId[message.stanzaID];
-        final groupLeaderMessageId = group?.leader.stanzaID;
-        if ((leaderId != null && groupLeaderIds.contains(leaderId)) ||
-            (groupLeaderMessageId != null &&
-                rfcGroupLeaderMessageIds.contains(groupLeaderMessageId))) {
-          addTrackedMessage(message);
-        }
-      }
-    }
-    return byMessageId.values
-        .where((message) => _emailContentJobKey(message) != null)
+  void _prepareUnreadEmailParts(List<Message> parts) {
+    _unreadEmailParts = parts
+        .where((part) => part.isEmailBacked)
         .toList(growable: false);
+    if (_unreadEmailParts.isEmpty) return;
+    _reportVisibleEmailContentMessages(const []);
+    _refreshEmailContentPreparationSnapshot();
   }
 
   @override
   void onChange(Change<ChatState> change) {
     super.onChange(change);
+    final previous = change.currentState;
     final next = change.nextState;
-    if (EmailTimelineBody.sameSources(change.currentState.items, next.items) &&
+    if (next.initialUnreadBootstrapStatus.isLoading) return;
+    if (!previous.initialUnreadBootstrapStatus.isLoading &&
+        (previous.scrollTargetMessageId != unreadDividerScrollTargetMessageId ||
+            next.scrollTargetMessageId == unreadDividerScrollTargetMessageId) &&
+        EmailTimelineBody.sameSources(previous.items, next.items) &&
         mapEquals(
-          change.currentState.emailFullHtmlByDeltaId,
+          previous.emailFullHtmlByDeltaId,
           next.emailFullHtmlByDeltaId,
         )) {
       return;
@@ -4005,37 +3873,31 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     )) {
       return;
     }
-    add(
-      _ChatEmailTimelineBodiesRequested(
-        messages: next.items,
-        fullHtml: next.emailFullHtmlByDeltaId,
-      ),
-    );
+    add(const _ChatEmailTimelineBodiesRequested());
   }
 
   Future<void> _onChatEmailTimelineBodiesRequested(
     _ChatEmailTimelineBodiesRequested event,
     Emitter<ChatState> emit,
   ) async {
-    final messages = event.messages;
-    final fullHtml = event.fullHtml;
-    if (!EmailTimelineBody.sameSources(messages, state.items) ||
-        !mapEquals(fullHtml, state.emailFullHtmlByDeltaId) ||
-        EmailTimelineBody.hasCurrentProjections(
-          messages: messages,
-          fullHtml: fullHtml,
-          bodies: state.emailTimelineBodies,
-        )) {
-      return;
-    }
+    final messages = state.items;
+    final fullHtml = state.emailFullHtmlByDeltaId;
+    if (state.initialUnreadBootstrapStatus.isLoading) return;
+    final requestedIds =
+        state.scrollTargetMessageId == unreadDividerScrollTargetMessageId
+        ? _renderedEmailIds
+        : null;
+    if (requestedIds != null && requestedIds.isEmpty) return;
     final bodies = await _deriveEmailTimelineBodies(
       messages,
       fullHtml,
       previous: state.emailTimelineBodies,
+      requestedIds: requestedIds,
     );
     if (emit.isDone ||
         !EmailTimelineBody.sameSources(messages, state.items) ||
-        !mapEquals(fullHtml, state.emailFullHtmlByDeltaId)) {
+        !mapEquals(fullHtml, state.emailFullHtmlByDeltaId) ||
+        mapEquals(bodies, state.emailTimelineBodies)) {
       return;
     }
     emit(state.copyWith(emailTimelineBodies: bodies));
@@ -4060,15 +3922,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         .toList(growable: false);
     if (group.length < 2) return null;
     final groupHtml = <int, String>{};
-    final groupBodies = <String, EmailTimelineBody>{};
     for (final message in group) {
       final deltaId = message.deltaMsgId;
-      if (deltaId != null) {
-        final html = fullHtml[deltaId];
-        if (html != null) groupHtml[deltaId] = html;
+      if (deltaId == null) continue;
+      final html = fullHtml[deltaId];
+      if (html != null) {
+        groupHtml[deltaId] = html;
       }
-      final body = bodies[message.stanzaID];
-      if (body != null) groupBodies[message.stanzaID] = body;
     }
     final needsPreparation = group.any((message) {
       if (!EmailTimelineBody.canProjectSource(message)) return false;
@@ -4076,7 +3936,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return (message.htmlBody != null || full != null) &&
           EmailTimelineBody.canTranslate(message.body, message.htmlBody) &&
           EmailTimelineBody.canTranslate(message.body, full) &&
-          groupBodies[message.stanzaID]?.matchesSource(message, full) != true;
+          bodies[message.stanzaID]?.canReuseFor(message, full) != true;
     });
     if (!needsPreparation) return null;
 
@@ -4088,12 +3948,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
 
     late final Future<Map<String, EmailTimelineBody>> preparation;
-    preparation =
-        _deriveEmailTimelineBodies(
-          group,
-          groupHtml,
-          previous: groupBodies,
-        ).whenComplete(() {
+    preparation = _deriveEmailTimelineBodies(group, groupHtml, previous: bodies)
+        .whenComplete(() {
           if (_pendingUnreadEmailTimelineBodies[groupKey]?.preparation ==
               preparation) {
             _pendingUnreadEmailTimelineBodies.remove(groupKey);
@@ -4128,16 +3984,33 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     List<Message> messages,
     Map<int, String> fullHtml, {
     required Map<String, EmailTimelineBody> previous,
+    Set<String>? requestedIds,
   }) async {
-    return messages.any((message) => message.isEmailBacked)
-        ? await compute(
-            (input) => EmailTimelineBody.deriveAll((
-              messages: input.messages,
-              fullHtml: input.fullHtml,
-            ), previous: input.previous),
-            (messages: messages, fullHtml: fullHtml, previous: previous),
-          )
-        : const <String, EmailTimelineBody>{};
+    final bodies = <String, EmailTimelineBody>{};
+    final changed = <Message>[];
+    final changedHtml = <int, String>{};
+    for (final message in messages) {
+      if (!EmailTimelineBody.canProjectSource(message)) continue;
+      final id = message.stanzaID;
+      final deltaId = message.deltaMsgId;
+      final html = fullHtml[deltaId];
+      final cached = previous[id];
+      if (cached != null && cached.canReuseFor(message, html)) {
+        bodies[id] = cached;
+      } else if (requestedIds == null || requestedIds.contains(id)) {
+        changed.add(message);
+        if (deltaId != null && html != null) changedHtml[deltaId] = html;
+      }
+    }
+    if (changed.isNotEmpty) {
+      bodies.addAll(
+        await compute(EmailTimelineBody.deriveAll, (
+          messages: changed,
+          fullHtml: changedHtml,
+        )),
+      );
+    }
+    return bodies;
   }
 
   ChatState _withEmailContentPreparationProjection(ChatState base) {
@@ -4206,7 +4079,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Set<int> _emailFullMessageLoadingForState(ChatState base) {
     final activeKeys =
-        _emailContentPreparationSnapshot.activeLoadingIndicatorKeys;
+        base.scrollTargetMessageId == unreadDividerScrollTargetMessageId
+        ? _emailContentPreparationSnapshot.activeBodyHydrationKeys
+        : _emailContentPreparationSnapshot.activeLoadingIndicatorKeys;
     if (activeKeys.isEmpty) {
       return const <int>{};
     }
@@ -4486,6 +4361,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> _,
   ) async {
     final messages = _messagesForRenderedEmailContentHydration(event.messages);
+    _renderedEmailIds = {
+      for (final message in messages)
+        if (message.isEmailBacked) message.stanzaID,
+    };
+    final emailContentReported = _reportVisibleEmailContentMessages(messages);
+    if (state.scrollTargetMessageId == unreadDividerScrollTargetMessageId &&
+        messages.any(
+          (message) =>
+              EmailTimelineBody.canProjectSource(message) &&
+              state.emailTimelineBodies[message.stanzaID]?.matchesSource(
+                    message,
+                    state.emailFullHtmlByDeltaId[message.deltaMsgId],
+                  ) !=
+                  true,
+        )) {
+      add(const _ChatEmailTimelineBodiesRequested());
+    }
     await _syncReferencedMessagesSubscription(
       _quotedReferenceIdsForMessages(messages),
     );
@@ -4501,7 +4393,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         'allowOffWindow': event.allowOffWindowEmailContentHydration,
       },
     );
-    final emailContentReported = _reportVisibleEmailContentMessages(messages);
     final emailQuotedTextQueued = _maybeRequestVisibleEmailQuotedText(
       messages,
       allowOffWindow: event.allowOffWindowEmailContentHydration,
@@ -4521,37 +4412,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<void> _onChatUnreadDividerScrollCompleted(
-    ChatUnreadDividerScrollCompleted event,
+  Future<void> _finishUnreadDividerScroll(
+    int requestId,
     Emitter<ChatState> emit,
   ) async {
-    if (event.requestId != state.scrollTargetRequestId ||
+    if (requestId != state.scrollTargetRequestId ||
         state.scrollTargetMessageId != unreadDividerScrollTargetMessageId) {
       return;
     }
-    _clearPendingUnreadDividerEmailContentMessages();
+    _unreadEmailParts = const [];
     emit(
-      state.copyWith(
-        scrollTargetMessageId: null,
-        initialUnreadBootstrapStatus: ChatInitialUnreadBootstrapStatus.idle,
-      ),
-    );
-    await _syncEmailChatNoticeForActiveChat();
-  }
-
-  Future<void> _onChatUnreadDividerScrollAbandoned(
-    ChatUnreadDividerScrollAbandoned event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (event.requestId != state.scrollTargetRequestId ||
-        state.scrollTargetMessageId != unreadDividerScrollTargetMessageId) {
-      return;
-    }
-    _clearPendingUnreadDividerEmailContentMessages();
-    emit(
-      state.copyWith(
-        scrollTargetMessageId: null,
-        initialUnreadBootstrapStatus: ChatInitialUnreadBootstrapStatus.idle,
+      _withEmailContentPreparationProjection(
+        state.copyWith(
+          scrollTargetMessageId: null,
+          initialUnreadBootstrapStatus: ChatInitialUnreadBootstrapStatus.idle,
+        ),
       ),
     );
     await _syncEmailChatNoticeForActiveChat();
@@ -4808,7 +4683,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return null;
   }
 
-  String? _resolveVisibleUnreadBoundaryMessageId({
+  ({String messageId, List<Message> parts})? _visibleUnreadBoundary({
     required String? boundaryMessageId,
     required List<Message> messages,
     required Map<String, String> groupLeaderByMessageId,
@@ -4835,35 +4710,52 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       fullHtmlByDeltaId: emailFullHtmlByDeltaId,
       bodies: emailTimelineBodies,
     );
-    final rfcEmailGroup = buildRfcEmailGroupsByMessageId(
-      messages: messages,
-      attachmentsForMessage: (message) =>
-          attachmentsByMessageId[_messageKey(message)] ?? const <String>[],
-      bodyTextForMessage: (message) => EmailTimelineBody.rfcBodyTextFor(
-        message: message,
-        resolvedHtmlBody: emailHtml(message),
-        bodies: emailTimelineBodies,
-      ),
-      htmlForMessage: emailHtml,
-      isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
-      requireMeaningfulBody: false,
-    )[boundary];
-    final rfcEmailLeaderMessageId = rfcEmailGroup?.leader.stanzaID;
-    if (rfcEmailLeaderMessageId != null && rfcEmailLeaderMessageId.isNotEmpty) {
-      return rfcEmailLeaderMessageId;
+    final groupKey = rfcEmailGroupKey(boundaryMessage);
+    final rfcEmailGroup = groupKey == null
+        ? null
+        : buildRfcEmailGroupsByMessageId(
+            messages: messages
+                .where((part) => rfcEmailGroupKey(part) == groupKey)
+                .toList(growable: false),
+            attachmentsForMessage: (message) =>
+                attachmentsByMessageId[_messageKey(message)] ??
+                const <String>[],
+            bodyTextForMessage: (message) => EmailTimelineBody.rfcBodyTextFor(
+              message: message,
+              resolvedHtmlBody: emailHtml(message),
+              bodies: emailTimelineBodies,
+            ),
+            htmlForMessage: emailHtml,
+            isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
+            requireMeaningfulBody: false,
+          )[boundary];
+    final parts = rfcEmailGroup == null
+        ? [boundaryMessage]
+        : rfcEmailGroup.messages;
+    final attachmentLeaders = <String>{
+      for (final part in parts) ?groupLeaderByMessageId[_messageKey(part)],
+    };
+    final related = attachmentLeaders.isEmpty
+        ? parts
+        : <Message>{
+            ...parts,
+            for (final message in messages)
+              if (attachmentLeaders.contains(
+                groupLeaderByMessageId[_messageKey(message)],
+              ))
+                message,
+          }.toList(growable: false);
+    if (rfcEmailGroup != null) {
+      return (messageId: rfcEmailGroup.leader.stanzaID, parts: related);
     }
-    final boundaryMessageKey = _messageKey(boundaryMessage);
-    final leaderId = groupLeaderByMessageId[boundaryMessageKey];
-    if (leaderId == null || leaderId == boundaryMessageKey) {
-      return boundary;
-    }
-    for (final message in messages) {
-      if (_messageKey(message) != leaderId) {
-        continue;
+    final leaderId = groupLeaderByMessageId[_messageKey(boundaryMessage)];
+    if (leaderId != null && leaderId != boundary) {
+      if (!related.any((message) => _messageKey(message) == leaderId)) {
+        return null;
       }
-      return message.stanzaID;
+      return (messageId: leaderId, parts: related);
     }
-    return boundary;
+    return (messageId: boundary, parts: related);
   }
 
   bool _countsTowardUnread(Message message) {
@@ -4995,7 +4887,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
       }
       _pendingUnreadBoundaryCount = null;
-      _clearPendingUnreadDividerEmailContentMessages();
+      _unreadEmailParts = const [];
       _emitInitialUnreadBootstrapStatus(
         ChatInitialUnreadBootstrapStatus.exhausted,
         emit,
@@ -5030,7 +4922,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _pendingUnreadBoundaryCount = null;
-    _clearPendingUnreadDividerEmailContentMessages();
+    _unreadEmailParts = const [];
     _emitInitialUnreadBootstrapStatus(
       ChatInitialUnreadBootstrapStatus.exhausted,
       emit,
@@ -5514,7 +5406,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       ),
     );
-    _reportVisibleEmailContentMessages(state.items);
+    _reportVisibleEmailContentMessages(
+      state.items.where(
+        (message) => _renderedEmailIds.contains(message.stanzaID),
+      ),
+    );
   }
 
   Set<String> _metadataIdsForState({
@@ -8444,7 +8340,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _emailOriginalContentSubscription = null;
     await _detachAndCancelSubscription(originalContentSub);
     if (emit.isDone) return;
-    _clearPendingUnreadDividerEmailContentMessages();
     _clearVisibleEmailContentMessagesForCurrentChat();
     _emailService = emailService;
     _emailContentPreparationSnapshot =
@@ -10245,7 +10140,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     final chatId = event.chatId.trim();
     if (chatId.isEmpty) return;
-    _clearPendingUnreadDividerEmailContentMessages();
+    _unreadEmailParts = const [];
     const forcedFilter = MessageTimelineFilter.allWithContact;
     final effectiveFilter = _forceAllWithContactViewFilter
         ? forcedFilter

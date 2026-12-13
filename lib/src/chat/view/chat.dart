@@ -1047,10 +1047,6 @@ class _ChatState extends State<_ChatSession> {
   final _mountedTimelineItemIds = <String>{};
   var _activeUnreadDividerScrollRequestId = 0;
   var _completedUnreadDividerScrollRequestId = 0;
-  var _unreadDividerEmailReadinessRequestId = 0;
-  Set<int> _unreadDividerEmailReadinessTrackedIds = const <int>{};
-  var _unreadDividerEmailReadinessChecked = false;
-  var _unreadDividerEmailReadinessRecheckToken = 0;
   var _unreadDividerScrollPrepRetryRequestId = 0;
   var _unreadDividerScrollPrepRetryScheduled = false;
   var _initialUnreadDividerAutoScrollSuppressed = false;
@@ -2285,171 +2281,13 @@ class _ChatState extends State<_ChatSession> {
       _resetChatTimelineLoadingTimeout();
       return;
     }
-    _resetUnreadDividerEmailReadiness();
+    _resetUnreadDividerScrollRetry();
     setState(() {
       _chatTimelineLoadingTimedOut = true;
       _initialUnreadDividerAutoScrollSuppressed = true;
     });
     _abandonSuppressedUnreadDividerScroll(state);
     _scheduleReadThresholdSync();
-  }
-
-  Set<int> _trackedUnreadDividerEmailDeltaIds(ChatState state) {
-    final unreadBoundaryMessageId = state.unreadBoundaryMessageId;
-    if (unreadBoundaryMessageId == null) {
-      return const <int>{};
-    }
-    int? boundaryIndex;
-    for (var index = 0; index < state.items.length; index += 1) {
-      if (state.items[index].stanzaID == unreadBoundaryMessageId) {
-        boundaryIndex = index;
-        break;
-      }
-    }
-    if (boundaryIndex == null) {
-      return const <int>{};
-    }
-    String messageKey(Message message) => message.stanzaID;
-    String? emailHtml(Message message) => EmailTimelineBody.resolvedHtmlFor(
-      message: message,
-      fullHtmlByDeltaId: state.emailFullHtmlByDeltaId,
-      bodies: state.emailTimelineBodies,
-    );
-    final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
-      messages: state.items,
-      attachmentsForMessage: (message) =>
-          state.attachmentMetadataIdsByMessageId[messageKey(message)] ??
-          const <String>[],
-      bodyTextForMessage: (message) => EmailTimelineBody.rfcBodyTextFor(
-        message: message,
-        resolvedHtmlBody: emailHtml(message),
-        bodies: state.emailTimelineBodies,
-      ),
-      htmlForMessage: emailHtml,
-      isAuthoritativeBody: (message) => message.hasRfc822BodyContent,
-      requireMeaningfulBody: false,
-    );
-    final trackedMessageIds = <String>{};
-    final groupLeaderIds = <String>{};
-    final rfcGroupLeaderMessageIds = <String>{};
-    void addTrackedMessage(Message message) {
-      trackedMessageIds.add(message.stanzaID);
-      final leaderId =
-          state.attachmentGroupLeaderByMessageId[messageKey(message)];
-      if (leaderId != null) {
-        groupLeaderIds.add(leaderId);
-      }
-      final group = rfcEmailGroupsByMessageId[message.stanzaID];
-      final groupLeaderMessageId = group?.leader.stanzaID;
-      if (groupLeaderMessageId != null && groupLeaderMessageId.isNotEmpty) {
-        rfcGroupLeaderMessageIds.add(groupLeaderMessageId);
-      }
-    }
-
-    for (var index = 0; index <= boundaryIndex; index += 1) {
-      addTrackedMessage(state.items[index]);
-    }
-    if (groupLeaderIds.isNotEmpty || rfcGroupLeaderMessageIds.isNotEmpty) {
-      for (final message in state.items) {
-        final leaderId =
-            state.attachmentGroupLeaderByMessageId[messageKey(message)];
-        final group = rfcEmailGroupsByMessageId[message.stanzaID];
-        final groupLeaderMessageId = group?.leader.stanzaID;
-        if ((leaderId != null && groupLeaderIds.contains(leaderId)) ||
-            (groupLeaderMessageId != null &&
-                rfcGroupLeaderMessageIds.contains(groupLeaderMessageId))) {
-          addTrackedMessage(message);
-        }
-      }
-    }
-    final deltaIds = <int>{};
-    for (final message in state.items) {
-      final deltaMessageId = message.deltaMsgId;
-      if (trackedMessageIds.contains(message.stanzaID) &&
-          message.isEmailBacked &&
-          deltaMessageId != null &&
-          deltaMessageId > 0) {
-        deltaIds.add(deltaMessageId);
-      }
-    }
-    return Set<int>.unmodifiable(deltaIds);
-  }
-
-  bool _cachedTimelineContainsUnreadDivider() {
-    return _hasCachedTimelineItem(ChatBloc.unreadDividerScrollTargetMessageId);
-  }
-
-  void _resetUnreadDividerEmailReadiness() {
-    _unreadDividerEmailReadinessRequestId = 0;
-    _unreadDividerEmailReadinessTrackedIds = const <int>{};
-    _unreadDividerEmailReadinessChecked = false;
-    _unreadDividerEmailReadinessRecheckToken += 1;
-    _unreadDividerScrollPrepRetryRequestId = 0;
-    _unreadDividerScrollPrepRetryScheduled = false;
-  }
-
-  void _scheduleUnreadDividerEmailReadinessRecheck({
-    required int requestId,
-    required Set<int> trackedIds,
-  }) {
-    if (_unreadDividerEmailReadinessRequestId == requestId &&
-        setEquals(_unreadDividerEmailReadinessTrackedIds, trackedIds) &&
-        _unreadDividerEmailReadinessChecked) {
-      return;
-    }
-    _unreadDividerEmailReadinessRequestId = requestId;
-    _unreadDividerEmailReadinessTrackedIds = trackedIds;
-    _unreadDividerEmailReadinessChecked = false;
-    final token = _unreadDividerEmailReadinessRecheckToken + 1;
-    _unreadDividerEmailReadinessRecheckToken = token;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || token != _unreadDividerEmailReadinessRecheckToken) {
-        return;
-      }
-      if (_unreadDividerEmailReadinessRequestId != requestId ||
-          !setEquals(_unreadDividerEmailReadinessTrackedIds, trackedIds)) {
-        return;
-      }
-      _unreadDividerEmailReadinessChecked = true;
-      _handlePendingUnreadDividerScroll(context.read<ChatBloc>().state);
-    });
-  }
-
-  bool _unreadDividerEmailReadinessReady(ChatState state, Set<int> trackedIds) {
-    if (trackedIds.isEmpty) {
-      return true;
-    }
-    final requestId = state.scrollTargetRequestId;
-    if (_unreadDividerEmailReadinessRequestId != requestId ||
-        !setEquals(_unreadDividerEmailReadinessTrackedIds, trackedIds)) {
-      _scheduleUnreadDividerEmailReadinessRecheck(
-        requestId: requestId,
-        trackedIds: trackedIds,
-      );
-      return false;
-    }
-    return _unreadDividerEmailReadinessChecked;
-  }
-
-  bool _trackedUnreadDividerEmailHtmlDerivationsCached(
-    ChatState state,
-    Set<int> trackedIds,
-  ) {
-    for (final message in state.items) {
-      final deltaMessageId = message.deltaMsgId;
-      if (deltaMessageId == null || !trackedIds.contains(deltaMessageId)) {
-        continue;
-      }
-      if (!_usesStoredEmailFallback(message) &&
-          !_emailHtmlDerivationCached(message.htmlBody)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  bool _timelineMessageItemMounted(ChatTimelineMessageItem item) {
-    return _mountedTimelineItemIds.contains(item.id);
   }
 
   bool _emailHtmlDerivationCached(String? html) {
@@ -2612,30 +2450,22 @@ class _ChatState extends State<_ChatSession> {
 
   List<Message> _renderedEmailHydrationMessages(
     List<Message> renderedMessages,
-    ChatState state,
   ) {
-    final messagesByMessageId = <String, Message>{
-      for (final message in state.items) message.stanzaID: message,
+    final messagesById = <String, Message>{
+      for (final message in renderedMessages) message.stanzaID: message,
     };
-    final messagesById = <String, Message>{};
-    void addMessage(Message? message) {
-      if (message == null) {
-        return;
-      }
+    for (final id in _mountedTimelineItemIds) {
+      final index = _timelineItemIndexById[id];
+      if (index == null) continue;
+      final item = _cachedTimelineItems[index];
+      if (item is! ChatTimelineMessageItem) continue;
+      final message = item.messageModel;
       messagesById[message.stanzaID] = message;
-    }
-
-    for (final message in renderedMessages) {
-      addMessage(message);
-    }
-    for (final item in _cachedTimelineItems) {
-      if (item is! ChatTimelineMessageItem ||
-          !_timelineMessageItemMounted(item)) {
-        continue;
-      }
-      addMessage(item.messageModel);
       for (final block in item.emailBodyBlocks) {
-        addMessage(messagesByMessageId[block.sourceMessageId]);
+        final source = _cachedMessageById[block.sourceMessageId];
+        if (source != null && source.stanzaID == block.sourceMessageId) {
+          messagesById[source.stanzaID] = source;
+        }
       }
     }
     return List<Message>.unmodifiable(messagesById.values);
@@ -2664,10 +2494,7 @@ class _ChatState extends State<_ChatSession> {
     }
     final chatBloc = locate<ChatBloc>();
     final chatState = chatBloc.state;
-    final hydrationMessages = _renderedEmailHydrationMessages(
-      renderedMessages,
-      chatState,
-    );
+    final hydrationMessages = _renderedEmailHydrationMessages(renderedMessages);
     final hydrationSnapshot = _renderedHydrationSnapshot(
       hydrationMessages,
       chatState,
@@ -2724,24 +2551,13 @@ class _ChatState extends State<_ChatSession> {
       _abandonSuppressedUnreadDividerScroll(state);
       return;
     }
-    final trackedIds = _trackedUnreadDividerEmailDeltaIds(state);
-    if (!_cachedTimelineContainsUnreadDivider()) {
+    if (!_hasCachedTimelineItem(ChatBloc.unreadDividerScrollTargetMessageId)) {
       if (!state.initialUnreadBootstrapStatus.isLoading) {
         _retryOrAbandonUnreadDividerScrollRequest(state.scrollTargetRequestId);
       }
       return;
     }
-    if (!_unreadDividerEmailReadinessReady(state, trackedIds)) {
-      return;
-    }
-    if (trackedIds.any(state.emailFullMessageLoading.contains)) {
-      return;
-    }
-    if (!_trackedUnreadDividerEmailHtmlDerivationsCached(state, trackedIds)) {
-      return;
-    }
-    _unreadDividerScrollPrepRetryRequestId = 0;
-    _unreadDividerScrollPrepRetryScheduled = false;
+    _resetUnreadDividerScrollRetry();
     _activeUnreadDividerScrollRequestId = state.scrollTargetRequestId;
     unawaited(
       _handleUnreadBoundaryScrollRequest(
@@ -2759,8 +2575,7 @@ class _ChatState extends State<_ChatSession> {
     if (_activeUnreadDividerScrollRequestId == requestId) {
       _activeUnreadDividerScrollRequestId = 0;
     }
-    _unreadDividerScrollPrepRetryRequestId = 0;
-    _unreadDividerScrollPrepRetryScheduled = false;
+    _resetUnreadDividerScrollRetry();
     context.read<ChatBloc>().add(ChatUnreadDividerScrollAbandoned(requestId));
   }
 
@@ -2781,9 +2596,14 @@ class _ChatState extends State<_ChatSession> {
         requestId,
       );
     });
-    _resetUnreadDividerEmailReadiness();
+    _resetUnreadDividerScrollRetry();
     context.read<ChatBloc>().add(ChatUnreadDividerScrollCompleted(requestId));
     _scheduleReadThresholdSync();
+  }
+
+  void _resetUnreadDividerScrollRetry() {
+    _unreadDividerScrollPrepRetryRequestId = 0;
+    _unreadDividerScrollPrepRetryScheduled = false;
   }
 
   void _retryOrAbandonUnreadDividerScrollRequest(int requestId) {
@@ -8076,29 +7896,13 @@ class _ChatState extends State<_ChatSession> {
     required Map<int, String> emailFullHtmlByDeltaId,
   }) {
     _reconcilePendingReactionPreviews(items);
-    final sameItems = identical(items, _cachedItems);
-    final sameQuoted = identical(quotedMessagesById, _cachedQuotedMessagesById);
-    final sameSearch = identical(searchResults, _cachedSearchResults);
-    final sameSearchFiltering = searchFiltering == _cachedSearchFiltering;
-    final sameAttachments = identical(
-      attachmentsByMessageId,
-      _cachedAttachmentsByMessageId,
-    );
-    final sameGroupLeaders = identical(
-      groupLeaderByMessageId,
-      _cachedGroupLeaderByMessageId,
-    );
-    final sameEmailFullHtml = identical(
-      emailFullHtmlByDeltaId,
-      _cachedEmailFullHtmlByDeltaId,
-    );
-    if (sameItems &&
-        sameQuoted &&
-        sameSearch &&
-        sameSearchFiltering &&
-        sameAttachments &&
-        sameGroupLeaders &&
-        sameEmailFullHtml) {
+    if (items == _cachedItems &&
+        quotedMessagesById == _cachedQuotedMessagesById &&
+        searchResults == _cachedSearchResults &&
+        searchFiltering == _cachedSearchFiltering &&
+        attachmentsByMessageId == _cachedAttachmentsByMessageId &&
+        groupLeaderByMessageId == _cachedGroupLeaderByMessageId &&
+        emailFullHtmlByDeltaId == _cachedEmailFullHtmlByDeltaId) {
       return;
     }
     final messageById = <String, Message>{
@@ -8897,11 +8701,9 @@ class _ChatState extends State<_ChatSession> {
   ({int min, int max})? _mountedTimelineItemIndexRange() {
     int? minIndex;
     int? maxIndex;
-    for (var index = 0; index < _cachedTimelineItems.length; index += 1) {
-      final itemId = _cachedTimelineItems[index].id;
-      if (!_mountedTimelineItemIds.contains(itemId)) {
-        continue;
-      }
+    for (final id in _mountedTimelineItemIds) {
+      final index = _timelineItemIndexById[id];
+      if (index == null) continue;
       minIndex = minIndex == null ? index : math.min(minIndex, index);
       maxIndex = maxIndex == null ? index : math.max(maxIndex, index);
     }

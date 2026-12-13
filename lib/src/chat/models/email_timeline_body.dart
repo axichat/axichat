@@ -118,7 +118,7 @@ final class EmailTimelineBody {
       _sameSource(source, message) && _sourceFullHtml == fullHtml;
 
   static bool sameSources(List<Message> previous, List<Message> current) {
-    if (identical(previous, current)) return true;
+    if (previous == current) return true;
     if (previous.length != current.length) return false;
     for (var index = 0; index < previous.length; index++) {
       if (!_sameSource(previous[index], current[index])) return false;
@@ -166,7 +166,7 @@ final class EmailTimelineBody {
       if (!canProjectSource(message)) continue;
       final cached = bodies[message.stanzaID];
       if (cached == null ||
-          !cached._canReuseFor(message, fullHtml[message.deltaMsgId])) {
+          !cached.canReuseFor(message, fullHtml[message.deltaMsgId])) {
         return false;
       }
       reusableCount += 1;
@@ -174,7 +174,7 @@ final class EmailTimelineBody {
     return reusableCount == bodies.length;
   }
 
-  bool _canReuseFor(Message message, String? fullHtml) =>
+  bool canReuseFor(Message message, String? fullHtml) =>
       rfcBody.complete && matchesSource(message, fullHtml);
 
   static Map<String, EmailTimelineBody> deriveAll(
@@ -186,7 +186,7 @@ final class EmailTimelineBody {
       if (!canProjectSource(message)) continue;
       final fullHtml = input.fullHtml[message.deltaMsgId];
       final cached = previous[message.stanzaID];
-      if (cached != null && cached._canReuseFor(message, fullHtml)) {
+      if (cached != null && cached.canReuseFor(message, fullHtml)) {
         result[message.stanzaID] = cached;
         continue;
       }

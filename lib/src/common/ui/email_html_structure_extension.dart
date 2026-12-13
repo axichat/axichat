@@ -26,7 +26,7 @@ class EmailHtmlStructureExtension extends HtmlExtension {
   };
 
   @override
-  Set<String> get supportedTags => {
+  Set<String> get supportedTags => const {
     ..._tableTags,
     'h1',
     'h2',
