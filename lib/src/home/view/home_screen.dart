@@ -18,6 +18,7 @@ import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart
 import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_alert_badge_builder.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart' show ChatSessionMode;

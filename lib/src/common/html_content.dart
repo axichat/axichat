@@ -844,7 +844,12 @@ pre, code {
   static final Map<String, Completer<void>> _emailDerivationPrecacheKeys = {};
 
   static EmailHtmlDerivation emailDerivations(String normalizedHtml) {
-    final key = emailDerivationCacheKey(normalizedHtml);
+    return _deriveEmailHtml(EmailHtmlSource(normalizedHtml));
+  }
+
+  static EmailHtmlDerivation _deriveEmailHtml(EmailHtmlSource source) {
+    final normalizedHtml = source.normalizedHtml;
+    final key = source._key;
     final cached = _cachedEmailDerivationForKey(key);
     if (cached != null) {
       return cached;
@@ -883,19 +888,18 @@ pre, code {
   }
 
   static EmailHtmlDerivation? cachedEmailDerivations(String normalizedHtml) {
-    return _cachedEmailDerivationForKey(
-      emailDerivationCacheKey(normalizedHtml),
-    );
+    return EmailHtmlSource(normalizedHtml).cached;
   }
 
   static Future<bool> precacheEmailDerivations(
     Iterable<String> normalizedHtmlBodies,
-  ) async {
-    final pending = <String>[];
-    final pendingKeys = <String>[];
+  ) => _precache(normalizedHtmlBodies.map(EmailHtmlSource.new));
+
+  static Future<bool> _precache(Iterable<EmailHtmlSource> sources) async {
+    final pending = <EmailHtmlSource>[];
     final existing = <Future<void>>[];
-    for (final normalizedHtml in normalizedHtmlBodies) {
-      final key = emailDerivationCacheKey(normalizedHtml);
+    for (final source in sources) {
+      final key = source._key;
       if (_emailDerivationsByDigest.containsKey(key)) continue;
       final inProgress = _emailDerivationPrecacheKeys[key];
       if (inProgress != null) {
@@ -903,8 +907,7 @@ pre, code {
         continue;
       }
       _emailDerivationPrecacheKeys[key] = Completer<void>();
-      pending.add(normalizedHtml);
-      pendingKeys.add(key);
+      pending.add(source);
     }
     if (pending.isEmpty) {
       await Future.wait(existing);
@@ -913,48 +916,14 @@ pre, code {
     try {
       final derivations = await compute(
         _deriveEmailHtmlDerivationsForCache,
-        List<String>.unmodifiable(pending),
+        pending,
       );
-      for (final item in derivations) {
-        final normalizedHtml = item['normalizedHtml'];
-        final preparedFlutterHtml = item['preparedFlutterHtml'];
-        final visibleBodyText = item['visibleBodyText'];
-        final isPlainTextHtml = item['isPlainTextHtml'];
-        final hasHiddenLinkTargets = item['hasHiddenLinkTargets'];
-        final containsRemoteImages = item['containsRemoteImages'];
-        final containsOriginalRemoteImages =
-            item['containsOriginalRemoteImages'];
-        final containsBlockedWebViewContent =
-            item['containsBlockedWebViewContent'];
-        final containsCidImages = item['containsCidImages'];
-        final exceededBudget = item['exceededBudget'];
-        if (normalizedHtml is! String ||
-            preparedFlutterHtml is! String ||
-            visibleBodyText is! String ||
-            isPlainTextHtml is! bool ||
-            hasHiddenLinkTargets is! bool ||
-            containsRemoteImages is! bool ||
-            containsOriginalRemoteImages is! bool ||
-            containsBlockedWebViewContent is! bool ||
-            containsCidImages is! bool ||
-            exceededBudget is! bool) {
-          continue;
-        }
-        _putEmailDerivation(emailDerivationCacheKey(normalizedHtml), (
-          preparedFlutterHtml: preparedFlutterHtml,
-          exceededBudget: exceededBudget,
-          visibleBodyText: visibleBodyText,
-          isPlainTextHtml: isPlainTextHtml,
-          hasHiddenLinkTargets: hasHiddenLinkTargets,
-          containsRemoteImages: containsRemoteImages,
-          containsOriginalRemoteImages: containsOriginalRemoteImages,
-          containsBlockedWebViewContent: containsBlockedWebViewContent,
-          containsCidImages: containsCidImages,
-        ));
+      for (final (index, derivation) in derivations.indexed) {
+        _putEmailDerivation(pending[index]._key, derivation);
       }
     } finally {
-      for (final key in pendingKeys) {
-        _emailDerivationPrecacheKeys.remove(key)?.complete();
+      for (final source in pending) {
+        _emailDerivationPrecacheKeys.remove(source._key)?.complete();
       }
     }
     await Future.wait(existing);
@@ -993,10 +962,8 @@ pre, code {
     }
   }
 
-  static String emailDerivationCacheKey(String normalizedHtml) {
-    final digest = sha256.convert(utf8.encode(normalizedHtml));
-    return '${normalizedHtml.length}:$digest';
-  }
+  static String emailDerivationCacheKey(String normalizedHtml) =>
+      EmailHtmlSource(normalizedHtml)._key;
 
   static int _emailDerivationRetainedBytes(
     String key,
@@ -4714,26 +4681,23 @@ class _HtmlNodeBudget {
   }
 }
 
-List<Map<String, Object>> _deriveEmailHtmlDerivationsForCache(
-  List<String> normalizedHtmlBodies,
-) {
-  final derivations = <Map<String, Object>>[];
-  for (final normalizedHtml in normalizedHtmlBodies) {
-    final derivation = HtmlContentCodec.emailDerivations(normalizedHtml);
-    derivations.add(<String, Object>{
-      'normalizedHtml': normalizedHtml,
-      'preparedFlutterHtml': derivation.preparedFlutterHtml,
-      'exceededBudget': derivation.exceededBudget,
-      'visibleBodyText': derivation.visibleBodyText,
-      'isPlainTextHtml': derivation.isPlainTextHtml,
-      'hasHiddenLinkTargets': derivation.hasHiddenLinkTargets,
-      'containsRemoteImages': derivation.containsRemoteImages,
-      'containsOriginalRemoteImages': derivation.containsOriginalRemoteImages,
-      'containsBlockedWebViewContent': derivation.containsBlockedWebViewContent,
-      'containsCidImages': derivation.containsCidImages,
-    });
-  }
-  return derivations;
+List<EmailHtmlDerivation> _deriveEmailHtmlDerivationsForCache(
+  List<EmailHtmlSource> sources,
+) => sources.map(HtmlContentCodec._deriveEmailHtml).toList(growable: false);
+
+final class EmailHtmlSource {
+  EmailHtmlSource(this.normalizedHtml);
+
+  final String normalizedHtml;
+  late final String digest = sha256
+      .convert(utf8.encode(normalizedHtml))
+      .toString();
+  late final String _key = '${normalizedHtml.length}:$digest';
+
+  EmailHtmlDerivation? get cached =>
+      HtmlContentCodec._cachedEmailDerivationForKey(_key);
+
+  Future<bool> precache() => HtmlContentCodec._precache([this]);
 }
 
 typedef EmailHtmlDerivation = ({

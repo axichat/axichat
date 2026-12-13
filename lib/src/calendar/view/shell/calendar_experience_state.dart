@@ -21,6 +21,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_alert_badge_builder.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
@@ -956,17 +957,13 @@ abstract class CalendarExperienceState<
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
-        return ValueListenableBuilder<DateTime>(
-          valueListenable: nowListenable,
-          builder: (context, now, _) {
-            final scheduledAlertsCount = context
-                .watch<B>()
-                .state
-                .alertBadgeCounts(now)
-                .scheduled;
+        return CalendarAlertBadgeBuilder(
+          clock: nowListenable,
+          calendar: context.watch<B>().state,
+          builder: (context, now, alertBadgeCounts) {
             return _CalendarBottomNavBadgeIcon(
               iconData: LucideIcons.calendarClock,
-              badgeCount: scheduledAlertsCount,
+              badgeCount: alertBadgeCounts.scheduled,
               iconSize: context.sizing.iconButtonIconSize + context.spacing.xxs,
             );
           },
@@ -1003,20 +1000,16 @@ abstract class CalendarExperienceState<
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
-        return ValueListenableBuilder<DateTime>(
-          valueListenable: nowListenable,
-          builder: (context, now, _) {
-            final unscheduledAlertsCount = context
-                .watch<B>()
-                .state
-                .alertBadgeCounts(now)
-                .unscheduled;
+        return CalendarAlertBadgeBuilder(
+          clock: nowListenable,
+          calendar: context.watch<B>().state,
+          builder: (context, now, alertBadgeCounts) {
             final colors = context.colorScheme;
             final iconSize =
                 context.sizing.iconButtonIconSize + context.spacing.xxs;
             final baseIcon = _CalendarBottomNavBadgeIcon(
               iconData: LucideIcons.squareCheck,
-              badgeCount: unscheduledAlertsCount,
+              badgeCount: alertBadgeCounts.unscheduled,
               iconSize: iconSize,
             );
             if (!highlight) {

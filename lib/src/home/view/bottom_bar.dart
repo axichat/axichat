@@ -365,13 +365,12 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
-        return ValueListenableBuilder<DateTime>(
-          valueListenable: nowListenable,
-          builder: (context, now, _) {
-            final CalendarAlertBadgeCounts alertBadgeCounts =
-                widget.calendarAvailable
-                ? context.watch<CalendarBloc>().state.alertBadgeCounts(now)
-                : CalendarAlertBadgeCounts.empty;
+        return CalendarAlertBadgeBuilder(
+          clock: nowListenable,
+          calendar: widget.calendarAvailable
+              ? context.watch<CalendarBloc>().state
+              : null,
+          builder: (context, now, alertBadgeCounts) {
             return DecoratedBox(
               decoration: BoxDecoration(
                 color: context.designMode.isRefined

@@ -868,8 +868,16 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     bool mutated = false;
     bool metadataChanged = false;
     const largeAnimatedDeltaItemCount = 20;
-    if (listEquals(_displayedItems, newItems)) {
-      return;
+    if (_displayedItems.length == newItems.length) {
+      var index = 0;
+      while (index < newItems.length &&
+          _displayedItems[index].chatId == newItems[index].chatId) {
+        index++;
+      }
+      if (index == newItems.length) {
+        _displayedItems.setAll(0, newItems);
+        return;
+      }
     }
     final currentJids = _displayedItems.map((chat) => chat.chatId).toSet();
     final Set<String> newJids = newItems.map((chat) => chat.chatId).toSet();

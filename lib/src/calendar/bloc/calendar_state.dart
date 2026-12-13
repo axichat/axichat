@@ -865,15 +865,16 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     DateTime now,
     Set<String> acknowledgedKeys,
   ) {
-    final List<_CalendarAlertInstance> due =
-        _dueAlertsForTask(task, now)
-            .where(
-              (_CalendarAlertInstance alert) =>
-                  !acknowledgedKeys.contains(alert.key),
-            )
-            .toList()
-          ..sort(_compareCalendarAlerts);
-    return due.isEmpty ? null : due.first;
+    _CalendarAlertInstance? first;
+    for (final alert in _dueAlertsForTask(task, now)) {
+      if (acknowledgedKeys.isNotEmpty && acknowledgedKeys.contains(alert.key)) {
+        continue;
+      }
+      if (first == null || _compareCalendarAlerts(alert, first) < 0) {
+        first = alert;
+      }
+    }
+    return first;
   }
 
   Iterable<_CalendarAlertInstance> _dueAlertsForTask(

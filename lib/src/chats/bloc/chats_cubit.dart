@@ -434,6 +434,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   void setUnreadOnly(bool unreadOnly) {
     if (state.unreadOnly == unreadOnly) return;
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
@@ -826,17 +827,21 @@ class ChatsCubit extends Cubit<ChatsState> {
               accountFilterJid == null || chat.accountJid == accountFilterJid,
         )
         .toList(growable: false);
-    final selectedChats = selectedJids.isEmpty
-        ? const <Chat>[]
-        : items
-              .where((chat) => selectedJids.contains(chat.chatId))
-              .toList(growable: false);
     return _ChatViewResults(
       visibleItems: visibleItems,
       archivedItems: archivedItems,
-      selectedChats: selectedChats,
+      selectedChats: _selectedChats(items, selectedJids),
     );
   }
+
+  static List<Chat> _selectedChats(
+    List<Chat> items,
+    Set<String> selectedJids,
+  ) => selectedJids.isEmpty
+      ? const <Chat>[]
+      : items
+            .where((chat) => selectedJids.contains(chat.chatId))
+            .toList(growable: false);
 
   void _updateChats(List<Chat> items) {
     final availableJids = items.map((chat) => chat.chatId).toSet();
@@ -1628,25 +1633,13 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   void _emitSelectionUpdate(Set<String> selectedJids) {
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const <Chat>[],
-      rosterContacts: state.rosterContacts,
-      contactFolderRules: state.contactFolderRules,
-      strings: _searchStrings,
-      searchQuery: state.searchQuery,
-      searchActive: state.searchActive,
-      unreadOnly: state.unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: selectedJids,
-    );
     emit(
       state.copyWith(
         selectedJids: selectedJids,
-        visibleItems: derived.visibleItems,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
+        selectedChats: _selectedChats(
+          state.items ?? const <Chat>[],
+          selectedJids,
+        ),
       ),
     );
   }

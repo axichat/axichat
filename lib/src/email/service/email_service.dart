@@ -300,14 +300,13 @@ final class _EmailContentBodyTask {
 
 final class _EmailContentHtmlDerivationTask {
   _EmailContentHtmlDerivationTask({
-    required this.digest,
-    required this.normalizedHtml,
+    required this.source,
     required this.queuedAt,
     required this.generation,
   });
 
-  final String digest;
-  final String normalizedHtml;
+  final EmailHtmlSource source;
+  String get digest => source.digest;
   final DateTime queuedAt;
   final int generation;
   final Map<EmailContentJobKey, Message> messagesByKey =
@@ -16064,7 +16063,8 @@ class EmailService {
         effectiveMessage.hasCurrentEmailBodyProjection) {
       return false;
     }
-    if (_emailContentPreparationComplete(effectiveMessage)) {
+    final source = _emailHtmlSource(effectiveMessage);
+    if (_emailContentPreparationComplete(effectiveMessage, source)) {
       return true;
     }
     final completer = Completer<bool>();
@@ -16073,6 +16073,7 @@ class EmailService {
         .add(completer);
     final queued = _enqueueEmailContentPreparation(
       effectiveMessage,
+      source,
       priority: priority,
     );
     if (!queued) {
@@ -16490,6 +16491,7 @@ class EmailService {
       for (final message in messagesByKey.values) {
         _enqueueEmailContentPreparation(
           message,
+          _emailHtmlSource(message),
           priority: EmailContentPreparationPriority.visible,
         );
       }
@@ -16498,7 +16500,8 @@ class EmailService {
   }
 
   bool _enqueueEmailContentPreparation(
-    Message message, {
+    Message message,
+    EmailHtmlSource? source, {
     required EmailContentPreparationPriority priority,
   }) {
     final key = _emailContentJobKey(message);
@@ -16511,6 +16514,7 @@ class EmailService {
     }
     if (_emailContentPreparationComplete(
       message,
+      source,
       includeTextSource: priority == EmailContentPreparationPriority.visible,
     )) {
       _recordEmailContentPreparationSuccess(key, message);
@@ -16528,25 +16532,15 @@ class EmailService {
       _enqueueEmailContentBodyHydration(key: key, message: message);
       return true;
     }
-    final normalizedHtml = message.normalizedHtmlBody;
-    if (normalizedHtml != null) {
-      final cachedDerivation = HtmlContentCodec.cachedEmailDerivations(
-        normalizedHtml,
-      );
-      if (cachedDerivation == null) {
-        _enqueueEmailHtmlDerivation(
-          key: key,
-          message: message,
-          normalizedHtml: normalizedHtml,
-        );
-        if (_emailContentBodyUsable(message)) {
-          _recordEmailContentPreparationSuccess(key, message);
-          _completeEmailContentPreparationWaiters(key, true);
-        }
-        return true;
+    if (source != null && source.cached == null) {
+      _enqueueEmailHtmlDerivation(key: key, message: message, source: source);
+      if (_emailContentBodyUsable(message, source)) {
+        _recordEmailContentPreparationSuccess(key, message);
+        _completeEmailContentPreparationWaiters(key, true);
       }
+      return true;
     }
-    if (_emailContentBodyUsable(message)) {
+    if (_emailContentBodyUsable(message, source)) {
       _recordEmailContentPreparationSuccess(key, message);
       _completeEmailContentPreparationWaiters(key, true);
       return true;
@@ -16576,9 +16570,9 @@ class EmailService {
   void _enqueueEmailHtmlDerivation({
     required EmailContentJobKey key,
     required Message message,
-    required String normalizedHtml,
+    required EmailHtmlSource source,
   }) {
-    final digest = _emailHtmlDigest(normalizedHtml);
+    final digest = source.digest;
     final existing = _emailContentHtmlDerivationTasksByDigest[digest];
     if (existing != null) {
       existing.messagesByKey[key] = message;
@@ -16586,8 +16580,7 @@ class EmailService {
       return;
     }
     final task = _EmailContentHtmlDerivationTask(
-      digest: digest,
-      normalizedHtml: normalizedHtml,
+      source: source,
       queuedAt: DateTime.timestamp(),
       generation: _contentPreparationGeneration,
     )..messagesByKey[key] = message;
@@ -16665,8 +16658,10 @@ class EmailService {
         return;
       }
       task.message = currentBeforeHydration;
+      final source = _emailHtmlSource(currentBeforeHydration);
       if (_emailContentPreparationComplete(
         currentBeforeHydration,
+        source,
         includeTextSource: true,
       )) {
         usable = true;
@@ -16679,16 +16674,14 @@ class EmailService {
         result = 'alreadyUnavailable';
         return;
       }
-      final normalizedHtml = currentBeforeHydration.normalizedHtmlBody;
       if (!_emailContentNeedsBodyHydration(currentBeforeHydration)) {
         retryFailure = false;
-        usable = _emailContentBodyUsable(currentBeforeHydration);
-        if (normalizedHtml != null &&
-            HtmlContentCodec.cachedEmailDerivations(normalizedHtml) == null) {
+        usable = _emailContentBodyUsable(currentBeforeHydration, source);
+        if (source != null && source.cached == null) {
           _enqueueEmailHtmlDerivation(
             key: task.key,
             message: currentBeforeHydration,
-            normalizedHtml: normalizedHtml,
+            source: source,
           );
           result = 'htmlDerivationQueued';
         } else {
@@ -16733,16 +16726,15 @@ class EmailService {
         );
         if (current != null) {
           task.message = current;
-          final currentHtml = current.normalizedHtmlBody;
-          if (currentHtml != null &&
-              HtmlContentCodec.cachedEmailDerivations(currentHtml) == null) {
+          final currentHtml = _emailHtmlSource(current);
+          if (currentHtml != null && currentHtml.cached == null) {
             _enqueueEmailHtmlDerivation(
               key: task.key,
               message: current,
-              normalizedHtml: currentHtml,
+              source: currentHtml,
             );
           }
-          usable = _emailContentBodyUsable(current);
+          usable = _emailContentBodyUsable(current, currentHtml);
           result = hydration.settled || usable ? 'stored' : 'unsettled';
         } else {
           result = 'missingStoredMessage';
@@ -16859,10 +16851,8 @@ class EmailService {
       );
       final derived = await _withPendingEmailBodyDownloadBudgetResult(
         () async {
-          await HtmlContentCodec.precacheEmailDerivations([
-            task.normalizedHtml,
-          ]);
-          return HtmlContentCodec.cachedEmailDerivations(task.normalizedHtml);
+          await task.source.precache();
+          return task.source.cached;
         },
         deadline: deadline,
         pendingHydrationGeneration: task.generation,
@@ -16971,10 +16961,8 @@ class EmailService {
             entry.value.stanzaID,
             chatId: entry.value.chatId,
           );
-          final normalizedHtml = message?.normalizedHtmlBody;
           if (message == null ||
-              normalizedHtml == null ||
-              _emailHtmlDigest(normalizedHtml) != task.digest) {
+              message.normalizedHtmlBody != task.source.normalizedHtml) {
             usableByKey[entry.key] = false;
             continue;
           }
@@ -16991,7 +16979,10 @@ class EmailService {
                   deltaMsgId: entry.key.deltaMsgId,
                   text: settled.body,
                 );
-          usableByKey[entry.key] = _emailContentPreparationComplete(reconciled);
+          usableByKey[entry.key] = _emailContentPreparationComplete(
+            reconciled,
+            _emailHtmlSource(reconciled, previous: task.source),
+          );
           if (reconciled == message) {
             continue;
           }
@@ -17078,7 +17069,8 @@ class EmailService {
       message.rfc822BodyStatus.isPendingDownload;
 
   bool _emailContentPreparationComplete(
-    Message message, {
+    Message message,
+    EmailHtmlSource? source, {
     bool includeTextSource = false,
   }) {
     if (!message.hasCurrentEmailBodyProjection ||
@@ -17093,26 +17085,20 @@ class EmailService {
     if (message.rfc822BodyStatus.isPendingDownload) {
       return false;
     }
-    final normalizedHtml = message.normalizedHtmlBody;
-    if (normalizedHtml != null &&
-        HtmlContentCodec.cachedEmailDerivations(normalizedHtml) == null) {
+    if (source != null && source.cached == null) {
       return false;
     }
-    return _emailContentBodyUsable(message);
+    return _emailContentBodyUsable(message, source);
   }
 
-  bool _emailContentBodyUsable(Message message) {
+  bool _emailContentBodyUsable(Message message, EmailHtmlSource? source) {
     if (message.hasCurrentEmailBodyProjection && message.hasRfc822BodyContent) {
       return true;
     }
     if (_emailContentHasSafePlainBody(message)) {
       return true;
     }
-    final normalizedHtml = message.normalizedHtmlBody;
-    if (normalizedHtml == null) {
-      return false;
-    }
-    final derivation = HtmlContentCodec.cachedEmailDerivations(normalizedHtml);
+    final derivation = source?.cached;
     return derivation != null &&
         _emailHtmlDerivationHasRenderableContent(derivation);
   }
@@ -17123,8 +17109,15 @@ class EmailService {
         !HtmlContentCodec.looksLikeCssBodyText(body!);
   }
 
-  String _emailHtmlDigest(String normalizedHtml) =>
-      crypto.sha256.convert(utf8.encode(normalizedHtml)).toString();
+  EmailHtmlSource? _emailHtmlSource(
+    Message message, {
+    EmailHtmlSource? previous,
+  }) {
+    final html = message.normalizedHtmlBody;
+    if (html == null) return null;
+    if (previous?.normalizedHtml == html) return previous;
+    return EmailHtmlSource(html);
+  }
 
   bool _emailContentRetryDeferred({
     required EmailContentJobKey key,
@@ -17602,7 +17595,7 @@ class EmailService {
     Message message,
   ) async {
     if (!message.rfc822BodyStatus.isPendingDownload &&
-        _emailContentBodyUsable(message)) {
+        _emailContentBodyUsable(message, _emailHtmlSource(message))) {
       return true;
     }
     final metadataIds = <String>{};

@@ -382,16 +382,12 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
-        return ValueListenableBuilder<DateTime>(
-          valueListenable: nowListenable,
-          builder: (context, now, _) {
-            final int calendarBadgeCount = widget.calendarAvailable
-                ? context
-                      .watch<CalendarBloc>()
-                      .state
-                      .alertBadgeCounts(now)
-                      .total
-                : 0;
+        return CalendarAlertBadgeBuilder(
+          clock: nowListenable,
+          calendar: widget.calendarAvailable
+              ? context.watch<CalendarBloc>().state
+              : null,
+          builder: (context, now, alertBadgeCounts) {
             final calendarDestinationIndex = _calendarDestinationIndex();
             final destinations = <AxiRailDestination>[];
             for (final tab in widget.tabs) {
@@ -408,7 +404,7 @@ class _HomeNavigationRailState extends State<_HomeNavigationRail> {
                   AxiRailDestination(
                     icon: LucideIcons.calendarClock,
                     label: l10n.homeRailCalendar,
-                    badgeCount: calendarBadgeCount,
+                    badgeCount: alertBadgeCounts.total,
                   ),
                 );
                 destinations.add(

@@ -1066,6 +1066,7 @@ class _ChatState extends State<_ChatSession> {
   Map<String, String> _cachedRosterAvatarPathsByJid = const {};
   Map<String, String> _cachedChatAvatarPathsByJid = const {};
   List<Message>? _cachedItems;
+  bool _cachedItemsHaveEmail = false;
   Map<String, Message>? _cachedQuotedMessagesById;
   List<Message>? _cachedSearchResults;
   bool _cachedSearchFiltering = false;
@@ -2231,12 +2232,10 @@ class _ChatState extends State<_ChatSession> {
   }
 
   bool _chatHasEmailBackedMessages(ChatState state) {
-    for (final message in state.items) {
-      if (message.isEmailBacked) {
-        return true;
-      }
-    }
-    return false;
+    final items = state.items;
+    return items == _cachedItems
+        ? _cachedItemsHaveEmail
+        : items.any((message) => message.isEmailBacked);
   }
 
   bool _initialTimelineReadinessPending(ChatState state) {
@@ -2540,9 +2539,9 @@ class _ChatState extends State<_ChatSession> {
   bool _initialEmailViewportWarmupApplies(ChatState state) {
     return state.messagesLoaded &&
         !_unreadDividerScrollTargetPending(state) &&
-        _chatHasEmailBackedMessages(state) &&
         _initialEmailViewportWarmupStatus !=
-            _InitialEmailViewportWarmupStatus.warmed;
+            _InitialEmailViewportWarmupStatus.warmed &&
+        _chatHasEmailBackedMessages(state);
   }
 
   Future<void> _completeInitialEmailViewportWarmup(int requestId) async {
@@ -7918,9 +7917,12 @@ class _ChatState extends State<_ChatSession> {
         emailFullHtmlByDeltaId == _cachedEmailFullHtmlByDeltaId) {
       return;
     }
-    final messageById = <String, Message>{
-      for (final item in items) item.stanzaID: item,
-    };
+    final messageById = <String, Message>{};
+    var hasEmail = false;
+    for (final item in items) {
+      messageById[item.stanzaID] = item;
+      hasEmail = hasEmail || item.isEmailBacked;
+    }
     for (final entry in quotedMessagesById.entries) {
       messageById.putIfAbsent(entry.key, () => entry.value);
     }
@@ -7960,6 +7962,7 @@ class _ChatState extends State<_ChatSession> {
         })
         .toList(growable: false);
     _cachedItems = items;
+    _cachedItemsHaveEmail = hasEmail;
     _cachedQuotedMessagesById = quotedMessagesById;
     _cachedSearchResults = searchResults;
     _cachedSearchFiltering = searchFiltering;

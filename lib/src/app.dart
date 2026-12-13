@@ -909,6 +909,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<SettingsCubit, SettingsState>(
+      buildWhen: (previous, current) =>
+          previous.language != current.language ||
+          previous.shadColor != current.shadColor ||
+          previous.themeMode != current.themeMode ||
+          previous.lowMotion != current.lowMotion ||
+          previous.calendarTimeZoneId != current.calendarTimeZoneId ||
+          previous.endpointConfig.smtpEnabled !=
+              current.endpointConfig.smtpEnabled,
       listenWhen: (previous, current) =>
           previous.endpointConfig != current.endpointConfig ||
           previous.backgroundMessagingEnabled !=
