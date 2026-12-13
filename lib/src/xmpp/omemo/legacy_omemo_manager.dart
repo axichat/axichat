@@ -240,7 +240,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     _refreshedDeviceLists.add(from);
     if (sameBareAddress(from, _engine.accountJid)) {
       if (await _engine.ownDeviceRetirementPending()) {
-        await retireOwnDevice(publishedDeviceList: deviceList);
+        await retireOwnDevice();
       } else if (_engine.shouldReannounceOwnDevice(deviceList)) {
         await ensureOwnDevicePublished(publishedDeviceList: deviceList);
       }
@@ -256,23 +256,26 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     String bareJid, {
     required bool allowMissing,
     int? pepStreamRevision,
-  }) => _runWithActivity(
-    mox.OmemoActivityOperation.fetchDeviceList,
-    () => _fetchDeviceList(
-      bareJid,
-      allowMissing: allowMissing,
-      pepStreamRevision: pepStreamRevision,
-    ),
-    jid: bareJid,
-  );
-
-  Future<LegacyOmemoDeviceList> _fetchDeviceList(
-    String bareJid, {
-    required bool allowMissing,
-    int? pepStreamRevision,
-  }) async {
+  }) => _runWithActivity(mox.OmemoActivityOperation.fetchDeviceList, () async {
     final streamRevision = pepStreamRevision ?? _currentPepStreamRevision();
     final jid = mox.JID.fromString(_normalizedLegacyOmemoManagerJid(bareJid));
+    final list = await _readDeviceList(
+      jid,
+      allowMissing: allowMissing,
+      streamRevision: streamRevision,
+    );
+    return _rememberDeviceList(
+      jid.toBare().toString(),
+      list ?? LegacyOmemoDeviceList(const <int>[]),
+      streamRevision,
+    );
+  }, jid: bareJid);
+
+  Future<LegacyOmemoDeviceList?> _readDeviceList(
+    mox.JID jid, {
+    required bool allowMissing,
+    required int streamRevision,
+  }) async {
     late final moxlib.Result<mox.PubSubError, List<mox.PubSubItem>> result;
     try {
       result = await _awaitPepRequest(
@@ -296,15 +299,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       final error = result.get<mox.PubSubError>();
       final bool itemIsMissing =
           error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
-      if (allowMissing && itemIsMissing) {
-        final deviceList = await _rememberDeviceList(
-          jid.toBare().toString(),
-          LegacyOmemoDeviceList(const <int>[]),
-          streamRevision,
-        );
-        return deviceList;
-      }
-      if (!allowMissing && itemIsMissing) {
+      if (itemIsMissing) {
+        if (allowMissing) return null;
         throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
       }
       throw LegacyOmemoException(
@@ -315,27 +311,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       );
     }
     final items = result.get<List<mox.PubSubItem>>();
-    if (items.isNotEmpty && items.first.payload == null) {
-      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
-    }
     if (items.isEmpty) {
-      if (allowMissing) {
-        final deviceList = await _rememberDeviceList(
-          jid.toBare().toString(),
-          LegacyOmemoDeviceList(const <int>[]),
-          streamRevision,
-        );
-        return deviceList;
-      }
+      if (allowMissing) return null;
       throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
     }
-    final deviceList = _pepCodec.decodeDeviceList(items.first.payload!);
-    final remembered = await _rememberDeviceList(
-      jid.toBare().toString(),
-      deviceList,
-      streamRevision,
-    );
-    return remembered;
+    final payload = items.first.payload;
+    if (payload == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+    return _pepCodec.decodeDeviceList(payload);
   }
 
   Future<LegacyOmemoDeviceList> _rememberDeviceList(
@@ -566,42 +550,27 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     LegacyOmemoDeviceList? publishedDeviceList,
     required int pepStreamRevision,
   }) async {
-    final ownJid = mox.JID.fromString(_engine.accountJid);
-    final published =
-        publishedDeviceList ??
-        await _fetchDeviceListWithActivity(
-          _engine.accountJid,
-          allowMissing: true,
-          pepStreamRevision: pepStreamRevision,
-        );
     if (await _engine.ownDeviceRetirementPending()) {
-      await _retireOwnDevice(
-        publishedDeviceList: published,
-        pepStreamRevision: pepStreamRevision,
-      );
+      await _retireOwnDevice(pepStreamRevision);
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
-    if (!_engine.ownDevicePublicationClaimed &&
-        published.deviceIds.contains(_engine.deviceId)) {
-      await _engine.replaceUnpublishedDevice(
-        reservedDeviceIds: published.deviceIds,
-      );
+    if (!_engine.ownDevicePublicationClaimed) {
+      final reserved =
+          publishedDeviceList ??
+          await _fetchDeviceListWithActivity(
+            _engine.accountJid,
+            allowMissing: true,
+            pepStreamRevision: pepStreamRevision,
+          );
+      if (reserved.deviceIds.contains(_engine.deviceId)) {
+        await _engine.replaceUnpublishedDevice(
+          reservedDeviceIds: reserved.deviceIds,
+        );
+      }
     }
     await _publishCurrentBundle(pepStreamRevision);
     await _engine.claimOwnDevicePublication();
-    final deviceList = _engine.deviceListForPublication(
-      published,
-      await _engine.pendingDeviceRemovalIds(),
-    );
-    await _publishOwnDeviceList(
-      ownJid: ownJid,
-      deviceList: deviceList,
-      pepStreamRevision: pepStreamRevision,
-    );
-    await _engine.applyDeviceList(
-      bareJid: _engine.accountJid,
-      deviceList: deviceList,
-    );
+    await _publishOwnDeviceList(pepStreamRevision);
     for (final deviceId in await _engine.pendingDeviceRemovalIds()) {
       if (deviceId != _engine.deviceId) {
         await _retractOwnBundle(deviceId, pepStreamRevision);
@@ -610,43 +579,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _engine.completeDeviceListPublication();
   }
 
-  Future<void> retireOwnDevice({LegacyOmemoDeviceList? publishedDeviceList}) {
+  Future<void> retireOwnDevice() {
     _clearOwnDevicePublicationState();
-    return _withPublicationAccess(
-      (streamRevision) => _retireOwnDevice(
-        publishedDeviceList: publishedDeviceList,
-        pepStreamRevision: streamRevision,
-      ),
-    );
+    return _withPublicationAccess(_retireOwnDevice);
   }
 
-  Future<void> _retireOwnDevice({
-    LegacyOmemoDeviceList? publishedDeviceList,
-    required int pepStreamRevision,
-  }) async {
+  Future<void> _retireOwnDevice(int pepStreamRevision) async {
     await _engine.beginOwnDeviceRetirement();
-    final ownJid = mox.JID.fromString(_engine.accountJid);
-    final published =
-        publishedDeviceList ??
-        await _fetchDeviceListWithActivity(
-          _engine.accountJid,
-          allowMissing: true,
-          pepStreamRevision: pepStreamRevision,
-        );
-    final deviceList = _engine.deviceListForPublication(
-      published,
-      await _engine.pendingDeviceRemovalIds(),
-    );
-    await _publishOwnDeviceList(
-      ownJid: ownJid,
-      deviceList: deviceList,
-      pepStreamRevision: pepStreamRevision,
-    );
-    await _engine.applyDeviceList(
-      bareJid: _engine.accountJid,
-      deviceList: deviceList,
-    );
-
+    await _publishOwnDeviceList(pepStreamRevision);
     await _retractOwnBundle(_engine.deviceId, pepStreamRevision);
   }
 
@@ -674,23 +614,48 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         deviceId: deviceId,
       );
 
-  Future<void> _publishOwnDeviceList({
-    required mox.JID ownJid,
-    required LegacyOmemoDeviceList deviceList,
-    required int pepStreamRevision,
-  }) => _runWithActivity(
+  Future<void> _publishOwnDeviceList(int pepStreamRevision) => _runWithActivity(
     mox.OmemoActivityOperation.publishDeviceBundle,
-    () => _ensureOwnPepItem(
-      pubSubManager: _pubSubManager(),
-      ownJid: ownJid,
-      node: LegacyOmemoPepCodec.deviceListNode,
-      payload: _pepCodec.encodeDeviceList(deviceList),
-      pepStreamRevision: pepStreamRevision,
-      readBackMatches: (payload) => setEquals(
-        _pepCodec.decodeDeviceList(payload).deviceIds,
-        deviceList.deviceIds,
-      ),
-    ),
+    () async {
+      const node = LegacyOmemoPepCodec.deviceListNode;
+      final ownJid = mox.JID.fromString(_engine.accountJid);
+      final pubSubManager = _pubSubManager();
+      final removals = await _engine.pendingDeviceRemovalIds();
+      final published = await _readDeviceList(
+        ownJid,
+        allowMissing: true,
+        streamRevision: pepStreamRevision,
+      );
+      final deviceList = _engine.deviceListForPublication(
+        published ?? LegacyOmemoDeviceList(const <int>[]),
+        removals,
+      );
+      if (published == null ||
+          !setEquals(published.deviceIds, deviceList.deviceIds)) {
+        await _publishOwnPepItem(
+          pubSubManager: pubSubManager,
+          ownJid: ownJid,
+          node: node,
+          payload: _pepCodec.encodeDeviceList(deviceList),
+          pepStreamRevision: pepStreamRevision,
+          readBackMatches: (payload) => setEquals(
+            _pepCodec.decodeDeviceList(payload).deviceIds,
+            deviceList.deviceIds,
+          ),
+        );
+      }
+      await _rememberDeviceList(
+        _engine.accountJid,
+        deviceList,
+        pepStreamRevision,
+      );
+      await _requireOpenPepAccess(
+        pubSubManager: pubSubManager,
+        ownJid: ownJid,
+        node: node,
+        pepStreamRevision: pepStreamRevision,
+      );
+    },
     jid: _engine.accountJid,
     deviceId: _engine.deviceId,
   );
@@ -923,55 +888,33 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     final bundle = await _engine.ownBundle();
     final pubSubManager = _pubSubManager();
     final node = _pepCodec.bundleNode(_engine.deviceId);
-    await _ensureOwnPepItem(
-      pubSubManager: pubSubManager,
-      ownJid: ownJid,
-      node: node,
-      payload: _pepCodec.encodeBundle(bundle, advertiseProtectedContent: true),
-      pepStreamRevision: pepStreamRevision,
-      readBackMatches: (payload) =>
-          _publishedBundleMatches(_pepCodec.decodeBundle(payload), bundle),
-    );
-  }
-
-  Future<void> _ensureOwnPepItem({
-    required PubSubManager pubSubManager,
-    required mox.JID ownJid,
-    required String node,
-    required mox.XMLNode payload,
-    required int pepStreamRevision,
-    required bool Function(mox.XMLNode payload) readBackMatches,
-  }) async {
+    bool matches(mox.XMLNode payload) =>
+        _publishedBundleMatches(_pepCodec.decodeBundle(payload), bundle);
     if (!await _publishedPepItemMatches(
       pubSubManager: pubSubManager,
       ownJid: ownJid,
       node: node,
-      matches: readBackMatches,
+      matches: matches,
       pepStreamRevision: pepStreamRevision,
     )) {
       await _publishOwnPepItem(
         pubSubManager: pubSubManager,
         ownJid: ownJid,
         node: node,
-        payload: payload,
+        payload: _pepCodec.encodeBundle(
+          bundle,
+          advertiseProtectedContent: true,
+        ),
         pepStreamRevision: pepStreamRevision,
-        readBackMatches: readBackMatches,
+        readBackMatches: matches,
       );
-      return;
     }
-    if (!await _establishOpenPepAccess(
+    await _requireOpenPepAccess(
       pubSubManager: pubSubManager,
       ownJid: ownJid,
       node: node,
       pepStreamRevision: pepStreamRevision,
-    )) {
-      throw const LegacyOmemoException(
-        LegacyOmemoFailure.pepUnavailable,
-        cause: FormatException(
-          'The server did not confirm open access to the OMEMO public-key node.',
-        ),
-      );
-    }
+    );
   }
 
   Future<void> _publishOwnPepItem({
@@ -1017,49 +960,37 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     } else if (!result.get<bool>()) {
       throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
     }
-    if (!await _establishOpenPepAccess(
-      pubSubManager: pubSubManager,
-      ownJid: ownJid,
-      node: node,
-      pepStreamRevision: pepStreamRevision,
-    )) {
-      throw const LegacyOmemoException(
-        LegacyOmemoFailure.pepUnavailable,
-        cause: FormatException(
-          'The server did not confirm open access to the OMEMO public-key node.',
-        ),
-      );
-    }
   }
 
-  Future<bool> _establishOpenPepAccess({
+  Future<void> _requireOpenPepAccess({
     required PubSubManager pubSubManager,
     required mox.JID ownJid,
     required String node,
     required int pepStreamRevision,
   }) async {
-    final accessModel = await _awaitPepRequest(
+    Future<mox.AccessModel?> readAccessModel() => _awaitPepRequest(
       () => pubSubManager.resolveAccessModelForNode(host: ownJid, node: node),
       streamRevision: pepStreamRevision,
     );
-    if (accessModel == null) return false;
-    if (accessModel == mox.AccessModel.open) {
-      return true;
+    final accessModel = await readAccessModel();
+    if (accessModel == mox.AccessModel.open) return;
+    if (accessModel != null) {
+      await _awaitPepRequest(
+        () => pubSubManager.configure(
+          ownJid,
+          node,
+          mox.NodeConfig(accessModel: mox.AccessModel.open),
+        ),
+        streamRevision: pepStreamRevision,
+      );
+      if (await readAccessModel() == mox.AccessModel.open) return;
     }
-    await _awaitPepRequest(
-      () => pubSubManager.configure(
-        ownJid,
-        node,
-        mox.NodeConfig(accessModel: mox.AccessModel.open),
+    throw const LegacyOmemoException(
+      LegacyOmemoFailure.pepUnavailable,
+      cause: FormatException(
+        'The server did not confirm open access to the OMEMO public-key node.',
       ),
-      streamRevision: pepStreamRevision,
     );
-    return await _awaitPepRequest(
-          () =>
-              pubSubManager.resolveAccessModelForNode(host: ownJid, node: node),
-          streamRevision: pepStreamRevision,
-        ) ==
-        mox.AccessModel.open;
   }
 
   Future<bool> _publishedPepItemMatches({
@@ -1481,12 +1412,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     var hasUntrustedPeerDevice = false;
     var hasCompromisedPeerDevice = false;
     final peerDevices = await _deviceListForRecipients(peerJid);
-    for (final deviceId in peerDevices.deviceIds) {
+    final peerDeviceIds = sameBareAddress(peerJid, _engine.accountJid)
+        ? peerDevices.deviceIds.difference({_engine.deviceId})
+        : peerDevices.deviceIds;
+    if (peerDeviceIds.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+    }
+    for (final deviceId in peerDeviceIds) {
       _checkPreparationActive();
-      if (sameBareAddress(peerJid, _engine.accountJid) &&
-          deviceId == _engine.deviceId) {
-        continue;
-      }
       final address = LegacyOmemoDeviceAddress(
         jid: peerJid,
         deviceId: deviceId,
@@ -1509,7 +1442,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (hasUntrustedPeerDevice) {
         throw const LegacyOmemoException(LegacyOmemoFailure.untrustedDevice);
       }
-      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+      throw const LegacyOmemoException(
+        LegacyOmemoFailure.recipientKeyUnavailable,
+      );
     }
     final ownDevices = await _deviceListForRecipients(
       _engine.accountJid,
