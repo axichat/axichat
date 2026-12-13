@@ -1187,16 +1187,11 @@ class XmppService extends XmppBase
       final snapshotData =
           await _dbOpReturning<
             XmppDatabase,
-            ({
-              List<Chat> chats,
-              List<BlocklistData> blocklist,
-              List<EmailBlocklistEntry> emailBlocks,
-            })
+            ({List<Chat> chats, List<BlocklistData> blocklist})
           >(
             (db) async => (
               chats: await db.getChats(start: 0, end: 0),
               blocklist: await db.getBlocklist(start: 0, end: 0),
-              emailBlocks: await db.getEmailBlocklist(),
             ),
           );
       final chats = await applyStoredChatSettingsToList(snapshotData.chats);
@@ -1210,9 +1205,6 @@ class XmppService extends XmppBase
         strings: _foregroundNotificationStrings,
         chatPolicies: _foregroundNotificationPoliciesFor(chats),
         blockedJids: snapshotData.blocklist.map((entry) => entry.jid),
-        emailBlockRuleIds: snapshotData.emailBlocks.map(
-          (entry) => entry.ruleId,
-        ),
       );
       final token = (++_foregroundNotificationSnapshotSequence).toString();
       final ack = Completer<bool>();

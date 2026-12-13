@@ -227,7 +227,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<void> refreshChatlistSnapshot({int? accountId});
   Future<void> notifyNetworkAvailable();
   Future<void> notifyNetworkLost();
-  Future<bool> performBackgroundFetch(Duration timeout);
+  Future<bool> performBackgroundFetch(Duration timeout, {int? linkedAccountId});
   Future<bool> performExistingHistoryImportFetch(
     Duration timeout, {
     int? accountId,
@@ -1125,10 +1125,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<bool> performBackgroundFetch(Duration timeout) =>
-      _trackCoreOperation(() => _performBackgroundFetch(timeout));
+  Future<bool> performBackgroundFetch(
+    Duration timeout, {
+    int? linkedAccountId,
+  }) => _trackCoreOperation(
+    () => _performBackgroundFetch(timeout, linkedAccountId),
+  );
 
-  Future<bool> _performBackgroundFetch(Duration timeout) async {
+  Future<bool> _performBackgroundFetch(
+    Duration timeout,
+    int? linkedAccountId,
+  ) async {
     final epoch = _coreOperationEpoch;
     _requireConfigurationComplete();
     if (_eventDeliveryBlockedForLogout) {
@@ -1146,7 +1153,21 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     try {
       _requireConfigurationComplete();
-      final ids = await accountIds();
+      final available = await accountIds();
+      final List<int> ids;
+      if (linkedAccountId == null) {
+        ids = available;
+      } else {
+        final primary = _primaryAccountId;
+        if (!_useAccounts ||
+            primary == null ||
+            !available.contains(primary) ||
+            linkedAccountId == primary ||
+            !available.contains(linkedAccountId)) {
+          return false;
+        }
+        ids = [linkedAccountId];
+      }
       if (ids.isEmpty || !_isCurrentCoreOperationEpoch(epoch)) {
         return false;
       }

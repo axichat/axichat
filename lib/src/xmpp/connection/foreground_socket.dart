@@ -8,25 +8,18 @@ import 'dart:io';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/async_queue.dart';
-import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/flavor_prefix.dart';
 import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
-import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/common/xml_safety.dart';
-import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
-import 'package:axichat/src/storage/credential_store.dart';
-import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:delta_ffi/delta_safe.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' hide ConnectionState;
@@ -599,13 +592,6 @@ void startCallback() {
   FlutterForegroundTask.setTaskHandler(ForegroundSocket());
 }
 
-enum _ForegroundEmailFetchState {
-  available,
-  claimingMain,
-  mainOwned,
-  destroyed,
-}
-
 class ForegroundSocket extends TaskHandler {
   ForegroundSocket({
     XmppSocketWrapper Function()? createSocket,
@@ -615,13 +601,6 @@ class ForegroundSocket extends TaskHandler {
     Future<bool> Function()? isAppOnForeground,
     void Function(List<Object> strings)? sendToMain,
     Duration? mainAliveProbeTimeout,
-    Duration? emailMainResponseTimeout,
-    Duration? emailBackgroundFetchTimeout,
-    CredentialStore? emailCredentialStore,
-    DeltaSafe? emailDeltaSafe,
-    Future<File> Function(String prefix)? emailDeltaDatabaseFileBuilder,
-    Future<void> Function()? headlessEmailFetch,
-    bool? canRunHeadlessEmailFetch,
   }) : _createSocket = createSocket ?? XmppSocketWrapper.new,
        _notificationResolver =
            notificationResolver ?? ForegroundSocketNotificationResolver(),
@@ -630,27 +609,11 @@ class ForegroundSocket extends TaskHandler {
        _isAppOnForeground = isAppOnForeground ?? _defaultIsAppOnForeground,
        _sendToMainOverride = sendToMain,
        _mainAliveProbeTimeout =
-           mainAliveProbeTimeout ?? const Duration(seconds: 5),
-       _emailMainResponseTimeout =
-           emailMainResponseTimeout ?? const Duration(seconds: 5),
-       _emailBackgroundFetchTimeout =
-           emailBackgroundFetchTimeout ?? const Duration(seconds: 25),
-       _emailCredentialStore = emailCredentialStore,
-       _emailDeltaSafe = emailDeltaSafe,
-       _emailDeltaDatabaseFileBuilder = emailDeltaDatabaseFileBuilder,
-       _headlessEmailFetchOverride = headlessEmailFetch,
-       _canRunHeadlessEmailFetch =
-           canRunHeadlessEmailFetch ?? Platform.isAndroid;
+           mainAliveProbeTimeout ?? const Duration(seconds: 5);
 
   static final _log = Logger('ForegroundSocket');
   static const String emailBackgroundFetchTickMessage =
       'EmailBackgroundFetchTick';
-  static const String emailBackgroundFetchHandledMessage =
-      'EmailBackgroundFetchHandled';
-  static const String emailBackgroundFetchPauseMessage =
-      'EmailBackgroundFetchPause';
-  static const String emailBackgroundFetchIdleMessage =
-      'EmailBackgroundFetchIdle';
   static const Duration emailBackgroundFetchInterval = Duration(minutes: 15);
 
   XmppSocketWrapper? _socket;
@@ -662,13 +625,6 @@ class ForegroundSocket extends TaskHandler {
   final Future<bool> Function() _isAppOnForeground;
   final void Function(List<Object> strings)? _sendToMainOverride;
   final Duration _mainAliveProbeTimeout;
-  final Duration _emailMainResponseTimeout;
-  final Duration _emailBackgroundFetchTimeout;
-  CredentialStore? _emailCredentialStore;
-  DeltaSafe? _emailDeltaSafe;
-  final Future<File> Function(String prefix)? _emailDeltaDatabaseFileBuilder;
-  final Future<void> Function()? _headlessEmailFetchOverride;
-  final bool _canRunHeadlessEmailFetch;
   final WindowRateLimiter _messageNotificationGlobalLimiter = WindowRateLimiter(
     messageNotificationGlobalRateLimit,
   );
@@ -679,14 +635,10 @@ class ForegroundSocket extends TaskHandler {
       );
   final Map<String, Completer<bool>> _mainAliveProbeCompleters =
       <String, Completer<bool>>{};
-  final AsyncQueue _emailBackgroundFetchQueue = AsyncQueue();
   StreamSubscription<String>? _dataSubscription;
   StreamSubscription<mox.XmppSocketEvent>? _eventSubscription;
   Future<void> _incomingDataQueue = Future<void>.value();
-  DeltaAccountsHandle? _activeEmailAccounts;
-  Completer<bool>? _mainEmailFetchHandled;
-  _ForegroundEmailFetchState _emailFetchState =
-      _ForegroundEmailFetchState.available;
+  bool _destroyed = false;
   var _mainAliveProbeSequence = 0;
   var _foregroundCheckUnavailable = false;
 
@@ -891,7 +843,7 @@ class ForegroundSocket extends TaskHandler {
 
   @override
   void onReceiveData(covariant String data) async {
-    if (_emailFetchState == _ForegroundEmailFetchState.destroyed) return;
+    if (_destroyed) return;
     if (data.startsWith('$taskProbePrefix$join')) {
       final generation = _workerGeneration;
       if (generation != null) {
@@ -911,17 +863,6 @@ class ForegroundSocket extends TaskHandler {
         ? 0
         : data.length - separatorIndex - join.length;
     _log.fine('Received task: type=$type payloadLen=$payloadLength');
-    if (data == emailBackgroundFetchHandledMessage) {
-      final handled = _mainEmailFetchHandled;
-      if (handled != null && !handled.isCompleted) {
-        handled.complete(true);
-      }
-      return;
-    }
-    if (data == emailBackgroundFetchPauseMessage) {
-      await _pauseHeadlessEmailFetchForMain();
-      return;
-    }
     if (data.startsWith('$foregroundNotificationSnapshotPrefix$join')) {
       final payload = data.substring(
         '$foregroundNotificationSnapshotPrefix$join'.length,
@@ -1014,331 +955,20 @@ class ForegroundSocket extends TaskHandler {
     }
   }
 
-  void _schedulePeriodicEmailBackgroundFetch() {
-    fireAndForget(
-      () => _emailBackgroundFetchQueue.run(_runPeriodicEmailBackgroundFetch),
-      operationName: 'ForegroundSocket.periodicEmailBackgroundFetch',
-      loggerName: 'ForegroundSocket',
-    );
-  }
-
-  Future<void> _runPeriodicEmailBackgroundFetch() async {
-    if (_emailFetchState == _ForegroundEmailFetchState.claimingMain ||
-        _emailFetchState == _ForegroundEmailFetchState.destroyed) {
-      return;
-    }
-
-    final handled = Completer<bool>();
-    _mainEmailFetchHandled = handled;
-    _sendDataToMain([emailBackgroundFetchTickMessage]);
-    final handledByMain = await handled.future.timeout(
-      _emailMainResponseTimeout,
-      onTimeout: () => false,
-    );
-    if (identical(_mainEmailFetchHandled, handled)) {
-      _mainEmailFetchHandled = null;
-    }
-    if (handledByMain || handled.isCompleted) {
-      _emailFetchState = _ForegroundEmailFetchState.mainOwned;
-      return;
-    }
-    if (_emailFetchState == _ForegroundEmailFetchState.claimingMain ||
-        _emailFetchState == _ForegroundEmailFetchState.destroyed) {
-      return;
-    }
-
-    _emailFetchState = _ForegroundEmailFetchState.available;
-    await _performHeadlessEmailFetch();
-  }
-
-  Future<void> _pauseHeadlessEmailFetchForMain() async {
-    if (_emailFetchState == _ForegroundEmailFetchState.destroyed) {
-      return;
-    }
-    _emailFetchState = _ForegroundEmailFetchState.claimingMain;
-    final handled = _mainEmailFetchHandled;
-    if (handled != null && !handled.isCompleted) {
-      handled.complete(true);
-    }
-    try {
-      await _activeEmailAccounts?.cancelBackgroundFetch();
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to cancel headless email fetch for the main isolate.',
-        error,
-        stackTrace,
-      );
-    }
-    await _emailBackgroundFetchQueue.pending;
-    if (_emailFetchState == _ForegroundEmailFetchState.destroyed) {
-      return;
-    }
-    _emailFetchState = _ForegroundEmailFetchState.mainOwned;
-    _sendDataToMain([emailBackgroundFetchIdleMessage]);
-  }
-
-  Future<void> _performHeadlessEmailFetch() async {
-    if (_emailFetchState != _ForegroundEmailFetchState.available) {
-      return;
-    }
-    final override = _headlessEmailFetchOverride;
-    if (override != null) {
-      await override();
-      return;
-    }
-    if (!_canRunHeadlessEmailFetch) {
-      return;
-    }
-
-    final credentials = await _readHeadlessEmailCredentials();
-    if (credentials == null ||
-        _emailFetchState != _ForegroundEmailFetchState.available) {
-      return;
-    }
-    final databaseFileBuilder = _emailDeltaDatabaseFileBuilder;
-    final databaseFile = databaseFileBuilder == null
-        ? await dbFileFor('${credentials.databasePrefix}_email')
-        : await databaseFileBuilder(credentials.databasePrefix);
-    final accountsDirectory = Directory('${databaseFile.path}.accounts');
-    if (!await accountsDirectory.exists() ||
-        !await ReleasedDeltaStorageMigration.isComplete(
-          accountsDirectory,
-          sourceDatabase: databaseFile,
-        ) ||
-        _emailFetchState != _ForegroundEmailFetchState.available) {
-      return;
-    }
-
-    final DeltaAccountsHandle accounts;
-    try {
-      accounts = await _backgroundEmailDeltaSafe.createAccounts(
-        directory: accountsDirectory.path,
-      );
-    } on DeltaAllocationException catch (error, stackTrace) {
-      _log.fine(
-        'Headless email fetch skipped because accounts storage is in use.',
-        error,
-        stackTrace,
-      );
-      return;
-    }
-
-    _activeEmailAccounts = accounts;
-    final contexts = <DeltaContextHandle>[];
-    final contextsByAccount = <int, DeltaContextHandle>{};
-    StreamSubscription<DeltaCoreEvent>? eventSubscription;
-    try {
-      if (_emailFetchState != _ForegroundEmailFetchState.available) {
-        return;
-      }
-      final accountIds = await accounts.accountIds();
-      var principalAccountOpened = false;
-      for (final accountId in accountIds) {
-        if (_emailFetchState != _ForegroundEmailFetchState.available) {
-          return;
-        }
-        try {
-          final context = accounts.contextFor(accountId);
-          contexts.add(context);
-          await context.open(passphrase: credentials.databasePassphrase);
-          await EmailDeltaRuntime.applyRequiredCoreConfig(context);
-          contextsByAccount[accountId] = context;
-          final address = normalizedAddressValue(
-            await context.getConfig('addr'),
-          );
-          if (address != null &&
-              sameBareAddress(address, credentials.principalJid)) {
-            principalAccountOpened = true;
-          }
-        } on DeltaSafeException catch (error, stackTrace) {
-          _log.warning(
-            'Could not open an email account for headless fetch.',
-            error,
-            stackTrace,
-          );
-        }
-      }
-      if (_emailFetchState != _ForegroundEmailFetchState.available ||
-          !principalAccountOpened) {
-        return;
-      }
-
-      final incomingMessages = <({int accountId, int messageId})>{};
-      final eventsDrained = Completer<void>();
-      eventSubscription = accounts.events().listen((event) {
-        final accountId = event.accountId;
-        if (event.type == DeltaEventCode.incomingMsg &&
-            accountId != null &&
-            event.data2 > 0) {
-          incomingMessages.add((accountId: accountId, messageId: event.data2));
-        }
-        if (event.type == DeltaEventCode.accountsBackgroundFetchDone &&
-            !eventsDrained.isCompleted) {
-          eventsDrained.complete();
-        }
-      });
-      final fetched = await accounts.backgroundFetch(
-        _emailBackgroundFetchTimeout,
-      );
-      if (fetched && !eventsDrained.isCompleted) {
-        try {
-          await eventsDrained.future.timeout(const Duration(seconds: 2));
-        } on TimeoutException catch (error, stackTrace) {
-          _log.fine(
-            'Headless email events did not drain after background fetch.',
-            error,
-            stackTrace,
-          );
-        }
-      }
-      if (fetched && _emailFetchState == _ForegroundEmailFetchState.available) {
-        for (final incoming in incomingMessages) {
-          if (_emailFetchState != _ForegroundEmailFetchState.available) return;
-          final context = contextsByAccount[incoming.accountId];
-          if (context == null) continue;
-          final spamState = await context.getProviderSpamState(
-            incoming.messageId,
-          );
-          if (spamState['spam'] == true) continue;
-          final message = await context.getMessage(incoming.messageId);
-          final accountAddress = normalizedAddressValue(
-            await context.getConfig('addr'),
-          );
-          final senderAddress = normalizedAddressValue(message?.senderAddress);
-          if (message == null ||
-              message.isOutgoing ||
-              accountAddress == null ||
-              senderAddress == null) {
-            continue;
-          }
-          if (_notificationResolver._snapshot?.allowsEmailNotification(
-                accountAddress: accountAddress,
-                senderAddress: senderAddress,
-              ) !=
-              true) {
-            continue;
-          }
-          await _showHeadlessEmailNotification();
-          break;
-        }
-      }
-    } finally {
-      _activeEmailAccounts = null;
-      try {
-        await eventSubscription?.cancel();
-      } finally {
-        try {
-          await Future.wait<void>(
-            contexts.map((context) => context.close()),
-            eagerError: false,
-          );
-        } finally {
-          await accounts.dispose();
-        }
-      }
-    }
-  }
-
-  Future<void> _showHeadlessEmailNotification() async {
-    final request = _notificationResolver._headlessEmailFetchRequest();
-    if (request == null ||
-        !await _shouldHandleForegroundNotifications() ||
-        !_allowMessageNotification(request)) {
-      return;
-    }
-    if (await _showNotification(request)) {
-      _sendDataToMain([
-        foregroundNotificationShownPrefix,
-        jsonEncode(request.dedupeKeys),
-      ]);
-    }
-  }
-
-  Future<
-    ({String principalJid, String databasePrefix, String databasePassphrase})?
-  >
-  _readHeadlessEmailCredentials() async {
-    final rememberMe = await _backgroundEmailCredentialStore.readResult(
-      key: rememberMeChoiceCredentialKey(),
-    );
-    if (rememberMe is! CredentialReadValue ||
-        rememberMe.value != true.toString()) {
-      return null;
-    }
-
-    final storedJid = await _backgroundEmailCredentialStore.readResult(
-      key: CredentialStore.registerKey('jid'),
-    );
-    if (storedJid is! CredentialReadValue) {
-      return null;
-    }
-    final principalJid = normalizedAddressKey(storedJid.value);
-    if (principalJid == null) {
-      return null;
-    }
-    final storedPrefix = await _backgroundEmailCredentialStore.readResult(
-      key: databasePrefixCredentialKey(principalJid),
-    );
-    if (storedPrefix is! CredentialReadValue) {
-      return null;
-    }
-    final databasePrefix = tryNormalizeAppOwnedPathSegment(storedPrefix.value);
-    if (databasePrefix == null) {
-      return null;
-    }
-    final storedPassphrase = await _backgroundEmailCredentialStore.readResult(
-      key: databasePassphraseCredentialKey(databasePrefix),
-    );
-    if (storedPassphrase is! CredentialReadValue ||
-        storedPassphrase.value.isEmpty) {
-      return null;
-    }
-    return (
-      principalJid: principalJid,
-      databasePrefix: databasePrefix,
-      databasePassphrase: storedPassphrase.value,
-    );
-  }
-
-  CredentialStore get _backgroundEmailCredentialStore =>
-      _emailCredentialStore ??= CredentialStore(
-        capability: const Capability(),
-        policy: const Policy(),
-      );
-
-  DeltaSafe get _backgroundEmailDeltaSafe => _emailDeltaSafe ??= DeltaSafe();
-
-  @visibleForTesting
-  Future<void> debugDrainEmailBackgroundFetch() =>
-      _emailBackgroundFetchQueue.pending;
-
   @override
   void onRepeatEvent(DateTime timestamp) {
-    _schedulePeriodicEmailBackgroundFetch();
+    if (_destroyed) return;
+    _sendDataToMain([emailBackgroundFetchTickMessage]);
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, _) async {
-    _emailFetchState = _ForegroundEmailFetchState.destroyed;
+    _destroyed = true;
     _attemptId = null;
-    final handled = _mainEmailFetchHandled;
-    if (handled != null && !handled.isCompleted) {
-      handled.complete(true);
-    }
-    try {
-      await _activeEmailAccounts?.cancelBackgroundFetch();
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to cancel headless email fetch before task destruction.',
-        error,
-        stackTrace,
-      );
-    }
     await _socket?.closeStreams();
     _socket = null;
     await _dataSubscription?.cancel();
     await _eventSubscription?.cancel();
-    await _emailBackgroundFetchQueue.pending;
     await _drainIncomingDataQueue();
   }
 }
@@ -1412,29 +1042,6 @@ final class ForegroundSocketNotificationResolver {
       }
     }
     return requests;
-  }
-
-  ForegroundSocketNotificationRequest? _headlessEmailFetchRequest() {
-    final snapshot = _snapshot;
-    if (snapshot == null ||
-        !snapshot.backgroundMessageNotificationsEnabled ||
-        !snapshot.strings.hasEmailLabels) {
-      return null;
-    }
-    final payload = const NotificationPayloadCodec().emailInboxPayload;
-    final dedupeKeys = <String>[payload];
-    if (!_reserveDedupeKeys(dedupeKeys)) {
-      return null;
-    }
-    return ForegroundSocketNotificationRequest(
-      notificationId: foregroundNotificationStableId(payload),
-      title: snapshot.strings.newEmailTitle.trim(),
-      body: null,
-      payload: payload,
-      channelName: snapshot.strings.channelMessages,
-      showPreview: false,
-      dedupeKeys: dedupeKeys,
-    );
   }
 
   ForegroundSocketNotificationRequest? _requestFor(

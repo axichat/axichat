@@ -4,7 +4,6 @@
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/anti_abuse_sync.dart';
 
 enum ForegroundNotificationPreviewSetting {
   show,
@@ -219,14 +218,12 @@ final class ForegroundNotificationSnapshot {
     required this.strings,
     required Iterable<ForegroundChatNotificationPolicy> chatPolicies,
     Iterable<String> blockedJids = const <String>[],
-    Iterable<String> emailBlockRuleIds = const <String>[],
   }) : chatPolicies = List<ForegroundChatNotificationPolicy>.unmodifiable(
          chatPolicies,
        ),
        blockedJids = Set<String>.unmodifiable([
          for (final jid in blockedJids) ?normalizedBlockJid(jid)?.toString(),
-       ]),
-       emailBlockRuleIds = Set<String>.unmodifiable(emailBlockRuleIds);
+       ]);
 
   final String? accountJid;
   final bool backgroundMessageNotificationsEnabled;
@@ -236,7 +233,6 @@ final class ForegroundNotificationSnapshot {
   final ForegroundNotificationStrings strings;
   final List<ForegroundChatNotificationPolicy> chatPolicies;
   final Set<String> blockedJids;
-  final Set<String> emailBlockRuleIds;
 
   ForegroundChatNotificationPolicy? policyFor(String rawJid) {
     for (final policy in chatPolicies) {
@@ -247,29 +243,6 @@ final class ForegroundNotificationSnapshot {
       }
     }
     return null;
-  }
-
-  bool allowsEmailNotification({
-    required String accountAddress,
-    required String senderAddress,
-  }) {
-    if (!backgroundMessageNotificationsEnabled) return false;
-    final rule = EmailBlockRule.forMailbox(accountAddress, senderAddress);
-    if (rule != null &&
-        (emailBlockRuleIds.contains(rule.id) ||
-            emailBlockRuleIds.contains(rule.sender))) {
-      return false;
-    }
-    for (final policy in chatPolicies) {
-      if (policy.accountJid != null &&
-          sameBareAddress(policy.accountJid, accountAddress) &&
-          policy.matches(senderAddress)) {
-        return policy.allowsNotification(
-          globalChatNotificationsMuted: emailNotificationsMuted,
-        );
-      }
-    }
-    return !emailNotificationsMuted;
   }
 
   bool blocksInboundSender(String rawJid) =>
@@ -288,7 +261,6 @@ final class ForegroundNotificationSnapshot {
     'strings': strings.toJson(),
     'chatPolicies': [for (final policy in chatPolicies) policy.toJson()],
     'blockedJids': blockedJids.toList(growable: false),
-    'emailBlockRuleIds': emailBlockRuleIds.toList(growable: false),
   };
 
   static ForegroundNotificationSnapshot? tryDecode(String raw) {
@@ -307,7 +279,6 @@ final class ForegroundNotificationSnapshot {
     final rawStrings = json['strings'];
     final rawPolicies = json['chatPolicies'];
     final rawBlockedJids = json['blockedJids'];
-    final rawEmailRules = json['emailBlockRuleIds'];
     return ForegroundNotificationSnapshot(
       accountJid: _nullableStringValue(json['accountJid']),
       backgroundMessageNotificationsEnabled:
@@ -325,9 +296,6 @@ final class ForegroundNotificationSnapshot {
           : const Iterable<ForegroundChatNotificationPolicy>.empty(),
       blockedJids: rawBlockedJids is List
           ? rawBlockedJids.whereType<String>()
-          : const Iterable<String>.empty(),
-      emailBlockRuleIds: rawEmailRules is List
-          ? rawEmailRules.whereType<String>()
           : const Iterable<String>.empty(),
     );
   }

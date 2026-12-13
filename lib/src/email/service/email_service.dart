@@ -20,6 +20,7 @@ import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
@@ -33,6 +34,7 @@ import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -103,7 +105,6 @@ enum _EmailCatchUpReason {
   homeUnreadRefresh,
   homeHistoryRefresh,
   syncInboxAndSent,
-  periodicIdleTick,
   backgroundFetchDone,
   incomingMsgBunch,
   foregroundResume,
@@ -1316,8 +1317,6 @@ class EmailService {
   _saveManualContact;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
-  final AsyncQueue _foregroundEmailStorageClaimQueue = AsyncQueue();
-  Completer<void>? _foregroundEmailStorageIdle;
   StreamSubscription<Object?>? _mailPushHintSubscription;
   AppLocalizations? _localizations;
   final _EmailCredentialRuntimeSession _credentialSession =
@@ -1468,6 +1467,7 @@ class EmailService {
   String? _provisioningBlockedScope;
 
   Future<bool>? _backgroundFetchInFlight;
+  final AsyncQueue _backgroundFetchQueue = AsyncQueue();
 
   final historyImports = HistoryImports();
   final _initialInboxAttempts = <int>{};
@@ -1494,7 +1494,7 @@ class EmailService {
   final AsyncQueue _chatlistSyncQueue = AsyncQueue();
   final AsyncQueue _emailBlocklistCoreStateQueue = AsyncQueue();
 
-  Future<void>? _chatlistRefreshTask;
+  final Map<int?, Future<void>> _chatlistRefreshTasks = {};
   DateTime? _lastChatlistRefreshCompletedAt;
   int? _lastChatlistRefreshCompletedAccountId;
   final _contentPreparationController =
@@ -1716,7 +1716,7 @@ class EmailService {
         },
         'projectPolicy': _catchUpProjectPolicyLabel(reason),
         'fetchInFlight': _backgroundFetchInFlight != null,
-        'projectionInFlight': _chatlistRefreshTask != null,
+        'projectionInFlight': _chatlistRefreshTasks.isNotEmpty,
         'connectivityInFlight': _connectivityRefreshTask != null,
       },
     );
@@ -1876,8 +1876,7 @@ class EmailService {
                   reason == _EmailCatchUpReason.homeUnreadRefresh ||
                   reason == _EmailCatchUpReason.foregroundResume,
               reconcileProviderSpam:
-                  reason == _EmailCatchUpReason.foregroundResume ||
-                  reason == _EmailCatchUpReason.periodicIdleTick,
+                  reason == _EmailCatchUpReason.foregroundResume,
             )
           : await _syncFreshFromCore(
               isStillRelevant: isStillRelevant,
@@ -1885,8 +1884,7 @@ class EmailService {
                   reason == _EmailCatchUpReason.homeUnreadRefresh ||
                   reason == _EmailCatchUpReason.foregroundResume,
               reconcileProviderSpam:
-                  reason == _EmailCatchUpReason.foregroundResume ||
-                  reason == _EmailCatchUpReason.periodicIdleTick,
+                  reason == _EmailCatchUpReason.foregroundResume,
             );
       projectedMessageCount = incrementalProjection.syncedMessageCount;
       projectedFreshIdCount = incrementalProjection.freshIdCount;
@@ -1959,7 +1957,6 @@ class EmailService {
   _EmailCatchUpQueue _catchUpQueueFor(_EmailCatchUpReason reason) {
     switch (reason) {
       case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.periodicIdleTick:
         return _EmailCatchUpQueue.imapSync;
       case _EmailCatchUpReason.channelOverflow:
         return _EmailCatchUpQueue.channelOverflow;
@@ -1985,7 +1982,6 @@ class EmailService {
       case _EmailCatchUpReason.reconnectCatchUp:
         return _foregroundFetchTimeout;
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
         return _imapSyncFetchTimeout;
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.incomingMsgBunch:
@@ -1997,8 +1993,6 @@ class EmailService {
     switch (reason) {
       case _EmailCatchUpReason.mailPushHint:
         return 'incrementalAfterFetchOrIoRunning';
-      case _EmailCatchUpReason.periodicIdleTick:
-        return 'fetchSuccessIncremental';
       case _EmailCatchUpReason.incomingMsgBunch:
         return 'incrementalWithFallback';
       case _EmailCatchUpReason.homeUnreadRefresh:
@@ -2023,10 +2017,6 @@ class EmailService {
       case _EmailCatchUpReason.mailPushHint:
         return fetched || ioRunning
             ? _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback
-            : _EmailCatchUpProjectDecision.skippedFetchFailed;
-      case _EmailCatchUpReason.periodicIdleTick:
-        return fetched
-            ? _EmailCatchUpProjectDecision.incremental
             : _EmailCatchUpProjectDecision.skippedFetchFailed;
       case _EmailCatchUpReason.incomingMsgBunch:
         return _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback;
@@ -2061,7 +2051,6 @@ class EmailService {
       case _EmailCatchUpReason.homeUnreadRefresh:
       case _EmailCatchUpReason.homeHistoryRefresh:
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.channelOverflow:
       case _EmailCatchUpReason.foregroundResume:
@@ -2091,7 +2080,6 @@ class EmailService {
         return ioRunning;
       case _EmailCatchUpReason.homeUnreadRefresh:
       case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.periodicIdleTick:
         return false;
     }
   }
@@ -2112,7 +2100,6 @@ class EmailService {
       case _EmailCatchUpReason.homeUnreadRefresh:
       case _EmailCatchUpReason.homeHistoryRefresh:
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.incomingMsgBunch:
       case _EmailCatchUpReason.foregroundResume:
@@ -2123,7 +2110,6 @@ class EmailService {
 
   bool _shouldRefreshImapCapabilitiesForCatchUp(_EmailCatchUpReason reason) {
     switch (reason) {
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.reconnectCatchUp:
         return true;
       case _EmailCatchUpReason.mailPushHint:
@@ -2146,7 +2132,6 @@ class EmailService {
       case _EmailCatchUpReason.homeUnreadRefresh:
       case _EmailCatchUpReason.homeHistoryRefresh:
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.channelOverflow:
       case _EmailCatchUpReason.foregroundResume:
@@ -2169,7 +2154,6 @@ class EmailService {
       case _EmailCatchUpReason.reconnectCatchUp:
         return _EmailSyncSource.reconnectCatchUp;
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.incomingMsgBunch:
         return null;
     }
@@ -2194,7 +2178,6 @@ class EmailService {
       case _EmailCatchUpReason.reconnectCatchUp:
         return true;
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.incomingMsgBunch:
         return false;
     }
@@ -4084,7 +4067,7 @@ class EmailService {
     }
     _externalAccountsRequiringAuthentication
       ..addAll(requiringAuthentication)
-      ..removeWhere((address) => !coreAddresses.contains(address));
+      ..removeAll(retired);
     _externalAccountFailures.removeWhere(
       (address, _) => !coreAddresses.contains(address),
     );
@@ -4114,6 +4097,10 @@ class EmailService {
     );
     _externalAccounts = ExternalEmailAccountsSnapshot(summaries);
     _publishExternalAccounts();
+    _startImapSyncLoop();
+    if (_sentPollTimer == null && _hasLinkedMailboxes && hasActiveSession) {
+      _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
+    }
     if (accountSetChanged) await _reconcileEmailBlocklistCoreState();
   }
 
@@ -4569,7 +4556,6 @@ class EmailService {
     );
     if (needsInit) {
       final initWatch = Stopwatch()..start();
-      await _claimForegroundEmailStorage();
       _credentialSession.bindDatabaseRuntime(
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
@@ -5461,7 +5447,7 @@ class EmailService {
     _contactsSyncQueue.reset();
     _chatlistSyncQueue.reset();
     _emailBlocklistCoreStateQueue.reset();
-    _chatlistRefreshTask = null;
+    _chatlistRefreshTasks.clear();
     _lastChatlistRefreshCompletedAt = null;
     _lastChatlistRefreshCompletedAccountId = null;
     _readStateQueue.reset();
@@ -5760,6 +5746,7 @@ class EmailService {
       _deltaOperationQueue,
       _channelOverflowRecoveryQueue.pending,
       _imapSyncQueue.pending,
+      _backgroundFetchQueue.pending,
       _networkSignalQueue.pending,
       _networkTransitionQueue.pending,
       _reconnectCatchUpQueue.pending,
@@ -5807,7 +5794,7 @@ class EmailService {
     _contactsSyncQueue.reset();
     _chatlistSyncQueue.reset();
     _emailBlocklistCoreStateQueue.reset();
-    _chatlistRefreshTask = null;
+    _chatlistRefreshTasks.clear();
     _lastChatlistRefreshCompletedAt = null;
     _lastChatlistRefreshCompletedAccountId = null;
     _readStateQueue.reset();
@@ -8093,10 +8080,14 @@ class EmailService {
       return active;
     }
     final traceId = _nextTraceId('email.backgroundFetch');
-    final task = _performBackgroundFetchExclusive(
-      timeout: timeout,
-      traceId: traceId,
-    );
+    final epoch = _deltaOperationQueueEpoch;
+    final task = _backgroundFetchQueue.run(() async {
+      if (epoch != _deltaOperationQueueEpoch) return false;
+      return _performBackgroundFetchExclusive(
+        timeout: timeout,
+        traceId: traceId,
+      );
+    });
     _backgroundFetchInFlight = task;
     return task.whenComplete(() {
       if (identical(_backgroundFetchInFlight, task)) {
@@ -8245,7 +8236,8 @@ class EmailService {
         source == _EmailCatchUpReason.homeUnreadRefresh.name ||
         source == _EmailCatchUpReason.homeHistoryRefresh.name;
     final epoch = _deltaOperationQueueEpoch;
-    final activeRefresh = _chatlistRefreshTask;
+    final activeRefresh =
+        _chatlistRefreshTasks[accountId] ?? _chatlistRefreshTasks[null];
     if (activeRefresh != null) {
       _traceEmailOperation(
         'email.chatlistRefresh',
@@ -8283,6 +8275,7 @@ class EmailService {
     }
     final traceId = _nextTraceId('email.chatlistRefresh');
     final task = _chatlistSyncQueue.run(() async {
+      if (epoch != _deltaOperationQueueEpoch) return;
       final stopwatch = Stopwatch()..start();
       try {
         _traceEmailOperation(
@@ -8298,7 +8291,8 @@ class EmailService {
             'caller': caller,
           },
         );
-        if (!await _ensureBackgroundSyncReady()) {
+        if (!await _ensureBackgroundSyncReady() ||
+            epoch != _deltaOperationQueueEpoch) {
           _traceEmailOperation(
             'email.chatlistRefresh',
             'skip',
@@ -8318,6 +8312,7 @@ class EmailService {
           allowExistingHistoryImportProjection:
               allowExistingHistoryImportProjection,
         );
+        if (epoch != _deltaOperationQueueEpoch) return;
         await _retrySubmissionRecords(accountId: accountId);
         _traceEmailOperation(
           'email.chatlistRefresh',
@@ -8343,14 +8338,15 @@ class EmailService {
         rethrow;
       }
     });
-    _chatlistRefreshTask = task;
+    _chatlistRefreshTasks[accountId] = task;
     try {
       await task;
     } finally {
-      if (identical(_chatlistRefreshTask, task)) {
-        _chatlistRefreshTask = null;
+      if (identical(_chatlistRefreshTasks[accountId], task)) {
+        _chatlistRefreshTasks.remove(accountId);
       }
     }
+    if (epoch != _deltaOperationQueueEpoch) return;
     await _refreshEmailHistoryImportPromptStatus();
   }
 
@@ -8360,9 +8356,7 @@ class EmailService {
       return false;
     }
     final completedAccountId = _lastChatlistRefreshCompletedAccountId;
-    if (accountId != null &&
-        completedAccountId != null &&
-        completedAccountId != accountId) {
+    if (completedAccountId != null && completedAccountId != accountId) {
       return false;
     }
     return DateTime.timestamp().difference(completedAt) <
@@ -8950,8 +8944,19 @@ class EmailService {
 
   Timer? _sentPollTimer;
 
+  bool get _mailAppVisible {
+    if (!AndroidMessagingRuntime.instance.activityAttached.value) return false;
+    final lifecycle = SchedulerBinding.instance.lifecycleState;
+    return lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive;
+  }
+
   void _scheduleSentPoll(Duration delay) {
     _sentPollTimer?.cancel();
+    if (delay != Duration.zero && !_hasLinkedMailboxes && !_mailAppVisible) {
+      _sentPollTimer = null;
+      return;
+    }
     final epoch = _existingHistoryImportSessionOperationId;
     _sentPollTimer = Timer(delay, () async {
       bool current() =>
@@ -8960,45 +8965,49 @@ class EmailService {
           !_blocksRuntimeReentry;
       try {
         if (!current()) return;
+        final background = delay != Duration.zero && !_mailAppVisible;
+        if (background && !_hasLinkedMailboxes) return;
         final ids = _usableDeltaAccountIds(await _transport.accountIds());
         if (!current()) return;
+        if (background && !ids.contains(principalDeltaAccountId)) return;
         await Future.wait([
           for (final id in ids)
-            _runLinkedAccountFailureIsolated(
-              accountId: id,
-              operation: 'check new sent mail',
-              body: () async {
-                if (!await _transport.isConfigured(accountId: id)) return;
-                final address = await _validatedDeltaAccountAddress(id);
-                if (!current()) return;
-                try {
-                  if (id == principalDeltaAccountId &&
-                      !_initialInboxAttempts.contains(id)) {
-                    final db = await _databaseBuilder();
-                    final legacy = await _transport.getCoreConfig(
-                      'ui.axichat.inbox_history_cursor',
-                      accountId: id,
-                    );
-                    final saved = await db.readMailboxHistory(id, address);
-                    if (!current()) return;
-                    if ((saved == null ||
-                            saved.phase == MailboxHistoryPhase.idle) &&
-                        saved?.inboxCursor == null &&
-                        (legacy == null || legacy.isEmpty) &&
+            if (!background || _canPollMailbox(id))
+              _runLinkedAccountFailureIsolated(
+                accountId: id,
+                operation: 'check new sent mail',
+                body: () async {
+                  if (!await _transport.isConfigured(accountId: id)) return;
+                  final address = await _validatedDeltaAccountAddress(id);
+                  if (!current()) return;
+                  try {
+                    if (id == principalDeltaAccountId &&
                         !_initialInboxAttempts.contains(id)) {
-                      await importInboxHistory(
-                        address,
-                        HistoryImports.defaultLimit,
+                      final db = await _databaseBuilder();
+                      final legacy = await _transport.getCoreConfig(
+                        'ui.axichat.inbox_history_cursor',
+                        accountId: id,
                       );
-                      return;
+                      final saved = await db.readMailboxHistory(id, address);
+                      if (!current()) return;
+                      if ((saved == null ||
+                              saved.phase == MailboxHistoryPhase.idle) &&
+                          saved?.inboxCursor == null &&
+                          (legacy == null || legacy.isEmpty) &&
+                          !_initialInboxAttempts.contains(id)) {
+                        await importInboxHistory(
+                          address,
+                          HistoryImports.defaultLimit,
+                        );
+                        return;
+                      }
                     }
+                    await syncNewSentMail(address);
+                  } on HistoryImportUnavailable {
+                    _log.fine('Sent folder check interrupted');
                   }
-                  await syncNewSentMail(address);
-                } on HistoryImportUnavailable {
-                  _log.fine('Sent folder check interrupted');
-                }
-              },
-            ),
+                },
+              ),
         ]);
       } on DeltaSafeException catch (error) {
         _log.fine('Checking Sent mail', error);
@@ -9119,6 +9128,7 @@ class EmailService {
 
   void _cancelExistingHistoryImports() {
     _sentPollTimer?.cancel();
+    _sentPollTimer = null;
     historyImports.clear();
     _initialInboxAttempts.clear();
     _existingHistoryImportSessionOperationId += 1;
@@ -9398,6 +9408,65 @@ class EmailService {
     _credentialSession.activateAccount(scope: scope, account: account);
   }
 
+  bool get _hasLinkedMailboxes => _externalAccounts.accounts.any(
+    (account) =>
+        account.status != ExternalEmailAccountStatus.authenticationRequired,
+  );
+
+  bool _canPollMailbox(int accountId) {
+    final principal = principalDeltaAccountId;
+    if (principal == null || principal == accountId) return false;
+    final address = _transport.selfJidForAccount(accountId);
+    if (address == null ||
+        sameNormalizedAddressValue(address, activeAccount?.address)) {
+      return false;
+    }
+    final account = _externalAccounts.accountFor(address);
+    return account != null &&
+        account.status != ExternalEmailAccountStatus.authenticationRequired;
+  }
+
+  Future<void> _pollLinkedMailboxes({bool Function()? isStillRelevant}) async {
+    final epoch = _deltaOperationQueueEpoch;
+    bool current() =>
+        epoch == _deltaOperationQueueEpoch &&
+        _acceptsRuntimeWork &&
+        hasActiveSession &&
+        !_nativeCleanupPending &&
+        !_blocksRuntimeReentry &&
+        !_transport.isIoRunning &&
+        _hasLinkedMailboxes &&
+        isStillRelevant?.call() != false;
+    if (!current() || !_backgroundFetchQueue.isIdle) return;
+    await _backgroundFetchQueue.run(() async {
+      if (!current() || !await _ensureBackgroundSyncReady() || !current()) {
+        return;
+      }
+      final ids = _usableDeltaAccountIds(await _transport.accountIds());
+      if (!current() || !ids.contains(principalDeltaAccountId)) return;
+      for (final id in ids) {
+        if (!current()) return;
+        if (!_canPollMailbox(id)) continue;
+        await _runLinkedAccountFailureIsolated(
+          accountId: id,
+          operation: 'poll linked mailbox',
+          body: () async {
+            final fetched = await _transport.performBackgroundFetch(
+              _imapSyncFetchTimeout,
+              linkedAccountId: id,
+            );
+            if (!fetched || !current() || !_canPollMailbox(id)) return;
+            await _syncFreshFromCore(
+              accountId: id,
+              isStillRelevant: current,
+              reconcileProviderSpam: true,
+            );
+          },
+        );
+      }
+    });
+  }
+
   void _registerForegroundEmailFetchListener() {
     if (!Platform.isAndroid) {
       return;
@@ -9409,78 +9478,22 @@ class EmailService {
   }
 
   Future<void> _handleForegroundEmailTaskData(String data) async {
-    if (data == ForegroundSocket.emailBackgroundFetchIdleMessage) {
-      final idle = _foregroundEmailStorageIdle;
-      if (idle != null && !idle.isCompleted) {
-        idle.complete();
-      }
-      return;
-    }
-    if (data != ForegroundSocket.emailBackgroundFetchTickMessage ||
-        !_transport.accountsActive ||
-        _nativeCleanupPending ||
-        _blocksRuntimeReentry) {
-      return;
-    }
-    final bridge = _foregroundBridge;
-    if (bridge == null) {
-      return;
-    }
-    await bridge.send([ForegroundSocket.emailBackgroundFetchHandledMessage]);
-    if (!_acceptsRuntimeWork || !hasActiveSession || _transport.isIoRunning) {
-      return;
-    }
-    try {
-      await _requestEmailCatchUp(_EmailCatchUpReason.periodicIdleTick);
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.fine('Foreground email fetch failed.', error, stackTrace);
-    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-      _log.fine('Foreground email worker fetch failed.', error, stackTrace);
-    } on TimeoutException catch (error, stackTrace) {
-      _log.fine('Foreground email fetch timed out.', error, stackTrace);
-    } on EmailServiceStoppingException catch (error, stackTrace) {
-      _log.fine(
-        'Foreground email fetch stopped with the session.',
-        error,
-        stackTrace,
-      );
-    }
+    if (data != ForegroundSocket.emailBackgroundFetchTickMessage) return;
+    await _runMailboxPoll();
   }
 
-  Future<void> _claimForegroundEmailStorage() {
-    if (!Platform.isAndroid) {
-      return Future<void>.value();
+  Future<void> _runMailboxPoll({bool Function()? isStillRelevant}) async {
+    try {
+      await _pollLinkedMailboxes(isStillRelevant: isStillRelevant);
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.fine('Mailbox poll failed.', error, stackTrace);
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.fine('Mailbox worker poll failed.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.fine('Mailbox poll timed out.', error, stackTrace);
+    } on EmailServiceStoppingException catch (error, stackTrace) {
+      _log.fine('Mailbox poll stopped with the session.', error, stackTrace);
     }
-    return _foregroundEmailStorageClaimQueue.run(() async {
-      final bridge = _foregroundBridge;
-      if (bridge == null || !await bridge.isRunning()) {
-        return;
-      }
-      final idle = Completer<void>();
-      _foregroundEmailStorageIdle = idle;
-      try {
-        await bridge
-            .send([ForegroundSocket.emailBackgroundFetchPauseMessage])
-            .timeout(const Duration(seconds: 30));
-        await idle.future.timeout(const Duration(seconds: 30));
-      } on MissingPluginException catch (error, stackTrace) {
-        _log.fine(
-          'Foreground email ownership coordination is unavailable.',
-          error,
-          stackTrace,
-        );
-      } on TimeoutException catch (error, stackTrace) {
-        _log.warning(
-          'Foreground email worker did not release account storage in time.',
-          error,
-          stackTrace,
-        );
-      } finally {
-        if (identical(_foregroundEmailStorageIdle, idle)) {
-          _foregroundEmailStorageIdle = null;
-        }
-      }
-    });
   }
 
   Future<void> setForegroundKeepalive(bool enabled) async {
@@ -9896,6 +9909,7 @@ class EmailService {
       id: traceId,
       fields: <String, Object?>{'accountId': accountId},
     );
+    _lastChatlistRefreshCompletedAt = null;
     final accountIds = await _deltaAccountIdsForScope(accountId);
     _traceEmailOperation(
       'email.chatlistSnapshot.accounts',
@@ -9952,7 +9966,7 @@ class EmailService {
       id: traceId,
       fields: <String, Object?>{'elapsedMs': stopwatch.elapsedMilliseconds},
     );
-    if (allAccountsRefreshed && isCurrent()) {
+    if (accountIds.isNotEmpty && allAccountsRefreshed && isCurrent()) {
       _recordChatlistRefreshCompleted(accountId: accountId);
     }
   }
@@ -9966,7 +9980,6 @@ class EmailService {
         return true;
       case _EmailCatchUpReason.mailPushHint:
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.incomingMsgBunch:
       case _EmailCatchUpReason.foregroundResume:
@@ -9983,7 +9996,6 @@ class EmailService {
         return true;
       case _EmailCatchUpReason.mailPushHint:
       case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
       case _EmailCatchUpReason.backgroundFetchDone:
       case _EmailCatchUpReason.incomingMsgBunch:
       case _EmailCatchUpReason.foregroundResume:
@@ -12434,10 +12446,12 @@ class EmailService {
   }
 
   void _startImapSyncLoop() {
-    if (!hasActiveSession) {
-      return;
-    }
-    if (_transport.isIoRunning) {
+    if (!hasActiveSession ||
+        !_hasLinkedMailboxes ||
+        _foregroundKeepaliveEnabled ||
+        _transport.isIoRunning ||
+        _nativeCleanupPending ||
+        _blocksRuntimeReentry) {
       _stopImapSyncLoop();
       return;
     }
@@ -12474,24 +12488,9 @@ class EmailService {
       _stopImapSyncLoop();
       return;
     }
-    try {
-      await _requestEmailCatchUp(
-        _EmailCatchUpReason.periodicIdleTick,
-        isStillRelevant: () => _canContinueImapSyncLoop(token),
-      );
-    } on DeltaSafeException catch (error, stackTrace) {
-      if (!_canContinueImapSyncLoop(token)) {
-        _log.fine('Email IMAP sync tick cancelled.', error, stackTrace);
-        return;
-      }
-      _log.warning('Email IMAP sync tick failed.', error, stackTrace);
-    } on TimeoutException catch (error, stackTrace) {
-      if (!_canContinueImapSyncLoop(token)) {
-        _log.fine('Email IMAP sync tick cancelled.', error, stackTrace);
-        return;
-      }
-      _log.warning('Email IMAP sync tick timed out.', error, stackTrace);
-    }
+    await _runMailboxPoll(
+      isStillRelevant: () => _canContinueImapSyncLoop(token),
+    );
     _scheduleNextImapSync(token);
   }
 

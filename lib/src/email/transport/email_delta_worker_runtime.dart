@@ -1814,11 +1814,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _invoke<void>('notifyNetworkLost', const {});
 
   @override
-  Future<bool> performBackgroundFetch(Duration timeout) => _invoke<bool>(
-    'performBackgroundFetch',
-    {'timeout': timeout},
-    timeout: timeout + _backgroundFetchRpcGracePeriod,
-  );
+  Future<bool> performBackgroundFetch(
+    Duration timeout, {
+    int? linkedAccountId,
+  }) => _invoke<bool>('performBackgroundFetch', {
+    'timeout': timeout,
+    'linkedAccountId': linkedAccountId,
+  }, timeout: timeout + _backgroundFetchRpcGracePeriod);
 
   @override
   Future<bool> performExistingHistoryImportFetch(
@@ -2940,6 +2942,7 @@ final class _EmailDeltaWorkerServer {
       case 'performBackgroundFetch':
         return _transport.performBackgroundFetch(
           payload['timeout'] as Duration,
+          linkedAccountId: payload['linkedAccountId'] as int?,
         );
       case 'performExistingHistoryImportFetch':
         return _transport.performExistingHistoryImportFetch(
