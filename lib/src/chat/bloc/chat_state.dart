@@ -409,7 +409,7 @@ extension ChatStateResendLoading on ChatState {
       return false;
     }
     return message.isEmailBacked
-        ? emailSendingAvailability.permitsConversationOpening
+        ? emailChatSendingAvailable
         : currentChat.defaultTransport.isXmpp;
   }
 

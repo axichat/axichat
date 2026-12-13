@@ -3460,6 +3460,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
+    bool submissionBlocked = false,
     bool autosaveEnabled = false,
     DraftMutationOperation? sendOperation,
   }) async {
@@ -3490,7 +3491,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
     if (containsRoom && id == null) return null;
     final saved = await _saveDraft(
-      kind: containsRoom ? _DraftSaveKind.roomSend : _DraftSaveKind.send,
+      kind: submissionBlocked
+          ? _DraftSaveKind.edit
+          : containsRoom
+          ? _DraftSaveKind.roomSend
+          : _DraftSaveKind.send,
+      autoSave: submissionBlocked,
       id: id,
       baseCausalToken: baseCausalToken,
       recipients: recipients,
@@ -3756,7 +3762,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   for (final metadata in attachmentMetadataRows) {
                     await db.saveFileMetadata(metadata);
                   }
-                  _requireDraftNotSending(unchanged.id);
+                  _requireDraftNotSending(
+                    unchanged.id,
+                    sendOperation: sendOperation,
+                  );
                   return (
                     attachmentMetadata: attachmentMetadata,
                     createdRevision: false,

@@ -1809,7 +1809,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!state.allowsAuthenticatedOperations) {
       return;
     }
-    unawaited(_hostedAccountService?.refresh());
     await _resumeStickySession(source: source, emailRecovery: emailRecovery);
   }
 

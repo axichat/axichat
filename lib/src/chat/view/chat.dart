@@ -6224,6 +6224,7 @@ class _ChatState extends State<_ChatSession> {
           failureFeedback,
           revealEditor: () {
             if (!mounted ||
+                !_inlineComposerController.hasEditableField ||
                 context.read<ChatBloc>().chatId != chatId ||
                 _inlineComposerDraftId != draftId ||
                 _inlineComposerDraftCausalToken?.draftId != draftSyncId) {

@@ -50,8 +50,6 @@ final class HostedEntitlement extends Equatable {
 
   bool get isIncluded => accessPolicy == 'included';
 
-  bool get _isConfirmed => isIncluded || billingSynced;
-
   bool get billingSyncPending => !isIncluded && !billingSynced;
 
   bool allowsExternalSending(DateTime now) =>
@@ -197,7 +195,7 @@ class HostedAccountService {
   final CredentialStore _credentialStore;
   final Storage _denialStorage;
   final _log = Logger('HostedAccountService');
-  final _confirmedDenials = <String, HostedEntitlement>{};
+  final _latestDecisions = <String, HostedEntitlement>{};
   final HostedEnvironment environment;
   final Duration _requestTimeout;
   final DateTime Function() _now;
@@ -235,17 +233,25 @@ class HostedAccountService {
     return snapshot.entitlement?.allowsExternalSending(_now().toUtc());
   }
 
-  HostedSendingGrant? externalSendingGrantFor(String accountJid) {
-    if (externalSendingAllowedFor(accountJid) != true ||
-        normalizedAccountJid(accountJid) != snapshot.accountJid) {
+  Future<HostedSendingGrant?> externalSendingGrantFor(String accountJid) async {
+    final principal = normalizedAccountJid(accountJid);
+    if (principal == null ||
+        principal != snapshot.accountJid ||
+        !isHostedAccount(principal)) {
       return null;
     }
-    final entitlement = snapshot.entitlement;
-    if (entitlement?.isIncluded == true) {
-      return const HostedSendingGrant.untilDenied();
+    if (snapshot.entitlement == null) {
+      final generation = _generation;
+      await refresh().timeout(const Duration(seconds: 2), onTimeout: () {});
+      if (generation != _generation || principal != snapshot.accountJid) {
+        return null;
+      }
     }
-    final deadline = entitlement?.expiresAt;
-    return deadline == null ? null : HostedSendingGrant.expiring(deadline);
+    final entitlement = snapshot.entitlement;
+    if (entitlement == null) return const HostedSendingGrant.untilDenied();
+    if (!entitlement.allowsExternalSending(_now().toUtc())) return null;
+    if (entitlement.isIncluded) return const HostedSendingGrant.untilDenied();
+    return HostedSendingGrant.expiring(entitlement.expiresAt!);
   }
 
   static String? normalizedAccountJid(String? value) {
@@ -273,13 +279,13 @@ class HostedAccountService {
   Future<void> _clearSavedDenial(
     String principal,
     RegisteredCredentialKey key,
-    HostedEntitlement? coveredDenial,
+    HostedEntitlement? coveredDecision,
   ) => _denialWrites.run(() async {
-    if (!identical(_confirmedDenials[principal], coveredDenial)) return;
+    if (!identical(_latestDecisions[principal], coveredDecision)) return;
     try {
       await _denialStorage.delete(_denialKey(key));
-      if (identical(_confirmedDenials[principal], coveredDenial)) {
-        _confirmedDenials.remove(principal);
+      if (identical(_latestDecisions[principal], coveredDecision)) {
+        _latestDecisions.remove(principal);
       }
     } on IOException {
       _log.warning('Could not clear the local sending denial.');
@@ -289,8 +295,8 @@ class HostedAccountService {
   });
 
   Future<HostedEntitlement?> _readDecision(String principal) async {
-    final pendingDenial = _confirmedDenials[principal];
-    if (pendingDenial != null) return pendingDenial;
+    final pendingDecision = _latestDecisions[principal];
+    if (pendingDecision != null) return pendingDecision;
     final key = _grantKey(principal);
     final denial = _denialStorage.read(_denialKey(key));
     if (denial != null) {
@@ -303,8 +309,8 @@ class HostedAccountService {
     final stored = await _grantStorage.run(
       () => _credentialStore.read(key: key),
     );
-    if (_confirmedDenials[principal] case final newerDenial?) {
-      return newerDenial;
+    if (_latestDecisions[principal] case final newerDecision?) {
+      return newerDecision;
     }
     return stored == null
         ? null
@@ -317,10 +323,9 @@ class HostedAccountService {
   ) async {
     final key = _grantKey(principal);
     final decision = entitlement.toJson();
-    final earlierDenial = _confirmedDenials[principal];
+    _latestDecisions[principal] = entitlement;
     Future<bool>? localDenial;
-    if (!entitlement.externalSending && entitlement._isConfirmed) {
-      _confirmedDenials[principal] = entitlement;
+    if (!entitlement.externalSending) {
       final denialKey = _denialKey(key);
       localDenial = _denialWrites.run(() async {
         try {
@@ -342,8 +347,8 @@ class HostedAccountService {
       if (written || entitlement.externalSending) return written;
       return _credentialStore.delete(key: key);
     });
-    if (saved && entitlement.externalSending && entitlement._isConfirmed) {
-      await _clearSavedDenial(principal, key, earlierDenial);
+    if (saved && entitlement.externalSending) {
+      await _clearSavedDenial(principal, key, entitlement);
     }
     if (localDenial != null && !await localDenial && !saved) {
       _log.warning(
@@ -408,7 +413,7 @@ class HostedAccountService {
           principal,
         ).timeout(const Duration(seconds: 5));
         if (generation != _generation) return;
-        if (stored != null) {
+        if (stored != null && !stored.billingSyncPending) {
           _publish(
             HostedAccountSnapshot(
               accountJid: principal,
@@ -426,12 +431,7 @@ class HostedAccountService {
         _log.warning('Could not read the local sending decision.');
       }
     } else {
-      try {
-        await _grantStorage
-            .run(() => _credentialStore.delete(key: _grantKey(principal)))
-            .timeout(const Duration(seconds: 5));
-      } on TimeoutException {
-      }
+      await _clearRememberedDecision(principal);
     }
   }
 
@@ -455,14 +455,18 @@ class HostedAccountService {
       throw const FormatException('Invalid account identity.');
     }
     if (snapshot.accountJid == principal) deactivate();
+    await _clearRememberedDecision(principal);
+  }
+
+  Future<void> _clearRememberedDecision(String principal) async {
     final key = _grantKey(principal);
-    final earlierDenial = _confirmedDenials[principal];
+    final earlierDecision = _latestDecisions[principal];
     try {
       await _grantStorage
           .run(() => _credentialStore.delete(key: key))
           .then((deleted) async {
             if (deleted) {
-              await _clearSavedDenial(principal, key, earlierDenial);
+              await _clearSavedDenial(principal, key, earlierDecision);
             }
           })
           .timeout(const Duration(seconds: 5));
@@ -632,26 +636,30 @@ class HostedAccountService {
             jsonDecode(response.body),
           );
           final previous = snapshot.entitlement;
-          if (previous != null && !entitlement.isIncluded) {
-            if (!entitlement._isConfirmed &&
-                (previous.isIncluded ||
-                    (previous._isConfirmed && !previous.externalSending))) {
-              _failed(HostedRefreshFailure.temporary);
-              _scheduleRetry(const Duration(minutes: 1), generation);
-              return;
-            }
-            if (previous.isIncluded &&
-                previous.externalSending &&
-                entitlement.externalSending) {
-              _publish(
-                HostedAccountSnapshot(
-                  accountJid: accountJid,
-                  entitlement: previous,
-                ),
-              );
-              _scheduleRetry(const Duration(minutes: 1), generation);
-              return;
-            }
+          if (entitlement.billingSyncPending) {
+            _failed(HostedRefreshFailure.temporary);
+            _scheduleRetry(const Duration(minutes: 1), generation);
+            return;
+          }
+          if (previous != null &&
+              previous.isIncluded &&
+              previous.externalSending &&
+              !entitlement.isIncluded &&
+              entitlement.externalSending) {
+            _publish(
+              HostedAccountSnapshot(
+                accountJid: accountJid,
+                entitlement: previous,
+              ),
+            );
+            final deadline = entitlement.expiresAt;
+            final now = _now();
+            _scheduleAccessCheck(
+              refreshAt: deadline != null && deadline.isAfter(now)
+                  ? deadline
+                  : now.add(const Duration(minutes: 1)),
+            );
+            return;
           }
           final persistence = _persistGrant
               ? _persistDecision(accountJid, entitlement)
@@ -664,9 +672,6 @@ class HostedAccountService {
           );
           _scheduleAccessCheck();
           await persistence?.timeout(const Duration(seconds: 5));
-          if (generation == _generation && entitlement.billingSyncPending) {
-            _scheduleRetry(const Duration(minutes: 1), generation);
-          }
         case 400:
           _failed(HostedRefreshFailure.invalidRequest);
         case 401:
@@ -718,10 +723,10 @@ class HostedAccountService {
     );
   }
 
-  void _scheduleAccessCheck() {
+  void _scheduleAccessCheck({DateTime? refreshAt}) {
     _accessTimer?.cancel();
     final entitlement = snapshot.entitlement;
-    final deadline = entitlement?.expiresAt;
+    final deadline = refreshAt ?? entitlement?.expiresAt;
     final now = _now();
     if (entitlement == null ||
         !entitlement.externalSending ||
@@ -732,11 +737,8 @@ class HostedAccountService {
     final generation = _generation;
     _accessTimer = Timer(deadline.difference(now), () {
       if (generation != _generation) return;
-      if (entitlement.isIncluded) {
-        unawaited(refresh());
-      } else {
-        _publish(snapshot);
-      }
+      if (!entitlement.isIncluded) _publish(snapshot);
+      unawaited(refresh());
     });
   }
 

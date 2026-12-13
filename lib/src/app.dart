@@ -1255,6 +1255,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     }
                     if (!state.demoOffline &&
                         state.networkAvailability.isAvailable) {
+                      unawaited(context.read<HostedAccountService>().refresh());
                       final xmppService = context.read<XmppService>();
                       fireAndForget(
                         () => xmppService.requestReconnect(

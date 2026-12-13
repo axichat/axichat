@@ -2953,10 +2953,22 @@ class EmailService {
     final principalAddress = HostedAccountService.normalizedAccountJid(
       _xmppSelfJidProvider?.call(),
     );
-    if (principalAddress == null) return false;
-    if (!HostedAccountService.isHostedAccount(principalAddress)) return true;
-    return _hostedAccountService?.externalSendingAllowedFor(principalAddress) ==
-        true;
+    return principalAddress != null &&
+        _externalSendingAvailability(principalAddress) ==
+            EmailSendingAvailability.available;
+  }
+
+  EmailSendingAvailability _externalSendingAvailability(String principal) {
+    if (!HostedAccountService.isHostedAccount(principal)) {
+      return EmailSendingAvailability.available;
+    }
+    final hosted = _hostedAccountService;
+    if (hosted == null || hosted.snapshot.accountJid != principal) {
+      return EmailSendingAvailability.unavailable;
+    }
+    return hosted.externalSendingAllowedFor(principal) == false
+        ? EmailSendingAvailability.subscriptionRequired
+        : EmailSendingAvailability.available;
   }
 
   EmailSendingAvailability sendingAvailabilityForAddress(String address) =>
@@ -2986,26 +2998,9 @@ class EmailService {
         !sameNormalizedAddressValue(principalJid, principalAddress)) {
       return EmailSendingAvailability.unavailable;
     }
-    if (checkEntitlement &&
-        HostedAccountService.isHostedAccount(principalJid)) {
-      switch (_hostedAccountService?.externalSendingAllowedFor(principalJid)) {
-        case null:
-          return EmailSendingAvailability.eligibilityUnknown;
-        case false:
-          return EmailSendingAvailability.subscriptionRequired;
-        case true:
-          break;
-      }
-    }
-    return switch (account.status) {
-      ExternalEmailAccountStatus.connected ||
-      ExternalEmailAccountStatus.configured ||
-      ExternalEmailAccountStatus.connecting ||
-      ExternalEmailAccountStatus.offline ||
-      ExternalEmailAccountStatus.error => EmailSendingAvailability.available,
-      ExternalEmailAccountStatus.authenticationRequired =>
-        EmailSendingAvailability.authenticationRequired,
-    };
+    return checkEntitlement
+        ? _externalSendingAvailability(principalJid)
+        : EmailSendingAvailability.available;
   }
 
   bool canSendFromAddress(String address) =>
@@ -6268,10 +6263,10 @@ class EmailService {
     return address;
   }
 
-  EmailSubmissionSession _approveSubmission(
+  Future<EmailSubmissionSession> _approveSubmission(
     EmailSubmissionSession session,
     String? senderAddress,
-  ) {
+  ) async {
     _requireCurrentSubmissionSession(session);
     if (senderAddress == null ||
         _sendingAvailabilityForAddress(
@@ -6291,7 +6286,8 @@ class EmailService {
     HostedSendingGrant? grant;
     if (HostedAccountService.isHostedAccount(principal) &&
         !sameNormalizedAddressValue(principal, senderAddress)) {
-      grant = _hostedAccountService?.externalSendingGrantFor(principal);
+      grant = await _hostedAccountService?.externalSendingGrantFor(principal);
+      _requireCurrentSubmissionSession(session);
       if (grant == null) {
         throw const EmailServiceExternalSendingUnavailableException();
       }
@@ -6699,7 +6695,7 @@ class EmailService {
       replyToRfc724Mid = null;
     }
     return _sendEmailText(
-      submissionSession: _approveSubmission(
+      submissionSession: await _approveSubmission(
         submissionSession,
         targetChat.accountJid,
       ),
@@ -6860,7 +6856,7 @@ class EmailService {
       replyToRfc724Mid = null;
     }
     return _sendEmailAttachment(
-      submissionSession: _approveSubmission(
+      submissionSession: await _approveSubmission(
         submissionSession,
         targetChat.accountJid,
       ),
@@ -7038,8 +7034,9 @@ class EmailService {
       throw const FanOutEmptyMessageException();
     }
     await _ensureReady();
+    _requireCurrentSubmissionSession(session);
     final sendingAccountAddress = await _senderForSource(source);
-    final submissionSession = _approveSubmission(
+    final submissionSession = await _approveSubmission(
       session,
       sendingAccountAddress,
     );
@@ -17813,7 +17810,10 @@ class EmailService {
         'Email retry messages must belong to the selected chat.',
       );
     }
-    final submissionSession = _approveSubmission(session, chat.accountJid);
+    final submissionSession = await _approveSubmission(
+      session,
+      chat.accountJid,
+    );
     if (messages.isEmpty) return false;
     final account = await _accountBindingForChat(chat);
     final activeAccountIds = _usableDeltaAccountIds(

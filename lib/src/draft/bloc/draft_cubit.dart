@@ -231,8 +231,6 @@ final class DraftSendFailedException extends DraftSendValidationException {
   const DraftSendFailedException();
 }
 
-enum _DraftSendStateOwner { transport, composer }
-
 class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   static const String itemsCacheKey = 'items';
   static const String visibleItemsCacheKey = 'visibleItems';
@@ -922,61 +920,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           }
 
           try {
-            final DraftSendCheckpoint? preparedCheckpoint;
-            try {
-              preparedCheckpoint = await _messageService.prepareDraftForSend(
-                sendOperation: sendOperation,
-                id: id,
-                baseCausalToken: causalToken,
-                recipients: recipientSelections.values.toList(growable: false),
-                body: body,
-                subject: subject,
-                quotingStanzaId: quoteTarget?.stanzaId,
-                quotingOriginId: quoteTarget?.originId,
-                quotingMucStanzaId: quoteTarget?.mucStanzaId,
-                quotingEmailMessageId: quoteTarget?.emailMessageId,
-                quotingEmailAccountJid: quoteTarget?.emailAccountJid,
-                quoteSnapshot: quoteTarget?.snapshot,
-                attachments: attachments,
-                preservedAttachmentMetadata: preservedAttachmentMetadata,
-                forwardedBlocks: forwardedBlocks,
-                autosaveEnabled: autosaveEnabled,
-              );
-            } on DraftMutationException {
-              return finishManagedSend(
-                DraftSendOutcome.blocked(
-                  failureType: DraftSendFailureType.draftConflict,
-                ),
-              );
-            } on XmppException {
-              return finishManagedSend(
-                DraftSendOutcome.blocked(
-                  failureType: DraftSendFailureType.sendFailed,
-                ),
-              );
-            } on composer_attachment_staging.ComposerAttachmentStagingException {
-              return finishManagedSend(
-                DraftSendOutcome.blocked(
-                  failureType: DraftSendFailureType.sendFailed,
-                ),
-              );
-            } on FileSystemException {
-              return finishManagedSend(
-                DraftSendOutcome.blocked(
-                  failureType: DraftSendFailureType.sendFailed,
-                ),
-              );
-            }
-            final preparedDraft = preparedCheckpoint?.draft;
-            if (preparedDraft != null &&
-                attachments.length !=
-                    preparedDraft.attachmentMetadata.values.length) {
-              return finishManagedSend(
-                DraftSendOutcome.blocked(
-                  failureType: DraftSendFailureType.sendFailed,
-                ).withDraftCheckpoint(preparedCheckpoint),
-              );
-            }
+            DraftSendCheckpoint? preparedCheckpoint;
             final outcome = await _sendDraftTransport(
               recipients: recipients,
               source: source,
@@ -986,9 +930,32 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
               quoteTarget: quoteTarget,
               attachments: attachments,
               forwardedBlocks: forwardedBlocks,
-              stateOwner: _DraftSendStateOwner.composer,
-              draft: preparedDraft,
+              prepareDraft: ({required bool submissionBlocked}) async {
+                preparedCheckpoint = await _messageService.prepareDraftForSend(
+                  submissionBlocked: submissionBlocked,
+                  sendOperation: sendOperation,
+                  id: id,
+                  baseCausalToken: causalToken,
+                  recipients: recipientSelections.values.toList(
+                    growable: false,
+                  ),
+                  body: body,
+                  subject: subject,
+                  quotingStanzaId: quoteTarget?.stanzaId,
+                  quotingOriginId: quoteTarget?.originId,
+                  quotingMucStanzaId: quoteTarget?.mucStanzaId,
+                  quotingEmailMessageId: quoteTarget?.emailMessageId,
+                  quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+                  quoteSnapshot: quoteTarget?.snapshot,
+                  attachments: attachments,
+                  preservedAttachmentMetadata: preservedAttachmentMetadata,
+                  forwardedBlocks: forwardedBlocks,
+                  autosaveEnabled: autosaveEnabled,
+                );
+                return preparedCheckpoint?.draft;
+              },
             );
+            final preparedDraft = preparedCheckpoint?.draft;
             if (!outcome.succeeded) {
               return finishManagedSend(
                 outcome.withDraftCheckpoint(preparedCheckpoint),
@@ -1038,8 +1005,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     DraftQuoteTarget? quoteTarget,
     List<Attachment> attachments = const [],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
-    Draft? draft,
-    _DraftSendStateOwner stateOwner = _DraftSendStateOwner.transport,
+    Future<Draft?> Function({required bool submissionBlocked})? prepareDraft,
   }) async {
     recipients = List.unmodifiable(recipients);
     attachments = List.unmodifiable(attachments);
@@ -1055,7 +1021,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     var emailAttempted = false;
     var localPersistenceFailed = false;
     var sendAttemptHandled = false;
-    final transportOwnsState = stateOwner == _DraftSendStateOwner.transport;
+    final transportOwnsState = prepareDraft == null;
 
     void markOwnerNotSending() {
       if (transportOwnsState && ownerId != null) {
@@ -1072,11 +1038,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       }
       final incompleteRecipients = sendProgress.incompleteKeys;
       final recipientOutcomes = sendProgress.outcomes;
-      if ((failureType == DraftSendFailureType.sendFailed &&
-              recipientOutcomes.values.any(
-                (value) => value != SendRecipientOutcome.notAttempted,
-              )) ||
-          sendProgress.completedKeys.isNotEmpty) {
+      if (recipientOutcomes.containsValue(SendRecipientOutcome.unknown) ||
+          sendProgress.completedKeys.isNotEmpty ||
+          xmppTargets.any(
+            (target) =>
+                recipientOutcomes[target.recipientKey] ==
+                SendRecipientOutcome.failed,
+          )) {
         return DraftSendOutcome.incomplete(
           failureType: failureType,
           incompleteRecipients: incompleteRecipients,
@@ -1142,20 +1110,38 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     );
 
     try {
-      final resolved = await _messageService.resolveSendRecipients(
-        recipients: recipients,
-        source: source,
-        emailService: _emailService,
-      );
-      final partition = resolved.sendPartition;
-      if (!partition.isSendable) throw const DraftSendFailedException();
-      xmppTargets = partition.xmpp;
-      emailTargets = partition.email;
       late final EmailSubmissionSession emailSession;
-      if (emailTargets.isNotEmpty) {
+      DraftSendFailureType? blocker;
+      try {
         final emailService = _emailService;
-        if (emailService == null) throw const DraftSendFailedException();
-        emailSession = await emailService.beginComposerSend(source);
+        final resolved = await _messageService.resolveSendRecipients(
+          recipients: recipients,
+          source: source,
+          emailService: emailService,
+        );
+        final partition = resolved.sendPartition;
+        xmppTargets = partition.xmpp;
+        emailTargets = partition.email;
+        if (!partition.isSendable ||
+            (emailTargets.isNotEmpty && emailService == null)) {
+          blocker = DraftSendFailureType.sendFailed;
+        } else if (emailTargets.isNotEmpty) {
+          emailSession = await emailService!.beginComposerSend(source);
+        }
+      } on EmailServiceExternalSendingUnavailableException {
+        blocker = DraftSendFailureType.externalSendingUnavailable;
+      } on EmailProvisioningException {
+        blocker = DraftSendFailureType.sendFailed;
+      } on XmppException {
+        blocker = DraftSendFailureType.sendFailed;
+      }
+      final draft = await prepareDraft?.call(
+        submissionBlocked: blocker != null,
+      );
+      if (blocker != null) return finishWithFailure(blocker);
+      if (draft != null &&
+          attachments.length != draft.attachmentMetadata.values.length) {
+        return finishWithFailure(DraftSendFailureType.sendFailed);
       }
       final emailContent = emailTargets.isEmpty
           ? null
@@ -1224,6 +1210,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         }
       }
       sendAttemptHandled = true;
+    } on DraftMutationException {
+      return finishWithFailure(DraftSendFailureType.draftConflict);
     } on DraftSendValidationException catch (error) {
       return finishWithFailure(_failureTypeFor(error));
     } on FanOutValidationException {

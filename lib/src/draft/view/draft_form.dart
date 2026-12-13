@@ -3182,8 +3182,12 @@ class DraftFormState extends State<DraftForm> {
         outcome.recipientOutcomes,
         context.l10n,
       );
-      final failureMessage =
-          details ?? _draftFailureMessage(failureType, context.l10n);
+      final reason = _draftFailureMessage(failureType, context.l10n);
+      final failureMessage = details == null
+          ? reason
+          : failureType == DraftSendFailureType.externalSendingUnavailable
+          ? '$reason\n$details'
+          : details;
       final pendingAttachments = _resetUploadingPendingAttachments();
       if (!mounted) {
         await _releaseUnmountedSendAttachments(

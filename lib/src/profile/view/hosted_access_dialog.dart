@@ -50,7 +50,8 @@ class HostedAccountAccessButton extends StatelessWidget {
           overflowAlignment: OverflowBarAlignment.start,
           children: [
             Text(label ?? context.l10n.settingsCurrentPlan),
-            if (state.usesHostedPolicy)
+            if (state.usesHostedPolicy &&
+                state.sendingAccess.externalSendingAllowed != null)
               Text(
                 state.sendingAccess.statusLabel(context.l10n),
                 style: context.textTheme.supporting,
@@ -160,11 +161,6 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(state.sendingAccess.statusLabel(context.l10n)),
-              if (state.sendingAccess.entitlement?.billingSyncPending ==
-                  true) ...[
-                SizedBox(height: context.spacing.s),
-                Text(context.l10n.hostedAccessSyncPending),
-              ],
               if (showPasswords) ...[
                 SizedBox(height: context.spacing.m),
                 PasswordInput(

@@ -7762,21 +7762,40 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final quoteTarget = quotedDraft == null
         ? null
         : await draftQuoteTargetForMessage(quotedDraft);
-    if (quotedDraft != null && quoteTarget == null) {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
+    void blockSend(ChatMessageKey message, [DraftSendCheckpoint? checkpoint]) {
+      emit(state.copyWith(composerError: message));
       _completeChatMessageSent(
         event,
         outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
+          message: message,
           pendingAttachments: attachments,
-        ),
+        ).withDraftCheckpoint(checkpoint),
       );
+    }
+
+    if (quotedDraft != null && quoteTarget == null) {
+      blockSend(ChatMessageKey.chatComposerSendFailed);
       return;
+    }
+    late final EmailSubmissionSession sendSession;
+    ChatMessageKey? blocker;
+    if (requiresEmail) {
+      try {
+        sendSession = await service!.beginComposerSend(
+          ExistingSendConversation(chat.chatId),
+        );
+      } on EmailServiceExternalSendingUnavailableException {
+        blocker = ChatMessageKey.externalSendingUnavailable;
+      } on EmailProvisioningException {
+        blocker = ChatMessageKey.chatComposerEmailUnavailable;
+      } on EmailServiceStoppingException {
+        blockSend(ChatMessageKey.chatComposerEmailUnavailable);
+        return;
+      }
     }
     try {
       preparedCheckpoint = await _messageService.prepareDraftForSend(
+        submissionBlocked: blocker != null,
         sendOperation: sendOperation,
         id: existingDraftId,
         baseCausalToken: draftCausalToken,
@@ -7794,52 +7813,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             .toList(growable: false),
       );
     } on DraftMutationException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.draftConflictSendBlocked),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.draftConflictSendBlocked,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.draftConflictSendBlocked);
       return;
     } on ComposerAttachmentStagingException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerSendFailed);
       return;
     } on FileSystemException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerSendFailed);
       return;
     } on XmppException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerSendFailed);
+      return;
+    }
+    if (blocker != null) {
+      blockSend(blocker, preparedCheckpoint);
       return;
     }
     emit(
@@ -7869,9 +7856,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (requiresEmail) {
         final EmailService emailService = service!;
-        final sendSession = await emailService.beginComposerSend(
-          ExistingSendConversation(chat.chatId),
-        );
         var emailTextSent = false;
         var emailAttachmentsSent = !attachmentsViaEmail;
         Attachment? bundledEmailAttachment;
