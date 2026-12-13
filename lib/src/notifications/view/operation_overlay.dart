@@ -1337,7 +1337,7 @@ class _MessageOperationOverlayHostState
     extends State<MessageOperationOverlayHost> {
   final _page = _OperationViewportLink();
   final _timeline = _OperationViewportLink();
-  final _obstruction = _OperationViewportLink();
+  final _obstruction = _OverlayObstructions();
   late final _resizes = Listenable.merge([_page, _timeline, _obstruction]);
 
   @override
@@ -1392,7 +1392,7 @@ class _MessageOperationOverlayHostState
                       child: LayoutBuilder(
                         builder: (context, constraints) => Visibility(
                           visible:
-                              _obstruction.leaderSize == null &&
+                              _obstruction.isEmpty &&
                               !constraints.biggest.isEmpty,
                           maintainState: true,
                           child: child!,
@@ -1413,13 +1413,10 @@ class _MessageOperationOverlayHostState
   }
 }
 
-class _OperationViewportLink extends LayerLink with ChangeNotifier {
+mixin _OperationGeometryChanges on ChangeNotifier {
   int? _pendingResize;
 
-  @override
-  set leaderSize(Size? size) {
-    if (size == super.leaderSize) return;
-    super.leaderSize = size;
+  void scheduleChange() {
     _pendingResize ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
       _pendingResize = null;
       notifyListeners();
@@ -1436,6 +1433,31 @@ class _OperationViewportLink extends LayerLink with ChangeNotifier {
   }
 }
 
+class _OperationViewportLink extends LayerLink
+    with ChangeNotifier, _OperationGeometryChanges {
+  @override
+  set leaderSize(Size? size) {
+    if (size == super.leaderSize) return;
+    super.leaderSize = size;
+    scheduleChange();
+  }
+}
+
+class _OverlayObstructions extends ChangeNotifier
+    with _OperationGeometryChanges {
+  final _owners = <Object>{};
+
+  bool get isEmpty => _owners.isEmpty;
+
+  void add(Object owner) {
+    if (_owners.add(owner) && _owners.length == 1) scheduleChange();
+  }
+
+  void remove(Object owner) {
+    if (_owners.remove(owner) && _owners.isEmpty) scheduleChange();
+  }
+}
+
 class _OperationOverlayLinks extends InheritedWidget {
   const _OperationOverlayLinks({
     required this.page,
@@ -1446,7 +1468,7 @@ class _OperationOverlayLinks extends InheritedWidget {
 
   final _OperationViewportLink page;
   final _OperationViewportLink timeline;
-  final _OperationViewportLink obstruction;
+  final _OverlayObstructions obstruction;
 
   @override
   bool updateShouldNotify(_OperationOverlayLinks oldWidget) => false;
@@ -1487,21 +1509,41 @@ class _OperationOverlayTarget extends CompositedTransformTarget {
   }
 }
 
-class MessageOperationOverlayObstruction extends StatelessWidget {
+class MessageOperationOverlayObstruction extends StatefulWidget {
   const MessageOperationOverlayObstruction({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final links = context
-        .dependOnInheritedWidgetOfExactType<_OperationOverlayLinks>();
-    if (links == null || !TickerMode.valuesOf(context).enabled) {
-      return const SizedBox.shrink();
-    }
-    return _OperationOverlayTarget(
-      link: links.obstruction,
-      child: const SizedBox.shrink(),
-    );
+  State<MessageOperationOverlayObstruction> createState() =>
+      _MessageOperationOverlayObstructionState();
+}
+
+class _MessageOperationOverlayObstructionState
+    extends State<MessageOperationOverlayObstruction> {
+  _OverlayObstructions? _owners;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owners = TickerMode.valuesOf(context).enabled
+        ? context
+              .dependOnInheritedWidgetOfExactType<_OperationOverlayLinks>()
+              ?.obstruction
+        : null;
+    if (owners == _owners) return;
+    _owners?.remove(this);
+    _owners = owners;
+    _owners?.add(this);
   }
+
+  @override
+  void deactivate() {
+    _owners?.remove(this);
+    _owners = null;
+    super.deactivate();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 bool _isRoutineCalendarSync(XmppOperation operation) =>

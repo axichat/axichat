@@ -210,6 +210,56 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
   }
 }
 
+class AxiSurfacePopScope extends StatefulWidget {
+  const AxiSurfacePopScope({
+    super.key,
+    required this.canPop,
+    required this.onBlockedPop,
+    required this.child,
+  });
+
+  final bool canPop;
+  final VoidCallback? onBlockedPop;
+  final Widget child;
+
+  @override
+  State<AxiSurfacePopScope> createState() => _AxiSurfacePopScopeState();
+}
+
+class _AxiSurfacePopScopeState extends State<AxiSurfacePopScope> {
+  final _local = AxiSurfaceController();
+
+  @override
+  void dispose() {
+    _local.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parent = AxiSurfaceScope.maybeControllerOf(context);
+    final controller = parent ?? _local;
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.canPopNotifier,
+      builder: (context, menusClosed, child) => PopScope(
+        canPop: menusClosed && widget.canPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (!menusClosed) {
+            if (parent == null) controller.dismissTopSurface();
+            return;
+          }
+          if (!widget.canPop) widget.onBlockedPop?.call();
+        },
+        child: child!,
+      ),
+      child: parent == null
+          ? AxiSurfaceScope(controller: controller, child: widget.child)
+          : widget.child,
+    );
+  }
+}
+
 class AxiSurfaceScope extends InheritedWidget {
   const AxiSurfaceScope({
     super.key,

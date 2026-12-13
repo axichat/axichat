@@ -236,11 +236,9 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
     return BlocListener<AuthenticationCubit, AuthenticationState>(
       listenWhen: (previous, current) => !current.allowsForegroundAccess,
       listener: (context, state) => Navigator.of(context).pop(),
-      child: PopScope(
+      child: AxiSurfacePopScope(
         canPop: _saveFailed && !_saving,
-        onPopInvokedWithResult: (didPop, result) async {
-          if (!didPop && !_saving) await _close();
-        },
+        onBlockedPop: _saving ? null : _close,
         child: Scaffold(
           backgroundColor: context.colorScheme.background,
           body: SafeArea(

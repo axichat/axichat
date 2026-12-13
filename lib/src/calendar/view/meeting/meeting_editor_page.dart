@@ -619,15 +619,11 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                     _timeZoneController,
                     _guestInputController,
                   ]),
-                  builder: (context, child) => PopScope(
+                  builder: (context, child) => AxiSurfacePopScope(
                     canPop:
                         !interactionDisabled &&
                         mapEquals(_initialValues, _formValues),
-                    onPopInvokedWithResult: (didPop, _) {
-                      if (!didPop && !interactionDisabled) {
-                        _requestClose();
-                      }
-                    },
+                    onBlockedPop: interactionDisabled ? null : _requestClose,
                     child: child!,
                   ),
                   child: _MeetingEditorSurface(
