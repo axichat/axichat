@@ -11935,6 +11935,24 @@ abstract class AppLocalizations {
   /// **'Saved'**
   String get transferSaved;
 
+  /// No description provided for @transferReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace existing file?'**
+  String get transferReplaceTitle;
+
+  /// No description provided for @transferReplaceMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Replacing this file will permanently remove its current contents.\n{path}'**
+  String transferReplaceMessage(String path);
+
+  /// No description provided for @transferReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get transferReplace;
+
   /// No description provided for @transferOpenFolder.
   ///
   /// In en, this message translates to:

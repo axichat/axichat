@@ -2894,6 +2894,16 @@
   "transferStageWriting": "Writing",
   "transferCancelled": "Cancelled",
   "transferSaved": "Saved",
+  "transferReplaceTitle": "Replace existing file?",
+  "transferReplaceMessage": "Replacing this file will permanently remove its current contents.\n{path}",
+  "@transferReplaceMessage": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "transferReplace": "Replace",
   "transferOpenFolder": "Open folder",
   "transferOpenFailed": "Couldn’t open the saved file or folder.",
   "transferOpenInFiles": "Open in the Files app.\n{filename}",

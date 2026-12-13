@@ -1814,6 +1814,17 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
         );
         return;
       }
+      if (!context.mounted) return;
+      final allowed = await canWriteExportFile(
+        savePath,
+        platform: defaultTargetPlatform,
+        confirmOverwrite: (path) => confirmExportOverwrite(context, path),
+      );
+      if (!mounted) return;
+      if (!allowed) {
+        await locate<EmailEncryptionCubit>().cancelExport();
+        return;
+      }
       await locate<EmailEncryptionCubit>().saveExport(savePath);
     } on FileSystemException {
       if (!mounted) {

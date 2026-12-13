@@ -112,6 +112,7 @@ Future<ExportSaveResult> savePreparedExport({
   required String format,
   required AppLocalizations l10n,
   required NotificationService notifications,
+  Future<bool> Function(String path)? confirmOverwrite,
   void Function(ExportStage stage, int? completed, int? total)? onProgress,
   Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   bool deleteSource = true,
@@ -158,6 +159,7 @@ Future<ExportSaveResult> savePreparedExport({
     if (source == null) return const ExportSaveResult(ExportSaveOutcome.empty);
     final saved = await destination.write(
       source,
+      confirmOverwrite: confirmOverwrite,
       onProgress: (completed, total) {
         report(ExportStage.writing, completed, total);
       },
@@ -271,6 +273,7 @@ class ExportDestination {
 
   Future<({String filename, String location})> write(
     File source, {
+    Future<bool> Function(String path)? confirmOverwrite,
     void Function(int, int)? onProgress,
   }) async {
     final total = await source.length();
@@ -347,6 +350,13 @@ class ExportDestination {
       } finally {
         await output.close();
       }
+      if (!await canWriteExportFile(
+        location,
+        platform: _platform,
+        confirmOverwrite: confirmOverwrite,
+      )) {
+        throw const ExportCancelledException();
+      }
       await staging.rename(location);
       return (filename: filename, location: location);
     } finally {
@@ -381,6 +391,20 @@ bool exportSaveShouldWriteBytes(TargetPlatform platform) {
     TargetPlatform.macOS ||
     TargetPlatform.windows => false,
   };
+}
+
+Future<bool> canWriteExportFile(
+  String path, {
+  required TargetPlatform platform,
+  required Future<bool> Function(String path)? confirmOverwrite,
+}) async {
+  if (platform != TargetPlatform.linux) return true;
+  final type = await FileSystemEntity.type(path, followLinks: false);
+  if (type == FileSystemEntityType.notFound) return true;
+  if (type != FileSystemEntityType.file) {
+    throw FileSystemException('Expected a regular export file', path);
+  }
+  return confirmOverwrite != null && await confirmOverwrite(path);
 }
 
 Future<String?> _pickExportPath(String filename, Uint8List? bytes) async {
@@ -421,6 +445,7 @@ Future<String?> saveExportFileWithPicker({
   required File file,
   required String filename,
   required TargetPlatform platform,
+  Future<bool> Function(String path)? confirmOverwrite,
   Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
   int? maxBytesForBytesSave,
   bool deleteSource = false,
@@ -443,6 +468,13 @@ Future<String?> saveExportFileWithPicker({
     final destination = File(savePath);
     savedSourceInPlace = p.equals(destination.path, file.path);
     if (!savedSourceInPlace) {
+      if (!await canWriteExportFile(
+        destination.path,
+        platform: platform,
+        confirmOverwrite: confirmOverwrite,
+      )) {
+        return null;
+      }
       await file.copy(destination.path);
     }
     return savePath;

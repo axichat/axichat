@@ -6553,6 +6553,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transferSaved => '已保存';
 
   @override
+  String get transferReplaceTitle => '替换现有文件？';
+
+  @override
+  String transferReplaceMessage(String path) {
+    return '替换后，此文件的原有内容将永久丢失。\n$path';
+  }
+
+  @override
+  String get transferReplace => '替换';
+
+  @override
   String get transferOpenFolder => '打开文件夹';
 
   @override
@@ -17049,6 +17060,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get transferSaved => '已儲存';
+
+  @override
+  String get transferReplaceTitle => '取代現有檔案？';
+
+  @override
+  String transferReplaceMessage(String path) {
+    return '取代後，此檔案的原有內容將永久遺失。\n$path';
+  }
+
+  @override
+  String get transferReplace => '取代';
 
   @override
   String get transferOpenFolder => '開啟資料夾';

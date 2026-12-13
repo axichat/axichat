@@ -16,6 +16,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+Future<bool> confirmExportOverwrite(BuildContext context, String path) async {
+  if (!context.mounted) return false;
+  final l10n = context.l10n;
+  final confirmed = await confirm(
+    context,
+    title: l10n.transferReplaceTitle,
+    message: l10n.transferReplaceMessage(path),
+    confirmLabel: l10n.transferReplace,
+    cancelLabel: l10n.commonCancel,
+  );
+  return confirmed == true;
+}
+
 Future<ExportSaveResult> saveExportWithProgress(
   BuildContext context, {
   required String filename,
@@ -45,6 +58,7 @@ Future<ExportSaveResult> saveExportWithProgress(
       format: format,
       l10n: l10n,
       notifications: context.read<NotificationService>(),
+      confirmOverwrite: (path) => confirmExportOverwrite(context, path),
       deleteSource: deleteSource,
       openFolderOnly: openFolderOnly,
       onProgress: (stage, completed, total) {

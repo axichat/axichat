@@ -7011,6 +7011,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get transferSaved => 'Guardado';
 
   @override
+  String get transferReplaceTitle => '¿Reemplazar el archivo existente?';
+
+  @override
+  String transferReplaceMessage(String path) {
+    return 'Al reemplazar este archivo, se perderá su contenido actual de forma permanente.\n$path';
+  }
+
+  @override
+  String get transferReplace => 'Reemplazar';
+
+  @override
   String get transferOpenFolder => 'Abrir carpeta';
 
   @override

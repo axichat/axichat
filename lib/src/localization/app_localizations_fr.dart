@@ -7039,6 +7039,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get transferSaved => 'Enregistré';
 
   @override
+  String get transferReplaceTitle => 'Remplacer le fichier existant ?';
+
+  @override
+  String transferReplaceMessage(String path) {
+    return 'Le contenu actuel de ce fichier sera définitivement perdu.\n$path';
+  }
+
+  @override
+  String get transferReplace => 'Remplacer';
+
+  @override
   String get transferOpenFolder => 'Ouvrir le dossier';
 
   @override
