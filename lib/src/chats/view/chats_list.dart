@@ -660,8 +660,118 @@ class _FavoriteChatIndicator extends StatelessWidget {
   );
 }
 
+class ChatReviewTile extends StatelessWidget {
+  const ChatReviewTile({
+    super.key,
+    required this.focusNode,
+    required this.onOpen,
+    required this.title,
+    required this.icon,
+    required this.account,
+    required this.timestamp,
+    required this.unreadCount,
+    required this.preview,
+    this.address,
+    this.sourceLabel,
+    this.actions,
+  });
+
+  final FocusNode focusNode;
+  final VoidCallback? onOpen;
+  final String title;
+  final IconData icon;
+  final String? account;
+  final String? timestamp;
+  final int unreadCount;
+  final ({String subject, String body})? preview;
+  final String? address;
+  final String? sourceLabel;
+  final Widget? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return ListItemPadding(
+      padding: EdgeInsets.symmetric(
+        horizontal: EnvScope.maybeOf(context)?.isDesktopPlatform == true
+            ? spacing.xs
+            : spacing.s,
+        vertical: spacing.xs,
+      ),
+      child: AxiListTile(
+        focusNode: focusNode,
+        onTap: onOpen,
+        contentPadding: EdgeInsets.all(spacing.s),
+        minVerticalPadding: spacing.xs,
+        titleWidget: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  icon,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+                SizedBox(width: spacing.xs),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: unreadCount > 0
+                        ? context.textTheme.chatTitleUnread
+                        : context.textTheme.chatTitle,
+                  ),
+                ),
+                if (unreadCount > 0) ...[
+                  SizedBox(width: spacing.s),
+                  AxiCountBadge(count: unreadCount),
+                ],
+              ],
+            ),
+            if (address case final peer? when peer != title)
+              Text(peer, style: context.textTheme.metadata),
+            if (preview case final content?) ...[
+              SizedBox(height: spacing.xs),
+              _ChatSubtitlePreview(preview: content, maxLines: 2),
+            ],
+            SizedBox(height: spacing.xs),
+            AxiAdaptiveRow(
+              leading: switch ((sourceLabel, account)) {
+                (final source?, final address?) => Text(
+                  '$source · $address',
+                  semanticsLabel:
+                      '$source. ${context.l10n.chatReceivedThroughLabel(address)}',
+                  style: context.textTheme.metadata,
+                ),
+                (final source?, null) => Text(
+                  source,
+                  style: context.textTheme.metadata,
+                ),
+                (null, final address?) => Text(
+                  context.l10n.chatReceivedThroughLabel(address),
+                  style: context.textTheme.metadata,
+                ),
+                (null, null) => const SizedBox.shrink(),
+              },
+              trailing: timestamp == null
+                  ? const SizedBox.shrink()
+                  : Text(timestamp!, style: context.textTheme.metadata),
+            ),
+            ?actions,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatSubtitlePreview extends StatelessWidget {
-  const _ChatSubtitlePreview({required this.preview});
+  const _ChatSubtitlePreview({required this.preview, this.maxLines = 1});
+
+  final int maxLines;
 
   final ({String subject, String body}) preview;
 
@@ -682,8 +792,8 @@ class _ChatSubtitlePreview extends StatelessWidget {
           ],
         ),
         style: context.textTheme.supporting,
-        maxLines: 1,
-        softWrap: false,
+        maxLines: maxLines,
+        softWrap: maxLines > 1,
         overflow: TextOverflow.ellipsis,
       ),
     );

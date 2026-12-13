@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/chats/view/chats_list.dart' show ChatReviewTile;
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/email/view/email_message_reader.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -10,6 +11,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 typedef _SpamSearchInputs = ({bool active, TabSearchState tabState});
 
@@ -165,79 +167,27 @@ class _SpamEntryRow extends StatelessWidget {
     final message = entry.providerSpamMessage;
     final subject = message.displaySubject?.trim();
     final preview = entry.previewText.trim();
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: AxiListTile(
-        focusNode: focusNode,
-        paintSurface: false,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: context.spacing.m,
-          vertical: context.spacing.s,
-        ),
-        minVerticalPadding: context.spacing.xs,
-        titleAlignment: ListTileTitleAlignment.top,
-        onTap: onOpen,
-        titleWidget: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    message.senderJid,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: entry.unreadCount > 0
-                        ? context.textTheme.chatTitleUnread
-                        : context.textTheme.chatTitle,
-                  ),
-                ),
-                SizedBox(width: context.spacing.s),
-                Text(
-                  entry.timestamp.toLocal().year == DateTime.now().year
-                      ? MaterialLocalizations.of(
-                          context,
-                        ).formatShortMonthDay(entry.timestamp.toLocal())
-                      : MaterialLocalizations.of(
-                          context,
-                        ).formatShortDate(entry.timestamp.toLocal()),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.metadata,
-                ),
-                if (entry.unreadCount > 0)
-                  Padding(
-                    padding: EdgeInsets.only(left: context.spacing.xs),
-                    child: AxiCountBadge(count: entry.unreadCount),
-                  ),
-              ],
-            ),
-            SizedBox(height: context.spacing.xxs),
-            Text(
-              subject != null && subject.isNotEmpty
-                  ? subject
-                  : context.l10n.draftNoSubject,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.chatPreviewSubject,
-            ),
-            if (preview.isNotEmpty && preview != subject)
-              Text(
-                preview,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.supporting,
-              ),
-            if (chat.accountJid case final String account) ...[
-              SizedBox(height: context.spacing.xs),
-              Text(
-                context.l10n.chatReceivedThroughLabel(account),
-                style: context.textTheme.accountLabel,
-              ),
-            ],
-          ],
-        ),
+    return ChatReviewTile(
+      focusNode: focusNode,
+      onOpen: onOpen,
+      title: message.senderJid,
+      icon: LucideIcons.mailWarning,
+      sourceLabel: context.l10n.spamSourceProviderShort,
+      account: chat.accountJid,
+      unreadCount: entry.unreadCount,
+      timestamp: entry.timestamp.toLocal().year == DateTime.now().year
+          ? MaterialLocalizations.of(
+              context,
+            ).formatShortMonthDay(entry.timestamp.toLocal())
+          : MaterialLocalizations.of(
+              context,
+            ).formatShortDate(entry.timestamp.toLocal()),
+
+      preview: (
+        subject: subject != null && subject.isNotEmpty
+            ? subject
+            : context.l10n.draftNoSubject,
+        body: preview == subject ? '' : preview,
       ),
     );
   }
