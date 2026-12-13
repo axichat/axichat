@@ -49,7 +49,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get attachmentRequestRestriction =>
-      'Déplacez cette conversation dans les discussions pour télécharger les pièces jointes.';
+      'Déplacez cette conversation vers la boîte de réception pour télécharger les pièces jointes.';
 
   @override
   String get attachmentSpamRestriction =>
@@ -61,7 +61,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get attachmentImagesInChatsHint =>
-      'Télécharger automatiquement les images des discussions, y compris celles des nouveaux expéditeurs qui y apparaissent.';
+      'Télécharger automatiquement les images de la boîte de réception, y compris celles des nouveaux expéditeurs.';
 
   @override
   String get recipientProtocolConflict =>
@@ -264,7 +264,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get senderSaved => 'Enregistré dans Contacts';
 
   @override
-  String get senderInChats => 'Dans Discussions';
+  String get senderInChats => 'Dans la boîte de réception';
 
   @override
   String get senderActionUnavailable =>
@@ -11006,9 +11006,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get messageRequestsEmpty => 'Aucun expéditeur inconnu';
 
   @override
-  String get messageRequestMoveToChats => 'Déplacer vers Discussions';
-
-  @override
   String get messageRequestMoveToRequests =>
       'Déplacer vers Expéditeurs inconnus';
 
@@ -11018,7 +11015,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChats =>
-      'Afficher les expéditeurs inconnus dans les discussions';
+      'Afficher les expéditeurs inconnus dans la boîte de réception';
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
@@ -11134,7 +11131,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get unknownSendersDescription =>
-      'Examinez les conversations avant de les ajouter aux discussions.';
+      'Examinez les conversations avant de les ajouter à votre boîte de réception.';
 
   @override
   String get searchNoMatches => 'Aucun résultat.';
@@ -11144,7 +11141,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Déplacez vers les discussions ou répondez pour accepter. Vos réglages de confidentialité s’appliquent.';
+      'Pour accepter, déplacez la conversation vers la boîte de réception ou répondez. Vos paramètres de confidentialité s’appliquent.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -11165,7 +11162,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Répondre déplace aussi cette conversation vers les discussions.';
+      'Répondre déplace aussi cette conversation vers la boîte de réception.';
 
   @override
   String get spamNotSpamAxichat => 'Pas du spam dans Axichat';

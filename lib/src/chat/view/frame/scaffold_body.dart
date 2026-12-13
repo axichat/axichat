@@ -186,7 +186,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
           state.requestAcceptanceStatus.isSuccess,
         )) {
           (true, _) => AxiButton.primary(
-            tooltip: l10n.messageRequestMoveToChats,
+            tooltip: l10n.chatMoveToInbox,
             leading: Icon(LucideIcons.inbox, size: sizing.menuItemIconSize),
             loading: state.requestAcceptanceStatus.isLoading,
             disabledReason: requestOfflineReason,
@@ -195,7 +195,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                 : () => context.read<ChatBloc>().add(
                     ChatRequestAccepted(chatId: chat.chatId),
                   ),
-            child: Text(l10n.messageRequestMoveToChats),
+            child: Text(l10n.chatMoveToInbox),
           ),
           (false, true) => Semantics(
             liveRegion: true,

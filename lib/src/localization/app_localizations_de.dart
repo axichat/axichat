@@ -49,7 +49,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get attachmentRequestRestriction =>
-      'Verschiebe diese Unterhaltung in Chats, um Anhänge herunterzuladen.';
+      'Verschiebe diese Unterhaltung in den Posteingang, um Anhänge herunterzuladen.';
 
   @override
   String get attachmentSpamRestriction =>
@@ -61,7 +61,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get attachmentImagesInChatsHint =>
-      'Bilder in Chats automatisch herunterladen, auch bei neuen Absendern, die dort angezeigt werden.';
+      'Bilder im Posteingang automatisch herunterladen, auch von neuen Absendern.';
 
   @override
   String get recipientProtocolConflict =>
@@ -263,7 +263,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get senderSaved => 'In Kontakten gespeichert';
 
   @override
-  String get senderInChats => 'In Chats';
+  String get senderInChats => 'Im Posteingang';
 
   @override
   String get senderActionUnavailable =>
@@ -10974,9 +10974,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get messageRequestsEmpty => 'Keine unbekannten Absender';
 
   @override
-  String get messageRequestMoveToChats => 'Zu Chats verschieben';
-
-  @override
   String get messageRequestMoveToRequests =>
       'Zu unbekannten Absendern verschieben';
 
@@ -10986,7 +10983,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChats =>
-      'Unbekannte Absender in Chats anzeigen';
+      'Unbekannte Absender im Posteingang anzeigen';
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
@@ -11101,7 +11098,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get unknownSendersDescription =>
-      'Prüfe Unterhaltungen, bevor du sie zu Chats hinzufügst.';
+      'Prüfe Unterhaltungen, bevor du sie in den Posteingang verschiebst.';
 
   @override
   String get searchNoMatches => 'Keine Ergebnisse.';
@@ -11111,7 +11108,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Zum Annehmen nach Chats verschieben oder antworten. Deine Datenschutzeinstellungen gelten weiterhin.';
+      'Zum Annehmen in den Posteingang verschieben oder antworten. Deine Datenschutzeinstellungen gelten weiterhin.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -11132,7 +11129,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Wenn du antwortest, wird diese Unterhaltung ebenfalls nach Chats verschoben.';
+      'Wenn du antwortest, wird diese Unterhaltung ebenfalls in den Posteingang verschoben.';
 
   @override
   String get spamNotSpamAxichat => 'Kein Spam in Axichat';

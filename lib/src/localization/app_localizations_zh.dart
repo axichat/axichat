@@ -44,7 +44,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentNoAutoDownloads => '不自动下载';
 
   @override
-  String get attachmentRequestRestriction => '将此会话移到聊天以下载附件。';
+  String get attachmentRequestRestriction => '将此对话移至收件箱即可下载附件。';
 
   @override
   String get attachmentSpamRestriction => '垃圾邮件中的附件不可用。';
@@ -53,7 +53,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentBlockRestriction => '取消屏蔽此会话以下载附件。';
 
   @override
-  String get attachmentImagesInChatsHint => '自动下载聊天中的图片，包括在此显示的新发件人发送的图片。';
+  String get attachmentImagesInChatsHint => '自动下载收件箱中的图片，包括新发件人发送的图片。';
 
   @override
   String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式。';
@@ -235,7 +235,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get senderSaved => '已保存到联系人';
 
   @override
-  String get senderInChats => '在聊天中';
+  String get senderInChats => '在收件箱中';
 
   @override
   String get senderActionUnavailable => '此账户无法使用此操作。';
@@ -10179,16 +10179,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageRequestsEmpty => '没有未知发件人';
 
   @override
-  String get messageRequestMoveToChats => '移至聊天';
-
-  @override
   String get messageRequestMoveToRequests => '移至未知发件人';
 
   @override
   String get messageRequestUpdateFailed => '无法更新此消息请求。';
 
   @override
-  String get settingsUnknownSendersChats => '在聊天中显示未知发件人';
+  String get settingsUnknownSendersChats => '在收件箱中显示未知发件人';
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
@@ -10287,7 +10284,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unknownSendersViewAll => '查看全部';
 
   @override
-  String get unknownSendersDescription => '将会话加入聊天前，先查看其内容。';
+  String get unknownSendersDescription => '在将对话移至收件箱之前先进行审核。';
 
   @override
   String get searchNoMatches => '未找到结果。';
@@ -10296,7 +10293,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMarkSenderSpam => '将发件人标记为垃圾邮件';
 
   @override
-  String get unknownSenderPrivacy => '移至聊天或回复即可接受。你的隐私设置仍然适用。';
+  String get unknownSenderPrivacy => '移至收件箱或回复即可接受。你的隐私设置仍然适用。';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -10315,7 +10312,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageSendingAccess => '邮件发送';
 
   @override
-  String get unknownSenderReplyNotice => '回复也会将此对话移至聊天。';
+  String get unknownSenderReplyNotice => '回复也会将此对话移至收件箱。';
 
   @override
   String get spamNotSpamAxichat => '在 Axichat 中取消垃圾邮件标记';
@@ -10535,7 +10532,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentNoAutoDownloads => '不自動下載';
 
   @override
-  String get attachmentRequestRestriction => '將此對話移至聊天以下載附件。';
+  String get attachmentRequestRestriction => '將此對話移至收件箱即可下載附件。';
 
   @override
   String get attachmentSpamRestriction => '垃圾郵件中的附件無法使用。';
@@ -10544,7 +10541,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentBlockRestriction => '解除封鎖此對話以下載附件。';
 
   @override
-  String get attachmentImagesInChatsHint => '自動下載聊天中的圖片，包括在這裏顯示的新寄件者傳送的圖片。';
+  String get attachmentImagesInChatsHint => '自動下載收件箱中的圖片，包括新寄件者傳送的圖片。';
 
   @override
   String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式。';
@@ -10727,7 +10724,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get senderSaved => '已儲存至聯絡人';
 
   @override
-  String get senderInChats => '在聊天中';
+  String get senderInChats => '在收件箱中';
 
   @override
   String get senderActionUnavailable => '此帳戶無法使用此操作。';
@@ -20673,16 +20670,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageRequestsEmpty => '沒有未知寄件者';
 
   @override
-  String get messageRequestMoveToChats => '移至聊天';
-
-  @override
   String get messageRequestMoveToRequests => '移至未知寄件者';
 
   @override
   String get messageRequestUpdateFailed => '無法更新此訊息請求。';
 
   @override
-  String get settingsUnknownSendersChats => '在聊天中顯示未知寄件者';
+  String get settingsUnknownSendersChats => '在收件箱中顯示未知寄件者';
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
@@ -20781,7 +20775,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get unknownSendersViewAll => '查看全部';
 
   @override
-  String get unknownSendersDescription => '將對話加入聊天前，先查看其內容。';
+  String get unknownSendersDescription => '將對話移至收件箱前先查看內容。';
 
   @override
   String get searchNoMatches => '找不到結果。';
@@ -20790,7 +20784,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatMarkSenderSpam => '將寄件者標示為垃圾郵件';
 
   @override
-  String get unknownSenderPrivacy => '移至聊天或回覆即可接受。你的私隱設定仍然適用。';
+  String get unknownSenderPrivacy => '移至收件箱或回覆即可接受。你的私隱設定仍然適用。';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -20809,7 +20803,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get manageSendingAccess => '郵件傳送';
 
   @override
-  String get unknownSenderReplyNotice => '回覆亦會將此對話移至聊天。';
+  String get unknownSenderReplyNotice => '回覆亦會將此對話移至收件箱。';
 
   @override
   String get spamNotSpamAxichat => '在 Axichat 中取消垃圾郵件標記';

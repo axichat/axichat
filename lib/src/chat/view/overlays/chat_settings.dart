@@ -1208,7 +1208,7 @@ class _ChatSenderActions extends StatelessWidget {
               AxiMenuAction(
                 key: (chat.chatId, 'placement'),
                 label: chat.isMessageRequest
-                    ? context.l10n.messageRequestMoveToChats
+                    ? context.l10n.chatMoveToInbox
                     : context.l10n.messageRequestMoveToRequests,
                 icon: LucideIcons.inbox,
                 loading: state.requestAcceptanceStatus.isLoading,

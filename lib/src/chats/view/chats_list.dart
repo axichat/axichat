@@ -1935,7 +1935,7 @@ class _ChatListTileState extends State<ChatListTile>
         AxiMenuAction(
           key: (chat.chatId, 'request-placement'),
           icon: LucideIcons.inbox,
-          label: l10n.messageRequestMoveToChats,
+          label: l10n.chatMoveToInbox,
           enabled: actionsEnabled && settingOfflineReason == null,
           disabledReason: settingOfflineReason,
           onPressed: actionsEnabled

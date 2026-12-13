@@ -271,6 +271,10 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                           padding: EdgeInsets.symmetric(
                             vertical: context.spacing.xs,
                           ),
+                          leading: Icon(
+                            LucideIcons.inbox,
+                            size: context.sizing.menuItemIconSize,
+                          ),
                           loading: _pending == _RequestRowAction.accept,
                           disabledReason: context.chatSettingOfflineReason(
                             widget.chat,
@@ -283,11 +287,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                                       null
                               ? () => _act(_RequestRowAction.accept)
                               : null,
-                          child: Text(
-                            context.l10n.messageRequestMoveToChats,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          child: Text(context.l10n.chatMoveToInbox),
                         ),
                       ),
                     ),

@@ -171,7 +171,7 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentRequestRestriction.
   ///
   /// In en, this message translates to:
-  /// **'Move this conversation to Chats to download attachments.'**
+  /// **'Move this conversation to your inbox to download attachments.'**
   String get attachmentRequestRestriction;
 
   /// No description provided for @attachmentSpamRestriction.
@@ -189,7 +189,7 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentImagesInChatsHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto-download images in Chats, including new senders shown there.'**
+  /// **'Auto-download images in the inbox, including those from new senders.'**
   String get attachmentImagesInChatsHint;
 
   /// No description provided for @recipientProtocolConflict.
@@ -499,7 +499,7 @@ abstract class AppLocalizations {
   /// No description provided for @senderInChats.
   ///
   /// In en, this message translates to:
-  /// **'In Chats'**
+  /// **'In inbox'**
   String get senderInChats;
 
   /// No description provided for @senderActionUnavailable.
@@ -18430,12 +18430,6 @@ abstract class AppLocalizations {
   /// **'No unknown senders'**
   String get messageRequestsEmpty;
 
-  /// No description provided for @messageRequestMoveToChats.
-  ///
-  /// In en, this message translates to:
-  /// **'Move to Chats'**
-  String get messageRequestMoveToChats;
-
   /// No description provided for @messageRequestMoveToRequests.
   ///
   /// In en, this message translates to:
@@ -18451,7 +18445,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnknownSendersChats.
   ///
   /// In en, this message translates to:
-  /// **'Show unknown senders in Chats'**
+  /// **'Show unknown senders in the inbox'**
   String get settingsUnknownSendersChats;
 
   /// No description provided for @settingsUnknownSendersChatsDescription.
@@ -18637,7 +18631,7 @@ abstract class AppLocalizations {
   /// No description provided for @unknownSendersDescription.
   ///
   /// In en, this message translates to:
-  /// **'Review conversations before adding them to Chats.'**
+  /// **'Review conversations before adding them to your inbox.'**
   String get unknownSendersDescription;
 
   /// No description provided for @searchNoMatches.
@@ -18655,7 +18649,7 @@ abstract class AppLocalizations {
   /// No description provided for @unknownSenderPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Move to Chats or reply to accept. Your privacy settings apply.'**
+  /// **'Move to inbox or reply to accept. Your privacy settings apply.'**
   String get unknownSenderPrivacy;
 
   /// No description provided for @emailReaderContentUnavailable.
@@ -18691,7 +18685,7 @@ abstract class AppLocalizations {
   /// No description provided for @unknownSenderReplyNotice.
   ///
   /// In en, this message translates to:
-  /// **'Replying also moves this conversation to Chats.'**
+  /// **'Replying also moves this conversation to your inbox.'**
   String get unknownSenderReplyNotice;
 
   /// No description provided for @spamNotSpamAxichat.

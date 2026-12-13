@@ -49,7 +49,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get attachmentRequestRestriction =>
-      'Mueve esta conversación a Chats para descargar archivos adjuntos.';
+      'Mueve esta conversación a la bandeja de entrada para descargar archivos adjuntos.';
 
   @override
   String get attachmentSpamRestriction =>
@@ -61,7 +61,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get attachmentImagesInChatsHint =>
-      'Descargar imágenes automáticamente en Chats, incluso de remitentes nuevos que aparezcan allí.';
+      'Descargar automáticamente las imágenes de la bandeja de entrada, incluidas las de nuevos remitentes.';
 
   @override
   String get recipientProtocolConflict =>
@@ -263,7 +263,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get senderSaved => 'Guardado en Contactos';
 
   @override
-  String get senderInChats => 'En Chats';
+  String get senderInChats => 'En la bandeja de entrada';
 
   @override
   String get senderActionUnavailable =>
@@ -10959,9 +10959,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get messageRequestsEmpty => 'No hay remitentes desconocidos';
 
   @override
-  String get messageRequestMoveToChats => 'Mover a Chats';
-
-  @override
   String get messageRequestMoveToRequests => 'Mover a Remitentes desconocidos';
 
   @override
@@ -10970,7 +10967,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsUnknownSendersChats =>
-      'Mostrar remitentes desconocidos en Chats';
+      'Mostrar remitentes desconocidos en la bandeja de entrada';
 
   @override
   String settingsUnknownSendersChatsDescription(String destination) {
@@ -11084,7 +11081,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get unknownSendersDescription =>
-      'Revisa las conversaciones antes de añadirlas a Chats.';
+      'Revisa las conversaciones antes de moverlas a la bandeja de entrada.';
 
   @override
   String get searchNoMatches => 'No se encontraron resultados.';
@@ -11094,7 +11091,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get unknownSenderPrivacy =>
-      'Mueve a Chats o responde para aceptar. Se aplican tus ajustes de privacidad.';
+      'Para aceptar, mueve la conversación a la bandeja de entrada o responde. Se aplica tu configuración de privacidad.';
 
   @override
   String get emailReaderContentUnavailable =>
@@ -11115,7 +11112,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get unknownSenderReplyNotice =>
-      'Responder también mueve esta conversación a Chats.';
+      'Responder también mueve esta conversación a la bandeja de entrada.';
 
   @override
   String get spamNotSpamAxichat => 'No es spam en Axichat';
