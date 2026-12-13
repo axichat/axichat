@@ -540,6 +540,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Deine Erinnerungen konnten nicht gespeichert werden. Versuche es erneut.';
 
   @override
+  String get meetingEndedReadOnly =>
+      'Dieses Meeting ist vorbei. Du kannst es nicht mehr ändern.';
+
+  @override
+  String get meetingReminderNotSaved =>
+      'Deine Änderungen an den Erinnerungen wurden vor Ende des Meetings nicht gespeichert.';
+
+  @override
   String get meetingReviewOutdated =>
       'Die Besprechung wurde während der Prüfung geändert. Prüfe sie vor dem Senden erneut.';
 

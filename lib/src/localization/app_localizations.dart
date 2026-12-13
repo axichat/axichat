@@ -922,6 +922,18 @@ abstract class AppLocalizations {
   /// **'Could not save your reminder preferences. Try again.'**
   String get meetingReminderSaveFailed;
 
+  /// No description provided for @meetingEndedReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This meeting has ended. You can no longer change it.'**
+  String get meetingEndedReadOnly;
+
+  /// No description provided for @meetingReminderNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reminder changes weren’t saved before the meeting ended.'**
+  String get meetingReminderNotSaved;
+
   /// No description provided for @meetingReviewOutdated.
   ///
   /// In en, this message translates to:

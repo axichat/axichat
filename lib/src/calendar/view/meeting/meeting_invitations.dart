@@ -642,15 +642,11 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
         ),
         actions,
-        if (!hasEnded &&
-            details.lifecycle != MeetingLifecycle.invalid &&
+        if (details.lifecycle != MeetingLifecycle.invalid &&
             (details.role.canManage || details.role.canRespond))
-          _MeetingSection(
-            title: context.l10n.meetingLocalRemindersTitle,
-            child: MeetingLocalReminders(
-              key: ValueKey(details.key.value),
-              meetingKey: details.key.value,
-            ),
+          MeetingLocalReminders(
+            key: ValueKey(details.key.value),
+            meetingKey: details.key.value,
           ),
       ],
     );
@@ -672,68 +668,79 @@ class MeetingLocalReminders extends StatelessWidget {
     return BlocSelector<
       MeetingBloc,
       MeetingState,
-      ({MeetingDetails? meeting, MeetingActionState? action})
+      ({MeetingDetails? meeting, MeetingActionState? action, bool ended})
     >(
       selector: (state) => (
-        meeting: state.endedMeetingKeys.contains(meetingKey)
-            ? null
-            : state.meetingForKey(meetingKey),
+        meeting: state.meetingForKey(meetingKey),
+        ended: state.endedMeetingKeys.contains(meetingKey),
         action: state.actionFor('reminder:$meetingKey'),
       ),
       builder: (context, presentation) {
         final meeting = presentation.meeting;
         if (meeting == null) return const SizedBox.shrink();
+        if (presentation.ended) {
+          if (presentation.action?.status.isSending == true) {
+            return const AxiProgressIndicator();
+          }
+          if (presentation.action?.status.isFailure == true) {
+            return AxiErrorText(context.l10n.meetingReminderNotSaved);
+          }
+          return const SizedBox.shrink();
+        }
         final preferences = presentation.action?.status.isFailure == true
             ? presentation.action!.reminders ?? meeting.effectiveReminders
             : meeting.effectiveReminders;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!meeting.canEdit && !meeting.canSendResponse) ...[
-              Text(
-                meetingStatusLabel(context, meeting.lifecycle),
-                style: context.textTheme.supporting,
-              ),
-              SizedBox(height: context.spacing.s),
-            ],
-            ReminderPreferencesField(
-              value: preferences,
-              showHeader: false,
-              referenceStart: meeting.start,
-              startAvailable: meeting.start != null,
-              deadlineAvailable: false,
-              enabled:
-                  (meeting.canEdit || meeting.canSendResponse) &&
-                  presentation.action?.status.isSending != true,
-              onPermissionRequested: () => context
-                  .read<NotificationRequestCubit>()
-                  .requestReminderPermissions(),
-              onChanged: (value, _) => context.read<MeetingBloc>().add(
-                MeetingReminderPreferencesChanged(
-                  meetingKey: meeting.key.value,
-                  reminders: value,
+        return _MeetingSection(
+          title: context.l10n.meetingLocalRemindersTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!meeting.canEdit && !meeting.canSendResponse) ...[
+                Text(
+                  meetingStatusLabel(context, meeting.lifecycle),
+                  style: context.textTheme.supporting,
                 ),
-              ),
-            ),
-            if (presentation.action?.status.isFailure == true) ...[
-              SizedBox(height: context.spacing.s),
-              Text(
-                context.l10n.meetingReminderSaveFailed,
-                style: context.textTheme.small.copyWith(
-                  color: context.colorScheme.destructive,
-                ),
-              ),
-              AxiButton.ghost(
-                onPressed: () => context.read<MeetingBloc>().add(
+                SizedBox(height: context.spacing.s),
+              ],
+              ReminderPreferencesField(
+                value: preferences,
+                showHeader: false,
+                referenceStart: meeting.start,
+                startAvailable: meeting.start != null,
+                deadlineAvailable: false,
+                enabled:
+                    (meeting.canEdit || meeting.canSendResponse) &&
+                    presentation.action?.status.isSending != true,
+                onPermissionRequested: () => context
+                    .read<NotificationRequestCubit>()
+                    .requestReminderPermissions(),
+                onChanged: (value, _) => context.read<MeetingBloc>().add(
                   MeetingReminderPreferencesChanged(
                     meetingKey: meeting.key.value,
-                    reminders: preferences,
+                    reminders: value,
                   ),
                 ),
-                child: Text(context.l10n.commonRetry),
               ),
+              if (presentation.action?.status.isFailure == true) ...[
+                SizedBox(height: context.spacing.s),
+                Text(
+                  context.l10n.meetingReminderSaveFailed,
+                  style: context.textTheme.small.copyWith(
+                    color: context.colorScheme.destructive,
+                  ),
+                ),
+                AxiButton.ghost(
+                  onPressed: () => context.read<MeetingBloc>().add(
+                    MeetingReminderPreferencesChanged(
+                      meetingKey: meeting.key.value,
+                      reminders: preferences,
+                    ),
+                  ),
+                  child: Text(context.l10n.commonRetry),
+                ),
+              ],
             ],
-          ],
+          ),
         );
       },
     );

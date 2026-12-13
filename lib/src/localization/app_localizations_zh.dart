@@ -472,6 +472,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingReminderSaveFailed => '无法保存提醒设置。请重试。';
 
   @override
+  String get meetingEndedReadOnly => '会议已结束，无法再更改。';
+
+  @override
+  String get meetingReminderNotSaved => '会议结束前未能保存你对提醒的更改。';
+
+  @override
   String get meetingReviewOutdated => '会议在你确认期间发生了变化。发送前请重新确认。';
 
   @override
@@ -10954,6 +10960,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingReminderSaveFailed => '無法儲存提醒設定。請重試。';
+
+  @override
+  String get meetingEndedReadOnly => '會議已結束，無法再更改。';
+
+  @override
+  String get meetingReminderNotSaved => '會議結束前未能儲存你對提醒的變更。';
 
   @override
   String get meetingReviewOutdated => '會議在你確認期間發生了變更。傳送前請重新確認。';

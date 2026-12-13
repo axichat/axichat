@@ -268,18 +268,8 @@ final class MeetingState extends Equatable {
     return null;
   }
 
-  DateTime? presentationStartFor(MeetingDetails meeting) {
-    if (!meeting.isRecurring) return meeting.start;
-    final date = presentationStarts[meeting.key.value];
-    if (date == null) return meeting.start;
-    if (meeting.isAllDay &&
-        (endedMeetingKeys.contains(meeting.key.value) ||
-            meeting.lifecycle == MeetingLifecycle.cancelled ||
-            meeting.lifecycle == MeetingLifecycle.declined)) {
-      return date.addCalendarDays(-1);
-    }
-    return date;
-  }
+  DateTime? presentationStartFor(MeetingDetails meeting) =>
+      presentationStarts[meeting.key.value];
 
   List<({MeetingDetails meeting, MeetingMessage message})> messagesForSource({
     required String chatId,

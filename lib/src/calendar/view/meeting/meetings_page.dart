@@ -291,7 +291,13 @@ class _NewMeetingButton extends StatelessWidget {
       onPressed: enabled
           ? () => showMeetingEditorPage(
               context,
-              seed: MeetingEditorSeed(collection: collection),
+              seed: MeetingEditorSeed(
+                collection: collection,
+                prefilledTimeZone: context.displayTimeZone.id,
+                prefilledStart: context.displayTimeZone.followsDevice
+                    ? null
+                    : DateTime.timestamp(),
+              ),
               locate: context.read,
             )
           : null,
@@ -743,7 +749,9 @@ class _MeetingDetailsActions extends StatelessWidget {
             source: start,
             collection: meeting.scheduling?.model?.collection,
           );
-    final localNow = wall?.wallTime ?? now;
+    final localNow = meeting.isAllDay
+        ? context.displayTimeZone.display(now)
+        : wall?.wallTime ?? now;
     final today = DateUtils.dateOnly(localNow);
     final firstDate =
         start != null &&

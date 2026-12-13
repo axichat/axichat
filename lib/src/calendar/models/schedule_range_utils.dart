@@ -29,6 +29,7 @@ DateTime? shiftEndTimeWithStart({
   required DateTime? previousEnd,
   required DateTime? nextStart,
   DisplayTimeZone? timeZone,
+  bool floating = false,
   Duration fallbackDuration = calendarDefaultTaskDuration,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
@@ -41,19 +42,22 @@ DateTime? shiftEndTimeWithStart({
       minimumDuration: minimumDuration,
     );
   }
-  final start = timeZone == null ? nextStart : timeZone.resolveSlot(nextStart);
+  DateTime? resolve(DateTime? clock) {
+    if (floating) return clock?.copyWith(isUtc: true);
+    return timeZone == null ? clock : timeZone.resolveSlot(clock);
+  }
+
+  final start = resolve(nextStart);
   if (start == null) return previousEnd;
   final Duration span = resolveScheduleDuration(
-    start: timeZone == null
-        ? previousStart
-        : timeZone.resolveSlot(previousStart),
-    end: timeZone == null ? previousEnd : timeZone.resolveSlot(previousEnd),
+    start: resolve(previousStart),
+    end: resolve(previousEnd),
     fallback: fallbackDuration,
     minimum: minimumDuration,
   );
-  return timeZone == null
-      ? start.add(span)
-      : timeZone.display(start.toUtc().add(span));
+  final end = start.add(span);
+  if (timeZone == null) return end;
+  return floating ? timeZone.resolveSlot(end) : timeZone.display(end);
 }
 
 DateTime? clampEndTime({

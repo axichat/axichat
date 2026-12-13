@@ -170,6 +170,8 @@
   "calendarReminderSelectionInactive": "Les rappels restent inactifs pour les tâches sans heure de début ou échéance correspondante.",
   "meetingLocalRemindersTitle": "Vos rappels",
   "meetingReminderSaveFailed": "Impossible d’enregistrer vos rappels. Réessayez.",
+  "meetingEndedReadOnly": "Cette réunion est terminée. Vous ne pouvez plus la modifier.",
+  "meetingReminderNotSaved": "Les modifications de vos rappels n’ont pas été enregistrées avant la fin de la réunion.",
   "meetingReviewOutdated": "La réunion a changé pendant la vérification. Vérifiez-la à nouveau avant l’envoi.",
   "meetingPreviousSendCompleted": "E-mail précédent transmis pour envoi",
   "meetingPreviousSendFailed": "Envoi précédent : échec",

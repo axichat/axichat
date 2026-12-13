@@ -12,9 +12,13 @@ final class MeetingStarted extends MeetingEvent {
 }
 
 final class MeetingConfigurationChanged extends MeetingEvent {
-  const MeetingConfigurationChanged({required this.schedulingEnabled});
+  const MeetingConfigurationChanged({
+    required this.schedulingEnabled,
+    this.displayTimeZone,
+  });
 
   final bool schedulingEnabled;
+  final DisplayTimeZone? displayTimeZone;
 }
 
 final class _MeetingsSubscriptionRequested extends MeetingEvent {

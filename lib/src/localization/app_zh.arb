@@ -170,6 +170,8 @@
   "calendarReminderSelectionInactive": "未设置相应开始时间或截止时间的任务，其提醒暂不生效。",
   "meetingLocalRemindersTitle": "你的提醒",
   "meetingReminderSaveFailed": "无法保存提醒设置。请重试。",
+  "meetingEndedReadOnly": "会议已结束，无法再更改。",
+  "meetingReminderNotSaved": "会议结束前未能保存你对提醒的更改。",
   "meetingReviewOutdated": "会议在你确认期间发生了变化。发送前请重新确认。",
   "meetingPreviousSendCompleted": "上次邮件已提交发送",
   "meetingPreviousSendFailed": "上次发送：失败",

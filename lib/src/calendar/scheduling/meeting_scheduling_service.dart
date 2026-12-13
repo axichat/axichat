@@ -654,84 +654,52 @@ final class MeetingSchedulingService {
         throw const MeetingSchedulingInvalidModelException();
       }
       if (task != null) {
-        final sourceStart = _codec.schedulingTaskStart(task, model.collection);
-        final String? timeZone = sourceStart?.isFloating == true
-            ? null
-            : model.collection?.timeZone;
-        DateTime wallClock(DateTime instant) => sourceStart?.isFloating == true
-            ? instant.copyWith(isUtc: true)
-            : instant;
-        final DateTime wallCurrentStart = timeZone == null
-            ? wallClock(currentStart)
+        final source = _codec.schedulingTaskStart(task, model.collection);
+        if (source == null ||
+            !currentOccurrence.calendarMeeting.canReschedule) {
+          throw const MeetingSchedulingInvalidModelException();
+        }
+        final start = source.isFloating
+            ? newStart.copyWith(isUtc: true)
             : _codec
-                  .schedulingWallTime(
-                    localInstant: currentStart,
-                    timeZone: timeZone,
+                  .schedulingWallTimeForSource(
+                    instant: newStart,
+                    source: source,
+                    collection: model.collection,
                   )
-                  .value;
-        final DateTime wallNewStart = timeZone == null
-            ? wallClock(newStart)
-            : _codec
-                  .schedulingWallTime(
-                    localInstant: newStart,
-                    timeZone: timeZone,
-                  )
-                  .value;
-        final DateTime wallNewEnd = timeZone == null
-            ? wallClock(newEnd)
-            : _codec
-                  .schedulingWallTime(localInstant: newEnd, timeZone: timeZone)
-                  .value;
-        final Duration delta = wallNewStart.difference(wallCurrentStart);
-        final Duration duration = wallNewEnd.difference(wallNewStart);
-        final start = task.scheduledTime;
-        final end = task.effectiveEndDate;
-        final DateTime? shiftedStart = start == null
-            ? null
-            : wallClock(start).add(delta);
-        final DateTime? shiftedEnd = end == null
-            ? null
-            : wallClock(end).add(delta);
-        var updatedTask = task.copyWith(
-          scheduledTime: shiftedStart,
-          duration: duration,
-          endDate: shiftedStart == null
-              ? shiftedEnd
-              : shiftedStart.add(duration),
-          modifiedAt: _now(),
+                  ?.wallTime;
+        final finish = _codec.schedulingEndForInstant(
+          start: source,
+          instant: newEnd,
+          collection: model.collection,
         );
-        if (sourceStart?.isFloating == true &&
-            shiftedStart != null &&
-            updatedTask.endDate != null) {
-          final end = updatedTask.endDate!;
-          final meta = _codec.withSchedulingDates(
-            meta: task.icsMeta ?? const CalendarIcsMeta(),
-            start: CalendarDateTime(value: shiftedStart, isFloating: true),
-            end: CalendarDateTime(value: end, isFloating: true),
-          );
-          updatedTask = updatedTask
-              .copyWith(icsMeta: meta)
-              .withImportedDateReferences(
-                readImportedDate: (property) => switch (property.name) {
-                  'DTSTART' => shiftedStart,
-                  'DTEND' => end,
-                  _ => null,
-                },
-              );
+        if (start == null || finish == null) {
+          throw const MeetingSchedulingInvalidModelException();
+        }
+        final updatedTask = _codec.withSchedulingRange(
+          task.copyWith(modifiedAt: _now()),
+          start: source.copyWith(value: start),
+          end: finish.end,
+          selectedStartInstant: source.isFloating ? null : newStart,
+          selectedEndInstant: finish.selectedEndInstant,
+          collection: model.collection,
+        );
+        if (updatedTask == null) {
+          throw const MeetingSchedulingInvalidModelException();
         }
         updated = model.copyWith(
           tasks: <String, CalendarTask>{updatedTask.id: updatedTask},
           lastModified: _now(),
         );
       } else {
-        final Duration delta = newStart.difference(currentStart);
+        final days = newStart.calendarDaysSince(currentStart);
         final event = model.dayEvents.values.firstOrNull;
         if (event == null) {
           throw const MeetingSchedulingInvalidModelException();
         }
         final updatedEvent = event.copyWith(
-          startDate: event.startDate.add(delta),
-          endDate: event.endDate?.add(delta),
+          startDate: event.startDate.addCalendarDays(days),
+          endDate: event.endDate?.addCalendarDays(days),
           modifiedAt: _now(),
         );
         updated = model.copyWith(
@@ -940,58 +908,15 @@ final class MeetingSchedulingService {
   }
 
   CalendarModel _calendarModelFromDraft(MeetingDraft draft) {
-    final range = _codec.resolveSchedulingRange(
-      start: draft.start,
-      end: draft.end,
-      collection: draft.collection,
-      selectedStartInstant: draft.selectedStartInstant,
-    );
-    if (draft.title.trim().isEmpty || range == null) {
+    if (draft.title.trim().isEmpty) {
       throw const MeetingSchedulingInvalidModelException();
-    }
-    final (:nominalStart, :start, :end) = range;
-    var wireStart = draft.start;
-    CalendarDateTime? wireEnd = draft.end;
-    Duration? elapsedDuration;
-    DateTime? foldStart;
-    final draftMeta = draft.icsMeta ?? const CalendarIcsMeta();
-    if (draft.retainScheduleDuration &&
-        draftMeta.rawProperties.any(
-          (property) => property.name == 'DURATION',
-        )) {
-      wireEnd = null;
-    }
-    var recurrence = draft.recurrence;
-    if (!start.isAtSameMomentAs(nominalStart)) {
-      final selectedStart = CalendarDateTime(value: start);
-      if (recurrence == null || recurrence.isNone) {
-        wireStart = selectedStart;
-        wireEnd = CalendarDateTime(value: end.toUtc());
-      } else {
-        recurrence = recurrence.copyWith(
-          exDates: [
-            ...recurrence.exDates,
-            CalendarDateTime(value: nominalStart.toUtc()),
-          ],
-          rDates: [...recurrence.rDates, selectedStart],
-        );
-        foldStart = start;
-        elapsedDuration = end.difference(start);
-        wireEnd = null;
-      }
     }
     final DateTime now = _now();
     final String title = draft.title.trim();
     final String? description = _nonEmpty(draft.description);
     final String? location = _nonEmpty(draft.location);
-    final CalendarIcsMeta meta = _codec.withSchedulingDates(
-      meta: _codec.withSchedulingFoldStart(
-        draftMeta.copyWith(url: _nonEmpty(draft.url)),
-        foldStart,
-      ),
-      start: wireStart,
-      end: wireEnd,
-      elapsedDuration: elapsedDuration,
+    final meta = (draft.icsMeta ?? const CalendarIcsMeta()).copyWith(
+      url: _nonEmpty(draft.url),
     );
     final CalendarCollection collection = _calendarCollectionForDraft(
       draft: draft,
@@ -1002,6 +927,14 @@ final class MeetingSchedulingService {
       collection: collection,
     );
     if (draft.allDay) {
+      if (_codec.resolveSchedulingRange(
+            start: draft.start,
+            end: draft.end,
+            collection: draft.collection,
+          ) ==
+          null) {
+        throw const MeetingSchedulingInvalidModelException();
+      }
       final DayEvent dayEvent = DayEvent(
         id: draft.componentId,
         title: title,
@@ -1011,7 +944,11 @@ final class MeetingSchedulingService {
         reminders: draft.reminders.normalized(),
         createdAt: createdAt,
         modifiedAt: now,
-        icsMeta: meta,
+        icsMeta: _codec.withSchedulingDates(
+          meta: _codec.withSchedulingFoldStart(meta, null),
+          start: draft.start,
+          end: draft.end,
+        ),
         location: location,
         recurrence: draft.recurrence,
       ).normalizedCopy();
@@ -1021,27 +958,27 @@ final class MeetingSchedulingService {
       id: draft.componentId,
       title: title,
       description: description,
-      scheduledTime: wireStart.value,
-      duration: end.difference(start),
-      endDate: wireEnd?.value,
-      isCompleted: false,
       createdAt: createdAt,
       modifiedAt: now,
       location: location,
-      recurrence: recurrence,
+      recurrence: draft.recurrence,
       occurrenceOverrides: draft.occurrenceOverrides,
       reminders: draft.reminders.normalized(),
       icsMeta: meta,
     );
-    return base.addTask(
-      task.withImportedDateReferences(
-        readImportedDate: (property) => switch (property.name) {
-          'DTSTART' => wireStart.tzid == 'UTC' ? null : wireStart.value,
-          'DTEND' => wireEnd?.tzid == 'UTC' ? null : wireEnd?.value,
-          _ => null,
-        },
-      ),
+    final scheduled = _codec.withSchedulingRange(
+      task,
+      start: draft.start,
+      end: draft.end,
+      selectedStartInstant: draft.selectedStartInstant,
+      selectedEndInstant: draft.selectedEndInstant,
+      retainScheduleDuration: draft.retainScheduleDuration,
+      collection: draft.collection,
     );
+    if (scheduled == null) {
+      throw const MeetingSchedulingInvalidModelException();
+    }
+    return base.addTask(scheduled);
   }
 
   CalendarCollection _calendarCollectionForDraft({

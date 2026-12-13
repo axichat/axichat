@@ -540,6 +540,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron guardar tus recordatorios. Inténtalo de nuevo.';
 
   @override
+  String get meetingEndedReadOnly =>
+      'La reunión ha terminado. Ya no puedes modificarla.';
+
+  @override
+  String get meetingReminderNotSaved =>
+      'Los cambios en tus recordatorios no se guardaron antes de que terminara la reunión.';
+
+  @override
   String get meetingReviewOutdated =>
       'La reunión cambió durante la revisión. Revísala de nuevo antes de enviar.';
 

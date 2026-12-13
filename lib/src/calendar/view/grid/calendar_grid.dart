@@ -18,6 +18,7 @@ import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/schedule_range_utils.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -2857,7 +2858,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       final end = task.effectiveEndDate;
       final movedEnd = end == null
           ? null
-          : zone.resolveSlot(end.copyWith(isUtc: true).add(delta));
+          : shiftEndTimeWithStart(
+              previousStart: start,
+              previousEnd: end,
+              nextStart: movedStart,
+              timeZone: zone,
+              floating: task.hasFloatingSchedule,
+              minimumDuration: Duration.zero,
+            );
       if (movedStart == null ||
           (end != null &&
               (movedEnd == null || !movedEnd.isAfter(movedStart)))) {
@@ -2897,17 +2905,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final meeting = _visibleMeetingsByTaskId[task.id];
     if (meeting != null) {
       _handleTaskDragEnded(task);
-      final DateTime? newEnd;
-      if (meeting.isFloating) {
-        final span = meeting.end
-            .copyWith(isUtc: true)
-            .difference(meeting.start.copyWith(isUtc: true));
-        newEnd = const DisplayTimeZone.device().resolveSlot(
-          dropTime.copyWith(isUtc: true).add(span),
-        );
-      } else {
-        newEnd = dropTime.add(meeting.end.difference(meeting.start));
-      }
+      final newEnd = shiftEndTimeWithStart(
+        previousStart: meeting.start,
+        previousEnd: meeting.end,
+        nextStart: dropTime,
+        timeZone: meeting.isFloating ? const DisplayTimeZone.device() : null,
+        floating: meeting.isFloating,
+        minimumDuration: Duration.zero,
+      );
       if (newEnd == null) {
         FeedbackSystem.showError(
           context,
@@ -4717,11 +4722,6 @@ class _CalendarGridContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final endedMeetingKeys = gridState.widget.meetingSchedulingEnabled
-        ? context.select<MeetingBloc, Set<String>>(
-            (bloc) => bloc.state.endedMeetingKeys,
-          )
-        : const <String>{};
     return ValueListenableBuilder<int>(
       valueListenable:
           gridState._taskInteractionController.resizePreviewRevision,
@@ -4822,9 +4822,26 @@ class _CalendarGridContent extends StatelessWidget {
                       displayTimeZone: gridState.widget.state.displayTimeZone,
                     ),
               )) {
+            final readOnly = CalendarSurfaceMeetingEntry(
+              key: ValueKey<String>(
+                'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
+              ),
+              meeting: meeting,
+              date: date,
+              child: _CalendarScheduleEntryFocus(
+                kind: CalendarScheduleEntryKind.meeting,
+                id: meeting.id,
+                date: date,
+                controller: gridState._scheduleFocus,
+                builder: (context, focusNode) => _CalendarMeetingSurface(
+                  meeting: meeting,
+                  date: date,
+                  focusNode: focusNode,
+                ),
+              ),
+            );
             if (meeting.calendarMeeting.canReschedule &&
                 gridState.widget.meetingSchedulingEnabled &&
-                !endedMeetingKeys.contains(meeting.details.key.value) &&
                 meeting.start.year == date.year &&
                 meeting.start.month == date.month &&
                 meeting.start.day == date.day) {
@@ -4839,72 +4856,57 @@ class _CalendarGridContent extends StatelessWidget {
                 dragTipOrder: taskEntries.length,
                 meeting: meeting,
               );
-              taskEntries.add(
-                CalendarSurfaceTaskEntry(
-                  key: ValueKey<String>(
-                    'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
-                  ),
-                  task: task,
-                  bindings: bindings,
-                  child: _CalendarScheduleEntryFocus(
-                    kind: CalendarScheduleEntryKind.meeting,
-                    id: meeting.id,
-                    date: date,
-                    controller: gridState._scheduleFocus,
-                    builder: (context, focusNode) => CalendarTaskSurface(
-                      task: task,
-                      isDayView: isDayView,
-                      bindings: bindings,
-                      focusNode: focusNode,
-                      semanticLabel: context.l10n
-                          .calendarScheduleMeetingSummary(
-                            meeting.title,
-                            MaterialLocalizations.of(
-                              context,
-                            ).formatFullDate(date),
-                            context.l10n.commonRangeLabel(
-                              TimeFormatter.formatFriendlyDateTime(
-                                context.l10n,
-                                meeting.start,
-                              ),
-                              TimeFormatter.formatFriendlyDateTime(
-                                context.l10n,
-                                meeting.end,
-                              ),
-                            ),
-                          ),
-                      supportsTaskActions: false,
-                      accentColorOverride: context.colorScheme.mutedForeground,
-                      overlay: Icon(
-                        Icons.groups_outlined,
-                        size: context.sizing.menuItemIconSize,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-              continue;
-            }
-            taskEntries.add(
-              CalendarSurfaceMeetingEntry(
+              final interactive = CalendarSurfaceTaskEntry(
                 key: ValueKey<String>(
                   'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
                 ),
-                meeting: meeting,
-                date: date,
+                task: task,
+                bindings: bindings,
                 child: _CalendarScheduleEntryFocus(
                   kind: CalendarScheduleEntryKind.meeting,
                   id: meeting.id,
                   date: date,
                   controller: gridState._scheduleFocus,
-                  builder: (context, focusNode) => _CalendarMeetingSurface(
-                    meeting: meeting,
-                    date: date,
+                  builder: (context, focusNode) => CalendarTaskSurface(
+                    task: task,
+                    isDayView: isDayView,
+                    bindings: bindings,
                     focusNode: focusNode,
+                    semanticLabel: context.l10n.calendarScheduleMeetingSummary(
+                      meeting.title,
+                      MaterialLocalizations.of(context).formatFullDate(date),
+                      context.l10n.commonRangeLabel(
+                        TimeFormatter.formatFriendlyDateTime(
+                          context.l10n,
+                          meeting.start,
+                        ),
+                        TimeFormatter.formatFriendlyDateTime(
+                          context.l10n,
+                          meeting.end,
+                        ),
+                      ),
+                    ),
+                    supportsTaskActions: false,
+                    accentColorOverride: context.colorScheme.mutedForeground,
+                    overlay: Icon(
+                      Icons.groups_outlined,
+                      size: context.sizing.menuItemIconSize,
+                    ),
                   ),
                 ),
-              ),
-            );
+              );
+              taskEntries.add(
+                BlocSelector<MeetingBloc, MeetingState, bool>(
+                  key: interactive.key,
+                  selector: (state) => state.endedMeetingKeys.contains(
+                    meeting.details.key.value,
+                  ),
+                  builder: (context, ended) => ended ? readOnly : interactive,
+                ),
+              );
+            } else {
+              taskEntries.add(readOnly);
+            }
           }
         }
 
@@ -5200,9 +5202,10 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
                   _selectedRecipientKeys.contains(recipient.recipientKey),
             )
             .toList(growable: false);
-        final bool canSend =
-            !state.endedMeetingKeys.contains(meetingKey) &&
-            state.canSendFromAccount(meeting.details.key.deltaAccountId);
+        final ended = state.endedMeetingKeys.contains(meetingKey);
+        final canSend = state.canSendFromAccount(
+          meeting.details.key.deltaAccountId,
+        );
         return AxiDialog(
           canPop: !sending,
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
@@ -5225,7 +5228,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
             ),
             AxiButton.primary(
               loading: sending,
-              onPressed: sending || !canSend || sendRecipients.isEmpty
+              onPressed: sending || ended || !canSend || sendRecipients.isEmpty
                   ? null
                   : () {
                       _submittedRoute = ModalRoute.of(context);
@@ -5271,10 +5274,13 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
                 recipientOutcomes:
                     action?.recipientOutcomes ??
                     const <ComposerRecipientKey, SendRecipientOutcome>{},
-                enabled: !sending && action?.status.isFailure == true,
+                enabled: !ended && !sending && action?.status.isFailure == true,
                 onRecipientToggled: _toggleRecipient,
               ),
-              if (!canSend) AxiErrorText(l10n.meetingAccountUnavailable),
+              if (ended)
+                AxiErrorText(l10n.meetingEndedReadOnly)
+              else if (!canSend)
+                AxiErrorText(l10n.meetingAccountUnavailable),
               if (action?.status.isFailure == true)
                 MeetingActionFailure(
                   action: action!,

@@ -545,6 +545,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer vos rappels. Réessayez.';
 
   @override
+  String get meetingEndedReadOnly =>
+      'Cette réunion est terminée. Vous ne pouvez plus la modifier.';
+
+  @override
+  String get meetingReminderNotSaved =>
+      'Les modifications de vos rappels n’ont pas été enregistrées avant la fin de la réunion.';
+
+  @override
   String get meetingReviewOutdated =>
       'La réunion a changé pendant la vérification. Vérifiez-la à nouveau avant l’envoi.';
 

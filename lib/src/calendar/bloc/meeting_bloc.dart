@@ -30,10 +30,12 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   MeetingBloc({
     required MeetingSchedulingService schedulingService,
     required bool schedulingEnabled,
+    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)?
     classificationTimerBuilder,
   }) : _schedulingService = schedulingService,
+       _displayTimeZone = displayTimeZone,
        _now = now ?? DateTime.timestamp,
        _classificationTimerBuilder =
            classificationTimerBuilder ??
@@ -66,6 +68,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   }
 
   final MeetingSchedulingService _schedulingService;
+  DisplayTimeZone _displayTimeZone;
   final DateTime Function() _now;
   final Timer Function(Duration duration, void Function() callback)
   _classificationTimerBuilder;
@@ -76,10 +79,15 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     MeetingConfigurationChanged event,
     Emitter<MeetingState> emit,
   ) {
-    if (state.schedulingEnabled == event.schedulingEnabled) {
-      return;
+    if (state.schedulingEnabled != event.schedulingEnabled) {
+      emit(state.copyWith(schedulingEnabled: event.schedulingEnabled));
     }
-    emit(state.copyWith(schedulingEnabled: event.schedulingEnabled));
+    final zone = event.displayTimeZone;
+    if (zone == null || zone == _displayTimeZone) return;
+    _displayTimeZone = zone;
+    if (state.startup == MeetingStartup.ready) {
+      _emitMeetingPage(state.allMeetings, emit);
+    }
   }
 
   Future<void> _onStarted(
@@ -163,10 +171,11 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     final history = <MeetingDetails>[];
     final endedMeetingKeys = <String>{};
     final presentationStarts = <String, DateTime>{};
+    final historyDates = <String, DateTime>{};
     DateTime? nextBoundary;
     for (final meeting in meetingPage) {
       if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
-      final DateTime? boundary = meeting.historyBoundary;
+      final DateTime? boundary = meeting.historyBoundaryIn(_displayTimeZone);
       final bool hasEnded = boundary != null && !boundary.isAfter(now);
       if (hasEnded) endedMeetingKeys.add(meeting.key.value);
       final bool isHistory =
@@ -175,6 +184,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           meeting.lifecycle == MeetingLifecycle.declined;
       if (isHistory) {
         history.add(meeting);
+        final sortDate = boundary ?? meeting.start;
+        if (sortDate != null) historyDates[meeting.key.value] = sortDate;
       } else if (meeting.role.canRespond &&
           meeting.lifecycle == MeetingLifecycle.needsAction) {
         requests.add(meeting);
@@ -183,10 +194,17 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       }
       final MeetingOccurrence? occurrence = isHistory
           ? null
-          : meeting.nextOccurrenceAtOrAfter(now);
-      final DateTime? presentationStart = isHistory
-          ? boundary ?? meeting.start
-          : occurrence?.start ?? meeting.start;
+          : meeting.nextOccurrenceAtOrAfter(
+              meeting.isAllDay ? _displayTimeZone.display(now) : now,
+            );
+      final DateTime? presentationStart;
+      if (isHistory && boundary != null && meeting.isRecurring) {
+        presentationStart = meeting.isAllDay
+            ? _displayTimeZone.dayStart(boundary, daysLater: -1)
+            : boundary;
+      } else {
+        presentationStart = occurrence?.start ?? meeting.start;
+      }
       if (presentationStart != null) {
         presentationStarts[meeting.key.value] = presentationStart;
       }
@@ -198,11 +216,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       final DateTime? occurrenceBoundary = occurrence == null
           ? null
           : occurrence.isAllDay
-          ? DateTime(
-              occurrence.end.year,
-              occurrence.end.month,
-              occurrence.end.day,
-            ).addCalendarDays(1)
+          ? _displayTimeZone.dayStart(occurrence.end, daysLater: 1)
           : occurrence.end;
       if (occurrenceBoundary != null && occurrenceBoundary.isAfter(now)) {
         if (nextBoundary == null || occurrenceBoundary.isBefore(nextBoundary)) {
@@ -220,7 +234,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     );
     history.sort(
       (first, second) =>
-          -_compareMeetingStartAscending(first, second, presentationStarts),
+          -_compareMeetingStartAscending(first, second, historyDates),
     );
     return (
       state: state.copyWith(
@@ -285,7 +299,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     }
     final targetKey = event.targetMeetingKey;
     final meeting = targetKey == null ? null : state.meetingForKey(targetKey);
-    if (meeting?.hasEndedAt(_now()) == true) {
+    if (meeting?.hasEndedAt(_now(), zone: _displayTimeZone) == true) {
       _emitFailure(
         emit,
         event,
@@ -616,7 +630,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     var status = MeetingActionStatus.failure;
     try {
       final meeting = _meetingForSend(event.meetingKey);
-      if (meeting.hasEndedAt(_now())) return;
+      if (meeting.hasEndedAt(_now(), zone: _displayTimeZone)) return;
       await _schedulingService.saveAttendance(
         meeting: meeting,
         status: event.status,
@@ -656,7 +670,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     try {
       await _reminderWrites.run(() async {
         final meeting = _meetingForSend(event.meetingKey);
-        if (meeting.hasEndedAt(_now())) return;
+        if (meeting.hasEndedAt(_now(), zone: _displayTimeZone)) return;
         await _schedulingService.setReminderPreferences(
           meeting: meeting,
           reminders: event.reminders,

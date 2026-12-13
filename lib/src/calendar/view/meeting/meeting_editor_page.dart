@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
+import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
@@ -83,38 +84,30 @@ class MeetingEditorSeed {
     }
     final original = MeetingEditorSeed.fromMeeting(details: details);
     final start = original.start;
-    final end = original.end;
-    if (start == null || end == null) return null;
-    final wall = start.value.copyWith(isUtc: true);
-    final shifted = wall.addCalendarDays(date.calendarDaysSince(wall));
-    final newStart = start.copyWith(value: shifted);
-    final DateTime newEnd;
-    if (start.isAllDay || start.isFloating) {
-      newEnd = shifted.add(end.value.copyWith(isUtc: true).difference(wall));
-    } else {
-      const codec = CalendarIcsCodec();
-      final oldStart = details.start;
-      final oldEnd = details.end;
-      final instant = codec.resolveSchedulingDateTime(
-        newStart,
-        original.collection,
-      );
-      if (oldStart == null || oldEnd == null || instant == null) return null;
-      final finish = codec.schedulingWallTimeForSource(
-        instant: instant.add(oldEnd.difference(oldStart)),
-        source: newStart,
-        collection: original.collection,
-      );
-      if (finish == null) return null;
-      newEnd = finish.wallTime;
+    final previousStart = details.start;
+    final previousEnd = details.end;
+    if (start == null || previousStart == null || previousEnd == null) {
+      return null;
     }
-    final shiftedEnd = newStart.copyWith(value: newEnd);
-    if (const CalendarIcsCodec().resolveSchedulingRange(
-          start: newStart,
-          end: shiftedEnd,
-          collection: original.collection,
-        ) ==
-        null) {
+    final wall = start.value.copyWith(isUtc: true);
+    final newStart = start.copyWith(
+      value: wall.addCalendarDays(date.calendarDaysSince(wall)),
+    );
+    const codec = CalendarIcsCodec();
+    final shifted = codec.shiftedSchedulingEnd(
+      start: newStart,
+      previousStart: previousStart,
+      previousEnd: previousEnd,
+      collection: original.collection,
+    );
+    if (shifted == null ||
+        codec.resolveSchedulingRange(
+              start: newStart,
+              end: shifted.end,
+              selectedEndInstant: shifted.selectedEndInstant,
+              collection: original.collection,
+            ) ==
+            null) {
       return null;
     }
     final definitions = original.collection?.timeZones
@@ -126,7 +119,7 @@ class MeetingEditorSeed {
       location: original.location,
       description: original.description,
       start: newStart,
-      end: shiftedEnd,
+      scheduleEnd: shifted,
       collection: definitions == null || definitions.isEmpty
           ? null
           : CalendarCollection(
@@ -207,52 +200,22 @@ class MeetingEditorSeed {
         : CalendarDateTime(value: event.normalizedStart, isAllDay: true);
   }
 
-  CalendarDateTime? get end {
-    final source = task;
-    if (source != null) {
-      const codec = CalendarIcsCodec();
-      final end = codec.schedulingTaskEnd(source, collection);
-      final start = this.start;
-      final generatedStart = foldSubstitution?.replacement.value;
-      if (start != null && generatedStart != null) {
-        final resolvedEnd = codec.resolveSchedulingTaskEnd(
-          task: source,
-          start: start,
-          resolvedStart: generatedStart,
-          collection: collection,
-          end: end,
-        );
-        if (resolvedEnd != null) {
-          final wall = codec.schedulingWallTimeForSource(
-            instant: resolvedEnd,
-            source: start,
-            collection: collection,
-          );
-          if (wall != null) return start.copyWith(value: wall.wallTime);
-        }
-      }
-      final duration = source.duration;
-      if (start != null &&
-          end != null &&
-          duration != null &&
-          duration > Duration.zero &&
-          source.icsMeta?.rawProperties.any(
-                (property) => property.name == 'DURATION',
-              ) ==
-              true &&
-          !end.value
-              .copyWith(isUtc: true)
-              .isAfter(start.value.copyWith(isUtc: true))) {
-        return start.copyWith(
-          value: start.value.copyWith(isUtc: true).add(duration),
-        );
-      }
-      return end;
-    }
+  CalendarDateTime? get end => scheduleEnd?.end;
+
+  ({CalendarDateTime end, DateTime? selectedEndInstant})? get scheduleEnd {
     final event = dayEvent;
-    return event == null
-        ? null
-        : CalendarDateTime(value: event.normalizedEnd, isAllDay: true);
+    if (event != null) {
+      return (
+        end: CalendarDateTime(value: event.normalizedEnd, isAllDay: true),
+        selectedEndInstant: null,
+      );
+    }
+    final source = task;
+    if (source == null) return null;
+    return const CalendarIcsCodec().schedulingTaskEndSelection(
+      source,
+      collection,
+    );
   }
 
   bool get allDay => start?.isAllDay == true;
@@ -296,7 +259,7 @@ final class _RepeatedMeetingSeed extends MeetingEditorSeed {
     required this.location,
     required this.description,
     required this.start,
-    required this.end,
+    required this.scheduleEnd,
     required this.icsMeta,
   });
 
@@ -309,7 +272,7 @@ final class _RepeatedMeetingSeed extends MeetingEditorSeed {
   @override
   final CalendarDateTime start;
   @override
-  final CalendarDateTime end;
+  final ({CalendarDateTime end, DateTime? selectedEndInstant}) scheduleEnd;
   @override
   final CalendarIcsMeta icsMeta;
 }
@@ -422,6 +385,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   late int? _deltaAccountId;
   late DateTime _start;
   late DateTime _end;
+  ({CalendarDateTime end, DateTime? selectedEndInstant})? _automaticEnd;
   late bool _allDay;
   late ReminderPreferences _reminders;
   late RecurrenceFormValue _recurrence;
@@ -472,9 +436,20 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
             attendee.role ?? CalendarParticipantRole.requiredParticipant,
     };
     _start = (widget.seed.start?.value ?? now).copyWith(isUtc: true);
+    _automaticEnd = widget.seed.scheduleEnd;
+    if (_automaticEnd == null) {
+      final start = _formDateTime(_start, allDay: widget.seed.allDay);
+      _automaticEnd = const CalendarIcsCodec().shiftedSchedulingEnd(
+        start: start,
+        previousStart: _start,
+        previousEnd: _start.add(calendarDefaultTaskDuration),
+        collection: widget.seed.collection,
+        selectedStartInstant: _selectedStartInstant(start),
+      );
+    }
     _end =
-        widget.seed.end?.value.copyWith(isUtc: true) ??
-        _start.add(const Duration(hours: 1));
+        _automaticEnd?.end.value.copyWith(isUtc: true) ??
+        _start.add(calendarDefaultTaskDuration);
     _allDay = widget.seed.allDay;
     _reminders = widget.seed.reminders ?? ReminderPreferences.defaults();
     _recurrence = RecurrenceFormValue.fromRule(widget.seed.recurrence);
@@ -583,6 +558,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
               ({
                 MeetingActionState? action,
                 bool canSend,
+                bool hasEnded,
                 String? effectiveMeetingKey,
                 bool hasAccount,
                 MeetingDetails? projectedMeeting,
@@ -592,9 +568,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                 final String? effectiveMeetingKey = _effectiveMeetingKey(state);
                 return (
                   action: _currentAction(state),
-                  canSend:
-                      state.canCreateMeeting &&
-                      !state.endedMeetingKeys.contains(effectiveMeetingKey),
+                  canSend: state.canCreateMeeting,
+                  hasEnded: state.endedMeetingKeys.contains(
+                    effectiveMeetingKey,
+                  ),
                   effectiveMeetingKey: effectiveMeetingKey,
                   hasAccount:
                       effectiveMeetingKey == null && widget.seed.account == null
@@ -606,9 +583,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                 );
               },
               builder: (context, presentation) {
-                final bool interactionDisabled =
+                final busy =
                     confirmationPending ||
                     presentation.action?.status.isSending == true;
+                final interactionDisabled = busy || presentation.hasEnded;
                 return ListenableBuilder(
                   listenable: Listenable.merge([
                     _titleController,
@@ -620,10 +598,8 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                     _guestInputController,
                   ]),
                   builder: (context, child) => AxiSurfacePopScope(
-                    canPop:
-                        !interactionDisabled &&
-                        mapEquals(_initialValues, _formValues),
-                    onBlockedPop: interactionDisabled ? null : _requestClose,
+                    canPop: !busy && mapEquals(_initialValues, _formValues),
+                    onBlockedPop: busy ? null : _requestClose,
                     child: child!,
                   ),
                   child: _MeetingEditorSurface(
@@ -634,9 +610,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                             ? context.l10n.meetingsNewAction
                             : context.l10n.meetingEditAction,
                       ),
-                      onClose: interactionDisabled ? null : _requestClose,
+                      onClose: busy ? null : _requestClose,
                     ),
                     footer: _MeetingEditorActions(
+                      hasEnded: presentation.hasEnded,
                       actionLabel: presentation.effectiveMeetingKey == null
                           ? context.l10n.meetingSendInvitationAction
                           : context.l10n.meetingSendUpdateAction,
@@ -646,7 +623,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                           presentation.hasAccount &&
                           !interactionDisabled,
                       onSend: _send,
-                      onCancel: interactionDisabled ? null : _requestClose,
+                      onCancel: busy ? null : _requestClose,
                     ),
                     body: Align(
                       alignment: Alignment.topCenter,
@@ -739,7 +716,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         presentation.projectedMeeting == null,
                                     timeZoneController: _timeZoneController,
                                     collection: widget.seed.collection,
-                                    isRangeValid: _isScheduleRangeValid,
+                                    isRangeValid: (start, end, allDay) =>
+                                        _resolveRange(start, end, allDay) !=
+                                        null,
+                                    shiftEnd: _shiftEnd,
                                     enabled: !interactionDisabled,
                                     onChanged:
                                         (
@@ -764,12 +744,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                   color: context.borderSide.color,
                                   thickness: context.borderSide.width,
                                 ),
-                                if (presentation.projectedMeeting != null) ...[
-                                  TaskSectionHeader(
-                                    title:
-                                        context.l10n.meetingLocalRemindersTitle,
-                                  ),
-                                  SizedBox(height: context.spacing.s),
+                                if (presentation.projectedMeeting != null)
                                   MeetingLocalReminders(
                                     key: ValueKey(
                                       presentation.projectedMeeting!.key.value,
@@ -779,12 +754,6 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                         .key
                                         .value,
                                   ),
-                                  Divider(
-                                    height: context.spacing.l,
-                                    color: context.borderSide.color,
-                                    thickness: context.borderSide.width,
-                                  ),
-                                ],
                                 if (widget.quickAdd) ...[
                                   if (context.designMode.isRefined)
                                     Padding(
@@ -938,6 +907,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       start: start,
       end: end,
       selectedStartInstant: _selectedStartInstant(start),
+      selectedEndInstant: _selectedEndInstant(end),
       retainScheduleDuration:
           seed.task != null &&
           _startUnchanged(start) &&
@@ -969,15 +939,36 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         (seed.prefilledTimeZone == null ? null : seed.prefilledStart);
   }
 
-  bool _isScheduleRangeValid(DateTime start, DateTime end, bool allDay) {
+  DateTime? _selectedEndInstant(CalendarDateTime end) =>
+      _automaticEnd?.end == end ? _automaticEnd?.selectedEndInstant : null;
+
+  ({DateTime nominalStart, DateTime start, DateTime end})? _resolveRange(
+    DateTime start,
+    DateTime end,
+    bool allDay,
+  ) {
     final proposedStart = _formDateTime(start, allDay: allDay);
+    final proposedEnd = _formDateTime(end, allDay: allDay);
     return const CalendarIcsCodec().resolveSchedulingRange(
-          start: proposedStart,
-          end: _formDateTime(end, allDay: allDay),
-          collection: widget.seed.collection,
-          selectedStartInstant: _selectedStartInstant(proposedStart),
-        ) !=
-        null;
+      start: proposedStart,
+      end: proposedEnd,
+      collection: widget.seed.collection,
+      selectedStartInstant: _selectedStartInstant(proposedStart),
+      selectedEndInstant: _selectedEndInstant(proposedEnd),
+    );
+  }
+
+  DateTime _shiftEnd(DateTime nextStart) {
+    final previous = _resolveRange(_start, _end, _allDay);
+    final start = _formDateTime(nextStart, allDay: _allDay);
+    _automaticEnd = const CalendarIcsCodec().shiftedSchedulingEnd(
+      start: start,
+      previousStart: previous?.start ?? _start,
+      previousEnd: previous?.end ?? _end,
+      selectedStartInstant: _selectedStartInstant(start),
+      collection: widget.seed.collection,
+    );
+    return _automaticEnd?.end.value.copyWith(isUtc: true) ?? _end;
   }
 
   Future<void> _send() async {
@@ -1005,7 +996,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         !visibleGuests.any((guest) => guest.included) ||
         !timeZoneIsValid ||
         !conferenceIsValid ||
-        !_isScheduleRangeValid(_start, _end, _allDay)) {
+        _resolveRange(_start, _end, _allDay) == null) {
       return;
     }
     final String? meetingKey = _effectiveMeetingKey(meetingState);
@@ -1836,6 +1827,7 @@ class _MeetingScheduleSection extends StatefulWidget {
     required this.timeZoneController,
     required this.collection,
     required this.isRangeValid,
+    required this.shiftEnd,
     required this.enabled,
     required this.onChanged,
   });
@@ -1851,6 +1843,7 @@ class _MeetingScheduleSection extends StatefulWidget {
   final TextEditingController timeZoneController;
   final CalendarCollection? collection;
   final bool Function(DateTime start, DateTime end, bool allDay) isRangeValid;
+  final DateTime Function(DateTime start) shiftEnd;
   final bool enabled;
   final void Function(
     DateTime start,
@@ -2057,7 +2050,6 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     }
     setState(() {
       _appliedPrefillShift = null;
-      final Duration duration = _end.difference(_start);
       _start = _allDay
           ? DateTime.utc(
               value.year,
@@ -2067,7 +2059,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
               _start.minute,
             )
           : value;
-      _end = _start.add(duration);
+      _end = widget.shiftEnd(_start);
     });
     field.didChange(null);
     _notifyChanged();
@@ -2106,7 +2098,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
         _appliedPrefillShift = null;
       }
       if (!_allDay && !_end.isAfter(_start)) {
-        _end = _start.add(const Duration(hours: 1));
+        _end = _start.add(calendarDefaultTaskDuration);
       }
     });
     _notifyChanged();
@@ -2435,6 +2427,7 @@ class _RemovedMeetingGuests extends StatelessWidget {
 class _MeetingEditorActions extends StatelessWidget {
   const _MeetingEditorActions({
     required this.actionLabel,
+    required this.hasEnded,
     required this.loading,
     required this.enabled,
     required this.onSend,
@@ -2442,6 +2435,7 @@ class _MeetingEditorActions extends StatelessWidget {
   });
 
   final String actionLabel;
+  final bool hasEnded;
   final bool loading;
   final bool enabled;
   final VoidCallback onSend;
@@ -2469,16 +2463,18 @@ class _MeetingEditorActions extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: context.spacing.s,
                 children: [
-                  AxiButton.primary(
-                    loading: loading,
-                    tooltip: actionLabel,
-                    onPressed: enabled ? onSend : null,
-                    leading: Icon(
-                      LucideIcons.send,
-                      size: context.sizing.menuItemIconSize,
+                  if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),
+                  if (!hasEnded || loading)
+                    AxiButton.primary(
+                      loading: loading,
+                      tooltip: actionLabel,
+                      onPressed: enabled ? onSend : null,
+                      leading: Icon(
+                        LucideIcons.send,
+                        size: context.sizing.menuItemIconSize,
+                      ),
+                      child: Text(actionLabel),
                     ),
-                    child: Text(actionLabel),
-                  ),
                   AxiButton.outline(
                     onPressed: onCancel,
                     child: Text(context.l10n.commonCancel),

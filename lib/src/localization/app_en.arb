@@ -168,6 +168,8 @@
   "calendarReminderSelectionInactive": "Reminders stay inactive on tasks without the corresponding start or deadline.",
   "meetingLocalRemindersTitle": "Your reminders",
   "meetingReminderSaveFailed": "Could not save your reminder preferences. Try again.",
+  "meetingEndedReadOnly": "This meeting has ended. You can no longer change it.",
+  "meetingReminderNotSaved": "Your reminder changes weren’t saved before the meeting ended.",
   "meetingReviewOutdated": "The meeting changed while you were reviewing it. Review it again before sending.",
   "meetingPreviousSendCompleted": "Previous email submitted for sending",
   "meetingPreviousSendFailed": "Previous send: failed",

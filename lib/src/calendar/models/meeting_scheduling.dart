@@ -111,6 +111,7 @@ class MeetingDraft {
     required this.end,
     required this.reminders,
     this.selectedStartInstant,
+    this.selectedEndInstant,
     this.retainScheduleDuration = false,
     this.recurrence,
     this.requestResponses = true,
@@ -133,6 +134,7 @@ class MeetingDraft {
   final CalendarDateTime start;
   final CalendarDateTime end;
   final DateTime? selectedStartInstant;
+  final DateTime? selectedEndInstant;
   final bool retainScheduleDuration;
   final ReminderPreferences reminders;
   final RecurrenceRule? recurrence;
@@ -856,9 +858,15 @@ class MeetingDetails {
       _presentedDayEvent?.effectiveReminders ??
       ReminderPreferences.defaults();
 
-  bool hasEndedAt(DateTime now) => historyBoundary?.isAfter(now) == false;
+  bool hasEndedAt(
+    DateTime now, {
+    DisplayTimeZone zone = const DisplayTimeZone.device(),
+  }) => historyBoundaryIn(zone)?.isAfter(now) == false;
 
-  DateTime? get historyBoundary {
+  DateTime? get historyBoundary =>
+      historyBoundaryIn(const DisplayTimeZone.device());
+
+  DateTime? historyBoundaryIn(DisplayTimeZone zone) {
     final CalendarModel? model = scheduling?.model;
     final CalendarTask? task = model?.tasks.values.firstOrNull;
     if (task != null && task.hasRecurrenceData) {
@@ -884,11 +892,7 @@ class MeetingDetails {
     if (boundary == null || !isAllDay) {
       return boundary;
     }
-    return DateTime(
-      boundary.year,
-      boundary.month,
-      boundary.day,
-    ).addCalendarDays(1);
+    return zone.dayStart(boundary, daysLater: 1);
   }
 
   MeetingOccurrence? nextOccurrenceAtOrAfter(DateTime instant) =>

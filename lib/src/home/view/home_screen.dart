@@ -1256,6 +1256,7 @@ class HomeRouteHost extends StatelessWidget {
           create: (context) => MeetingBloc(
             schedulingService: context.read<MeetingSchedulingService>(),
             schedulingEnabled: meetingSchedulingEnabled,
+            displayTimeZone: locate<SettingsCubit>().state.displayTimeZone,
           )..add(const MeetingStarted()),
           child: Builder(
             builder: (context) {
@@ -1307,10 +1308,12 @@ class HomeRouteHost extends StatelessWidget {
               return BlocListener<SettingsCubit, SettingsState>(
                 listenWhen: (previous, current) =>
                     previous.endpointConfig.smtpEnabled !=
-                    current.endpointConfig.smtpEnabled,
+                        current.endpointConfig.smtpEnabled ||
+                    previous.calendarTimeZoneId != current.calendarTimeZoneId,
                 listener: (context, state) => context.read<MeetingBloc>().add(
                   MeetingConfigurationChanged(
                     schedulingEnabled: state.endpointConfig.smtpEnabled,
+                    displayTimeZone: state.displayTimeZone,
                   ),
                 ),
                 child: content,

@@ -170,6 +170,8 @@
   "calendarReminderSelectionInactive": "Los recordatorios permanecen inactivos en las tareas sin la hora de inicio o fecha límite correspondiente.",
   "meetingLocalRemindersTitle": "Tus recordatorios",
   "meetingReminderSaveFailed": "No se pudieron guardar tus recordatorios. Inténtalo de nuevo.",
+  "meetingEndedReadOnly": "La reunión ha terminado. Ya no puedes modificarla.",
+  "meetingReminderNotSaved": "Los cambios en tus recordatorios no se guardaron antes de que terminara la reunión.",
   "meetingReviewOutdated": "La reunión cambió durante la revisión. Revísala de nuevo antes de enviar.",
   "meetingPreviousSendCompleted": "Correo anterior entregado para su envío",
   "meetingPreviousSendFailed": "Envío anterior: fallido",

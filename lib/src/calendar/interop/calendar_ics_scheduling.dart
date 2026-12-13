@@ -575,38 +575,6 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     );
   }
 
-  CalendarDateTime schedulingWallTime({
-    required DateTime localInstant,
-    required String timeZone,
-  }) {
-    final String normalizedTimeZone = timeZone.trim();
-    if (normalizedTimeZone.isEmpty) {
-      throw const FormatException('Scheduling time zone is required');
-    }
-    final location = timeZoneLocation(normalizedTimeZone);
-    if (location == null) {
-      throw const FormatException('Unsupported scheduling time zone');
-    }
-    final tz.TZDateTime zoned = tz.TZDateTime.from(
-      localInstant.toUtc(),
-      location,
-    );
-    return CalendarDateTime(
-      value: DateTime(
-        zoned.year,
-        zoned.month,
-        zoned.day,
-        zoned.hour,
-        zoned.minute,
-        zoned.second,
-        zoned.millisecond,
-        zoned.microsecond,
-      ),
-      tzid: normalizedTimeZone,
-      isFloating: false,
-    );
-  }
-
   CalendarModel withSchedulingTimeZoneDefinition(CalendarModel model) {
     final collection = model.collection;
     final timeZone = collection?.timeZone?.trim();
@@ -658,12 +626,108 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     initializeTimeZoneDatabase: true,
   );
 
+  ({CalendarDateTime end, DateTime? selectedEndInstant})?
+  schedulingTaskEndSelection(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) {
+    final end = schedulingTaskEnd(task, collection);
+    final start = schedulingTaskStart(task, collection);
+    if (start == null ||
+        start.isFloating ||
+        _taskDurationProperty(task.icsMeta) == null) {
+      return end == null ? null : (end: end, selectedEndInstant: null);
+    }
+    final resolvedStart =
+        schedulingFoldSubstitution(task, collection)?.replacement.value ??
+        resolveSchedulingDateTime(start, collection);
+    if (resolvedStart == null) return null;
+    final instant = resolveSchedulingTaskEnd(
+      task: task,
+      start: start,
+      resolvedStart: resolvedStart,
+      collection: collection,
+      end: end,
+    );
+    return instant == null
+        ? null
+        : schedulingEndForInstant(
+            start: start,
+            instant: instant,
+            collection: collection,
+          );
+  }
+
+  ({CalendarDateTime end, DateTime? selectedEndInstant})? shiftedSchedulingEnd({
+    required CalendarDateTime start,
+    required DateTime previousStart,
+    required DateTime previousEnd,
+    required CalendarCollection? collection,
+    DateTime? selectedStartInstant,
+  }) {
+    if (start.isAllDay) {
+      final days = previousEnd.calendarDaysSince(previousStart);
+      return (
+        end: start.copyWith(value: start.value.addCalendarDays(days)),
+        selectedEndInstant: null,
+      );
+    }
+    final instant =
+        selectedStartInstant ??
+        (start.isFloating
+            ? start.value.copyWith(isUtc: true)
+            : resolveSchedulingDateTime(start, collection));
+    if (instant == null) return null;
+    final finish = shiftEndTimeWithStart(
+      previousStart: previousStart,
+      previousEnd: previousEnd,
+      nextStart: instant,
+      floating: start.isFloating,
+      minimumDuration: Duration.zero,
+    )!;
+    return schedulingEndForInstant(
+      start: start,
+      instant: finish,
+      collection: collection,
+    );
+  }
+
+  ({CalendarDateTime end, DateTime? selectedEndInstant})?
+  schedulingEndForInstant({
+    required CalendarDateTime start,
+    required DateTime instant,
+    required CalendarCollection? collection,
+  }) {
+    if (start.isFloating) {
+      return (
+        end: start.copyWith(value: instant.copyWith(isUtc: true)),
+        selectedEndInstant: null,
+      );
+    }
+    final finish = schedulingWallTimeForSource(
+      instant: instant,
+      source: start,
+      collection: collection,
+    );
+    if (finish == null) return null;
+    final end = start.copyWith(value: finish.wallTime);
+    final nominal = resolveSchedulingDateTime(end, collection);
+    if (nominal == null) return null;
+    return (
+      end: end,
+      selectedEndInstant: nominal.isAtSameMomentAs(instant)
+          ? null
+          : instant.toUtc(),
+    );
+  }
+
   ({DateTime nominalStart, DateTime start, DateTime end})?
   resolveSchedulingRange({
     required CalendarDateTime start,
     required CalendarDateTime end,
     required CalendarCollection? collection,
     DateTime? selectedStartInstant,
+    DateTime? selectedEndInstant,
   }) {
     DateTime? resolveBoundary(CalendarDateTime date) {
       final zone = date.tzid;
@@ -686,7 +750,8 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           chosenWall.wallTime != start.value.copyWith(isUtc: true)) {
         return null;
       }
-      if (!resolvedEnd.isAfter(resolvedStart) &&
+      if (selectedEndInstant == null &&
+          !resolvedEnd.isAfter(resolvedStart) &&
           start.tzid != null &&
           end.tzid == start.tzid) {
         final endWall = end.value.copyWith(isUtc: true);
@@ -701,12 +766,94 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         }
       }
     }
+    if (selectedEndInstant != null) {
+      final chosenEnd = schedulingWallTimeForSource(
+        instant: selectedEndInstant,
+        source: end,
+        collection: collection,
+      );
+      if (chosenEnd?.wallTime != end.value.copyWith(isUtc: true)) return null;
+      resolvedEnd = selectedEndInstant.toUtc();
+    }
     if (start.isAllDay
         ? resolvedEnd.isBefore(resolvedStart)
         : !resolvedEnd.isAfter(resolvedStart)) {
       return null;
     }
     return (nominalStart: nominalStart, start: resolvedStart, end: resolvedEnd);
+  }
+
+  CalendarTask? withSchedulingRange(
+    CalendarTask task, {
+    required CalendarDateTime start,
+    required CalendarDateTime end,
+    required CalendarCollection? collection,
+    DateTime? selectedStartInstant,
+    DateTime? selectedEndInstant,
+    bool retainScheduleDuration = false,
+  }) {
+    final range = resolveSchedulingRange(
+      start: start,
+      end: end,
+      collection: collection,
+      selectedStartInstant: selectedStartInstant,
+      selectedEndInstant: selectedEndInstant,
+    );
+    if (range == null) return null;
+    final duration = range.end.difference(range.start);
+    var wireStart = start;
+    CalendarDateTime? wireEnd = end;
+    Duration? elapsedDuration;
+    DateTime? foldStart;
+    final draftMeta = task.icsMeta ?? const CalendarIcsMeta();
+    if (selectedEndInstant != null) {
+      elapsedDuration = duration;
+      wireEnd = null;
+    } else if (retainScheduleDuration &&
+        _rawProperty(draftMeta, _icsPropertyDuration) != null) {
+      wireEnd = null;
+    }
+    var recurrence = task.recurrence;
+    if (!range.start.isAtSameMomentAs(range.nominalStart)) {
+      final selectedStart = CalendarDateTime(value: range.start);
+      if (recurrence == null || recurrence.isNone) {
+        wireStart = selectedStart;
+        wireEnd = CalendarDateTime(value: range.end.toUtc());
+        elapsedDuration = null;
+      } else {
+        recurrence = recurrence.copyWith(
+          exDates: [
+            ...recurrence.exDates,
+            CalendarDateTime(value: range.nominalStart.toUtc()),
+          ],
+          rDates: [...recurrence.rDates, selectedStart],
+        );
+        foldStart = range.start;
+        elapsedDuration = duration;
+        wireEnd = null;
+      }
+    }
+    return task
+        .copyWith(
+          scheduledTime: wireStart.value,
+          endDate: wireEnd?.value,
+          duration: duration,
+          recurrence: recurrence,
+          icsMeta: withSchedulingDates(
+            meta: withSchedulingFoldStart(draftMeta, foldStart),
+            start: wireStart,
+            end: wireEnd,
+            elapsedDuration: elapsedDuration,
+          ),
+        )
+        .withImportedDateReferences(
+          readImportedDate: (property) => switch (property.name) {
+            _icsPropertyDtStart =>
+              wireStart.tzid == 'UTC' ? null : wireStart.value,
+            _icsPropertyDtEnd => wireEnd?.tzid == 'UTC' ? null : wireEnd?.value,
+            _ => null,
+          },
+        );
   }
 
   bool supportsSchedulingTimeZone(String id, CalendarCollection? collection) =>

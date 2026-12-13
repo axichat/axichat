@@ -531,6 +531,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save your reminder preferences. Try again.';
 
   @override
+  String get meetingEndedReadOnly =>
+      'This meeting has ended. You can no longer change it.';
+
+  @override
+  String get meetingReminderNotSaved =>
+      'Your reminder changes weren’t saved before the meeting ended.';
+
+  @override
   String get meetingReviewOutdated =>
       'The meeting changed while you were reviewing it. Review it again before sending.';
 

@@ -7,11 +7,11 @@ import 'package:flutter/widgets.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/schedule_range_utils.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_metadata_draft_controller.dart';
 
 class TaskDraftController extends ChangeNotifier {

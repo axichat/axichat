@@ -170,6 +170,8 @@
   "calendarReminderSelectionInactive": "Erinnerungen bleiben bei Aufgaben ohne die entsprechende Startzeit oder Frist inaktiv.",
   "meetingLocalRemindersTitle": "Deine Erinnerungen",
   "meetingReminderSaveFailed": "Deine Erinnerungen konnten nicht gespeichert werden. Versuche es erneut.",
+  "meetingEndedReadOnly": "Dieses Meeting ist vorbei. Du kannst es nicht mehr ändern.",
+  "meetingReminderNotSaved": "Deine Änderungen an den Erinnerungen wurden vor Ende des Meetings nicht gespeichert.",
   "meetingReviewOutdated": "Die Besprechung wurde während der Prüfung geändert. Prüfe sie vor dem Senden erneut.",
   "meetingPreviousSendCompleted": "Vorherige E-Mail zum Versand übergeben",
   "meetingPreviousSendFailed": "Vorheriger Versand: fehlgeschlagen",
