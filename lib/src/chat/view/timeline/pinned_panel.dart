@@ -261,7 +261,9 @@ class PinnedMessageTile extends StatelessWidget {
             message.senderJid,
       _ => chat.localizedDisplayName(l10n),
     };
-    final timestamp = (message?.timestamp ?? item.pinnedAt).toLocal();
+    final timestamp = context.displayTimeZone.display(
+      (message?.timestamp ?? item.pinnedAt),
+    );
     final attachmentNames = [
       for (final id in item.attachmentMetadataIds)
         if (metadataFor(id) case final metadata?) metadata.filename,

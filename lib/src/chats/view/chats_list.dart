@@ -392,27 +392,6 @@ class _ChatTileSlot extends StatelessWidget {
   }
 }
 
-String _chatListTimestampLabel(
-  BuildContext context,
-  DateTime timestamp,
-  DateTime now,
-) {
-  final localTimestamp = timestamp.toLocal();
-  final localNow = now.toLocal();
-  final material = MaterialLocalizations.of(context);
-  if (localTimestamp.year == localNow.year &&
-      localTimestamp.month == localNow.month &&
-      localTimestamp.day == localNow.day) {
-    return material.formatTimeOfDay(
-      TimeOfDay.fromDateTime(localTimestamp),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-  }
-  return localTimestamp.year == localNow.year
-      ? material.formatShortMonthDay(localTimestamp)
-      : material.formatShortDate(localTimestamp);
-}
-
 class _GroupChatTitle extends StatelessWidget {
   const _GroupChatTitle({required this.title, required this.favorited});
 
@@ -1344,7 +1323,7 @@ class _ChatListTileState extends State<ChatListTile>
     final timestamp = item.latestMessage?.timestamp;
     final timestampLabel = timestamp == null
         ? null
-        : _chatListTimestampLabel(context, timestamp, now);
+        : context.compactTimestamp(timestamp, now: now);
     final timestampCutoutSideGap = spacing.xs;
     final timestampSize = timestampLabel == null
         ? null

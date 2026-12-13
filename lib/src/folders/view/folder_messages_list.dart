@@ -167,7 +167,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                       collapseLongEmails: widget.collapseLongEmails,
                       timestampLabel: _folderTimestampLabel(
                         context,
-                        item.markedAt.toLocal(),
+                        context.displayTimeZone.display(item.markedAt),
                       ),
                       opening: widget.openingItems.contains(item.itemKey),
                       removing: state.isFolderActionLoading(

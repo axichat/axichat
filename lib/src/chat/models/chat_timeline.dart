@@ -250,17 +250,9 @@ bool chatTimelineItemsShouldChain(
   if (neighbor.authorId != current.authorId) {
     return false;
   }
-  final neighborDate = DateTime(
-    neighbor.createdAt.year,
-    neighbor.createdAt.month,
-    neighbor.createdAt.day,
-  );
-  final currentDate = DateTime(
-    current.createdAt.year,
-    current.createdAt.month,
-    current.createdAt.day,
-  );
-  if (neighborDate != currentDate) {
+  if (neighbor.createdAt.year != current.createdAt.year ||
+      neighbor.createdAt.month != current.createdAt.month ||
+      neighbor.createdAt.day != current.createdAt.day) {
     return false;
   }
   if (!current.emailVisualKind.requiresEmailBoundary &&

@@ -28,7 +28,7 @@ DateTime? shiftEndTimeWithStart({
   required DateTime? previousStart,
   required DateTime? previousEnd,
   required DateTime? nextStart,
-  CalendarDisplayTimeZone? timeZone,
+  DisplayTimeZone? timeZone,
   Duration fallbackDuration = calendarDefaultTaskDuration,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
@@ -59,7 +59,7 @@ DateTime? shiftEndTimeWithStart({
 DateTime? clampEndTime({
   required DateTime? start,
   required DateTime? end,
-  CalendarDisplayTimeZone? timeZone,
+  DisplayTimeZone? timeZone,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
   final DateTime? resolvedEnd = end;

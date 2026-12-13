@@ -71,18 +71,23 @@ extension CalendarTaskInstanceX on CalendarTask {
       preserveCivilDate: _recurrenceEndUsesCalendarDays,
       wallTimeExists: codec.recurrenceWallTimeValidator(this, collection),
     );
-    if (source == null) {
-      yield* candidates;
-      return;
-    }
-    final first = codec.resolveRecurrenceStart(this, source, collection)!;
+    final count = effectiveRecurrence.count;
+    var generated = _baseOccurrenceCount;
+    final first = source == null
+        ? null
+        : codec.resolveRecurrenceStart(this, source, collection)!;
     for (final wall in candidates) {
-      final instant = codec.resolveSchedulingDateTime(
-        source.copyWith(value: wall),
-        collection,
-      )!;
+      final instant = source == null
+          ? wall
+          : codec.resolveSchedulingDateTime(
+              source.copyWith(value: wall),
+              collection,
+            )!;
       if (instant.isAfter(rangeEnd)) break;
-      if (instant.isAfter(first)) yield instant;
+      if (first != null && !instant.isAfter(first)) continue;
+      if (count != null && generated >= count) break;
+      generated++;
+      yield instant;
     }
   }
 
@@ -384,6 +389,33 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
   }
 
+  bool includesRecurrenceDate(
+    CalendarDateTime date,
+    CalendarCollection? collection,
+  ) {
+    final source = _importedRuleStart(collection);
+    final start = _exceptionStart(date, source, collection);
+    if (start == null) return false;
+    final key = _ruleOccurrenceKey(start, source);
+    if (key == baseOccurrenceKeyIn(collection) ||
+        _exceptionKeys(collection, effectiveRecurrence.rDates).contains(key) ||
+        _exceptionKeys(collection, effectiveRecurrence.exDates).contains(key)) {
+      return true;
+    }
+    final until = _recurrenceUntilLimit(
+      effectiveRecurrence,
+      source: source,
+      collection: collection,
+    );
+    if (until != null && start.isAfter(until)) return false;
+    return _ruleStarts(
+      source: source,
+      collection: collection,
+      rangeStart: start.subtract(const Duration(microseconds: 1)),
+      rangeEnd: start.add(const Duration(microseconds: 1)),
+    ).any((candidate) => candidate.isAtSameMomentAs(start));
+  }
+
   DateTime? originalStartForOccurrenceKey(String key) =>
       _originalStartForKey(key);
 
@@ -558,18 +590,7 @@ extension CalendarTaskInstanceX on CalendarTask {
         rangeEnd: rangeLimit,
       );
 
-      var generatedCount = _baseOccurrenceCount;
       for (final DateTime next in generated) {
-        generatedCount += 1;
-
-        if (recurrence.count != null && generatedCount > recurrence.count!) {
-          break;
-        }
-
-        if (next.isAfter(rangeLimit)) {
-          break;
-        }
-
         final String occurrenceKey = _ruleOccurrenceKey(next, source);
         if (emittedKeys.contains(occurrenceKey)) {
           continue;
@@ -912,7 +933,6 @@ extension CalendarTaskInstanceX on CalendarTask {
       final latestCandidate = knownStart.add(maximumEarlierShift);
       if (latestCandidate.isBefore(rangeEnd)) rangeEnd = latestCandidate;
     }
-    var generatedCount = _baseOccurrenceCount;
     for (final DateTime originalStart in _ruleStarts(
       source: source,
       collection: collection,
@@ -924,10 +944,6 @@ extension CalendarTaskInstanceX on CalendarTask {
       ),
       rangeEnd: rangeEnd,
     )) {
-      generatedCount += 1;
-      if (recurrence.count case final int count when generatedCount > count) {
-        break;
-      }
       final String key = _ruleOccurrenceKey(originalStart, source);
       if (explicitKeys.add(key)) {
         final _OverrideResolution resolution = _resolveOccurrenceOverride(

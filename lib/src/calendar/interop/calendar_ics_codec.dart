@@ -3619,8 +3619,22 @@ void _writeTaskComponent(
       final String rruleValue = _formatRrule(recurrence);
       writer.writeProperty(_icsPropertyRrule, rruleValue, escapeText: false);
     }
+    final additions = [...recurrence.rDates];
+    for (final entry in task.resolvedOccurrenceOverrides.entries) {
+      if (entry.value.isCancelled == true || task.scheduledTime == null) {
+        continue;
+      }
+      final original =
+          entry.value.recurrenceId ??
+          _recurrenceIdFromOverrideKey(entry.key, task, collection);
+      if (original != null &&
+          !_containsDateTime(additions, original) &&
+          !task.includesRecurrenceDate(original, collection)) {
+        additions.add(original);
+      }
+    }
     _writeDateList(writer, _icsPropertyRdate, [
-      ...recurrence.rDates,
+      ...additions,
       if (replacedAnchor != null)
         CalendarDateTime(value: schedule.scheduledTime!.toUtc()),
     ]);

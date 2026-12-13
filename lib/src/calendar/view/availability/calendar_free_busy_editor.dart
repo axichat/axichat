@@ -633,13 +633,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     final int snappedMinutes =
         (minutesFromStart / _freeBusyMinutesPerStep).round() *
         _freeBusyMinutesPerStep;
-    final DateTime slot = DateTime(
-      dayStart.year,
-      dayStart.month,
-      dayStart.day,
-      snappedMinutes ~/ Duration.minutesPerHour,
-      snappedMinutes % Duration.minutesPerHour,
-    );
+    final DateTime slot = dayStart.add(Duration(minutes: snappedMinutes));
     final DateTime rangeStart = widget.rangeStart;
     final DateTime rangeEnd = widget.rangeEnd;
     final DateTime dayEnd = _endOfDay(dayStart, rangeEnd);
@@ -927,7 +921,10 @@ class _FreeBusyDayHeader extends StatelessWidget {
       color: calendarBorderDarkColor,
       width: calendarBorderStroke,
     );
-    final bool isToday = _isSameDay(date, DateTime.now());
+    final bool isToday = _isSameDay(
+      date,
+      context.displayTimeZone.display(DateTime.now()),
+    );
     final Color background = isToday
         ? calendarPrimaryColor.withValues(alpha: 0.12)
         : calendarBackgroundColor;
@@ -983,8 +980,8 @@ class _FreeBusyGridSurface extends StatelessWidget {
     final List<CalendarDayColumn> columnSpecs = columns
         .map((date) => CalendarDayColumn(date: date))
         .toList(growable: false);
-    final DateTime weekStart = _normalizeDay(columns.first);
-    final DateTime weekEnd = _normalizeDay(columns.last);
+    final DateTime weekStart = _startOfDay(columns.first);
+    final DateTime weekEnd = _startOfDay(columns.last);
     return SizedBox(
       width: width,
       height: height,
@@ -1636,11 +1633,9 @@ List<_FreeBusySegment> _splitByDay(List<_FreeBusySegment> segments) {
   for (final _FreeBusySegment segment in segments) {
     DateTime start = segment.start;
     final DateTime end = segment.end;
-    while (!_isSameDay(start.toLocal(), end.toLocal()) && start.isBefore(end)) {
-      final DateTime localDayEnd = _startOfDay(
-        start.toLocal(),
-      ).addCalendarDays(1);
-      final DateTime dayEnd = start.isUtc ? localDayEnd.toUtc() : localDayEnd;
+    while (!_isSameDay(start, end) && start.isBefore(end)) {
+      final DateTime dayEnd = _startOfDay(start).addCalendarDays(1);
+      if (!dayEnd.isBefore(end)) break;
       result.add(
         _FreeBusySegment(
           id: _freeBusySegmentIdGenerator.v4(),
@@ -1725,11 +1720,8 @@ List<_FreeBusyTileGeometry> _segmentGeometry({
     if (!segment.end.isAfter(dayStart) || !segment.start.isBefore(dayEnd)) {
       continue;
     }
-    final DateTime clippedStart = _maxDateTime(
-      segment.start,
-      dayStart,
-    ).toLocal();
-    final DateTime clippedEnd = _minDateTime(segment.end, dayEnd).toLocal();
+    final DateTime clippedStart = _maxDateTime(segment.start, dayStart);
+    final DateTime clippedEnd = _minDateTime(segment.end, dayEnd);
     final Duration duration = clippedEnd.difference(clippedStart);
     if (duration.inMinutes <= 0) {
       continue;
@@ -1965,9 +1957,6 @@ class _FreeBusySheetSectionLabel extends StatelessWidget {
   }
 }
 
-DateTime _normalizeDay(DateTime value) =>
-    DateTime(value.year, value.month, value.day);
-
 bool _isSameDay(DateTime first, DateTime second) =>
     first.year == second.year &&
     first.month == second.month &&
@@ -1977,8 +1966,8 @@ List<DateTime> _resolveColumns(DateTime rangeStart, DateTime rangeEnd) {
   if (rangeEnd.isBefore(rangeStart)) {
     return const <DateTime>[];
   }
-  final DateTime start = _normalizeDay(rangeStart);
-  final DateTime end = _normalizeDay(rangeEnd);
+  final DateTime start = _startOfDay(rangeStart);
+  final DateTime end = _startOfDay(rangeEnd);
   final List<DateTime> columns = <DateTime>[];
   DateTime cursor = start;
   while (!cursor.isAfter(end)) {
@@ -2000,7 +1989,13 @@ String _dayLabel(BuildContext context, DateTime date) {
 }
 
 DateTime _startOfDay(DateTime value) {
-  return DateTime(value.year, value.month, value.day);
+  return value.copyWith(
+    hour: 0,
+    minute: 0,
+    second: 0,
+    millisecond: 0,
+    microsecond: 0,
+  );
 }
 
 DateTime _endOfDay(DateTime value, DateTime rangeEnd) {
@@ -2026,7 +2021,12 @@ DateTime _snapToStep(DateTime value) {
   const int stepMinutes = _freeBusyMinutesPerStep;
   final int minutes = value.minute;
   final int snapped = (minutes / stepMinutes).round() * stepMinutes;
-  return DateTime(value.year, value.month, value.day, value.hour, snapped);
+  return value.copyWith(
+    minute: snapped,
+    second: 0,
+    millisecond: 0,
+    microsecond: 0,
+  );
 }
 
 CalendarFreeBusyType _sanitizeType(CalendarFreeBusyType type) {

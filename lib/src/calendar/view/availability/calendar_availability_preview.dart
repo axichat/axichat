@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/view/availability/calendar_free_busy_style.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -31,6 +32,7 @@ class CalendarAvailabilityPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<_AvailabilityPreviewInterval> intervals = _intervalPreviewFor(
       overlay.intervals,
+      context.displayTimeZone,
     );
     final _IntervalPreviewResult preview = _limitIntervalPreview(
       intervals,
@@ -151,6 +153,7 @@ _IntervalPreviewResult _limitIntervalPreview(
 
 List<_AvailabilityPreviewInterval> _intervalPreviewFor(
   List<CalendarFreeBusyInterval> intervals,
+  DisplayTimeZone zone,
 ) {
   if (intervals.isEmpty) {
     return const <_AvailabilityPreviewInterval>[];
@@ -159,8 +162,8 @@ List<_AvailabilityPreviewInterval> _intervalPreviewFor(
     ..sort((a, b) => a.start.value.compareTo(b.start.value));
   final merged = <_AvailabilityPreviewInterval>[];
   for (final CalendarFreeBusyInterval interval in sorted) {
-    final DateTime start = interval.start.value;
-    final DateTime end = interval.end.value;
+    final DateTime start = interval.start.displayIn(zone);
+    final DateTime end = interval.end.displayIn(zone);
     if (merged.isEmpty) {
       merged.add(
         _AvailabilityPreviewInterval(

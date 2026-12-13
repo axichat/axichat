@@ -40,7 +40,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 part 'accessibility_menu_state.dart';
 
 extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
-  String label(AppLocalizations l10n) => switch (this) {
+  String label(AppLocalizations l10n, BuildContext context) => switch (this) {
     AccessibilityChatStatusIncomingMessage(
       :final sender,
       :final isSelf,
@@ -48,7 +48,7 @@ extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
     ) =>
       l10n.accessibilityIncomingMessageStatus(
         _accessibilitySenderLabel(l10n, isSelf, sender),
-        _formatAccessibilityTimestamp(l10n, timestamp),
+        _formatTimestamp(context, timestamp),
       ),
   };
 }
@@ -62,14 +62,6 @@ String _accessibilitySenderLabel(
   false => sender?.localizedDisplayName(l10n) ?? l10n.unknownSenderTitle,
   null => l10n.unknownSenderTitle,
 };
-
-String _formatAccessibilityTimestamp(
-  AppLocalizations l10n,
-  DateTime? timestamp,
-) {
-  final safe = timestamp ?? DateTime.now();
-  return DateFormat.yMMMd(l10n.localeName).add_jm().format(safe);
-}
 
 String _stepLabelFor(BuildContext context, _AccessibilityStepEntry entry) {
   final l10n = context.l10n;
@@ -160,7 +152,7 @@ String? _actionErrorLabel(
 String? _chatStatusLabel(
   BuildContext context,
   AccessibilityChatStatus? status,
-) => status?.label(context.l10n);
+) => status?.label(context.l10n, context);
 
 List<AccessibilityMenuSection> _sectionsFor(
   BuildContext context,
@@ -701,7 +693,7 @@ AccessibilityContact _contactFor(
 
 String _formatTimestamp(BuildContext context, DateTime? timestamp) {
   final l10n = context.l10n;
-  final safe = timestamp ?? DateTime.now();
+  final safe = context.displayTimeZone.display(timestamp ?? DateTime.now());
   return DateFormat.yMMMd(l10n.localeName).add_jm().format(safe);
 }
 

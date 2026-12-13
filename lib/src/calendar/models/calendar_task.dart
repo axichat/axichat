@@ -605,7 +605,7 @@ extension CalendarTaskExtensions on CalendarTask {
 
   bool get hasFloatingDeadline => _isCivilDateProperty('DUE');
 
-  CalendarTask inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+  CalendarTask inDisplayTimeZone(DisplayTimeZone zone) {
     final start = scheduledTime;
     final end = endDate;
     final due = deadline;

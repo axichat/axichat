@@ -20,7 +20,7 @@ class DraftModifiedTime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final local = timestamp.toLocal();
+    final local = context.displayTimeZone.display(timestamp);
     final material = MaterialLocalizations.of(context);
     final date = material.formatShortDate(local);
     final time = material.formatTimeOfDay(
@@ -47,7 +47,7 @@ class DraftModifiedTime extends StatelessWidget {
                   final textScaler = MediaQuery.textScalerOf(context);
                   final textDirection = Directionality.of(context);
                   final compactDate = material.formatCompactDate(local);
-                  final now = DateTime.now();
+                  final now = context.displayTimeZone.display(DateTime.now());
                   final shortDate = local.year == now.year
                       ? material.formatShortMonthDay(local)
                       : compactDate;

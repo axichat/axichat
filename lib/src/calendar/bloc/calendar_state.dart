@@ -115,8 +115,7 @@ abstract class CalendarState with _$CalendarState {
     CalendarFailure? error,
     @Default(CalendarView.week) CalendarView viewMode,
     required DateTime selectedDate,
-    @Default(CalendarDisplayTimeZone.device())
-    CalendarDisplayTimeZone displayTimeZone,
+    @Default(DisplayTimeZone.device()) DisplayTimeZone displayTimeZone,
     int? selectedDayIndex,
     List<CalendarTask>? dueReminders,
     CalendarTask? nextTask,
@@ -161,11 +160,11 @@ abstract class CalendarState with _$CalendarState {
   }) = _CalendarState;
 
   factory CalendarState.initial({
-    CalendarDisplayTimeZone displayTimeZone =
-        const CalendarDisplayTimeZone.device(),
+    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   }) {
     final today = displayTimeZone.display(demoNow());
     return CalendarState(
+      displayTimeZone: displayTimeZone,
       model: CalendarModel.empty(),
       selectedDate: DateTime(today.year, today.month, today.day),
     );
@@ -477,14 +476,11 @@ extension CalendarStateExtensions on CalendarState {
 
   DateTime get displayNow => displayTimeZone.display(demoNow());
 
-  CalendarTask displayTask(
-    CalendarTask task, {
-    CalendarDisplayTimeZone? zone,
-  }) => model
+  CalendarTask displayTask(CalendarTask task, {DisplayTimeZone? zone}) => model
       .resolveTaskSchedule(task)
       .inDisplayTimeZone(zone ?? displayTimeZone);
 
-  CalendarState inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+  CalendarState inDisplayTimeZone(DisplayTimeZone zone) {
     if (zone.followsDevice) return copyWith(displayTimeZone: zone);
     final first = switch (viewMode) {
       CalendarView.day => DateTime(
@@ -517,7 +513,7 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<CalendarTask> tasksInRange(DateTime rangeStart, DateTime rangeEnd) {
-    const device = CalendarDisplayTimeZone.device();
+    const device = DisplayTimeZone.device();
     final localStart = device.wallTime(rangeStart);
     final localEnd = device.wallTime(rangeEnd);
     final zonedStart = displayTimeZone.wallTime(rangeStart);

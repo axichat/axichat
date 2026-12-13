@@ -48,6 +48,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/app_language.dart';
+import 'package:axichat/src/common/display_time_zone.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:axichat/src/service_advisory/service_advisory_service.dart';
@@ -630,7 +631,7 @@ class _AxichatState extends State<Axichat> {
                           initialDisplayTimeZone: context
                               .read<SettingsCubit>()
                               .state
-                              .calendarDisplayTimeZone,
+                              .displayTimeZone,
                           storage: widget._storageManager.guestStorage!,
                           reminderController: _reminderController,
                         )..add(const CalendarStarted()),
@@ -810,6 +811,7 @@ class MaterialAxichat extends StatefulWidget {
 }
 
 class _MaterialAxichatState extends State<MaterialAxichat> {
+  final _deviceClock = ValueNotifier<DateTime>(DateTime.now());
   static final Logger _exitLogger = Logger('AppExit');
   static const Duration _exitCleanupTimeout = Duration(seconds: 8);
   static const ChatNeutrals _chatNeutrals = ChatNeutrals();
@@ -892,6 +894,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     if (notificationTapSubscription != null) {
       unawaited(notificationTapSubscription.cancel());
     }
+    _deviceClock.dispose();
     _lifecycleListener.dispose();
     AndroidMessagingRuntime.instance.activityAttached.removeListener(
       _handleActivityAttachment,
@@ -1575,12 +1578,19 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           },
         );
 
-        return ScaffoldMessenger(child: app);
+        return ScaffoldMessenger(
+          child: _DisplayClock(
+            zone: state.displayTimeZone,
+            notifier: state.displayTimeZone.followsDevice ? _deviceClock : null,
+            child: app,
+          ),
+        );
       },
     );
   }
 
   void _handleLifecycleResume() {
+    _deviceClock.value = DateTime.now();
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return;
     _restoreAndroidSystemUi();
     unawaited(context.read<HostedAccountService>().refresh());
@@ -2079,7 +2089,57 @@ class _AxiMotionPreferenceData extends InheritedWidget {
   }
 }
 
+class _DisplayClock extends InheritedNotifier<ValueNotifier<DateTime>> {
+  const _DisplayClock({
+    required this.zone,
+    required super.notifier,
+    required super.child,
+  });
+
+  final DisplayTimeZone zone;
+
+  @override
+  bool updateShouldNotify(_DisplayClock oldWidget) => zone != oldWidget.zone;
+}
+
 extension ThemeExtension on BuildContext {
+  DisplayTimeZone get displayTimeZone =>
+      dependOnInheritedWidgetOfExactType<_DisplayClock>()?.zone ??
+      watch<SettingsCubit?>()?.state.displayTimeZone ??
+      const DisplayTimeZone.device();
+
+  String compactTimestamp(DateTime timestamp, {DateTime? now}) {
+    final localTimestamp = displayTimeZone.display(timestamp);
+    final localNow = displayTimeZone.display(now ?? DateTime.now());
+    final material = MaterialLocalizations.of(this);
+    if (localTimestamp.year == localNow.year &&
+        localTimestamp.month == localNow.month &&
+        localTimestamp.day == localNow.day) {
+      return material.formatTimeOfDay(
+        TimeOfDay.fromDateTime(localTimestamp),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(this),
+      );
+    }
+    return localTimestamp.year == localNow.year
+        ? material.formatShortMonthDay(localTimestamp)
+        : material.formatShortDate(localTimestamp);
+  }
+
+  String formatTimestamp(DateTime instant, {bool showOffset = false}) {
+    final value = displayTimeZone.display(instant);
+    final material = MaterialLocalizations.of(this);
+    final time = material.formatTimeOfDay(
+      TimeOfDay.fromDateTime(value),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(this),
+    );
+    return l10n.commonDateTimeLabel(
+      material.formatMediumDate(value),
+      showOffset
+          ? '$time (${DisplayTimeZone.formatOffset(value.timeZoneOffset)})'
+          : time,
+    );
+  }
+
   ThemeData get materialTheme => Theme.of(this);
 
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;

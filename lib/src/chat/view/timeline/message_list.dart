@@ -1006,32 +1006,7 @@ bool _shouldShowChatTimelineDateSeparator(
   if (previousItem == null) {
     return true;
   }
-  switch (messageListOptions.separatorFrequency) {
-    case SeparatorFrequency.days:
-      final previousDate = DateTime(
-        previousItem.createdAt.year,
-        previousItem.createdAt.month,
-        previousItem.createdAt.day,
-      );
-      final messageDate = DateTime(
-        item.createdAt.year,
-        item.createdAt.month,
-        item.createdAt.day,
-      );
-      return previousDate.difference(messageDate).inDays.abs() > 0;
-    case SeparatorFrequency.hours:
-      final previousDate = DateTime(
-        previousItem.createdAt.year,
-        previousItem.createdAt.month,
-        previousItem.createdAt.day,
-        previousItem.createdAt.hour,
-      );
-      final messageDate = DateTime(
-        item.createdAt.year,
-        item.createdAt.month,
-        item.createdAt.day,
-        item.createdAt.hour,
-      );
-      return previousDate.difference(messageDate).inHours.abs() > 0;
-  }
+  return !DateUtils.isSameDay(previousItem.createdAt, item.createdAt) ||
+      (messageListOptions.separatorFrequency == SeparatorFrequency.hours &&
+          previousItem.createdAt.hour != item.createdAt.hour);
 }

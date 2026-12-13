@@ -571,7 +571,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
             final l10n = context.l10n;
             final groups = context.watch<EmailMessageRecipientsCubit>().groups;
             final material = MaterialLocalizations.of(context);
-            final timestamp = view.message.timestamp?.toLocal();
+            final timestamp = context.displayTimeZone.displayOptional(
+              view.message.timestamp,
+            );
             final entries = <(String, String)>[
               (l10n.chatMessageDetailsSenderLabel, view.message.senderJid),
               if (!view.message.isFromAccount(view.chat.accountJid))
@@ -773,7 +775,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                                 Text(
                                   MaterialLocalizations.of(
                                     context,
-                                  ).formatFullDate(timestamp.toLocal()),
+                                  ).formatFullDate(
+                                    context.displayTimeZone.display(timestamp),
+                                  ),
                                   style: context.textTheme.metadata,
                                 ),
                               if (view.message.providerSpam)

@@ -81,8 +81,7 @@ abstract class BaseCalendarBloc
     CalendarTransferService transferService = const CalendarTransferService(),
     String? reminderAccountAddress,
     DateTime Function()? now,
-    CalendarDisplayTimeZone initialDisplayTimeZone =
-        const CalendarDisplayTimeZone.device(),
+    DisplayTimeZone initialDisplayTimeZone = const DisplayTimeZone.device(),
   }) : _reminderController = reminderController,
        _reminderService = reminderService,
        _transferService = transferService,
@@ -2982,7 +2981,10 @@ abstract class BaseCalendarBloc
         ).copyWith(modifiedAt: now);
         existingIds.add(next.id);
       }
-      final updatedModel = state.model.replaceTasks(additions);
+      final updatedModel = state.model.importTasks(
+        additions,
+        event.sourceCollection,
+      );
       emitModel(
         updatedModel,
         emit,
@@ -3500,57 +3502,37 @@ abstract class BaseCalendarBloc
 
     final updates = <String, CalendarTask>{};
     final now = _now();
-    final RecurrenceRule? normalizedRecurrence =
-        (event.recurrence == null || event.recurrence!.isNone)
-        ? null
-        : event.recurrence;
-    final Set<String> processedBaseIds = <String>{};
-
-    bool recurrenceMatches(CalendarTask task) {
-      final RecurrenceRule? current =
-          (task.recurrence == null || task.recurrence!.isNone)
-          ? null
-          : task.recurrence;
-      if (current == null && normalizedRecurrence == null) {
-        return true;
-      }
-      if (current != null && normalizedRecurrence != null) {
-        return current == normalizedRecurrence;
-      }
-      return false;
-    }
-
-    void queueUpdate(String taskId, CalendarTask task) {
-      if (recurrenceMatches(task)) {
-        return;
-      }
-      updates[taskId] = task.copyWith(
-        recurrence: normalizedRecurrence,
-        occurrenceOverrides: const {},
+    const codec = CalendarIcsCodec();
+    for (final id in state.selectedTaskIds.map(baseTaskIdFrom).toSet()) {
+      final task = state.model.tasks[id];
+      if (task == null) continue;
+      final rules = event.rulesByTaskId;
+      if (rules != null && !rules.containsKey(id)) continue;
+      final rule = _normalizeRecurrence(
+        rules == null ? event.recurrence : rules[id],
+      );
+      if (rule == _normalizeRecurrence(task.recurrence)) continue;
+      var updated = task.copyWith(
+        recurrence: rule,
+        occurrenceOverrides: rule == null ? const {} : task.occurrenceOverrides,
         modifiedAt: now,
       );
-    }
-
-    for (final id in state.selectedTaskIds) {
-      final CalendarTask? direct = state.model.tasks[id];
-      if (direct != null) {
-        processedBaseIds.add(direct.id);
-        queueUpdate(direct.id, direct);
-        continue;
+      if (rule != null &&
+          !task.hasRecurrenceData &&
+          !task.hasFloatingSchedule &&
+          task.scheduledTime != null &&
+          event.timeZone != null &&
+          codec.schedulingTaskStart(task, state.model.collection)?.tzid ==
+              null) {
+        updated = codec
+            .withNewTaskSchedule(
+              updated,
+              recurrenceTimeZone: event.timeZone,
+              collection: state.model.collection,
+            )
+            .copyWith(deadline: task.deadline);
       }
-
-      final String baseId = baseTaskIdFrom(id);
-      if (baseId.isEmpty || processedBaseIds.contains(baseId)) {
-        continue;
-      }
-
-      processedBaseIds.add(baseId);
-      final CalendarTask? baseTask = state.model.tasks[baseId];
-      if (baseTask == null) {
-        continue;
-      }
-
-      queueUpdate(baseId, baseTask);
+      updates[id] = updated;
     }
 
     if (updates.isEmpty) {

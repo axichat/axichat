@@ -470,7 +470,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               ),
             ),
             _SettingsControlRow(
-              title: context.l10n.calendarTimeZoneSetting,
+              title: context.l10n.meetingTimeZoneLabel,
               state: state,
               settingId: GlobalSettingId.calendarTimeZone,
               chats: chatItems,
@@ -479,7 +479,7 @@ class _SettingsControlsState extends State<SettingsControls> {
               trailing: AxiButton.outline(
                 onPressed: () => showCalendarTimeZonePreference(
                   context,
-                  date: DateTime.now(),
+                  date: state.displayTimeZone.display(DateTime.now()),
                 ),
                 child: Text(
                   state.calendarTimeZoneId?.replaceAll('_', ' ') ??

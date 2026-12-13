@@ -243,28 +243,24 @@ class CalendarTransferService {
                 .map((task) => task.id)
                 .toList(growable: false),
           );
+    final definitions = const CalendarIcsCodec().taskTimeZones(
+      exportedTasks,
+      sourceCollection,
+    );
     final DateTime now = DateTime.now();
     final CalendarModel model = CalendarModel(
       tasks: mapped,
       criticalPaths: exportedPath == null
           ? const <String, CalendarCriticalPath>{}
           : <String, CalendarCriticalPath>{exportedPath.id: exportedPath},
-      collection: switch ((exportedPath, sourceCollection)) {
-        (final path?, _) => CalendarCollection(
-          id: path.id,
-          name: path.name,
-          version: '2.0',
-          timeZones: sourceCollection?.timeZones ?? const [],
-        ),
-        (null, final source?) when source.timeZones.isNotEmpty =>
-          CalendarCollection(
-            id: source.id,
-            name: '',
-            version: '2.0',
-            timeZones: source.timeZones,
-          ),
-        _ => null,
-      },
+      collection: exportedPath == null
+          ? definitions
+          : CalendarCollection(
+              id: exportedPath.id,
+              name: exportedPath.name,
+              version: '2.0',
+              timeZones: definitions?.timeZones ?? const [],
+            ),
       lastModified: now,
       checksum: '',
     );

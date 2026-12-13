@@ -1408,7 +1408,7 @@ class MeetingOccurrence {
     );
   }
 
-  MeetingOccurrence inDisplayTimeZone(CalendarDisplayTimeZone zone) {
+  MeetingOccurrence inDisplayTimeZone(DisplayTimeZone zone) {
     if (zone.followsDevice || isAllDay || isFloating) return this;
     return MeetingOccurrence(
       details: details,
@@ -1427,8 +1427,7 @@ class MeetingOccurrence {
 
   bool occursOn(
     DateTime date, {
-    CalendarDisplayTimeZone displayTimeZone =
-        const CalendarDisplayTimeZone.device(),
+    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   }) {
     final DateTime dayStart = DateTime(date.year, date.month, date.day);
     if (isAllDay) {
@@ -1436,9 +1435,7 @@ class MeetingOccurrence {
       final DateTime lastDay = DateTime(end.year, end.month, end.day);
       return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
     }
-    final zone = isFloating
-        ? const CalendarDisplayTimeZone.device()
-        : displayTimeZone;
+    final zone = isFloating ? const DisplayTimeZone.device() : displayTimeZone;
     final startOfDay = zone.wallTime(dayStart);
     final dayEnd = zone.wallTime(dayStart.addCalendarDays(1));
     if (end.isAtSameMomentAs(start)) {

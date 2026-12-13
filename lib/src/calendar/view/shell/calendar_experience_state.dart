@@ -71,7 +71,6 @@ abstract class CalendarExperienceState<
   CalendarTaskFocusRequest? _taskFocusRequest;
   final AxiPopoverController _quickAddController = AxiPopoverController();
   final ValueNotifier<bool> _quickAddOwnerActive = ValueNotifier(true);
-  late final AppLifecycleListener _clockLifecycle;
   DateTime? _quickAddTime;
   Offset? _quickAddPosition;
 
@@ -138,7 +137,6 @@ abstract class CalendarExperienceState<
   @override
   void initState() {
     super.initState();
-    _clockLifecycle = AppLifecycleListener(onResume: () => setState(() {}));
     _quickAddOwnerActive.value = quickAddOwnerActive;
     _mobileTabController = TabController(length: 2, vsync: this);
     _tasksTabPulseController = AnimationController(
@@ -163,7 +161,6 @@ abstract class CalendarExperienceState<
 
   @override
   void dispose() {
-    _clockLifecycle.dispose();
     _quickAddOwnerActive.value = false;
     _quickAddOwnerActive.dispose();
     _offGridDragController?.setRegionActive(
@@ -216,10 +213,7 @@ abstract class CalendarExperienceState<
         _handleFocusedCriticalPathNoticeStateChanged(state);
       },
       builder: (context, calendarState) {
-        final zone = context
-            .watch<SettingsCubit>()
-            .state
-            .calendarDisplayTimeZone;
+        final zone = context.displayTimeZone;
         final state = calendarState.inDisplayTimeZone(zone);
         final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
         final MediaQueryData mediaQuery = MediaQuery.of(context);
@@ -619,7 +613,7 @@ abstract class CalendarExperienceState<
   }
 
   void _showQuickAddMeeting(DateTime time) {
-    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit>().state.displayTimeZone;
     showMeetingQuickAddModal(
       calendarModalContext,
       seed: MeetingEditorSeed(
@@ -633,7 +627,7 @@ abstract class CalendarExperienceState<
   }
 
   void _onTaskDragEnd(CalendarTask task, DateTime newTime) {
-    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit>().state.displayTimeZone;
     final floating = task.hasFloatingSchedule;
     final end = task.endDate;
     final CalendarTask normalized = task
@@ -647,7 +641,7 @@ abstract class CalendarExperienceState<
   }
 
   void _showQuickAddTask(DateTime prefilledTime) {
-    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit>().state.displayTimeZone;
     final LocationAutocompleteHelper helper =
         LocationAutocompleteHelper.fromState(calendarBloc.state);
     showQuickAddModal(
@@ -740,7 +734,7 @@ abstract class CalendarExperienceState<
   void _focusCalendarTask(CalendarTask task) {
     final target = calendarBloc.state.model.resolveTaskInstance(task.id);
     if (target == null) return;
-    final zone = context.read<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit>().state.displayTimeZone;
     final anchor = calendarBloc.state
         .copyWith(displayTimeZone: zone)
         .displayTask(target)
@@ -1128,11 +1122,9 @@ abstract class CalendarExperienceState<
   }
 
   void _handleKeyboardJumpToToday(CalendarState state) {
-    final today = context
-        .read<SettingsCubit>()
-        .state
-        .calendarDisplayTimeZone
-        .display(DateTime.now());
+    final today = context.read<SettingsCubit>().state.displayTimeZone.display(
+      DateTime.now(),
+    );
     calendarBloc.add(
       CalendarEvent.dateSelected(date: DateUtils.dateOnly(today)),
     );

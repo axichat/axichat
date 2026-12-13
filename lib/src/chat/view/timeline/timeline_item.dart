@@ -156,8 +156,12 @@ class _RelatedChatHistorySource extends StatelessWidget {
         for (var index = 0; index < source.messages.length; index++) ...[
           if (index == 0 ||
               !DateUtils.isSameDay(
-                source.messages[index - 1].timestamp.toLocal(),
-                source.messages[index].timestamp.toLocal(),
+                context.displayTimeZone.display(
+                  source.messages[index - 1].timestamp,
+                ),
+                context.displayTimeZone.display(
+                  source.messages[index].timestamp,
+                ),
               ))
             Padding(
               padding: EdgeInsets.only(
@@ -167,9 +171,11 @@ class _RelatedChatHistorySource extends StatelessWidget {
               ),
               child: AxiSelectionArea(
                 child: Text(
-                  intl.DateFormat.yMMMd(
-                    context.l10n.localeName,
-                  ).format(source.messages[index].timestamp.toLocal()),
+                  intl.DateFormat.yMMMd(context.l10n.localeName).format(
+                    context.displayTimeZone.display(
+                      source.messages[index].timestamp,
+                    ),
+                  ),
                   style: context.textTheme.metadata,
                 ),
               ),
@@ -231,7 +237,9 @@ class _RelatedChatHistoryMessage extends StatelessWidget {
         ? peerDisplayName!.trim()
         : message.senderJid;
     final timestamp = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(message.timestamp.toLocal()),
+      TimeOfDay.fromDateTime(
+        context.displayTimeZone.display(message.timestamp),
+      ),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
     return AxiListButton(

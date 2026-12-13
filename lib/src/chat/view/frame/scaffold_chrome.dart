@@ -106,7 +106,7 @@ class _ChatCalendarScope extends StatelessWidget {
         initialDisplayTimeZone: context
             .read<SettingsCubit>()
             .state
-            .calendarDisplayTimeZone,
+            .displayTimeZone,
         chatId: currentChat.chatId,
         storage: currentStorage,
         xmppService: xmppService,

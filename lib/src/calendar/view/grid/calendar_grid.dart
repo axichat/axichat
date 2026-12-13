@@ -2505,7 +2505,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   CalendarTask? _resolveResizeTimes(CalendarTask task) {
     final zone = task.hasFloatingSchedule
-        ? const CalendarDisplayTimeZone.device()
+        ? const DisplayTimeZone.device()
         : widget.state.displayTimeZone;
     final clock = task.scheduledTime;
     final endClock = task.effectiveEndDate;
@@ -2849,7 +2849,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       final start = task.scheduledTime;
       if (start == null) continue;
       final zone = task.hasFloatingSchedule
-          ? const CalendarDisplayTimeZone.device()
+          ? const DisplayTimeZone.device()
           : state.displayTimeZone;
       final movedStart = zone.resolveSlot(
         start.copyWith(isUtc: true).add(delta),
@@ -2902,7 +2902,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         final span = meeting.end
             .copyWith(isUtc: true)
             .difference(meeting.start.copyWith(isUtc: true));
-        newEnd = const CalendarDisplayTimeZone.device().resolveSlot(
+        newEnd = const DisplayTimeZone.device().resolveSlot(
           dropTime.copyWith(isUtc: true).add(span),
         );
       } else {

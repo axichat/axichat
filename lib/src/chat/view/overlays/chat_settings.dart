@@ -442,7 +442,9 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final capabilities = widget.capabilities;
-    final capabilitiesResolvedAt = capabilities?.capabilitiesResolvedAt;
+    final capabilitiesResolvedAt = context.displayTimeZone.displayOptional(
+      capabilities?.capabilitiesResolvedAt,
+    );
     final String subtitle = capabilitiesResolvedAt == null
         ? l10n.commonUnknownLabel
         : l10n.chatSettingsCapabilitiesUpdated(

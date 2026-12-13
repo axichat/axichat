@@ -195,7 +195,7 @@ class MeetingEditorSeed {
       return zone == null
           ? CalendarDateTime(value: start)
           : CalendarDateTime(
-              value: CalendarDisplayTimeZone.named(
+              value: DisplayTimeZone.named(
                 zone,
               )!.display(start).copyWith(isUtc: true),
               tzid: zone,
@@ -1956,8 +1956,8 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
                 valueListenable: widget.timeZoneController,
                 builder: (context, value, child) => CalendarDateInputClock(
                   timeZone:
-                      CalendarDisplayTimeZone.named(value.text.trim()) ??
-                      CalendarDisplayTimeZone.named(tz.UTC.name)!,
+                      DisplayTimeZone.named(value.text.trim()) ??
+                      DisplayTimeZone.named(tz.UTC.name)!,
                   child: child!,
                 ),
                 child: ScheduleRangeFields(

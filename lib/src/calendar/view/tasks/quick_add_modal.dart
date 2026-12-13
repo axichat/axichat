@@ -46,7 +46,7 @@ enum QuickAddModalSurface { dialog, bottomSheet }
 class QuickAddModal extends StatefulWidget {
   final DateTime? prefilledDateTime;
   final DateTime? prefilledInstant;
-  final CalendarDisplayTimeZone displayTimeZone;
+  final DisplayTimeZone displayTimeZone;
   final String? prefilledText;
   final VoidCallback? onDismiss;
   final Future<CalendarTaskCreationResult> Function(
@@ -63,7 +63,7 @@ class QuickAddModal extends StatefulWidget {
     super.key,
     this.prefilledDateTime,
     this.prefilledInstant,
-    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
+    this.displayTimeZone = const DisplayTimeZone.device(),
     this.prefilledText,
     this.onDismiss,
     required this.onTaskAdded,
@@ -380,41 +380,22 @@ class _QuickAddModalState extends State<QuickAddModal> {
           wallTime: scheduledTime,
         );
         if (!mounted || id == null) return;
-        scheduleZone = CalendarDisplayTimeZone.named(id)!;
+        scheduleZone = DisplayTimeZone.named(id)!;
       }
       final recurrence = scheduledTime == null
           ? null
           : _formController.buildRecurrence(
               recurrenceTimeZone: scheduleZone.id,
             );
-      final seed = widget.prefilledInstant;
-      final endSeed = seed?.add(calendarDefaultTaskDuration);
-      final endTime = _formController.endTime;
-      final start = scheduleZone.resolveSlot(
-        scheduledTime,
-        preferredInstant:
-            seed != null && scheduledTime?.isAtSameMomentAs(seed) == true
-            ? seed
-            : null,
+      final schedule = _formController.resolveSchedule(
+        scheduleZone,
+        seed: widget.prefilledInstant,
       );
-      final end = scheduleZone.resolveSlot(
-        endTime,
-        preferredInstant:
-            endSeed != null && endTime?.isAtSameMomentAs(endSeed) == true
-            ? endSeed
-            : null,
-      );
-      final deadline = scheduleZone.resolveSlot(_formController.deadline);
-      if ((scheduledTime != null && start == null) ||
-          (endTime != null && end == null) ||
-          (_formController.deadline != null && deadline == null) ||
-          (start != null && end != null && !end.isAfter(start))) {
+      if (schedule == null) {
         _setFormError(context.l10n.calendarTimeZoneInvalidSlot);
         return;
       }
-      final duration = start == null
-          ? null
-          : end?.difference(start) ?? calendarDefaultTaskDuration;
+      final (:start, :end, :deadline, :duration) = schedule;
       final List<String>? categories = resolveCategoryOverride(
         base: null,
         categories: _formController.categories,
@@ -830,7 +811,9 @@ class _QuickAddModalContent extends StatelessWidget {
                           fallbackWeekday:
                               formController.startTime?.weekday ??
                               fallbackDate?.weekday ??
-                              DateTime.now().weekday,
+                              CalendarDateInputClock.of(
+                                context,
+                              ).display(DateTime.now()).weekday,
                           chipSpacing: spacing.s,
                           chipRunSpacing: spacing.s,
                           weekdaySpacing: spacing.m,
@@ -1127,8 +1110,7 @@ Future<void> showQuickAddModal({
   required BuildContext context,
   DateTime? prefilledDateTime,
   DateTime? prefilledInstant,
-  CalendarDisplayTimeZone displayTimeZone =
-      const CalendarDisplayTimeZone.device(),
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   String? prefilledText,
   required Future<CalendarTaskCreationResult> Function(
     CalendarTask task,

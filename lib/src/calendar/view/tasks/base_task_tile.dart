@@ -96,7 +96,10 @@ abstract class BaseTaskTileState<
                 : ResponsiveHelper.spec(context);
             final EdgeInsets margin =
                 widget.marginOverride ?? _tileMargin(spec);
-            final CalendarTask task = widget.task;
+            final task = context.watch<T>().state.displayTask(
+              widget.task,
+              zone: context.displayTimeZone,
+            );
             final bool isReadOnly = widget.isReadOnly;
             final Color taskColor = _getTaskColor(task);
             final Color statusColor = _getStatusColor(context);
@@ -113,7 +116,7 @@ abstract class BaseTaskTileState<
                 ? FontWeight.bold
                 : null;
             void handleEdit() {
-              showEditTaskInput(context, task);
+              showEditTaskInput(context, widget.task);
             }
 
             void handleDelete() {

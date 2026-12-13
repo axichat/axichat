@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
@@ -135,8 +136,12 @@ class _CalendarAvailabilityShareViewerScreenState
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final share = widget.share;
-    final DateTime rangeStart = share.overlay.rangeStart.value;
-    final DateTime rangeEnd = share.overlay.rangeEnd.value;
+    final DateTime rangeStart = share.overlay.rangeStart.displayIn(
+      context.displayTimeZone,
+    );
+    final DateTime rangeEnd = share.overlay.rangeEnd.displayIn(
+      context.displayTimeZone,
+    );
     final String ownerLabel = _resolveOwnerLabel(
       l10n: l10n,
       overrideLabel: widget.ownerLabel,
@@ -511,17 +516,29 @@ class _AvailabilityViewerGridContent extends StatelessWidget {
             ? constraints.maxHeight
             : _freeBusyGridFallbackHeight;
         return CalendarFreeBusyEditor.preview(
-          rangeStart: overlay.rangeStart.value,
-          rangeEnd: overlay.rangeEnd.value,
-          intervals: intervals,
-          tzid: overlay.rangeStart.tzid,
+          rangeStart: overlay.rangeStart.displayIn(context.displayTimeZone),
+          rangeEnd: overlay.rangeEnd.displayIn(context.displayTimeZone),
+          intervals: [
+            for (final interval in intervals)
+              interval.copyWith(
+                start: CalendarDateTime(
+                  value: interval.start.displayIn(context.displayTimeZone),
+                ),
+                end: CalendarDateTime(
+                  value: interval.end.displayIn(context.displayTimeZone),
+                ),
+              ),
+          ],
           onIntervalTapped: onRequest == null
               ? null
               : (interval) {
                   if (!interval.type.isBusyTentative) {
                     return;
                   }
-                  onRequest?.call(interval.start.value, interval.end.value);
+                  onRequest?.call(
+                    interval.start.value.toUtc(),
+                    interval.end.value.toUtc(),
+                  );
                 },
           segmentTitleBuilder: (type, start, end) => _formatTileTitle(
             type: type,

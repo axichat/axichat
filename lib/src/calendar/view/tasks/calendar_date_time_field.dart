@@ -29,13 +29,13 @@ class CalendarDateInputClock extends InheritedWidget {
     required super.child,
   });
 
-  final CalendarDisplayTimeZone timeZone;
+  final DisplayTimeZone timeZone;
 
-  static CalendarDisplayTimeZone of(BuildContext context) =>
+  static DisplayTimeZone of(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<CalendarDateInputClock>()
           ?.timeZone ??
-      const CalendarDisplayTimeZone.device();
+      context.displayTimeZone;
 
   @override
   bool updateShouldNotify(CalendarDateInputClock oldWidget) =>
@@ -129,6 +129,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   DateTime? _currentValue;
   DateTime? _initialValue;
+  late DisplayTimeZone _inputClock;
   late DateTime _visibleMonth;
   DateTime? _minDate;
   DateTime? _maxDate;
@@ -195,19 +196,16 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   void initState() {
     super.initState();
     _overlaySurfaces.attachFocusScope(_overlayFocusScope);
-    final base = widget.value ?? DateTime.now();
     _currentValue = widget.value;
-    _visibleMonth = _monthStart(base);
     _minDate = _normalizeMinDate(widget.minDate);
     _maxDate = _normalizeMaxDate(widget.maxDate);
-    _ensureVisibleMonthInRange();
   }
 
   @override
   void didUpdateWidget(covariant CalendarDateTimeField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value != oldWidget.value) {
-      final base = widget.value ?? DateTime.now();
+      final base = widget.value ?? _clockNow;
       _currentValue = widget.value;
       _visibleMonth = _monthStart(base);
     }
@@ -226,6 +224,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _inputClock = CalendarDateInputClock.of(context);
+    if (!_isOpen) {
+      _visibleMonth = _monthStart(widget.value ?? _clockNow);
+      _ensureVisibleMonthInRange();
+    }
     _cacheTapRegionGroup();
     syncAxiSurfaceRegistration(notify: false);
   }
@@ -293,13 +296,10 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     return _clockAt(date, base.hour, base.minute);
   }
 
-  DateTime get _clockNow =>
-      CalendarDateInputClock.of(context).display(DateTime.now());
+  DateTime get _clockNow => _inputClock.display(DateTime.now());
 
   DateTime _clockAt(DateTime date, int hour, int minute) {
-    final factory = CalendarDateInputClock.of(context).followsDevice
-        ? DateTime.new
-        : DateTime.utc;
+    final factory = _inputClock.followsDevice ? DateTime.new : DateTime.utc;
     return factory(date.year, date.month, date.day, hour, minute);
   }
 
@@ -405,7 +405,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 final DateTime? target = _initialValue;
                 setSheetState(() {
                   _currentValue = target;
-                  _visibleMonth = _monthStart(target ?? DateTime.now());
+                  _visibleMonth = _monthStart(target ?? _clockNow);
                   _ensureVisibleMonthInRange();
                 });
                 committed = true;
@@ -468,7 +468,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 onDaySelected: handleDaySelected,
                 onVisibleMonthChanged: updateVisibleMonth,
               );
-              final DateTime selectedTime = _currentValue ?? DateTime.now();
+              final DateTime selectedTime = _currentValue ?? _clockNow;
               final timeSelectors = _DeadlineTimeSelectors(
                 showTimeSelectors: widget.showTimeSelectors,
                 enabled: widget.enabled && widget.timeSelectionEnabled,
@@ -509,7 +509,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         setState(() {
           if (!committed) {
             _currentValue = widget.value;
-            _visibleMonth = _monthStart(widget.value ?? DateTime.now());
+            _visibleMonth = _monthStart(widget.value ?? _clockNow);
             _ensureVisibleMonthInRange();
           }
           _isBottomSheetOpen = false;
@@ -666,11 +666,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     if (!widget.showStatusColors || value == null) {
       return calendarBorderColor;
     }
+    final instant = _inputClock.resolveSlot(value);
+    if (instant == null) return calendarDangerColor;
     final now = DateTime.now();
-    if (value.isBefore(now)) {
+    if (instant.isBefore(now)) {
       return calendarDangerColor;
     }
-    if (value.isBefore(now.add(const Duration(days: 1)))) {
+    if (instant.isBefore(now.add(const Duration(days: 1)))) {
       return calendarWarningColor;
     }
     return calendarPrimaryColor;
@@ -693,13 +695,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     if (value == null) {
       return calendarTimeLabelColor;
     }
-    if (value.isBefore(DateTime.now())) {
-      return calendarDangerColor;
-    }
-    if (value.isBefore(DateTime.now().add(const Duration(days: 1)))) {
-      return calendarWarningColor;
-    }
-    return calendarPrimaryColor;
+    return _borderColor(value);
   }
 
   @override
@@ -852,7 +848,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           onDaySelected: _onDaySelected,
           onVisibleMonthChanged: _updateVisibleMonth,
         );
-        final DateTime selectedTime = _currentValue ?? DateTime.now();
+        final DateTime selectedTime = _currentValue ?? _clockNow;
         final timeSelectors = _DeadlineTimeSelectors(
           showTimeSelectors: widget.showTimeSelectors,
           enabled: widget.enabled && widget.timeSelectionEnabled,
@@ -951,17 +947,11 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   String _deadlineLabel(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final deadlineDate = DateTime(date.year, date.month, date.day);
-
-    if (deadlineDate == today) {
-      return context.l10n.calendarDeadlineDueToday;
-    }
-    if (deadlineDate == today.add(const Duration(days: 1))) {
-      return context.l10n.calendarDeadlineDueTomorrow;
-    }
-    return TimeFormatter.formatFriendlyDate(deadlineDate);
+    return switch (date.calendarDaysSince(_clockNow)) {
+      0 => context.l10n.calendarDeadlineDueToday,
+      1 => context.l10n.calendarDeadlineDueTomorrow,
+      _ => TimeFormatter.formatFriendlyDate(date),
+    };
   }
 
   String _monthLabel(DateTime date) {
@@ -1444,7 +1434,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     final month = widget.visibleMonth.month;
     final firstOfMonth = DateTime(year, month, 1);
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
-    final today = DateTime.now();
+    final today = CalendarDateInputClock.of(context).display(DateTime.now());
     final spacing = context.spacing;
     final EdgeInsets datePadding = context.designMode.isRefined
         ? EdgeInsets.zero

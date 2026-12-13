@@ -49,7 +49,7 @@ String? _resolveMetaText({
     }
   }
   if (timestamp != null) {
-    parts.add(TimeFormatter.formatFriendlyDateTime(l10n, timestamp.toLocal()));
+    parts.add(TimeFormatter.formatFriendlyDateTime(l10n, timestamp));
   }
   if (parts.isEmpty) return null;
   return parts.join(separator);
@@ -654,7 +654,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
       chat: chat,
       showChatLabel: showChatLabel,
       separator: metaSeparator,
-      timestamp: message.timestamp,
+      timestamp: context.displayTimeZone.displayOptional(message.timestamp),
       l10n: context.l10n,
     );
     return AttachmentGalleryTile(

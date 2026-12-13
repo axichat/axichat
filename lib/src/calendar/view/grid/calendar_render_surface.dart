@@ -229,7 +229,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
     required this.verticalScrollController,
     required this.minutesPerStep,
     required this.timeLabelInset,
-    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
+    this.displayTimeZone = const DisplayTimeZone.device(),
     this.collection,
     required this.timeTickInset,
     required this.interactionController,
@@ -259,7 +259,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
   final ScrollController verticalScrollController;
   final int minutesPerStep;
   final double timeLabelInset;
-  final CalendarDisplayTimeZone displayTimeZone;
+  final DisplayTimeZone displayTimeZone;
   final CalendarCollection? collection;
   final double timeTickInset;
   final TaskInteractionController interactionController;
@@ -503,8 +503,7 @@ class RenderCalendarSurface extends RenderBox
     required ScrollController verticalScrollController,
     required int minutesPerStep,
     required double timeLabelInset,
-    CalendarDisplayTimeZone displayTimeZone =
-        const CalendarDisplayTimeZone.device(),
+    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
     required double timeTickInset,
     required TaskInteractionController interactionController,
     CalendarCollection? collection,
@@ -549,7 +548,7 @@ class RenderCalendarSurface extends RenderBox
        _minuteLabelStyle = minuteLabelStyle,
        _dragPreview = dragPreview;
 
-  CalendarDisplayTimeZone _displayTimeZone;
+  DisplayTimeZone _displayTimeZone;
   CalendarCollection? _collection;
 
   set collection(CalendarCollection? value) {
@@ -558,7 +557,7 @@ class RenderCalendarSurface extends RenderBox
     markNeedsPaint();
   }
 
-  set displayTimeZone(CalendarDisplayTimeZone value) {
+  set displayTimeZone(DisplayTimeZone value) {
     if (_displayTimeZone == value) return;
     _displayTimeZone = value;
     markNeedsLayout();
@@ -1058,7 +1057,7 @@ class RenderCalendarSurface extends RenderBox
       snapToStep: false,
     );
     final zone = draggingTask.hasFloatingSchedule
-        ? const CalendarDisplayTimeZone.device()
+        ? const DisplayTimeZone.device()
         : _displayTimeZone;
     final effectiveStart = zone.resolveSlot(clock);
     if (effectiveStart == null) return null;

@@ -455,6 +455,7 @@ class _CalendarWidgetState
           ? null
           : (
               CalendarTask task, {
+              required CalendarTask visibleTask,
               Widget? metadata,
               Widget? trailing,
               bool requiresLongPress = false,
@@ -465,6 +466,7 @@ class _CalendarWidgetState
               key: ValueKey(task.id),
               sidebar: sidebarState,
               task: task,
+              visibleTask: visibleTask,
               metadata: metadata,
               trailing: trailing,
               requiresLongPress: requiresLongPress,

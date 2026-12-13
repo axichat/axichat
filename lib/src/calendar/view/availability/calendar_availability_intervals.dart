@@ -8,16 +8,16 @@ List<CalendarFreeBusyInterval> buildAvailabilityDisplayIntervals({
   required CalendarAvailabilityOverlay rangeOverlay,
   CalendarAvailabilityOverlay? comparisonOverlay,
 }) {
-  final DateTime rangeStart = rangeOverlay.rangeStart.value;
-  final DateTime rangeEnd = rangeOverlay.rangeEnd.value;
-  final String? tzid = rangeOverlay.rangeStart.tzid;
+  final rangeStart = rangeOverlay.rangeStart.resolvedInstant();
+  final rangeEnd = rangeOverlay.rangeEnd.resolvedInstant();
+  if (rangeStart == null || rangeEnd == null) return const [];
   final List<_AvailabilitySegment> sender = _segmentsForOverlay(
     rangeOverlay,
     rangeStart: rangeStart,
     rangeEnd: rangeEnd,
   );
   if (comparisonOverlay == null) {
-    return _segmentsToIntervals(sender, tzid);
+    return _segmentsToIntervals(sender);
   }
   final List<_AvailabilitySegment> comparison = _segmentsForOverlay(
     comparisonOverlay,
@@ -28,7 +28,7 @@ List<CalendarFreeBusyInterval> buildAvailabilityDisplayIntervals({
     sender: sender,
     comparison: comparison,
   );
-  return _segmentsToIntervals(merged, tzid);
+  return _segmentsToIntervals(merged);
 }
 
 List<CalendarFreeBusyInterval> buildMutualAvailabilityIntervals({
@@ -75,9 +75,16 @@ List<_AvailabilitySegment> _segmentsForOverlay(
   final CalendarFreeBusyType gapType = overlay.isRedacted
       ? _availabilityGapTypeRedacted
       : _availabilityGapTypeDefault;
-  final List<CalendarFreeBusyInterval> sorted =
-      List<CalendarFreeBusyInterval>.from(overlay.intervals)
-        ..sort((a, b) => a.start.value.compareTo(b.start.value));
+  final sorted = <_AvailabilitySegment>[];
+  for (final interval in overlay.intervals) {
+    final start = interval.start.resolvedInstant();
+    final end = interval.end.resolvedInstant();
+    if (start == null || end == null) return const [];
+    sorted.add(
+      _AvailabilitySegment(start: start, end: end, type: interval.type),
+    );
+  }
+  sorted.sort((a, b) => a.start.compareTo(b.start));
   final List<_AvailabilitySegment> segments = <_AvailabilitySegment>[];
   DateTime cursor = rangeStart;
   if (sorted.isEmpty) {
@@ -85,9 +92,9 @@ List<_AvailabilitySegment> _segmentsForOverlay(
       _AvailabilitySegment(start: rangeStart, end: rangeEnd, type: gapType),
     ];
   }
-  for (final CalendarFreeBusyInterval interval in sorted) {
-    final DateTime start = interval.start.value;
-    final DateTime end = interval.end.value;
+  for (final interval in sorted) {
+    final start = interval.start;
+    final end = interval.end;
     if (!end.isAfter(rangeStart) || !start.isBefore(rangeEnd)) {
       continue;
     }
@@ -163,13 +170,12 @@ List<_AvailabilitySegment> _mergeSegments({
 
 List<CalendarFreeBusyInterval> _segmentsToIntervals(
   List<_AvailabilitySegment> segments,
-  String? tzid,
 ) {
   return segments
       .map(
         (segment) => CalendarFreeBusyInterval(
-          start: CalendarDateTime(value: segment.start, tzid: tzid),
-          end: CalendarDateTime(value: segment.end, tzid: tzid),
+          start: CalendarDateTime(value: segment.start),
+          end: CalendarDateTime(value: segment.end),
           type: segment.type,
         ),
       )

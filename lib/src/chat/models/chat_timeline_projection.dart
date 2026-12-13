@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/chat/models/chat_timeline.dart';
 import 'package:axichat/src/chat/models/email_timeline_body.dart';
+import 'package:axichat/src/common/display_time_zone.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
@@ -399,6 +400,7 @@ resolveMainChatTimelineMessageAuthor({
 }
 
 List<ChatTimelineItem> buildMainChatTimelineItems({
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required List<Message> messages,
   required bool loadingMessages,
@@ -516,6 +518,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     ChatTimelineMeetingEmail? meetingEmail,
   }) {
     return buildMainChatTimelineMessageItem(
+      displayTimeZone: displayTimeZone,
       emailTimelineBodies: emailTimelineBodies,
       message: message,
       meetingEmail: meetingEmail,
@@ -621,6 +624,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     if (message.pseudoMessageType?.isSystemStatus == true) {
       final systemStatusItem = buildSystemStatusTimelineItem(
         message,
+        displayTimeZone: displayTimeZone,
         loadedOpenPgpEmailStanzaIds: loadedOpenPgpEmailStanzaIds,
         emailEncryptionStatusLabel: emailEncryptionStatusLabel,
       );
@@ -656,7 +660,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     timelineItems.add(
       ChatTimelineEmptyStateItem(
         id: emptyStateItemId,
-        createdAt: emptyStateCreatedAt,
+        createdAt: displayTimeZone.display(emptyStateCreatedAt),
         label: emptyStateLabel,
       ),
     );
@@ -774,6 +778,7 @@ _meetingEmailsByMessageId({
 
 ChatTimelineSystemStatusItem? buildSystemStatusTimelineItem(
   Message message, {
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   required Set<String> loadedOpenPgpEmailStanzaIds,
   String? emailEncryptionStatusLabel,
 }) {
@@ -791,7 +796,7 @@ ChatTimelineSystemStatusItem? buildSystemStatusTimelineItem(
   }
   return ChatTimelineSystemStatusItem(
     id: message.stanzaID,
-    createdAt: timestamp.toLocal(),
+    createdAt: displayTimeZone.display(timestamp),
     label: label,
   );
 }
@@ -855,6 +860,7 @@ resolveActiveInviteLifecycleTokens({
 }
 
 ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required Message message,
   ChatTimelineMeetingEmail? meetingEmail,
@@ -1207,7 +1213,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
           message.edited);
   return ChatTimelineMessageItem(
     id: message.stanzaID,
-    createdAt: timestamp.toLocal(),
+    createdAt: displayTimeZone.display(timestamp),
     messageModel: message,
     meetingEmail: meetingEmail,
     authorId: author.authorId,
@@ -1275,6 +1281,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
 }
 
 ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   required Message message,
   required String? messageIdPrefix,
   required Set<String> shownSubjectShares,
@@ -1325,6 +1332,7 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
   required String Function(MessageError error, String body) errorLabelWithBody,
 }) {
   final timelineItem = buildMainChatTimelineMessageItem(
+    displayTimeZone: displayTimeZone,
     message: message,
     shownSubjectShares: shownSubjectShares,
     isGroupChat: isGroupChat,

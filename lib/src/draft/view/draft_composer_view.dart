@@ -908,7 +908,9 @@ class _DraftTaskDragGhost extends StatelessWidget {
   final Size size;
 
   String _timingLabel(BuildContext context) {
-    final CalendarTask task = payload.snapshot;
+    final CalendarTask task = payload.snapshot.inDisplayTimeZone(
+      context.displayTimeZone,
+    );
     final DateTime? start = task.scheduledTime;
     final DateTime? deadline = task.deadline;
     if (start != null) {

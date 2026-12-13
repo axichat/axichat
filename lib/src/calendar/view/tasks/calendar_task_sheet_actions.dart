@@ -138,7 +138,7 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
   }
 
   Future<void> copyShareText(CalendarTask task) async {
-    final zone = context.read<SettingsCubit?>()?.state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
     final schedule = locate<B>().state.displayTask(task, zone: zone);
     await Clipboard.setData(
       ClipboardData(text: schedule.toShareText(context.l10n)),

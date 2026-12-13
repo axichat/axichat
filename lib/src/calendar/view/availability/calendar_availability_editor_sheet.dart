@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -10,6 +11,7 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -60,7 +62,12 @@ class _CalendarAvailabilityEditorSheetState
     extends State<CalendarAvailabilityEditorSheet> {
   late CalendarAvailability? _baseAvailability;
   late String _availabilityId;
-  late List<_AvailabilityWindowDraft> _windowDrafts;
+  late final List<_AvailabilityWindowDraft> _windowDrafts = [
+    if (_baseAvailability case final availability?)
+      for (final window in _availabilityWindowsFor(availability))
+        _AvailabilityWindowDraft.fromWindow(window, _inputClock),
+  ];
+  late final DisplayTimeZone _zone = context.displayTimeZone;
   bool _isSaving = false;
 
   @override
@@ -71,7 +78,15 @@ class _CalendarAvailabilityEditorSheetState
         _resolvePrimaryAvailability(widget.model.availability);
     _availabilityId =
         _baseAvailability?.id ?? _availabilityEditorIdGenerator.v4();
-    _windowDrafts = _seedWindowDrafts(_baseAvailability);
+  }
+
+  DateTime _inputClock(CalendarDateTime date) {
+    if (date.isAllDay || date.isFloating) return date.value;
+    final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
+      date,
+      widget.model.collection,
+    );
+    return instant == null ? date.value : _zone.inputClock(instant);
   }
 
   @override
@@ -135,12 +150,14 @@ class _CalendarAvailabilityEditorSheetState
         ),
       ],
     );
-    return body;
+    return CalendarDateInputClock(timeZone: _zone, child: body);
   }
 
   void _handleAddWindow() {
     setState(() {
-      _windowDrafts.add(_AvailabilityWindowDraft.create());
+      _windowDrafts.add(
+        _AvailabilityWindowDraft.create(_zone.inputClock(DateTime.now())),
+      );
     });
   }
 
@@ -222,12 +239,22 @@ class _CalendarAvailabilityEditorSheetState
   CalendarAvailability _buildAvailabilityFromDrafts(
     List<_AvailabilityWindowDraft> drafts,
   ) {
-    final String? tzid = _resolveTimeZone(widget.model);
+    final tzid = _zone.id;
+    CalendarDateTime endpoint(DateTime value, CalendarDateTime? original) {
+      if (original != null) {
+        if (value == _inputClock(original)) return original;
+        if (original.isFloating || original.isAllDay) {
+          return original.copyWith(value: value);
+        }
+      }
+      return CalendarDateTime(value: value, tzid: tzid);
+    }
+
     final List<CalendarAvailabilityWindow> windows = drafts
         .map(
           (draft) => CalendarAvailabilityWindow(
-            start: _wrapDateTime(draft.start!, tzid),
-            end: _wrapDateTime(draft.end!, tzid),
+            start: endpoint(draft.start!, draft.original?.start),
+            end: endpoint(draft.end!, draft.original?.end),
             summary: draft.summary,
             description: draft.description,
           ),
@@ -250,8 +277,8 @@ class _CalendarAvailabilityEditorSheetState
     );
     return CalendarAvailability(
       id: _availabilityId,
-      start: _wrapDateTime(rangeStart, tzid),
-      end: _wrapDateTime(rangeEnd, tzid),
+      start: endpoint(rangeStart, _baseAvailability?.start),
+      end: endpoint(rangeEnd, _baseAvailability?.end),
       summary: _baseAvailability?.summary,
       description: _baseAvailability?.description,
       windows: windows,
@@ -409,6 +436,7 @@ class _AvailabilityEditorActionRow extends StatelessWidget {
 
 class _AvailabilityWindowDraft {
   _AvailabilityWindowDraft({
+    this.original,
     required this.id,
     required this.start,
     required this.end,
@@ -416,9 +444,8 @@ class _AvailabilityWindowDraft {
     required this.descriptionController,
   });
 
-  factory _AvailabilityWindowDraft.create() {
-    final DateTime now = DateTime.now();
-    final DateTime normalized = _normalizeDateTime(now);
+  factory _AvailabilityWindowDraft.create(DateTime now) {
+    final normalized = now.copyWith(second: 0, millisecond: 0, microsecond: 0);
     return _AvailabilityWindowDraft(
       id: _availabilityEditorIdGenerator.v4(),
       start: normalized,
@@ -430,11 +457,13 @@ class _AvailabilityWindowDraft {
 
   factory _AvailabilityWindowDraft.fromWindow(
     CalendarAvailabilityWindow window,
+    DateTime Function(CalendarDateTime) input,
   ) {
     return _AvailabilityWindowDraft(
       id: _availabilityEditorIdGenerator.v4(),
-      start: window.start.value,
-      end: window.end.value,
+      original: window,
+      start: input(window.start),
+      end: input(window.end),
       summaryController: TextEditingController(text: window.summary ?? ''),
       descriptionController: TextEditingController(
         text: window.description ?? '',
@@ -442,6 +471,7 @@ class _AvailabilityWindowDraft {
     );
   }
 
+  final CalendarAvailabilityWindow? original;
   final String id;
   DateTime? start;
   DateTime? end;
@@ -474,20 +504,6 @@ CalendarAvailability? _resolvePrimaryAvailability(
   return availability[ids.first];
 }
 
-List<_AvailabilityWindowDraft> _seedWindowDrafts(
-  CalendarAvailability? availability,
-) {
-  if (availability == null) {
-    return <_AvailabilityWindowDraft>[];
-  }
-  final List<CalendarAvailabilityWindow> windows = _availabilityWindowsFor(
-    availability,
-  );
-  return windows
-      .map(_AvailabilityWindowDraft.fromWindow)
-      .toList(growable: false);
-}
-
 List<CalendarAvailabilityWindow> _availabilityWindowsFor(
   CalendarAvailability availability,
 ) {
@@ -502,20 +518,4 @@ List<CalendarAvailabilityWindow> _availabilityWindowsFor(
       description: availability.description,
     ),
   ];
-}
-
-CalendarDateTime _wrapDateTime(DateTime value, String? tzid) {
-  return CalendarDateTime(value: value, tzid: tzid);
-}
-
-DateTime _normalizeDateTime(DateTime now) {
-  return DateTime(now.year, now.month, now.day, now.hour, now.minute);
-}
-
-String? _resolveTimeZone(CalendarModel model) {
-  final raw = model.collection?.timeZone?.trim();
-  if (raw == null || raw.isEmpty) {
-    return null;
-  }
-  return raw;
 }

@@ -6,6 +6,40 @@ part of 'calendar_ics_codec.dart';
 const String _foldStartProperty = 'X-AXICHAT-FOLD-START';
 
 extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
+  CalendarCollection? taskTimeZones(
+    Iterable<CalendarTask> tasks,
+    CalendarCollection? source,
+  ) {
+    if (source == null || source.timeZones.isEmpty) return null;
+    final ids = <String>{
+      for (final task in tasks) ...{
+        for (final raw
+            in task.icsMeta?.rawProperties ?? const <CalendarRawProperty>[])
+          ?raw.parameters.firstValue(_icsParamTzid),
+        if (task.recurrence case final rule?) ...{
+          for (final date in rule.rDates) ?date.tzid,
+          for (final date in rule.exDates) ?date.tzid,
+        },
+        for (final override in task.occurrenceOverrides.values) ...{
+          ?override.recurrenceId?.tzid,
+          for (final raw in override.rawProperties)
+            ?raw.parameters.firstValue(_icsParamTzid),
+        },
+      },
+    };
+    final zones = source.timeZones
+        .where((zone) => ids.contains(zone.tzid))
+        .toList();
+    return zones.isEmpty
+        ? null
+        : CalendarCollection(
+            id: source.id,
+            name: '',
+            version: '2.0',
+            timeZones: zones,
+          );
+  }
+
   CalendarDateTime? schedulingTaskStart(
     CalendarTask task,
     CalendarCollection? collection,
@@ -67,7 +101,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             true;
       };
     }
-    final location = calendarTimeZoneLocation(zone);
+    final location = timeZoneLocation(zone);
     if (location == null) return null;
     return (wallTime) {
       final zoned = tz.TZDateTime(
@@ -549,7 +583,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (normalizedTimeZone.isEmpty) {
       throw const FormatException('Scheduling time zone is required');
     }
-    final location = calendarTimeZoneLocation(normalizedTimeZone);
+    final location = timeZoneLocation(normalizedTimeZone);
     if (location == null) {
       throw const FormatException('Unsupported scheduling time zone');
     }
@@ -677,7 +711,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
 
   bool supportsSchedulingTimeZone(String id, CalendarCollection? collection) =>
       _schedulingTimeZoneDefinition(id, collection) != null ||
-      CalendarDisplayTimeZone.named(id) != null;
+      DisplayTimeZone.named(id) != null;
 
   DateTime? resolveSchedulingSlot(
     DateTime wallTime,
@@ -855,7 +889,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           ? null
           : (wallTime: utc.add(offset), offset: offset);
     }
-    final location = calendarTimeZoneLocation(timeZone);
+    final location = timeZoneLocation(timeZone);
     if (location == null) return null;
     final zoned = tz.TZDateTime.from(utc, location);
     final wallTime = DateTime.utc(
@@ -1455,7 +1489,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (requestedTimeZone != null &&
         !includesTimeZoneDefinition &&
         !preservesRecurringWallTime) {
-      utcLocation = calendarTimeZoneLocation(requestedTimeZone);
+      utcLocation = timeZoneLocation(requestedTimeZone);
     }
     _writeSchedulingEvent(
       writer,
@@ -1845,7 +1879,7 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   String timeZone, {
   required int firstYear,
 }) {
-  final location = calendarTimeZoneLocation(timeZone);
+  final location = timeZoneLocation(timeZone);
   if (location == null) return null;
   final windowStart = DateTime.utc((firstYear - 1).clamp(1, 9999));
   final windowEnd = DateTime.utc(9999, 12, 31, 23, 59, 59);

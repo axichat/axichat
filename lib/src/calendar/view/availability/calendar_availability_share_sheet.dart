@@ -151,6 +151,7 @@ class CalendarAvailabilityShareScreen extends StatefulWidget {
 
 class _CalendarAvailabilityShareScreenState
     extends State<CalendarAvailabilityShareScreen> {
+  late final DisplayTimeZone _zone;
   late DateTime? _rangeStart;
   late DateTime? _rangeEnd;
   late CalendarModel _localModel;
@@ -182,10 +183,6 @@ class _CalendarAvailabilityShareScreenState
     super.initState();
     _recipientInput.addListener(_recipientInputChanged);
     _xmppRecipientInput.addListener(_recipientInputChanged);
-    final now = DateTime.now();
-    final start = _normalizeRangeStart(now);
-    _rangeStart = start;
-    _rangeEnd = start.add(const Duration(days: _availabilityDefaultRangeDays));
     _localModel = widget.model;
     _presetStore = CalendarAvailabilityPresetStore();
     _presets = _loadPresets();
@@ -197,6 +194,12 @@ class _CalendarAvailabilityShareScreenState
     super.didChangeDependencies();
     if (!_didInitDraftIntervals) {
       _didInitDraftIntervals = true;
+      _zone = context.displayTimeZone;
+      final start = _zone
+          .inputClock(DateTime.now())
+          .copyWith(second: 0, millisecond: 0, microsecond: 0);
+      _rangeStart = start;
+      _rangeEnd = start.addCalendarDays(_availabilityDefaultRangeDays);
       _resetDraftIntervals();
     }
     if (_didInitRecipients) {
@@ -262,7 +265,7 @@ class _CalendarAvailabilityShareScreenState
               rangeStart: _rangeStart,
               rangeEnd: _rangeEnd,
               intervals: _draftIntervals,
-              tzid: _resolveTimeZone(_localModel),
+              tzid: _zone.id,
               invalidMessage:
                   context.l10n.calendarAvailabilityShareInvalidRange,
               onIntervalsChanged: _handleDraftIntervalsChanged,
@@ -401,9 +404,7 @@ class _CalendarAvailabilityShareScreenState
       _rangeStart = value;
       final end = _rangeEnd;
       if (value != null && end != null && !end.isAfter(value)) {
-        _rangeEnd = value.add(
-          const Duration(days: _availabilityDefaultRangeDays),
-        );
+        _rangeEnd = value.addCalendarDays(_availabilityDefaultRangeDays);
       }
       _hasCustomDraft = false;
       _resetDraftIntervals();
@@ -435,9 +436,26 @@ class _CalendarAvailabilityShareScreenState
 
   void _handlePresetSelected(CalendarAvailabilityPreset preset) {
     setState(() {
-      _rangeStart = preset.overlay.rangeStart.value;
-      _rangeEnd = preset.overlay.rangeEnd.value;
-      _draftIntervals = preset.overlay.intervals;
+      CalendarDateTime input(CalendarDateTime date) {
+        final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
+          date,
+          _localModel.collection,
+        );
+        final clock = instant == null || date.isFloating || date.isAllDay
+            ? date.value
+            : _zone.inputClock(instant);
+        return CalendarDateTime(value: clock, tzid: _zone.id);
+      }
+
+      _rangeStart = input(preset.overlay.rangeStart).value;
+      _rangeEnd = input(preset.overlay.rangeEnd).value;
+      _draftIntervals = [
+        for (final interval in preset.overlay.intervals)
+          interval.copyWith(
+            start: input(interval.start),
+            end: input(interval.end),
+          ),
+      ];
       _hasCustomDraft = true;
     });
     _updateStep(_AvailabilityShareStep.editor);
@@ -470,7 +488,7 @@ class _CalendarAvailabilityShareScreenState
     final String ownerJid = widget.ownerJid.trim().isNotEmpty
         ? widget.ownerJid.trim()
         : context.l10n.commonOwnerFallback;
-    final String? tzid = _resolveTimeZone(_localModel);
+    final String? tzid = _zone.id;
     final CalendarAvailabilityOverlay overlay = CalendarAvailabilityOverlay(
       owner: ownerJid,
       rangeStart: CalendarDateTime(value: start, tzid: tzid),
@@ -656,7 +674,7 @@ class _CalendarAvailabilityShareScreenState
       _showError(context.l10n.conversationAccountUnavailable);
       return;
     }
-    final String? tzid = _resolveTimeZone(_localModel);
+    final String? tzid = _zone.id;
     final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
         : null;
@@ -783,7 +801,7 @@ class _CalendarAvailabilityShareScreenState
     String ownerJid,
     String? tzid,
   ) {
-    final DateTime start = _rangeStart ?? DateTime.now();
+    final DateTime start = _rangeStart ?? _zone.inputClock(DateTime.now());
     final DateTime end = _rangeEnd ?? start;
     final String resolvedOwner = ownerJid.isEmpty
         ? context.l10n.commonOwnerFallback
@@ -804,7 +822,7 @@ class _CalendarAvailabilityShareScreenState
       _draftIntervals = const <CalendarFreeBusyInterval>[];
       return;
     }
-    final String? tzid = _resolveTimeZone(_localModel);
+    final String? tzid = _zone.id;
     final CalendarAvailabilityOverlay base = CalendarAvailabilityOverlay(
       owner: context.l10n.commonOwnerFallback,
       rangeStart: CalendarDateTime(value: start, tzid: tzid),
@@ -815,22 +833,8 @@ class _CalendarAvailabilityShareScreenState
       model: _localModel,
       base: base,
     );
-    CalendarDateTime inEditorClock(CalendarDateTime date) {
-      if (tzid == null) return date.copyWith(value: date.value.toLocal());
-      final wall = const CalendarIcsCodec().schedulingWallTimeForSource(
-        instant: date.value,
-        source: base.rangeStart,
-        collection: _localModel.collection,
-      );
-      return wall == null
-          ? date
-          : CalendarDateTime(
-              value: const CalendarDisplayTimeZone.device().wallTime(
-                wall.wallTime,
-              ),
-              tzid: tzid,
-            );
-    }
+    CalendarDateTime inEditorClock(CalendarDateTime date) =>
+        CalendarDateTime(value: _zone.inputClock(date.value), tzid: _zone.id);
 
     _draftIntervals = overlay.intervals
         .map(
@@ -1465,8 +1469,12 @@ class _AvailabilityPresetChip extends StatelessWidget {
     BuildContext context,
     CalendarAvailabilityPreset preset,
   ) {
-    final DateTime start = preset.overlay.rangeStart.value;
-    final DateTime end = preset.overlay.rangeEnd.value;
+    final DateTime start = preset.overlay.rangeStart.displayIn(
+      context.displayTimeZone,
+    );
+    final DateTime end = preset.overlay.rangeEnd.displayIn(
+      context.displayTimeZone,
+    );
     return context.l10n.commonRangeLabel(
       DateFormat.Md().format(start),
       DateFormat.Md().format(end),
@@ -1548,18 +1556,6 @@ class _AvailabilityActionRow extends StatelessWidget {
       ],
     );
   }
-}
-
-DateTime _normalizeRangeStart(DateTime now) {
-  return DateTime(now.year, now.month, now.day, now.hour, now.minute);
-}
-
-String? _resolveTimeZone(CalendarModel model) {
-  final raw = model.collection?.timeZone?.trim();
-  if (raw == null || raw.isEmpty) {
-    return null;
-  }
-  return raw;
 }
 
 Color _availabilityShareBackgroundColor(BuildContext context) {

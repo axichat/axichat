@@ -639,19 +639,10 @@ class _DraftListTileState extends State<_DraftListTile> {
     } else {
       title = context.l10n.draftEmptyTitle;
     }
-    final timestamp =
-        (draft == null ? issue!.value.createdAt : draft.draftUpdatedAt)
-            .toLocal();
-    final now = DateTime.now();
-    final material = MaterialLocalizations.of(context);
-    final timestampLabel = DateUtils.isSameDay(timestamp, now)
-        ? material.formatTimeOfDay(
-            TimeOfDay.fromDateTime(timestamp),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-          )
-        : timestamp.year == now.year
-        ? material.formatShortMonthDay(timestamp)
-        : material.formatShortDate(timestamp);
+    final timestamp = draft == null
+        ? issue!.value.createdAt
+        : draft.draftUpdatedAt;
+    final timestampLabel = context.compactTimestamp(timestamp);
     final iconCutoutDepth = sizing.iconButtonSize / 2 + spacing.xxs;
     final desktop = EnvScope.of(context).isDesktopPlatform;
     final direction = Directionality.of(context);

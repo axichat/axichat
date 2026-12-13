@@ -633,6 +633,20 @@ abstract class CalendarModel with _$CalendarModel {
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
+  CalendarModel importTasks(
+    Map<String, CalendarTask> additions,
+    CalendarCollection? source,
+  ) {
+    final definitions = const CalendarIcsCodec().taskTimeZones(
+      additions.values,
+      source,
+    );
+    if (definitions == null) return replaceTasks(additions);
+    return copyWith(
+      collection: _mergeCollections(definitions, collection),
+    ).replaceTasks(additions);
+  }
+
   CalendarModel replaceTasks(Map<String, CalendarTask> replacements) {
     if (replacements.isEmpty) {
       return this;
@@ -1036,7 +1050,11 @@ CalendarCollection? _mergeCollections(
   if (local == null) {
     return remote;
   }
-  return remote;
+  final zones = {
+    for (final zone in local.timeZones) zone.tzid: zone,
+    for (final zone in remote.timeZones) zone.tzid: zone,
+  };
+  return remote.copyWith(timeZones: zones.values.toList());
 }
 
 DateTime? _availabilityTimestamp(CalendarAvailability availability) {

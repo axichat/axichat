@@ -328,7 +328,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
-    required this.onOpenCalendarTask,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.profileJid,
   });
@@ -578,7 +577,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
   final ValueChanged<String> onBubbleLayoutAnimationEnd;
-  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
   final Future<bool> Function(
     CalendarModel model,
     String pathId,

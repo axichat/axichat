@@ -163,7 +163,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     this.closeController,
     this.initialFocus = EditTaskInitialFocus.title,
     this.collection,
-    this.displayTimeZone = const CalendarDisplayTimeZone.device(),
+    this.displayTimeZone = const DisplayTimeZone.device(),
   });
 
   final CalendarTask task;
@@ -190,7 +190,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final EditTaskCloseController? closeController;
   final EditTaskInitialFocus initialFocus;
   final CalendarCollection? collection;
-  final CalendarDisplayTimeZone displayTimeZone;
+  final DisplayTimeZone displayTimeZone;
 
   @override
   State<EditTaskDropdown<B>> createState() => _EditTaskDropdownState<B>();
@@ -591,7 +591,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   DateTime? _resolveInput(DateTime? time, {required bool floating}) {
     if (time == null) return null;
     if (floating) {
-      return const CalendarDisplayTimeZone.device().wallTime(time);
+      return const DisplayTimeZone.device().wallTime(time);
     }
     return _inputTimeZone.resolveSlot(time)?.toUtc();
   }
@@ -618,7 +618,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return null;
     }
     return _recurrence.normalizeLimitFields().toRule(
-      start: _recurrenceReferenceStart ?? task.scheduledTime ?? DateTime.now(),
+      start:
+          _recurrenceReferenceStart ??
+          task.scheduledTime ??
+          _inputTimeZone.display(DateTime.now()),
     );
   }
 
@@ -1376,7 +1379,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   );
 
   int get _recurrenceFallbackWeekday =>
-      _recurrenceReferenceStart?.weekday ?? DateTime.now().weekday;
+      _recurrenceReferenceStart?.weekday ??
+      _inputTimeZone.display(DateTime.now()).weekday;
 
   void _handleStartChanged(DateTime? value) {
     if (value == null && !_canClearSchedule) return;

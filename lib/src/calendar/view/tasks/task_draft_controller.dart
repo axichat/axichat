@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -69,7 +70,7 @@ class TaskDraftController extends ChangeNotifier {
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
   final CalendarMetadataDraftController metadata;
-  final CalendarDisplayTimeZone? timeZone;
+  DisplayTimeZone? timeZone;
   List<CalendarAlarm> _advancedAlarms;
 
   bool get isImportant => _isImportant;
@@ -254,6 +255,30 @@ class TaskDraftController extends ChangeNotifier {
       return null;
     }
     return _endTime!.difference(_startTime!);
+  }
+
+  ({DateTime? start, DateTime? end, DateTime? deadline, Duration? duration})?
+  resolveSchedule(DisplayTimeZone zone, {DateTime? seed}) {
+    final start = zone.resolveSlot(_startTime, preferredInstant: seed);
+    final end = zone.resolveSlot(
+      _endTime,
+      preferredInstant: seed?.add(calendarDefaultTaskDuration),
+    );
+    final deadline = zone.resolveSlot(_deadline);
+    if ((_startTime != null && start == null) ||
+        (_endTime != null && end == null) ||
+        (_deadline != null && deadline == null) ||
+        (start != null && end != null && !end.isAfter(start))) {
+      return null;
+    }
+    return (
+      start: start,
+      end: end,
+      deadline: deadline,
+      duration: start == null
+          ? null
+          : end?.difference(start) ?? calendarDefaultTaskDuration,
+    );
   }
 
   RecurrenceRule? buildRecurrence({

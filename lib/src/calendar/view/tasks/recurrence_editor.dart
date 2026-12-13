@@ -889,6 +889,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
     final l10n = context.l10n;
     final enabled = widget.enabled;
     final selectedFrequency = value.frequency;
+    final clock = CalendarDateInputClock.of(context);
     final DateTime? referenceStart = widget.referenceStart;
     final bool showAdvancedToggle = widget.showAdvancedToggle;
     final bool forceAdvanced = widget.forceAdvanced;
@@ -917,7 +918,8 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                 padding: resolvedChipPadding,
                 label: _frequencyLabel(l10n, freq),
                 onPressed: enabled
-                    ? () => widget.onChanged(_normalizedForFrequency(freq))
+                    ? () =>
+                          widget.onChanged(_normalizedForFrequency(freq, clock))
                     : null,
               ),
             )
@@ -986,7 +988,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                         mode: _RecurrenceEndMode.count,
                       ) ??
                       referenceStart ??
-                      DateTime.now();
+                      clock.display(DateTime.now());
                   widget.onChanged(
                     value.copyWith(
                       until: DateTime(initial.year, initial.month, initial.day),
@@ -1112,7 +1114,10 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
     );
   }
 
-  RecurrenceFormValue _normalizedForFrequency(RecurrenceFrequency frequency) {
+  RecurrenceFormValue _normalizedForFrequency(
+    RecurrenceFrequency frequency,
+    DisplayTimeZone clock,
+  ) {
     var result = value.copyWith(frequency: frequency, interval: 1);
 
     if (frequency.isNone) {
@@ -1139,7 +1144,8 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
 
     if (frequency.isWeekly) {
       if (result.weekdays.isEmpty) {
-        final fallback = widget.fallbackWeekday ?? DateTime.now().weekday;
+        final fallback =
+            widget.fallbackWeekday ?? clock.display(DateTime.now()).weekday;
         result = result.copyWith(weekdays: {fallback});
       }
     } else {

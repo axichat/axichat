@@ -98,7 +98,9 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                   ? colors.destructive
                   : colors.primary,
             );
-            final timestamp = message.timestamp?.toLocal();
+            final timestamp = context.displayTimeZone.displayOptional(
+              message.timestamp,
+            );
             final timestampLabel = timestamp == null
                 ? l10n.commonUnknownLabel
                 : _timestampFormat.format(timestamp);

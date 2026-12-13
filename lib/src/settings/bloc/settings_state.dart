@@ -322,11 +322,10 @@ extension SettingsStateNotificationSettings on SettingsState {
 }
 
 extension SettingsStateCalendarDisplay on SettingsState {
-  CalendarDisplayTimeZone get calendarDisplayTimeZone {
+  DisplayTimeZone get displayTimeZone {
     final id = calendarTimeZoneId;
-    if (id == null) return const CalendarDisplayTimeZone.device();
-    return CalendarDisplayTimeZone.named(id) ??
-        const CalendarDisplayTimeZone.device();
+    if (id == null) return const DisplayTimeZone.device();
+    return DisplayTimeZone.named(id) ?? const DisplayTimeZone.device();
   }
 }
 

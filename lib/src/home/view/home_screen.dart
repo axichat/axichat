@@ -1269,7 +1269,7 @@ class HomeRouteHost extends StatelessWidget {
                     final reminderController =
                         locate<CalendarReminderController>();
                     final initialDisplayTimeZone =
-                        locate<SettingsCubit>().state.calendarDisplayTimeZone;
+                        locate<SettingsCubit>().state.displayTimeZone;
                     if (kEnableDemoChats) {
                       return CalendarBloc(
                           initialDisplayTimeZone: initialDisplayTimeZone,

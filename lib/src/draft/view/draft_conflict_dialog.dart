@@ -397,7 +397,7 @@ class _DraftConflictValueContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final materialL10n = MaterialLocalizations.of(context);
-    final localCreatedAt = value.createdAt.toLocal();
+    final localCreatedAt = context.displayTimeZone.display(value.createdAt);
     final timestamp =
         '${materialL10n.formatMediumDate(localCreatedAt)} '
         '${materialL10n.formatTimeOfDay(TimeOfDay.fromDateTime(localCreatedAt))}';

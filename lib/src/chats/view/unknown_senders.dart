@@ -194,11 +194,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
         account: widget.chat.accountJid,
         timestamp: widget.chat.latestMessage == null
             ? null
-            : _chatListTimestampLabel(
-                context,
-                widget.chat.latestMessage!.timestamp.toLocal(),
-                DateTime.now(),
-              ),
+            : context.compactTimestamp(widget.chat.latestMessage!.timestamp),
         preview: widget.chat.subtitlePreview(context.l10n),
         actions: Row(
           children: [

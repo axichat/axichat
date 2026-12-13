@@ -175,14 +175,15 @@ class _SpamEntryRow extends StatelessWidget {
       sourceLabel: context.l10n.spamSourceProviderShort,
       account: chat.accountJid,
       unreadCount: entry.unreadCount,
-      timestamp: entry.timestamp.toLocal().year == DateTime.now().year
-          ? MaterialLocalizations.of(
-              context,
-            ).formatShortMonthDay(entry.timestamp.toLocal())
+      timestamp:
+          context.displayTimeZone.display(entry.timestamp).year ==
+              context.displayTimeZone.display(DateTime.now()).year
+          ? MaterialLocalizations.of(context).formatShortMonthDay(
+              context.displayTimeZone.display(entry.timestamp),
+            )
           : MaterialLocalizations.of(
               context,
-            ).formatShortDate(entry.timestamp.toLocal()),
-
+            ).formatShortDate(context.displayTimeZone.display(entry.timestamp)),
       preview: (
         subject: subject != null && subject.isNotEmpty
             ? subject

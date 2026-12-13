@@ -117,6 +117,7 @@ class TaskSidebarSearchTaskTile<B extends BaseCalendarBloc>
     super.key,
     required this.sidebar,
     required this.task,
+    required this.visibleTask,
     this.metadata,
     this.trailing,
     this.requiresLongPress = false,
@@ -127,6 +128,7 @@ class TaskSidebarSearchTaskTile<B extends BaseCalendarBloc>
 
   final TaskSidebarState<B> sidebar;
   final CalendarTask task;
+  final CalendarTask visibleTask;
   final Widget? metadata;
   final Widget? trailing;
   final bool requiresLongPress;
@@ -139,6 +141,7 @@ class TaskSidebarSearchTaskTile<B extends BaseCalendarBloc>
     return _SidebarDraggableTaskTile<B>(
       host: sidebar,
       task: task,
+      visibleTask: visibleTask,
       uiState: sidebar._sidebarController.state,
       metadata: metadata,
       trailing: trailing,
@@ -302,6 +305,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   bool _selectionLocationDirty = false;
   bool _selectionChecklistDirty = false;
   bool _selectionRecurrenceDirty = false;
+  bool _choosingSelectionZone = false;
   bool get _selectionRemindersDirty => _selectionReminderOffsets.isNotEmpty;
   TaskPriority? _selectionPendingPriority;
   bool? _selectionPendingCompletion;
@@ -752,6 +756,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 }) => _SidebarDraggableTaskTile<B>(
                                   host: this,
                                   task: task,
+                                  visibleTask: state.displayTask(
+                                    task,
+                                    zone: settingsState.displayTimeZone,
+                                  ),
                                   uiState: uiState,
                                   trailing: trailing,
                                   requiresLongPress: requiresLongPress,
@@ -779,12 +787,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               _queuedPathsForState(state);
                           Widget contentSliver;
                           if (state.isSelectionMode) {
-                            final displayZone = context
-                                .watch<SettingsCubit?>()
-                                ?.state
-                                .calendarDisplayTimeZone;
                             final selection = _SelectionPanel<B>(
-                              tasks: selectionTasks,
+                              tasks: [
+                                for (final task in selectionTasks)
+                                  state.displayTask(
+                                    task,
+                                    zone: context.displayTimeZone,
+                                  ),
+                              ],
                               uiState: uiState,
                               locationHelper: locationHelper,
                               selectionMessage: _selectionMessage,
@@ -825,11 +835,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               hasPendingSelectionEdits:
                                   _hasPendingSelectionEdits,
                               onApplySelectionChanges:
-                                  state
-                                      .reminderEditsForTaskIds(
-                                        reminderFeedbackTaskIds,
-                                      )
-                                      .saving
+                                  _choosingSelectionZone ||
+                                      state
+                                          .reminderEditsForTaskIds(
+                                            reminderFeedbackTaskIds,
+                                          )
+                                          .saving
                                   ? null
                                   : () => _applySelectionBatchChanges(
                                       reminderTaskIds: selectionTasks
@@ -891,10 +902,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ),
                               onRecurrenceChanged:
                                   _handleSelectionRecurrenceChanged,
-                              scheduleLabelBuilder: (task) =>
-                                  _selectionScheduleLabel(
-                                    state.displayTask(task, zone: displayZone),
-                                  ),
+                              scheduleLabelBuilder: _selectionScheduleLabel,
                               onFocusTask: _focusTask,
                               onRemoveTask: (task) => context.read<B>().add(
                                 CalendarEvent.selectionIdsRemoved(
@@ -1111,6 +1119,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   }) => _SidebarDraggableTaskTile<B>(
                                     host: this,
                                     task: task,
+                                    visibleTask: state.displayTask(
+                                      task,
+                                      zone: settingsState.displayTimeZone,
+                                    ),
                                     uiState: uiState,
                                     trailing: trailing,
                                     requiresLongPress: requiresLongPress,
@@ -1197,6 +1209,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _draftController.timeZone = context.displayTimeZone;
     final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
       context,
     );
@@ -1280,25 +1293,43 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
-  bool _applySelectionRecurrence() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
+  DateTime? _seriesStart(CalendarTask task, DisplayTimeZone zone) {
+    final model = context.read<B>().state.model;
+    final source = const CalendarIcsCodec().schedulingTaskStart(
+      task,
+      model.collection,
+    );
+    if (source?.tzid != null || task.hasFloatingSchedule) return source?.value;
+    return zone.displayOptional(task.scheduledTime);
+  }
 
+  void _applySelectionRecurrence(DisplayTimeZone zone) {
+    final state = context.read<B>().state;
+    final rules = <String, RecurrenceRule>{};
+    if (_selectionRecurrence.isActive) {
+      for (final id in state.selectedTaskIds.map(baseTaskIdFrom).toSet()) {
+        final task = state.model.tasks[id];
+        if (task == null) continue;
+        final source = const CalendarIcsCodec().schedulingTaskStart(
+          task,
+          state.model.collection,
+        );
+        final rule = _selectionRecurrence.toRule(
+          start: _seriesStart(task, zone) ?? state.selectedDate,
+          recurrenceTimeZone: task.hasFloatingSchedule
+              ? null
+              : source?.tzid ?? zone.id,
+        );
+        if (rule != null) rules[id] = rule;
+      }
+    }
     context.read<B>().add(
       CalendarEvent.selectionRecurrenceChanged(
-        recurrence: _selectionRecurrence.isActive
-            ? _selectionRecurrence.toRule(
-                start: context.read<B>().state.selectedDate,
-              )
-            : null,
+        rulesByTaskId: _selectionRecurrence.isActive ? rules : null,
+        timeZone: zone.id,
       ),
     );
-    setState(() {
-      _selectionRecurrenceDirty = false;
-    });
-    return true;
+    setState(() => _selectionRecurrenceDirty = false);
   }
 
   RecurrenceFormValue _normalizeSelectionRecurrence(RecurrenceFormValue value) {
@@ -1460,7 +1491,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     switch (action) {
       case _SelectionCloseAction.apply:
         _closeSelectionAfterReminders = _selectionRemindersDirty;
-        if (_applySelectionBatchChanges(reminderTaskIds: reminderTaskIds) &&
+        if (await _applySelectionBatchChanges(
+              reminderTaskIds: reminderTaskIds,
+            ) &&
+            mounted &&
             !_closeSelectionAfterReminders) {
           context.read<B>().add(const CalendarEvent.selectionCleared());
         }
@@ -1512,7 +1546,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     );
   }
 
-  bool _applySelectionBatchChanges({required Set<String> reminderTaskIds}) {
+  Future<bool> _applySelectionBatchChanges({
+    required Set<String> reminderTaskIds,
+  }) async {
     if (!(_selectionFormKey.currentState?.validate() ?? false)) return false;
     final String? titleError = _selectionTitleDirty
         ? TaskTitleValidation.validate(
@@ -1539,6 +1575,44 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _setSelectionMessage(context.l10n.calendarSelectionNoPending);
       return false;
     }
+    var zone = context.read<SettingsCubit>().state.displayTimeZone;
+    if (_selectionRecurrenceDirty &&
+        _selectionRecurrence.isActive &&
+        zone.followsDevice) {
+      final state = context.read<B>().state;
+      for (final task in state.selectedTasks) {
+        final start = task.scheduledTime;
+        if (start == null ||
+            task.hasFloatingSchedule ||
+            task.hasRecurrenceData ||
+            const CalendarIcsCodec()
+                    .schedulingTaskStart(task, state.model.collection)
+                    ?.tzid !=
+                null) {
+          continue;
+        }
+        setState(() => _choosingSelectionZone = true);
+        try {
+          final id = await resolveCalendarDeviceTimeZone(
+            context,
+            wallTime: zone.display(start),
+          );
+          if (!mounted ||
+              id == null ||
+              !setEquals(
+                state.selectedTaskIds,
+                context.read<B>().state.selectedTaskIds,
+              )) {
+            return false;
+          }
+          zone = DisplayTimeZone.named(id)!;
+        } finally {
+          if (mounted) setState(() => _choosingSelectionZone = false);
+        }
+        break;
+      }
+    }
+
     bool applied = false;
 
     if (_selectionTitleDirty && _applySelectionTitle()) {
@@ -1575,7 +1649,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       applied = true;
     }
 
-    if (_selectionRecurrenceDirty && _applySelectionRecurrence()) {
+    if (_selectionRecurrenceDirty) {
+      _applySelectionRecurrence(zone);
       applied = true;
     }
 
@@ -1980,7 +2055,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   int _defaultSelectionWeekday(List<CalendarTask> tasks) {
     for (final task in tasks) {
-      final scheduled = task.scheduledTime;
+      final scheduled = _seriesStart(
+        task,
+        context.read<SettingsCubit>().state.displayTimeZone,
+      );
       if (scheduled != null) {
         return scheduled.weekday;
       }
@@ -1991,7 +2069,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   DateTime? _selectionReferenceStart(List<CalendarTask> tasks) {
     DateTime? referenceStart;
     for (final task in tasks) {
-      final scheduled = task.scheduledTime;
+      final scheduled = _seriesStart(
+        task,
+        context.read<SettingsCubit>().state.displayTimeZone,
+      );
       if (scheduled == null) {
         return null;
       }
@@ -2562,6 +2643,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       taskTileBuilder:
           (
             CalendarTask task, {
+            required CalendarTask visibleTask,
             Widget? metadata,
             Widget? trailing,
             bool requiresLongPress = false,
@@ -2572,6 +2654,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             key: ValueKey(task.id),
             sidebar: this,
             task: task,
+            visibleTask: visibleTask,
             metadata: metadata,
             trailing: trailing,
             requiresLongPress: requiresLongPress,
@@ -2595,6 +2678,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       taskTileBuilder:
           (
             CalendarTask task, {
+            required CalendarTask visibleTask,
             Widget? metadata,
             Widget? trailing,
             bool requiresLongPress = false,
@@ -2605,6 +2689,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             key: ValueKey(task.id),
             sidebar: this,
             task: task,
+            visibleTask: visibleTask,
             metadata: metadata,
             trailing: trailing,
             requiresLongPress: requiresLongPress,
@@ -2754,7 +2839,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     notifyCalendarTaskDragTipTaskPickedUp(context);
     final calendarBloc = context.read<B>();
     final calendarState = calendarBloc.state;
-    final zone = context.read<SettingsCubit?>()?.state.calendarDisplayTimeZone;
+    final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
     final CalendarTask? displayTask = calendarState.model.resolveTaskInstance(
       task.id,
     );
@@ -2910,32 +2995,22 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   List<CalendarTask> _sortTasksByDeadline(List<CalendarTask> tasks) {
-    final List<CalendarTask> tasksCopy = List.from(tasks);
-    final DateTime now = DateTime.now();
-    final DateTime soonThreshold = now.add(const Duration(hours: 24));
-    tasksCopy.sort((a, b) {
-      int getDeadlineCategory(DateTime? deadline) {
-        if (deadline == null) return 4;
-        if (deadline.isBefore(now)) return 1;
-        if (deadline.isBefore(soonThreshold)) return 2;
-        return 3;
+    final model = context.read<B>().state.model;
+    final deadlines = {
+      for (final task in tasks)
+        if (task.deadline != null)
+          task.id: model.resolveTaskSchedule(task).deadline,
+    };
+    return [...tasks]..sort((a, b) {
+      final first = deadlines[a.id];
+      final second = deadlines[b.id];
+      if (first == null && second == null) {
+        return b.createdAt.compareTo(a.createdAt);
       }
-
-      final categoryA = getDeadlineCategory(a.deadline);
-      final categoryB = getDeadlineCategory(b.deadline);
-
-      if (categoryA != categoryB) {
-        return categoryA.compareTo(categoryB);
-      }
-
-      if (a.deadline != null && b.deadline != null) {
-        return a.deadline!.compareTo(b.deadline!);
-      }
-
-      return b.createdAt.compareTo(a.createdAt);
+      if (first == null) return 1;
+      if (second == null) return -1;
+      return first.compareTo(second);
     });
-
-    return tasksCopy;
   }
 
   List<CalendarTask> _sortTaskList(
@@ -3369,6 +3444,30 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _titleFocusNode.requestFocus();
     }
 
+    var zone = locate<SettingsCubit>().state.displayTimeZone;
+    final wallStart = _draftController.startTime;
+    if (hasRecurrence && wallStart != null && zone.followsDevice) {
+      _setTaskCreationPhase(_TaskCreationPhase.choosingTimeZone);
+      String? id;
+      try {
+        id = await resolveCalendarDeviceTimeZone(context, wallTime: wallStart);
+      } finally {
+        if (mounted && id == null) setState(() => _pendingTaskCreation = null);
+      }
+      if (!mounted || id == null) return;
+      zone = DisplayTimeZone.named(id)!;
+      _setTaskCreationPhase(_TaskCreationPhase.dispatched);
+    }
+    final schedule = _draftController.resolveSchedule(zone);
+    if (schedule == null) {
+      setState(() => _pendingTaskCreation = null);
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarTimeZoneInvalidSlot,
+      );
+      return;
+    }
+    final (:start, :end, :deadline, :duration) = schedule;
     if (!hasLocation && !hasSchedule && !hasRecurrence && !hasIcsMeta) {
       locate<B>().add(
         CalendarEvent.quickTaskAdded(
@@ -3376,7 +3475,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           description: _descriptionController.text.trim().isNotEmpty
               ? _descriptionController.text.trim()
               : null,
-          deadline: _draftController.deadline,
+          deadline: deadline == null ? null : zone.forStorage(deadline),
           priority: priority,
           checklist: _checklistController.items.toList(),
           queuedCriticalPathIds: queuedPathIds,
@@ -3384,14 +3483,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         ),
       );
     } else {
-      final start = _draftController.startTime;
-      final end = _draftController.endTime;
-      final duration = hasSchedule
-          ? _draftController.effectiveDuration ?? const Duration(minutes: 15)
-          : null;
-      final recurrenceForm = _advancedRecurrence;
       final recurrence = hasRecurrence
-          ? recurrenceForm.toRule(start: start ?? DateTime.now())
+          ? _advancedRecurrence.toRule(
+              start: start ?? zone.display(DateTime.now()),
+              recurrenceTimeZone: zone.id,
+            )
           : null;
       final task = CalendarTask.create(
         title: title,
@@ -3401,7 +3497,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         scheduledTime: start,
         endDate: end,
         duration: duration,
-        deadline: _draftController.deadline,
+        deadline: deadline,
         location: hasLocation ? _locationController.text.trim() : null,
         priority: priority,
         recurrence: recurrence,
@@ -3410,53 +3506,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         icsMeta: icsMeta,
       );
 
-      String? timeZone;
-      if (task.hasRecurrenceData && start != null) {
-        _setTaskCreationPhase(_TaskCreationPhase.choosingTimeZone);
-        try {
-          timeZone = await resolveCalendarDeviceTimeZone(
-            context,
-            wallTime: start,
-          );
-        } finally {
-          if (mounted && timeZone == null) {
-            setState(() => _pendingTaskCreation = null);
-          }
-        }
-        if (!mounted || timeZone == null) return;
-      }
-      var draft = task;
-      if (timeZone != null) {
-        final zone = CalendarDisplayTimeZone.named(timeZone)!;
-        final resolvedStart = zone.resolveSlot(start);
-        final resolvedEnd = zone.resolveSlot(end);
-        final resolvedDue = zone.resolveSlot(task.deadline);
-        if (resolvedStart == null ||
-            (end != null && resolvedEnd == null) ||
-            (task.deadline != null && resolvedDue == null) ||
-            (resolvedEnd != null && !resolvedEnd.isAfter(resolvedStart))) {
-          setState(() => _pendingTaskCreation = null);
-          FeedbackSystem.showError(
-            context,
-            context.l10n.calendarTimeZoneInvalidSlot,
-          );
-          return;
-        }
-        draft = task.copyWith(
-          scheduledTime: resolvedStart,
-          endDate: resolvedEnd,
-          duration: resolvedEnd?.difference(resolvedStart) ?? task.duration,
-          deadline: resolvedDue,
-          recurrence: recurrenceForm.toRule(
-            start: resolvedStart,
-            recurrenceTimeZone: timeZone,
-          ),
-        );
-        _setTaskCreationPhase(_TaskCreationPhase.dispatched);
-      }
       final scheduled = const CalendarIcsCodec().withNewTaskSchedule(
-        draft,
-        recurrenceTimeZone: timeZone,
+        task,
+        recurrenceTimeZone: zone.id,
       );
       await locate<B>().createTask(
         scheduled,
@@ -3520,7 +3572,17 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       titleFocusNode.requestFocus();
       return;
     }
-    final DateTime? deadline = isReminder ? _reminderInlineDeadline : null;
+    final zone = context.read<SettingsCubit>().state.displayTimeZone;
+    final deadline = isReminder
+        ? zone.resolveSlot(_reminderInlineDeadline)
+        : null;
+    if (isReminder && _reminderInlineDeadline != null && deadline == null) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarTimeZoneInvalidSlot,
+      );
+      return;
+    }
     if (isReminder && deadline == null) {
       setState(() => _reminderInlineDeadlineMissing = true);
       return;
@@ -3538,7 +3600,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     context.read<B>().add(
       CalendarEvent.quickTaskAdded(
         text: title,
-        deadline: deadline,
+        deadline: deadline == null ? null : zone.forStorage(deadline),
         reminders: isReminder
             ? const ReminderPreferences(
                 enabled: true,
@@ -6687,6 +6749,7 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
   const _SidebarDraggableTaskTile({
     required this.host,
     required this.task,
+    required this.visibleTask,
     required this.uiState,
     this.metadata,
     this.trailing,
@@ -6700,6 +6763,7 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
 
   final TaskSidebarState<B> host;
   final CalendarTask task;
+  final CalendarTask visibleTask;
   final CalendarSidebarState uiState;
   final Widget? metadata;
   final Widget? trailing;
@@ -6715,6 +6779,7 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
     final Widget baseTile = _SidebarTaskTile<B>(
       host: host,
       task: task,
+      visibleTask: visibleTask,
       uiState: uiState,
       metadata: metadata,
       trailing: trailing,
@@ -6730,6 +6795,7 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
       child: _SidebarTaskTile<B>(
         host: host,
         task: task,
+        visibleTask: visibleTask,
         uiState: uiState,
         metadata: metadata,
         trailing: trailing,
@@ -6749,6 +6815,7 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
           child: _SidebarTaskTile(
             host: host,
             task: task,
+            visibleTask: visibleTask,
             uiState: uiState,
             metadata: metadata,
             trailing: trailing,
@@ -6801,6 +6868,7 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
   const _SidebarTaskTile({
     required this.host,
     required this.task,
+    required this.visibleTask,
     required this.uiState,
     this.enableInteraction = true,
     this.metadata,
@@ -6813,6 +6881,7 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
 
   final TaskSidebarState<B> host;
   final CalendarTask task;
+  final CalendarTask visibleTask;
   final CalendarSidebarState uiState;
   final bool enableInteraction;
   final Widget? metadata;
@@ -6890,10 +6959,11 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
       border: Border.all(color: calendarBorderColor, width: borderSide.width),
     );
 
+    final visibleTask = widget.visibleTask;
     Widget tile;
     if (!enableInteraction) {
       tile = CalendarTaskListTileSurface(
-        task: task,
+        task: visibleTask,
         decoration: tileDecoration,
         leadingStripeColor: borderColor,
         compact: compact,
@@ -6907,7 +6977,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
           final VoidCallback? customTap = onTapOverride;
           if (customTap != null) {
             return CalendarTaskListTileSurface(
-              task: task,
+              task: visibleTask,
               decoration: tileDecoration,
               leadingStripeColor: borderColor,
               compact: compact,
@@ -6920,7 +6990,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
 
           if (host._shouldUseSheetMenus(tileContext)) {
             return CalendarTaskListTileSurface(
-              task: task,
+              task: visibleTask,
               decoration: tileDecoration,
               leadingStripeColor: borderColor,
               compact: compact,
@@ -6940,7 +7010,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
           );
           final scaffoldMessenger = ScaffoldMessenger.maybeOf(tileContext);
           final Widget tileChild = CalendarTaskListTileSurface(
-            task: task,
+            task: visibleTask,
             decoration: tileDecoration,
             leadingStripeColor: borderColor,
             compact: compact,
@@ -7034,7 +7104,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                             context
                                 .watch<SettingsCubit?>()
                                 ?.state
-                                .calendarDisplayTimeZone ??
+                                .displayTimeZone ??
                             state.displayTimeZone,
                         collection: state.model.collection,
                         maxHeight: layout.maxHeight,
@@ -7722,7 +7792,8 @@ class _AdvancedOptions extends StatelessWidget {
                 onChanged: onRecurrenceChanged,
                 referenceStart: referenceStart,
                 fallbackWeekday:
-                    referenceStart?.weekday ?? DateTime.now().weekday,
+                    referenceStart?.weekday ??
+                    context.displayTimeZone.display(DateTime.now()).weekday,
                 chipSpacing: context.spacing.s,
                 chipRunSpacing: context.spacing.s,
                 weekdaySpacing: context.spacing.m,

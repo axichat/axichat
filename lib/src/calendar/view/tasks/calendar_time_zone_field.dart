@@ -105,7 +105,7 @@ Future<String?> resolveCalendarDeviceTimeZone(
   } on ArgumentError {
     id = null;
   }
-  if (id != null && CalendarDisplayTimeZone.named(id) != null) return id;
+  if (id != null && DisplayTimeZone.named(id) != null) return id;
   if (!context.mounted) return null;
   return _showCalendarTimeZonePicker(
     context: context,

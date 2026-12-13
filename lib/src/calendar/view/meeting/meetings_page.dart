@@ -426,7 +426,7 @@ class _MeetingListEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? title = meeting.title?.trim();
-    final zone = context.watch<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.displayTimeZone;
     return BlocSelector<
       MeetingBloc,
       MeetingState,

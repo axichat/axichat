@@ -98,7 +98,7 @@ class MeetingCard extends StatelessWidget {
     final source = compact ? sourceMessage : null;
     final schedule = source == null ? details.scheduling : source.scheduling;
     final sourceStart = schedule?.sourceStart;
-    final zone = context.watch<SettingsCubit>().state.calendarDisplayTimeZone;
+    final zone = context.displayTimeZone;
     final rawStart = source == null ? details.start : source.start;
     final rawEnd = source == null ? details.end : source.end;
     final zoned =
@@ -216,11 +216,15 @@ class CalendarAttachmentPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final zone = context.displayTimeZone;
+    final schedules = model.tasks.values.map(
+      (task) => model.resolveTaskSchedule(task).inDisplayTimeZone(zone),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.l,
       children: [
-        for (final CalendarTask task in model.tasks.values)
+        for (final CalendarTask task in schedules)
           _CalendarAttachmentItem(
             title: task.title,
             description: task.description,
@@ -228,7 +232,7 @@ class CalendarAttachmentPreview extends StatelessWidget {
             end: task.effectiveEndDate,
             endIsExclusive: task.icsMeta?.componentType?.isEvent == true,
             sourceStart: const CalendarIcsCodec().schedulingTaskStart(
-              task,
+              model.tasks[task.id]!,
               model.collection,
             ),
             collection: model.collection,

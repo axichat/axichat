@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
@@ -35,6 +36,7 @@ import 'package:axichat/src/calendar/view/tasks/task_text_field.dart';
 typedef CalendarSearchTileBuilder =
     Widget Function(
       CalendarTask task, {
+      required CalendarTask visibleTask,
       Widget? metadata,
       Widget? trailing,
       bool requiresLongPress,
@@ -114,10 +116,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
   } else {
     defaultHandler = (CalendarTask task) async {
       final B resolvedBloc = resolveBloc();
-      final zone = context
-          .read<SettingsCubit?>()
-          ?.state
-          .calendarDisplayTimeZone;
+      final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
       final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
       final LocationAutocompleteHelper locationHelper =
           LocationAutocompleteHelper.fromState(resolvedBloc.state);
@@ -338,7 +337,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     final spacing = context.spacing;
     final CalendarCriticalPath? targetPath = widget.targetPath;
     final l10n = context.l10n;
-    final zone = context.watch<SettingsCubit?>()?.state.calendarDisplayTimeZone;
+    final zone = context.displayTimeZone;
     final String title = targetPath != null
         ? l10n.calendarTaskSearchAddToTitle(targetPath.name)
         : l10n.calendarTaskSearchTitle;
@@ -354,10 +353,10 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
         bloc: widget.bloc,
         builder: (context, state) {
           final String query = _queryController.text.trim();
-          final List<CalendarTask> results = _search(state, query);
+          final results = _search(state, query, zone);
           final resultIndexes = <Key, int>{
-            for (final (index, task) in results.indexed)
-              ValueKey(task.id): index,
+            for (final (index, result) in results.indexed)
+              ValueKey(result.task.id): index,
           };
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -416,7 +415,9 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                     slivers: [
                       AxiCollectionFocus.sliver(
                         controller: _resultsFocus,
-                        itemKeys: [for (final task in results) task.id],
+                        itemKeys: [
+                          for (final result in results) result.task.id,
+                        ],
                         revealItem: (itemKey) => revealAxiCollectionItem(
                           context: context,
                           itemKey: itemKey,
@@ -449,21 +450,17 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                 sliver: SliverList(
                                   delegate: SliverChildBuilderDelegate(
                                     (context, index) {
-                                      final CalendarTask task = results[index];
+                                      final (:task, :display) = results[index];
                                       final Widget? metadata =
-                                          task.scheduledTime != null
-                                          ? _ResultMetadata(
-                                              state.displayTask(
-                                                task,
-                                                zone: zone,
-                                              ),
-                                            )
-                                          : null;
+                                          display.scheduledTime == null
+                                          ? null
+                                          : _ResultMetadata(display);
                                       final bool useCustomTile =
                                           widget.taskTileBuilder != null;
                                       final Widget tile = useCustomTile
                                           ? widget.taskTileBuilder!.call(
                                               task,
+                                              visibleTask: display,
                                               metadata: metadata,
                                               requiresLongPress: widget
                                                   .requiresLongPressForDrag,
@@ -475,7 +472,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                               allowContextMenu: false,
                                             )
                                           : _SearchResultTile(
-                                              task: task,
+                                              task: display,
                                               metadata: metadata,
                                               onTap: () =>
                                                   _handleTaskSelected(task),
@@ -618,7 +615,12 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     setState(() {});
   }
 
-  List<CalendarTask> _search(CalendarState state, String queryText) {
+  List<({CalendarTask task, CalendarTask display})> _search(
+    CalendarState state,
+    String queryText,
+    DisplayTimeZone zone,
+  ) {
+    final now = zone.display(DateTime.now());
     final Map<String, CalendarTask> tasks =
         state.calendarWithReminderPreferences.tasks;
     final CalendarCriticalPath? targetPath = widget.targetPath;
@@ -633,7 +635,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
       excludedBaseIds.addAll(targetPath.taskIds.map(baseTaskIdFrom));
     }
 
-    final List<CalendarTask> matches = <CalendarTask>[];
+    final matches = <({CalendarTask task, CalendarTask display})>[];
     for (final CalendarTask task in tasks.values) {
       if (excludedBaseIds.contains(baseTaskIdFrom(task.id))) {
         continue;
@@ -641,17 +643,19 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
       if (!_QuickFilterEvaluator.matches(task, _filters)) {
         continue;
       }
+      final display = state.displayTask(task, zone: zone);
       if (!_QueryMatcher.matches(
-        task: task,
+        task: display,
+        now: now,
         query: query,
         criticalPaths: state.model.criticalPaths,
       )) {
         continue;
       }
-      matches.add(task);
+      matches.add((task: task, display: display));
     }
 
-    matches.sort(_SearchSorter.compare);
+    matches.sort((a, b) => _SearchSorter.compare(a.display, b.display));
     return matches;
   }
 }
@@ -1063,6 +1067,7 @@ class _QueryMatcher {
   static bool matches({
     required CalendarTask task,
     required _ParsedQuery query,
+    required DateTime now,
     required Map<String, CalendarCriticalPath> criticalPaths,
   }) {
     if (!_textMatches(task.title, query.titleTerms)) {
@@ -1083,10 +1088,10 @@ class _QueryMatcher {
     if (!_statusMatches(task.isCompleted, query.statusCompleted)) {
       return false;
     }
-    if (!_scheduledMatches(task, query.scheduledFilter)) {
+    if (!_scheduledMatches(task, query.scheduledFilter, now)) {
       return false;
     }
-    if (!_deadlineMatches(task.deadline, query.deadlineFilter)) {
+    if (!_deadlineMatches(task.deadline, query.deadlineFilter, now)) {
       return false;
     }
     if (!_recurrenceMatches(task, query.recurrenceFilter)) {
@@ -1180,7 +1185,11 @@ class _QueryMatcher {
     return completed == query;
   }
 
-  static bool _scheduledMatches(CalendarTask task, _ScheduledFilter? filter) {
+  static bool _scheduledMatches(
+    CalendarTask task,
+    _ScheduledFilter? filter,
+    DateTime now,
+  ) {
     if (filter == null) {
       return true;
     }
@@ -1194,19 +1203,22 @@ class _QueryMatcher {
       case _ScheduledFilter.today:
         final DateTime? start = task.scheduledTime;
         if (start == null) return false;
-        final DateTime today = DateUtils.dateOnly(DateTime.now());
-        return DateUtils.isSameDay(start, today);
+        return DateUtils.isSameDay(start, now);
     }
   }
 
-  static bool _deadlineMatches(DateTime? deadline, _DeadlineFilter? filter) {
+  static bool _deadlineMatches(
+    DateTime? deadline,
+    _DeadlineFilter? filter,
+    DateTime now,
+  ) {
     if (filter == null) {
       return true;
     }
     if (deadline == null) {
       return filter == _DeadlineFilter.none;
     }
-    final DateTime now = DateTime.now();
+
     switch (filter) {
       case _DeadlineFilter.any:
         return true;
@@ -1217,14 +1229,10 @@ class _QueryMatcher {
       case _DeadlineFilter.today:
         return DateUtils.isSameDay(deadline, now);
       case _DeadlineFilter.tomorrow:
-        final DateTime tomorrow = DateUtils.dateOnly(
-          now,
-        ).add(const Duration(days: 1));
-        return DateUtils.isSameDay(deadline, tomorrow);
+        return deadline.calendarDaysSince(now) == 1;
       case _DeadlineFilter.thisWeek:
-        final DateTime today = DateUtils.dateOnly(now);
-        final DateTime endOfWeek = today.add(const Duration(days: 6));
-        return !deadline.isBefore(today) && !deadline.isAfter(endOfWeek);
+        final days = deadline.calendarDaysSince(now);
+        return days >= 0 && days < DateTime.daysPerWeek;
     }
   }
 

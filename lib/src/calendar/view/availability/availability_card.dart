@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -116,8 +117,8 @@ class _AvailabilityShareBody extends StatelessWidget {
     final overlay = share.overlay;
     final String rangeLabel = _formatRange(
       l10n,
-      overlay.rangeStart.value,
-      overlay.rangeEnd.value,
+      overlay.rangeStart.displayIn(context.displayTimeZone),
+      overlay.rangeEnd.displayIn(context.displayTimeZone),
     );
     return _AvailabilityShareContent(rangeLabel: rangeLabel, footer: footer);
   }
@@ -193,7 +194,11 @@ class _AvailabilityRequestBody extends StatelessWidget {
           ),
         ),
         Text(
-          _formatRange(l10n, request.start.value, request.end.value),
+          _formatRange(
+            l10n,
+            request.start.displayIn(context.displayTimeZone),
+            request.end.displayIn(context.displayTimeZone),
+          ),
           style: textTheme.small.copyWith(
             color: context.colorScheme.mutedForeground,
           ),

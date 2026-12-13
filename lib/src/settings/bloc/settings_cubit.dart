@@ -14,7 +14,7 @@ import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
-import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/common/display_time_zone.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -1386,7 +1386,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<void> setCalendarTimeZone(String? id) async {
-    if (id != null && CalendarDisplayTimeZone.named(id) == null) {
+    if (id != null && DisplayTimeZone.named(id) == null) {
       throw ArgumentError.value(id, 'id');
     }
     await _emitLocalSettingsState(
@@ -2492,7 +2492,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       final storedZone = migrated[zoneKey];
       if (storedZone != null &&
           (storedZone is! String ||
-              CalendarDisplayTimeZone.named(storedZone) == null)) {
+              DisplayTimeZone.named(storedZone) == null)) {
         migrated.remove(zoneKey);
       }
       return SettingsState.fromJson(migrated);

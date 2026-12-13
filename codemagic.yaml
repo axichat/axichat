@@ -67,8 +67,10 @@ definitions:
       name: Validate localization contracts
       script: dart run tool/check_localization_arb.dart
     - &accessibility_contracts
-      name: Validate accessibility contracts
-      script: dart run tool/check_accessibility.dart
+      name: Validate accessibility and display time contracts
+      script: |
+        dart run tool/check_accessibility.dart
+        dart run tool/check_display_time.dart
     - &diagnose_git_remotes
       name: Diagnose Git Remotes
       script: |

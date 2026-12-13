@@ -576,6 +576,7 @@ class _ChatScaffoldBody extends StatelessWidget {
         final timelineItems = loadingMessages
             ? const <ChatTimelineItem>[]
             : buildMainChatTimelineItems(
+                displayTimeZone: context.displayTimeZone,
                 emailTimelineBodies: state.emailTimelineBodies,
                 messages: filteredItems,
                 loadingMessages: loadingMessages,
@@ -822,19 +823,29 @@ class _ChatScaffoldBody extends StatelessWidget {
                     if (date.isAtSameMomentAs(_selectionSpacerTimestamp)) {
                       return const SizedBox.shrink();
                     }
-                    if (context.designMode.isRefined) {
-                      return DefaultDateSeparator(
-                        date: date,
-                        messageListOptions: dashMessageListOptions,
-                        padding: EdgeInsets.symmetric(
-                          vertical: context.spacing.m,
-                        ),
-                        textStyle: context.textTheme.metadata,
-                      );
-                    }
-                    return DefaultDateSeparator(
-                      date: date,
-                      messageListOptions: dashMessageListOptions,
+                    final today = context.displayTimeZone.display(
+                      DateTime.now(),
+                    );
+                    final material = MaterialLocalizations.of(context);
+                    final time = material.formatTimeOfDay(
+                      TimeOfDay.fromDateTime(date),
+                      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                        context,
+                      ),
+                    );
+                    return Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: context.spacing.m,
+                      ),
+                      child: Text(
+                        DateUtils.isSameDay(date, today)
+                            ? time
+                            : context.l10n.commonDateTimeLabel(
+                                material.formatMediumDate(date),
+                                time,
+                              ),
+                        style: context.textTheme.metadata,
+                      ),
                     );
                   },
                   typingBuilder: (_) => const SizedBox.shrink(),
@@ -1560,7 +1571,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onBubbleSizeChanged: owner._updateMessageBubbleWidth,
                   onBubbleLayoutAnimationEnd:
                       owner._handleBubbleLayoutAnimationEnd,
-                  onOpenCalendarTask: owner._openCalendarTaskAttachment,
                   onCopyCriticalPathToPersonalCalendar:
                       personalCalendarAvailable
                       ? owner._copyCriticalPathToPersonalCalendar

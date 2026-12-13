@@ -32,6 +32,7 @@ import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
@@ -1968,7 +1969,10 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  Future<String?> _copyTaskToPersonalCalendar(CalendarTask task) async {
+  Future<String?> _copyTaskToPersonalCalendar(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) async {
     if (!mounted) {
       return null;
     }
@@ -1997,7 +2001,10 @@ class _ChatState extends State<_ChatSession> {
     final Completer<Object?> completer = Completer<Object?>();
     _pendingCalendarImportCompleter = completer;
     context.read<CalendarBloc>().add(
-      CalendarEvent.tasksImported(tasks: <CalendarTask>[task]),
+      CalendarEvent.tasksImported(
+        tasks: <CalendarTask>[task],
+        sourceCollection: collection,
+      ),
     );
     final Object? result = await completer.future.timeout(
       const Duration(seconds: 2),
@@ -2014,7 +2021,8 @@ class _ChatState extends State<_ChatSession> {
 
   Future<void> _openCalendarTaskAttachment(
     CalendarTask task, {
-    CalendarTask? previewTask,
+    required CalendarTask previewTask,
+    required CalendarCollection? collection,
   }) async {
     if (!mounted) {
       return;
@@ -2025,9 +2033,12 @@ class _ChatState extends State<_ChatSession> {
       dialogMaxWidth: context.sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) => CalendarTaskViewSheet(
-        task: previewTask ?? task,
+        task: previewTask,
         onCopyPressed: () async {
-          final String? copiedTaskId = await _copyTaskToPersonalCalendar(task);
+          final String? copiedTaskId = await _copyTaskToPersonalCalendar(
+            task,
+            collection,
+          );
           if (copiedTaskId != null && sheetContext.mounted) {
             Navigator.of(sheetContext).pop();
           }
@@ -3615,6 +3626,8 @@ class _ChatState extends State<_ChatSession> {
     final String meetingSourceMessageId = messageModel.stanzaID;
     final String? meetingSourceAttachmentId = messageModel.fileMetadataID;
     final int? meetingDeltaAccountId = messageModel.deltaAccountId;
+    final attachment = messageModel.calendarTaskIcsMessage;
+    final previewTask = attachment?.previewTask ?? calendarTaskIcs;
     final taskShareText = calendarTaskIcs?.toShareText(context.l10n).trim();
     final fragmentFallbackText = displayFragment == null
         ? null
@@ -3629,9 +3642,9 @@ class _ChatState extends State<_ChatSession> {
         availabilityMessage != null && messageModel.error.isNone;
     final hideTaskText =
         taskShareText != null && taskShareText == trimmedRenderedText;
-    final shareMetadataDetails = hideTaskText && calendarTaskIcs != null
+    final shareMetadataDetails = hideTaskText && previewTask != null
         ? _calendarTaskShareMetadata(
-            calendarTaskIcs,
+            previewTask.inDisplayTimeZone(context.displayTimeZone),
             context.l10n,
             surfaceDetailStyle,
           )
@@ -3707,15 +3720,14 @@ class _ChatState extends State<_ChatSession> {
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
       );
-    } else if (calendarTaskIcs != null) {
-      final previewTask =
-          messageModel.calendarTaskIcsMessage?.previewTask ?? calendarTaskIcs;
+    } else if (calendarTaskIcs != null && previewTask != null) {
       final taskCard = CalendarFragmentCard(
         fragment: CalendarFragment.task(task: previewTask),
         footerDetails: taskFooterDetails,
         onTap: () => _openCalendarTaskAttachment(
           calendarTaskIcs,
           previewTask: previewTask,
+          collection: attachment?.collection,
         ),
       );
       addExtra(
@@ -4321,9 +4333,10 @@ class _ChatState extends State<_ChatSession> {
       ),
     );
 
-    final timeLabel =
-        '${timelineMessageItem.createdAt.hour.toString().padLeft(2, '0')}:'
-        '${timelineMessageItem.createdAt.minute.toString().padLeft(2, '0')}';
+    final timeLabel = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(timelineMessageItem.createdAt),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
     final time = TextSpan(text: timeLabel, style: detailStyle);
     final surfaceTime = TextSpan(text: timeLabel, style: surfaceDetailStyle);
     final statusIcon = messageStatus.icon;
@@ -10175,7 +10188,10 @@ class _ChatState extends State<_ChatSession> {
     final l10n = context.l10n;
     final CalendarTask? calendarTask = model.calendarTaskIcs;
     if (calendarTask != null) {
-      await _copyTaskToPersonalCalendar(calendarTask);
+      await _copyTaskToPersonalCalendar(
+        calendarTask,
+        model.calendarTaskIcsMessage?.collection,
+      );
       return;
     }
     final calendarAvailable = context
@@ -10334,6 +10350,7 @@ class _ChatState extends State<_ChatSession> {
     if (messages.length == 1 && messages.single.calendarTaskIcs != null) {
       final String? copiedTaskId = await _copyTaskToPersonalCalendar(
         messages.single.calendarTaskIcs!,
+        messages.single.calendarTaskIcsMessage?.collection,
       );
       if (copiedTaskId != null) {
         _clearMultiSelection();

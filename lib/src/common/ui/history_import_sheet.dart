@@ -527,9 +527,9 @@ class _HistoryProgressText extends StatelessWidget {
               progress.stage != HistoryStage.sentUnavailable)
             Text(
               l10n.historySentSince(
-                MaterialLocalizations.of(
-                  context,
-                ).formatMediumDate(progress.cutoff!.toLocal()),
+                MaterialLocalizations.of(context).formatMediumDate(
+                  context.displayTimeZone.display(progress.cutoff!),
+                ),
               ),
               style: context.textTheme.small,
             ),

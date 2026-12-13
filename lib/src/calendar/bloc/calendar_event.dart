@@ -7,6 +7,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -106,6 +107,7 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.tasksImported({
     required List<CalendarTask> tasks,
+    CalendarCollection? sourceCollection,
   }) = CalendarTasksImported;
 
   const factory CalendarEvent.modelImported({required CalendarModel model}) =
@@ -232,6 +234,8 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.selectionRecurrenceChanged({
     RecurrenceRule? recurrence,
+    Map<String, RecurrenceRule>? rulesByTaskId,
+    String? timeZone,
   }) = CalendarSelectionRecurrenceChanged;
 
   const factory CalendarEvent.selectionTitleChanged({required String title}) =

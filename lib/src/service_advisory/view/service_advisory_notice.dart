@@ -181,7 +181,7 @@ class _ServiceAdvisoryDetails extends StatelessWidget {
         if (update != null)
           Text(
             context.l10n.serviceAdvisoryUpdated(
-              _formatServiceAdvisoryTime(context, update.publishedAt),
+              context.formatTimestamp(update.publishedAt, showOffset: true),
             ),
             style: context.textTheme.small,
           ),
@@ -193,14 +193,17 @@ class _ServiceAdvisoryDetails extends StatelessWidget {
 extension on ServiceAdvisoryPresentation {
   String resolveTiming(BuildContext context) {
     final advisory = this.advisory;
-    final startsAt = _formatServiceAdvisoryTime(context, advisory.startsAt);
+    final startsAt = context.formatTimestamp(
+      advisory.startsAt,
+      showOffset: true,
+    );
     final endsAt = advisory.endsAt;
     if (phase == ServiceAdvisoryPhase.scheduled) {
       return context.l10n.serviceAdvisoryScheduledFor(startsAt);
     }
     if (endsAt != null) {
       return context.l10n.serviceAdvisoryActiveUntil(
-        _formatServiceAdvisoryTime(context, endsAt),
+        context.formatTimestamp(endsAt, showOffset: true),
       );
     }
     return context.l10n.serviceAdvisoryActiveSince(startsAt);
@@ -270,15 +273,4 @@ class _ServiceStatusButtonState extends State<_ServiceStatusButton> {
       child: Text(context.l10n.serviceAdvisoryViewStatus),
     );
   }
-}
-
-String _formatServiceAdvisoryTime(BuildContext context, DateTime value) {
-  final local = value.toLocal();
-  final material = MaterialLocalizations.of(context);
-  final date = material.formatMediumDate(local);
-  final time = material.formatTimeOfDay(
-    TimeOfDay.fromDateTime(local),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-  return context.l10n.commonDateTimeLabel(date, time);
 }
