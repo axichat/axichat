@@ -747,7 +747,7 @@ abstract interface class XmppBase {
     return principalJid;
   }
 
-  Chat? _principalXmppActionTargetForStoredChat(Chat chat) {
+  bool isPrincipalXmppChatActionTarget(Chat chat) {
     final principalJid = _principalXmppAccountJidForAction();
     final storedChatId = chat.chatId.trim();
     if (storedChatId.isEmpty ||
@@ -771,27 +771,8 @@ abstract interface class XmppBase {
         normalizedBareAddressValue(peerJid) != peerJid) {
       throw StateError('Chat $storedChatId has inconsistent XMPP identity.');
     }
-    return accountJid == principalJid ? chat : null;
+    return accountJid == principalJid;
   }
-
-  Future<Chat?> _principalXmppChatForAction(String chatId) async {
-    final storedChatId = chatId.trim();
-    if (storedChatId.isEmpty) {
-      throw StateError(
-        'Cannot resolve an XMPP action without a chat identity.',
-      );
-    }
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(storedChatId),
-    );
-    if (chat == null || chat.chatId != storedChatId) {
-      throw StateError('Chat $storedChatId is not an XMPP conversation.');
-    }
-    return _principalXmppActionTargetForStoredChat(chat);
-  }
-
-  bool isPrincipalXmppChatActionTarget(Chat chat) =>
-      _principalXmppActionTargetForStoredChat(chat) != null;
 
   Future<void> _dbOp<T extends Database>(
     FutureOr<void> Function(T) operation, {

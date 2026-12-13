@@ -730,10 +730,11 @@ class LinkedXmppRosterStateManager extends mox.BaseRosterStateManager {
   final XmppDatabase database;
   final bool Function() isCurrent;
   final _writes = AsyncQueue();
-  bool _hasSnapshot = false;
-  bool get hasSnapshot => _hasSnapshot;
+  int _streamEpoch = 0;
+  int? _snapshotEpoch;
+  bool get hasSnapshot => _snapshotEpoch == _streamEpoch;
 
-  void resetSnapshot() => _hasSnapshot = false;
+  void resetSnapshot() => _streamEpoch++;
 
   @override
   Future<String?> getRosterVersion() async => null;
@@ -770,13 +771,14 @@ class LinkedXmppRosterStateManager extends mox.BaseRosterStateManager {
     ...added,
   ], full: false);
 
-  Future<void> _apply(List<mox.XmppRosterItem> items, {required bool full}) =>
-      _writes.run(() async {
-        if (isCurrent()) {
-          await database.applyLinkedXmppRoster(accountJid, items, full: full);
-          if (full && isCurrent()) _hasSnapshot = true;
-        }
-      });
+  Future<void> _apply(List<mox.XmppRosterItem> items, {required bool full}) {
+    final epoch = _streamEpoch;
+    return _writes.run(() async {
+      if (!isCurrent() || epoch != _streamEpoch) return;
+      await database.applyLinkedXmppRoster(accountJid, items, full: full);
+      if (full) _snapshotEpoch = epoch;
+    });
+  }
 }
 
 class XmppRosterStateManager extends mox.BaseRosterStateManager {
