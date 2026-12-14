@@ -1201,6 +1201,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         }),
       );
       return results.every((fetched) => fetched);
+    } on DeltaOperationException {
+      if (_eventDeliveryBlockedForLogout) return false;
+      rethrow;
     } finally {
       await _detachBackgroundFetchEventSubscriptions(temporarySubscriptions);
     }
@@ -1758,6 +1761,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         accountId: accountId,
       );
     }
+    _requireNotLoggingOut();
     _accountSessions[accountId] = session;
     if (_ioRunning) {
       _attachEventSubscription(session);
@@ -1767,6 +1771,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   Future<_DeltaAccountSession> _ensureAccountSession(int accountId) =>
       _accountSessionQueue.run(() async {
+        _requireNotLoggingOut();
         final existing = _accountSessions[accountId];
         if (existing != null) {
           return existing;
@@ -1799,7 +1804,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     var retained = false;
     try {
       await context.open(passphrase: passphrase);
+      _requireNotLoggingOut();
       await EmailDeltaRuntime.applyRequiredCoreConfig(context);
+      _requireNotLoggingOut();
       final session = await _registerSession(
         accountId: accountId,
         context: context,

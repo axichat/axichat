@@ -1193,6 +1193,7 @@ class DeltaContextHandle implements ffi.Finalizable {
   Future<bool>? _activeBackgroundFetch;
   Future<void> _ioOperations = Future<void>.value();
   Future<void>? _activeConfiguration;
+  Future<void>? _activeOpen;
   Future<void>? _closeFuture;
 
   bool _opened = false;
@@ -1218,6 +1219,18 @@ class DeltaContextHandle implements ffi.Finalizable {
   Future<void> open({required String passphrase}) async {
     _ensureState(!_closed, 'open a closed context');
     if (_opened) return;
+    if (_accountsOwner != null && _finalizer != null) {
+      final pending = _activeOpen;
+      if (pending != null) return pending;
+      final opening = _openAccount(passphrase);
+      _activeOpen = opening;
+      try {
+        await opening;
+      } finally {
+        _activeOpen = null;
+      }
+      return;
+    }
     final result = _withCString(passphrase, (passPtr) {
       return _bindings.dc_context_open(_context, passPtr);
     });
@@ -1226,6 +1239,23 @@ class DeltaContextHandle implements ffi.Finalizable {
       if (isOpen != true) {
         throw const DeltaOperationException('Failed to open context');
       }
+    }
+    _opened = true;
+  }
+
+  Future<void> _openAccount(String passphrase) async {
+    final prepare = loadDeltaLibrary().lookupFunction<
+        ffi.Uint64 Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>),
+        int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>)>(
+      'axichat_dc_prepare_context_open',
+    );
+    final id = _withCString(passphrase, (value) => prepare(_context, value));
+    final result = await _finishNativeOperation(id);
+    if (_closed || _accountsOwner!._disposed) {
+      throw const DeltaOperationException('Account closed during open');
+    }
+    if (result != '1' && (result != '0' || _maybeIsOpen() != true)) {
+      throw const DeltaOperationException('Failed to open context');
     }
     _opened = true;
   }
@@ -3000,13 +3030,21 @@ class DeltaContextHandle implements ffi.Finalizable {
 
   Future<void> _close() async {
     _closed = true;
+    final opening = _activeOpen;
+    if (opening != null) {
+      try {
+        await opening;
+      } on DeltaSafeException {
+      }
+    }
     final configuration = _activeConfiguration;
     if (configuration != null) {
       await _nativeShutdownStep('configuration cancellation',
           stopOngoingProcess, _onShutdownProgress);
       try {
         await configuration;
-      } on DeltaSafeException {}
+      } on DeltaSafeException {
+      }
     }
     final idleEventLoopDisposal = _idleEventLoopDisposal;
     final eventLoop = _eventLoop;

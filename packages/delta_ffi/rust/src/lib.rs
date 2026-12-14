@@ -275,6 +275,23 @@ pub unsafe extern "C" fn axichat_dc_context_prepare_operation(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn axichat_dc_prepare_context_open(
+    context: *mut dc_context_t,
+    passphrase: *const c_char,
+) -> u64 {
+    let (Some(ctx), Some(passphrase)) = (context.as_ref(), _c_string_arg(passphrase)) else {
+        return 0;
+    };
+    _prepare_native_operation(
+        context as usize,
+        _NativeOperationResource::Context(ctx.clone()),
+        9,
+        0,
+        Some(passphrase),
+    )
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_prepare_mailbox_history(
     context: *mut dc_context_t,
     request: *const c_char,
@@ -385,7 +402,7 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
         .expect("native operations poisoned")
         .pending
         .remove(&id);
-    let Some(operation) = operation else {
+    let Some(mut operation) = operation else {
         return _string_to_c("Native operation is no longer available".to_string());
     };
     let _guard = _NativeOperationGuard {
@@ -401,6 +418,16 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
             return "Canceled".to_string();
         }
         match (&operation.resource, operation.kind) {
+            (_NativeOperationResource::Context(context), 9) => {
+                let Some(passphrase) = operation.request.take() else {
+                    return "Missing database passphrase".to_string();
+                };
+                match context.open(passphrase).await {
+                    Ok(true) => "1",
+                    Ok(false) | Err(_) => "0",
+                }
+                .to_string()
+            }
             (_NativeOperationResource::Context(context), 1) => {
                 let fetched = tokio::select! {
                     biased;

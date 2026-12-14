@@ -60,6 +60,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       library.lookup<ffi.NativeFinalizerFunction>('axichat_dc_context_release');
       for (final symbol in const [
         'axichat_dc_context_prepare_operation',
+        'axichat_dc_prepare_context_open',
         'axichat_dc_prepare_mailbox_history',
         'axichat_dc_accounts_prepare_operation',
         'axichat_dc_run_operation',
