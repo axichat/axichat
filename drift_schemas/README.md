@@ -48,7 +48,11 @@ released messages. The migration creates indexes for OMEMO replay checks,
 chronological chat history and message-share participant lookups. Existing
 timestamps and attachment references carry over. Rebuilding the chats table
 drops the v76 `last_message` column, including old copies of deleted or
-retracted text. Chat subtitles are derived from the surviving message rows.
+retracted text. Home prepares email subtitles from the surviving messages on
+demand. The new `email_chat_previews` table starts empty. The upgrade creates
+it after migrating the message keys and before merging chat histories.
+The `invalidate_email_chat_preview` trigger discards a preview when its source
+changes. Deleting the source message also deletes its preview.
 
 After final model changes, the assigned migration owner runs:
 

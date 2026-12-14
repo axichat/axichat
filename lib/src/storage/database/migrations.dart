@@ -1631,6 +1631,8 @@ LIMIT 1
     await _migrateChatReferenceColumns(m, schema);
     await _migrateReleasedAttachmentOwners();
     await _migrateReleasedMessageKeys(m, schema);
+    await m.createTable(schema.emailChatPreviews);
+    await m.createTrigger(schema.invalidateEmailChatPreview);
     if (releasedFrom < 76) {
       await _migrateReleasedData(releasedFrom);
     }

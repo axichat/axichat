@@ -162,6 +162,128 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   ChatsAccessor(super.attachedDatabase);
 
   final _htmlPreviews = EmailHtmlPreviewCache();
+  static const _previewBatchSize = 4;
+  Map<({String chatId, String stanzaId}), bool>? _pendingPreviews = {};
+  Future<void>? _previewWork;
+
+  void _queuePreview(
+    ({String chatId, String stanzaId, bool hasAttachment}) source,
+  ) {
+    final pending = _pendingPreviews;
+    if (pending == null) return;
+    pending[(chatId: source.chatId, stanzaId: source.stanzaId)] =
+        source.hasAttachment;
+    _previewWork ??= Future(_preparePreviews).whenComplete(() {
+      _previewWork = null;
+    });
+  }
+
+  Future<void> _stopPreviewWork() async {
+    _pendingPreviews?.clear();
+    _pendingPreviews = null;
+    await _previewWork;
+  }
+
+  Future<void> _preparePreviews() async {
+    final db = attachedDatabase;
+    final pending = _pendingPreviews;
+    if (pending == null) return;
+    try {
+      while (pending.isNotEmpty) {
+        final batch = Map.fromEntries(pending.entries.take(_previewBatchSize));
+        final query = select(db.messages)
+          ..where(
+            (m) => Expression.or([
+              for (final id in batch.keys)
+                m.chatId.equals(id.chatId) & m.stanzaID.equals(id.stanzaId),
+            ]),
+          );
+        Future<Map<({String chatId, String stanzaId}), Message>>
+        readSources() async => {
+          for (final message in await query.get())
+            if (message.isEmailBacked && !message.retracted)
+              (chatId: message.chatId, stanzaId: message.stanzaID): message,
+        };
+        final sources = await readSources();
+        if (pending.isEmpty) return;
+        final prepared = await compute(_convertPreviews, [
+          for (final MapEntry(key: id, value: message) in sources.entries)
+            (message: message, hasAttachment: batch[id]!),
+        ]);
+        if (pending.isEmpty) return;
+        await db.transaction(() async {
+          final current = await readSources();
+          final ready = <EmailChatPreview>[];
+          for (final id in batch.keys) {
+            if (pending[id] != batch[id]) continue;
+            final message = current[id];
+            if (message != null &&
+                (sources[id] != message || !prepared.containsKey(id))) {
+              continue;
+            }
+            pending.remove(id);
+            final preview = prepared[id];
+            if (message != null && preview != null) ready.add(preview);
+          }
+          if (ready.isNotEmpty) {
+            await db.batch(
+              (b) => b.insertAllOnConflictUpdate(db.emailChatPreviews, ready),
+            );
+          }
+        });
+      }
+    } on SqliteException {
+      pending.clear();
+      db._log.warning('Could not save email previews.');
+    }
+  }
+
+  static Map<({String chatId, String stanzaId}), EmailChatPreview?>
+  _convertPreviews(List<({Message message, bool hasAttachment})> sources) {
+    final previews = <({String chatId, String stanzaId}), EmailChatPreview?>{};
+    final cache = EmailHtmlPreviewCache();
+    for (final (:message, :hasAttachment) in sources) {
+      final id = (chatId: message.chatId, stanzaId: message.stanzaID);
+      final preview = HtmlContentCodec.forStorage(
+        () => ChatMessagePreview.fromRow(
+          timestamp: message.timestamp!,
+          retracted: message.retracted,
+          edited: message.edited,
+          hydrated: message.hasRfc822BodyContent,
+          email: true,
+          subject: message.subject,
+          body: message.body,
+          html: message.htmlBody,
+          textSource: message.emailTextSource,
+          markedForward: message.isForwarded,
+          sections: message.emailTextSource == EmailTextSource.mixed
+              ? message.emailTextSections
+              : null,
+          htmlPreviews: cache,
+          type: message.pseudoMessageType,
+          error: message.error,
+          taskTitle: message.calendarTaskIcs?.title,
+          attachment: hasAttachment ? (filename: null) : null,
+        ),
+      );
+      if (preview == null) {
+        previews[id] = null;
+        break;
+      }
+      previews[id] = EmailChatPreview(
+        chatId: message.chatId,
+        stanzaId: message.stanzaID,
+        hasAttachment: hasAttachment,
+        kind: preview.storedKind,
+        subject: preview.subject,
+        body: preview.body,
+        searchSubject: preview.searchSource?.subject,
+        searchBody: preview.searchSource?.body,
+        searchOriginal: preview.searchSource?.original,
+      );
+    }
+    return previews;
+  }
 
   static const _trimCharacters =
       'char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,'
@@ -355,6 +477,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         requestPlacements =
         const {},
   }) => _homeQuery(
+    preparePreviews: true,
     recentLimit: recentLimit,
     unknownSenderPolicy: unknownSenderPolicy,
     ownedSenderAddresses: ownedSenderAddresses,
@@ -520,6 +643,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Selectable<Chat> _homeQuery({
+    bool preparePreviews = false,
     required int recentLimit,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
@@ -546,6 +670,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
     return _orderedQuery(
+      preparePreviews: preparePreviews,
       predicate:
           table.provisional.equals(false) &
           ((table.unreadCount.isBiggerThanValue(0) & eligible) |
@@ -653,6 +778,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Selectable<Chat> _orderedQuery({
+    bool preparePreviews = false,
     Expression<bool>? predicate,
     int? limit,
     int? offset,
@@ -661,6 +787,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
     final previewMessage = _previewMessage;
+    final saved = attachedDatabase.emailChatPreviews;
     final email =
         previewMessage.deltaChatId.isNotNull() |
         previewMessage.deltaMsgId.isNotNull();
@@ -668,7 +795,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
     final sections = CustomExpression<String>(
-      "CASE WHEN ${source.content} = 'mixed' AND "
+      "CASE WHEN email_chat_previews.chat_id IS NULL AND ${source.content} = 'mixed' AND "
       r"json_type(chat_preview.pseudo_message_data, '$.emailTextSections') = 'array' "
       r"THEN json_extract(chat_preview.pseudo_message_data, '$.emailTextSections') END",
     );
@@ -676,7 +803,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       r"json_extract(chat_preview.pseudo_message_data, '$.forwarded') = 1",
     );
     final html = CustomExpression<String>(
-      "CASE WHEN NOT chat_preview.retracted AND ("
+      "CASE WHEN email_chat_previews.chat_id IS NULL AND NOT chat_preview.retracted AND ("
       "nullif(trim(chat_preview.body, $_trimCharacters), '') IS NULL OR "
       "${source.content} IN ('html','mixed') OR "
       "${markedForward.content} OR lower(trim(chat_preview.subject, $_trimCharacters)) LIKE 'fw%:%' OR "
@@ -686,6 +813,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       "coalesce(${source.content}, 'unknown') = 'unknown')) "
       "THEN chat_preview.html_body END",
     );
+    final needsPreview = email & (html.isNotNull() | sections.isNotNull());
+    final inlineHtml = preparePreviews
+        ? html.iif(email.not(), const Constant<String>(null))
+        : html;
     final taskData = CustomExpression<String>(
       'CASE WHEN chat_preview.pseudo_message_type = ${PseudoMessageType.calendarTaskIcs.index} '
       'THEN chat_preview.pseudo_message_data END',
@@ -693,6 +824,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final attachments = attachedDatabase.messageAttachments;
     final metadata = attachedDatabase.fileMetadata;
     final linked = alias(attachments, 'preview_attachment');
+    final hasAttachment =
+        previewMessage.fileMetadataID.isNotNull() | linked.id.isNotNull();
+    const uncachedBody = CustomExpression<String>(
+      'CASE WHEN email_chat_previews.chat_id IS NULL THEN chat_preview.body END',
+    );
     final firstLink = selectOnly(attachments)
       ..addColumns([attachments.id])
       ..where(
@@ -724,6 +860,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 metadata.id.equalsExp(linked.fileMetadataId),
             useColumns: false,
           ),
+          leftOuterJoin(
+            saved,
+            saved.chatId.equalsExp(previewMessage.chatId) &
+                saved.stanzaId.equalsExp(previewMessage.stanzaID) &
+                saved.hasAttachment.equalsExp(hasAttachment),
+          ),
         ])..addColumns([
           knownSender,
           savedContact,
@@ -733,17 +875,18 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           previewMessage.edited,
           previewMessage.rfc822BodyStatus,
           previewMessage.subject,
-          previewMessage.body,
+          uncachedBody,
+          previewMessage.chatId,
+          previewMessage.stanzaID,
           previewMessage.error,
           previewMessage.pseudoMessageType,
-          previewMessage.fileMetadataID,
+          hasAttachment,
           email,
           source,
-          sections,
+          if (preparePreviews) needsPreview else sections,
           markedForward,
-          html,
+          inlineHtml,
           taskData,
-          linked.id,
           metadata.filename,
         ]);
     if (predicate != null) {
@@ -756,48 +899,91 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return query.map((row) {
       final chat = attachedDatabase._chatWithRoster(row, table)!;
       final timestamp = row.read(previewMessage.timestamp);
-      final task = row.read(taskData);
-      final emailSections = row.read(sections);
-      return chat.copyWith(
+      final projected = chat.copyWith(
         knownSender: row.read(knownSender) == true,
         savedContact: row.read(savedContact) == true,
         hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-        latestMessage: timestamp == null
-            ? null
-            : ChatMessagePreview.fromRow(
-                timestamp: timestamp,
-                retracted: row.read(previewMessage.retracted)!,
-                edited: row.read(previewMessage.edited)!,
-                hydrated:
-                    row
-                        .readWithConverter(previewMessage.rfc822BodyStatus)
-                        ?.isHydrated ==
-                    true,
-                email: row.read(email)!,
-                subject: row.read(previewMessage.subject),
-                body: row.read(previewMessage.body),
-                html: row.read(html),
-                textSource: EmailTextSource.fromStoredName(row.read(source)),
-                markedForward: row.read(markedForward) == true,
-                sections: emailSections == null
-                    ? null
-                    : jsonDecode(emailSections) as List<dynamic>?,
-                htmlPreviews: _htmlPreviews,
-                type: row.readWithConverter<PseudoMessageType?, int>(
-                  previewMessage.pseudoMessageType,
-                ),
-                error: row.readWithConverter(previewMessage.error)!,
-                taskTitle: task == null
-                    ? null
-                    : CalendarTaskIcsMessage.tryParse(
-                        jsonDecode(task) as Map<String, dynamic>,
-                      )?.task.title,
-                attachment:
-                    row.read(previewMessage.fileMetadataID) != null ||
-                        row.read(linked.id) != null
-                    ? (filename: row.read(metadata.filename))
-                    : null,
-              ),
+      );
+      if (timestamp == null) return projected;
+      final task = row.read(taskData);
+      final taskTitle = task == null
+          ? null
+          : CalendarTaskIcsMessage.tryParse(
+              jsonDecode(task) as Map<String, dynamic>,
+            )?.task.title;
+      final error = row.readWithConverter(previewMessage.error)!;
+      final attachment = row.read(hasAttachment)!
+          ? (filename: row.read(metadata.filename))
+          : null;
+      final cached = row.readTableOrNull(saved);
+      if (cached != null) {
+        return projected.copyWith(
+          latestMessage: ChatMessagePreview.storedEmail(
+            timestamp: timestamp,
+            kind: cached.kind,
+            subject: cached.subject,
+            body: cached.body,
+            error: error,
+            filename: attachment?.filename,
+            taskTitle: taskTitle,
+            searchSubject: cached.searchSubject,
+            searchBody: cached.searchBody,
+            searchOriginal: cached.searchOriginal,
+          ),
+        );
+      }
+      final textSource = EmailTextSource.fromStoredName(row.read(source));
+      final subject = row.read(previewMessage.subject);
+      final body = row.read(uncachedBody);
+      final emailSections = preparePreviews ? null : row.read(sections);
+      final retracted = row.read(previewMessage.retracted)!;
+      final isEmail = row.read(email)!;
+      if (preparePreviews &&
+          isEmail &&
+          !retracted &&
+          (row.read(needsPreview) == true ||
+              EmailTextSource.hasLegacyHtml(body ?? '', textSource))) {
+        _queuePreview((
+          chatId: row.read(previewMessage.chatId)!,
+          stanzaId: row.read(previewMessage.stanzaID)!,
+          hasAttachment: attachment != null,
+        ));
+        return projected.copyWith(
+          latestMessage: ChatMessagePreview.pendingEmail(
+            timestamp: timestamp,
+            subject: subject,
+            body: body,
+            source: textSource,
+          ),
+        );
+      }
+      return projected.copyWith(
+        latestMessage: ChatMessagePreview.fromRow(
+          timestamp: timestamp,
+          retracted: retracted,
+          edited: row.read(previewMessage.edited)!,
+          hydrated:
+              row
+                  .readWithConverter(previewMessage.rfc822BodyStatus)
+                  ?.isHydrated ==
+              true,
+          email: isEmail,
+          subject: subject,
+          body: body,
+          html: row.read(inlineHtml),
+          textSource: textSource,
+          markedForward: row.read(markedForward) == true,
+          sections: emailSections == null
+              ? null
+              : jsonDecode(emailSections) as List<dynamic>?,
+          htmlPreviews: _htmlPreviews,
+          type: row.readWithConverter<PseudoMessageType?, int>(
+            previewMessage.pseudoMessageType,
+          ),
+          error: error,
+          taskTitle: taskTitle,
+          attachment: attachment,
+        ),
       );
     });
   }

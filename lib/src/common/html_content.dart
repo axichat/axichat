@@ -16,6 +16,19 @@ import 'package:html/src/treebuilder.dart' as html_tree;
 import 'package:xml/xml.dart' as xml;
 
 class HtmlContentCodec {
+  static T? forStorage<T extends Object>(T Function() convert) {
+    var timedOut = false;
+    final result = runZoned(
+      convert,
+      zoneValues: {
+        _HtmlNodeBudget: () {
+          timedOut = true;
+        },
+      },
+    );
+    return timedOut ? null : result;
+  }
+
   static const String _htmlNamespaceUri = 'http://www.w3.org/1999/xhtml';
   static const Set<String> _flutterTableWrapperTags = <String>{
     'table',
@@ -4669,9 +4682,14 @@ class _HtmlNodeBudget {
   final Stopwatch _timer = Stopwatch()..start();
 
   bool allow(int depth) {
-    if (depth > maxDepth ||
-        _timer.elapsed > maxDuration ||
-        _visited >= maxNodes) {
+    if (depth > maxDepth || _visited >= maxNodes) {
+      exceeded = true;
+      return false;
+    }
+    if (_timer.elapsed > maxDuration) {
+      if (!exceeded) {
+        (Zone.current[_HtmlNodeBudget] as void Function()?)?.call();
+      }
       exceeded = true;
       return false;
     }

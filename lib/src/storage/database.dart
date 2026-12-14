@@ -15,6 +15,7 @@ import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -2054,6 +2055,7 @@ extension SpamXmppDatabase on XmppDatabase {
 }
 
 @DriftDatabase(
+  include: {'database/email_chat_previews.drift'},
   tables: [
     LegacyOmemoStates,
     LinkedXmppAccounts,
@@ -16978,6 +16980,7 @@ WHERE value IS NOT NULL AND trim(value) != ''
 
   @override
   Future<void> close() async {
+    await chatsAccessor._stopPreviewWork();
     await super.close();
     if (!_inMemory) {
       _instance = null;

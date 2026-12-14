@@ -1,0 +1,37 @@
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+-- Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import '../models/message_models.dart';
+
+CREATE TABLE email_chat_previews (
+  chat_id TEXT NOT NULL,
+  stanza_id TEXT NOT NULL,
+  has_attachment BOOLEAN NOT NULL,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  search_subject TEXT,
+  search_body TEXT,
+  search_original TEXT,
+  PRIMARY KEY (chat_id, stanza_id),
+  FOREIGN KEY (chat_id, stanza_id) REFERENCES messages (chat_jid, stanza_i_d)
+    ON DELETE CASCADE
+);
+
+CREATE TRIGGER invalidate_email_chat_preview BEFORE UPDATE OF
+  chat_jid, stanza_i_d, retracted, edited, subject, body, html_body,
+  pseudo_message_data, pseudo_message_type, rfc822_body_status, error,
+  delta_chat_id, delta_msg_id ON messages
+WHEN OLD.chat_jid IS NOT NEW.chat_jid OR OLD.stanza_i_d IS NOT NEW.stanza_i_d
+  OR OLD.retracted IS NOT NEW.retracted OR OLD.edited IS NOT NEW.edited
+  OR OLD.subject IS NOT NEW.subject OR OLD.body IS NOT NEW.body
+  OR OLD.html_body IS NOT NEW.html_body
+  OR OLD.pseudo_message_data IS NOT NEW.pseudo_message_data
+  OR OLD.pseudo_message_type IS NOT NEW.pseudo_message_type
+  OR OLD.rfc822_body_status IS NOT NEW.rfc822_body_status
+  OR OLD.error IS NOT NEW.error OR OLD.delta_chat_id IS NOT NEW.delta_chat_id
+  OR OLD.delta_msg_id IS NOT NEW.delta_msg_id
+BEGIN
+  DELETE FROM email_chat_previews
+  WHERE chat_id = OLD.chat_jid AND stanza_id = OLD.stanza_i_d;
+END;

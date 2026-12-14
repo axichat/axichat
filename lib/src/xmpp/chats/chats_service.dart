@@ -1581,14 +1581,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     int recentLimit = _defaultChatPreloadLimit,
   }) => _chatListQueryInputs().switchMap(
     (input) =>
-        createPaginatedStream<Chat, XmppDatabase>(
+        createSingleItemStream<List<Chat>, XmppDatabase>(
           watchFunction: (db) async => db.watchHomeChats(
-            recentLimit: recentLimit,
-            unknownSenderPolicy: input.policy,
-            ownedSenderAddresses: input.ownedSenderAddresses,
-            requestPlacements: input.placements,
-          ),
-          getFunction: (db) => db.getHomeChats(
             recentLimit: recentLimit,
             unknownSenderPolicy: input.policy,
             ownedSenderAddresses: input.ownedSenderAddresses,

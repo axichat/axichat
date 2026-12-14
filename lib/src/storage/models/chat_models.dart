@@ -1559,6 +1559,59 @@ class ChatMessagePreview extends Equatable {
     this._searchSource,
   ]);
 
+  factory ChatMessagePreview.pendingEmail({
+    required DateTime timestamp,
+    required String? subject,
+    required String? body,
+    required EmailTextSource? source,
+  }) {
+    final title = _collapse(subject);
+    final text = body ?? '';
+    final plain = EmailTextSource.hasLegacyHtml(text, source) ? '' : text;
+    return ChatMessagePreview._(
+      timestamp,
+      title.isEmpty && plain.isEmpty
+          ? _ChatPreviewKind.media
+          : _ChatPreviewKind.text,
+      title,
+      title.isEmpty ? _collapse(plain) : '',
+      MessageError.none,
+      null,
+      null,
+      title.isNotEmpty && plain.isNotEmpty
+          ? (subject: subject, body: plain, original: null)
+          : null,
+    );
+  }
+
+  factory ChatMessagePreview.storedEmail({
+    required DateTime timestamp,
+    required String kind,
+    required String subject,
+    required String body,
+    required MessageError error,
+    required String? filename,
+    required String? taskTitle,
+    required String? searchSubject,
+    required String? searchBody,
+    required String? searchOriginal,
+  }) => ChatMessagePreview._(
+    timestamp,
+    _ChatPreviewKind.values.byName(kind),
+    subject,
+    body,
+    error,
+    filename?.trim(),
+    taskTitle?.trim(),
+    searchBody == null
+        ? null
+        : (subject: searchSubject, body: searchBody, original: searchOriginal),
+  );
+
+  String get storedKind => _kind.name;
+  ({String? subject, String body, String? original})? get searchSource =>
+      _searchSource;
+
   factory ChatMessagePreview.fromRow({
     required DateTime timestamp,
     required bool retracted,
