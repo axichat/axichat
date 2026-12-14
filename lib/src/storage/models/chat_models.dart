@@ -1557,9 +1557,13 @@ class ChatMessagePreview extends Equatable {
     this._filename,
     this._taskTitle, [
     this._searchSource,
+    this.pendingSource,
   ]);
 
+  final ({String chatId, String stanzaId})? pendingSource;
+
   factory ChatMessagePreview.pendingEmail({
+    required ({String chatId, String stanzaId}) id,
     required DateTime timestamp,
     required String? subject,
     required String? body,
@@ -1581,6 +1585,7 @@ class ChatMessagePreview extends Equatable {
       title.isNotEmpty && plain.isNotEmpty
           ? (subject: subject, body: plain, original: null)
           : null,
+      title.isEmpty && plain.trim().isEmpty ? id : null,
     );
   }
 
@@ -1820,6 +1825,7 @@ class ChatMessagePreview extends Equatable {
     _filename,
     _taskTitle,
     _searchSource,
+    pendingSource,
   ];
 }
 

@@ -16,7 +16,9 @@ import 'package:html/src/treebuilder.dart' as html_tree;
 import 'package:xml/xml.dart' as xml;
 
 class HtmlContentCodec {
-  static T? forStorage<T extends Object>(T Function() convert) {
+  static ({T preview, bool timedOut}) forStorage<T extends Object>(
+    T Function() convert,
+  ) {
     var timedOut = false;
     final result = runZoned(
       convert,
@@ -26,7 +28,7 @@ class HtmlContentCodec {
         },
       },
     );
-    return timedOut ? null : result;
+    return (preview: result, timedOut: timedOut);
   }
 
   static const String _htmlNamespaceUri = 'http://www.w3.org/1999/xhtml';

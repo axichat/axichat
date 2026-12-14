@@ -166,15 +166,16 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   final _htmlPreviews = EmailHtmlPreviewCache();
   static const _previewBatchSize = 4;
   Map<({String chatId, String stanzaId}), bool>? _pendingPreviews = {};
-  Future<void>? _previewWork;
+  Future<Map<({String chatId, String stanzaId}), ChatMessagePreview>>?
+  _previewWork;
 
   void _queuePreview(
-    ({String chatId, String stanzaId, bool hasAttachment}) source,
-  ) {
+    ({String chatId, String stanzaId}) id, {
+    required bool hasAttachment,
+  }) {
     final pending = _pendingPreviews;
     if (pending == null) return;
-    pending[(chatId: source.chatId, stanzaId: source.stanzaId)] =
-        source.hasAttachment;
+    pending[id] = hasAttachment;
     _previewWork ??= Future(_preparePreviews).whenComplete(() {
       _previewWork = null;
     });
@@ -186,10 +187,13 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     await _previewWork;
   }
 
-  Future<void> _preparePreviews() async {
+  Future<Map<({String chatId, String stanzaId}), ChatMessagePreview>>
+  _preparePreviews() async {
+    final temporary =
+        <({String chatId, String stanzaId}), ChatMessagePreview>{};
     final db = attachedDatabase;
     final pending = _pendingPreviews;
-    if (pending == null) return;
+    if (pending == null) return temporary;
     try {
       while (pending.isNotEmpty) {
         final batch = Map.fromEntries(pending.entries.take(_previewBatchSize));
@@ -207,12 +211,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               (chatId: message.chatId, stanzaId: message.stanzaID): message,
         };
         final sources = await readSources();
-        if (pending.isEmpty) return;
+        if (pending.isEmpty) return temporary;
         final prepared = await compute(_convertPreviews, [
           for (final MapEntry(key: id, value: message) in sources.entries)
             (message: message, hasAttachment: batch[id]!),
         ]);
-        if (pending.isEmpty) return;
+        if (pending.isEmpty) return temporary;
         await db.transaction(() async {
           final current = await readSources();
           final ready = <EmailChatPreview>[];
@@ -224,8 +228,29 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               continue;
             }
             pending.remove(id);
-            final preview = prepared[id];
-            if (message != null && preview != null) ready.add(preview);
+            temporary.remove(id);
+            final result = prepared[id];
+            if (message == null || result == null) continue;
+            if (result.timedOut) {
+              if (result.preview.body.isNotEmpty) {
+                temporary[id] = result.preview;
+              }
+              continue;
+            }
+            final preview = result.preview;
+            ready.add(
+              EmailChatPreview(
+                chatId: id.chatId,
+                stanzaId: id.stanzaId,
+                hasAttachment: batch[id]!,
+                kind: preview.storedKind,
+                subject: preview.subject,
+                body: preview.body,
+                searchSubject: preview.searchSource?.subject,
+                searchBody: preview.searchSource?.body,
+                searchOriginal: preview.searchSource?.original,
+              ),
+            );
           }
           if (ready.isNotEmpty) {
             await db.batch(
@@ -238,15 +263,23 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       pending.clear();
       db._log.warning('Could not save email previews.');
     }
+    return temporary;
   }
 
-  static Map<({String chatId, String stanzaId}), EmailChatPreview?>
+  static Map<
+    ({String chatId, String stanzaId}),
+    ({ChatMessagePreview preview, bool timedOut})
+  >
   _convertPreviews(List<({Message message, bool hasAttachment})> sources) {
-    final previews = <({String chatId, String stanzaId}), EmailChatPreview?>{};
+    final previews =
+        <
+          ({String chatId, String stanzaId}),
+          ({ChatMessagePreview preview, bool timedOut})
+        >{};
     final cache = EmailHtmlPreviewCache();
     for (final (:message, :hasAttachment) in sources) {
       final id = (chatId: message.chatId, stanzaId: message.stanzaID);
-      final preview = HtmlContentCodec.forStorage(
+      final result = HtmlContentCodec.forStorage(
         () => ChatMessagePreview.fromRow(
           timestamp: message.timestamp!,
           retracted: message.retracted,
@@ -268,21 +301,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           attachment: hasAttachment ? (filename: null) : null,
         ),
       );
-      if (preview == null) {
-        previews[id] = null;
-        break;
-      }
-      previews[id] = EmailChatPreview(
-        chatId: message.chatId,
-        stanzaId: message.stanzaID,
-        hasAttachment: hasAttachment,
-        kind: preview.storedKind,
-        subject: preview.subject,
-        body: preview.body,
-        searchSubject: preview.searchSource?.subject,
-        searchBody: preview.searchSource?.body,
-        searchOriginal: preview.searchSource?.original,
-      );
+      previews[id] = result;
+      if (result.timedOut) break;
     }
     return previews;
   }
@@ -382,33 +402,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   @override
   $ChatsTable get table => chats;
 
-  Stream<List<Chat>> _watchComplete(Selectable<Chat> query) {
-    final updates = attachedDatabase.tableUpdates(
-      TableUpdateQuery.onAllTables({
-        table,
-        attachedDatabase.messages,
-        attachedDatabase.roster,
-        attachedDatabase.linkedXmppRosterEntries,
-        attachedDatabase.privateContactRecords,
-        attachedDatabase.privateContactDetailFields,
-        ..._previewTables,
-      }),
-    );
-    return Stream.multi((listener) {
-      updates
-          .startWith(const <TableUpdate>{})
-          .asyncMapSample((_) => query.get())
-          .pipe(listener);
-    }, isBroadcast: true);
-  }
-
   @override
-  Stream<List<Chat>> watchAll({bool includePreviews = true}) => _watchComplete(
-    _orderedQuery(
+  Stream<List<Chat>> watchAll({bool includePreviews = true}) {
+    final stream = _orderedQuery(
       predicate: table.provisional.equals(false),
       previews: includePreviews ? _PreviewMode.immediate : _PreviewMode.omitted,
-    ),
-  );
+    ).watch();
+    return includePreviews ? stream.distinct(listEquals) : stream;
+  }
 
   @override
   Future<List<Chat>> selectAll() =>
@@ -490,7 +491,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Stream<List<Chat>> watchRange({required int start, required int end}) =>
-      _watchComplete(_orderedRangeQuery(start: start, end: end));
+      _orderedRangeQuery(start: start, end: end).watch().distinct(listEquals);
 
   Future<List<Chat>> selectRange({required int start, required int end}) =>
       _orderedRangeQuery(start: start, end: end).get();
@@ -502,13 +503,33 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
-  }) => _homeQuery(
-    preparePreviews: true,
-    recentLimit: recentLimit,
-    unknownSenderPolicy: unknownSenderPolicy,
-    ownedSenderAddresses: ownedSenderAddresses,
-    requestPlacements: requestPlacements,
-  ).watch();
+  }) =>
+      _homeQuery(
+        preparePreviews: true,
+        recentLimit: recentLimit,
+        unknownSenderPolicy: unknownSenderPolicy,
+        ownedSenderAddresses: ownedSenderAddresses,
+        requestPlacements: requestPlacements,
+      ).watch().switchMap((items) {
+        final work = _previewWork;
+        if (work == null ||
+            !items.any((item) => item.latestMessage?.pendingSource != null)) {
+          return Stream.value(items);
+        }
+        return Stream.fromFuture(work)
+            .where((values) => values.isNotEmpty)
+            .map((values) {
+              return items
+                  .map((item) {
+                    final preview = values[item.latestMessage?.pendingSource];
+                    return preview == null
+                        ? item
+                        : item.copyWith(latestMessage: preview);
+                  })
+                  .toList(growable: false);
+            })
+            .startWith(items);
+      });
 
   Future<List<Chat>> selectHome({
     required int recentLimit,
@@ -589,17 +610,15 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
-  }) => _watchComplete(
-    _orderedQuery(
-      predicate:
-          _visibleNonSpam &
-          _requestExpression(
-            unknownSenderPolicy: unknownSenderPolicy,
-            ownedSenderAddresses: ownedSenderAddresses,
-            requestPlacements: requestPlacements,
-          ),
-    ),
-  );
+  }) => _orderedQuery(
+    predicate:
+        _visibleNonSpam &
+        _requestExpression(
+          unknownSenderPolicy: unknownSenderPolicy,
+          ownedSenderAddresses: ownedSenderAddresses,
+          requestPlacements: requestPlacements,
+        ),
+  ).watch().distinct(listEquals);
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -975,13 +994,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           !retracted &&
           (row.read(needsPreview) == true ||
               EmailTextSource.hasLegacyHtml(body ?? '', textSource))) {
-        _queuePreview((
+        final id = (
           chatId: row.read(previewMessage.chatId)!,
           stanzaId: row.read(previewMessage.stanzaID)!,
-          hasAttachment: attachment != null,
-        ));
+        );
+        _queuePreview(id, hasAttachment: attachment != null);
         return projected.copyWith(
           latestMessage: ChatMessagePreview.pendingEmail(
+            id: id,
             timestamp: timestamp,
             subject: subject,
             body: body,
@@ -1031,9 +1051,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return _orderedQuery(predicate: table.provisional.equals(false));
   }
 
-  Stream<Chat?> watchOne(String jid) => _watchComplete(
-    _orderedQuery(predicate: table.chatId.equals(jid)),
-  ).map((items) => items.singleOrNull);
+  Stream<Chat?> watchOne(String jid) => _orderedQuery(
+    predicate: table.chatId.equals(jid),
+  ).watchSingleOrNull().distinct();
 
   @override
   Future<Chat?> selectOne(String value) =>
