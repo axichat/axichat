@@ -16053,6 +16053,13 @@ class EmailService {
     if (effectiveMessage == null) {
       return false;
     }
+    return _prepareResolvedEmailContent(effectiveMessage, priority: priority);
+  }
+
+  Future<bool> _prepareResolvedEmailContent(
+    Message effectiveMessage, {
+    required EmailContentPreparationPriority priority,
+  }) async {
     final key = _emailContentJobKey(effectiveMessage);
     if (key == null) {
       return false;
@@ -18745,45 +18752,86 @@ class EmailService {
     return _transport.getMessageRfc822Body(deltaId, accountId: accountId);
   }
 
+  Future<Message?> _resolveOriginalEmailPart(
+    Message message, {
+    required List<int> activeAccountIds,
+    Message? original,
+  }) async {
+    final key = _emailContentJobKey(message);
+    if (key == null) return null;
+    if (original != null && message.stanzaID == original.stanzaID) {
+      return message.chatId == original.chatId &&
+              _emailContentJobKey(original) == key
+          ? original
+          : null;
+    }
+    if (original != null && !original.hasSameStoredEmailParts(message)) {
+      return null;
+    }
+    final stored = await _resolveExactActiveStoredEmailMessage(
+      message,
+      activeAccountIds: activeAccountIds,
+    );
+    if (stored == null || _emailContentJobKey(stored) != key) return null;
+    if (original != null && !original.hasSameStoredEmailParts(stored)) {
+      return null;
+    }
+    return stored;
+  }
+
+  Future<bool> downloadOriginalEmailParts(EmailMessageView view) async {
+    if (!isRunning || view.chat.isDetachedArchive) return false;
+    final accounts = _usableDeltaAccountIds(await _transport.accountIds());
+    final original = await _resolveOriginalEmailPart(
+      view.message,
+      activeAccountIds: accounts,
+    );
+    if (original == null) return false;
+    final account = await _validatedActiveDeltaAccountIdForStoredMessage(
+      original,
+      activeAccountIds: accounts,
+    );
+    if (account == null) return false;
+    for (final part in view.partsNeedingContentDownload) {
+      final stored = await _resolveOriginalEmailPart(
+        part,
+        activeAccountIds: accounts,
+        original: original,
+      );
+      if (stored == null) return false;
+      if (!await _prepareResolvedEmailContent(
+        stored,
+        priority: EmailContentPreparationPriority.manual,
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<DeltaMessageRfc822Body?> readOriginalEmailBody(
     EmailMessageView view,
   ) async {
     if (!isRunning) return null;
-    final message = view.message;
     final accounts = _usableDeltaAccountIds(await _transport.accountIds());
-    final original = await _resolveExactActiveStoredEmailMessage(
-      message,
+    final original = await _resolveOriginalEmailPart(
+      view.message,
       activeAccountIds: accounts,
     );
-    if (original == null ||
-        original.deltaAccountId != message.deltaAccountId ||
-        original.deltaChatId != message.deltaChatId ||
-        original.deltaMsgId != message.deltaMsgId) {
-      return null;
-    }
+    if (original == null) return null;
 
     DeltaMessageRfc822Body? selectedBody;
     for (final part in [
       original,
-      ...view.parts.where(
-        (part) =>
-            part.stanzaID != original.stanzaID &&
-            original.hasSameStoredEmailParts(part),
-      ),
+      ...view.parts.where((part) => part.stanzaID != original.stanzaID),
     ]) {
-      final stored = part == original
-          ? original
-          : await _resolveExactActiveStoredEmailMessage(
-              part,
-              activeAccountIds: accounts,
-            );
+      final stored = await _resolveOriginalEmailPart(
+        part,
+        activeAccountIds: accounts,
+        original: original,
+      );
       final deltaId = stored?.deltaMsgId;
-      if (stored == null ||
-          deltaId == null ||
-          deltaId != part.deltaMsgId ||
-          (stored != original && !original.hasSameStoredEmailParts(stored))) {
-        continue;
-      }
+      if (stored == null || deltaId == null) continue;
       final validated = await _validatedActiveDeltaMessage(
         stored,
         activeAccountIds: accounts,

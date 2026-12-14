@@ -15,6 +15,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:delta_ffi/delta_safe.dart';
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:equatable/equatable.dart';
 import 'package:sqlite3/common.dart' show SqliteException;
 
@@ -104,6 +105,11 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         final view = state.view;
         if (view == null || state.phase != EmailReaderPhase.ready) return;
         if (!await work(view)) failure = _failureFor(operation);
+      } on DriftRemoteException catch (error) {
+        if (error.remoteCause is! SqliteException) rethrow;
+        failure = _failureFor(operation);
+      } on SqliteException {
+        failure = _failureFor(operation);
       } on EmailServiceException {
         failure = _failureFor(operation);
       } on DeltaChatException {
@@ -149,6 +155,9 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     }
     try {
       return OriginalEmailRead(await _emailService.readOriginalEmailBody(view));
+    } on DriftRemoteException catch (error) {
+      if (error.remoteCause is! SqliteException) rethrow;
+      return const OriginalEmailRead.failed();
     } on SqliteException {
       return const OriginalEmailRead.failed();
     } on EmailServiceException {
@@ -210,6 +219,9 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     if (!allowRemoteActivity ||
         (verifiedPartsOnly && view.chat.isDetachedArchive)) {
       return false;
+    }
+    if (verifiedPartsOnly) {
+      return _emailService.downloadOriginalEmailParts(view);
     }
     for (final part in view.partsNeedingContentDownload) {
       if (!await _emailService.requestEmailContentPreparation(
