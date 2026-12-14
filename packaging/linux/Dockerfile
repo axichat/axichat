@@ -28,7 +28,8 @@ RUN cd /tmp && \
       -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu \
       -DCMAKE_INSTALL_LIBEXECDIR=lib/x86_64-linux-gnu -DENABLE_WPE_PLATFORM_HEADLESS=ON \
       -DENABLE_WPE_PLATFORM_DRM=OFF -DENABLE_SPEECH_SYNTHESIS=OFF -DENABLE_WEBDRIVER=OFF \
-      -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_BUBBLEWRAP_SANDBOX=ON && \
+      -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_BUBBLEWRAP_SANDBOX=ON \
+      -DBWRAP_EXECUTABLE=/usr/bin/bwrap -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy && \
     ninja -C webkit -j "$WPE_JOBS" install && ldconfig && \
     pkg-config --exists wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0 wpe-1.0 && \
     test -x /usr/lib/x86_64-linux-gnu/wpe-webkit-2.0/WPEWebProcess && \
@@ -42,6 +43,13 @@ RUN cd /opt && \
     echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64' | sha256sum -c - && \
     chmod +x linuxdeploy appimagetool && ./linuxdeploy --appimage-extract >/dev/null && \
     mv squashfs-root deploy && ./appimagetool --appimage-extract >/dev/null && mv squashfs-root image
+ENV RUSTUP_HOME=/opt/rustup
+RUN cd /tmp && \
+    curl -fSL --retry 3 https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init -o rustup-init && \
+    echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  rustup-init' | sha256sum -c - && \
+    chmod +x rustup-init && CARGO_HOME=/opt/cargo ./rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.90.0 && \
+    rm rustup-init
+ENV PATH="/opt/cargo/bin:${PATH}"
 ENV AXICHAT_LINUXDEPLOY_BIN=/opt/deploy/AppRun \
     AXICHAT_APPIMAGETOOL_BIN=/opt/image/AppRun \
     AXICHAT_APPIMAGE_RUNTIME_FILE=/opt/runtime-x86_64

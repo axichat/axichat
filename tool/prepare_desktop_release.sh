@@ -24,8 +24,13 @@ for path in tool/release_windows.ps1 tool/release_linux.sh packaging/windows/rel
 done
 mv "$kit/release_linux.sh" "$kit/release-linux.sh"
 flutter=$(git show "$commit:.flutter-version")
+shorebird_flutter=$(git show "$commit:shorebird.yaml" | awk '/^flutter_version:/ {print $2}')
 app=$(git show "$commit:shorebird.yaml" | awk '$1=="app_id:" {print $2}')
-[[ $flutter =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n $app ]]
+semver='^[0-9]+\.[0-9]+\.[0-9]+$'
+[[ $flutter =~ $semver && $shorebird_flutter =~ $semver && -n $app ]] || {
+  echo 'Check .flutter-version and the app_id and flutter_version in shorebird.yaml.' >&2
+  exit 1
+}
 bash tool/write_sha256_files.sh "$kit/source.tar.gz"
 cat > "$kit/release.properties" <<PROPERTIES
 commit=$commit
@@ -33,6 +38,7 @@ epoch=$(git show -s --format=%ct "$commit")
 version=$version
 app=$app
 flutter=$flutter
+shorebird_flutter=$shorebird_flutter
 shorebird=1.6.156
 source=$(cut -d' ' -f1 "$kit/source.tar.gz.sha256")
 PROPERTIES

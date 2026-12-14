@@ -10,9 +10,10 @@ foreach ($file in $Files) {
     throw "Missing file for checksum generation: $file"
   }
 
-  $checksum = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
-  $checksumPath = "$file.sha256"
-  $fileName = Split-Path -Leaf $file
+  $path = (Get-Item -LiteralPath $file).FullName
+  $checksum = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+  $checksumPath = "$path.sha256"
+  $fileName = [IO.Path]::GetFileName($path)
   [IO.File]::WriteAllText($checksumPath, "$checksum  $fileName`n", [Text.Encoding]::ASCII)
   Write-Host "Wrote $checksumPath"
 }

@@ -37,6 +37,7 @@ ln -s AppRun "$appdir/axichat"
 while IFS= read -r -d '' file; do
   if [[ $(head -c4 "$file" | od -An -tx1 | tr -d ' ') != 7f454c46 ]]; then continue; fi
   deps=$(LD_LIBRARY_PATH="$root/lib:$appdir/usr/lib" ldd "$file")
+  deps=${deps//"$appdir"\//./}
   if [[ $deps == *'not found'* || $deps == *'/work/'* ]]; then
     printf 'Unresolved or build-local dependency in %s\n%s\n' "$file" "$deps" >&2
     exit 1

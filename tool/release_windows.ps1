@@ -25,15 +25,33 @@ function Get-Sha([string]$Path) {
 
 $kit = $PSScriptRoot
 $info = ConvertFrom-StringData (Get-Content -Raw -LiteralPath "$kit\release.properties")
-if ($info.source -notmatch '^[a-f0-9]{64}$' -or $info.version -notmatch '^\d+\.\d+\.\d+\+\d+$') {
+if ($info.source -notmatch '^[a-f0-9]{64}$' -or $info.version -notmatch '^\d+\.\d+\.\d+\+\d+$' -or
+    $info.shorebird_flutter -notmatch '^\d+\.\d+\.\d+$') {
   throw 'Invalid release.properties. Prepare a fresh release kit.'
 }
 if ((Get-Sha "$kit\source.tar.gz") -ne $info.source) { throw 'Source archive checksum mismatch.' }
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Use x64 Windows and a 64-bit shell.' }
 
+function Assert-PrivateRoot([string]$Path, [string]$Sid) {
+  $security = [Security.AccessControl.DirectorySecurity]::new()
+  $security.SetSecurityDescriptorSddlForm("O:${Sid}D:P(A;OICI;FA;;;$Sid)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+  if ($Action -eq 'setup') {
+    [IO.Directory]::CreateDirectory($Path, $security) | Out-Null
+  }
+  if (![IO.Directory]::Exists($Path)) { throw 'Run setup to create the private build directory.' }
+  $sections = [Security.AccessControl.AccessControlSections]'Owner,Access'
+  if (([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -or
+      [IO.Directory]::GetAccessControl($Path).GetSecurityDescriptorSddlForm($sections) -cne
+      $security.GetSecurityDescriptorSddlForm($sections)) {
+    throw "Untrusted build directory $Path. Choose an unused AXICHAT_BUILD_ROOT and run setup."
+  }
+}
+
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $root = $env:AXICHAT_BUILD_ROOT
-if (!$root) { $root = "$env:SystemDrive\ax-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value.Split('-')[-1])" }
+if (!$root) { $root = "$env:SystemDrive\ax-$($sid.Split('-')[-1])" }
 if ($root -notmatch '^[a-z]:\\[a-z0-9_-]{1,12}$') { throw 'Choose a short local AXICHAT_BUILD_ROOT such as D:\axi' }
+Assert-PrivateRoot $root $sid
 $work = "$root\$($info.source.Substring(0,12))"
 $src = "$work\s"
 $env:SOURCE_DATE_EPOCH = $info.epoch
@@ -51,6 +69,11 @@ $flutter = "$root\f$($info.flutter)"
 $shorebird = "$root\b$($info.shorebird)"
 $results = "$kit\windows"
 $files = @('axichat-windows.zip','axichat-windows-setup.exe')
+$receipt = "$src\build\packaged.sha256"
+$required = @('Axichat.exe','flutter_windows.dll','WebView2Loader.dll','deltachat_wrap.dll',
+  'flutter_inappwebview_windows_plugin.dll','flutter_secure_storage_windows_plugin.dll',
+  'pdfium.dll','sqlcipher.dll','data/app.so','data/icudtl.dat','data/flutter_assets/AssetManifest.bin')
+$crt = @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')
 $manifest = "$src\build\shorebird\release-windows-x64.json"
 $bundle = "$src\build\windows\x64\runner\Release"
 $runtime = "$work\WebView2.exe"
@@ -103,7 +126,7 @@ function Install-DesktopTools {
   }
   Invoke-Tool rustup.exe @('default','stable-x86_64-pc-windows-msvc')
   Invoke-Tool flutter.bat @('precache','--windows')
-  Invoke-Tool shorebird.bat @('flutter','precache',"--flutter-version=$($info.flutter)")
+  Invoke-Tool shorebird.bat @('flutter','precache',"--flutter-version=$($info.shorebird_flutter)")
   Invoke-Tool curl.exe @('-fL','--retry','3','-o',$runtime,'https://go.microsoft.com/fwlink/p/?LinkId=2124701')
   Assert-WebViewInstaller
   Invoke-Tool shorebird.bat @('login')
@@ -123,33 +146,62 @@ function Assert-WebViewInstaller {
   }
 }
 
-function Assert-Bundle([string]$Dir) {
-  foreach ($file in @('Axichat.exe','flutter_windows.dll','WebView2Loader.dll','deltachat_wrap.dll',
-      'flutter_inappwebview_windows_plugin.dll','flutter_secure_storage_windows_plugin.dll',
-      'pdfium.dll','sqlcipher.dll','data\app.so','data\icudtl.dat','data\flutter_assets\AssetManifest.bin')) {
-    Assert-File "$Dir\$file"
-  }
-  $version = (Get-Item -LiteralPath "$Dir\Axichat.exe").VersionInfo.ProductVersion
-  if ($version -ne $info.version) { throw "Executable is $version, expected $($info.version)" }
+function Assert-Version([string]$Path) {
+  $version = (Get-Item -LiteralPath $Path).VersionInfo.ProductVersion
+  if ($version -ne $info.version) { throw "$Path is $version, expected $($info.version)" }
 }
 function Assert-Release {
   $meta = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
   if ($meta.release_type -ne 'windows' -or $meta.release_version -ne $info.version -or
-      $meta.app_id -ne $info.app -or $meta.flutter_version -ne $info.flutter) {
+      $meta.app_id -ne $info.app -or $meta.flutter_version -ne $info.shorebird_flutter) {
     throw 'Shorebird manifest does not match this Windows release.'
   }
-  Assert-Bundle $bundle
+  foreach ($file in $required) { Assert-File "$bundle\$file" }
+  Assert-Version "$bundle\Axichat.exe"
+}
+function Get-ReleaseHashes([string]$Dir) {
+  foreach ($path in @($manifest, "$bundle\data\app.so", "$bundle\Axichat.exe")) { Get-Sha $path }
+  foreach ($file in $files) {
+    Get-Sha "$Dir\$file"
+    Get-Sha "$Dir\$file.sha256"
+  }
+}
+function Assert-ReleaseHashes([string]$Dir) {
+  $recorded = Get-Content -LiteralPath $receipt
+  if (($recorded -join ',') -cne ((Get-ReleaseHashes $Dir) -join ',')) {
+    throw 'Release files changed after packaging.'
+  }
 }
 function Assert-Packages([string]$Dir) {
   foreach ($file in $files) {
     $digest = Get-Sha "$Dir\$file"
     if ((Get-Content -LiteralPath "$Dir\$file.sha256" -Raw) -cne "$digest  $file`n") { throw "Checksum mismatch: $file" }
   }
-  Invoke-Tool 7z.exe @('t','-bso0',"$Dir\$($files[0])")
+  Assert-Version "$Dir\$($files[1])"
+  $zip = [IO.Path]::Combine($Dir, $files[0])
+  Invoke-Tool 7z.exe @('t','-bso0',$zip)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+  $exe = [IO.Path]::Combine($env:TEMP, "axichat-$([guid]::NewGuid()).exe")
+  try {
+    foreach ($file in $required + $crt) {
+      $entry = $archive.GetEntry($file)
+      if (!$entry -or !$entry.Length) { throw "Missing or empty ZIP entry: $file" }
+    }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('Axichat.exe'), $exe)
+    Assert-Version $exe
+  } finally {
+    $archive.Dispose()
+    [IO.File]::Delete($exe)
+  }
 }
 
 Set-ToolPath
-if ($Action -eq 'verify') { Assert-Packages $results; exit 0 }
+if ($Action -eq 'verify') {
+  if (Test-Path -LiteralPath $receipt) { Assert-ReleaseHashes $results }
+  Assert-Packages $results
+  exit 0
+}
 if ($Action -eq 'setup') {
   New-Item -ItemType Directory -Force -Path $work,$env:TEMP | Out-Null
   $probe = "$work\symlink-$([guid]::NewGuid())"
@@ -163,17 +215,9 @@ if ($Action -eq 'setup') {
 
 Assert-File "$shorebird\bin\shorebird.bat"
 Assert-File "$flutter\bin\flutter.bat"
-function Get-ReleaseHashes {
-  foreach ($file in @($manifest, "$bundle\data\app.so", "$bundle\Axichat.exe") + $files.ForEach({ "$results\$_.sha256" })) {
-    Get-Sha $file
-  }
-}
 if ($Action -eq 'publish') {
+  Assert-ReleaseHashes $results
   Assert-Release
-  Assert-Packages $results
-  if (Compare-Object (Get-Content -LiteralPath "$src\build\packaged.sha256") (Get-ReleaseHashes)) {
-    throw 'Release files changed after packaging.'
-  }
   Set-Location -LiteralPath $src
   Invoke-Tool shorebird.bat @('release','--upload-from',$manifest)
   exit 0
@@ -191,7 +235,7 @@ if ($Action -eq 'build') {
   Invoke-Tool flutter.bat @('pub','get','--enforce-lockfile')
   Invoke-Tool flutter.bat @('gen-l10n')
   Invoke-Tool dart.bat @('run','build_runner','build')
-  Invoke-Tool shorebird.bat @('release','windows','--no-upload',"--flutter-version=$($info.flutter)",
+  Invoke-Tool shorebird.bat @('release','windows','--no-upload',"--flutter-version=$($info.shorebird_flutter)",
     '--','--dart-define-from-file=packaging/desktop.json')
 }
 Assert-Release
@@ -202,7 +246,7 @@ $redist = Get-ChildItem -Path "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Dire
   Sort-Object { [version]$_.Parent.Parent.Name } -Descending | Select-Object -First 1
 if (!$redist) { throw 'Visual C++ x64 redistributables are missing.' }
 Copy-Item -Path "$($redist.FullName)\*.dll" -Destination $bundle -Force
-foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Assert-File "$bundle\$dll" }
+foreach ($dll in $crt) { Assert-File "$bundle\$dll" }
 $stage = "$work\pkg-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $stage | Out-Null
 Set-Location -LiteralPath $bundle
@@ -212,10 +256,10 @@ Invoke-Tool ISCC.exe @("/DAppVersion=$($info.version)","/DAppSourceDir=$bundle",
   "/DWebViewInstaller=$runtime",'packaging\windows\axichat.iss')
 & "$src\tool\write_sha256_files.ps1" -Files @("$stage\$($files[0])","$stage\$($files[1])")
 Assert-Packages $stage
+Get-ReleaseHashes $stage | Set-Content -LiteralPath $receipt -Encoding ASCII
 $transfer = "$kit\.windows-$([guid]::NewGuid())"
 Copy-Item -LiteralPath $stage -Destination $transfer -Recurse
-Assert-Packages $transfer
+Assert-ReleaseHashes $transfer
 Move-Item -LiteralPath $transfer -Destination $results
-Get-ReleaseHashes | Set-Content -LiteralPath "$src\build\packaged.sha256" -Encoding ASCII
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Host "Verified unsigned Windows packages in $results. Test before running .\release.cmd publish."

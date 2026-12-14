@@ -44,18 +44,19 @@ if [[ ${2:-} != --container ]]; then
 fi
 
 version=$(property version)
+shorebird_flutter=$(property shorebird_flutter)
+[[ $shorebird_flutter =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Prepare a fresh kit with a Shorebird Flutter pin.' >&2; exit 1; }
 sdk="/work/flutter-$(property flutter)"
 cli="/work/shorebird-$(property shorebird)"
 src="/work/$source_hash"
-export PATH="$sdk/bin:$cli/bin:$HOME/.cargo/bin:$PATH"
+export PATH="$sdk/bin:$cli/bin:$PATH"
 export FLUTTER_SUPPRESS_ANALYTICS=true
 SOURCE_DATE_EPOCH=$(property epoch)
 export SOURCE_DATE_EPOCH
 if [[ $action == setup ]]; then
   mkdir -p "$HOME"
-  if [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
-    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
-  fi
+  rustc --version
+  cargo --version
   install_sdk() {
     if [[ ! -d $1 ]]; then git clone --branch "$2" --depth 1 "https://github.com/$3.git" "$1"; fi
     [[ $(git -C "$1" describe --tags --exact-match) == "$2" ]] || { echo "Wrong SDK in $1" >&2; exit 1; }
@@ -63,14 +64,28 @@ if [[ $action == setup ]]; then
   install_sdk "$sdk" "$(property flutter)" flutter/flutter
   install_sdk "$cli" "v$(property shorebird)" shorebirdtech/shorebird
   flutter precache --linux
-  shorebird flutter precache --flutter-version="$(property flutter)"
-  shorebird login --device
+  shorebird flutter precache --flutter-version="$shorebird_flutter"
+  if [[ -z ${SHOREBIRD_TOKEN:-} ]]; then shorebird login --device; fi
   exit 0
 fi
 
 archive=axichat-linux.tar.gz
 image=axichat-x86_64.AppImage
 deb=axichat-linux-amd64.deb
+manifest="$src/build/shorebird/release-linux.json"
+bundle="$src/build/linux/x64/release/bundle"
+receipt="$src/build/packaged.sha256"
+release_hashes() (
+  cd "$1" || exit 1
+  sha256sum "$manifest" "$bundle/lib/libapp.so" "$archive" "$image" "$deb" \
+    "$archive.sha256" "$image.sha256" "$deb.sha256"
+)
+check_hashes() {
+  release_hashes "$1" | cmp -s - "$receipt" || {
+    echo 'Missing build record or changed release files. Repackage on the original builder.' >&2
+    exit 1
+  }
+}
 verify() (
   cd "$1"
   for file in "$archive" "$image" "$deb"; do
@@ -79,9 +94,13 @@ verify() (
   tar -tzf "$archive" ./axichat ./AppRun ./usr/lib/axichat/axichat >/dev/null
   [[ $(dpkg-deb -f "$deb" Version) == "$version" && $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
   [[ -n $(dpkg-deb -f "$deb" Depends) ]]
-  ./"$image" --appimage-version
+  [[ $(od -An -tx1 -j8 -N3 "$image" | tr -d ' ') == 414902 ]]
+  unsquashfs -s -offset "$(stat -c %s "$AXICHAT_APPIMAGE_RUNTIME_FILE")" "$image" >/dev/null
 )
-if [[ $action == verify ]]; then verify /kit/linux; exit 0; fi
+if [[ $action == publish || $action == verify ]]; then
+  check_hashes /kit/linux
+  if [[ $action == verify ]]; then verify /kit/linux; exit 0; fi
+fi
 if [[ $action != publish && -e /kit/linux ]]; then echo 'Move the existing linux output aside first.' >&2; exit 1; fi
 if [[ $action == build ]]; then
   if [[ -d $src ]]; then
@@ -95,13 +114,11 @@ if [[ $action == build ]]; then
     flutter pub get --enforce-lockfile
     flutter gen-l10n
     dart run build_runner build
-    shorebird release linux --no-upload --flutter-version="$(cat .flutter-version)" -- --dart-define-from-file=packaging/desktop.json
+    shorebird release linux --no-upload --flutter-version="$shorebird_flutter" -- --dart-define-from-file=packaging/desktop.json
   )
 fi
 
-manifest="$src/build/shorebird/release-linux.json"
-bundle="$src/build/linux/x64/release/bundle"
-python3 - "$manifest" "$bundle/data/flutter_assets/version.json" "$version" "$(property flutter)" "$(property app)" <<'PY'
+python3 - "$manifest" "$bundle/data/flutter_assets/version.json" "$version" "$shorebird_flutter" "$(property app)" <<'PY'
 import json, sys
 _, manifest, bundle, version, flutter, app = sys.argv
 with open(manifest) as f:
@@ -114,18 +131,22 @@ if metadata["version"] + "+" + metadata["build_number"] != version:
     sys.exit("Linux application version mismatch")
 PY
 if [[ $action == publish ]]; then
-  verify /kit/linux
-  sha256sum --check "$src/build/packaged.sha256"
   cd "$src"
   exec shorebird release --upload-from "$manifest"
 fi
-stage=$(mktemp -d /kit/.linux.XXXXXXXX)
+stage=$(mktemp -d "$src/build/.linux.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 "$src/tool/package_appimage.sh" "$bundle" "$version" "$stage" "$stage/portable"
 "$src/tool/package_deb.sh" "$stage/portable" "$version" "$stage"
 rm -rf "$stage/portable"
 "$src/tool/write_sha256_files.sh" "$stage/$archive" "$stage/$image" "$stage/$deb"
 verify "$stage"
-mv -T "$stage" /kit/linux
-sha256sum "$manifest" "$bundle/lib/libapp.so" /kit/linux/*.sha256 > "$src/build/packaged.sha256"
+release_hashes "$stage" > "$stage.sha256"
+mv "$stage.sha256" "$receipt"
+transfer=$(mktemp -d /kit/.linux.XXXXXXXX)
+trap 'rm -rf "$stage" "$transfer"' EXIT
+cp -a "$stage/." "$transfer/"
+check_hashes "$transfer"
+mv -T "$transfer" /kit/linux
+trap 'rm -rf "$stage"' EXIT
 echo 'Test the files in linux/ on a clean desktop before running bash release-linux.sh publish.'

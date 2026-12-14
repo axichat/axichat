@@ -13,6 +13,8 @@ cp packaging/desktop.json "$repo/packaging/"
 cp .flutter-version shorebird.yaml pubspec.yaml pubspec.lock "$repo/"
 (
   cd "$repo"
+  printf '9.8.7\n' > .flutter-version
+  printf 'app_id: fixture\nflutter_version: 9.8.6\n' > shorebird.yaml
   git init -q
   git add .
   git -c user.name=fixture -c user.email=fixture@example.org -c commit.gpgsign=false commit -qm 'Release fixture.'
@@ -23,6 +25,8 @@ cp .flutter-version shorebird.yaml pubspec.yaml pubspec.lock "$repo/"
   [[ $(cat pubspec.yaml) == uncommitted ]]
   if bash tool/prepare_desktop_release.sh 1.2.3+4 2>/dev/null; then fail 'Overwrote an existing kit'; fi
   cd dist/desktop-*
+  grep -Fx 'flutter=9.8.7' release.properties
+  grep -Fx 'shorebird_flutter=9.8.6' release.properties
   tar -xOzf source.tar.gz ./pubspec.yaml | grep -Fx 'version: 1.2.3+4'
   tar -tzf source.tar.gz > names
   if grep -E '(^|/)(\.env|\.git)(/|$)' names; then fail 'Leaked local state'; fi
@@ -52,17 +56,61 @@ chmod +x "$tmp/bin/"*
   cd "$repo"/dist/desktop-*
   bash release-linux.sh setup
   [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun' ]]
+  mkdir -p "$tmp/kit/linux"
+  cp release.properties source.tar.gz "$tmp/kit/"
+  sed -e "s|/work/|$tmp/work/|g" -e "s|/kit/|$tmp/kit/|g" release-linux.sh > "$tmp/kit/inner.sh"
+  build="$tmp/work/$(sed -n 's/^source=//p' release.properties)/build"
+  bundle="$build/linux/x64/release/bundle"
+  manifest="$build/shorebird/release-linux.json"
+  mkdir -p "$bundle/data/flutter_assets" "$bundle/lib" "$build/shorebird"
+  echo '{"release_type":"linux","release_version":"1.2.3+4","flutter_version":"9.8.6","app_id":"fixture"}' > "$manifest"
+  echo '{"version":"1.2.3","build_number":"4"}' > "$bundle/data/flutter_assets/version.json"
+  echo app > "$bundle/lib/libapp.so"
+  cat > "$tmp/bin/shorebird" <<'SCRIPT'
+#!/bin/sh
+echo "$@" > "$XDG_CACHE_HOME/upload"
+SCRIPT
+  chmod +x "$tmp/bin/shorebird"
+  (
+    cd "$tmp/kit/linux"
+    archive=axichat-linux.tar.gz image=axichat-x86_64.AppImage deb=axichat-linux-amd64.deb
+    echo archive > "$archive"
+    echo deb > "$deb"
+    cat > "$image" <<'SCRIPT'
+#!/bin/sh
+touch "$XDG_CACHE_HOME/executed"
+SCRIPT
+    chmod +x "$image"
+    for file in "$archive" "$image" "$deb"; do sha256sum "$file" > "$file.sha256"; done
+    sha256sum "$manifest" "$bundle/lib/libapp.so" "$archive" "$image" "$deb" \
+      "$archive.sha256" "$image.sha256" "$deb.sha256" > "$build/packaged.sha256"
+    bash ../inner.sh publish --container
+    [[ $(cat "$XDG_CACHE_HOME/upload") == "release --upload-from $manifest" ]]
+    rm "$XDG_CACHE_HOME/upload"
+    echo '# changed' >> "$image"
+    sha256sum "$image" > "$image.sha256"
+    for action in publish verify; do
+      if bash ../inner.sh "$action" --container > log 2>&1; then fail "Accepted replaced AppImage on $action"; fi
+      grep -q 'changed release files' log
+    done
+    [[ ! -e $XDG_CACHE_HOME/upload && ! -e $XDG_CACHE_HOME/executed ]]
+  )
   printf 'damage' >> source.tar.gz
   if bash release-linux.sh build >/dev/null 2>&1; then fail 'Accepted damaged source'; fi
   [[ $(wc -l < "$XDG_CACHE_HOME/calls") -eq 2 ]]
 )
 bundle="$tmp/bundle"
-output="$tmp/output"
+output="$tmp/work/output"
 mkdir -p "$bundle"/{lib/wpe-webkit-2.0,data} "$output"
 for file in axichat data/icudtl.dat lib/{libapp,libflutter_linux_gtk,libdeltachat_wrap,libpdfium,libsqlcipher}.so \
             lib/libWPEWebKit-2.0.so.1 lib/wpe-webkit-2.0/{WPEWebProcess,WPENetworkProcess}; do
   echo original > "$bundle/$file"
 done
+printf '\177ELF' > "$bundle/lib/libpdfium.so"
+cat > "$tmp/bin/ldd" <<'SCRIPT'
+#!/bin/sh
+echo "libapp.so => ${LD_LIBRARY_PATH%%:*}/libapp.so"
+SCRIPT
 cat > "$bundle/axichat" <<'SCRIPT'
 #!/bin/sh
 printf '%s\n' "$1"
@@ -90,5 +138,15 @@ AXICHAT_APPIMAGE_RUNTIME_FILE=fixture bash tool/package_appimage.sh "$bundle" 1.
 [[ $(cat "$output/axichat-x86_64.AppImage") == image ]]
 mkdir "$tmp/extracted"
 tar -xzf "$output/axichat-linux.tar.gz" -C "$tmp/extracted"
-[[ $(cd / && "$tmp/extracted/axichat" 'argument with spaces') == 'argument with spaces' ]]
+mkdir "$tmp/host"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/zenity"
+chmod +x "$tmp/bin/zenity"
+sed "s|/usr/bin/|$tmp/host/|g" "$tmp/extracted/AppRun" > "$tmp/launcher"
+cp "$tmp/launcher" "$tmp/extracted/AppRun"
+for helper in bwrap xdg-dbus-proxy; do
+  if "$tmp/extracted/axichat" 2>"$tmp/error"; then fail "Started without $helper"; fi
+  grep -q 'bubblewrap and xdg-dbus-proxy' "$tmp/error"
+  cp "$tmp/bin/zenity" "$tmp/host/$helper"
+done
+[[ $(cd / && APPDIR="$tmp/foreign" "$tmp/extracted/axichat" 'argument with spaces') == 'argument with spaces' ]]
 echo 'Desktop release fixture checks passed.'
