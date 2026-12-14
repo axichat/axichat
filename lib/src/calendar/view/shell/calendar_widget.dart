@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -91,6 +92,10 @@ const bool _calendarSurfacePopEnabledDefault = true;
 
 class _CalendarWidgetState
     extends CalendarExperienceState<CalendarWidget, CalendarBloc> {
+  @override
+  Widget build(BuildContext context) =>
+      _CalendarViewport(active: widget.active, child: super.build(context));
+
   @override
   bool get meetingSchedulingEnabled => widget.meetingSchedulingEnabled;
 
@@ -433,6 +438,51 @@ class _CalendarWidgetState
     MediaQueryData mediaQuery,
   ) {
     return sizeClass == CalendarSizeClass.expanded;
+  }
+}
+
+class _CalendarViewport extends SingleChildRenderObjectWidget {
+  const _CalendarViewport({required this.active, required super.child});
+
+  final bool active;
+
+  bool _offstage(BuildContext context) =>
+      !active && !TickerMode.valuesOf(context).enabled;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCalendarViewport(_offstage(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCalendarViewport object,
+  ) => object.offstage = _offstage(context);
+}
+
+class _RenderCalendarViewport extends RenderProxyBox {
+  _RenderCalendarViewport(this._offstage);
+
+  bool _offstage;
+  set offstage(bool value) {
+    if (_offstage == value) return;
+    _offstage = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final calendar = child!;
+    if (_offstage &&
+        constraints.isTight &&
+        calendar.hasSize &&
+        calendar.constraints.isTight &&
+        calendar.constraints.maxWidth == constraints.maxWidth) {
+      calendar.layout(calendar.constraints);
+      size = constraints.biggest;
+      return;
+    }
+    super.performLayout();
   }
 }
 
