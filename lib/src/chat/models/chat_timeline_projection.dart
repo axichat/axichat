@@ -400,7 +400,7 @@ resolveMainChatTimelineMessageAuthor({
 }
 
 List<ChatTimelineItem> buildMainChatTimelineItems({
-  bool reverse = true,
+  bool searchFiltering = false,
   DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required List<Message> messages,
@@ -521,7 +521,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     requireMeaningfulBody: false,
   );
   final visibleUnreadBoundary = _visibleUnreadBoundary(
-    unreadBoundaryMessageId: unreadBoundaryMessageId,
+    unreadBoundaryMessageId: searchFiltering ? null : unreadBoundaryMessageId,
     messages: messages,
     rfcEmailGroupsByMessageId: rfcEmailGroupsByMessageId,
   );
@@ -595,8 +595,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         visibleUnreadBoundary.shouldInsert &&
         timelineItem.id == (meetingUnreadTarget ?? unreadTargetId)) {
       unreadDividerInserted = true;
-      timelineItems.insert(
-        reverse ? timelineItems.length : timelineItems.length - 1,
+      timelineItems.add(
         ChatTimelineUnreadDividerItem(
           id: unreadDividerItemId,
           createdAt: timelineItem.createdAt,
@@ -614,7 +613,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
             !group.shouldHideTimelineMessage(part))
           part,
     ];
-    return reverse ? rows.reversed : rows;
+    return searchFiltering ? rows : rows.reversed;
   }
 
   for (final message in messages) {

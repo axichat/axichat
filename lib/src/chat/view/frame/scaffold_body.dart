@@ -575,7 +575,7 @@ class _ChatScaffoldBody extends StatelessWidget {
         final timelineItems = loadingMessages
             ? const <ChatTimelineItem>[]
             : buildMainChatTimelineItems(
-                reverse: !searchFiltering,
+                searchFiltering: searchFiltering,
                 displayTimeZone: context.displayTimeZone,
                 emailTimelineBodies: state.emailTimelineBodies,
                 messages: filteredItems,
