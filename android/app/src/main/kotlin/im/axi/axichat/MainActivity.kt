@@ -34,6 +34,7 @@ import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -222,8 +223,13 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
   }
 
   init {
-    MethodChannel(engine.dartExecutor.binaryMessenger, shareTargetsChannel)
-        .setMethodCallHandler(::handleShareTargetMethodCall)
+    val messenger = engine.dartExecutor.binaryMessenger
+    MethodChannel(
+        messenger,
+        shareTargetsChannel,
+        StandardMethodCodec.INSTANCE,
+        messenger.makeBackgroundTaskQueue()
+    ).setMethodCallHandler(::handleShareTargetMethodCall)
     MethodChannel(engine.dartExecutor.binaryMessenger, appIconChannel)
         .setMethodCallHandler(::handleAppIconMethodCall)
   }
