@@ -779,6 +779,7 @@ class _MonthAgenda extends StatelessWidget {
                   ),
                   AccountAddressLabel(
                     address: meeting.details.localAccountAddress,
+                    triggerMode: TooltipTriggerMode.longPress,
                   ),
                 ],
               ),
