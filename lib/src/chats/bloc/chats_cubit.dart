@@ -22,6 +22,7 @@ import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:stream_transform/stream_transform.dart';
 
 part 'chats_cubit.freezed.dart';
 
@@ -122,9 +123,14 @@ class ChatsCubit extends Cubit<ChatsState> {
       (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
     );
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
-    _messageRequestsSubscription = _chatsService.messageRequestsStream().listen(
-      _updateMessageRequests,
-    );
+    _messageRequestsSubscription = _requestPreviews.stream
+        .distinct()
+        .switchMap(
+          (visible) =>
+              _chatsService.messageRequestsStream(includePreviews: visible),
+        )
+        .listen(_updateMessageRequests);
+    _requestPreviews.add(false);
     _unreadCountsSubscription = _chatsService.chatUnreadCountsStream().listen(
       (counts) => emit(state.copyWith(unreadCounts: counts)),
     );
@@ -186,6 +192,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   int _chatListLimit = _chatListPageSize;
   late StreamSubscription<List<Chat>> _chatsSubscription;
   Future<void>? _chatListResubscribeTask;
+  final _requestPreviews = StreamController<bool>(sync: true);
   late final StreamSubscription<List<Chat>> _messageRequestsSubscription;
   late final StreamSubscription<ChatUnreadCounts> _unreadCountsSubscription;
   List<Chat> _messageRequests = const <Chat>[];
@@ -220,6 +227,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatListResubscribeTask;
     await _chatsSubscription.cancel();
     await _messageRequestsSubscription.cancel();
+    await _requestPreviews.close();
     await _unreadCountsSubscription.cancel();
     await _spamEntriesSubscription.cancel();
     await _accountJidsSubscription.cancel();
@@ -576,6 +584,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (service == null) throw const EmailServiceStoppingException();
     await service.markProviderSpamRead(chatId: chatId, stanzaId: stanzaId);
   }
+
+  void setRequestPreviewsVisible(bool visible) => _requestPreviews.add(visible);
 
   void _updateMessageRequests(List<Chat> chats) {
     _messageRequests = chats;

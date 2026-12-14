@@ -156,7 +156,7 @@ mixin _RosterChatProjection on _$XmppDrift {
   }
 }
 
-enum _PreviewMode { immediate, deferred, omitted }
+enum _PreviewMode { immediate, deferred, activityOnly, omitted }
 
 @DriftAccessor(tables: [Chats])
 class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
@@ -503,33 +503,46 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
         requestPlacements =
         const {},
-  }) =>
-      _homeQuery(
-        preparePreviews: true,
-        recentLimit: recentLimit,
-        unknownSenderPolicy: unknownSenderPolicy,
-        ownedSenderAddresses: ownedSenderAddresses,
-        requestPlacements: requestPlacements,
-      ).watch().switchMap((items) {
-        final work = _previewWork;
-        if (work == null ||
-            !items.any((item) => item.latestMessage?.pendingSource != null)) {
-          return Stream.value(items);
-        }
-        return Stream.fromFuture(work)
-            .where((values) => values.isNotEmpty)
-            .map((values) {
-              return items
-                  .map((item) {
-                    final preview = values[item.latestMessage?.pendingSource];
-                    return preview == null
-                        ? item
-                        : item.copyWith(latestMessage: preview);
-                  })
-                  .toList(growable: false);
-            })
-            .startWith(items);
-      });
+  }) => _watchPreviews(
+    _homeQuery(
+      preparePreviews: true,
+      recentLimit: recentLimit,
+      unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
+      requestPlacements: requestPlacements,
+    ),
+  );
+
+  Stream<List<Chat>> _watchPreviews(Selectable<Chat> query) {
+    final rows = query.watch();
+    return Stream.multi((listener) {
+      rows
+          .switchMap((items) {
+            final work = _previewWork;
+            if (work == null ||
+                !items.any(
+                  (item) => item.latestMessage?.pendingSource != null,
+                )) {
+              return Stream.value(items);
+            }
+            return Stream.fromFuture(work)
+                .where((values) => values.isNotEmpty)
+                .map((values) {
+                  return items
+                      .map((item) {
+                        final preview =
+                            values[item.latestMessage?.pendingSource];
+                        return preview == null
+                            ? item
+                            : item.copyWith(latestMessage: preview);
+                      })
+                      .toList(growable: false);
+                })
+                .startWith(items);
+          })
+          .pipe(listener);
+    }, isBroadcast: true);
+  }
 
   Future<List<Chat>> selectHome({
     required int recentLimit,
@@ -606,19 +619,28 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       _hasNonSpamMessages;
 
   Stream<List<Chat>> watchMessageRequests({
+    required bool includePreviews,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
-  }) => _orderedQuery(
-    predicate:
-        _visibleNonSpam &
-        _requestExpression(
-          unknownSenderPolicy: unknownSenderPolicy,
-          ownedSenderAddresses: ownedSenderAddresses,
-          requestPlacements: requestPlacements,
-        ),
-  ).watch().distinct(listEquals);
+  }) {
+    final query = _orderedQuery(
+      previews: includePreviews
+          ? _PreviewMode.deferred
+          : _PreviewMode.activityOnly,
+      predicate:
+          _visibleNonSpam &
+          _requestExpression(
+            unknownSenderPolicy: unknownSenderPolicy,
+            ownedSenderAddresses: ownedSenderAddresses,
+            requestPlacements: requestPlacements,
+          ),
+    );
+    return includePreviews
+        ? _watchPreviews(query)
+        : query.watch().distinct(listEquals);
+  }
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -856,8 +878,20 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
         );
     if (previews == _PreviewMode.omitted) return query.map(readChat);
-    final preparePreviews = previews == _PreviewMode.deferred;
     final previewMessage = _previewMessage;
+    if (previews == _PreviewMode.activityOnly) {
+      query.addColumns([previewMessage.timestamp]);
+      return query.map((row) {
+        final chat = readChat(row);
+        final timestamp = row.read(previewMessage.timestamp);
+        return timestamp == null
+            ? chat
+            : chat.copyWith(
+                latestMessage: ChatMessagePreview.activityOnly(timestamp),
+              );
+      });
+    }
+    final preparePreviews = previews == _PreviewMode.deferred;
     final saved = attachedDatabase.emailChatPreviews;
     final email =
         previewMessage.deltaChatId.isNotNull() |

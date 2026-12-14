@@ -31,6 +31,7 @@ class Nexus extends StatefulWidget {
 
 class _NexusState extends State<Nexus> {
   TabController? _tabController;
+  late void Function(bool) _setRequestPreviewsVisible;
   final GlobalKey<_HomeSearchPanelState> _searchPanelKey =
       GlobalKey<_HomeSearchPanelState>();
   _HomeDemoPhase _demoPhase = _HomeDemoPhase.idle;
@@ -50,6 +51,9 @@ class _NexusState extends State<Nexus> {
     super.didChangeDependencies();
     final controller = DefaultTabController.of(context);
     if (controller != _tabController) {
+      _setRequestPreviewsVisible = context
+          .read<ChatsCubit>()
+          .setRequestPreviewsVisible;
       _tabController?.removeListener(_handleTabChanged);
       _tabController = controller;
       _tabController?.addListener(_handleTabChanged);
@@ -68,6 +72,7 @@ class _NexusState extends State<Nexus> {
     if (index < 0 || index >= widget.tabs.length) return;
     final locate = context.read;
     final targetTab = widget.tabs[index].id;
+    _setRequestPreviewsVisible(targetTab == HomeTab.unknownSenders);
     final homeBloc = locate<HomeBloc>();
     if (homeBloc.state.activeTab != targetTab) {
       homeBloc.add(HomeActiveTabChanged(targetTab));
@@ -78,16 +83,20 @@ class _NexusState extends State<Nexus> {
   @override
   void didUpdateWidget(covariant Nexus oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) {
+    if (!widget.active && oldWidget.active) {
+      _setRequestPreviewsVisible(false);
+    } else if (widget.active && !oldWidget.active) {
       final controller = _tabController;
       if (controller != null) _notifyTabIndex(controller.index);
     }
   }
 
   @override
-  void dispose() {
+  void deactivate() {
+    if (widget.active) _setRequestPreviewsVisible(false);
     _tabController?.removeListener(_handleTabChanged);
-    super.dispose();
+    _tabController = null;
+    super.deactivate();
   }
 
   void _handleDemoResetRevisionChanged() {

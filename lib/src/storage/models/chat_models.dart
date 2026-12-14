@@ -1562,6 +1562,17 @@ class ChatMessagePreview extends Equatable {
 
   final ({String chatId, String stanzaId})? pendingSource;
 
+  const ChatMessagePreview.activityOnly(DateTime timestamp)
+    : this._(
+        timestamp,
+        _ChatPreviewKind.media,
+        '',
+        '',
+        MessageError.none,
+        null,
+        null,
+      );
+
   factory ChatMessagePreview.pendingEmail({
     required ({String chatId, String stanzaId}) id,
     required DateTime timestamp,
