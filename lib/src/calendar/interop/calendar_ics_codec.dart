@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
+
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 

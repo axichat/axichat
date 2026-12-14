@@ -637,14 +637,33 @@ abstract class CalendarModel with _$CalendarModel {
     Map<String, CalendarTask> additions,
     CalendarCollection? source,
   ) {
-    final definitions = const CalendarIcsCodec().taskTimeZones(
-      additions.values,
-      source,
+    const codec = CalendarIcsCodec();
+    final imported = codec.prepareTaskImport(
+      additions,
+      codec.taskTimeZones(additions.values, source),
+      collection,
     );
-    if (definitions == null) return replaceTasks(additions);
+    final definitions = imported.collection;
+    if (definitions == null) return replaceTasks(imported.tasks);
     return copyWith(
       collection: _mergeCollections(definitions, collection),
-    ).replaceTasks(additions);
+    ).replaceTasks(imported.tasks);
+  }
+
+  CalendarModel importCalendar(CalendarModel source) {
+    final imported = const CalendarIcsCodec().prepareTaskImport(
+      source.tasks,
+      source.collection,
+      collection,
+    );
+    return mergeWith(
+      source.copyWith(
+        tasks: imported.tasks,
+        collection: tasks.isEmpty
+            ? imported.collection
+            : imported.collection?.copyWith(timeZone: collection?.timeZone),
+      ),
+    );
   }
 
   CalendarModel replaceTasks(Map<String, CalendarTask> replacements) {

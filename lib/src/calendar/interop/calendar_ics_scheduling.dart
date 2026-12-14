@@ -6,27 +6,83 @@ part of 'calendar_ics_codec.dart';
 const String _foldStartProperty = 'X-AXICHAT-FOLD-START';
 
 extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
+  ({Map<String, CalendarTask> tasks, CalendarCollection? collection})
+  prepareTaskImport(
+    Map<String, CalendarTask> tasks,
+    CalendarCollection? source,
+    CalendarCollection? destination,
+  ) {
+    final existing = {
+      for (final zone
+          in destination?.timeZones ?? const <CalendarTimeZoneDefinition>[])
+        zone.tzid: zone,
+    };
+    final supplied = {
+      for (final zone
+          in source?.timeZones ?? const <CalendarTimeZoneDefinition>[])
+        zone.tzid: zone,
+    };
+    if (existing.isEmpty && supplied.isEmpty) {
+      return (tasks: tasks, collection: source);
+    }
+
+    final aliases = <String, String>{};
+    for (final id in {...supplied.keys, ..._taskZoneIds(tasks.values)}) {
+      final current = existing[id];
+      var incoming = supplied[id];
+      if (current == incoming) continue;
+      if (current == null && timeZoneLocation(id) == null) continue;
+      if (incoming == null) {
+        incoming = _generatedTimeZoneDefinition(id, firstYear: 1);
+        if (incoming == null) {
+          throw const FormatException('Unresolved task time zone');
+        }
+      }
+      final digest = sha256.convert(
+        utf8.encode(jsonEncode(incoming.component.toJson())),
+      );
+      final alias = 'TZID-$digest';
+      final renamed = incoming.copyWith(
+        tzid: alias,
+        component: incoming.component.copyWith(
+          properties: [
+            for (final property in incoming.component.properties)
+              if (property.name == _icsPropertyTzid)
+                property.copyWith(value: alias, encodedValue: null)
+              else
+                property,
+          ],
+        ),
+      );
+      for (final zones in [existing, supplied]) {
+        if (zones.containsKey(alias) && zones[alias] != renamed) {
+          throw const FormatException('Conflicting time zone identifier');
+        }
+      }
+      aliases[id] = alias;
+      supplied.remove(id);
+      supplied[alias] = renamed;
+    }
+    if (aliases.isEmpty) return (tasks: tasks, collection: source);
+    final remap = _TaskTimeZones(aliases);
+    final collection = source == null
+        ? destination!.copyWith(timeZones: supplied.values.toList())
+        : source.copyWith(
+            timeZone: remap.id(source.timeZone),
+            timeZones: supplied.values.toList(),
+          );
+    return (
+      tasks: tasks.map((id, task) => MapEntry(id, remap.task(task))),
+      collection: collection,
+    );
+  }
+
   CalendarCollection? taskTimeZones(
     Iterable<CalendarTask> tasks,
     CalendarCollection? source,
   ) {
     if (source == null || source.timeZones.isEmpty) return null;
-    final ids = <String>{
-      for (final task in tasks) ...{
-        for (final raw
-            in task.icsMeta?.rawProperties ?? const <CalendarRawProperty>[])
-          ?raw.parameters.firstValue(_icsParamTzid),
-        if (task.recurrence case final rule?) ...{
-          for (final date in rule.rDates) ?date.tzid,
-          for (final date in rule.exDates) ?date.tzid,
-        },
-        for (final override in task.occurrenceOverrides.values) ...{
-          ?override.recurrenceId?.tzid,
-          for (final raw in override.rawProperties)
-            ?raw.parameters.firstValue(_icsParamTzid),
-        },
-      },
-    };
+    final ids = _taskZoneIds(tasks);
     final zones = source.timeZones
         .where((zone) => ids.contains(zone.tzid))
         .toList();
@@ -2575,3 +2631,72 @@ DateTime _wireSchedulingDateTime(DateTime value, tz.Location? utcLocation) {
     value.microsecond,
   ).toUtc();
 }
+
+class _TaskTimeZones {
+  const _TaskTimeZones(this.aliases);
+  final Map<String, String> aliases;
+
+  String? id(String? zone) => aliases.containsKey(zone) ? aliases[zone]! : zone;
+  CalendarDateTime date(CalendarDateTime date) =>
+      date.copyWith(tzid: id(date.tzid));
+  List<CalendarRawProperty> properties(List<CalendarRawProperty> values) => [
+    for (final raw in values)
+      if (raw.parameters.firstValue(_icsParamTzid) == null)
+        raw
+      else
+        raw.copyWith(
+          parameters: [
+            for (final param in raw.parameters)
+              if (param.name == _icsParamTzid)
+                param.copyWith(
+                  values: [for (final value in param.values) id(value)!],
+                )
+              else
+                param,
+          ],
+        ),
+  ];
+
+  CalendarTask task(CalendarTask task) {
+    final rule = task.recurrence;
+    final meta = task.icsMeta;
+    return task.copyWith(
+      icsMeta: meta?.copyWith(rawProperties: properties(meta.rawProperties)),
+      recurrence: rule?.copyWith(
+        rDates: rule.rDates.map(date).toList(),
+        exDates: rule.exDates.map(date).toList(),
+        rawProperties: properties(rule.rawProperties),
+      ),
+      occurrenceOverrides: task.occurrenceOverrides.map(
+        (key, override) => MapEntry(
+          key,
+          override.copyWith(
+            recurrenceId: override.recurrenceId == null
+                ? null
+                : date(override.recurrenceId!),
+            rawProperties: properties(override.rawProperties),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Set<String> _taskZoneIds(Iterable<CalendarTask> tasks) => <String>{
+  for (final task in tasks) ...{
+    for (final raw
+        in task.icsMeta?.rawProperties ?? const <CalendarRawProperty>[])
+      ?raw.parameters.firstValue(_icsParamTzid),
+    if (task.recurrence case final rule?) ...{
+      for (final raw in rule.rawProperties)
+        ?raw.parameters.firstValue(_icsParamTzid),
+      for (final date in rule.rDates) ?date.tzid,
+      for (final date in rule.exDates) ?date.tzid,
+    },
+    for (final override in task.occurrenceOverrides.values) ...{
+      ?override.recurrenceId?.tzid,
+      for (final raw in override.rawProperties)
+        ?raw.parameters.firstValue(_icsParamTzid),
+    },
+  },
+};

@@ -2869,8 +2869,8 @@ abstract class BaseCalendarBloc
         lastImportedTaskIds: additions.keys.toList(growable: false),
         lastImportedModelChecksum: null,
       );
-      for (final task in additions.values) {
-        await onTaskAdded(task);
+      for (final id in additions.keys) {
+        await onTaskAdded(updatedModel.tasks[id]!);
       }
     } catch (error) {
       _emitImportError(error, 'Failed to import tasks', emit);
@@ -2895,7 +2895,7 @@ abstract class BaseCalendarBloc
       final CalendarModel importModel = _modelWithNormalizedTaskReminders(
         event.model,
       );
-      final merged = state.model.mergeWith(importModel);
+      final merged = state.model.importCalendar(importModel);
       emitModel(
         merged,
         emit,
