@@ -157,7 +157,8 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
               state.importStatus.isLoading || state.importStatus.isFailure;
           final failed = state.itemsFailed || state.importStatus.isFailure;
           final canPage = context.watch<FoldersCubit>().canPageAutomatically;
-          final manualPage = state.hasMoreItems && !canPage;
+          final manualPage =
+              state.hasMoreItems && !canPage && !state.itemsFailed;
           final list =
               (items == null || (items.isEmpty && state.itemsLoading)) &&
                   !state.itemsFailed
@@ -203,24 +204,21 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                           (!state.hasMoreLocalItems && state.itemsLoading) ||
                           (!state.hasMoreItems && state.serverHistoryChecked)
                       ? _FolderHistoryFooter(
-                          loading:
-                              state.itemsLoading ||
-                              (state.importStatus.isLoading &&
-                                  !state.itemsFailed &&
-                                  !manualPage),
+                          loading: state.itemsLoading,
+                          importing: state.importStatus.isLoading,
                           failed: failed,
-                          search: manualPage && !failed,
+                          onSearch: manualPage
+                              ? () => context
+                                    .read<FoldersCubit>()
+                                    .loadMoreItems(active: _isActive)
+                              : null,
                           exhausted:
                               !restoring &&
                               !state.hasMoreItems &&
                               state.serverHistoryChecked,
-                          onLoad: failed
-                              ? () => context.read<FoldersCubit>().retryItems(
-                                  active: _isActive,
-                                )
-                              : () => context
-                                    .read<FoldersCubit>()
-                                    .loadMoreItems(active: _isActive),
+                          onLoad: () => context.read<FoldersCubit>().retryItems(
+                            active: _isActive,
+                          ),
                         )
                       : null,
                   itemKeys: [
@@ -326,14 +324,18 @@ class _FolderHistoryFooter extends StatelessWidget {
   const _FolderHistoryFooter({
     required this.loading,
     required this.failed,
-    required this.search,
+    required this.onSearch,
+    required this.importing,
     required this.exhausted,
     required this.onLoad,
   });
 
   final bool loading;
   final bool failed;
-  final bool search;
+  final VoidCallback? onSearch;
+  final bool importing;
+  bool get loadingMore =>
+      (loading && onSearch == null) || (importing && !failed);
   final bool exhausted;
   final VoidCallback onLoad;
 
@@ -352,16 +354,24 @@ class _FolderHistoryFooter extends StatelessWidget {
           Text(
             context.l10n.historyOlderExhausted,
             style: context.textTheme.metadata,
-          )
-        else
+          ),
+        if (onSearch != null)
           AxiButton.ghost(
             loading: loading,
-            onPressed: loading ? null : onLoad,
+            onPressed: loading ? null : onSearch,
             child: Text(
               loading
                   ? context.l10n.folderLoadingMore
-                  : search
-                  ? context.l10n.folderSearchOlder
+                  : context.l10n.folderSearchOlder,
+            ),
+          ),
+        if (failed || loadingMore)
+          AxiButton.ghost(
+            loading: loadingMore,
+            onPressed: loading || loadingMore ? null : onLoad,
+            child: Text(
+              loadingMore
+                  ? context.l10n.folderLoadingMore
                   : context.l10n.folderLoadMore,
             ),
           ),

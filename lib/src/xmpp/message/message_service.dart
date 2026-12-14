@@ -4815,6 +4815,50 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     'folder_import_remaining_v1',
   );
 
+  static final _importRetention = XmppStateStore.registerKey(
+    'folder_import_retention',
+  );
+  static final _replayRetention = XmppStateStore.registerKey(
+    'folder_replay_retention',
+  );
+
+  Future<FolderLegacyImport> _folderImporter(
+    MessageCollectionsPubSubManager manager,
+    RegisteredStateKey key,
+  ) => _dbOpReturning<XmppStateStore, FolderLegacyImport>((store) {
+    final importer = manager.legacyImport;
+    final saved = store.read(key: key);
+    if (saved == null) return importer;
+    if (saved is! Map) throw XmppSyncIncompleteException();
+    for (final entry in saved.entries) {
+      final id = entry.key;
+      if (id is! String) throw XmppSyncIncompleteException();
+      final item = _storedFolderReference(id, entry.value);
+      if (item == null || isInternalArchiveStorageJid(item.chatId)) {
+        throw XmppSyncIncompleteException();
+      }
+      importer.retain(item);
+    }
+    return importer;
+  });
+
+  Future<bool> _confirmFolderRetention(
+    FolderLegacyImport importer,
+    RegisteredStateKey key,
+    bool Function() current,
+  ) => importer.confirmRetention(
+    current,
+    checkpoint: (items) => _dbOpReturning<XmppStateStore, void>((store) async {
+      if (!current()) throw XmppAbortedException();
+      if (!await store.write(
+        key: key,
+        value: {for (final item in items) item.itemId: item.toXml().attributes},
+      )) {
+        throw XmppSyncIncompleteException();
+      }
+    }),
+  );
+
   bool hasOlderCollectionItems(String collectionId) =>
       protocolActionsReady &&
       pubSubSupport.canUsePepNodes &&
@@ -4941,11 +4985,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           )) {
             throw XmppSyncIncompleteException();
           }
-          await _clearPendingMessageCollectionPublish(
-            _recipientRulesPendingItemId,
-            version: pending.version,
-            epoch: epoch,
-          );
+          await _clearPendingMessageCollectionPublishes({
+            _recipientRulesPendingItemId: pending.version,
+          }, epoch);
         });
       }
       if (!current()) throw XmppAbortedException();
@@ -5007,7 +5049,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
     requireCurrent();
     if (saved != null && saved.isEmpty) return;
-    final importer = manager.legacyImport;
+    final importer = await _folderImporter(manager, _importRetention);
+    requireCurrent();
     late final List<String> remaining;
     if (saved == null) {
       final complete = await importer.complete(FolderLegacyImport.references);
@@ -5063,7 +5106,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final localKey = key.startsWith('[');
         final MessageCollectionSyncPayload? reference;
         if (localKey) {
-          reference = await _queuedFolderReference(jsonDecode(key) as List);
+          final row = await _queuedFolderMembership(jsonDecode(key) as List);
+          reference = row == null
+              ? null
+              : await _buildMessageCollectionPayload(row);
         } else {
           final result = await importer.read(key);
           if (!result.success) throw XmppSyncIncompleteException();
@@ -5089,7 +5135,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await checkpoint();
       }
     }
-    if (!await importer.confirmRetention(current)) {
+    if (importer.hasPendingRetention &&
+        !await _messageCollectionPublicationQueue.run(
+          () => _confirmFolderRetention(importer, _importRetention, current),
+        )) {
       throw XmppSyncIncompleteException();
     }
     if (finishRemote && !await importer.finish(FolderLegacyImport.references)) {
@@ -9418,7 +9467,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? recipientAddress,
   }) {
     final epoch = lifecycleEpoch;
-    return _messageCollectionPublicationQueue.run(() async {
+    Future<RecipientFolderRule> save() async {
       if (epoch != lifecycleEpoch ||
           !protocolActionsReady ||
           !pubSubSupport.canUsePepNodes) {
@@ -9497,7 +9546,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppMessageException();
       }
       return staged;
-    });
+    }
+
+    return _messageCollectionPublicationQueue
+        .run(save)
+        .onError<TimeoutException>(
+          (error, stackTrace) => throw XmppSyncIncompleteException(),
+        );
   }
 
   void _scheduleMessageCollectionPublication() {
@@ -10775,19 +10830,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   String _membershipQueueKey(MessageCollectionMembershipEntry row) =>
       jsonEncode([row.collectionId, row.chatId, row.messageReferenceId]);
 
-  Future<MessageCollectionSyncPayload?> _queuedFolderReference(
+  Future<MessageCollectionMembershipEntry?> _queuedFolderMembership(
     List parts,
-  ) async {
-    final row =
-        await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
-          (db) => db.getMessageCollectionMembership(
-            collectionId: parts[0] as String,
-            chatId: parts[1] as String,
-            messageReferenceId: parts[2] as String,
-          ),
-        );
-    return row == null ? null : await _buildMessageCollectionPayload(row);
-  }
+  ) => _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
+    (db) => db.getMessageCollectionMembership(
+      collectionId: parts[0] as String,
+      chatId: parts[1] as String,
+      messageReferenceId: parts[2] as String,
+    ),
+  );
 
   Future<MessageCollectionSyncPayload?> _buildMessageCollectionPayload(
     MessageCollectionMembershipEntry entry,
@@ -10971,20 +11022,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> _persistPendingMessageCollectionSyncNow(int epoch) async {
+  Future<void> _persistPendingMessageCollectionSyncNow(
+    int epoch, {
+    Set<String> completed = const {},
+  }) async {
     if (epoch != lifecycleEpoch) throw XmppAbortedException();
     if (_pendingMessageCollectionSyncEpoch != epoch) {
       return;
     }
-    final pending = _pendingMessageCollectionPublishes.keys.toList(
-      growable: false,
-    );
+    final pending = [
+      for (final id in _pendingMessageCollectionPublishes.keys)
+        if (!completed.contains(id)) id,
+    ];
     await _dbOp<XmppStateStore>((ss) async {
       if (epoch != lifecycleEpoch) throw XmppAbortedException();
-      await ss.write(
+      if (!await ss.write(
         key: _messageCollectionSyncPendingPublishesKey,
         value: pending,
-      );
+      )) {
+        throw XmppSyncIncompleteException();
+      }
     }, awaitDatabase: true);
   }
 
@@ -11013,16 +11070,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  Future<void> _clearPendingMessageCollectionPublish(
-    String itemId, {
-    required Object version,
-    required int epoch,
-  }) => _messageCollectionPendingOperations.run(() async {
+  Future<void> _clearPendingMessageCollectionPublishes(
+    Map<String, Object> versions,
+    int epoch,
+  ) => _messageCollectionPendingOperations.run(() async {
     if (epoch != lifecycleEpoch) return;
-    final pending = _pendingMessageCollectionPublishes[itemId];
-    if (pending == null || !identical(pending.version, version)) return;
-    _pendingMessageCollectionPublishes.remove(itemId);
-    await _persistPendingMessageCollectionSyncNow(epoch);
+    final completed = {
+      for (final entry in versions.entries)
+        if (identical(
+          _pendingMessageCollectionPublishes[entry.key]?.version,
+          entry.value,
+        ))
+          entry.key,
+    };
+    if (completed.isEmpty) return;
+    await _persistPendingMessageCollectionSyncNow(epoch, completed: completed);
+    if (epoch != lifecycleEpoch) return;
+    completed.forEach(_pendingMessageCollectionPublishes.remove);
   });
 
   Future<void> _flushPendingMessageCollectionSync() {
@@ -11084,9 +11148,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (hashes.contains(id)) legacy[id] = [row.id];
       }
     }
+    bool current() => epoch == lifecycleEpoch && protocolActionsReady;
+    FolderLegacyImport? replay;
+    final awaitingRetention = <String, Object>{};
     if (hashes.any(
       (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
     )) {
+      replay = await _folderImporter(manager, _replayRetention);
       for (final row in await _localMessageCollectionEntries(
         includeInactive: true,
       )) {
@@ -11117,61 +11185,57 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
         if (epoch != lifecycleEpoch) return;
         if (published) {
-          await _clearPendingMessageCollectionPublish(
-            itemId,
-            version: version,
-            epoch: epoch,
-          );
+          await _clearPendingMessageCollectionPublishes({
+            itemId: version,
+          }, epoch);
         }
         continue;
       }
-      final key = itemId.startsWith('[')
-          ? jsonDecode(itemId) as List
-          : legacy[itemId];
-      if (key == null) continue;
-      var published = false;
-      if (key.length == 1) {
+      final historical = hashes.contains(itemId);
+      final key = historical ? legacy[itemId] : jsonDecode(itemId) as List;
+      if (key != null && key.length == 1) {
         final row = await _dbOpReturning<XmppDatabase, MessageCollectionEntry?>(
           (db) => db.getMessageCollection(key.single as String),
         );
         if (row != null) {
-          if (epoch != lifecycleEpoch) return;
+          if (!current()) return;
           final winner = await manager.publishIfNewer(
             _buildMessageCollectionDefinitionPayload(row),
-            () => epoch == lifecycleEpoch,
+            current,
           );
-          published = winner != null;
-          if (winner != null && epoch == lifecycleEpoch) {
-            await _applyMessageCollectionDefinitionSyncUpdate(winner);
-          }
+          if (winner == null) continue;
+          if (!current()) return;
+          await _applyMessageCollectionDefinitionSyncUpdate(winner);
         }
-      } else {
-        final reference = await _queuedFolderReference(key);
-        if (reference != null) {
-          final node = manager.contents(reference.collectionId);
-          final winner = await node.publishIfNewer(
-            reference,
-            () => epoch == lifecycleEpoch,
-          );
-          published = winner != null;
-          if (winner != null &&
-              !identical(winner, reference) &&
-              epoch == lifecycleEpoch) {
+      } else if (key != null) {
+        final row = await _queuedFolderMembership(key);
+        if (row != null) {
+          final reference = await _buildMessageCollectionPayload(row);
+          if (reference == null) continue;
+          if (!current()) return;
+          final winner = historical
+              ? await replay!.publishReference(reference, current)
+              : await manager
+                    .contents(reference.collectionId)
+                    .publishIfNewer(reference, current);
+          if (winner == null) continue;
+          if (!identical(winner, reference)) {
             await _messageCollectionHistoryQueue.run(() async {
-              if (epoch == lifecycleEpoch) {
-                await _importFolderReferences([winner]);
-              }
+              if (current()) await _importFolderReferences([winner]);
             });
           }
         }
       }
-      if (published) {
-        await _clearPendingMessageCollectionPublish(
-          itemId,
-          version: version,
-          epoch: epoch,
-        );
+      if (historical &&
+          !MessageCollectionRecordSyncPayload.isDefinitionId(itemId)) {
+        awaitingRetention[itemId] = version;
+        continue;
       }
+      await _clearPendingMessageCollectionPublishes({itemId: version}, epoch);
+    }
+    if (replay != null &&
+        await _confirmFolderRetention(replay, _replayRetention, current)) {
+      await _clearPendingMessageCollectionPublishes(awaitingRetention, epoch);
     }
     if (epoch != lifecycleEpoch) return;
     _armMessageCollectionPublicationTimer();

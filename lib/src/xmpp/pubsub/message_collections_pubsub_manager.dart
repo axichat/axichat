@@ -178,9 +178,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       active: active,
       sourceId: sourceId,
     );
-    if (itemId != null &&
-        itemId.trim().isNotEmpty &&
-        payload.itemId != itemId) {
+    if (itemId != null && payload.itemId != itemId) {
       return null;
     }
     return payload;
@@ -377,9 +375,7 @@ final class MessageCollectionRecordSyncPayload
           ) ??
           true,
     );
-    if (itemId != null &&
-        itemId.trim().isNotEmpty &&
-        payload.itemId != itemId) {
+    if (itemId != null && payload.itemId != itemId) {
       return null;
     }
     return payload;
@@ -497,6 +493,9 @@ final class FolderContentsNode
   FolderContentsNode(this.collectionId, String maxItems)
     : super(nodeFor(collectionId), maxItems);
   final historyQueue = AsyncQueue();
+
+  @override
+  int get itemsPerRequest => historyPageSize;
 
   bool hasMore(int stream) => !historyComplete(stream) || !coversStream(stream);
 
@@ -668,71 +667,119 @@ final class FolderLegacyImport {
     );
   }
 
-  final _targets =
-      <FolderContentsNode, Map<String, MessageCollectionSyncPayload?>>{};
-  final _full = <FolderContentsNode>{};
-  bool get hasPendingRetention => _full.isNotEmpty;
+  final _inventory = <FolderContentsNode, Set<String>>{};
+  final _pending =
+      <FolderContentsNode, Map<String, MessageCollectionSyncPayload>>{};
+  bool get hasPendingRetention => _pending.isNotEmpty;
+
+  static int _newestFirst(
+    MessageCollectionSyncPayload a,
+    MessageCollectionSyncPayload b,
+  ) {
+    final date = b.updatedAt.compareTo(a.updatedAt);
+    if (date != 0) return date;
+    if (a.active != b.active) return a.active ? 1 : -1;
+    return 0;
+  }
+
+  void retain(MessageCollectionSyncPayload item) {
+    final node = catalog.contents(item.collectionId);
+    final candidates = _pending.putIfAbsent(node, () => {});
+    final id = item.itemId;
+    candidates[id] = node.mergeRefreshedItem(item, cached: candidates[id]);
+    if (candidates.length > int.parse(node.maxItemsValue)) {
+      final oldest = candidates.entries.reduce((a, b) {
+        final order = _newestFirst(a.value, b.value);
+        if (order != 0) return order > 0 ? a : b;
+        return a.key.compareTo(b.key) > 0 ? a : b;
+      });
+      candidates.remove(oldest.key);
+    }
+  }
 
   Future<MessageCollectionSyncPayload?> publishReference(
     MessageCollectionSyncPayload reference,
     bool Function() current,
   ) async {
     final node = catalog.contents(reference.collectionId);
-    final limit = int.parse(node.maxItemsValue);
-    var target = _targets[node];
-    if (target == null) {
-      final existing = await _ids(node.nodeId);
-      if (existing == null || !current()) return null;
-      target = _targets[node] = {for (final id in existing) id: null};
-    }
-    if (target.length < limit || target.containsKey(reference.itemId)) {
-      final candidate = node.mergeRefreshedItem(
-        reference,
-        cached: target[reference.itemId],
-      );
-      final saved = await node.publishIfNewer(candidate, current);
-      if (saved != null) target[saved.itemId] = saved;
-      return saved;
-    }
-    if (target.containsValue(null)) {
+    if (!_pending.containsKey(node)) {
+      final limit = int.parse(node.maxItemsValue);
+      var ids = _inventory[node];
+      if (ids == null ||
+          (ids.length == limit - 1 && !ids.contains(reference.itemId))) {
+        final existing = await _ids(node.nodeId);
+        if (existing == null || !current()) return null;
+        ids = _inventory[node] = existing.toSet();
+      }
+      if (ids.length < limit) {
+        final saved = await node.publishIfNewer(reference, current);
+        if (saved != null) ids.add(saved.itemId);
+        return saved;
+      }
       final snapshot = await node.fetchSnapshot();
       if (!snapshot.isComplete || !current()) return null;
-      target = _targets[node] = {
-        for (final item in snapshot.items) item.itemId: item,
-      };
+      snapshot.items.forEach(retain);
     }
-    if (target.length >= limit && !target.containsKey(reference.itemId)) {
-      final oldest = target.values
-          .whereType<MessageCollectionSyncPayload>()
-          .reduce((a, b) => a.updatedAt.isBefore(b.updatedAt) ? a : b);
-      if (oldest.updatedAt.isAfter(reference.updatedAt) ||
-          (oldest.updatedAt == reference.updatedAt &&
-              (!oldest.active || reference.active))) {
-        return reference;
-      }
-      target.remove(oldest.itemId);
-    }
-    target[reference.itemId] = reference;
-    _full.add(node);
-    return reference;
+    final winner = node.mergeRefreshedItem(
+      reference,
+      cached: _pending[node]?[reference.itemId],
+    );
+    retain(winner);
+    return winner;
   }
 
-  Future<bool> confirmRetention(bool Function() current) async {
-    for (final node in _full) {
-      final retained = _targets[node]!;
-      final restored = <String>{};
+  Future<bool> confirmRetention(
+    bool Function() current, {
+    required Future<void> Function(Iterable<MessageCollectionSyncPayload>)
+    checkpoint,
+  }) async {
+    for (final entry in _pending.entries) {
+      final node = entry.key;
+      final retained = entry.value;
+      final inserted = <String>{};
+      final remote = <String, MessageCollectionSyncPayload>{};
       while (current()) {
-        final ids = await _ids(node.nodeId);
-        if (ids == null || !current()) return false;
-        final missing = retained.keys.toSet().difference(ids.toSet());
-        if (missing.isEmpty) break;
-        for (final id in missing) {
-          if (!restored.add(id)) return false;
-          if (await node.publishIfNewer(retained[id]!, current) == null) {
-            return false;
+        final refresh = remote.isEmpty;
+        if (refresh) {
+          final snapshot = await node.fetchSnapshot();
+          if (!snapshot.isComplete || !current()) return false;
+          for (final item in snapshot.items) {
+            remote[item.itemId] = item;
+            retain(item);
           }
         }
+        final missing = <MessageCollectionSyncPayload>[];
+        for (final candidate in retained.entries) {
+          final stored = remote[candidate.key];
+          if (stored == null || _newestFirst(candidate.value, stored) < 0) {
+            missing.add(candidate.value);
+          }
+        }
+        if (missing.isEmpty) break;
+        if (refresh) await checkpoint(retained.values);
+        missing.sort(_newestFirst);
+        for (final item in missing.reversed.take(node.historyPageSize)) {
+          if (!current()) return false;
+          final id = item.itemId;
+          if (!remote.containsKey(id) && !inserted.add(id)) return false;
+          final saved = await node.publishIfNewer(item, current);
+          if (saved == null || !current()) return false;
+          remote[id] = saved;
+          if (_newestFirst(saved, item) < 0) {
+            retain(saved);
+            remote.clear();
+            break;
+          }
+        }
+        if (remote.isEmpty) continue;
+        final ids = await _ids(node.nodeId);
+        if (ids == null || !current()) return false;
+        final actual = ids.toSet();
+        remote.removeWhere((id, _) => !actual.contains(id));
+        if (remote.length != actual.length) remote.clear();
       }
+      if (!current()) return false;
+      await checkpoint(const []);
     }
     return current();
   }
