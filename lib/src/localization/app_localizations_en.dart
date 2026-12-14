@@ -4590,10 +4590,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some email content or attachments were not included; see warnings.txt in the ZIP.';
 
   @override
-  String get chatsExportTooLargeForDevice =>
-      'Export is too large to save on this device.';
-
-  @override
   String get chatsExportFailure => 'Unable to export chat';
 
   @override

@@ -4353,9 +4353,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt。';
 
   @override
-  String get chatsExportTooLargeForDevice => '导出文件太大，无法保存在此设备上。';
-
-  @override
   String get chatsExportFailure => '无法导出聊天';
 
   @override
@@ -14875,9 +14872,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get chatsExportIncompleteMessage =>
       '部分電子郵件內容或附件未包含在內；請查看 ZIP 中的 warnings.txt。';
-
-  @override
-  String get chatsExportTooLargeForDevice => '匯出檔案太大，無法儲存在此裝置上。';
 
   @override
   String get chatsExportFailure => '無法匯出聊天';

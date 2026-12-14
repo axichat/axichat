@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:ffi/ffi.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:file_selector/file_selector.dart' show getSaveLocation;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -17,8 +16,6 @@ import 'package:posix/src/stat/linux.dart' show LinuxStatStruct;
 import 'package:posix/src/stat/mac.dart' show MacStatStruct;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
-
-const int defaultExportPickerBytesMaxSize = 256 * 1024 * 1024;
 
 enum ExportStage {
   selecting,
@@ -119,7 +116,7 @@ Future<ExportSaveResult> savePreparedExport({
   required NotificationService notifications,
   Future<bool> Function(String path)? confirmOverwrite,
   void Function(ExportStage stage, int? completed, int? total)? onProgress,
-  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
+  Future<String?> Function(String filename)? pickExportPath,
   bool deleteSource = true,
   bool openFolderOnly = false,
 }) async {
@@ -240,7 +237,7 @@ class ExportDestination {
   static Future<ExportDestination?> select({
     required String filename,
     required TargetPlatform platform,
-    Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
+    Future<String?> Function(String filename)? pickExportPath,
   }) async {
     if (exportSaveShouldWriteBytes(platform)) {
       final result = await _channel.invokeMapMethod<String, String>(
@@ -266,7 +263,9 @@ class ExportDestination {
         handle: handle,
       );
     }
-    final path = await (pickExportPath ?? _pickExportPath)(filename, null);
+    final path = pickExportPath == null
+        ? (await getSaveLocation(suggestedName: filename))?.path
+        : await pickExportPath(filename);
     if (path == null || path.isEmpty) return null;
     return ExportDestination._(
       filename: p.basename(path),
@@ -341,7 +340,6 @@ class ExportDestination {
       return (filename: filename, location: location);
     }
     Future<void> writeContents(File staging) async {
-      completed = 0;
       final output = await staging.open(mode: FileMode.writeOnly);
       try {
         await for (final bytes in source.openRead()) {
@@ -371,16 +369,6 @@ class ExportDestination {
       await _channel.invokeMethod<void>('release', {'handle': handle});
     }
   }
-}
-
-class ExportSaveFileTooLargeException implements Exception {
-  const ExportSaveFileTooLargeException({
-    required this.byteCount,
-    required this.maxBytes,
-  });
-
-  final int byteCount;
-  final int maxBytes;
 }
 
 bool exportSaveShouldWriteBytes(TargetPlatform platform) {
@@ -423,18 +411,24 @@ Future<void> writeStagedExport(
       }
     }
 
-    final (fd, staging) = _openExportFile(File(path).parent);
-    ({int device, int inode, int mode})? opened;
-    bool ownsStagingFile() {
-      if (opened == null) return false;
-      final current = _exportFileIdentity(staging.path);
-      return current != null &&
-          current.device == opened.device &&
-          current.inode == opened.inode;
-    }
+    await using((arena) async {
+      final (fd, staging) = _openExportFile(arena, File(path).parent);
+      final opened = _exportDescriptorStat(arena, fd);
+      bool ownsStagingFile() {
+        final current = _exportFileIdentity(staging.path);
+        return current != null &&
+            current.device == opened.device &&
+            current.inode == opened.inode;
+      }
 
-    try {
-      opened = _exportDescriptorStat(fd);
+      arena.onReleaseAll(() {
+        try {
+          if (ownsStagingFile()) staging.deleteSync();
+        } on FileSystemException {
+        } on posix.PosixException {
+        }
+      });
+
       final descriptor = File(
         Platform.isLinux ? '/proc/self/fd/$fd' : '/dev/fd/$fd',
       );
@@ -449,22 +443,14 @@ Future<void> writeStagedExport(
         throw FileSystemException('Export staging file changed', path);
       }
       if (original == null) {
-        _publishNewExport(staging.path, path);
+        _publishNewExport(arena, staging.path, path);
       } else {
         if (_exportFileIdentity(path) != original) {
           throw FileSystemException('Export destination changed', path);
         }
         staging.renameSync(path);
       }
-    } finally {
-      try {
-        if (ownsStagingFile()) staging.deleteSync();
-      } on FileSystemException {
-      } on posix.PosixException {
-      } finally {
-        posix.close(fd);
-      }
-    }
+    });
   } on posix.PosixException catch (error) {
     throw FileSystemException(
       'Cannot save export',
@@ -474,9 +460,7 @@ Future<void> writeStagedExport(
   }
 }
 
-({int device, int inode, int mode}) _exportDescriptorStat(int fd) => using((
-  arena,
-) {
+({int device, int inode, int mode}) _exportDescriptorStat(Arena arena, int fd) {
   final library = ffi.DynamicLibrary.process();
   if (Platform.isMacOS) {
     final stat = arena<MacStatStruct>();
@@ -503,7 +487,7 @@ Future<void> writeStagedExport(
     }
   }
   throw posix.PosixException('Cannot identify export file', posix.errno());
-});
+}
 
 void _requireProtectedExportPath(File staging) {
   final user = posix.geteuid();
@@ -521,7 +505,7 @@ void _requireProtectedExportPath(File staging) {
   }
 }
 
-(int, File) _openExportFile(Directory parent) => using((arena) {
+(int, File) _openExportFile(Arena arena, Directory parent) {
   final template = p
       .join(parent.path, '.axichat-XXXXXX')
       .toNativeUtf8(allocator: arena);
@@ -535,10 +519,11 @@ void _requireProtectedExportPath(File staging) {
   if (fd < 0) {
     throw posix.PosixException('Cannot create staging file', posix.errno());
   }
+  arena.using(fd, posix.close);
   return (fd, File(template.toDartString()));
-});
+}
 
-void _publishNewExport(String staging, String destination) {
+void _publishNewExport(Arena arena, String staging, String destination) {
   final library = ffi.DynamicLibrary.process();
   if (library.providesSymbol('renameat2')) {
     const atFdcwd = -100;
@@ -554,17 +539,15 @@ void _publishNewExport(String staging, String destination) {
           ),
           int Function(int, ffi.Pointer<Utf8>, int, ffi.Pointer<Utf8>, int)
         >('renameat2');
-    final error = using((arena) {
-      final result = rename(
-        atFdcwd,
-        staging.toNativeUtf8(allocator: arena),
-        atFdcwd,
-        destination.toNativeUtf8(allocator: arena),
-        renameNoReplace,
-      );
-      return result == 0 ? 0 : posix.errno();
-    });
-    if (error == 0) return;
+    final result = rename(
+      atFdcwd,
+      staging.toNativeUtf8(allocator: arena),
+      atFdcwd,
+      destination.toNativeUtf8(allocator: arena),
+      renameNoReplace,
+    );
+    if (result == 0) return;
+    final error = posix.errno();
     if (error != posix.ENOSYS &&
         error != posix.EINVAL &&
         error != posix.EOPNOTSUPP) {
@@ -593,94 +576,4 @@ _exportFileIdentity(String path) {
     modified: stat.lastModified,
     changed: stat.lastStatusChange,
   );
-}
-
-Future<String?> _pickExportPath(String filename, Uint8List? bytes) async {
-  if (bytes == null) {
-    return (await getSaveLocation(suggestedName: filename))?.path;
-  }
-  final uri = await FilePicker.saveFile(fileName: filename, bytes: bytes);
-  if (uri == null) return null;
-  return uri.scheme == 'file' ? uri.toFilePath() : uri.toString();
-}
-
-Future<String?> saveFileWithPicker({
-  required File file,
-  required String filename,
-  required TargetPlatform platform,
-  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
-  int? maxBytesForBytesSave,
-}) async {
-  if (!exportSaveShouldWriteBytes(platform)) {
-    return (pickExportPath ?? _pickExportPath)(filename, null);
-  }
-  if (maxBytesForBytesSave != null) {
-    final byteCount = await file.length();
-    if (byteCount > maxBytesForBytesSave) {
-      throw ExportSaveFileTooLargeException(
-        byteCount: byteCount,
-        maxBytes: maxBytesForBytesSave,
-      );
-    }
-  }
-  return (pickExportPath ?? _pickExportPath)(
-    filename,
-    await file.readAsBytes(),
-  );
-}
-
-Future<String?> saveExportFileWithPicker({
-  required File file,
-  required String filename,
-  required TargetPlatform platform,
-  Future<bool> Function(String path)? confirmOverwrite,
-  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
-  int? maxBytesForBytesSave,
-  bool deleteSource = false,
-}) async {
-  var savedSourceInPlace = false;
-  try {
-    final savePath = await saveFileWithPicker(
-      file: file,
-      filename: filename,
-      platform: platform,
-      pickExportPath: pickExportPath,
-      maxBytesForBytesSave: maxBytesForBytesSave,
-    );
-    if (exportSaveShouldWriteBytes(platform)) {
-      return savePath;
-    }
-    if (savePath == null || savePath.trim().isEmpty) {
-      return savePath;
-    }
-    final destination = File(savePath);
-    savedSourceInPlace = p.equals(destination.path, file.path);
-    if (!savedSourceInPlace) {
-      if (platform == TargetPlatform.linux) {
-        try {
-          await writeStagedExport(
-            destination.path,
-            platform: platform,
-            confirmOverwrite: confirmOverwrite,
-            write: (staging) => file.openRead().pipe(staging.openWrite()),
-          );
-        } on ExportCancelledException {
-          return null;
-        }
-      } else {
-        await file.copy(destination.path);
-      }
-    }
-    return savePath;
-  } finally {
-    if (deleteSource && !savedSourceInPlace) {
-      try {
-        if (await file.exists()) {
-          await file.delete();
-        }
-      } on FileSystemException {
-        // Export temp cleanup is best-effort.
-      }
-    }
-  }
 }

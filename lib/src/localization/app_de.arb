@@ -1586,7 +1586,6 @@
   "chatsExportSuccess": "Chat exportiert",
   "chatsExportIncomplete": "Export mit Warnungen gespeichert",
   "chatsExportIncompleteMessage": "Einige E-Mail-Inhalte oder Anhänge wurden nicht eingeschlossen; siehe warnings.txt in der ZIP-Datei.",
-  "chatsExportTooLargeForDevice": "Der Export ist zu groß, um auf diesem Gerät gespeichert zu werden.",
   "chatsExportFailure": "Chat kann nicht exportiert werden",
   "chatExportWarningTitle": "Chatverlauf exportieren",
   "chatExportWarningMessage": "Chat-Exporte sind unverschlüsselt und können von anderen Apps oder Cloud-Diensten gelesen werden.",

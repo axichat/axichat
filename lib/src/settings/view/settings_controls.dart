@@ -83,19 +83,6 @@ class SettingsSectionAnchors {
   }
 }
 
-@visibleForTesting
-const int profileExportPickerBytesMaxSize = defaultExportPickerBytesMaxSize;
-
-class ProfileExportSaveFileTooLargeException implements Exception {
-  const ProfileExportSaveFileTooLargeException({
-    required this.byteCount,
-    required this.maxBytes,
-  });
-
-  final int byteCount;
-  final int maxBytes;
-}
-
 enum _ProfileExportStatus {
   empty,
   failed,
@@ -110,34 +97,6 @@ enum _ProfileExportStatus {
       failed => l10n.profileExportFailedMessage(label),
       incomplete => l10n.profileExportIncompleteMessage(label),
     };
-  }
-}
-
-@visibleForTesting
-bool profileExportSaveShouldWriteBytes(TargetPlatform platform) {
-  return exportSaveShouldWriteBytes(platform);
-}
-
-@visibleForTesting
-Future<String?> saveProfileExportFileWithPicker({
-  required File file,
-  required String filename,
-  required TargetPlatform platform,
-  Future<String?> Function(String filename, Uint8List? bytes)? pickExportPath,
-}) async {
-  try {
-    return await saveExportFileWithPicker(
-      file: file,
-      filename: filename,
-      platform: platform,
-      pickExportPath: pickExportPath,
-      maxBytesForBytesSave: profileExportPickerBytesMaxSize,
-    );
-  } on ExportSaveFileTooLargeException catch (error) {
-    throw ProfileExportSaveFileTooLargeException(
-      byteCount: error.byteCount,
-      maxBytes: error.maxBytes,
-    );
   }
 }
 

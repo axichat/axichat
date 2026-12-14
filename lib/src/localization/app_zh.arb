@@ -1586,7 +1586,6 @@
   "chatsExportSuccess": "聊天已导出",
   "chatsExportIncomplete": "导出已保存，但有警告",
   "chatsExportIncompleteMessage": "部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt。",
-  "chatsExportTooLargeForDevice": "导出文件太大，无法保存在此设备上。",
   "chatsExportFailure": "无法导出聊天",
   "chatExportWarningTitle": "导出聊天记录",
   "chatExportWarningMessage": "聊天导出未加密，可能会被其他应用或云服务读取。",

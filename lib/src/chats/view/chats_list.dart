@@ -1878,9 +1878,6 @@ class _ChatListTileState extends State<ChatListTile>
       if (result!.outcome == MessageExportOutcome.incomplete) {
         _showMessage(l10n.chatsExportIncomplete);
       }
-    } on ExportSaveFileTooLargeException {
-      if (!mounted) return;
-      _showMessage(l10n.chatsExportTooLargeForDevice);
     } on FileSystemException {
       if (!mounted) return;
       _showMessage(l10n.chatsExportFailure);

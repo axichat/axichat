@@ -8065,12 +8065,6 @@ abstract class AppLocalizations {
   /// **'Some email content or attachments were not included; see warnings.txt in the ZIP.'**
   String get chatsExportIncompleteMessage;
 
-  /// No description provided for @chatsExportTooLargeForDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Export is too large to save on this device.'**
-  String get chatsExportTooLargeForDevice;
-
   /// No description provided for @chatsExportFailure.
   ///
   /// In en, this message translates to:

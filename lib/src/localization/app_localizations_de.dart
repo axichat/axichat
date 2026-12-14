@@ -4688,10 +4688,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Einige E-Mail-Inhalte oder Anhänge wurden nicht eingeschlossen; siehe warnings.txt in der ZIP-Datei.';
 
   @override
-  String get chatsExportTooLargeForDevice =>
-      'Der Export ist zu groß, um auf diesem Gerät gespeichert zu werden.';
-
-  @override
   String get chatsExportFailure => 'Chat kann nicht exportiert werden';
 
   @override

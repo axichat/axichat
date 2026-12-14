@@ -1582,7 +1582,6 @@
   "chatsExportSuccess": "Chat exporté",
   "chatsExportIncomplete": "Export enregistré avec des avertissements",
   "chatsExportIncompleteMessage": "Certains contenus e-mail ou pièces jointes n'ont pas été inclus; consultez warnings.txt dans le ZIP.",
-  "chatsExportTooLargeForDevice": "L'export est trop volumineux pour être enregistré sur cet appareil.",
   "chatsExportFailure": "Impossible d’exporter le chat",
   "chatExportWarningTitle": "Exporter l’historique du chat",
   "chatExportWarningMessage": "Les exports de chat ne sont pas chiffrés et peuvent être lus par d'autres apps ou services cloud.",

@@ -193,14 +193,6 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           ),
         );
       }
-    } on ExportSaveFileTooLargeException {
-      if (!mounted) return;
-      showToast?.call(
-        FeedbackToast.error(
-          title: l10n.chatSelectionExportFailedTitle,
-          message: l10n.chatsExportTooLargeForDevice,
-        ),
-      );
     } on FileSystemException {
       if (!mounted) return;
       showToast?.call(
