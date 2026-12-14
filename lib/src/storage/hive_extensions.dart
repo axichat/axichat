@@ -20,6 +20,7 @@ extension HiveInterfaceOpenBoxRetry on HiveInterface {
   Future<Box<T>> openBoxWithRetry<T>(
     String name, {
     HiveCipher? encryptionCipher,
+    CompactionStrategy? compactionStrategy,
     Logger? logger,
     String? path,
     int lockRetryAttempts = 10,
@@ -27,6 +28,14 @@ extension HiveInterfaceOpenBoxRetry on HiveInterface {
   }) async {
     for (var attempt = 0; attempt < lockRetryAttempts; attempt++) {
       try {
+        if (compactionStrategy != null) {
+          return await openBox<T>(
+            name,
+            encryptionCipher: encryptionCipher,
+            compactionStrategy: compactionStrategy,
+            path: path,
+          );
+        }
         return await openBox<T>(
           name,
           encryptionCipher: encryptionCipher,

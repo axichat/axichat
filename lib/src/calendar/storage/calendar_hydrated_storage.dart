@@ -15,6 +15,9 @@ import 'calendar_hive_adapters.dart';
 class CalendarHydratedStorage implements Storage {
   CalendarHydratedStorage._(this._box, this._prefix);
 
+  static bool _compactSnapshots(int entries, int obsolete) =>
+      obsolete >= 4 && obsolete > entries * 0.15;
+
   static Future<CalendarHydratedStorage> open({
     required String boxName,
     required String prefix,
@@ -31,6 +34,7 @@ class CalendarHydratedStorage implements Storage {
       return hiveInstance.openBoxWithRetry<dynamic>(
         boxName,
         encryptionCipher: encryptionCipher,
+        compactionStrategy: encryptionCipher == null ? null : _compactSnapshots,
         logger: logger,
         path: path,
       );
