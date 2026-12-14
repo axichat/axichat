@@ -535,16 +535,39 @@ final class MessageCollectionsPubSubManager
     );
   }
 
-  FolderContentsNode? _eventContents(mox.XmppEvent event) =>
-      _contents[switch (event) {
-        mox.PubSubNotificationEvent(:final item) => item.node,
-        mox.PubSubItemsRetractedEvent(:final node) => node,
-        PubSubItemsRefreshedEvent(:final node) => node,
-        PubSubSubscriptionChangedEvent(:final node) => node,
-        mox.PubSubNodeDeletedEvent(:final node) => node,
-        mox.PubSubNodePurgedEvent(:final node) => node,
-        _ => null,
-      }];
+  FolderContentsNode? _eventContents(mox.XmppEvent event) {
+    final id = switch (event) {
+      mox.PubSubNotificationEvent(:final item) => item.node,
+      mox.PubSubItemsRetractedEvent(:final node) => node,
+      PubSubItemsRefreshedEvent(:final node) => node,
+      PubSubSubscriptionChangedEvent(:final node) => node,
+      mox.PubSubNodeDeletedEvent(:final node) => node,
+      mox.PubSubNodePurgedEvent(:final node) => node,
+      _ => null,
+    };
+    final known = _contents[id];
+    if (known != null ||
+        event is! mox.PubSubNotificationEvent ||
+        id == null ||
+        !id.startsWith('$folderCatalogNode/')) {
+      return known;
+    }
+    final xml = event.item.payload;
+    if (xml == null ||
+        !event.isFromPepOwner(
+          getAttributes().getConnectionSettings().jid.toBare(),
+        )) {
+      return null;
+    }
+    final ref = MessageCollectionSyncPayload.fromXml(
+      xml,
+      itemId: event.item.id,
+    );
+    if (ref == null || FolderContentsNode.nodeFor(ref.collectionId) != id) {
+      return null;
+    }
+    return contents(ref.collectionId);
+  }
 
   @override
   bool handlesPubSubEvent(mox.XmppEvent event) =>
@@ -570,7 +593,7 @@ final class MessageCollectionsPubSubManager
   mox.XMLNode payloadToXml(MessageCollectionRecordSyncPayload payload) =>
       payload.toXml();
 
-  late final legacyImport = FolderLegacyImport(this);
+  FolderLegacyImport get legacyImport => FolderLegacyImport(this);
   @override
   bool ignoreUnparsedPayload(mox.XMLNode payload, {String? itemId}) =>
       FolderLegacyImport.isMarker(payload, itemId);
@@ -645,16 +668,87 @@ final class FolderLegacyImport {
     );
   }
 
-  Future<List<String>?> ids() async {
+  final _targets =
+      <FolderContentsNode, Map<String, MessageCollectionSyncPayload?>>{};
+  final _full = <FolderContentsNode>{};
+  bool get hasPendingRetention => _full.isNotEmpty;
+
+  Future<MessageCollectionSyncPayload?> publishReference(
+    MessageCollectionSyncPayload reference,
+    bool Function() current,
+  ) async {
+    final node = catalog.contents(reference.collectionId);
+    final limit = int.parse(node.maxItemsValue);
+    var target = _targets[node];
+    if (target == null) {
+      final existing = await _ids(node.nodeId);
+      if (existing == null || !current()) return null;
+      target = _targets[node] = {for (final id in existing) id: null};
+    }
+    if (target.length < limit || target.containsKey(reference.itemId)) {
+      final candidate = node.mergeRefreshedItem(
+        reference,
+        cached: target[reference.itemId],
+      );
+      final saved = await node.publishIfNewer(candidate, current);
+      if (saved != null) target[saved.itemId] = saved;
+      return saved;
+    }
+    if (target.containsValue(null)) {
+      final snapshot = await node.fetchSnapshot();
+      if (!snapshot.isComplete || !current()) return null;
+      target = _targets[node] = {
+        for (final item in snapshot.items) item.itemId: item,
+      };
+    }
+    if (target.length >= limit && !target.containsKey(reference.itemId)) {
+      final oldest = target.values
+          .whereType<MessageCollectionSyncPayload>()
+          .reduce((a, b) => a.updatedAt.isBefore(b.updatedAt) ? a : b);
+      if (oldest.updatedAt.isAfter(reference.updatedAt) ||
+          (oldest.updatedAt == reference.updatedAt &&
+              (!oldest.active || reference.active))) {
+        return reference;
+      }
+      target.remove(oldest.itemId);
+    }
+    target[reference.itemId] = reference;
+    _full.add(node);
+    return reference;
+  }
+
+  Future<bool> confirmRetention(bool Function() current) async {
+    for (final node in _full) {
+      final retained = _targets[node]!;
+      final restored = <String>{};
+      while (current()) {
+        final ids = await _ids(node.nodeId);
+        if (ids == null || !current()) return false;
+        final missing = retained.keys.toSet().difference(ids.toSet());
+        if (missing.isEmpty) break;
+        for (final id in missing) {
+          if (!restored.add(id)) return false;
+          if (await node.publishIfNewer(retained[id]!, current) == null) {
+            return false;
+          }
+        }
+      }
+    }
+    return current();
+  }
+
+  Future<List<String>?> ids() async => (await _ids(
+    messageCollectionsPubSubNode,
+  ))?.where(_legacyItemId.hasMatch).toList();
+
+  Future<List<String>?> _ids(String node) async {
     final pubsub = _pubsub;
     if (pubsub == null) return null;
-    final result = await pubsub.getItemIds(_host, messageCollectionsPubSubNode);
+    final result = await pubsub.getItemIds(_host, node);
     if (result.error is mox.ItemNotFoundError && result.itemIds.isEmpty) {
       return [];
     }
-    return result.isComplete && result.error == null
-        ? result.itemIds.where(_legacyItemId.hasMatch).toList()
-        : null;
+    return result.isComplete && result.error == null ? result.itemIds : null;
   }
 
   Future<({bool success, MessageCollectionSyncItem? item})> read(

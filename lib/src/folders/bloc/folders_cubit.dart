@@ -231,9 +231,15 @@ class FoldersCubit extends Cubit<FoldersState> {
   bool get _hasRemoteItems =>
       _canReadHistory && _xmppService.hasOlderCollectionItems(collectionId);
 
+  RequestStatus get _importStatus =>
+      _canReadHistory ? _xmppService.folderImportStatus : RequestStatus.none;
+
   void _pagingChanged() {
     emit(
-      state.copyWith(hasMoreItems: state.hasMoreLocalItems || _hasRemoteItems),
+      state.copyWith(
+        hasMoreItems: state.hasMoreLocalItems || _hasRemoteItems,
+        importStatus: _importStatus,
+      ),
     );
   }
 
@@ -339,6 +345,7 @@ class FoldersCubit extends Cubit<FoldersState> {
         items: List<FolderMessageItem>.unmodifiable(items.take(_itemLimit)),
         hasMoreLocalItems: hasMoreLocalItems,
         hasMoreItems: hasMoreLocalItems || _hasRemoteItems,
+        importStatus: _importStatus,
         itemsLoading: _itemsLoading,
         itemsFailed: _itemsFailed,
       ),
@@ -409,15 +416,32 @@ class FoldersCubit extends Cubit<FoldersState> {
     return !_itemsFailed;
   }
 
-  void retryItems({bool Function()? active}) {
+  Future<void> retryItems({bool Function()? active}) async {
     if (_itemsLoading) return;
     if (_localItemsStatus.isFailure) {
       _requestItems();
       return;
     }
     if (_remotePageFailed && _canReadHistory) {
-      unawaited(_loadRemoteItems(active: active));
+      await _loadRemoteItems(active: active);
+      return;
     }
+    if (!_canReadHistory || !state.importStatus.isFailure) return;
+    final generation = _itemGeneration;
+    emit(state.copyWith(importStatus: RequestStatus.loading));
+    try {
+      await _xmppService.loadMessageCollectionPage(
+        collectionId: collectionId,
+        chatId: chatId,
+        retryImport: true,
+      );
+    } on XmppException {
+      if (generation == _itemGeneration) {
+        emit(state.copyWith(importStatus: RequestStatus.failure));
+      }
+      return;
+    }
+    if (generation == _itemGeneration) _pagingChanged();
   }
 
   void _requestItems() {

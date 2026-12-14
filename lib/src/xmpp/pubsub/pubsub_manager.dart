@@ -99,7 +99,7 @@ class PubSubManager extends mox.PubSubManager {
   );
 
   Future<T> _nodeRequest<T>(String? node, Future<T> request) =>
-      node == chatSettingsPubSubNode
+      node == chatSettingsPubSubNode || XmppPubSubOperation.isFolderNode(node)
       ? request.timeout(privateRequestTimeout)
       : request;
 
@@ -2175,7 +2175,10 @@ class PubSubManager extends mox.PubSubManager {
     }
     var success = false;
     try {
-      final result = await super.createNode(jid, nodeId: nodeId);
+      final result = await _nodeRequest(
+        nodeId,
+        super.createNode(jid, nodeId: nodeId),
+      );
       success = result != null;
       if (result == null) {
         logger.fine(

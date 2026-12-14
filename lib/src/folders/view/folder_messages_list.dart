@@ -7,6 +7,7 @@ import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -90,6 +91,11 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
       child: BlocBuilder<FoldersCubit, FoldersState>(
         builder: (context, state) {
           final items = state.items;
+          final restoring =
+              state.importStatus.isLoading || state.importStatus.isFailure;
+          final failed = state.itemsFailed || state.importStatus.isFailure;
+          final canPage = context.watch<FoldersCubit>().canPageAutomatically;
+          final manualPage = state.hasMoreItems && !canPage;
           final list =
               (items == null || (items.isEmpty && state.itemsLoading)) &&
                   !state.itemsFailed
@@ -107,14 +113,14 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                           state.hasMoreItems &&
                           !state.itemsLoading &&
                           !state.itemsFailed &&
-                          context.watch<FoldersCubit>().canPageAutomatically
+                          canPage
                       ? () => context.read<FoldersCubit>().loadMoreItems(
                           automatic: true,
                           active: _isActive,
                         )
                       : null,
                   emptyLabel: widget.emptyLabel,
-                  empty: state.hasMoreItems || state.itemsFailed
+                  empty: restoring || state.hasMoreItems || state.itemsFailed
                       ? const SizedBox.shrink()
                       : ExcludeSemantics(
                           child: Center(
@@ -129,21 +135,23 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                     bottom: context.spacing.xxl,
                   ),
                   footer:
-                      state.itemsFailed ||
-                          (!state.hasMoreLocalItems &&
-                              (state.itemsLoading ||
-                                  (state.hasMoreItems &&
-                                      !context
-                                          .watch<FoldersCubit>()
-                                          .canPageAutomatically) ||
-                                  (!state.hasMoreItems &&
-                                      state.serverHistoryChecked)))
+                      restoring ||
+                          state.itemsFailed ||
+                          manualPage ||
+                          (!state.hasMoreLocalItems && state.itemsLoading) ||
+                          (!state.hasMoreItems && state.serverHistoryChecked)
                       ? _FolderHistoryFooter(
-                          loading: state.itemsLoading,
-                          failed: state.itemsFailed,
+                          loading:
+                              state.itemsLoading ||
+                              (state.importStatus.isLoading &&
+                                  !state.itemsFailed &&
+                                  !manualPage),
+                          failed: failed,
                           exhausted:
-                              !state.hasMoreItems && state.serverHistoryChecked,
-                          onLoad: state.itemsFailed
+                              !restoring &&
+                              !state.hasMoreItems &&
+                              state.serverHistoryChecked,
+                          onLoad: failed
                               ? () => context.read<FoldersCubit>().retryItems(
                                   active: _isActive,
                                 )

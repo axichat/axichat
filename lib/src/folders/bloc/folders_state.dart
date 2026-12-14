@@ -92,6 +92,7 @@ class FoldersState extends Equatable {
     this.hasMoreItems = false,
     this.hasMoreLocalItems = false,
     this.serverHistoryChecked = false,
+    this.importStatus = RequestStatus.none,
     this.itemsLoading = true,
     this.itemsFailed = false,
     this.query = '',
@@ -115,6 +116,7 @@ class FoldersState extends Equatable {
   final bool hasMoreItems;
   final bool hasMoreLocalItems;
   final bool serverHistoryChecked;
+  final RequestStatus importStatus;
   final bool itemsLoading;
   final bool itemsFailed;
   final String query;
@@ -221,6 +223,7 @@ class FoldersState extends Equatable {
     bool? hasMoreItems,
     bool? hasMoreLocalItems,
     bool? serverHistoryChecked,
+    RequestStatus? importStatus,
     bool? itemsLoading,
     bool? itemsFailed,
     String? query,
@@ -249,6 +252,7 @@ class FoldersState extends Equatable {
       hasMoreItems: hasMoreItems ?? this.hasMoreItems,
       hasMoreLocalItems: hasMoreLocalItems ?? this.hasMoreLocalItems,
       serverHistoryChecked: serverHistoryChecked ?? this.serverHistoryChecked,
+      importStatus: importStatus ?? this.importStatus,
       itemsLoading: itemsLoading ?? this.itemsLoading,
       itemsFailed: itemsFailed ?? this.itemsFailed,
       query: query ?? this.query,
@@ -280,6 +284,7 @@ class FoldersState extends Equatable {
     hasMoreItems,
     hasMoreLocalItems,
     serverHistoryChecked,
+    importStatus,
     itemsLoading,
     itemsFailed,
     query,

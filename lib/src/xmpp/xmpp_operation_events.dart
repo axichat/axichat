@@ -159,10 +159,12 @@ final class XmppPubSubOperation {
   XmppPubSubOperation get waitFailure =>
       _succeeded == false ? this : waitTimeout;
 
-  bool get isFolderSync =>
+  bool get isFolderSync => isFolderNode(node);
+
+  static bool isFolderNode(String? node) =>
       node == 'urn:axi:recipient-folder-rules' ||
       node == 'urn:axi:folders:1' ||
-      node.startsWith('urn:axi:folders:1/');
+      node?.startsWith('urn:axi:folders:1/') == true;
 
   String? featureLabel(AppLocalizations l10n) => switch (node) {
     mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,

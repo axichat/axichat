@@ -538,11 +538,10 @@ mixin ContactDirectoryStorage
   }
 
   @override
-  Future<void> restoreContactFolderRules({bool refresh = false}) async {
+  Future<void> restoreContactFolderRules() async {
     final manager = _contactsManager;
     if (manager == null) return;
     final epoch = _bootstrapOperationEpoch;
-    if (refresh) manager.invalidateCoverage();
     if (!manager.coversStream(epoch)) await syncContactsSnapshot();
     if (!manager.coversStream(epoch)) throw XmppSyncIncompleteException();
   }
