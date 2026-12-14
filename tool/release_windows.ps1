@@ -166,11 +166,23 @@ function Get-ReleaseHashes([string]$Dir) {
     Get-Sha "$Dir\$file.sha256"
   }
 }
-function Assert-ReleaseHashes([string]$Dir) {
-  $recorded = Get-Content -LiteralPath $receipt
-  if (($recorded -join ',') -cne ((Get-ReleaseHashes $Dir) -join ',')) {
+function Assert-ReleaseHashes([string]$Dir, [string[]]$Recorded) {
+  if (!$Recorded) {
+    Assert-File $receipt
+    $Recorded = Get-Content -LiteralPath $receipt
+  }
+  if (($Recorded -join ',') -cne ((Get-ReleaseHashes $Dir) -join ',')) {
     throw 'Release files changed after packaging.'
   }
+}
+function Copy-Packages([string]$Stage) {
+  $hashes = Get-ReleaseHashes $Stage
+  $transfer = "$kit\.windows-$([guid]::NewGuid())"
+  Copy-Item -LiteralPath $Stage -Destination $transfer -Recurse
+  Assert-ReleaseHashes $transfer $hashes
+  $hashes | Set-Content -LiteralPath "$Stage\packaged.sha256" -Encoding ASCII
+  Move-Item -LiteralPath $transfer -Destination $results
+  Move-Item -LiteralPath "$Stage\packaged.sha256" -Destination $receipt -Force
 }
 function Assert-Packages([string]$Dir) {
   foreach ($file in $files) {
@@ -198,7 +210,7 @@ function Assert-Packages([string]$Dir) {
 
 Set-ToolPath
 if ($Action -eq 'verify') {
-  if (Test-Path -LiteralPath $receipt) { Assert-ReleaseHashes $results }
+  Assert-ReleaseHashes $results
   Assert-Packages $results
   exit 0
 }
@@ -256,10 +268,6 @@ Invoke-Tool ISCC.exe @("/DAppVersion=$($info.version)","/DAppSourceDir=$bundle",
   "/DWebViewInstaller=$runtime",'packaging\windows\axichat.iss')
 & "$src\tool\write_sha256_files.ps1" -Files @("$stage\$($files[0])","$stage\$($files[1])")
 Assert-Packages $stage
-Get-ReleaseHashes $stage | Set-Content -LiteralPath $receipt -Encoding ASCII
-$transfer = "$kit\.windows-$([guid]::NewGuid())"
-Copy-Item -LiteralPath $stage -Destination $transfer -Recurse
-Assert-ReleaseHashes $transfer
-Move-Item -LiteralPath $transfer -Destination $results
+Copy-Packages $stage
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Host "Verified unsigned Windows packages in $results. Test before running .\release.cmd publish."

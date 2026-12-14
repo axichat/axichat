@@ -63,8 +63,23 @@ try {
   }
   Write-Fixture
   Assert-Packages $tmp
+  Expect-Failure { Assert-ReleaseHashes $tmp } 'Missing or empty file'
   Get-ReleaseHashes $tmp | Set-Content -LiteralPath $receipt -Encoding ASCII
   Assert-ReleaseHashes $tmp
+  $kit = "$tmp/kit"
+  $results = "$kit/windows"
+  $pending = "$tmp/pending"
+  New-Item -ItemType Directory -Path $kit,$pending | Out-Null
+  Copy-Item -Path "$tmp/axichat-windows*" -Destination $pending
+  Add-Content -LiteralPath "$pending/$($files[1])" -Value 'changed'
+  Expect-Failure {
+    function Copy-Item { throw 'Transfer interrupted' }
+    Copy-Packages $pending
+  } 'Transfer interrupted'
+  Assert-ReleaseHashes $tmp
+  Copy-Item -LiteralPath $installer -Destination $pending -Force
+  Copy-Packages $pending
+  Assert-ReleaseHashes $results
   Copy-Item -LiteralPath $old -Destination $installer -Force
   Write-Fixture
   Expect-Failure { Assert-ReleaseHashes $tmp } 'changed after packaging'

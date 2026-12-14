@@ -68,6 +68,7 @@ chmod +x "$tmp/bin/"*
   echo app > "$bundle/lib/libapp.so"
   cat > "$tmp/bin/shorebird" <<'SCRIPT'
 #!/bin/sh
+test "$CARGO_HOME" = "$(dirname "$XDG_CACHE_HOME")/work/cargo" || exit 1
 echo "$@" > "$XDG_CACHE_HOME/upload"
 SCRIPT
   chmod +x "$tmp/bin/shorebird"
@@ -87,6 +88,12 @@ SCRIPT
     bash ../inner.sh publish --container
     [[ $(cat "$XDG_CACHE_HOME/upload") == "release --upload-from $manifest" ]]
     rm "$XDG_CACHE_HOME/upload"
+    chmod -x "$image"
+    for action in publish verify; do
+      if bash ../inner.sh "$action" --container > log 2>&1; then fail "Accepted non-executable AppImage on $action"; fi
+      grep -q 'Missing execute permission' log
+    done
+    chmod +x "$image"
     echo '# changed' >> "$image"
     sha256sum "$image" > "$image.sha256"
     for action in publish verify; do
@@ -94,6 +101,23 @@ SCRIPT
       grep -q 'changed release files' log
     done
     [[ ! -e $XDG_CACHE_HOME/upload && ! -e $XDG_CACHE_HOME/executed ]]
+  )
+  cp "$build/packaged.sha256" "$tmp/previous"
+  mv "$tmp/kit/linux" "$tmp/kit/pending"
+  # shellcheck disable=SC2016
+  sed '/^"\$src\/tool\/package_appimage.sh"/,/^verify "\$stage"$/c\
+cp pending/axichat-* "$stage/"
+' "$tmp/kit/inner.sh" > "$tmp/kit/repackage.sh"
+  (
+    # shellcheck disable=SC2329
+    cp() {
+      if [[ $1 == -a ]]; then echo 'Transfer interrupted' >&2; return 1; fi
+      command cp "$@"
+    }
+    export -f cp
+    if bash "$tmp/kit/repackage.sh" package --container > "$tmp/log" 2>&1; then fail 'Ignored copy failure'; fi
+    grep -q 'Transfer interrupted' "$tmp/log"
+    cmp "$tmp/previous" "$build/packaged.sha256"
   )
   printf 'damage' >> source.tar.gz
   if bash release-linux.sh build >/dev/null 2>&1; then fail 'Accepted damaged source'; fi

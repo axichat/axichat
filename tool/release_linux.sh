@@ -50,6 +50,7 @@ sdk="/work/flutter-$(property flutter)"
 cli="/work/shorebird-$(property shorebird)"
 src="/work/$source_hash"
 export PATH="$sdk/bin:$cli/bin:$PATH"
+export CARGO_HOME=/work/cargo
 export FLUTTER_SUPPRESS_ANALYTICS=true
 SOURCE_DATE_EPOCH=$(property epoch)
 export SOURCE_DATE_EPOCH
@@ -81,10 +82,11 @@ release_hashes() (
     "$archive.sha256" "$image.sha256" "$deb.sha256"
 )
 check_hashes() {
-  release_hashes "$1" | cmp -s - "$receipt" || {
+  release_hashes "$1" | cmp -s - "$2" || {
     echo 'Missing build record or changed release files. Repackage on the original builder.' >&2
     exit 1
   }
+  [[ -x "$1/$image" ]] || { echo "Missing execute permission on $image" >&2; exit 1; }
 }
 verify() (
   cd "$1"
@@ -98,7 +100,7 @@ verify() (
   unsquashfs -s -offset "$(stat -c %s "$AXICHAT_APPIMAGE_RUNTIME_FILE")" "$image" >/dev/null
 )
 if [[ $action == publish || $action == verify ]]; then
-  check_hashes /kit/linux
+  check_hashes /kit/linux "$receipt"
   if [[ $action == verify ]]; then verify /kit/linux; exit 0; fi
 fi
 if [[ $action != publish && -e /kit/linux ]]; then echo 'Move the existing linux output aside first.' >&2; exit 1; fi
@@ -141,12 +143,12 @@ trap 'rm -rf "$stage"' EXIT
 rm -rf "$stage/portable"
 "$src/tool/write_sha256_files.sh" "$stage/$archive" "$stage/$image" "$stage/$deb"
 verify "$stage"
-release_hashes "$stage" > "$stage.sha256"
-mv "$stage.sha256" "$receipt"
+release_hashes "$stage" > "$stage/packaged.sha256"
 transfer=$(mktemp -d /kit/.linux.XXXXXXXX)
 trap 'rm -rf "$stage" "$transfer"' EXIT
-cp -a "$stage/." "$transfer/"
-check_hashes "$transfer"
+cp -a "$stage"/axichat-* "$transfer/"
+check_hashes "$transfer" "$stage/packaged.sha256"
 mv -T "$transfer" /kit/linux
 trap 'rm -rf "$stage"' EXIT
+mv "$stage/packaged.sha256" "$receipt"
 echo 'Test the files in linux/ on a clean desktop before running bash release-linux.sh publish.'
