@@ -1383,8 +1383,8 @@ class ChatsCubit extends Cubit<ChatsState> {
                 sessionId: sessionId,
                 chat: chat,
                 messageId: reference,
-                filter: MessageTimelineFilter.allWithContact,
-                visibleWindowEmpty: true,
+                isCurrent: () =>
+                    state.navigation == navigation && isFolderCurrent(),
               );
         } finally {
           _xmppService.disposeChatArchiveSession(sessionId);

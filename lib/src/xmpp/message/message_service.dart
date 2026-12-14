@@ -381,10 +381,6 @@ final class _PendingInboundAcknowledgement {
 const String _calendarSyncAckFailedLog =
     'Failed to acknowledge calendar sync message.';
 const String _pinMutationAckFailedLog = 'Failed to acknowledge pin mutation.';
-const String _pinArchiveBootstrapFailedLog =
-    'Failed to bootstrap shared pinned messages from archive.';
-const String _pinArchiveBootstrapAbortedLog =
-    'Shared pinned message bootstrap aborted.';
 const String _attachmentUploadStartLog =
     'Uploading attachment to HTTP upload slot.';
 const String _attachmentUploadCompleteLog = 'Upload complete for attachment.';
@@ -498,7 +494,6 @@ const String _pinPendingClearAllRetractionsKeyName =
     'pin_sync_pending_clear_all_retractions';
 const String _pinLegacyPinnerMigrationKeyName =
     'pin_sync_legacy_pinner_migration';
-const String _pinArchiveBootstrapKeyPrefix = 'pin_sync_archive_bootstrap_';
 const String _pinBannerLastSeenKeyPrefix = 'pin_banner_last_seen_';
 const Duration _mamQueryTimeout = Duration(seconds: 90);
 const Duration _mamQueryFallbackTimeout = Duration(seconds: 15);
@@ -856,9 +851,7 @@ final class _PinChatSyncSession {
   final Set<String> pendingPublishes = <String>{};
   final Set<String> pendingRetractions = <String>{};
   final Set<String> pendingClearAllRetractions = <String>{};
-  final Set<String> hydratingMissingReferences = <String>{};
   var syncInFlight = false;
-  var archiveBootstrapInFlight = false;
 
   bool get hasPendingMutations =>
       pendingPublishes.isNotEmpty ||
@@ -934,14 +927,6 @@ final class _PinChatSyncSession {
       return false;
     }
     syncInFlight = true;
-    return true;
-  }
-
-  bool markArchiveBootstrapInFlight() {
-    if (archiveBootstrapInFlight) {
-      return false;
-    }
-    archiveBootstrapInFlight = true;
     return true;
   }
 
@@ -1252,7 +1237,6 @@ final _mamGlobalDeniedUntilKey = XmppStateStore.registerKey(
 const String _mamGlobalScopeFallback = 'default';
 const String _mamGlobalScopeSeparator = ':';
 final Map<String, RegisteredStateKey> _mamGlobalScopedKeyCache = {};
-final Map<String, RegisteredStateKey> _pinArchiveBootstrapKeyCache = {};
 final Map<String, RegisteredStateKey> _pinBannerLastSeenKeyCache = {};
 const String _messageCollectionSyncSourceKeyName =
     'message_collection_sync_source_id';
@@ -1320,7 +1304,6 @@ const WindowRateLimit _linkMediaProbeGlobalRateLimit = WindowRateLimit(
 );
 const int mamLoginBackfillMessageLimit = 50;
 const Duration _mamHandoffTimeout = Duration(seconds: 20);
-const int _sharedPinBootstrapPageSize = mamLoginBackfillMessageLimit;
 const Duration _mamGlobalDeniedBackoff = Duration(minutes: 5);
 const int _calendarMamPageSize = mamLoginBackfillMessageLimit;
 const int _calendarSnapshotDownloadMaxBytes =
@@ -8357,13 +8340,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> purgeMessageHistory({bool awaitDatabase = true}) async {
     _resetStableKeyCache();
-    final chats = awaitDatabase ? await _loadAllChatsPaged() : const <Chat>[];
     await _dbOp<XmppDatabase>(
       (db) => db.clearMessageHistory(),
       awaitDatabase: awaitDatabase,
-    );
-    await _clearSharedPinArchiveBootstrapMarkers(
-      chats.map((chat) => chat.peerJid).whereType<String>(),
     );
   }
 
@@ -9016,19 +8995,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  RegisteredStateKey _pinArchiveBootstrapKeyFor(String chatId) {
-    final normalizedChat = _normalizedChatId(chatId);
-    if (normalizedChat == null) {
-      throw StateError('Pin archive bootstrap requires a chat ID.');
-    }
-    return _pinArchiveBootstrapKeyCache.putIfAbsent(
-      normalizedChat,
-      () => XmppStateStore.registerKey(
-        '$_pinArchiveBootstrapKeyPrefix$normalizedChat',
-      ),
-    );
-  }
-
   RegisteredStateKey _pinBannerLastSeenKeyFor(String chatId) {
     final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
@@ -9040,43 +9006,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         '$_pinBannerLastSeenKeyPrefix$normalizedChat',
       ),
     );
-  }
-
-  Future<bool> _sharedPinArchiveBootstrapComplete(String chatId) async {
-    final raw = await _dbOpReturning<XmppStateStore, String?>(
-      (ss) => ss.read(key: _pinArchiveBootstrapKeyFor(chatId)) as String?,
-    );
-    return raw?.trim().isNotEmpty == true;
-  }
-
-  Future<void> _markSharedPinArchiveBootstrapComplete(String chatId) async {
-    await _dbOp<XmppStateStore>(
-      (ss) => ss.write(
-        key: _pinArchiveBootstrapKeyFor(chatId),
-        value: DateTime.timestamp().toUtc().toIso8601String(),
-      ),
-      awaitDatabase: true,
-    );
-  }
-
-  Future<void> _clearSharedPinArchiveBootstrapMarkers(
-    Iterable<String> chatIds,
-  ) async {
-    final normalized = chatIds
-        .map(_normalizedChatId)
-        .whereType<String>()
-        .toSet();
-    if (normalized.isEmpty) {
-      return;
-    }
-    for (final chatId in normalized) {
-      _pinSyncSession(chatId).archiveBootstrapInFlight = false;
-    }
-    await _dbOp<XmppStateStore>((ss) async {
-      for (final chatId in normalized) {
-        await ss.delete(key: _pinArchiveBootstrapKeyFor(chatId));
-      }
-    }, awaitDatabase: true);
   }
 
   Future<String?> _readMamScopedString({
@@ -10464,13 +10393,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       await _ensurePendingPinSyncLoaded();
       await _normalizeActivePinnedMessageAliasesForChat(normalizedChat);
-      try {
-        await _ensureSharedPinArchiveBootstrapped(chat);
-      } on XmppAbortedException {
-        _log.fine(_pinArchiveBootstrapAbortedLog);
-      } on Exception catch (error, stackTrace) {
-        _log.fine(_pinArchiveBootstrapFailedLog, error, stackTrace);
-      }
       await _flushPendingSharedPinMutationsForChat(chatId: normalizedChat);
     } on XmppAbortedException {
       return;
@@ -11657,21 +11579,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       displayed: false,
       applyThrough: false,
     );
-  }
-
-  Future<List<Chat>> _loadAllChatsPaged() async {
-    final chats = <Chat>[];
-    var start = 0;
-    while (true) {
-      final page = await _dbOpReturning<XmppDatabase, List<Chat>>(
-        (db) => db.getChats(start: start, end: start + _mamDiscoChatLimit),
-      );
-      if (page.isEmpty) break;
-      chats.addAll(page);
-      if (page.length < _mamDiscoChatLimit) break;
-      start += page.length;
-    }
-    return List<Chat>.unmodifiable(chats);
   }
 
   Future<void> _catchUpChatFromArchive({
@@ -16149,10 +16056,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (jid == null || !await _canFetchMamForChat(chat)) {
       return const MamPageResult(complete: true);
     }
-    return fetchLatestFromArchive(
+    return _fetchMamPage(
       jid: jid,
+      before: '',
       pageSize: pageSize,
       isMuc: chat.type == ChatType.groupChat,
+      confirmSaved: true,
     );
   }
 
@@ -16224,6 +16133,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   String? _archiveIdForMessage(Chat chat, Message message) {
+    if (message.archiveTimestamp != null) return null;
     if (chat.type == ChatType.groupChat) return message.trimmedMucStanzaId;
     if (!_mamSupported ||
         !sameNormalizedAddressValue(message.serverStanzaBy, chat.accountJid)) {
@@ -16237,15 +16147,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required Chat chat,
     Message? oldestLoaded,
     int pageSize = 50,
+    bool Function()? isCurrent,
   }) {
     final session = _chatMamSession(sessionId, chat: chat);
     return session.runArchiveOperation(() async {
-      if (!_chatMamSessionIsCurrent(sessionId, session) || session.complete) {
+      bool current() =>
+          _chatMamSessionIsCurrent(sessionId, session) &&
+          isCurrent?.call() != false;
+      if (!current() || session.complete) return null;
+      final jid = _mamPeerJid(chat);
+      if (jid == null || !await _canFetchMamForChat(chat) || !current()) {
         return null;
       }
-      final jid = _mamPeerJid(chat);
-      if (jid == null || !await _canFetchMamForChat(chat)) return null;
-      if (!_chatMamSessionIsCurrent(sessionId, session)) return null;
       var beforeId = session.beforeId;
       DateTime? end;
       if (beforeId == null && oldestLoaded != null) {
@@ -16255,23 +16168,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         beforeId = _archiveIdForMessage(chat, oldestLoaded);
         if (beforeId == null) end = oldestLoaded.archiveTimestamp;
       }
-      final MamPageResult result;
-      if (beforeId == null) {
-        result = await _fetchMamPage(
-          jid: jid,
-          before: '',
-          end: end,
-          pageSize: pageSize,
-          isMuc: chat.type == ChatType.groupChat,
-        );
-      } else {
-        result = await fetchBeforeFromArchive(
-          jid: jid,
-          before: beforeId,
-          pageSize: pageSize,
-          isMuc: chat.type == ChatType.groupChat,
-        );
-      }
+      final result = await _fetchMamPage(
+        jid: jid,
+        before: switch (beforeId) {
+          null => '',
+          final id => id,
+        },
+        end: end,
+        pageSize: pageSize,
+        isMuc: chat.type == ChatType.groupChat,
+        confirmSaved: true,
+      );
       if (!_chatMamSessionIsCurrent(sessionId, session)) return null;
       session.applyPage(result, before: beforeId);
       return result;
@@ -16562,57 +16469,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String sessionId,
     required Chat chat,
     required String messageId,
-    required MessageTimelineFilter filter,
-    required bool visibleWindowEmpty,
     Message? oldestLoaded,
     int pageSize = 50,
+    bool Function()? isCurrent,
   }) async {
-    var target = await loadMessageByProtocolReferenceId(
-      messageId,
-      chatId: chat.chatId,
-    );
-    if (target != null) {
-      return target;
-    }
-    if (!await _canFetchMamForChat(chat)) {
-      return null;
-    }
     final session = _chatMamSession(sessionId, chat: chat);
-    if (session.beforeId == null && visibleWindowEmpty) {
-      await hydrateLatestFromMamForChatSessionIfNeeded(
-        sessionId: sessionId,
-        chat: chat,
-        desiredWindow: pageSize,
-        filter: filter,
-        visibleWindowEmpty: visibleWindowEmpty,
-        pageSize: pageSize,
-      );
-      target = await loadMessageByProtocolReferenceId(
-        messageId,
-        chatId: chat.chatId,
-      );
-      if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
-      if (target != null) {
-        return target;
-      }
-    }
-    while (!session.complete && _chatMamSessionIsCurrent(sessionId, session)) {
+    bool current() =>
+        _chatMamSessionIsCurrent(sessionId, session) &&
+        isCurrent?.call() != false;
+    Future<Message?> lookup() =>
+        loadMessageByProtocolReferenceId(messageId, chatId: chat.chatId);
+    var target = await lookup();
+    while (current() && target == null) {
       final page = await loadEarlierFromMamForChatSession(
         sessionId: sessionId,
         chat: chat,
         oldestLoaded: oldestLoaded,
         pageSize: pageSize,
+        isCurrent: isCurrent,
       );
-      if (page == null || !_chatMamSessionIsCurrent(sessionId, session)) {
-        return null;
-      }
-      target = await loadMessageByProtocolReferenceId(
-        messageId,
-        chatId: chat.chatId,
-      );
-      if (target != null) return target;
+      if (!current()) return null;
+      target = await lookup();
+      if (page == null || session.complete) break;
     }
-    return null;
+    return current() ? target : null;
   }
 
   Future<MamPageResult> fetchBeforeFromArchive({
@@ -16731,7 +16611,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final rsm = result.rsm;
       success = true;
       return MamPageResult(
-        complete: result.complete,
+        complete:
+            result.complete ||
+            (result.entries.isEmpty && rsm?.first == null && rsm?.last == null),
         firstId: rsm?.first,
         lastId: rsm?.last,
         count: rsm?.count,
@@ -19066,24 +18948,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       return true;
     }
-    var message = await _dbOpReturning<XmppDatabase, Message?>(
+    Future<Message?> loadPinTarget() => _dbOpReturning<XmppDatabase, Message?>(
       (db) =>
           db.getMessageByProtocolReferenceId(reference, chatId: normalizedChat),
     );
+    final message = await loadPinTarget();
     if (message == null) {
       _queuePendingInboundPinMutation(
         chatId: normalizedChat,
         messageReferenceId: reference,
         mutation: pendingMutation,
       );
-      message = await _hydrateMissingPinMutationTargetFromArchive(
-        chatId: normalizedChat,
-        chatType: chatType,
-        messageReferenceId: reference,
-      );
-      if (message == null) {
-        return true;
+      final saved = await loadPinTarget();
+      if (saved != null) {
+        await _applyPendingInboundPinMutationsForMessage(saved);
       }
+      return true;
     }
     if (!_pinReferenceMatchesMessage(
       message: message,
@@ -19129,52 +19009,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.fine(_pinMutationAckFailedLog, error, stackTrace);
     }
     return true;
-  }
-
-  Future<Message?> _hydrateMissingPinMutationTargetFromArchive({
-    required String chatId,
-    required ChatType chatType,
-    required String messageReferenceId,
-  }) async {
-    final syncSession = _pinSyncSession(chatId);
-    if (syncSession.archiveBootstrapInFlight) {
-      return null;
-    }
-    final referenceId = messageReferenceId.trim();
-    if (referenceId.isEmpty ||
-        !syncSession.hydratingMissingReferences.add(referenceId)) {
-      return null;
-    }
-    try {
-      if (!await _canFetchArchiveForChat(chatId: chatId, chatType: chatType)) {
-        return null;
-      }
-      final storedChat = await _loadPinChat(chatId);
-      if (storedChat == null) return null;
-      final chat = storedChat.copyWith(
-        type: chatType,
-        transport: MessageTransport.xmpp,
-      );
-      final sessionId = const Uuid().v4();
-      try {
-        return await ensureMessageAvailableFromMamForChatSession(
-          sessionId: sessionId,
-          chat: chat,
-          messageId: referenceId,
-          filter: MessageTimelineFilter.allWithContact,
-          visibleWindowEmpty: true,
-          pageSize: _sharedPinBootstrapPageSize,
-        );
-      } on TimeoutException {
-        return null;
-      } on XmppMessageException {
-        return null;
-      } finally {
-        disposeChatArchiveSession(sessionId);
-      }
-    } finally {
-      syncSession.hydratingMissingReferences.remove(referenceId);
-    }
   }
 
   void _queuePendingInboundPinMutation({
@@ -20716,54 +20550,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     return to;
-  }
-
-  Future<void> _ensureSharedPinArchiveBootstrapped(Chat chat) async {
-    final peerJid = _mamPeerJid(chat);
-    if (peerJid == null ||
-        await _sharedPinArchiveBootstrapComplete(chat.chatId)) {
-      return;
-    }
-    if (!await _canFetchArchiveForChat(chatId: peerJid, chatType: chat.type)) {
-      return;
-    }
-    final isMuc = chat.type == ChatType.groupChat;
-    final syncSession = _pinSyncSession(chat.chatId);
-    if (!syncSession.markArchiveBootstrapInFlight()) {
-      return;
-    }
-    try {
-      var before = '';
-      var completed = false;
-      while (true) {
-        final result = before.isEmpty
-            ? await fetchLatestFromArchive(
-                jid: peerJid,
-                pageSize: _sharedPinBootstrapPageSize,
-                isMuc: isMuc,
-              )
-            : await fetchBeforeFromArchive(
-                jid: peerJid,
-                before: before,
-                pageSize: _sharedPinBootstrapPageSize,
-                isMuc: isMuc,
-              );
-        final nextBefore = result.firstId;
-        if (result.complete || nextBefore == null) {
-          completed = true;
-          break;
-        }
-        if (nextBefore == before) {
-          break;
-        }
-        before = nextBefore;
-      }
-      if (completed) {
-        await _markSharedPinArchiveBootstrapComplete(chat.chatId);
-      }
-    } finally {
-      syncSession.archiveBootstrapInFlight = false;
-    }
   }
 
   Future<CalendarMamOutcome> rehydrateCalendarFromMam() async {

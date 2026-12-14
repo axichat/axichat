@@ -40,41 +40,21 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
   @override
   void initState() {
     super.initState();
-    _requestPinnedHydration();
+    _onPanelOpened();
   }
 
   @override
   void didUpdateWidget(covariant _ChatPinnedMessagesPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final bool becameVisible = !oldWidget.visible && widget.visible;
-    final bool pinnedChanged =
-        oldWidget.pinnedMessages != widget.pinnedMessages;
-    if (becameVisible ||
-        (widget.visible &&
-            pinnedChanged &&
-            !oldWidget.pinnedMessagesStatus.isHydrating)) {
-      _requestPinnedHydration();
-    }
+    if (widget.visible && !oldWidget.visible) _onPanelOpened();
   }
 
-  void _requestPinnedHydration() {
-    if (!widget.visible) {
-      return;
-    }
-    if (widget.pinnedMessagesStatus.canAutoLoadOnOpen) {
+  void _onPanelOpened() {
+    if (widget.visible &&
+        (widget.pinnedMessagesStatus.canAutoLoadOnOpen ||
+            widget.pinnedMessagesStatus.hasSnapshot)) {
       context.read<ChatBloc>().add(const ChatPinnedMessagesOpened());
-      return;
     }
-    if (widget.pinnedMessagesStatus != ChatPinnedMessagesStatus.loaded) {
-      return;
-    }
-    final hasMissingMessage = widget.pinnedMessages.any(
-      (item) => item.message == null && item.messageStanzaId.trim().isNotEmpty,
-    );
-    if (!hasMissingMessage) {
-      return;
-    }
-    context.read<ChatBloc>().add(const ChatPinnedMessagesOpened());
   }
 
   @override

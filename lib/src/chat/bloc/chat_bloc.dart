@@ -89,7 +89,6 @@ const _pinSyncFailedLogMessage = 'Failed to sync pinned messages.';
 const _roomAvatarUpdateFailedLogMessage = 'Failed to update room avatar.';
 const _roomAffiliationRefreshFailedLogMessage =
     'Failed to refresh room affiliations.';
-const _mamLoadFailedLogMessage = 'Failed to load older MAM page.';
 const _mamCatchUpFailedLogMessage = 'Failed to catch up via MAM.';
 const _viewFilterLoadFailedLogMessage = 'Failed to load view filter.';
 const _mamHydrateFailedLogMessage = 'Failed to hydrate MAM for chat.';
@@ -104,7 +103,6 @@ const _emailResendFailedLogMessage = 'Failed to resend email message.';
 const _attachmentSendFailedLogMessage = 'Failed to send attachment.';
 const _xmppAttachmentSendFailedLogMessage = 'Failed to send XMPP attachment.';
 const _xmppDraftSaveFailedLogMessage = 'Failed to save XMPP draft.';
-const int _pinnedMessagesFetchPageLimit = 4;
 const _emptyPinnedMessageItems = <PinnedMessageItem>[];
 const _emptyPinnedAttachmentIds = <String>[];
 
@@ -1483,53 +1481,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  Future<int> _archivedMessageCount(Chat chat) {
-    return _messageService.countLocalMessages(
-      jid: chat.chatId,
-      filter: state.viewFilter,
-      includePseudoMessages: false,
-    );
-  }
-
   String _nextPendingAttachmentId() => uuid.v4();
 
   Message? get _oldestLoadedXmppMessage => state.items.reversed
       .where((message) => !message.isEmailBacked)
       .firstOrNull;
 
-  Future<MamPageResult?> _loadEarlierFromMam({
-    bool reportFailure = false,
-  }) async {
-    final chat = state.chat;
-    if (chat == null) return null;
-    try {
-      if (_isLinkedXmppChat(chat)) {
-        return await _linkedXmppAccountService
-            ?.loadEarlierHistoryForChatSession(
-              sessionId: _chatArchiveSessionId,
-              chat: chat,
-            );
-      }
-      return await _messageService.loadEarlierFromMamForChatSession(
+  Future<MamPageResult?> _loadEarlierFromMam(Chat chat) async {
+    if (_isLinkedXmppChat(chat)) {
+      return _linkedXmppAccountService?.loadEarlierHistoryForChatSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,
-        oldestLoaded: _oldestLoadedXmppMessage,
-        pageSize: messageBatchSize,
       );
-    } on Exception catch (error, stackTrace) {
-      if (reportFailure) rethrow;
-      _log.safeFine(_mamLoadFailedLogMessage, error, stackTrace);
-      return const MamPageResult(complete: false);
     }
+    return _messageService.loadEarlierFromMamForChatSession(
+      sessionId: _chatArchiveSessionId,
+      chat: chat,
+      oldestLoaded: _oldestLoadedXmppMessage,
+      pageSize: messageBatchSize,
+    );
   }
-
-  Future<Message?> _ensureEmailMessageAvailableLocally({
-    required Chat chat,
-    required String messageId,
-  }) => _messageService.loadMessageByProtocolReferenceId(
-    messageId,
-    chatId: chat.chatId,
-  );
 
   bool _containsMessageId(Iterable<Message> messages, String messageId) {
     for (final message in messages) {
@@ -1575,91 +1546,29 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<Message?> _ensurePinnedMessageAvailableLocally({
+  Future<Message?> _loadHistoryJumpTarget({
     required Chat chat,
     required String messageId,
+    required ChatEvent event,
   }) async {
-    var target = await _messageService.loadMessageByProtocolReferenceId(
-      messageId,
-      chatId: chat.chatId,
-    );
-    if (target != null) {
-      await _refreshPinnedMessagesFromDatabase(chat);
-      return target;
-    }
-    if (chat.isEmailBacked) {
-      target = await _ensureEmailMessageAvailableLocally(
-        chat: chat,
-        messageId: messageId,
-      );
-      if (target != null) {
-        await _refreshPinnedMessagesFromDatabase(chat);
-        return target;
-      }
-      if (chat.defaultTransport.isEmail) {
-        return null;
-      }
-    }
     if (!_xmppAllowedForChat(chat)) {
-      return null;
-    }
-    try {
-      target = await _messageService
-          .ensureMessageAvailableFromMamForChatSession(
-            sessionId: _chatArchiveSessionId,
-            chat: chat,
-            messageId: messageId,
-            filter: state.viewFilter,
-            visibleWindowEmpty: state.items.isEmpty,
-            oldestLoaded: _oldestLoadedXmppMessage,
-            pageSize: messageBatchSize,
-          );
-    } on Exception catch (error, stackTrace) {
-      _log.safeFine(_mamHydrateFailedLogMessage, error, stackTrace);
-    }
-    if (target != null) {
-      await _refreshPinnedMessagesFromDatabase(chat);
-    }
-    return target;
-  }
-
-  Future<Message?> _ensureImportantMessageAvailableLocally({
-    required Chat chat,
-    required String messageId,
-  }) async {
-    var target = await _messageService.loadMessageByProtocolReferenceId(
-      messageId,
-      chatId: chat.chatId,
-    );
-    if (target != null) {
-      return target;
-    }
-    if (chat.isEmailBacked) {
-      target = await _ensureEmailMessageAvailableLocally(
-        chat: chat,
-        messageId: messageId,
+      return _messageService.loadMessageByProtocolReferenceId(
+        messageId,
+        chatId: chat.chatId,
       );
-      if (target != null) {
-        return target;
-      }
-      if (chat.defaultTransport.isEmail) {
-        return null;
-      }
-    }
-    if (!_xmppAllowedForChat(chat)) {
-      return null;
     }
     try {
       return await _messageService.ensureMessageAvailableFromMamForChatSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,
         messageId: messageId,
-        filter: state.viewFilter,
-        visibleWindowEmpty: state.items.isEmpty,
         oldestLoaded: _oldestLoadedXmppMessage,
         pageSize: messageBatchSize,
+        isCurrent: () => _isCurrentHistoryJump(event, chat),
       );
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
+      _log.safeFine(_mamHydrateFailedLogMessage, error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
       _log.safeFine(_mamHydrateFailedLogMessage, error, stackTrace);
     }
     return null;
@@ -4958,9 +4867,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final storedBoundaryMessageId = _unreadBoundaryMessageId;
     Message? boundaryMessage;
     if (storedBoundaryMessageId != null) {
-      boundaryMessage = await _ensureImportantMessageAvailableLocally(
-        chat: chat,
-        messageId: storedBoundaryMessageId,
+      boundaryMessage = await _messageService.loadMessageByStanzaId(
+        storedBoundaryMessageId,
+        chatId: chat.chatId,
       );
     }
     if (chat.defaultTransport.isEmail) {
@@ -5003,10 +4912,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     }
     if (storedBoundaryMessageId != null) {
-      boundaryMessage ??= await _ensureImportantMessageAvailableLocally(
-        chat: chat,
-        messageId: storedBoundaryMessageId,
-      );
+      boundaryMessage ??= await _messageService
+          .loadMessageByProtocolReferenceId(
+            storedBoundaryMessageId,
+            chatId: chat.chatId,
+          );
       if (boundaryMessage != null) {
         final subscribed = await _subscribeThroughMessage(
           chat: chat,
@@ -5657,7 +5567,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
         await _refreshPinnedMessagesFromDatabase(chat);
       case ChatPinnedMessagesStatus.loaded:
-        await _hydratePinnedMessagesIfNeeded(chat, emit);
       case ChatPinnedMessagesStatus.loading:
       case ChatPinnedMessagesStatus.hydrating:
         await _markLatestPinnedMessageNoticeSeen(emit);
@@ -5749,30 +5658,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     }
     return latest.pinnedAt;
-  }
-
-  Future<void> _hydratePinnedMessagesIfNeeded(
-    Chat chat,
-    Emitter<ChatState> emit,
-  ) async {
-    final sourceKey = _pinnedMessagesSourceKey;
-    final missing = _missingPinnedMessageIds(state.pinnedMessages);
-    if (missing.isEmpty) {
-      return;
-    }
-    emit(
-      state.copyWith(pinnedMessagesStatus: ChatPinnedMessagesStatus.hydrating),
-    );
-    if (chat.defaultTransport.isEmail) {
-      await _pruneResolvedPinnedMessages(missing);
-      await _refreshPinnedMessagesFromDatabase(chat);
-    } else {
-      await _hydratePinnedMessagesFromMam(chat, missing);
-    }
-    if (!_isCurrentPinnedMessagesSource(sourceKey)) {
-      return;
-    }
-    emit(state.copyWith(pinnedMessagesStatus: ChatPinnedMessagesStatus.loaded));
   }
 
   Future<DateTime?> _loadLastSeenPinnedMessageAt(String? sourceKey) async {
@@ -5898,10 +5783,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final Message? target;
     try {
-      target = await _ensurePinnedMessageAvailableLocally(
+      target = await _loadHistoryJumpTarget(
+        event: event,
         chat: chat,
         messageId: messageId,
       );
+      if (target != null && _isCurrentHistoryJump(event, chat)) {
+        await _refreshPinnedMessagesFromDatabase(chat);
+      }
     } finally {
       if (showsLoading &&
           _isCurrentPinnedMessagesSource(sourceKey) &&
@@ -5974,7 +5863,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             messageId,
             chatId: chat.chatId,
           )
-        : await _ensureImportantMessageAvailableLocally(
+        : await _loadHistoryJumpTarget(
+            event: event,
             chat: chat,
             messageId: messageId,
           );
@@ -5999,23 +5889,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   bool _isCurrentHistoryJump(ChatEvent event, Chat chat) =>
+      !_isClosing &&
       identical(event, _historyJumpRequest) &&
       state.chat?.chatId == chat.chatId;
-
-  Set<String> _missingPinnedMessageIds(List<PinnedMessageItem> items) {
-    final missing = <String>{};
-    for (final item in items) {
-      if (item.message != null) {
-        continue;
-      }
-      final stanzaId = item.messageStanzaId.trim();
-      if (stanzaId.isEmpty) {
-        continue;
-      }
-      missing.add(stanzaId);
-    }
-    return missing;
-  }
 
   bool _isPinnedMessageInChat({
     required Chat chat,
@@ -6038,57 +5914,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     return false;
-  }
-
-  Future<void> _hydratePinnedMessagesFromMam(
-    Chat chat,
-    Set<String> missingStanzaIds,
-  ) async {
-    if (!_xmppAllowedForChat(chat)) {
-      return;
-    }
-    if (state.items.isEmpty) {
-      await _hydrateLatestFromMam(chat);
-      missingStanzaIds = await _pruneResolvedPinnedMessages(missingStanzaIds);
-      await _refreshPinnedMessagesFromDatabase(chat);
-    }
-    for (
-      var attempt = 0;
-      attempt < _pinnedMessagesFetchPageLimit && missingStanzaIds.isNotEmpty;
-      attempt += 1
-    ) {
-      final previousCount = await _archivedMessageCount(chat);
-      await _loadEarlierFromMam();
-      missingStanzaIds = await _pruneResolvedPinnedMessages(missingStanzaIds);
-      await _refreshPinnedMessagesFromDatabase(chat);
-      final nextCount = await _archivedMessageCount(chat);
-      if (nextCount <= previousCount) {
-        break;
-      }
-    }
-  }
-
-  Future<Set<String>> _pruneResolvedPinnedMessages(
-    Set<String> missingStanzaIds,
-  ) async {
-    if (missingStanzaIds.isEmpty) {
-      return missingStanzaIds;
-    }
-    final chatId = state.chat?.chatId;
-    if (chatId == null) {
-      return missingStanzaIds;
-    }
-    final resolvedMessages = await _messageService
-        .loadMessagesByProtocolReferenceIds(missingStanzaIds, chatId: chatId);
-    if (resolvedMessages.isEmpty) {
-      return missingStanzaIds;
-    }
-    final resolvedIds = <String>{};
-    for (final message in resolvedMessages) {
-      resolvedIds.addAll(message.referenceIds);
-    }
-    missingStanzaIds.removeAll(resolvedIds);
-    return missingStanzaIds;
   }
 
   Future<void> _refreshPinnedMessagesFromDatabase(Chat chat) async {
@@ -8794,7 +8619,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           xmppHistoryPaginationState: ChatHistoryPaginationSourceState.loading,
         ),
       );
-      final mamResult = await _loadEarlierFromMam(reportFailure: true);
+      final mamResult = await _loadEarlierFromMam(chat);
       if (state.chat?.chatId != chatId) {
         return RequestStatus.success;
       }
