@@ -53,12 +53,12 @@ class AccountAddressLabel extends StatelessWidget {
     super.key,
     required this.address,
     this.textAlign = TextAlign.start,
-    this.triggerMode,
+    this.triggerMode = TooltipTriggerMode.manual,
   });
 
   final String address;
   final TextAlign textAlign;
-  final TooltipTriggerMode? triggerMode;
+  final TooltipTriggerMode triggerMode;
 
   @override
   Widget build(BuildContext context) => AxiSelectionArea(
