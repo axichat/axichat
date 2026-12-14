@@ -1,146 +1,221 @@
-<#
-.SYNOPSIS
-Builds Axichat Windows release artifacts.
-
-.DESCRIPTION
-Run this script on Windows. It always produces:
-  - dist\axichat-windows.zip
-  - dist\axichat-windows.zip.sha256
-
-If Inno Setup (`iscc`) is installed, it also produces:
-  - dist\axichat-windows-setup.exe
-  - dist\axichat-windows-setup.exe.sha256
-
-Use Shorebird by default. Pass any extra Flutter arguments after the named
-parameters.
-#>
-
 param(
-  [ValidateSet("shorebird", "flutter")]
-  [string]$Builder = "shorebird",
-  [string]$Flavor = "production",
-  [string]$FlutterVersion,
-  [string]$OutputDir = "dist",
-  [string]$Version = "",
-  [string]$EmailPublicToken = "",
-  [Parameter(ValueFromRemainingArguments = $true)]
-  [string[]]$FlutterArgs
+  [ValidateSet('setup','build','package','verify','publish','help')]
+  [string]$Action = 'help'
 )
-
-$ErrorActionPreference = "Stop"
-
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$flutterVersionFile = Join-Path $repoRoot "shorebird.yaml"
-Set-Location $repoRoot
-
-if (-not (Test-Path $flutterVersionFile)) {
-  throw "Missing Flutter version pin at $flutterVersionFile"
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($Action -eq 'help') {
+  Write-Host '.\release.cmd setup | build | package | verify | publish'
+  exit 0
 }
 
-if (-not $PSBoundParameters.ContainsKey('FlutterVersion')) {
-  $pin = Select-String -Path $flutterVersionFile -Pattern '^flutter_version:\s+(\S+)'
-  if (-not $pin) {
-    throw "Missing flutter_version in $flutterVersionFile"
-  }
-  $FlutterVersion = $pin.Matches[0].Groups[1].Value
+function Invoke-Tool([string]$File, [string[]]$Arguments) {
+  & $File @Arguments
+  if ($LASTEXITCODE -ne 0) { throw "$File failed with exit code $LASTEXITCODE" }
 }
-
-if ([string]::IsNullOrWhiteSpace($EmailPublicToken)) {
-  if (-not [string]::IsNullOrWhiteSpace($env:AXICHAT_EMAIL_PUBLIC_TOKEN)) {
-    $EmailPublicToken = $env:AXICHAT_EMAIL_PUBLIC_TOKEN
-  } elseif (-not [string]::IsNullOrWhiteSpace($env:EMAIL_PUBLIC_TOKEN)) {
-    $EmailPublicToken = $env:EMAIL_PUBLIC_TOKEN
-  } else {
-    $EmailPublicToken = "axichatpublictoken"
+function Assert-File([string]$Path) {
+  if (!(Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -eq 0) {
+    throw "Missing or empty file: $Path"
   }
 }
-
-& flutter pub get
-& dart run build_runner build
-& flutter config --enable-windows-desktop
-
-if ($PSBoundParameters.ContainsKey('Flavor')) {
-  Write-Host "Ignoring -Flavor $Flavor for Windows desktop; Flutter and Shorebird desktop releases do not support flavors."
+function Get-Sha([string]$Path) {
+  Assert-File $Path
+  return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-$buildArgs = @("--dart-define=EMAIL_PUBLIC_TOKEN=$EmailPublicToken") + $FlutterArgs
+$kit = $PSScriptRoot
+$info = ConvertFrom-StringData (Get-Content -Raw -LiteralPath "$kit\release.properties")
+if ($info.source -notmatch '^[a-f0-9]{64}$' -or $info.version -notmatch '^\d+\.\d+\.\d+\+\d+$') {
+  throw 'Invalid release.properties. Prepare a fresh release kit.'
+}
+if ((Get-Sha "$kit\source.tar.gz") -ne $info.source) { throw 'Source archive checksum mismatch.' }
+if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Use x64 Windows and a 64-bit shell.' }
 
-if ($Builder -eq "shorebird") {
-  $shorebirdArgs = @(
-    "release",
-    "windows",
-    "--flutter-version=$FlutterVersion",
-    "--"
-  ) + $buildArgs
-  & shorebird @shorebirdArgs
-} else {
-  $flutterBuildArgs = @(
-    "build",
-    "windows",
-    "--release"
-  ) + $buildArgs
-  & flutter @flutterBuildArgs
+$root = $env:AXICHAT_BUILD_ROOT
+if (!$root) { $root = "$env:SystemDrive\ax-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value.Split('-')[-1])" }
+if ($root -notmatch '^[a-z]:\\[a-z0-9_-]{1,12}$') { throw 'Choose a short local AXICHAT_BUILD_ROOT such as D:\axi' }
+$work = "$root\$($info.source.Substring(0,12))"
+$src = "$work\s"
+$env:SOURCE_DATE_EPOCH = $info.epoch
+$env:PUB_CACHE = "$root\p"
+$env:CARGO_HOME = "$root\c"
+$env:CARGO_TARGET_DIR = "$work\t"
+$env:RUSTUP_HOME = "$root\r"
+$env:NUGET_PACKAGES = "$root\n"
+$env:TEMP = "$root\tmp"
+$env:TMP = $env:TEMP
+$env:GIT_CONFIG_COUNT = '1'
+$env:GIT_CONFIG_KEY_0 = 'core.longpaths'
+$env:GIT_CONFIG_VALUE_0 = 'true'
+$flutter = "$root\f$($info.flutter)"
+$shorebird = "$root\b$($info.shorebird)"
+$results = "$kit\windows"
+$files = @('axichat-windows.zip','axichat-windows-setup.exe')
+$manifest = "$src\build\shorebird\release-windows-x64.json"
+$bundle = "$src\build\windows\x64\runner\Release"
+$runtime = "$work\WebView2.exe"
+
+function Set-ToolPath {
+  $env:Path = @(
+    "$flutter\bin", "$shorebird\bin", "$env:CARGO_HOME\bin", "$HOME\.cargo\bin",
+    "$env:ProgramFiles\Git\cmd", "$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM",
+    'C:\Strawberry\perl\bin', "$env:LOCALAPPDATA\Microsoft\WinGet\Links", "$env:ProgramFiles\7-Zip",
+    "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:LOCALAPPDATA\Programs\Inno Setup 6",
+    [Environment]::GetEnvironmentVariable('Path','Machine'),
+    [Environment]::GetEnvironmentVariable('Path','User'), $env:Path
+  ) -join ';'
 }
 
-$releaseDir = Join-Path $repoRoot "build/windows/x64/runner/Release"
-$absoluteOutputDir = Join-Path $repoRoot $OutputDir
-New-Item -ItemType Directory -Force -Path $absoluteOutputDir | Out-Null
-
-foreach ($dll in @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
-  $source = Join-Path $env:SystemRoot "System32\$dll"
-  if (Test-Path $source) {
-    Copy-Item -Force -Path $source -Destination $releaseDir
+function Install-DesktopTools {
+  if (!(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+    throw 'Install Microsoft App Installer from the Microsoft Store, reopen Command Prompt and repeat setup.'
   }
-}
-
-$zipPath = Join-Path $absoluteOutputDir "axichat-windows.zip"
-if (Test-Path $zipPath) {
-  Remove-Item -Force $zipPath
-}
-Compress-Archive -Path (Join-Path $releaseDir "*") -DestinationPath $zipPath
-
-if ([string]::IsNullOrWhiteSpace($Version)) {
-  $pubspecVersion = Select-String -Path (Join-Path $repoRoot "pubspec.yaml") -Pattern '^version:\s+(.+)$'
-  if (-not $pubspecVersion) {
-    throw "Unable to determine version from pubspec.yaml."
+  $tools = [ordered]@{
+    'git.exe' = 'Git.Git'; 'rustup.exe' = 'Rustlang.Rustup'; 'perl.exe' = 'StrawberryPerl.StrawberryPerl'
+    'nasm.exe' = 'NASM.NASM'; 'nuget.exe' = 'Microsoft.NuGet'; '7z.exe' = '7zip.7zip'; 'ISCC.exe' = 'JRSoftware.InnoSetup'
   }
-  $Version = $pubspecVersion.Matches[0].Groups[1].Value.Split('+')[0].TrimStart('v')
-} else {
-  $Version = $Version.TrimStart('v')
-}
-
-$isccPath = $null
-$isccCommand = Get-Command iscc -ErrorAction SilentlyContinue
-if ($isccCommand) {
-  $isccPath = $isccCommand.Source
-}
-
-if (-not $isccPath) {
-  foreach ($candidate in @(
-    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
-    (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+  $missing = @($tools.Keys | Where-Object { !(Get-Command $_ -ErrorAction SilentlyContinue) })
+  $vs = Find-VisualStudio
+  Write-Host "Build tools to install: $($missing -join ', ')"
+  if (!$vs) { Write-Host 'Visual Studio 2022 with Desktop development with C++' }
+  Write-Host "Using $root for Flutter $($info.flutter), Shorebird $($info.shorebird), Rust and build caches."
+  if (!$vs) {
+    Invoke-Tool winget.exe @('install','--exact','--id','Microsoft.VisualStudio.2022.Community',
+      '--override','--wait --passive --norestart --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended')
+  }
+  foreach ($name in $missing) {
+    $options = @('install','--exact','--id',$tools[$name])
+    if ($name -eq 'ISCC.exe') { $options += @('--version','6.7.3') }
+    Invoke-Tool winget.exe $options
+  }
+  Set-ToolPath
+  foreach ($tool in $tools.Keys) { Get-Command $tool -ErrorAction Stop | Out-Null }
+  foreach ($sdk in @(
+    @{Path=$flutter; Repo='flutter/flutter'; Tag=$info.flutter},
+    @{Path=$shorebird; Repo='shorebirdtech/shorebird'; Tag="v$($info.shorebird)"}
   )) {
-    if ($candidate -and (Test-Path $candidate)) {
-      $isccPath = $candidate
-      break
+    if (!(Test-Path -LiteralPath $sdk.Path)) {
+      Invoke-Tool git.exe @('clone','--depth','1','--branch',$sdk.Tag,"https://github.com/$($sdk.Repo).git",$sdk.Path)
+    }
+    if ((Invoke-Tool git.exe @('-C',$sdk.Path,'describe','--tags','--exact-match')) -ne $sdk.Tag) {
+      throw "Unexpected SDK in $($sdk.Path)"
     }
   }
+  Invoke-Tool rustup.exe @('default','stable-x86_64-pc-windows-msvc')
+  Invoke-Tool flutter.bat @('precache','--windows')
+  Invoke-Tool shorebird.bat @('flutter','precache',"--flutter-version=$($info.flutter)")
+  Invoke-Tool curl.exe @('-fL','--retry','3','-o',$runtime,'https://go.microsoft.com/fwlink/p/?LinkId=2124701')
+  Assert-WebViewInstaller
+  Invoke-Tool shorebird.bat @('login')
 }
 
-if ($isccPath) {
-  & $isccPath `
-    "/DAppVersion=$Version" `
-    "/DAppSourceDir=$releaseDir" `
-    "/DAppOutputDir=$absoluteOutputDir" `
-    "packaging/windows/axichat.iss"
-} else {
-  Write-Host "Skipping installer build because Inno Setup (iscc) is not installed. Install Inno Setup or use the default path C:\Program Files (x86)\Inno Setup 6\ISCC.exe to emit axichat-windows-setup.exe."
+function Find-VisualStudio {
+  $locator = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+  if (Test-Path -LiteralPath $locator) {
+    Invoke-Tool $locator @('-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+      'Microsoft.VisualStudio.Component.VC.CMake.Project','-property','installationPath')
+  }
+}
+function Assert-WebViewInstaller {
+  $signature = Get-AuthenticodeSignature -LiteralPath $runtime
+  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') {
+    throw 'Invalid Microsoft WebView2 installer signature.'
+  }
 }
 
-$checksumTargets = @($zipPath)
-$installerPath = Join-Path $absoluteOutputDir "axichat-windows-setup.exe"
-if (Test-Path $installerPath) {
-  $checksumTargets += $installerPath
+function Assert-Bundle([string]$Dir) {
+  foreach ($file in @('Axichat.exe','flutter_windows.dll','WebView2Loader.dll','deltachat_wrap.dll',
+      'flutter_inappwebview_windows_plugin.dll','flutter_secure_storage_windows_plugin.dll',
+      'pdfium.dll','sqlcipher.dll','data\app.so','data\icudtl.dat','data\flutter_assets\AssetManifest.bin')) {
+    Assert-File "$Dir\$file"
+  }
+  $version = (Get-Item -LiteralPath "$Dir\Axichat.exe").VersionInfo.ProductVersion
+  if ($version -ne $info.version) { throw "Executable is $version, expected $($info.version)" }
+}
+function Assert-Release {
+  $meta = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+  if ($meta.release_type -ne 'windows' -or $meta.release_version -ne $info.version -or
+      $meta.app_id -ne $info.app -or $meta.flutter_version -ne $info.flutter) {
+    throw 'Shorebird manifest does not match this Windows release.'
+  }
+  Assert-Bundle $bundle
+}
+function Assert-Packages([string]$Dir) {
+  foreach ($file in $files) {
+    $digest = Get-Sha "$Dir\$file"
+    if ((Get-Content -LiteralPath "$Dir\$file.sha256" -Raw) -cne "$digest  $file`n") { throw "Checksum mismatch: $file" }
+  }
+  Invoke-Tool 7z.exe @('t','-bso0',"$Dir\$($files[0])")
 }
 
-& (Join-Path $repoRoot "tool/write_sha256_files.ps1") @checksumTargets
+Set-ToolPath
+if ($Action -eq 'verify') { Assert-Packages $results; exit 0 }
+if ($Action -eq 'setup') {
+  New-Item -ItemType Directory -Force -Path $work,$env:TEMP | Out-Null
+  $probe = "$work\symlink-$([guid]::NewGuid())"
+  try { Invoke-Tool cmd.exe @('/d','/c','mklink','/D',$probe,$env:TEMP) | Out-Null }
+  catch { throw 'Enable Developer Mode for symbolic links, then repeat setup.' }
+  [IO.Directory]::Delete($probe)
+  Install-DesktopTools
+  if (!(Find-VisualStudio)) { throw 'Add Desktop development with C++ in Visual Studio Installer, then repeat setup.' }
+  exit 0
+}
+
+Assert-File "$shorebird\bin\shorebird.bat"
+Assert-File "$flutter\bin\flutter.bat"
+function Get-ReleaseHashes {
+  foreach ($file in @($manifest, "$bundle\data\app.so", "$bundle\Axichat.exe") + $files.ForEach({ "$results\$_.sha256" })) {
+    Get-Sha $file
+  }
+}
+if ($Action -eq 'publish') {
+  Assert-Release
+  Assert-Packages $results
+  if (Compare-Object (Get-Content -LiteralPath "$src\build\packaged.sha256") (Get-ReleaseHashes)) {
+    throw 'Release files changed after packaging.'
+  }
+  Set-Location -LiteralPath $src
+  Invoke-Tool shorebird.bat @('release','--upload-from',$manifest)
+  exit 0
+}
+if (Test-Path -LiteralPath $results) { throw "Move $results aside before generating another set." }
+if ($Action -eq 'build') {
+  if (Test-Path -LiteralPath $src) {
+    $previous = "$work\previous-$([guid]::NewGuid())"
+    Write-Host "Preserving the previous build at $previous"
+    Move-Item -LiteralPath $src -Destination $previous
+  }
+  New-Item -ItemType Directory -Path $src | Out-Null
+  Invoke-Tool tar.exe @('-xf',"$kit\source.tar.gz",'-C',$src)
+  Set-Location -LiteralPath $src
+  Invoke-Tool flutter.bat @('pub','get','--enforce-lockfile')
+  Invoke-Tool flutter.bat @('gen-l10n')
+  Invoke-Tool dart.bat @('run','build_runner','build')
+  Invoke-Tool shorebird.bat @('release','windows','--no-upload',"--flutter-version=$($info.flutter)",
+    '--','--dart-define-from-file=packaging/desktop.json')
+}
+Assert-Release
+Assert-WebViewInstaller
+$vs = Find-VisualStudio
+if (!$vs) { throw 'Run setup to install Visual Studio.' }
+$redist = Get-ChildItem -Path "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+  Sort-Object { [version]$_.Parent.Parent.Name } -Descending | Select-Object -First 1
+if (!$redist) { throw 'Visual C++ x64 redistributables are missing.' }
+Copy-Item -Path "$($redist.FullName)\*.dll" -Destination $bundle -Force
+foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Assert-File "$bundle\$dll" }
+$stage = "$work\pkg-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $stage | Out-Null
+Set-Location -LiteralPath $bundle
+Invoke-Tool 7z.exe @('a','-tzip','-bso0',"$stage\$($files[0])",'.\*')
+Set-Location -LiteralPath $src
+Invoke-Tool ISCC.exe @("/DAppVersion=$($info.version)","/DAppSourceDir=$bundle","/DAppOutputDir=$stage",
+  "/DWebViewInstaller=$runtime",'packaging\windows\axichat.iss')
+& "$src\tool\write_sha256_files.ps1" -Files @("$stage\$($files[0])","$stage\$($files[1])")
+Assert-Packages $stage
+$transfer = "$kit\.windows-$([guid]::NewGuid())"
+Copy-Item -LiteralPath $stage -Destination $transfer -Recurse
+Assert-Packages $transfer
+Move-Item -LiteralPath $transfer -Destination $results
+Get-ReleaseHashes | Set-Content -LiteralPath "$src\build\packaged.sha256" -Encoding ASCII
+Remove-Item -LiteralPath $stage -Recurse -Force
+Write-Host "Verified unsigned Windows packages in $results. Test before running .\release.cmd publish."

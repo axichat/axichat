@@ -1,218 +1,131 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
-
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-flutter_version_file="${repo_root}/shorebird.yaml"
-builder="${AXICHAT_LINUX_BUILDER:-shorebird}"
-flavor="${AXICHAT_LINUX_FLAVOR:-production}"
-default_flutter_version="$(awk '$1 == "flutter_version:" {print $2; exit}' "${flutter_version_file}")"
-if [[ -z "${default_flutter_version}" ]]; then
-  echo "Missing flutter_version in ${flutter_version_file}" >&2
-  exit 1
-fi
-flutter_version="${AXICHAT_FLUTTER_VERSION:-${default_flutter_version}}"
-output_dir="${AXICHAT_RELEASE_OUTPUT_DIR:-${repo_root}/dist}"
-package_version="${AXICHAT_RELEASE_VERSION:-}"
-deb_architecture="${AXICHAT_DEB_ARCH:-amd64}"
-appimage_arch="${AXICHAT_APPIMAGE_ARCH:-x86_64}"
-email_public_token="${AXICHAT_EMAIL_PUBLIC_TOKEN:-${EMAIL_PUBLIC_TOKEN:-axichatpublictoken}}"
-bundle_dir="${AXICHAT_LINUX_BUNDLE_DIR:-${repo_root}/build/linux/x64/release/bundle}"
-flavor_requested=0
-package_only=0
-declare -a flutter_args=()
-
-usage() {
-  cat <<'EOF'
-Usage: ./tool/release_linux.sh [options] -- [flutter build args]
-
-This script must run on Linux. It produces:
-  - dist/axichat-linux.tar.gz
-  - dist/axichat-linux-amd64.deb
-  - dist/axichat-x86_64.AppImage
-  - matching .sha256 files
-
-Requirements:
-  - Flutter configured for Linux desktop
-  - Shorebird on PATH when --builder shorebird is used
-  - dpkg-deb on PATH to package the .deb
-  - linuxdeploy available to package the AppImage
-
-Options:
-  --builder <shorebird|flutter>  Build with Shorebird (default) or plain Flutter.
-  --flavor <name>                Ignored on Linux desktop. Kept for backward
-                                 compatibility with older invocations.
-  --flutter-version <version>    Flutter version passed to Shorebird release.
-  --output-dir <dir>             Release output directory. Default: dist.
-  --version <tag-or-version>     Version passed to the Debian package script.
-  --package-only                 Skip Flutter/Shorebird and package the existing
-                                 Linux bundle directory.
-  --bundle-dir <dir>             Linux bundle directory to package. Default:
-                                 build/linux/x64/release/bundle.
-  --email-public-token <token>   EMAIL_PUBLIC_TOKEN dart define. Default:
-                                 $AXICHAT_EMAIL_PUBLIC_TOKEN, $EMAIL_PUBLIC_TOKEN,
-                                 or axichatpublictoken.
-  -h, --help                     Show this help text.
-
-Examples:
-  ./tool/release_linux.sh --version v0.6.1
-  ./tool/release_linux.sh --package-only --version v0.6.1
-  ./tool/release_linux.sh --builder flutter --version v0.6.1 -- --dart-define=FOO=bar
-EOF
-}
-
-strip_linux_bundle_deltachat() {
-  local library_path="$1"
-
-  if [[ ! -f "${library_path}" ]]; then
-    return
-  fi
-
-  local strip_bin=""
-  for candidate in llvm-strip strip; do
-    if command -v "${candidate}" >/dev/null 2>&1; then
-      strip_bin="$(command -v "${candidate}")"
-      break
+usage() { echo 'Usage: bash release-linux.sh setup | build | package | verify | publish'; }
+case ${1:-help} in
+  setup|build|package|verify|publish) action=$1 ;;
+  help|--help|-h) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+[[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Use an x86-64 Linux machine.' >&2; exit 1; }
+cd "$(dirname "$0")"
+property() { sed -n "s/^$1=//p" release.properties; }
+source_hash=$(property source)
+[[ $source_hash =~ ^[a-f0-9]{64}$ ]] || exit 1
+echo "$source_hash  source.tar.gz" | sha256sum -c -
+if [[ ${2:-} != --container ]]; then
+  if command -v podman >/dev/null; then engine=podman
+  elif command -v docker >/dev/null; then engine=docker
+  else
+    if [[ $action != setup ]]; then echo 'Run bash release-linux.sh setup first.' >&2; exit 1; fi
+    echo 'Installing Podman using your system package manager. Review its install prompt.'
+    if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install podman
+    elif command -v dnf >/dev/null; then sudo dnf install podman
+    elif command -v pacman >/dev/null; then sudo pacman -S podman
+    else echo 'Install Podman or Docker and rerun setup.' >&2; exit 1
     fi
+    engine=podman
+  fi
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/axichat-desktop"
+  (umask 077; mkdir -p "$cache")
+  image="localhost/axichat-builder:$(sha256sum Dockerfile | cut -c1-16)"
+  if [[ $action == setup ]]; then
+    context=$(mktemp -d)
+    trap 'rm -rf "$context"' EXIT
+    cp Dockerfile "$context/"
+    "$engine" build --build-arg "WPE_JOBS=${WPE_JOBS:-2}" -t "$image" "$context"
+    rm -rf "$context"
+    trap - EXIT
+  fi
+  opts=(--rm -i --user "$(id -u):$(id -g)" -e HOME=/work/home -v "$cache:/work:Z" -v "$PWD:/kit:Z")
+  if [[ $engine == podman ]]; then opts+=(--userns=keep-id); fi
+  if [[ -t 0 && -t 1 ]]; then opts+=(-t); fi
+  if [[ $action == setup || $action == build || $action == publish ]]; then opts+=(-e SHOREBIRD_TOKEN); fi
+  exec "$engine" run "${opts[@]}" "$image" bash /kit/release-linux.sh "$action" --container
+fi
+
+version=$(property version)
+sdk="/work/flutter-$(property flutter)"
+cli="/work/shorebird-$(property shorebird)"
+src="/work/$source_hash"
+export PATH="$sdk/bin:$cli/bin:$HOME/.cargo/bin:$PATH"
+export FLUTTER_SUPPRESS_ANALYTICS=true
+SOURCE_DATE_EPOCH=$(property epoch)
+export SOURCE_DATE_EPOCH
+if [[ $action == setup ]]; then
+  mkdir -p "$HOME"
+  if [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+  fi
+  install_sdk() {
+    if [[ ! -d $1 ]]; then git clone --branch "$2" --depth 1 "https://github.com/$3.git" "$1"; fi
+    [[ $(git -C "$1" describe --tags --exact-match) == "$2" ]] || { echo "Wrong SDK in $1" >&2; exit 1; }
+  }
+  install_sdk "$sdk" "$(property flutter)" flutter/flutter
+  install_sdk "$cli" "v$(property shorebird)" shorebirdtech/shorebird
+  flutter precache --linux
+  shorebird flutter precache --flutter-version="$(property flutter)"
+  shorebird login --device
+  exit 0
+fi
+
+archive=axichat-linux.tar.gz
+image=axichat-x86_64.AppImage
+deb=axichat-linux-amd64.deb
+verify() (
+  cd "$1"
+  for file in "$archive" "$image" "$deb"; do
+    [[ -s $file && $(cat "$file.sha256") == "$(sha256sum "$file")" ]] || { echo "Invalid $file" >&2; exit 1; }
   done
-
-  if [[ -z "${strip_bin}" ]]; then
-    echo "Warning: no strip executable found; leaving ${library_path} unstripped." >&2
-    return
-  fi
-
-  echo "Stripping Linux release library ${library_path}" >&2
-  "${strip_bin}" --strip-unneeded "${library_path}"
-}
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --builder)
-      builder="$2"
-      shift 2
-      ;;
-    --flavor)
-      flavor="$2"
-      flavor_requested=1
-      shift 2
-      ;;
-    --flutter-version)
-      flutter_version="$2"
-      shift 2
-      ;;
-    --output-dir)
-      output_dir="$2"
-      shift 2
-      ;;
-    --version)
-      package_version="$2"
-      shift 2
-      ;;
-    --package-only)
-      package_only=1
-      shift
-      ;;
-    --bundle-dir)
-      bundle_dir="$2"
-      shift 2
-      ;;
-    --email-public-token)
-      email_public_token="$2"
-      shift 2
-      ;;
-    --help|-h)
-      usage
-      exit 0
-      ;;
-    --)
-      shift
-      flutter_args=("$@")
-      break
-      ;;
-    *)
-      echo "Unknown option: $1" >&2
-      usage >&2
-      exit 1
-      ;;
-  esac
-done
-
-if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "tool/release_linux.sh must run on Linux because Flutter Linux desktop builds are Linux-hosted." >&2
-  exit 1
-fi
-
-if ! command -v dpkg-deb >/dev/null 2>&1; then
-  echo "Missing required tool: dpkg-deb. Install Debian packaging tools before running tool/release_linux.sh." >&2
-  exit 1
-fi
-
-if ! command -v flutter >/dev/null 2>&1; then
-  echo "Missing required tool: flutter." >&2
-  exit 1
-fi
-
-cd "${repo_root}"
-
-if [[ "${package_only}" -eq 0 ]]; then
-  flutter config --enable-linux-desktop
-  flutter pub get
-  dart run build_runner build
-
-  build_args=(
-    --dart-define=EMAIL_PUBLIC_TOKEN="${email_public_token}"
-  )
-  if [[ "${#flutter_args[@]}" -gt 0 ]]; then
-    build_args+=("${flutter_args[@]}")
-  fi
-
-  if [[ "${flavor_requested}" -eq 1 ]]; then
-    echo "Ignoring --flavor=${flavor} for Linux desktop; Flutter and Shorebird desktop releases do not support flavors." >&2
-  fi
-
-  case "${builder}" in
-    shorebird)
-      if ! command -v shorebird >/dev/null 2>&1; then
-        echo "Missing required tool: shorebird." >&2
-        exit 1
-      fi
-      shorebird release linux \
-        --flutter-version="${flutter_version}" \
-        -- \
-        "${build_args[@]}"
-      ;;
-    flutter)
-      flutter build linux \
-        --release \
-        "${build_args[@]}"
-      ;;
-    *)
-      echo "Unsupported builder: ${builder}" >&2
-      exit 1
-      ;;
-  esac
-fi
-
-if [[ ! -d "${bundle_dir}" ]]; then
-  echo "Linux bundle directory not found: ${bundle_dir}" >&2
-  exit 1
-fi
-
-strip_linux_bundle_deltachat "${bundle_dir}/lib/libdeltachat_wrap.so"
-
-mkdir -p "${output_dir}"
-tar -czf "${output_dir}/axichat-linux.tar.gz" -C "${bundle_dir}" .
-"${repo_root}/tool/package_deb.sh" "${bundle_dir}" "${package_version}" "${output_dir}"
-
-checksum_targets=(
-  "${output_dir}/axichat-linux.tar.gz"
-  "${output_dir}/axichat-linux-${deb_architecture}.deb"
+  tar -tzf "$archive" ./axichat ./AppRun ./usr/lib/axichat/axichat >/dev/null
+  [[ $(dpkg-deb -f "$deb" Version) == "$version" && $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
+  [[ -n $(dpkg-deb -f "$deb" Depends) ]]
+  ./"$image" --appimage-version
 )
+if [[ $action == verify ]]; then verify /kit/linux; exit 0; fi
+if [[ $action != publish && -e /kit/linux ]]; then echo 'Move the existing linux output aside first.' >&2; exit 1; fi
+if [[ $action == build ]]; then
+  if [[ -d $src ]]; then
+    echo "Preserving the previous build under $source_hash-previous-*"
+    mv -T "$src" "$src-previous-$(date +%s)"
+  fi
+  mkdir "$src"
+  tar -xzf source.tar.gz -C "$src"
+  (
+    cd "$src"
+    flutter pub get --enforce-lockfile
+    flutter gen-l10n
+    dart run build_runner build
+    shorebird release linux --no-upload --flutter-version="$(cat .flutter-version)" -- --dart-define-from-file=packaging/desktop.json
+  )
+fi
 
-"${repo_root}/tool/package_appimage.sh" \
-  "${bundle_dir}" \
-  "${package_version}" \
-  "${output_dir}"
-checksum_targets+=("${output_dir}/axichat-${appimage_arch}.AppImage")
-
-"${repo_root}/tool/write_sha256_files.sh" "${checksum_targets[@]}"
+manifest="$src/build/shorebird/release-linux.json"
+bundle="$src/build/linux/x64/release/bundle"
+python3 - "$manifest" "$bundle/data/flutter_assets/version.json" "$version" "$(property flutter)" "$(property app)" <<'PY'
+import json, sys
+_, manifest, bundle, version, flutter, app = sys.argv
+with open(manifest) as f:
+    actual = json.load(f)
+with open(bundle) as f:
+    metadata = json.load(f)
+if (actual["release_type"], actual["release_version"], actual["flutter_version"], actual["app_id"]) != ("linux", version, flutter, app):
+    sys.exit("Shorebird manifest mismatch")
+if metadata["version"] + "+" + metadata["build_number"] != version:
+    sys.exit("Linux application version mismatch")
+PY
+if [[ $action == publish ]]; then
+  verify /kit/linux
+  sha256sum --check "$src/build/packaged.sha256"
+  cd "$src"
+  exec shorebird release --upload-from "$manifest"
+fi
+stage=$(mktemp -d /kit/.linux.XXXXXXXX)
+trap 'rm -rf "$stage"' EXIT
+"$src/tool/package_appimage.sh" "$bundle" "$version" "$stage" "$stage/portable"
+"$src/tool/package_deb.sh" "$stage/portable" "$version" "$stage"
+rm -rf "$stage/portable"
+"$src/tool/write_sha256_files.sh" "$stage/$archive" "$stage/$image" "$stage/$deb"
+verify "$stage"
+mv -T "$stage" /kit/linux
+sha256sum "$manifest" "$bundle/lib/libapp.so" /kit/linux/*.sha256 > "$src/build/packaged.sha256"
+echo 'Test the files in linux/ on a clean desktop before running bash release-linux.sh publish.'

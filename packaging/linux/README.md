@@ -2,8 +2,7 @@
 
 Axichat's Linux release flow splits into two lanes:
 
-- `.tar.gz`, `.deb`, and `.AppImage`: build on Linux with Shorebird by default
-  via `./tool/release_linux.sh`
+- `.tar.gz`, `.deb`, and `.AppImage` use the same Shorebird build on Linux.
 - Flathub: build from source with Flatpak, without Shorebird, via
   `./tool/prepare_flathub_submission.sh`
 
@@ -19,45 +18,10 @@ Why the split exists:
 
 ## `.tar.gz`, `.deb`, and `.AppImage`
 
-Run on a Linux machine with Flutter Linux desktop tooling, Shorebird, and
-`dpkg-deb` installed, plus `linuxdeploy` for the AppImage step:
-
-```bash
-./tool/release_linux.sh --version v0.7.0
-```
-
-Artifacts land in `dist/`:
-
-- `axichat-linux.tar.gz`
-- `axichat-linux-amd64.deb`
-- `axichat-x86_64.AppImage`
-- matching `.sha256` files
-
-Useful overrides:
-
-- `--builder flutter` if you explicitly need a non-Shorebird build
-- `--package-only` to regenerate `.tar.gz`, `.deb`, and `.AppImage` from an
-  existing `build/linux/x64/release/bundle` without creating a new Shorebird
-  release
-- `--bundle-dir <dir>` if the bundle you want to package lives somewhere else
-- `--email-public-token <token>` or `EMAIL_PUBLIC_TOKEN=...`
-- `--output-dir <dir>`
-
-Repackaging example:
-
-```bash
-./tool/release_linux.sh --package-only --version v0.7.0
-```
-
-AppImage notes:
-
-- AppImage is the right format if you want "download one file and run it" on
-  many Linux distributions.
-- If `linuxdeploy` itself is installed as an AppImage, the packaging script
-  runs it in extract-and-run mode automatically, so FUSE is not required.
-- Keep the raw `.tar.gz` only as a secondary bundle artifact; it is not as
-  portable as an AppImage.
-- Do not wrap an `.AppImage` inside another archive.
+Prepare the source kit with `bash tool/prepare_desktop_release.sh VERSION+BUILD`.
+In the kit folder on Linux, run `bash release-linux.sh setup` and then
+`bash release-linux.sh build`. All three downloads share one portable
+directory. The Debian package also declares the remaining system dependencies.
 
 ## Flathub
 
