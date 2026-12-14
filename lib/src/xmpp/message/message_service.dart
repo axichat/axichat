@@ -3519,6 +3519,65 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : DraftSendCheckpoint.savedContents(saved);
   }
 
+  Future<DraftSendCheckpoint> markDraftNotSubmitted(
+    DraftSendCheckpoint checkpoint, {
+    required DraftCausalToken? previous,
+    required DraftMutationOperation sendOperation,
+  }) async {
+    final draft = checkpoint.draft;
+    final token = draft.causalToken;
+    if (previous?.mayHaveBeenSent == true ||
+        !draft.mayHaveBeenSent ||
+        token == null ||
+        token.headDot == null) {
+      return checkpoint;
+    }
+    _requireActiveDraftSendOperation(sendOperation, draftId: draft.id);
+    try {
+      return await _dbOpReturning<XmppDatabase, DraftSendCheckpoint>(
+        (db) => db.transaction(() async {
+          final value = await db.getDraftReplicaValue(token.headItemIds.single);
+          if (value == null ||
+              !value.isLocalCheckpoint ||
+              value.dot != token.headDot ||
+              value.document?.lastSendAttempt != value.dot) {
+            return checkpoint;
+          }
+          final unsent = value.copyWith(
+            counter: value.counter + 1,
+            causalContext: value.fullContext,
+            createdAt: DateTime.timestamp().toUtc(),
+            document:
+                DraftDocument.fromDraft(
+                  draft.copyWith(mayHaveBeenSent: false),
+                ).withSendHistory(
+                  sentRevisions: value.sentRevisions,
+                  lastSendAttempt: null,
+                ),
+          );
+          _requireDraftSession(sendOperation._epoch);
+          if (!await _applyDraftWithStoredAttachments(db, unsent)) {
+            return checkpoint;
+          }
+          final saved = unsent.toDraftSnapshot(
+            id: draft.id,
+            autosaveEnabled: draft.autosaveEnabled,
+          );
+          return checkpoint.recipientsSaved
+              ? DraftSendCheckpoint.savedContents(saved)
+              : DraftSendCheckpoint.withoutRecipients(saved);
+        }),
+      );
+    } on XmppException catch (error, stackTrace) {
+      _log.warning(
+        'Could not clear the draft send warning.',
+        error,
+        stackTrace,
+      );
+      return checkpoint;
+    }
+  }
+
   Future<Draft> _saveDraft({
     String? editorId,
     required _DraftSaveKind kind,
@@ -5842,23 +5901,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             clearSyncIssue: true,
           );
         }
-        final metadata = await db.getFileMetadataForIds(
-          value.attachmentMetadataIds,
-        );
-        final metadataById = {for (final entry in metadata) entry.id: entry};
-        if (value.attachmentMetadataIds.any(
-          (id) => !metadataById.containsKey(id),
-        )) {
-          throw const FormatException('Draft attachment metadata is missing.');
-        }
-        await db.applyDraftReplicaValue(
-          value: value,
-          attachmentMetadata: [
-            for (final id in value.attachmentMetadataIds) metadataById[id]!,
-          ],
-        );
+        await _applyDraftWithStoredAttachments(db, value);
       });
     });
+  }
+
+  Future<bool> _applyDraftWithStoredAttachments(
+    XmppDatabase db,
+    DraftReplicaValue value,
+  ) async {
+    final metadata = await db.getFileMetadataForIds(
+      value.attachmentMetadataIds,
+    );
+    final metadataById = {for (final entry in metadata) entry.id: entry};
+    if (value.attachmentMetadataIds.any(
+      (id) => !metadataById.containsKey(id),
+    )) {
+      throw const FormatException('Draft attachment metadata is missing.');
+    }
+    return db.applyDraftReplicaValue(
+      value: value,
+      attachmentMetadata: [
+        for (final id in value.attachmentMetadataIds) metadataById[id]!,
+      ],
+    );
   }
 
   Future<bool> _finishLegacyDraftRetractions({
@@ -12256,7 +12322,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       kind: kind,
       chatId: context.chatId,
     );
-    return context.connection.sendMessage(stanza);
+    try {
+      return await context.connection.sendMessage(stanza);
+    } on TimeoutException {
+      throw XmppAbortedException();
+    } on SocketException {
+      throw XmppAbortedException();
+    }
   }
 
   mox.JID? _parseReplyQuotedJid({required String senderJid}) {
@@ -13290,7 +13362,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppAttachmentUpload? upload,
     void Function(String messageId)? onLocalMessageStored,
   }) {
-    return _sendAttachmentInternal(
+    return submitAttachment(
       chatId: chatId,
       attachment: attachment,
       subject: subject,
@@ -13325,6 +13397,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? forwardedOriginalSenderLabel,
     List<XmppAttachmentUpload?> reusableUploads = const [],
     void Function(String messageId)? onLocalMessageStored,
+    void Function()? onPartSubmitted,
   }) async {
     final epoch = lifecycleEpoch;
     final context = await _resolveXmppChatSendContext(chatId);
@@ -13452,12 +13525,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           current.peerJid != context.peerJid) {
         throw XmppMessageException();
       }
-      _OrderedOmemoSend orderedPart(String id) => draft == null
-          ? const _OrderedOmemoSend()
-          : _OrderedOmemoSend(
-              onSubmitted: () =>
-                  _markDraftPartSubmitted(db, id, chatId, failed[id]?.error),
-            );
+      _OrderedOmemoSend orderedPart(String id) => _OrderedOmemoSend(
+        onSubmitted: () async {
+          onPartSubmitted?.call();
+          if (draft != null) {
+            await _markDraftPartSubmitted(db, id, chatId, failed[id]?.error);
+          }
+        },
+      );
       if (!await alreadySubmitted(captionId)) {
         await _sendOutboundMessageWithContext(
           context: context,
@@ -13528,7 +13603,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final operationEpoch = lifecycleEpoch;
     String? storedMessageId;
     try {
-      return await _sendAttachmentInternal(
+      return await submitAttachment(
         chatId: chatId,
         attachment: attachment,
         noStore: noStore,
@@ -13549,6 +13624,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
         localOnly: false,
       );
+    } on XmppAbortedException {
+      rethrow;
     } on XmppException {
       _requireAttachmentSession(operationEpoch);
       if (!await _hasStoredSendFailure(chatId, storedMessageId)) rethrow;
@@ -13556,7 +13633,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<XmppAttachmentUpload> _sendAttachmentInternal({
+  Future<XmppAttachmentUpload> submitAttachment({
     required String chatId,
     required Attachment attachment,
     String? subject,
@@ -13777,7 +13854,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         error: MessageError.omemoUnsupported,
         chatId: message.chatId,
       );
-      throw XmppMessageException();
+      throw XmppMessageException(MessageError.omemoUnsupported);
     }
     if (encryptUploadForLegacyOmemo) {
       final decision = await _omemoDecision(
@@ -13922,7 +13999,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       rethrow;
     } on Exception {
       if (shouldStore) await storeUploadFailure();
-      throw XmppMessageException();
+      throw XmppMessageException(MessageError.fileUploadFailure);
     }
     late final FileMetadataData updatedMetadata;
     try {
@@ -13978,6 +14055,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!sent) {
         throw XmppMessageException();
       }
+    } on XmppAbortedException {
+      rethrow;
     } catch (error, stackTrace) {
       _requireAttachmentSession(operationEpoch);
       if (resolvedChatType == ChatType.groupChat) {
@@ -13990,8 +14069,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         error,
         stackTrace,
       );
-      if (shouldStore) await storeUploadFailure();
-      throw XmppMessageException();
+      if (shouldStore) await storeUploadFailure(MessageError.notDelivered);
+      throw XmppMessageException(MessageError.notDelivered);
     }
     final onSubmitted = orderedOmemoSend?.onSubmitted;
     if (onSubmitted != null) await onSubmitted();
@@ -14049,12 +14128,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final uploadManager = connection.getManager<XmppHttpFileUploadManager>();
     if (uploadManager == null) {
       _log.warning('HTTP upload manager unavailable; ensure it is registered.');
-      throw XmppMessageException();
+      throw XmppUploadUnavailableException();
     }
     final file = File(attachment.path);
     if (!await file.exists()) {
       _log.warning('Attachment missing on disk.');
-      throw XmppMessageException();
+      throw XmppMessageException(MessageError.fileUploadFailure);
     }
     final actualSize = await file.length();
     _log.fine(
@@ -14123,7 +14202,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           final output = Uint8List(cipher.blockSize + _aesGcmTagLengthBytes);
           final outputLength = cipher.doFinal(output, 0);
           if (outputLength < _aesGcmTagLengthBytes) {
-            throw XmppMessageException();
+            throw XmppMessageException(MessageError.fileUploadFailure);
           }
           yield Uint8List.sublistView(output, 0, outputLength);
         }
@@ -14137,7 +14216,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         uploadSize = await uploadFile.length();
         if (uploadSize != actualSize + _aesGcmTagLengthBytes) {
-          throw XmppMessageException();
+          throw XmppMessageException(MessageError.fileUploadFailure);
         }
         plaintextSize = actualSize;
         encryptionKey = base64Encode(key);
@@ -14266,7 +14345,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ),
         );
       }
-      throw XmppMessageException();
+      throw XmppMessageException(MessageError.fileUploadFailure);
     }
   }
 
@@ -14321,11 +14400,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } on XmppUploadMisconfiguredException {
       _log.warning('HTTP upload service misconfigured or unavailable.');
       rethrow;
-    } on XmppMessageException {
+    } on XmppFileTooBigException {
       rethrow;
-    } catch (error, stackTrace) {
+    } on Exception catch (error, stackTrace) {
       _log.warning(_uploadSlotRequestFailedLog, error, stackTrace);
-      throw XmppMessageException();
+      throw XmppMessageException(MessageError.fileUploadFailure);
     }
   }
 

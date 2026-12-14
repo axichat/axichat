@@ -3187,7 +3187,8 @@ class DraftFormState extends State<DraftForm> {
       final reason = _draftFailureMessage(failureType, context.l10n);
       final failureMessage = details == null
           ? reason
-          : failureType == DraftSendFailureType.externalSendingUnavailable
+          : failureType == DraftSendFailureType.externalSendingUnavailable ||
+                failureType == DraftSendFailureType.attachmentUploadFailed
           ? '$reason\n$details'
           : details;
       final pendingAttachments = _resetUploadingPendingAttachments();
@@ -3496,6 +3497,8 @@ class DraftFormState extends State<DraftForm> {
       DraftSendFailureType.sendInProgress => l10n.draftSendInProgress,
       DraftSendFailureType.externalSendingUnavailable =>
         l10n.conversationAccountPlanRestricted,
+      DraftSendFailureType.attachmentUploadFailed =>
+        l10n.messageErrorFileUploadFailure,
       DraftSendFailureType.sendFailed => l10n.draftSendFailed,
     };
   }

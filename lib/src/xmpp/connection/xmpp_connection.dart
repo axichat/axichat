@@ -169,8 +169,9 @@ class XmppConnection extends mox.XmppConnection {
             xmlns: LegacyOmemoCodec.namespace,
           ) !=
           null;
-      if (!protected ||
-          await getConnectionState() != ConnectionState.connected) {
+      if (!protected) throw XmppMessageException();
+      if (await getConnectionState() != ConnectionState.connected) {
+        if (ordered) throw XmppAbortedException();
         throw XmppMessageException();
       }
     }

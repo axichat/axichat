@@ -104,6 +104,14 @@ final class ComposerSendProgress {
   final Set<ComposerRecipientKey> _submittedKeySet;
   final Map<ComposerRecipientKey, SendRecipientOutcome> _outcomes =
       <ComposerRecipientKey, SendRecipientOutcome>{};
+  bool _partSubmitted = false;
+
+  bool get resendMayDuplicate =>
+      _partSubmitted ||
+      _outcomes.containsValue(SendRecipientOutcome.completed) ||
+      _outcomes.containsValue(SendRecipientOutcome.unknown);
+
+  void markPartSubmitted() => _partSubmitted = true;
 
   bool get hasSubmittedRecipients => submittedKeys.isNotEmpty;
 

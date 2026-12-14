@@ -7867,8 +7867,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     var emailSendSucceeded = false;
     var xmppSendSucceeded = false;
     var emailBundleFailed = false;
-    int? preparedXmppPartCount;
-    var storedXmppAttachmentPart = false;
     final sendProgress = ComposerSendProgress(
       event.recipients.map((recipient) => recipient.recipientKey),
     );
@@ -8057,8 +8055,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           quotedDraft: quotedDraft,
           saveFailureDraft: false,
           caption: xmppBody,
-          onPrepared: (partCount) => preparedXmppPartCount = partCount,
-          onLocalMessageStored: (_) => storedXmppAttachmentPart = true,
         );
         if (result.hasFailures) return;
         xmppAttachmentsSent = true;
@@ -8176,21 +8172,24 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           !shouldClearComposer &&
           ((draftCausalToken?.mayHaveBeenSent == true &&
                   draftCausalToken != _draftRevisionWithoutSubmission) ||
-              sendProgress.completedKeys.isNotEmpty ||
-              sendProgress.outcomes.containsValue(
-                SendRecipientOutcome.unknown,
-              ) ||
-              (requiresEmail && emailSendUnitCount > 1) ||
-              ((preparedXmppPartCount ?? 0) > 1 && storedXmppAttachmentPart));
+              sendProgress.resendMayDuplicate ||
+              (requiresEmail && emailSendUnitCount > 1));
       _draftRevisionWithoutSubmission =
-          (emailBundleFailed ||
-                  (attachmentsViaXmpp &&
-                      !requiresEmail &&
-                      preparedXmppPartCount == null)) &&
-              !resendMayDuplicate &&
-              !shouldClearComposer
+          emailBundleFailed && !resendMayDuplicate && !shouldClearComposer
           ? preparedDraft?.causalToken
           : null;
+      final remainingCheckpoint =
+          preparedCheckpoint != null &&
+              !shouldClearComposer &&
+              !resendMayDuplicate &&
+              attachmentsViaXmpp &&
+              !requiresEmail
+          ? await _messageService.markDraftNotSubmitted(
+              preparedCheckpoint,
+              previous: draftCausalToken,
+              sendOperation: sendOperation,
+            )
+          : preparedCheckpoint;
       final outcomeMessage =
           state.composerError ?? ChatMessageKey.chatComposerSendFailed;
       final outcomePendingAttachments = shouldClearComposer
@@ -8206,7 +8205,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               recipientOutcomes: sendProgress.outcomes,
               resendMayDuplicate: resendMayDuplicate,
               message: outcomeMessage,
-              draftCheckpoint: preparedCheckpoint,
+              draftCheckpoint: remainingCheckpoint,
             );
       if (shouldClearComposer) {
         if (event.accepted != null) {
@@ -10721,8 +10720,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool saveFailureDraft = true,
     String? caption,
     String? htmlCaption,
-    void Function(int partCount)? onPrepared,
-    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final orderedAttachments = attachments.toList(growable: false);
     if (orderedAttachments.isEmpty) {
@@ -10826,7 +10823,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           htmlCaption: content.htmlCaption,
           quotedMessage: quotedDraft?.chatId == chatId ? quotedDraft : null,
           reusableUploads: reusable,
-          onLocalMessageStored: onLocalMessageStored,
+          onPartSubmitted: progress?.markPartSubmitted,
         );
         reusable = prepared.uploads;
         captionedSends[chatId] = prepared.send;
@@ -10838,9 +10835,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return const _ChatXmppSendResult(hasFailures: true);
       }
     }
-    onPrepared?.call(
-      orderedAttachments.length + (captionedSends.isEmpty ? 0 : 1),
-    );
     var hasFailures = false;
     for (final entry in captionedSends.entries) {
       try {
@@ -10905,52 +10899,25 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final targetAttachment = content.attachment;
         final targetHtmlCaption = content.htmlCaption;
         try {
+          final submitted = await _messageService.submitAttachment(
+            chatId: chatId,
+            localOnly: targetIsLocalOnly,
+            attachment: targetAttachment,
+            subject: index == 0 ? subject : null,
+            quotedMessage: quote,
+            groupQuotedStanzaId: groupQuotedStanzaId,
+            htmlCaption: targetHtmlCaption,
+            transportGroupId: groupId,
+            attachmentOrder: index,
+            upload: targetIsLocalOnly ? localUpload : networkUpload,
+            onLocalMessageStored: (messageId) => storedMessageId = messageId,
+          );
           if (targetIsLocalOnly) {
-            localUpload = await _messageService.sendLocalOnlyAttachment(
-              chatId: chatId,
-              attachment: targetAttachment,
-              subject: index == 0 ? subject : null,
-              quotedMessage: quote,
-              groupQuotedStanzaId: groupQuotedStanzaId,
-              htmlCaption: targetHtmlCaption,
-              transportGroupId: groupId,
-              attachmentOrder: index,
-              upload: localUpload,
-              onLocalMessageStored: (messageId) {
-                storedMessageId = messageId;
-                onLocalMessageStored?.call(messageId);
-              },
-            );
+            localUpload = submitted;
           } else {
-            String? targetMessageId;
-            final uploaded = await _messageService.sendAttachment(
-              chatId: chatId,
-              subject: index == 0 ? subject : null,
-              attachment: targetAttachment,
-              quotedMessage: quote,
-              groupQuotedStanzaId: groupQuotedStanzaId,
-              htmlCaption: targetHtmlCaption,
-              transportGroupId: groupId,
-              attachmentOrder: index,
-              upload: networkUpload,
-              onLocalMessageStored: (messageId) {
-                targetMessageId = messageId;
-                storedMessageId = messageId;
-                onLocalMessageStored?.call(messageId);
-              },
-            );
-            if (uploaded == null) {
-              final id = targetMessageId;
-              final stored = id == null
-                  ? null
-                  : await _messageService.loadMessageByStanzaId(
-                      id,
-                      chatId: chatId,
-                    );
-              throw XmppMessageException(stored?.error);
-            }
-            networkUpload = uploaded;
+            networkUpload = submitted;
           }
+          progress?.markPartSubmitted();
           successfulAttachmentCounts[chatId] =
               (successfulAttachmentCounts[chatId] ?? 0) + 1;
           if (successfulAttachmentCounts[chatId] == orderedAttachments.length) {
