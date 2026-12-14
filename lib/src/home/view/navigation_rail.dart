@@ -119,8 +119,9 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
       semanticLabel: l10n.accessibilityActionsLabel,
       padding: EdgeInsets.all(context.spacing.s),
       leading: Icon(
-        LucideIcons300.lifeBuoy,
-        size: context.sizing.iconButtonIconSize,
+        LucideIcons200.lifeBuoy,
+        size: context.sizing.menuItemIconSize,
+        color: collapsed ? null : context.colorScheme.mutedForeground,
       ),
       onPressed: () => locate<AccessibilityActionBloc>().add(
         const AccessibilityMenuOpened(),
@@ -201,8 +202,9 @@ class _ProfileRailItem extends StatelessWidget {
           ),
           leading: SelfAxiAvatar(size: sizing.buttonHeightSm),
           trailing: Icon(
-            LucideIcons300.settings,
+            LucideIcons200.settings,
             size: sizing.menuItemIconSize,
+            color: collapsed ? null : context.colorScheme.mutedForeground,
           ),
           onPressed: onBottomNavSelected == null
               ? null
@@ -299,14 +301,14 @@ class _HomeNavigationRail extends StatelessWidget {
                   destinations.length == calendarDestinationIndex) {
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons300.calendarClock,
+                    icon: LucideIcons200.calendarClock,
                     label: l10n.homeRailCalendar,
                     badgeCount: alertBadgeCounts.total,
                   ),
                 );
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons300.video,
+                    icon: LucideIcons200.video,
                     label: l10n.meetingsTitle,
                   ),
                 );
@@ -347,7 +349,6 @@ class _HomeNavigationRail extends StatelessWidget {
                 backgroundColor: context.colorScheme.card,
                 maxExpandedWidth:
                     MediaQuery.sizeOf(context).width -
-                    sizing.buttonHeightSm -
                     sizing.desktopPrimaryPaneMinWidth -
                     sizing.desktopSecondaryPaneMinWidth,
                 footerBuilder: (_, compact) => _HomeNavigationRailFooter(
@@ -409,20 +410,20 @@ class _HomeNavigationRail extends StatelessWidget {
 IconData _tabIcon(HomeTab tab) {
   switch (tab) {
     case HomeTab.chats:
-      return LucideIcons300.messageCircle;
+      return LucideIcons200.messageCircle;
     case HomeTab.unknownSenders:
-      return LucideIcons300.inbox;
+      return LucideIcons200.inbox;
     case HomeTab.contacts:
-      return LucideIcons300.contact;
+      return LucideIcons200.contact;
     case HomeTab.invites:
-      return LucideIcons300.userPlus;
+      return LucideIcons200.userPlus;
     case HomeTab.blocked:
-      return LucideIcons300.userX;
+      return LucideIcons200.userX;
     case HomeTab.drafts:
-      return LucideIcons300.fileText;
+      return LucideIcons200.fileText;
     case HomeTab.spam:
-      return LucideIcons300.shieldAlert;
+      return LucideIcons200.shieldAlert;
     case HomeTab.folders:
-      return LucideIcons300.folder;
+      return LucideIcons200.folder;
   }
 }

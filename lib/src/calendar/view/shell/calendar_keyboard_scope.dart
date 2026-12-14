@@ -216,6 +216,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
         child: Focus(
           autofocus: widget.enabled && widget.autofocus,
           canRequestFocus: widget.enabled,
+          descendantsAreFocusable: widget.enabled,
           focusNode: _focusNode,
           child: widget.child,
         ),

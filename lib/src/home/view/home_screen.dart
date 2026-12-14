@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:lucide_icons_flutter/lucide_icons_200.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import 'package:axichat/src/accessibility/bloc/accessibility_action_bloc.dart';

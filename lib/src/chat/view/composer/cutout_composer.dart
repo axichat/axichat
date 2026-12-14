@@ -95,18 +95,15 @@ class ChatCutoutComposer extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final horizontalInset = spacing.m;
-    final verticalInset = spacing.s;
-    final headerAwareTopInset = header == null ? verticalInset : spacing.s;
     final padding = EdgeInsets.fromLTRB(
       actions.any((action) => action.edge == CutoutEdge.left)
           ? spacing.l
-          : horizontalInset,
-      headerAwareTopInset,
+          : spacing.m,
+      spacing.s,
       actions.any((action) => action.edge == CutoutEdge.right)
           ? spacing.l
-          : horizontalInset,
-      verticalInset,
+          : spacing.m,
+      spacing.s,
     );
     final shortcuts = enabled && sendEnabled && sendOnEnter
         ? const <ShortcutActivator, Intent>{
@@ -142,6 +139,11 @@ class ChatCutoutComposer extends StatelessWidget {
     final sideActionCount = math.max(
       edgeCounts[CutoutEdge.left] ?? 0,
       edgeCounts[CutoutEdge.right] ?? 0,
+    );
+    final constraints = BoxConstraints(
+      minHeight: sideActionCount > 1
+          ? (sizing.iconButtonTapTarget + spacing.s) * sideActionCount
+          : sizing.composerMinHeight,
     );
     final edgePositions = <CutoutEdge, int>{};
 
@@ -182,90 +184,84 @@ class ChatCutoutComposer extends StatelessWidget {
           );
         }).toList(),
         child: ConstrainedBox(
-          constraints: sideActionCount > 1
-              ? BoxConstraints(
-                  minHeight:
-                      (sizing.iconButtonTapTarget + spacing.s) *
-                      sideActionCount,
-                )
-              : BoxConstraints(minHeight: sizing.composerMinHeight),
-          child: Padding(
-            padding: padding,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (header != null) ...[
-                  Padding(
-                    padding: EdgeInsets.only(bottom: spacing.xxs),
-                    child: FocusTraversalOrder(
-                      order: const NumericFocusOrder(0),
-                      child: header!,
-                    ),
+          constraints: constraints,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header != null) ...[
+                Padding(
+                  padding: padding.copyWith(bottom: spacing.xxs),
+                  child: FocusTraversalOrder(
+                    order: const NumericFocusOrder(0),
+                    child: header!,
                   ),
-                  ShadSeparator.horizontal(
-                    thickness: context.borderSide.width,
-                    color: context.borderSide.color,
-                    margin: EdgeInsets.zero,
-                  ),
-                  SizedBox(height: spacing.s),
-                ],
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: Shortcuts(
-                    shortcuts: shortcuts,
-                    child: Actions(
-                      actions: actionsMap,
-                      child: Semantics(
-                        label: semanticsLabel ?? hintText,
-                        textField: true,
-                        child: AxiTextField(
-                          groupId: groupId,
-                          controller: controller,
-                          focusNode: focusNode,
-                          enabled: true,
-                          readOnly: !enabled,
-                          retainInputConnectionOnReadOnly: true,
-                          showCursor: enabled,
-                          enableInteractiveSelection: enabled,
-                          minLines: minLines,
-                          maxLines: maxLines,
-                          keyboardType: TextInputType.multiline,
-                          textInputAction: sendOnEnter
-                              ? TextInputAction.send
-                              : TextInputAction.newline,
-                          style: textStyle,
-                          strutStyle: textStrutStyle,
-                          cursorHeight: textStyle.fontSize,
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            disabledBorder: InputBorder.none,
-                            errorBorder: InputBorder.none,
-                            focusedErrorBorder: InputBorder.none,
-                            isCollapsed: true,
-                            contentPadding: EdgeInsets.zero,
-                            hintText: hintText,
-                            hintStyle: context.textTheme.muted.copyWith(
-                              color: colors.mutedForeground,
-                            ),
+                ),
+                ShadSeparator.horizontal(
+                  thickness: context.borderSide.width,
+                  color: context.borderSide.color,
+                  margin: padding.copyWith(top: 0, bottom: 0),
+                ),
+              ],
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: Shortcuts(
+                  shortcuts: shortcuts,
+                  child: Actions(
+                    actions: actionsMap,
+                    child: Semantics(
+                      label: semanticsLabel ?? hintText,
+                      textField: true,
+                      child: AxiTextField(
+                        groupId: groupId,
+                        controller: controller,
+                        focusNode: focusNode,
+                        enabled: true,
+                        readOnly: !enabled,
+                        retainInputConnectionOnReadOnly: true,
+                        showCursor: enabled,
+                        enableInteractiveSelection: enabled,
+                        minLines: minLines,
+                        maxLines: maxLines,
+                        minimumTapHeight: header == null
+                            ? constraints.minHeight
+                            : null,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: sendOnEnter
+                            ? TextInputAction.send
+                            : TextInputAction.newline,
+                        style: textStyle,
+                        strutStyle: textStrutStyle,
+                        cursorHeight: textStyle.fontSize,
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          isCollapsed: true,
+                          visualDensity: VisualDensity.standard,
+                          contentPadding: padding,
+                          hintText: hintText,
+                          hintStyle: context.textTheme.muted.copyWith(
+                            color: colors.mutedForeground,
                           ),
-                          onEditingComplete: sendOnEnter
-                              ? controller.clearComposing
-                              : null,
-                          onTapOutside: (_) {},
-                          onSubmitted: (_) {
-                            if (enabled && sendEnabled && sendOnEnter) onSend();
-                          },
                         ),
+                        onEditingComplete: sendOnEnter
+                            ? controller.clearComposing
+                            : null,
+                        onTapOutside: (_) {},
+                        onSubmitted: (_) {
+                          if (enabled && sendEnabled && sendOnEnter) onSend();
+                        },
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

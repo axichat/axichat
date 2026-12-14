@@ -193,6 +193,9 @@ class _CalendarWidgetState
   bool get focusedCriticalPathNoticeActive => widget.active;
 
   @override
+  bool get calendarKeyboardEnabled => widget.active;
+
+  @override
   void onCalendarDragSessionStarted() {
     final notifier = widget.bottomDragSession;
     if (notifier != null) {
@@ -340,6 +343,7 @@ class _CalendarWidgetState
       navigatorKey: _calendarNavigatorKey,
       modalAnchorKey: _calendarModalAnchorKey,
       enablePop: widget.surfacePopEnabled,
+      requestFocus: widget.active,
       operationNoticeSurfaceActive: widget.active,
       showCalendarSync: true,
       child: calendarBody,

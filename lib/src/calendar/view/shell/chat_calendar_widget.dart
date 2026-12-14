@@ -86,6 +86,9 @@ class _ChatCalendarWidgetState
   bool get quickAddOwnerActive => widget.active;
 
   @override
+  bool get calendarKeyboardEnabled => widget.active;
+
+  @override
   BuildContext get calendarModalContext {
     return _calendarModalAnchorKey.currentContext ??
         _calendarNavigatorKey.currentState?.overlay?.context ??
@@ -227,8 +230,9 @@ class _ChatCalendarWidgetState
         navigatorKey: _calendarNavigatorKey,
         modalAnchorKey: _calendarModalAnchorKey,
         enablePop: widget.surfacePopEnabled,
+        requestFocus: widget.active,
         operationNoticeSurfaceActive: widget.active,
-        child: calendarBody,
+        child: TickerMode(enabled: widget.active, child: calendarBody),
       ),
     );
   }

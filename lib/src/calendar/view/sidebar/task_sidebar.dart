@@ -575,11 +575,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             width: uiState.width,
             child: Stack(
               children: [
-                PositionedDirectional(
-                  start: 0,
-                  top: 0,
-                  bottom: 0,
-                  end: resizable ? handleWidth / 2 : 0,
+                Positioned.fill(
                   child: ColoredBox(
                     color: sidebarBackgroundColor,
                     child: BlocListener<B, CalendarState>(
@@ -1110,8 +1106,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ],
                             );
 
-                            return Scrollbar(
+                            return RawScrollbar(
                               controller: _scrollController,
+                              interactive: true,
+                              crossAxisMargin: resizable ? handleWidth : 0,
                               radius: const Radius.circular(
                                 calendarSidebarScrollbarRadius,
                               ),
@@ -1150,6 +1148,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                       minimumWidth: uiState.minWidth,
                       maximumWidth: uiState.maxWidth,
                       dividerColor: context.borderSide.color,
+                      dividerAlignment: AlignmentDirectional.centerEnd,
                       onChangeStart: _sidebarController.beginResize,
                       onWidthChanged: (width) => _sidebarController.adjustWidth(
                         width - _sidebarController.state.width,

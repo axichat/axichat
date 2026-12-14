@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -85,11 +86,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
       builder: (context, constraints) {
         final bool showPrimaryCollapseToggle =
             onPrimaryCollapsedChanged != null && showPrimary && showSecondary;
-        final dividerWidth = showPrimaryCollapseToggle
-            ? context.sizing.buttonHeightSm
-            : 0.0;
         final minimumSplitWidth =
-            dividerWidth +
             context.sizing.desktopPrimaryPaneMinWidth +
             context.sizing.desktopSecondaryPaneMinWidth;
         if (!allowSplitView ||
@@ -113,7 +110,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
         final bool collapsePrimary =
             showPrimaryCollapseToggle && primaryCollapsed;
         final BoxDecoration secondaryDividerDecoration = BoxDecoration(
-          border: Border(left: context.borderSide),
+          border: BorderDirectional(start: context.borderSide),
         );
         final primaryAlign =
             primaryAlignment ??
@@ -159,10 +156,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
           );
         }
         final availableWidth = constraints.maxWidth;
-        final paneSpace = availableWidth - dividerWidth;
         final maxPrimaryWidth = math.min(
           context.sizing.desktopPrimaryPaneMaxWidth,
-          paneSpace - context.sizing.desktopSecondaryPaneMinWidth,
+          availableWidth - context.sizing.desktopSecondaryPaneMinWidth,
         );
         final totalFlex = primaryFlex + secondaryFlex;
         final fraction =
@@ -188,7 +184,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             final primaryWidth = !showPrimary
                 ? 0.0
                 : !showSecondary
-                ? paneSpace
+                ? availableWidth
                 : expandedWidth * expansion;
             return ConstrainedBox(
               constraints: constraints,
@@ -211,26 +207,18 @@ class AxiAdaptiveLayout extends StatelessWidget {
                           ),
                         ),
                       ),
-                      SizedBox(
-                        width: dividerWidth,
-                        child: Center(
-                          child: SizedBox(
-                            width: context.borderSide.width,
-                            height: double.infinity,
-                            child: ColoredBox(color: context.borderSide.color),
-                          ),
-                        ),
-                      ),
                       Expanded(
                         child: DecoratedBox(
                           position: DecorationPosition.foreground,
                           decoration:
-                              showSecondaryDivider && !showPrimaryCollapseToggle
+                              showSecondaryDivider &&
+                                  !collapsePrimary &&
+                                  !showPaneResizer
                               ? secondaryDividerDecoration
                               : const BoxDecoration(),
                           child: _AnimatedPaneViewport(
                             visible: showSecondary,
-                            width: paneSpace - primaryWidth,
+                            width: availableWidth - primaryWidth,
                             minimumWidth:
                                 context.sizing.desktopSecondaryPaneMinWidth,
                             child: AxiAdaptivePane(
@@ -245,11 +233,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
                   ),
                   if (showPaneResizer)
                     PositionedDirectional(
-                      start:
-                          primaryWidth +
-                          (dividerWidth -
-                                  context.sizing.desktopPaneResizeHandleWidth) /
-                              2,
+                      start: primaryWidth,
                       top: 0,
                       bottom: 0,
                       width: context.sizing.desktopPaneResizeHandleWidth,
@@ -257,6 +241,8 @@ class AxiAdaptiveLayout extends StatelessWidget {
                         key: const ValueKey<String>(
                           'axi-adaptive-pane-resizer',
                         ),
+                        dividerColor: context.borderSide.color,
+                        dividerAlignment: AlignmentDirectional.centerStart,
                         currentWidth: primaryWidth,
                         availableWidth: availableWidth,
                         minimumWidth: context.sizing.desktopPrimaryPaneMinWidth,
@@ -269,17 +255,18 @@ class AxiAdaptiveLayout extends StatelessWidget {
                     ),
                   if (showPrimaryCollapseToggle)
                     PositionedDirectional(
-                      start: primaryWidth,
+                      start: math.max(
+                        0.0,
+                        primaryWidth - context.sizing.buttonHeightSm / 2,
+                      ),
                       top: 0,
                       bottom: 0,
-                      width: dividerWidth,
-                      child: Center(
-                        child: _AxiAdaptivePrimaryCollapseHandle(
-                          collapsed: collapsePrimary,
-                          collapseTooltip: primaryCollapseTooltip,
-                          expandTooltip: primaryExpandTooltip,
-                          onChanged: onPrimaryCollapsedChanged!,
-                        ),
+                      width: context.sizing.buttonHeightSm,
+                      child: _AxiAdaptivePrimaryCollapseHandle(
+                        collapsed: collapsePrimary,
+                        collapseTooltip: primaryCollapseTooltip,
+                        expandTooltip: primaryExpandTooltip,
+                        onChanged: onPrimaryCollapsedChanged!,
                       ),
                     ),
                 ],
@@ -303,7 +290,8 @@ class AxiAdaptivePaneResizer extends StatefulWidget {
     this.onChangeStart,
     this.onChangeEnd,
     this.supportedDevices,
-    this.dividerColor,
+    required this.dividerAlignment,
+    required this.dividerColor,
   });
 
   final double currentWidth;
@@ -312,7 +300,8 @@ class AxiAdaptivePaneResizer extends StatefulWidget {
   final double maximumWidth;
   final ValueChanged<double> onWidthChanged;
   final Set<PointerDeviceKind>? supportedDevices;
-  final Color? dividerColor;
+  final AlignmentDirectional dividerAlignment;
+  final Color dividerColor;
   final VoidCallback? onChangeStart;
   final VoidCallback? onChangeEnd;
 
@@ -454,13 +443,14 @@ class _AxiAdaptivePaneResizerState extends State<AxiAdaptivePaneResizer> {
                 color: Colors.transparent,
                 shape: RoundedSuperellipseBorder(borderRadius: context.radius),
                 child: Align(
-                  alignment: Alignment.center,
+                  alignment: widget.dividerAlignment,
                   child: SizedBox(
                     width: context.borderSide.width,
+                    height: double.infinity,
                     child: ColoredBox(
                       color: _hovered || focused
                           ? context.colorScheme.primary
-                          : widget.dividerColor ?? Colors.transparent,
+                          : widget.dividerColor,
                     ),
                   ),
                 ),
@@ -473,7 +463,7 @@ class _AxiAdaptivePaneResizerState extends State<AxiAdaptivePaneResizer> {
   }
 }
 
-class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
+class _AxiAdaptivePrimaryCollapseHandle extends StatefulWidget {
   const _AxiAdaptivePrimaryCollapseHandle({
     required this.collapsed,
     required this.onChanged,
@@ -487,20 +477,55 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
   final String? expandTooltip;
 
   @override
+  State<_AxiAdaptivePrimaryCollapseHandle> createState() =>
+      _AxiAdaptivePrimaryCollapseHandleState();
+}
+
+class _AxiAdaptivePrimaryCollapseHandleState
+    extends State<_AxiAdaptivePrimaryCollapseHandle> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
-    final tooltip = collapsed
-        ? expandTooltip ?? context.l10n.homeSplitExpandLeftPane
-        : collapseTooltip ?? context.l10n.homeSplitCollapseLeftPane;
-    return AxiIconButton.secondary(
-      iconData: collapsed == (Directionality.of(context) == TextDirection.ltr)
-          ? LucideIcons.chevronRight
-          : LucideIcons.chevronLeft,
-      tooltip: tooltip,
-      semanticLabel: tooltip,
-      iconSize: context.sizing.iconButtonIconSize,
-      buttonSize: context.sizing.buttonHeightSm,
-      tapTargetSize: context.sizing.buttonHeightSm,
-      onPressed: () => onChanged(!collapsed),
+    final tooltip = widget.collapsed
+        ? widget.expandTooltip ?? context.l10n.homeSplitExpandLeftPane
+        : widget.collapseTooltip ?? context.l10n.homeSplitCollapseLeftPane;
+    return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Center(
+        child: Focus(
+          canRequestFocus: false,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Visibility(
+            visible:
+                widget.collapsed ||
+                EnvScope.maybeOf(context)?.isDesktopPlatform != true ||
+                _hovered ||
+                _focused,
+            maintainSize: true,
+            maintainState: true,
+            maintainAnimation: true,
+            maintainFocusability: true,
+            maintainSemantics: true,
+            child: AxiIconButton.secondary(
+              iconData:
+                  widget.collapsed ==
+                      (Directionality.of(context) == TextDirection.ltr)
+                  ? LucideIcons.chevronRight
+                  : LucideIcons.chevronLeft,
+              tooltip: tooltip,
+              semanticLabel: tooltip,
+              iconSize: context.sizing.menuItemIconSize,
+              buttonSize: context.sizing.buttonHeightSm,
+              tapTargetSize: context.sizing.buttonHeightSm,
+              onPressed: () => widget.onChanged(!widget.collapsed),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

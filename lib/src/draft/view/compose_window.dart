@@ -232,8 +232,9 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
                         left: 0,
                         right: 0,
                         height: bodyHeight,
-                        child: Offstage(
-                          offstage: isMinimized,
+                        child: AxiPaneSlot(
+                          visible: !isMinimized,
+                          active: true,
                           child: Column(
                             children: [
                               if (state.windows.length > 1)
@@ -270,43 +271,30 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
                                   fit: StackFit.expand,
                                   children: [
                                     for (final tab in state.windows)
-                                      Offstage(
+                                      AxiPaneSlot(
                                         key: ValueKey(tab.id),
-                                        offstage: tab.id != entry.id,
-                                        child: TickerMode(
-                                          enabled:
+                                        visible: tab.id == entry.id,
+                                        active: !isMinimized,
+                                        child: FocusScope(
+                                          autofocus:
                                               !isMinimized &&
                                               tab.id == entry.id,
-                                          child: ExcludeFocus(
-                                            excluding:
-                                                isMinimized ||
-                                                tab.id != entry.id,
-                                            child: FocusScope(
-                                              autofocus:
-                                                  !isMinimized &&
-                                                  tab.id == entry.id,
-                                              child: _ComposeWindowBody(
-                                                id: tab.id,
-                                                active:
-                                                    !isMinimized &&
-                                                    tab.id == entry.id,
-                                                seed: tab.seed,
-                                                draftFormKey: _forms[tab.id]!,
-                                                onTitleChanged: (title) {
-                                                  if (mounted &&
-                                                      _forms.containsKey(
-                                                        tab.id,
-                                                      ) &&
-                                                      _titles[tab.id] !=
-                                                          title) {
-                                                    setState(
-                                                      () => _titles[tab.id] =
-                                                          title,
-                                                    );
-                                                  }
-                                                },
-                                              ),
-                                            ),
+                                          child: _ComposeWindowBody(
+                                            id: tab.id,
+                                            active:
+                                                !isMinimized &&
+                                                tab.id == entry.id,
+                                            seed: tab.seed,
+                                            draftFormKey: _forms[tab.id]!,
+                                            onTitleChanged: (title) {
+                                              if (mounted &&
+                                                  _forms.containsKey(tab.id) &&
+                                                  _titles[tab.id] != title) {
+                                                setState(
+                                                  () => _titles[tab.id] = title,
+                                                );
+                                              }
+                                            },
                                           ),
                                         ),
                                       ),

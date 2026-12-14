@@ -7,7 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_200.dart';
 
 class AxiRailDestination {
   const AxiRailDestination({
@@ -62,7 +62,7 @@ class AxiNavigationRail extends StatelessWidget {
     ).size.width.ceilToDouble();
     final compactWidth = math.max(
       sizing.navigationRailCollapsedWidth,
-      sizing.iconButtonIconSize +
+      sizing.menuItemIconSize +
           countWidth +
           spacing.s * 5 +
           context.borderSide.width,
@@ -105,9 +105,10 @@ class AxiNavigationRail extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: spacing.s),
       leading: Icon(
         collapsed
-            ? LucideIcons300.panelLeftOpen
-            : LucideIcons300.panelLeftClose,
-        size: sizing.iconButtonIconSize,
+            ? LucideIcons200.panelLeftOpen
+            : LucideIcons200.panelLeftClose,
+        size: sizing.menuItemIconSize,
+        color: compact ? null : colors.mutedForeground,
       ),
       onPressed: onToggleCollapse,
       child: title,
@@ -149,15 +150,14 @@ class AxiNavigationRail extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               primary: false,
+              padding: EdgeInsets.symmetric(vertical: spacing.xs),
               child: Column(
+                spacing: spacing.xs,
                 children: List.generate(destinations.length, (index) {
                   final destination = destinations[index];
                   final selected = showSelection && index == selectedIndex;
                   return Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.s,
-                      vertical: spacing.xs,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: spacing.s),
                     child: _AxiNavigationRailItem(
                       destination: destination,
                       selected: selected,
@@ -206,7 +206,11 @@ class _AxiNavigationRailItem extends StatelessWidget {
       textStyle: context.textTheme.small,
       child: Row(
         children: [
-          Icon(destination.icon, size: context.sizing.iconButtonIconSize),
+          Icon(
+            destination.icon,
+            size: context.sizing.menuItemIconSize,
+            color: collapsed ? null : context.colorScheme.mutedForeground,
+          ),
           SizedBox(width: spacing.s),
           Expanded(
             child: collapsed

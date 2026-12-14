@@ -85,6 +85,7 @@ class AxiTextField extends StatefulWidget {
     this.strutStyle,
     this.textAlign = TextAlign.start,
     this.textAlignVertical,
+    this.minimumTapHeight,
     this.textDirection,
     this.readOnly = false,
     this.retainInputConnectionOnReadOnly = false,
@@ -205,6 +206,8 @@ class AxiTextField extends StatefulWidget {
   final TextAlign textAlign;
 
   final TextAlignVertical? textAlignVertical;
+
+  final double? minimumTapHeight;
 
   final TextDirection? textDirection;
 
@@ -1517,6 +1520,12 @@ class _AxiTextFieldState extends State<AxiTextField>
           );
         },
         child: child,
+      );
+    }
+    if (widget.minimumTapHeight case final height?) {
+      child = ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: Center(heightFactor: 1, child: child),
       );
     }
     final MouseCursor effectiveMouseCursor =

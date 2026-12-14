@@ -311,7 +311,6 @@ class _ProfileBodyState extends State<_ProfileBody>
                     final sidebarSpace =
                         constraints.maxWidth -
                         sizing.profileWideSettingsMinWidth -
-                        spacing.l * 2 -
                         context.borderSide.width;
                     return _ProfileMainView(
                       sidebarWidth:
@@ -542,7 +541,7 @@ class _ProfileMainView extends StatelessWidget {
         key: settingsScrollKey,
         controller: settingsScrollController,
         padding: isWideLayout
-            ? EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.m)
+            ? EdgeInsets.symmetric(vertical: spacing.m)
             : EdgeInsets.zero,
         child: FocusTraversalGroup(
           child: Column(
