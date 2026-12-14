@@ -7605,6 +7605,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final isPrincipalAccount = sameBareAddress(accountJid, myJid);
     final resolvedChatType = chat.type;
+    final provesXmpp = _messageProvesDirectXmppCapability(
+      message,
+      resolvedChatType,
+    );
     final shouldSeedConversationIndex =
         isPrincipalAccount &&
         resolvedChatType == ChatType.chat &&
@@ -7665,7 +7669,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await db.saveFileMetadata(metadata);
             attachmentMetadata = metadata;
           }
-          if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
+          if (provesXmpp) {
             await db.markDirectChatXmppCapable(message.chatId);
           }
           final result = await db.saveMessage(
@@ -7733,14 +7737,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _seedConversationIndexForDirectChatCreation(message.chatId);
     }
     await _applyPendingOutboundMessageStatusesForChat(message.chatId);
-    if (_pendingSelfDisplayedMarkersByChat.isNotEmpty) {
+    final savedChat =
+        chat.defaultTransport.isEmail &&
+            provesXmpp &&
+            (_pendingSelfDisplayedMarkersByChat.isNotEmpty ||
+                _pendingMdsDisplayedByPeer.isNotEmpty)
+        ? await loadChat(message.chatId)
+        : chat;
+    if (savedChat != null && _pendingSelfDisplayedMarkersByChat.isNotEmpty) {
       await _applyPendingSelfDisplayedMarkersForChat(
-        chat,
+        savedChat,
         message.referenceIds,
       );
     }
     if (isPrincipalAccount) {
-      await _applyPendingMdsDisplayedForChat(chat);
+      if (savedChat != null) await _applyPendingMdsDisplayedForChat(savedChat);
       await _applyPendingInboundReactionsForMessage(message);
       await _applyPendingInboundPinMutationsForMessage(message);
     }
@@ -15046,6 +15057,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return updatedRows;
   }
 
+  bool _sharesEmailReadPosition(Chat chat) =>
+      chat.type == ChatType.chat &&
+      chat.defaultTransport.isXmpp &&
+      chat.isEmailBacked &&
+      !chat.isDetachedArchive &&
+      sameBareAddress(chat.accountJid, myJid);
+
   Future<XmppDisplayedThroughResult> markVisibleXmppMessagesDisplayed({
     required Iterable<Message> messages,
     required String chatId,
@@ -15067,7 +15085,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
     final peerJid = normalizedBareAddressValue(chat?.peerJid);
-    if (accountJid == null || peerJid == null) {
+    if (chat == null ||
+        chat.isDetachedArchive ||
+        chat.type != chatType ||
+        !chat.defaultTransport.isXmpp ||
+        accountJid == null ||
+        peerJid == null) {
       return const XmppDisplayedThroughResult(
         anchorId: null,
         updatedRows: 0,
@@ -15077,7 +15100,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chatType == ChatType.groupChat) {
       final stopwatch = Stopwatch()..start();
       final updatedRows = await _markMessagesDisplayedLocallyAndCount(
-        messages: _visibleIncomingXmppMessages(
+        messages: _visibleIncomingMessages(
           messages: messageList,
           chatId: normalizedChatId,
           chatType: chatType,
@@ -15107,7 +15130,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         markerStatus: XmppReadMarkerSyncStatus.skipped,
       );
     }
-    final anchor = await _newestVisibleIncomingXmppAnchor(
+    final mixed = _sharesEmailReadPosition(chat);
+    final anchor = await _newestVisibleIncomingAnchor(
+      includeEmailBacked: mixed,
       messages: messageList,
       chatId: normalizedChatId,
       chatType: chatType,
@@ -15123,7 +15148,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     final anchorId = anchor.stanzaID;
-    final markerId = anchor.markerId(isGroupChat: false);
     if (markerPolicy == XmppDisplayedMarkerPolicy.defer) {
       SafeLogging.profileTrace(
         'chat.xmppDisplayedThrough',
@@ -15145,6 +15169,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     final stopwatch = Stopwatch()..start();
+    String? markerId;
+    if (markerPolicy == XmppDisplayedMarkerPolicy.sendOrQueue) {
+      final marker = anchor.isEmailBacked
+          ? await _dbOpReturning<XmppDatabase, Message?>(
+              (db) => db.getUnreadXmppThrough(
+                chatId: normalizedChatId,
+                peerJid: peerJid,
+                stanzaId: anchorId,
+              ),
+            )
+          : anchor;
+      if (marker != null &&
+          marker.countsTowardUnread(
+            accountJid: accountJid,
+            peerJid: peerJid,
+            isGroupChat: false,
+            myOccupantJid: null,
+          )) {
+        markerId = marker.markerId(isGroupChat: false);
+      }
+    }
     final updatedRows = await _dbOpReturning<XmppDatabase, int>((db) {
       return db.markMessagesStatusThrough(
         messageId: anchorId,
@@ -15153,7 +15198,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         acked: true,
         received: true,
         displayed: true,
-        includeEmailBacked: false,
+        includeEmailBacked: mixed,
       );
     });
     if (updatedRows > 0) {
@@ -15165,10 +15210,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
       }
     }
-    final markerStatus =
-        updatedRows > 0 &&
-            markerId != null &&
-            markerPolicy == XmppDisplayedMarkerPolicy.sendOrQueue
+    final markerStatus = updatedRows > 0 && markerId != null
         ? await _sendReadMarkerForDisplayedThrough(
             chatId: normalizedChatId,
             stanzaId: markerId,
@@ -15359,7 +15401,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             chatId: chat.chatId,
             senderJid: peerJid,
             displayed: true,
-            includeEmailBacked: false,
+            includeEmailBacked: _sharesEmailReadPosition(chat),
           );
           await db.upsertMdsDisplayedCursor(
             chatId: chat.chatId,
@@ -15594,7 +15636,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<Message?> _newestVisibleIncomingXmppAnchor({
+  Future<Message?> _newestVisibleIncomingAnchor({
+    required bool includeEmailBacked,
     required Iterable<Message> messages,
     required String chatId,
     required ChatType chatType,
@@ -15602,7 +15645,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String peerJid,
     required String? myOccupantJid,
   }) async {
-    final candidates = _visibleIncomingXmppMessages(
+    final candidates = _visibleIncomingMessages(
+      includeEmailBacked: includeEmailBacked,
       messages: messages,
       chatId: chatId,
       chatType: chatType,
@@ -15614,15 +15658,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     return _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getNewestChatMessageByReferenceIds(
+      (db) => db.getNewestIncomingReadTarget(
         chatId: chatId,
-        referenceIds: candidates.expand((message) => message.referenceIds),
-        includeEmailBacked: false,
+        peerJid: peerJid,
+        stanzaIds: candidates.map((message) => message.stanzaID),
+        includeEmailBacked: includeEmailBacked,
       ),
     );
   }
 
-  Iterable<Message> _visibleIncomingXmppMessages({
+  Iterable<Message> _visibleIncomingMessages({
+    bool includeEmailBacked = false,
     required Iterable<Message> messages,
     required String chatId,
     required ChatType chatType,
@@ -15632,7 +15678,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) sync* {
     for (final message in messages) {
       if (message.trimmedStanzaId == null ||
-          message.isEmailBacked ||
+          (!includeEmailBacked && message.isEmailBacked) ||
           message.chatId != chatId ||
           !message.countsTowardUnread(
             accountJid: accountJid,
@@ -17548,12 +17594,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           chatId: chat.chatId,
           senderJid: peerJid,
         );
-        if (target == null) return false;
+        if (target == null || target.isEmailBacked) return false;
         await db.markMessagesStatusThrough(
           messageId: target.stanzaID,
           chatId: chat.chatId,
           senderJid: peerJid,
           displayed: true,
+          includeEmailBacked: _sharesEmailReadPosition(chat),
         );
         return true;
       });

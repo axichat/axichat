@@ -579,10 +579,17 @@ abstract interface class XmppDatabase implements Database {
     required String rightMessageId,
   });
 
-  Future<Message?> getNewestChatMessageByReferenceIds({
+  Future<Message?> getNewestIncomingReadTarget({
     required String chatId,
-    required Iterable<String> referenceIds,
-    bool includeEmailBacked = true,
+    required String peerJid,
+    required Iterable<String> stanzaIds,
+    required bool includeEmailBacked,
+  });
+
+  Future<Message?> getUnreadXmppThrough({
+    required String chatId,
+    required String peerJid,
+    required String stanzaId,
   });
 
   Future<Message?> getMessageByDeltaId(
@@ -5234,32 +5241,53 @@ ${_timelineOrderSql(messages, newestFirst: false)}
   }
 
   @override
-  Future<Message?> getNewestChatMessageByReferenceIds({
+  Future<Message?> getNewestIncomingReadTarget({
     required String chatId,
-    required Iterable<String> referenceIds,
-    bool includeEmailBacked = true,
+    required String peerJid,
+    required Iterable<String> stanzaIds,
+    required bool includeEmailBacked,
   }) {
-    final normalizedChatJid = chatId.trim();
-    final ids = referenceIds
-        .map((id) => id.trim())
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .toList(growable: false);
-    if (normalizedChatJid.isEmpty || ids.isEmpty) {
-      return Future<Message?>.value();
-    }
     final query = select(messages)
       ..where(
-        (tbl) =>
-            tbl.chatId.equals(normalizedChatJid) &
-            (tbl.stanzaID.isIn(ids) |
-                tbl.originID.isIn(ids) |
-                tbl.mucStanzaId.isIn(ids)),
+        (row) =>
+            row.chatId.equals(chatId) &
+            _messageSenderPredicate(row, peerJid) &
+            row.stanzaID.isIn(stanzaIds),
       );
     if (!includeEmailBacked) {
-      query.where((tbl) => tbl.deltaChatId.isNull() & tbl.deltaMsgId.isNull());
+      query.where((row) => row.deltaChatId.isNull() & row.deltaMsgId.isNull());
     }
     query
+      ..orderBy(_timelineMessageOrdering(newestFirst: true))
+      ..limit(1);
+    return query.getSingleOrNull();
+  }
+
+  @override
+  Future<Message?> getUnreadXmppThrough({
+    required String chatId,
+    required String peerJid,
+    required String stanzaId,
+  }) {
+    final target = alias(messages, 'target');
+    final through = selectOnly(target)
+      ..addColumns([target.rowId])
+      ..where(
+        target.chatId.equals(chatId) &
+            target.stanzaID.equals(stanzaId) &
+            CustomExpression<bool>(_throughTargetMessageSql),
+      );
+    final query = select(messages)
+      ..where(
+        (row) =>
+            row.chatId.equals(chatId) &
+            _messageSenderPredicate(row, peerJid) &
+            row.deltaChatId.isNull() &
+            row.deltaMsgId.isNull() &
+            row.pseudoMessageType.isNull() &
+            row.displayed.equals(false) &
+            existsQuery(through),
+      )
       ..orderBy(_timelineMessageOrdering(newestFirst: true))
       ..limit(1);
     return query.getSingleOrNull();
@@ -7879,8 +7907,8 @@ LIMIT 1
     final updatedRows = await customUpdate(
       '''
 UPDATE messages
-SET acked = CASE WHEN ? = 1 THEN 1 ELSE acked END,
-    received = CASE WHEN ? = 1 THEN 1 ELSE received END,
+SET acked = CASE WHEN ? = 1 AND delta_chat_id IS NULL AND delta_msg_id IS NULL THEN 1 ELSE acked END,
+    received = CASE WHEN ? = 1 AND delta_chat_id IS NULL AND delta_msg_id IS NULL THEN 1 ELSE received END,
     displayed = CASE WHEN ? = 1 THEN 1 ELSE displayed END
 WHERE chat_jid = ?
   AND LOWER(sender_jid) = LOWER(?)
@@ -7893,19 +7921,15 @@ WHERE chat_jid = ?
     OR (delta_chat_id IS NULL AND delta_msg_id IS NULL)
   )
   AND (
-    (? = 1 AND acked = 0)
-    OR (? = 1 AND received = 0)
+    (delta_chat_id IS NULL AND delta_msg_id IS NULL AND
+      ((? = 1 AND acked = 0) OR (? = 1 AND received = 0)))
     OR (? = 1 AND displayed = 0)
   )
   AND EXISTS (
     SELECT 1
     FROM messages target
     WHERE target.chat_jid = ?
-      AND (
-        target.stanza_i_d = ?
-        OR target.origin_i_d = ?
-        OR target.muc_stanza_id = ?
-      )
+      AND target.stanza_i_d = ?
       AND (
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
@@ -7924,8 +7948,6 @@ WHERE chat_jid = ?
         Variable<int>(receivedFlag),
         Variable<int>(displayedFlag),
         Variable<String>(normalizedChatJid),
-        Variable<String>(normalizedMessageId),
-        Variable<String>(normalizedMessageId),
         Variable<String>(normalizedMessageId),
         Variable<int>(includeEmailBacked ? 1 : 0),
       ],
@@ -7967,11 +7989,7 @@ WHERE chat_jid = ?
     SELECT 1
     FROM messages target
     WHERE target.chat_jid = ?
-      AND (
-        target.stanza_i_d = ?
-        OR target.origin_i_d = ?
-        OR target.muc_stanza_id = ?
-      )
+      AND target.stanza_i_d = ?
       AND (
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
@@ -7986,8 +8004,6 @@ WHERE chat_jid = ?
         Variable<int>(MessageError.notDelivered.index),
         Variable<int>(includeEmailBacked ? 1 : 0),
         Variable<String>(chatId),
-        Variable<String>(messageId),
-        Variable<String>(messageId),
         Variable<String>(messageId),
         Variable<int>(includeEmailBacked ? 1 : 0),
       ],

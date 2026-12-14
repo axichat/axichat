@@ -1044,37 +1044,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final thresholdVisibleItems = scopedItems
           .where((message) => thresholdMessageIds.contains(message.stanzaID))
           .toList(growable: false);
-      final thresholdOrderByMessageId = <String, int>{};
-      var thresholdOrder = 0;
-      for (final messageId in thresholdMessageIds) {
-        thresholdOrderByMessageId[messageId] = thresholdOrder;
-        thresholdOrder += 1;
-      }
       thresholdVisibleCount = thresholdVisibleItems.length;
       final thresholdVisibleUnreadCandidates = unreadCandidates
           .where((message) => thresholdMessageIds.contains(message.stanzaID))
           .toList(growable: false);
       thresholdUnreadCount = thresholdVisibleUnreadCandidates.length;
-      final xmppVisibleCandidates = chat.defaultTransport.isEmail
-          ? const <Message>[]
-          : (thresholdVisibleUnreadCandidates
-                .where((message) => !message.isEmailBacked)
-                .toList(growable: false)
-              ..sort(
-                (left, right) => _compareMessagesByThresholdOrder(
-                  left,
-                  right,
-                  thresholdOrderByMessageId,
-                ),
-              ));
       final shouldSendChatReadReceipts =
           !chat.isMessageRequest &&
           (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
-      if (_xmppAllowedForChat(chat) && xmppVisibleCandidates.isNotEmpty) {
-        xmppVisibleCount = xmppVisibleCandidates.length;
+      if (_xmppAllowedForChat(chat) &&
+          thresholdVisibleUnreadCandidates.isNotEmpty) {
+        xmppVisibleCount = thresholdVisibleUnreadCandidates
+            .where((m) => !m.isEmailBacked)
+            .length;
         final xmppResult = await _messageService
             .markVisibleXmppMessagesDisplayed(
-              messages: xmppVisibleCandidates,
+              messages: thresholdVisibleUnreadCandidates,
               chatId: chat.chatId,
               chatType: chat.type,
               markerPolicy: _xmppDisplayedMarkerPolicy(
@@ -1207,24 +1192,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return true;
     }
     return false;
-  }
-
-  int _compareMessagesByThresholdOrder(
-    Message left,
-    Message right,
-    Map<String, int> thresholdOrderByMessageId,
-  ) {
-    final leftOrder = thresholdOrderByMessageId[left.stanzaID];
-    final rightOrder = thresholdOrderByMessageId[right.stanzaID];
-    if (leftOrder != null && rightOrder != null) {
-      final compared = leftOrder.compareTo(rightOrder);
-      if (compared != 0) return compared;
-    } else if (leftOrder == null && rightOrder != null) {
-      return 1;
-    } else if (leftOrder != null) {
-      return -1;
-    }
-    return left.stanzaID.compareTo(right.stanzaID);
   }
 
   Future<List<Message>> _emailCandidatesWithRfcSiblings(
