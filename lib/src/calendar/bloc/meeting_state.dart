@@ -167,6 +167,56 @@ final class MeetingActionState extends Equatable {
   ];
 }
 
+final class _MeetingSources {
+  _MeetingSources(List<MeetingDetails> meetings) {
+    for (final meeting in meetings) {
+      for (final message in meeting.messages) {
+        final chatId = message.source.chatId;
+        final accountId = message.key.deltaAccountId;
+        final messageId = message.sourceMessageId;
+        final attachmentId = message.attachment.id;
+        final chat = mailboxes.putIfAbsent(chatId, () => {});
+        chat[(
+              accountId: accountId,
+              messageId: messageId,
+              attachmentId: attachmentId,
+            )] =
+            message.localAccountAddress;
+        final key = (
+          chatId: chatId,
+          accountId: accountId,
+          messageId: messageId,
+          attachmentId: attachmentId,
+        );
+        matches.putIfAbsent(key, () => []).add((
+          meeting: meeting,
+          message: message,
+        ));
+      }
+    }
+    mailboxes.updateAll((_, entries) => Map.unmodifiable(entries));
+    matches.updateAll((_, entries) {
+      if (entries.length > 1) {
+        entries.sort(
+          (a, b) => b.message.receivedAt.compareTo(a.message.receivedAt),
+        );
+      }
+      return List.unmodifiable(entries);
+    });
+  }
+
+  final mailboxes =
+      <
+        String,
+        Map<({int accountId, String messageId, String attachmentId}), String>
+      >{};
+  final matches =
+      <
+        ({String chatId, int accountId, String messageId, String attachmentId}),
+        List<({MeetingDetails meeting, MeetingMessage message})>
+      >{};
+}
+
 final class MeetingState extends Equatable {
   const MeetingState({
     this.schedulingEnabled = false,
@@ -196,47 +246,15 @@ final class MeetingState extends Equatable {
   final Map<String, ReminderPreferences> pendingReminderPreferences;
   final Map<String, int> pendingReminderSaves;
 
-  static final _attachmentMailboxes =
-      Expando<
-        Map<
-          String,
-          Map<({int accountId, String messageId, String attachmentId}), String>
-        >
-      >();
+  static final _sourcesByHistory = Expando<_MeetingSources>();
+
+  _MeetingSources get _sources =>
+      _sourcesByHistory[allMeetings] ??= _MeetingSources(allMeetings);
 
   Map<({int accountId, String messageId, String attachmentId}), String>
   attachmentMailboxesForChat(String? chatId) {
     if (chatId == null) return const {};
-    if (_attachmentMailboxes[allMeetings] case final cached?) {
-      return cached[chatId] ?? const {};
-    }
-    final byChat =
-        <
-          String,
-          Map<({int accountId, String messageId, String attachmentId}), String>
-        >{};
-    for (final meeting in allMeetings) {
-      for (final message in meeting.messages) {
-        final entries = byChat.putIfAbsent(message.source.chatId, () => {});
-        entries[(
-              accountId: message.key.deltaAccountId,
-              messageId: message.sourceMessageId,
-              attachmentId: message.attachment.id,
-            )] =
-            message.localAccountAddress;
-      }
-    }
-    final index = byChat.map(
-      (chat, entries) => MapEntry(
-        chat,
-        Map<
-          ({int accountId, String messageId, String attachmentId}),
-          String
-        >.unmodifiable(entries),
-      ),
-    );
-    _attachmentMailboxes[allMeetings] = index;
-    return index[chatId] ?? const {};
+    return _sources.mailboxes[chatId] ?? const {};
   }
 
   bool get hasConfiguredAccount => accounts.isNotEmpty;
@@ -277,23 +295,13 @@ final class MeetingState extends Equatable {
     required String messageId,
     required String attachmentId,
   }) {
-    final List<({MeetingDetails meeting, MeetingMessage message})> matches =
-        <({MeetingDetails meeting, MeetingMessage message})>[];
-    for (final MeetingDetails meeting in allMeetings) {
-      for (final MeetingMessage message in meeting.messages) {
-        if (message.source.chatId == chatId &&
-            message.source.deltaAccountId == deltaAccountId &&
-            message.sourceMessageId == messageId &&
-            message.attachment.id == attachmentId) {
-          matches.add((meeting: meeting, message: message));
-        }
-      }
-    }
-    matches.sort(
-      (first, second) =>
-          second.message.receivedAt.compareTo(first.message.receivedAt),
-    );
-    return List.unmodifiable(matches);
+    return _sources.matches[(
+          chatId: chatId,
+          accountId: deltaAccountId,
+          messageId: messageId,
+          attachmentId: attachmentId,
+        )] ??
+        const [];
   }
 
   MeetingState copyWith({
