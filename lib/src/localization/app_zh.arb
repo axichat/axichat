@@ -4559,7 +4559,7 @@
   "draftHistoryRetry": "重试加载较早的草稿",
   "draftSentStatusNotSynced": "无法同步发送状态",
   "folderLoadingMore": "正在加载更多消息…",
-  "folderRetryLoad": "重试加载消息",
+  "folderSearchOlder": "搜索更早的消息",
   "chatMessageNoTextPreview": "无文本预览",
   "historyEmailTitle": "邮件历史",
   "historyOlderAvailable": "还有更多历史记录",

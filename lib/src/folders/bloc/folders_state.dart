@@ -89,6 +89,7 @@ class FoldersState extends Equatable {
     required this.contactFolderRules,
     this.unreadByFolder = const <String, int>{},
     required this.items,
+    this.canRefreshItems = false,
     this.hasMoreItems = false,
     this.hasMoreLocalItems = false,
     this.serverHistoryChecked = false,
@@ -113,6 +114,7 @@ class FoldersState extends Equatable {
   final Map<String, String> contactFolderRules;
   final Map<String, int> unreadByFolder;
   final List<FolderMessageItem>? items;
+  final bool canRefreshItems;
   final bool hasMoreItems;
   final bool hasMoreLocalItems;
   final bool serverHistoryChecked;
@@ -220,6 +222,7 @@ class FoldersState extends Equatable {
     Map<String, int>? unreadByFolder,
     List<FolderMessageItem>? items,
     bool clearItems = false,
+    bool? canRefreshItems,
     bool? hasMoreItems,
     bool? hasMoreLocalItems,
     bool? serverHistoryChecked,
@@ -249,6 +252,7 @@ class FoldersState extends Equatable {
       contactFolderRules: contactFolderRules ?? this.contactFolderRules,
       unreadByFolder: unreadByFolder ?? this.unreadByFolder,
       items: clearItems ? null : items ?? this.items,
+      canRefreshItems: canRefreshItems ?? this.canRefreshItems,
       hasMoreItems: hasMoreItems ?? this.hasMoreItems,
       hasMoreLocalItems: hasMoreLocalItems ?? this.hasMoreLocalItems,
       serverHistoryChecked: serverHistoryChecked ?? this.serverHistoryChecked,
@@ -281,6 +285,7 @@ class FoldersState extends Equatable {
     contactFolderRules,
     unreadByFolder,
     items,
+    canRefreshItems,
     hasMoreItems,
     hasMoreLocalItems,
     serverHistoryChecked,

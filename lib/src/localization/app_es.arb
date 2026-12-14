@@ -4559,7 +4559,7 @@
   "draftHistoryRetry": "Volver a cargar borradores anteriores",
   "draftSentStatusNotSynced": "No se pudo sincronizar el estado de envío",
   "folderLoadingMore": "Cargando más mensajes…",
-  "folderRetryLoad": "Volver a cargar mensajes",
+  "folderSearchOlder": "Buscar en mensajes anteriores",
   "chatMessageNoTextPreview": "Sin vista previa de texto",
   "historyEmailTitle": "Historial de correo",
   "historyOlderAvailable": "Hay más historial disponible",

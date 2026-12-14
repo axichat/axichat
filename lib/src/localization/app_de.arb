@@ -4559,7 +4559,7 @@
   "draftHistoryRetry": "Ältere Entwürfe erneut laden",
   "draftSentStatusNotSynced": "Sendestatus konnte nicht synchronisiert werden",
   "folderLoadingMore": "Weitere Nachrichten werden geladen…",
-  "folderRetryLoad": "Nachrichten erneut laden",
+  "folderSearchOlder": "Ältere Nachrichten durchsuchen",
   "chatMessageNoTextPreview": "Keine Textvorschau",
   "historyEmailTitle": "E-Mail-Verlauf",
   "historyOlderAvailable": "Weiterer Verlauf verfügbar",

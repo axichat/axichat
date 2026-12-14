@@ -376,7 +376,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
               : EnvScope.of(context).isDesktopPlatform
               ? _HomeListPane(tab: widget.tab, actions: widget.tab.fab)
               : Scaffold(
-                  body: _NexusPullToRefresh(
+                  body: AxiPullToRefresh(
                     onRefresh: _refresh,
                     child: widget.tab.body,
                   ),
@@ -890,110 +890,8 @@ class _NexusHomeRefreshState extends State<_NexusHomeRefresh> {
     listenWhen: (previous, current) =>
         previous.refreshStatus != current.refreshStatus,
     listener: (context, state) => _handleRefreshStatusChanged(state),
-    child: _NexusPullToRefresh(onRefresh: _handleRefresh, child: widget.child),
+    child: AxiPullToRefresh(onRefresh: _handleRefresh, child: widget.child),
   );
-}
-
-class _NexusPullToRefresh extends StatelessWidget {
-  const _NexusPullToRefresh({required this.onRefresh, required this.child});
-
-  final Future<void> Function() onRefresh;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final refreshSpinnerExtent = sizing.buttonHeightLg + spacing.s;
-    final refreshSpinnerDiameter =
-        sizing.progressIndicatorSize - sizing.progressIndicatorStrokeWidth;
-    final refreshOffsetToArmed = spacing.xxl;
-    final refreshRevealThreshold = context.motion.tapHoverAlpha;
-    final refreshIndicatorPadding = spacing.m;
-    return CustomRefreshIndicator(
-      onRefresh: onRefresh,
-      offsetToArmed: refreshOffsetToArmed,
-      triggerMode: IndicatorTriggerMode.anywhere,
-      notificationPredicate: (notification) =>
-          notification.metrics.axis == Axis.vertical,
-      leadingScrollIndicatorVisible: true,
-      builder: (context, child, controller) {
-        final clamped = controller.value.clamp(0.0, 1.0).toDouble();
-        final isLeadingPull = controller.hasEdge && controller.edge!.isLeading;
-        final isActive =
-            controller.isLoading || (isLeadingPull && !controller.state.isIdle);
-        final isRevealed = isActive && (controller.isLoading || clamped > 0.0);
-        final revealFactor = isRevealed
-            ? (controller.isLoading ? 1.0 : clamped)
-            : 0.0;
-
-        final revealedExtent = refreshSpinnerExtent * revealFactor;
-        final isArmed = controller.state.isArmed;
-        final showIndicator =
-            isLeadingPull &&
-            (controller.isLoading || clamped > refreshRevealThreshold);
-        final indicatorContent = !showIndicator
-            ? const SizedBox.shrink()
-            : controller.isLoading
-            ? AxiProgressIndicator(
-                color: context.colorScheme.primary,
-                diameter: refreshSpinnerDiameter,
-              )
-            : AnimatedRotation(
-                turns: isArmed ? 0.5 : 0.0,
-                duration: baseAnimationDuration,
-                curve: Curves.easeOutCubic,
-                child: Icon(
-                  LucideIcons.arrowDown,
-                  size: sizing.iconButtonIconSize,
-                  color: context.colorScheme.primary,
-                ),
-              );
-
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: ClipRect(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    heightFactor: revealFactor,
-                    child: SizedBox(
-                      height: refreshSpinnerExtent,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: context.colorScheme.card,
-                          border: Border(bottom: context.borderSide),
-                        ),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              bottom: refreshIndicatorPadding,
-                            ),
-                            child: SizedBox.square(
-                              dimension: sizing.iconButtonIconSize,
-                              child: Center(child: indicatorContent),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(top: revealedExtent, child: child),
-          ],
-        );
-      },
-      child: child,
-    );
-  }
 }
 
 ConnectionState _xmppStateForHome(

@@ -18976,11 +18976,11 @@ abstract class AppLocalizations {
   /// **'Loading more messages…'**
   String get folderLoadingMore;
 
-  /// No description provided for @folderRetryLoad.
+  /// No description provided for @folderSearchOlder.
   ///
   /// In en, this message translates to:
-  /// **'Retry loading messages'**
-  String get folderRetryLoad;
+  /// **'Search older'**
+  String get folderSearchOlder;
 
   /// No description provided for @chatMessageNoTextPreview.
   ///

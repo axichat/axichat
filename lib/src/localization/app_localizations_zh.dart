@@ -10474,7 +10474,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get folderLoadingMore => '正在加载更多消息…';
 
   @override
-  String get folderRetryLoad => '重试加载消息';
+  String get folderSearchOlder => '搜索更早的消息';
 
   @override
   String get chatMessageNoTextPreview => '无文本预览';
@@ -20995,7 +20995,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get folderLoadingMore => '正在載入更多訊息…';
 
   @override
-  String get folderRetryLoad => '重試載入訊息';
+  String get folderSearchOlder => '搜尋較早的訊息';
 
   @override
   String get chatMessageNoTextPreview => '沒有文字預覽';

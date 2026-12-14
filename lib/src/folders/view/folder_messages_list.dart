@@ -12,9 +12,62 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart'
+    show XmppException, XmppDisconnectedException;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+class FolderPullToRefresh extends StatelessWidget {
+  const FolderPullToRefresh({
+    super.key,
+    this.overview = false,
+    required this.child,
+  });
+
+  final bool overview;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AxiPullToRefresh(
+    enabled:
+        overview ||
+        context.select(
+          (FoldersCubit cubit) =>
+              cubit.state.chatId == null || cubit.state.canRefreshItems,
+        ),
+    onRefresh: () => _refresh(context),
+    child: child,
+  );
+
+  Future<void> _refresh(BuildContext context) async {
+    try {
+      if (overview) {
+        await context.read<FoldersCubit>().refreshFolders();
+      } else {
+        await context.read<FoldersCubit>().refreshItems();
+      }
+    } on XmppException catch (error) {
+      if (!context.mounted) return;
+      final l10n = context.l10n;
+      final message = error is XmppDisconnectedException
+          ? l10n.connectivityStatusNotConnected
+          : l10n.chatsRefreshFailed;
+      final feedback = '${l10n.homeTabFolders} · $message';
+      final toaster = ShadToaster.maybeOf(context);
+      if (toaster != null) {
+        toaster.show(FeedbackToast.error(message: feedback));
+        return;
+      }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        AxiSnackBar(
+          content: Text(feedback),
+          duration: context.motion.longSnackBarDuration,
+        ),
+      );
+    }
+  }
+}
 
 class FolderMessagesList extends StatefulWidget {
   const FolderMessagesList({
@@ -88,7 +141,16 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
           ),
         );
       },
-      child: BlocBuilder<FoldersCubit, FoldersState>(
+      child: BlocConsumer<FoldersCubit, FoldersState>(
+        listenWhen: (previous, current) =>
+            !previous.canRefreshItems &&
+            current.canRefreshItems &&
+            !current.itemsFailed,
+        listener: (context, state) {
+          if (_isActive()) {
+            context.read<FoldersCubit>().openItems(active: _isActive);
+          }
+        },
         builder: (context, state) {
           final items = state.items;
           final restoring =
@@ -105,6 +167,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                   ),
                 )
               : AxiCollectionListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   scrollStorageKey: const PageStorageKey(
                     'folder-messages-scroll',
                   ),
@@ -112,7 +175,6 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                       _visible &&
                           state.hasMoreItems &&
                           !state.itemsLoading &&
-                          !state.itemsFailed &&
                           canPage
                       ? () => context.read<FoldersCubit>().loadMoreItems(
                           automatic: true,
@@ -147,6 +209,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                                   !state.itemsFailed &&
                                   !manualPage),
                           failed: failed,
+                          search: manualPage && !failed,
                           exhausted:
                               !restoring &&
                               !state.hasMoreItems &&
@@ -191,7 +254,8 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                     );
                   },
                 );
-          if (!widget.showRecipientFilter) return list;
+          final messages = FolderPullToRefresh(child: list);
+          if (!widget.showRecipientFilter) return messages;
           return EmailRecipientSearch(
             filter: widget.recipientFilter,
             sender: widget.senderFilter,
@@ -218,7 +282,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                 ),
               );
             },
-            child: list,
+            child: messages,
           );
         },
       ),
@@ -262,12 +326,14 @@ class _FolderHistoryFooter extends StatelessWidget {
   const _FolderHistoryFooter({
     required this.loading,
     required this.failed,
+    required this.search,
     required this.exhausted,
     required this.onLoad,
   });
 
   final bool loading;
   final bool failed;
+  final bool search;
   final bool exhausted;
   final VoidCallback onLoad;
 
@@ -294,6 +360,8 @@ class _FolderHistoryFooter extends StatelessWidget {
             child: Text(
               loading
                   ? context.l10n.folderLoadingMore
+                  : search
+                  ? context.l10n.folderSearchOlder
                   : context.l10n.folderLoadMore,
             ),
           ),

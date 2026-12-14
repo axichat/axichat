@@ -4936,7 +4936,7 @@
   "draftHistoryRetry": "Retry loading older drafts",
   "draftSentStatusNotSynced": "Sent status couldn’t sync",
   "folderLoadingMore": "Loading more messages…",
-  "folderRetryLoad": "Retry loading messages",
+  "folderSearchOlder": "Search older",
   "chatMessageNoTextPreview": "No text preview",
   "historyEmailTitle": "Email history",
   "historyOlderAvailable": "More history available",

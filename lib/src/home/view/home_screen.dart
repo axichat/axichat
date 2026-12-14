@@ -78,7 +78,6 @@ import 'package:axichat/src/storage/database.dart' as db;
 import 'package:axichat/src/storage/models.dart' as m;
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart' hide ConnectionState;
@@ -645,30 +644,6 @@ class _FolderContent extends StatelessWidget {
 class _FoldersOverviewPage extends StatelessWidget {
   const _FoldersOverviewPage();
 
-  Future<void> _refresh(BuildContext context) async {
-    try {
-      await context.read<FoldersCubit>().refreshFolders();
-    } on XmppException catch (error) {
-      if (!context.mounted) return;
-      final l10n = context.l10n;
-      final message = error is XmppDisconnectedException
-          ? l10n.connectivityStatusNotConnected
-          : l10n.chatsRefreshFailed;
-      final feedback = '${l10n.homeTabFolders} · $message';
-      final toaster = ShadToaster.maybeOf(context);
-      if (toaster != null) {
-        toaster.show(FeedbackToast.error(message: feedback));
-        return;
-      }
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        AxiSnackBar(
-          content: Text(feedback),
-          duration: context.motion.longSnackBarDuration,
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_HomeShellScope.maybeOf(context) == null) {
@@ -692,8 +667,8 @@ class _FoldersOverviewPage extends StatelessWidget {
         .toList(growable: false);
     return ColoredBox(
       color: context.colorScheme.background,
-      child: _NexusPullToRefresh(
-        onRefresh: () => _refresh(context),
+      child: FolderPullToRefresh(
+        overview: true,
         child: ListView(
           key: const PageStorageKey('folders-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),

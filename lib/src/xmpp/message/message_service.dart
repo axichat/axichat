@@ -19,6 +19,8 @@ final class DraftSendCheckpoint {
 
 enum DraftHistoryLoadResult { more, exhausted, failed }
 
+enum FolderHistoryRequest { recent, older, resumeImport }
+
 enum DraftRefreshResult { refreshed, incomplete, unavailable, offline, failed }
 
 final class _DraftSnapshotResult {
@@ -5072,7 +5074,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> loadMessageCollectionPage({
     required String collectionId,
     String? chatId,
-    bool retryImport = false,
+    FolderHistoryRequest request = FolderHistoryRequest.older,
     String query = '',
     int? visibleCount,
     bool Function()? isCurrent,
@@ -5112,8 +5114,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       requireCurrent();
     }
+    if (isCurrent?.call() == false) return;
     if (folderImportStatus.isNone ||
-        (retryImport && folderImportStatus.isFailure)) {
+        (request == FolderHistoryRequest.resumeImport &&
+            folderImportStatus.isFailure)) {
       _folderImportSession = session;
       _folderImportStatus = RequestStatus.loading;
       folderPagingRevision.value++;
@@ -5133,13 +5137,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
       }, operationName: 'MessageService.importLegacyFolderReferences');
     }
-    if (retryImport) return;
+    if (request == FolderHistoryRequest.resumeImport) return;
+    final older = request == FolderHistoryRequest.older;
     final node = manager.contents(collectionId);
     try {
       await node.historyQueue.run(() async {
         requireCurrent();
-        if (!node.hasMore(stream) || isCurrent?.call() == false) return;
-        if (node.historyComplete(stream)) node.resetHistory();
+        if (isCurrent?.call() == false) return;
+        if (older) {
+          if (!node.hasMore(stream)) return;
+          if (node.historyComplete(stream)) node.resetHistory();
+        }
         await node.ensureNode();
         requireCurrent();
         if (!node.nodeSession.configurationConfirmed) {
@@ -5148,9 +5156,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await node.subscribe();
         requireCurrent();
         final revision = node.nodeSession.subscriptionRevision;
+        final recentCursors = <String>{};
         while (isCurrent?.call() != false) {
           final page = await node.readHistoryPage(
-            older: true,
+            older: older,
+            recentCursors: recentCursors,
             epoch: stream,
             readTimeout: PubSubManager.itemRequestTimeout,
             apply: (items) => _messageCollectionHistoryQueue.run(() async {
@@ -5162,6 +5172,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
           requireCurrent();
           if (!page.success) throw XmppSyncIncompleteException();
+          if (page.moreRecent) continue;
           node.recordCoverage(stream, revision);
           if (page.exhausted) {
             if (visibleCount != null && !node.coversStream(stream)) {
@@ -5169,7 +5180,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             }
             break;
           }
-          if (visibleCount == null || isCurrent?.call() == false) break;
+          if (!older || visibleCount == null || isCurrent?.call() == false) {
+            break;
+          }
           final target = visibleCount + node.historyPageSize;
           final rows = await messageCollectionItemsStream(
             collectionId,

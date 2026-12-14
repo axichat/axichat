@@ -11335,7 +11335,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get folderLoadingMore => 'Chargement de plus de messages…';
 
   @override
-  String get folderRetryLoad => 'Réessayer de charger les messages';
+  String get folderSearchOlder => 'Rechercher dans les anciens messages';
 
   @override
   String get chatMessageNoTextPreview => 'Aucun aperçu du texte';

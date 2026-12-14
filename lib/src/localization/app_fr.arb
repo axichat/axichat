@@ -4559,7 +4559,7 @@
   "draftHistoryRetry": "Réessayer de charger les anciens brouillons",
   "draftSentStatusNotSynced": "État d’envoi non synchronisé",
   "folderLoadingMore": "Chargement de plus de messages…",
-  "folderRetryLoad": "Réessayer de charger les messages",
+  "folderSearchOlder": "Rechercher dans les anciens messages",
   "chatMessageNoTextPreview": "Aucun aperçu du texte",
   "historyEmailTitle": "Historique des e-mails",
   "historyOlderAvailable": "Historique supplémentaire disponible",
