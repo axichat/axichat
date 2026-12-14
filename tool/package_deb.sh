@@ -35,28 +35,23 @@ if [[ -z "${raw_version}" ]]; then
 fi
 
 version="${raw_version#v}"
-version="${version%%+*}"
-
-if [[ -z "${version}" ]]; then
-  echo "Unable to determine Debian package version." >&2
-  exit 1
-fi
+dpkg --validate-version "$version"
 
 package_name="axichat-linux-${architecture}"
 binary_package_name="axichat"
-package_root="${repo_root}/build/linux/deb/${package_name}"
+workspace=$(mktemp -d)
+trap 'rm -rf "$workspace"' EXIT
+package_root="$workspace/debian/$binary_package_name"
 install_root="${package_root}/opt/axichat"
 desktop_file="${repo_root}/linux/im.axi.axichat.desktop"
 icon_file="${repo_root}/assets/icons/generated/app_icon_linux_256.png"
 package_file="${output_dir}/${package_name}.deb"
-substvars_file="${package_root}/DEBIAN/substvars"
 binary_control_file="${package_root}/DEBIAN/control"
-source_control_file="${package_root}/debian/control"
+source_control_file="$workspace/debian/control"
 
-rm -rf "${package_root}"
-mkdir -p "${install_root}" "${package_root}/DEBIAN" "${package_root}/debian" "${output_dir}"
+mkdir -p "${install_root}" "${package_root}/DEBIAN" "${output_dir}"
 
-cp -R "${bundle_dir}/." "${install_root}/"
+cp -a "${bundle_dir}/." "${install_root}/"
 mkdir -p "${package_root}/usr/bin"
 cat > "${package_root}/usr/bin/axichat" <<'EOF'
 #!/usr/bin/env sh
@@ -80,52 +75,21 @@ Architecture: ${architecture}
 Description: ${package_name_display}
 EOF
 
-depends=""
-if command -v dpkg-shlibdeps >/dev/null 2>&1 && command -v file >/dev/null 2>&1; then
-  elf_targets=()
-  while IFS= read -r -d '' candidate; do
-    if file --brief "${candidate}" | grep -q 'ELF'; then
-      elf_targets+=("${candidate}")
-    fi
-  done < <(find "${install_root}" -type f -print0)
-
-  if [[ "${#elf_targets[@]}" -gt 0 ]]; then
-    dpkg_shlibdeps_args=(
-      "--package=${binary_package_name}"
-      "-T${substvars_file}"
-      "-l${install_root}"
-      "-l${install_root}/lib"
-    )
-
-    # The Linux bundle carries its own WPE stack. Keep the .deb dependent on
-    # the system libraries those bundled binaries still need, but do not force
-    # installation of the same WPE packages again.
-    if [[ -e "${install_root}/lib/libWPEWebKit-2.0.so.1" ]]; then
-      dpkg_shlibdeps_args+=(
-        "-xlibwpewebkit-2.0-1"
-        "-xlibwpe-1.0-1"
-        "-xlibwpebackend-fdo-1.0-1"
-      )
-    fi
-
-    for target in "${elf_targets[@]}"; do
-      dpkg_shlibdeps_args+=("-e${target}")
-    done
-    (
-      cd "${package_root}"
-      dpkg-shlibdeps "${dpkg_shlibdeps_args[@]}"
-    )
-    depends="$(
-      awk '
-        index($0, "shlibs:Depends=") == 1 {
-          sub(/^shlibs:Depends=/, "", $0)
-          print
-          exit
-        }
-      ' "${substvars_file}"
-    )"
+command -v file >/dev/null
+elf_targets=()
+while IFS= read -r -d '' candidate; do
+  if [[ $(file --brief "$candidate") == ELF*"dynamically linked"* ]]; then
+    elf_targets+=("-e$candidate")
   fi
-fi
+done < <(find "$install_root" -type f -print0)
+[[ ${#elf_targets[@]} -gt 0 ]] || { echo "No dynamic ELF files found" >&2; exit 1; }
+depends=$(
+  cd "$workspace"
+  dpkg-shlibdeps -O "-S$package_root" "-x$binary_package_name" \
+    "-l$install_root/usr/lib/axichat/lib" "-l$install_root/usr/lib" "-l$install_root/lib" \
+    "${elf_targets[@]}" | sed -n 's/^shlibs:Depends=//p'
+)
+[[ -n $depends ]] || { echo 'No Debian dependencies generated' >&2; exit 1; }
 
 cat > "${binary_control_file}" <<EOF
 Package: ${binary_package_name}
@@ -137,9 +101,7 @@ Maintainer: Axichat <support@axi.chat>
 Homepage: https://axi.chat
 EOF
 
-if [[ -n "${depends}" ]]; then
-  printf 'Depends: %s\n' "${depends}" >> "${binary_control_file}"
-fi
+printf 'Depends: %s, bubblewrap, xdg-dbus-proxy\n' "$depends" >> "$binary_control_file"
 
 cat >> "${binary_control_file}" <<EOF
 Description: ${package_summary}

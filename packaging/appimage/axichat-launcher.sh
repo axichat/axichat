@@ -2,7 +2,7 @@
 
 set -eu
 
-appdir="${APPDIR:-$(CDPATH= cd -- "$(dirname "$0")" && pwd)}"
+appdir="${APPDIR:-$(CDPATH='' cd -- "$(dirname "$0")" && pwd)}"
 bundle_root="${appdir}/usr/lib/axichat"
 bundle_lib_dir="${bundle_root}/lib"
 

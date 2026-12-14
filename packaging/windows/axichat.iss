@@ -47,6 +47,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+#ifdef WebViewInstaller
+Source: "{#WebViewInstaller}"; Flags: dontcopy
+#endif
 Source: "{#AppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -55,3 +58,28 @@ Name: "{autodesktop}\Axichat"; Filename: "{app}\{#AppExeName}"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,Axichat}"; Flags: nowait postinstall skipifsilent
+
+#ifdef WebViewInstaller
+[Code]
+function HasWebView(Root: Integer): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(Root,
+    'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+    'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExitCode: Integer;
+begin
+  Result := '';
+  if HasWebView(HKLM32) or HasWebView(HKCU32) then Exit;
+  ExtractTemporaryFile('WebView2.exe');
+  if not Exec(ExpandConstant('{tmp}\WebView2.exe'), '/silent /install', '',
+    SW_HIDE, ewWaitUntilTerminated, ExitCode) or
+    not (HasWebView(HKLM32) or HasWebView(HKCU32)) then
+    Result := 'Microsoft WebView2 installation failed. Check your Windows installation and retry.';
+end;
+#endif
