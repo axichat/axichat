@@ -86,7 +86,7 @@ class _ChatCalendarWidgetState
   bool get quickAddOwnerActive => widget.active;
 
   @override
-  bool get calendarKeyboardEnabled => widget.active;
+  bool get calendarActive => widget.active;
 
   @override
   BuildContext get calendarModalContext {

@@ -63,7 +63,7 @@ class AxiNavigationRail extends StatelessWidget {
     final compactWidth = math.max(
       sizing.navigationRailCollapsedWidth,
       sizing.menuItemIconSize +
-          countWidth +
+          math.max(countWidth, sizing.buttonHeightSm + spacing.xs) +
           spacing.s * 5 +
           context.borderSide.width,
     );

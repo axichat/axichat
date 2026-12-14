@@ -11,6 +11,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -255,10 +256,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
                     ),
                   if (showPrimaryCollapseToggle)
                     PositionedDirectional(
-                      start: math.max(
-                        0.0,
-                        primaryWidth - context.sizing.buttonHeightSm / 2,
-                      ),
+                      start: primaryWidth,
                       top: 0,
                       bottom: 0,
                       width: context.sizing.buttonHeightSm,
@@ -484,45 +482,47 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatefulWidget {
 class _AxiAdaptivePrimaryCollapseHandleState
     extends State<_AxiAdaptivePrimaryCollapseHandle> {
   bool _hovered = false;
-  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final tooltip = widget.collapsed
         ? widget.expandTooltip ?? context.l10n.homeSplitExpandLeftPane
         : widget.collapseTooltip ?? context.l10n.homeSplitCollapseLeftPane;
+    final mouse = RendererBinding.instance.mouseTracker;
     return MouseRegion(
+      opaque: false,
       hitTestBehavior: HitTestBehavior.translucent,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Center(
-        child: Focus(
+        child: ShadFocusable(
           canRequestFocus: false,
-          onFocusChange: (value) => setState(() => _focused = value),
-          child: Visibility(
-            visible:
-                widget.collapsed ||
-                EnvScope.maybeOf(context)?.isDesktopPlatform != true ||
-                _hovered ||
-                _focused,
-            maintainSize: true,
-            maintainState: true,
-            maintainAnimation: true,
-            maintainFocusability: true,
-            maintainSemantics: true,
-            child: AxiIconButton.secondary(
-              iconData:
-                  widget.collapsed ==
-                      (Directionality.of(context) == TextDirection.ltr)
-                  ? LucideIcons.chevronRight
-                  : LucideIcons.chevronLeft,
-              tooltip: tooltip,
-              semanticLabel: tooltip,
-              iconSize: context.sizing.menuItemIconSize,
-              buttonSize: context.sizing.buttonHeightSm,
-              tapTargetSize: context.sizing.buttonHeightSm,
-              onPressed: () => widget.onChanged(!widget.collapsed),
+          includeSemantics: false,
+          builder: (context, focused, child) => ListenableBuilder(
+            listenable: mouse,
+            builder: (context, child) => Visibility.maintain(
+              visible:
+                  widget.collapsed ||
+                  EnvScope.maybeOf(context)?.isDesktopPlatform != true ||
+                  !mouse.mouseIsConnected ||
+                  _hovered ||
+                  focused,
+              child: child!,
             ),
+            child: child,
+          ),
+          child: AxiIconButton.secondary(
+            iconData:
+                widget.collapsed ==
+                    (Directionality.of(context) == TextDirection.ltr)
+                ? LucideIcons.chevronRight
+                : LucideIcons.chevronLeft,
+            tooltip: tooltip,
+            semanticLabel: tooltip,
+            iconSize: context.sizing.menuItemIconSize,
+            buttonSize: context.sizing.buttonHeightSm,
+            tapTargetSize: context.sizing.buttonHeightSm,
+            onPressed: () => widget.onChanged(!widget.collapsed),
           ),
         ),
       ),

@@ -193,7 +193,7 @@ class _CalendarWidgetState
   bool get focusedCriticalPathNoticeActive => widget.active;
 
   @override
-  bool get calendarKeyboardEnabled => widget.active;
+  bool get calendarActive => widget.active;
 
   @override
   void onCalendarDragSessionStarted() {

@@ -430,6 +430,7 @@ abstract class CalendarExperienceState<
             child: CalendarKeyboardScope(
               autofocus: calendarKeyboardAutofocus,
               enabled: calendarKeyboardEnabled,
+              descendantsAreFocusable: calendarActive,
               canUndo: state.canUndo,
               canRedo: state.canRedo,
               onUndo: () =>
@@ -834,7 +835,10 @@ abstract class CalendarExperienceState<
   bool get calendarKeyboardAutofocus => true;
 
   @protected
-  bool get calendarKeyboardEnabled => true;
+  bool get calendarActive => true;
+
+  @protected
+  bool get calendarKeyboardEnabled => calendarActive;
 
   @protected
   FocusNode? get navigationDateFocusNode => null;

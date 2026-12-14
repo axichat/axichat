@@ -35,6 +35,7 @@ class CalendarKeyboardScope extends StatefulWidget {
     required this.onRedo,
     this.autofocus = false,
     this.enabled = true,
+    this.descendantsAreFocusable = true,
     this.onNavigatePrevious,
     this.onNavigateNext,
     this.onJumpToToday,
@@ -48,6 +49,7 @@ class CalendarKeyboardScope extends StatefulWidget {
   final VoidCallback onRedo;
   final bool autofocus;
   final bool enabled;
+  final bool descendantsAreFocusable;
   final VoidCallback? onNavigatePrevious;
   final VoidCallback? onNavigateNext;
   final VoidCallback? onJumpToToday;
@@ -216,7 +218,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
         child: Focus(
           autofocus: widget.enabled && widget.autofocus,
           canRequestFocus: widget.enabled,
-          descendantsAreFocusable: widget.enabled,
+          descendantsAreFocusable: widget.descendantsAreFocusable,
           focusNode: _focusNode,
           child: widget.child,
         ),

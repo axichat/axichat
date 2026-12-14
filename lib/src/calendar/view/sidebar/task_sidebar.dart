@@ -1106,27 +1106,35 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ],
                             );
 
-                            return RawScrollbar(
-                              controller: _scrollController,
-                              interactive: true,
-                              crossAxisMargin: resizable ? handleWidth : 0,
-                              radius: const Radius.circular(
-                                calendarSidebarScrollbarRadius,
+                            return ScrollbarTheme(
+                              data: ScrollbarTheme.of(context).copyWith(
+                                crossAxisMargin: resizable ? handleWidth : null,
                               ),
-                              thickness: _layoutTheme.sidebarScrollbarThickness,
-                              child: CustomScrollView(
-                                key: _scrollViewportKey,
+                              child: Scrollbar(
                                 controller: _scrollController,
-                                keyboardDismissBehavior:
-                                    ScrollViewKeyboardDismissBehavior.manual,
-                                physics: const ClampingScrollPhysics(),
-                                slivers: [
-                                  SliverToBoxAdapter(child: header),
-                                  SliverPadding(
-                                    padding: scrollPadding,
-                                    sliver: contentSliver,
-                                  ),
-                                ],
+                                interactive: true,
+                                radius: const Radius.circular(
+                                  calendarSidebarScrollbarRadius,
+                                ),
+                                thickness:
+                                    _layoutTheme.sidebarScrollbarThickness,
+                                child: CustomScrollView(
+                                  key: _scrollViewportKey,
+                                  scrollBehavior: ScrollConfiguration.of(
+                                    context,
+                                  ).copyWith(scrollbars: false),
+                                  controller: _scrollController,
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.manual,
+                                  physics: const ClampingScrollPhysics(),
+                                  slivers: [
+                                    SliverToBoxAdapter(child: header),
+                                    SliverPadding(
+                                      padding: scrollPadding,
+                                      sliver: contentSliver,
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
