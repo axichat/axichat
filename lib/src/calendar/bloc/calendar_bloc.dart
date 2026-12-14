@@ -590,12 +590,14 @@ class CalendarBloc extends BaseCalendarBloc {
   ) async {
     switch (event.operation) {
       case 'add':
-        final CalendarModel updatedModel = state.model.replaceTasks(
-          <String, CalendarTask>{event.task.id: event.task},
-        );
-        _emitRemoteModel(updatedModel, emit);
       case 'update':
-        final CalendarModel updatedModel = state.model.updateTask(event.task);
+        if (event.operation == 'update' &&
+            !state.model.tasks.containsKey(event.task.id)) {
+          return;
+        }
+        final updatedModel = state.model.restoreTasks({
+          event.task.id: event.task,
+        });
         _emitRemoteModel(updatedModel, emit);
       case 'delete':
         final CalendarModel updatedModel = state.model.deleteTask(

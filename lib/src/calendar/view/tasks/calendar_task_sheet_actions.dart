@@ -128,6 +128,7 @@ class CalendarTaskSheetActions<B extends BaseCalendarBloc> {
       key: (task.id, 'add-to-path'),
       icon: Icons.route,
       label: context.l10n.calendarAddToCriticalPath,
+      isEnabled: () => !task.hasRecurrenceData,
       onSelected: () => addToPath(task),
     ),
   ];

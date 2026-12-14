@@ -252,7 +252,7 @@ abstract class BaseTaskTileState<
       return;
     }
     this.context.read<T>().add(
-      CalendarEvent.taskCompleted(taskId: widget.task.id, completed: completed),
+      CalendarEvent.completionFor(widget.task, completed),
     );
   }
 

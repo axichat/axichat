@@ -1402,6 +1402,7 @@
   "calendarSelectTime": "Seleccionar hora",
   "calendarDurationLabel": "Duración",
   "calendarSelectDuration": "Seleccionar duración",
+  "calendarCriticalPathRepeatConflict": "Las tareas de una ruta crítica no se pueden repetir. Desactiva la repetición o quita la tarea de todas las rutas activas.",
   "calendarAddToCriticalPath": "Agregar a la ruta crítica",
   "calendarNoCriticalPathMembership": "No está en ninguna ruta crítica",
   "calendarGuestTitle": "Calendario de invitado",

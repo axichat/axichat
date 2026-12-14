@@ -4257,6 +4257,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarSelectDuration => 'Dauer auswählen';
 
   @override
+  String get calendarCriticalPathRepeatConflict =>
+      'Aufgaben in einer kritischen Abfolge können sich nicht wiederholen. Deaktiviere die Wiederholung oder entferne die Aufgabe aus allen aktiven Abfolgen.';
+
+  @override
   String get calendarAddToCriticalPath => 'Zur kritischen Abfolge hinzufügen';
 
   @override

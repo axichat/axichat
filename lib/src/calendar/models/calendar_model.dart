@@ -14,6 +14,7 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_journal.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -665,7 +666,31 @@ abstract class CalendarModel with _$CalendarModel {
     );
   }
 
+  bool isInActiveCriticalPath(String storedTaskId) => criticalPaths.values.any(
+    (path) => !path.isArchived && path.taskIds.contains(storedTaskId),
+  );
+
+  static const _repeatConflict = CalendarValidationException(
+    'recurrence',
+    'A critical path requires non-repeating tasks',
+    failure: CalendarFailure.criticalPathRepeatConflict,
+  );
+
   CalendarModel replaceTasks(Map<String, CalendarTask> replacements) {
+    for (final task in replacements.values) {
+      final previous = tasks[task.id];
+      if (task.hasRecurrenceData &&
+          (previous == null ||
+              !previous.hasRecurrenceData ||
+              previous.recurrence != task.recurrence) &&
+          isInActiveCriticalPath(task.id)) {
+        throw _repeatConflict;
+      }
+    }
+    return restoreTasks(replacements);
+  }
+
+  CalendarModel restoreTasks(Map<String, CalendarTask> replacements) {
     if (replacements.isEmpty) {
       return this;
     }
@@ -895,17 +920,23 @@ abstract class CalendarModel with _$CalendarModel {
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
+  String criticalPathTaskId(String taskId) {
+    final task = resolveTaskTarget(taskId)?.stored;
+    if (task == null) throw CalendarTaskNotFoundException(taskId);
+    if (task.hasRecurrenceData) throw _repeatConflict;
+    return task.id;
+  }
+
   CalendarModel addTaskToCriticalPath({
     required String pathId,
     required String taskId,
     int? index,
   }) {
-    final normalizedTaskId = resolveTaskTarget(taskId)?.stored.id;
-    if (normalizedTaskId == null) return this;
     final CalendarCriticalPath? path = criticalPaths[pathId];
     if (path == null || path.isArchived) {
       return this;
     }
+    final normalizedTaskId = criticalPathTaskId(taskId);
     if (path.taskIds.contains(normalizedTaskId)) {
       return this;
     }
@@ -930,7 +961,9 @@ abstract class CalendarModel with _$CalendarModel {
     if (path == null) {
       return this;
     }
-    final CalendarCriticalPath updatedPath = path.removeTask(taskId);
+    final storedId = resolveTaskTarget(taskId)?.stored.id;
+    if (storedId == null || !path.taskIds.contains(storedId)) return this;
+    final CalendarCriticalPath updatedPath = path.removeTask(storedId);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
     final updated = copyWith(
@@ -1203,7 +1236,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
         }
         final CalendarModel updated = _clearTaskTombstone(
           remoteTask.id,
-        ).addTask(remoteTask);
+        ).restoreTasks({remoteTask.id: remoteTask});
         return _mergeResult(updated);
       }
       if (!_shouldPreferRemote(
@@ -1215,7 +1248,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
       )) {
         return _mergeResult(this);
       }
-      return _mergeResult(updateTask(remoteTask));
+      return _mergeResult(restoreTasks({remoteTask.id: remoteTask}));
     }
 
     final CalendarTask? existing = tasks[remoteTask.id];

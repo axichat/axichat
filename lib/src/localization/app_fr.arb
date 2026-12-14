@@ -1402,6 +1402,7 @@
   "calendarSelectTime": "Sélectionner l’heure",
   "calendarDurationLabel": "Durée",
   "calendarSelectDuration": "Sélectionner la durée",
+  "calendarCriticalPathRepeatConflict": "Une tâche sur un chemin critique ne peut pas se répéter. Désactivez la répétition ou retirez la tâche de tous les chemins actifs.",
   "calendarAddToCriticalPath": "Ajouter au chemin critique",
   "calendarNoCriticalPathMembership": "Aucun chemin critique",
   "calendarGuestTitle": "Calendrier invité",

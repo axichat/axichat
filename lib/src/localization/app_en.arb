@@ -1667,6 +1667,7 @@
   "calendarSelectTime": "Select time",
   "calendarDurationLabel": "Duration",
   "calendarSelectDuration": "Select duration",
+  "calendarCriticalPathRepeatConflict": "Tasks in a critical path can’t repeat. Turn off Repeat or remove the task from all active paths.",
   "calendarAddToCriticalPath": "Add to critical path",
   "calendarNoCriticalPathMembership": "Not in any critical paths",
   "calendarGuestTitle": "Guest calendar",

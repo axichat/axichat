@@ -1401,6 +1401,7 @@
   "calendarSelectTime": "Uhrzeit auswählen",
   "calendarDurationLabel": "Dauer",
   "calendarSelectDuration": "Dauer auswählen",
+  "calendarCriticalPathRepeatConflict": "Aufgaben in einer kritischen Abfolge können sich nicht wiederholen. Deaktiviere die Wiederholung oder entferne die Aufgabe aus allen aktiven Abfolgen.",
   "calendarAddToCriticalPath": "Zur kritischen Abfolge hinzufügen",
   "calendarNoCriticalPathMembership": "In keiner kritischen Abfolge",
   "calendarGuestTitle": "Gastkalender",

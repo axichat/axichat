@@ -1399,6 +1399,7 @@
   "calendarSelectTime": "選擇時間",
   "calendarDurationLabel": "時長",
   "calendarSelectDuration": "選擇時長",
+  "calendarCriticalPathRepeatConflict": "關鍵路徑中的工作不能重複。請關閉重複，或從所有使用中的關鍵路徑移除此工作。",
   "calendarAddToCriticalPath": "新增到關鍵路徑",
   "calendarNoCriticalPathMembership": "不在任何關鍵路徑中",
   "calendarGuestTitle": "訪客行事曆",

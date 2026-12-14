@@ -788,6 +788,7 @@ class TaskRecurrenceSection extends StatelessWidget {
     this.headerTrailing,
     this.showHeader = true,
     this.enabled = true,
+    this.inCriticalPath = false,
     this.fallbackWeekday,
     this.referenceStart,
     this.chipSpacing,
@@ -815,6 +816,7 @@ class TaskRecurrenceSection extends StatelessWidget {
   final Widget? headerTrailing;
   final bool showHeader;
   final bool enabled;
+  final bool inCriticalPath;
   final int? fallbackWeekday;
   final DateTime? referenceStart;
   final double? chipSpacing;
@@ -861,6 +863,13 @@ class TaskRecurrenceSection extends StatelessWidget {
             ),
             SizedBox(height: resolvedSpacing),
           ],
+          if (inCriticalPath) ...[
+            Text(
+              context.l10n.calendarCriticalPathRepeatConflict,
+              style: context.textTheme.small,
+            ),
+            SizedBox(height: resolvedSpacing),
+          ],
           RecurrenceEditor(
             value: value,
             onChanged: onChanged,
@@ -868,6 +877,7 @@ class TaskRecurrenceSection extends StatelessWidget {
             countController: countController,
             autovalidateMode: autovalidateMode,
             enabled: enabled,
+            clearOnly: inCriticalPath,
             fallbackWeekday: fallbackWeekday,
             referenceStart: referenceStart,
             chipSpacing: chipSpacing ?? context.spacing.s,

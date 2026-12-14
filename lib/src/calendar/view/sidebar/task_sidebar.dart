@@ -297,29 +297,29 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   bool _selectionLocationDirty = false;
   bool _selectionChecklistDirty = false;
   bool _selectionRecurrenceDirty = false;
-  bool _choosingSelectionZone = false;
+  bool _applyingSelection = false;
   bool get _selectionRemindersDirty => _selectionReminderOffsets.isNotEmpty;
   TaskPriority? _selectionPendingPriority;
   bool? _selectionPendingCompletion;
   Duration _selectionPendingStartDelta = Duration.zero;
   Duration _selectionPendingEndDelta = Duration.zero;
   String _selectionFieldsSignature = '';
+  Set<String> _draftSelectionIds = const {};
   String _selectionTitleInitialValue = '';
   String _selectionDescriptionInitialValue = '';
   String _selectionLocationInitialValue = '';
   List<TaskChecklistItem> _selectionChecklistInitialValue = const [];
-  bool _isUpdatingSelectionTitle = false;
-  bool _isUpdatingSelectionDescription = false;
-  bool _isUpdatingSelectionLocation = false;
   bool _isUpdatingSelectionChecklist = false;
 
   bool get _hasPendingSelectionEdits =>
+      _selectionRemindersDirty || _hasTaskEdits;
+
+  bool get _hasTaskEdits =>
       _selectionTitleDirty ||
       _selectionDescriptionDirty ||
       _selectionLocationDirty ||
       _selectionChecklistDirty ||
       _selectionRecurrenceDirty ||
-      _selectionRemindersDirty ||
       _selectionPendingPriority != null ||
       _selectionPendingCompletion != null ||
       _selectionPendingStartDelta != Duration.zero ||
@@ -605,7 +605,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         listenWhen: (previous, current) {
                           final before = previous.selectedTaskIds;
                           final after = current.selectedTaskIds;
-                          if (setEquals(before, after)) return false;
+                          if (_applyingSelection || setEquals(before, after)) {
+                            return false;
+                          }
                           return _submittedReminderEdit == null ||
                               !before.containsAll(after) ||
                               before
@@ -617,6 +619,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   );
                         },
                         listener: (context, state) => setState(() {
+                          _selectionMessageTimer?.cancel();
+                          _selectionMessage = null;
                           _submittedReminderEdit = null;
                           _selectionReminderOffsets.clear();
                           _closeSelectionAfterReminders = false;
@@ -634,8 +638,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             List<CalendarTask> selectionTasks = const [];
                             if (state.isSelectionMode) {
                               selectionTasks = state.selectedTasks;
-                              _syncSelectionFieldControllers(selectionTasks);
-                              _syncSelectionRecurrenceState(selectionTasks);
+                              if (!_applyingSelection) {
+                                _syncSelectionFieldControllers(selectionTasks);
+                                _syncSelectionRecurrenceState(selectionTasks);
+                              }
                               selectionTasks = selectionTasks.where((task) {
                                 if (!state.isTaskInFocusedPath(task)) {
                                   return false;
@@ -772,7 +778,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 hasPendingSelectionEdits:
                                     _hasPendingSelectionEdits,
                                 onApplySelectionChanges:
-                                    _choosingSelectionZone ||
+                                    _applyingSelection ||
                                         state
                                             .reminderEditsForTaskIds(
                                               reminderFeedbackTaskIds,
@@ -851,7 +857,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               contentSliver = SliverToBoxAdapter(
                                 child: Form(
                                   key: _selectionFormKey,
-                                  child: selection,
+                                  child: AbsorbPointer(
+                                    absorbing: _applyingSelection,
+                                    child: selection,
+                                  ),
                                 ),
                               );
                             } else {
@@ -1259,7 +1268,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     return zone.displayOptional(task.scheduledTime);
   }
 
-  void _applySelectionRecurrence(DisplayTimeZone zone) {
+  CalendarSelectionRecurrenceChanged _selectionRuleEdit(DisplayTimeZone zone) {
     final state = context.read<B>().state;
     final rules = <String, RecurrenceRule>{};
     if (_selectionRecurrence.isActive) {
@@ -1279,13 +1288,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         if (rule != null) rules[id] = rule;
       }
     }
-    context.read<B>().add(
-      CalendarEvent.selectionRecurrenceChanged(
-        rulesByTaskId: _selectionRecurrence.isActive ? rules : null,
-        timeZone: zone.id,
-      ),
+    return CalendarSelectionRecurrenceChanged(
+      rulesByTaskId: _selectionRecurrence.isActive ? rules : null,
+      timeZone: zone.id,
     );
-    setState(() => _selectionRecurrenceDirty = false);
   }
 
   RecurrenceFormValue _normalizeSelectionRecurrence(RecurrenceFormValue value) {
@@ -1382,10 +1388,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _handleSelectionTitleChanged(String value) {
-    if (_isUpdatingSelectionTitle) {
-      _isUpdatingSelectionTitle = false;
-      return;
-    }
     setState(() {
       final normalized = value.trim();
       final baseline = _selectionTitleInitialValue.trim();
@@ -1394,10 +1396,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _handleSelectionDescriptionChanged(String value) {
-    if (_isUpdatingSelectionDescription) {
-      _isUpdatingSelectionDescription = false;
-      return;
-    }
     setState(() {
       final normalized = value.trim();
       final baseline = _selectionDescriptionInitialValue.trim();
@@ -1406,10 +1404,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _handleSelectionLocationChanged(String value) {
-    if (_isUpdatingSelectionLocation) {
-      _isUpdatingSelectionLocation = false;
-      return;
-    }
     setState(() {
       final normalized = value.trim();
       final baseline = _selectionLocationInitialValue.trim();
@@ -1456,6 +1450,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         }
         return;
       case _SelectionCloseAction.discard:
+        _resetSelectionDraft();
         context.read<B>().add(const CalendarEvent.selectionCleared());
         return;
       case _SelectionCloseAction.cancel:
@@ -1502,9 +1497,20 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     );
   }
 
+  bool _validateSelectionRecurrence() {
+    if (_selectionRecurrenceDirty &&
+        _selectionRecurrence.isActive &&
+        context.read<B>().state.selectionIncludesPathTask) {
+      _setSelectionMessage(context.l10n.calendarCriticalPathRepeatConflict);
+      return false;
+    }
+    return true;
+  }
+
   Future<bool> _applySelectionBatchChanges({
     required Set<String> reminderTaskIds,
   }) async {
+    if (_applyingSelection) return false;
     if (!(_selectionFormKey.currentState?.validate() ?? false)) return false;
     final String? titleError = _selectionTitleDirty
         ? TaskTitleValidation.validate(
@@ -1531,24 +1537,29 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _setSelectionMessage(context.l10n.calendarSelectionNoPending);
       return false;
     }
-    var zone = context.read<SettingsCubit>().state.displayTimeZone;
-    if (_selectionRecurrenceDirty &&
-        _selectionRecurrence.isActive &&
-        zone.followsDevice) {
-      final state = context.read<B>().state;
-      for (final task in state.selectedTasks) {
-        final start = task.scheduledTime;
-        if (start == null ||
-            task.hasFloatingSchedule ||
-            task.hasRecurrenceData ||
-            const CalendarIcsCodec()
-                    .schedulingTaskStart(task, state.model.collection)
-                    ?.tzid !=
-                null) {
-          continue;
-        }
-        setState(() => _choosingSelectionZone = true);
-        try {
+    if (!_validateSelectionRecurrence()) return false;
+    _selectionMessageTimer?.cancel();
+    setState(() {
+      _selectionMessage = null;
+      _applyingSelection = true;
+    });
+    try {
+      var zone = context.read<SettingsCubit>().state.displayTimeZone;
+      if (_selectionRecurrenceDirty &&
+          _selectionRecurrence.isActive &&
+          zone.followsDevice) {
+        final state = context.read<B>().state;
+        for (final task in state.selectedTasks) {
+          final start = task.scheduledTime;
+          if (start == null ||
+              task.hasFloatingSchedule ||
+              task.hasRecurrenceData ||
+              const CalendarIcsCodec()
+                      .schedulingTaskStart(task, state.model.collection)
+                      ?.tzid !=
+                  null) {
+            continue;
+          }
           final id = await resolveCalendarDeviceTimeZone(
             context,
             wallTime: zone.display(start),
@@ -1561,135 +1572,58 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
               )) {
             return false;
           }
+          if (!_validateSelectionRecurrence()) return false;
           zone = DisplayTimeZone.named(id)!;
-        } finally {
-          if (mounted) setState(() => _choosingSelectionZone = false);
+          break;
         }
-        break;
       }
-    }
 
-    bool applied = false;
-
-    if (_selectionTitleDirty && _applySelectionTitle()) {
-      applied = true;
-    }
-
-    if (_selectionDescriptionDirty && _applySelectionDescription()) {
-      applied = true;
-    }
-
-    if (_selectionLocationDirty && _applySelectionLocation()) {
-      applied = true;
-    }
-
-    if (_selectionChecklistDirty && _applySelectionChecklist()) {
-      applied = true;
-    }
-
-    if (_selectionPendingPriority != null && _applySelectionPriority()) {
-      applied = true;
-    }
-
-    if (_selectionPendingCompletion != null && _applySelectionCompletion()) {
-      applied = true;
-    }
-
-    if ((_selectionPendingStartDelta != Duration.zero ||
-            _selectionPendingEndDelta != Duration.zero) &&
-        _applySelectionTimeShift()) {
-      applied = true;
-    }
-
-    if (_selectionRemindersDirty && _applySelectionReminders(reminderTaskIds)) {
-      applied = true;
-    }
-
-    if (_selectionRecurrenceDirty) {
-      _applySelectionRecurrence(zone);
-      applied = true;
-    }
-
-    if (applied) {
-      if (_submittedReminderEdit == null) {
-        _setSelectionMessage(context.l10n.calendarSelectionChangesApplied);
+      if (_hasTaskEdits) {
+        if (_selectionChecklistDirty) {
+          _selectionChecklistController.commitPendingEntry();
+        }
+        final edit = CalendarSelectionEdited(
+          taskIds: Set.unmodifiable(context.read<B>().state.selectedTaskIds),
+          title: _selectionTitleDirty ? _selectionTitleController.text : null,
+          description: _selectionDescriptionDirty
+              ? _selectionDescriptionController.text
+              : null,
+          location: _selectionLocationDirty
+              ? _selectionLocationController.text
+              : null,
+          checklist: _selectionChecklistDirty
+              ? List.unmodifiable(_selectionChecklistController.items)
+              : null,
+          priority: _selectionPendingPriority,
+          completed: _selectionPendingCompletion,
+          startDelta: _selectionPendingStartDelta,
+          endDelta: _selectionPendingEndDelta,
+          recurrence: _selectionRecurrenceDirty
+              ? _selectionRuleEdit(zone)
+              : null,
+        );
+        final failure = await context.read<B>().saveTaskEdit(edit);
+        if (!mounted) return false;
+        if (failure != null) {
+          setState(() => _selectionMessage = failure.resolve(context.l10n));
+          return false;
+        }
+        _resetSelectionDraft();
       }
+      if (_selectionRemindersDirty) {
+        return _applySelectionReminders(reminderTaskIds);
+      }
+      _setSelectionMessage(context.l10n.calendarSelectionChangesApplied);
       return true;
-    } else {
-      _setSelectionMessage(context.l10n.calendarSelectionNoPending);
-      return false;
+    } finally {
+      if (mounted) setState(() => _applyingSelection = false);
     }
   }
 
-  bool _applySelectionTitle() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    final title = _selectionTitleController.text.trim();
-    if (title.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionTitleBlank);
-      return false;
-    }
-    context.read<B>().add(CalendarEvent.selectionTitleChanged(title: title));
-    setState(() {
-      _selectionTitleDirty = false;
-      _selectionTitleInitialValue = title;
-    });
-    return true;
-  }
-
-  bool _applySelectionDescription() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    final raw = _selectionDescriptionController.text.trim();
-    final description = raw.isEmpty ? null : raw;
-    context.read<B>().add(
-      CalendarEvent.selectionDescriptionChanged(description: description),
-    );
-    setState(() {
-      _selectionDescriptionDirty = false;
-      _selectionDescriptionInitialValue = description ?? '';
-    });
-    return true;
-  }
-
-  bool _applySelectionLocation() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    final raw = _selectionLocationController.text.trim();
-    final location = raw.isEmpty ? null : raw;
-    context.read<B>().add(
-      CalendarEvent.selectionLocationChanged(location: location),
-    );
-    setState(() {
-      _selectionLocationDirty = false;
-      _selectionLocationInitialValue = location ?? '';
-    });
-    return true;
-  }
-
-  bool _applySelectionChecklist() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    _selectionChecklistController.commitPendingEntry();
-    final List<TaskChecklistItem> checklist = List<TaskChecklistItem>.from(
-      _selectionChecklistController.items,
-    );
-    context.read<B>().add(
-      CalendarEvent.selectionChecklistChanged(checklist: checklist),
-    );
-    setState(() {
-      _selectionChecklistDirty = false;
-      _selectionChecklistInitialValue = checklist;
-    });
-    return true;
+  void _resetSelectionDraft() {
+    _draftSelectionIds = const {};
+    _selectionFieldsSignature = '';
+    _selectionRecurrenceSignature = '';
   }
 
   void _stageSelectionPriority(TaskPriority priority) {
@@ -1698,46 +1632,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     });
   }
 
-  bool _applySelectionPriority() {
-    final TaskPriority? priority = _selectionPendingPriority;
-    if (priority == null) {
-      return false;
-    }
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    context.read<B>().add(
-      CalendarEvent.selectionPriorityChanged(priority: priority),
-    );
-    setState(() {
-      _selectionPendingPriority = null;
-    });
-    return true;
-  }
-
   void _stageSelectionCompletion(bool completed) {
     setState(() {
       _selectionPendingCompletion = completed;
     });
-  }
-
-  bool _applySelectionCompletion() {
-    final bool? completed = _selectionPendingCompletion;
-    if (completed == null) {
-      return false;
-    }
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    context.read<B>().add(
-      CalendarEvent.selectionCompletedToggled(completed: completed),
-    );
-    setState(() {
-      _selectionPendingCompletion = null;
-    });
-    return true;
   }
 
   void _shiftSelectionTime({
@@ -1751,28 +1649,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _selectionPendingStartDelta += startDelta;
       _selectionPendingEndDelta += endDelta;
     });
-  }
-
-  bool _applySelectionTimeShift() {
-    if (context.read<B>().state.selectedTaskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    if (_selectionPendingStartDelta == Duration.zero &&
-        _selectionPendingEndDelta == Duration.zero) {
-      return false;
-    }
-    context.read<B>().add(
-      CalendarEvent.selectionTimeShifted(
-        startDelta: _selectionPendingStartDelta,
-        endDelta: _selectionPendingEndDelta,
-      ),
-    );
-    setState(() {
-      _selectionPendingStartDelta = Duration.zero;
-      _selectionPendingEndDelta = Duration.zero;
-    });
-    return true;
   }
 
   void _setSelectionMessage(String message) {
@@ -1792,6 +1668,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final signature = _selectionFieldsSignatureFor(tasks);
     final bool selectionChanged = signature != _selectionFieldsSignature;
     if (selectionChanged) {
+      final ids = tasks.map((task) => task.id).toSet();
+      if (_hasTaskEdits && setEquals(ids, _draftSelectionIds)) return;
+      _draftSelectionIds = ids;
       _selectionFieldsSignature = signature;
       final sharedTitle = _sharedRequiredField(tasks, (task) => task.title);
       final sharedDescription = _sharedOptionalField(
@@ -1806,15 +1685,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _selectionTitleInitialValue = sharedTitle ?? '';
       _selectionDescriptionInitialValue = sharedDescription ?? '';
       _selectionLocationInitialValue = sharedLocation ?? '';
-      if (_selectionTitleDirty ||
-          _selectionDescriptionDirty ||
-          _selectionLocationDirty ||
-          _selectionChecklistDirty ||
-          _selectionRecurrenceDirty ||
-          _selectionPendingPriority != null ||
-          _selectionPendingCompletion != null ||
-          _selectionPendingStartDelta != Duration.zero ||
-          _selectionPendingEndDelta != Duration.zero) {
+      if (_hasTaskEdits) {
         _selectionTitleDirty = false;
         _selectionDescriptionDirty = false;
         _selectionLocationDirty = false;
@@ -1832,21 +1703,18 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       controller: _selectionTitleController,
       nextValue: _selectionTitleInitialValue,
       isDirty: _selectionTitleDirty,
-      setUpdating: (value) => _isUpdatingSelectionTitle = value,
       forceUpdate: selectionChanged,
     );
     _updateSelectionController(
       controller: _selectionDescriptionController,
       nextValue: _selectionDescriptionInitialValue,
       isDirty: _selectionDescriptionDirty,
-      setUpdating: (value) => _isUpdatingSelectionDescription = value,
       forceUpdate: selectionChanged,
     );
     _updateSelectionController(
       controller: _selectionLocationController,
       nextValue: _selectionLocationInitialValue,
       isDirty: _selectionLocationDirty,
-      setUpdating: (value) => _isUpdatingSelectionLocation = value,
       forceUpdate: selectionChanged,
     );
 
@@ -1861,20 +1729,17 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required TextEditingController controller,
     required String nextValue,
     required bool isDirty,
-    required ValueChanged<bool> setUpdating,
     bool forceUpdate = false,
   }) {
-    final target = nextValue;
     if (!forceUpdate && isDirty) {
       return;
     }
-    if (controller.text == target) {
+    if (controller.text == nextValue) {
       return;
     }
-    setUpdating(true);
     controller.value = TextEditingValue(
-      text: target,
-      selection: TextSelection.collapsed(offset: target.length),
+      text: nextValue,
+      selection: TextSelection.collapsed(offset: nextValue.length),
     );
   }
 
@@ -2598,9 +2463,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _taskSheetActions.addToPath(task);
 
   void _toggleSidebarTaskCompletion(CalendarTask task, bool completed) {
-    context.read<B>().add(
-      CalendarEvent.taskCompleted(taskId: task.id, completed: completed),
-    );
+    context.read<B>().add(CalendarEvent.completionFor(task, completed));
   }
 
   Future<void> _promptForCriticalPathName({
@@ -3270,6 +3133,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final hasSchedule =
         _draftController.startTime != null && _draftController.endTime != null;
     final hasRecurrence = _advancedRecurrence.isActive;
+    if (hasRecurrence && _queuedCriticalPathIds.isNotEmpty) {
+      setState(
+        () => _quickTaskError = context.l10n.calendarCriticalPathRepeatConflict,
+      );
+      return;
+    }
     final List<String>? categories = resolveCategoryOverride(
       base: null,
       categories: _draftController.categories,
@@ -3927,12 +3796,16 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
               TaskSectionDivider(verticalPadding: context.spacing.m),
               TaskSectionHeader(title: l10n.calendarActions),
               SizedBox(height: context.spacing.s),
-              _SelectionActionsRow<B>(
-                hasTasks: hasTasks,
-                tasks: tasks,
-                onClearSelection: onClearSelection,
-                onExportSelected: onExportSelected,
-                onDeleteSelected: onDeleteSelected,
+              ValueListenableBuilder<RecurrenceFormValue>(
+                valueListenable: recurrenceNotifier,
+                builder: (context, recurrence, _) => _SelectionActionsRow<B>(
+                  hasTasks: hasTasks,
+                  tasks: tasks,
+                  repeating: recurrence.isActive,
+                  onClearSelection: onClearSelection,
+                  onExportSelected: onExportSelected,
+                  onDeleteSelected: onDeleteSelected,
+                ),
               ),
               TaskSectionDivider(verticalPadding: context.spacing.m),
               _SelectionBatchEditSection(
@@ -3966,7 +3839,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 onChanged: onCompletionChanged,
               ),
               TaskSectionDivider(verticalPadding: context.spacing.m),
-              _SelectionReminderAndRepeatSections(
+              _SelectionReminderAndRepeatSections<B>(
                 hasTasks: hasTasks,
                 reminders: reminders,
                 remindersMixed: remindersMixed,
@@ -4006,6 +3879,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
 class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
   const _SelectionActionsRow({
     required this.hasTasks,
+    required this.repeating,
     required this.tasks,
     required this.onClearSelection,
     required this.onExportSelected,
@@ -4013,6 +3887,7 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
   });
 
   final bool hasTasks;
+  final bool repeating;
   final List<CalendarTask> tasks;
   final VoidCallback onClearSelection;
   final VoidCallback? onExportSelected;
@@ -4021,6 +3896,8 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final canAddToPath =
+        hasTasks && !repeating && !tasks.any((task) => task.hasRecurrenceData);
     return TaskFormActionsRow(
       padding: EdgeInsets.zero,
       gap: context.spacing.s,
@@ -4040,8 +3917,8 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
               key: 'add-to-path',
               label: l10n.calendarAddToCriticalPath,
               icon: Icons.route,
-              enabled: hasTasks,
-              onPressed: hasTasks
+              enabled: canAddToPath,
+              onPressed: canAddToPath
                   ? () => addTasksToCriticalPath(
                       context: context,
                       bloc: context.read<B>(),
@@ -4372,7 +4249,8 @@ class _SelectionCompletionToggle extends StatelessWidget {
   }
 }
 
-class _SelectionReminderAndRepeatSections extends StatelessWidget {
+class _SelectionReminderAndRepeatSections<B extends BaseCalendarBloc>
+    extends StatelessWidget {
   const _SelectionReminderAndRepeatSections({
     required this.hasTasks,
     required this.reminders,
@@ -4447,20 +4325,24 @@ class _SelectionReminderAndRepeatSections extends StatelessWidget {
                   const _SelectionMixedRecurrenceNotice(),
                   SizedBox(height: context.spacing.s),
                 ],
-                TaskRecurrenceSection(
-                  title: context.l10n.calendarRepeatLabel,
-                  value: recurrence,
-                  onChanged: onRecurrenceChanged,
-                  referenceStart: recurrenceReferenceStart,
-                  fallbackWeekday: fallbackWeekday,
-                  chipSpacing: context.spacing.s,
-                  chipRunSpacing: context.spacing.s,
-                  weekdaySpacing: context.spacing.m,
-                  advancedSectionSpacing: context.spacing.m,
-                  endSpacing: context.spacing.m,
-                  fieldGap: context.spacing.m,
-                  intervalSelectWidth: calendarCompactDayColumnWidth,
-                  enabled: hasTasks,
+                BlocSelector<B, CalendarState, bool>(
+                  selector: (state) => state.selectionIncludesPathTask,
+                  builder: (context, inPath) => TaskRecurrenceSection(
+                    inCriticalPath: inPath,
+                    title: context.l10n.calendarRepeatLabel,
+                    value: recurrence,
+                    onChanged: onRecurrenceChanged,
+                    referenceStart: recurrenceReferenceStart,
+                    fallbackWeekday: fallbackWeekday,
+                    chipSpacing: context.spacing.s,
+                    chipRunSpacing: context.spacing.s,
+                    weekdaySpacing: context.spacing.m,
+                    advancedSectionSpacing: context.spacing.m,
+                    endSpacing: context.spacing.m,
+                    fieldGap: context.spacing.m,
+                    intervalSelectWidth: calendarCompactDayColumnWidth,
+                    enabled: hasTasks,
+                  ),
                 ),
               ],
             );
@@ -7235,6 +7117,7 @@ class _AdvancedOptions extends StatelessWidget {
             builder: (context, _) {
               final referenceStart = draftController.startTime;
               return TaskRecurrenceSection(
+                inCriticalPath: queuedPaths.isNotEmpty,
                 title: l10n.calendarRepeatLabel,
                 showHeader: false,
                 value: draftController.recurrence,
@@ -7278,18 +7161,16 @@ class _AdvancedOptions extends StatelessWidget {
         ),
         TaskFormSection(
           label: l10n.calendarFragmentCriticalPathLabel,
-          child: CriticalPathMembershipControls(
-            addButton: SizedBox(
-              width: double.infinity,
-              child: TaskSecondaryButton(
-                label: l10n.calendarAddToCriticalPath,
-                icon: Icons.route,
-                widthBehavior: AxiButtonWidth.expand,
-                onPressed: onAddToCriticalPath,
-              ).withTapBounce(),
+          child: AnimatedBuilder(
+            animation: draftController,
+            builder: (context, _) => CriticalPathMembershipControls(
+              addButton: CriticalPathAddButton(
+                repeating: draftController.recurrence.isActive,
+                onAddPath: onAddToCriticalPath,
+              ),
+              paths: queuedPaths,
+              onRemovePath: onRemoveQueuedPath,
             ),
-            paths: queuedPaths,
-            onRemovePath: onRemoveQueuedPath,
           ),
         ),
       ],

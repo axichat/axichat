@@ -4267,6 +4267,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarSelectDuration => 'Sélectionner la durée';
 
   @override
+  String get calendarCriticalPathRepeatConflict =>
+      'Une tâche sur un chemin critique ne peut pas se répéter. Désactivez la répétition ou retirez la tâche de tous les chemins actifs.';
+
+  @override
   String get calendarAddToCriticalPath => 'Ajouter au chemin critique';
 
   @override

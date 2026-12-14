@@ -2855,9 +2855,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _setTaskCompletion(CalendarTask task, bool completed) {
-    context.read<T>().add(
-      CalendarEvent.taskCompleted(taskId: task.id, completed: completed),
-    );
+    context.read<T>().add(CalendarEvent.completionFor(task, completed));
   }
 
   Future<void> _showAddToCriticalPathPicker(CalendarTask task) async {
@@ -2910,6 +2908,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         key: (task.id, 'add-to-path'),
         icon: Icons.route,
         label: l10n.calendarAddToCriticalPath,
+        isEnabled: () => !task.hasRecurrenceData,
         onSelected: () => _showAddToCriticalPathPicker(task),
       ),
     ];
@@ -5651,6 +5650,8 @@ class _SplitTaskPickerSheetState extends State<_SplitTaskPickerSheet> {
           timeZone: widget.timeZone,
           child: CalendarDateTimeField(
             value: widget.timeZone.inputClock(_selected),
+            commitOnDone: true,
+            allowClear: false,
             validator: (value) => value != null && _resolve(value) == null
                 ? context.l10n.calendarTimeZoneInvalidSlot
                 : null,

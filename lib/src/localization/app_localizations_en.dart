@@ -4164,6 +4164,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarSelectDuration => 'Select duration';
 
   @override
+  String get calendarCriticalPathRepeatConflict =>
+      'Tasks in a critical path can’t repeat. Turn off Repeat or remove the task from all active paths.';
+
+  @override
   String get calendarAddToCriticalPath => 'Add to critical path';
 
   @override

@@ -1401,6 +1401,7 @@
   "calendarSelectTime": "选择时间",
   "calendarDurationLabel": "时长",
   "calendarSelectDuration": "选择时长",
+  "calendarCriticalPathRepeatConflict": "关键路径中的任务不能重复。请关闭重复，或从所有活动的关键路径中移除此任务。",
   "calendarAddToCriticalPath": "添加到关键路径",
   "calendarNoCriticalPathMembership": "不在任何关键路径中",
   "calendarGuestTitle": "访客日历",

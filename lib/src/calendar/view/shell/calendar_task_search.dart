@@ -621,7 +621,8 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
 
     final matches = <({CalendarTask task, CalendarTask display})>[];
     for (final CalendarTask task in tasks.values) {
-      if (excludedBaseIds.contains(task.baseId)) {
+      if ((targetPath != null && task.hasRecurrenceData) ||
+          excludedBaseIds.contains(task.baseId)) {
         continue;
       }
       if (!_QuickFilterEvaluator.matches(task, _filters)) {

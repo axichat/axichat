@@ -224,6 +224,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   DateTime? _startTime;
   DateTime? _endTime;
+  late CalendarTask _openedTask;
   DateTime? _deadline;
 
   RecurrenceFormValue _recurrence = const RecurrenceFormValue();
@@ -328,6 +329,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _isUrgent = task.isUrgent || task.isCritical;
       _isCompleted = task.isCompleted;
       _occurrenceScope = OccurrenceUpdateScope.thisInstance;
+      _openedTask = task;
       final displayTask = _taskForInput(task);
       _startTime = displayTask.scheduledTime;
       final Duration fallbackDuration =
@@ -377,65 +379,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     );
     if (task == null || task.id != widget.task.id) return null;
     return task;
-  }
-
-  CalendarTask? _resolveLatestSeriesSnapshot() {
-    return context
-        .read<B>()
-        .state
-        .model
-        .resolveTaskTarget(widget.task.id)
-        ?.stored;
-  }
-
-  CalendarTask _withPendingOccurrenceOverride({
-    required CalendarTask seriesTask,
-    required CalendarTask occurrenceTask,
-    required OccurrenceUpdateScope scope,
-    required bool scheduleTouched,
-    required bool checklistTouched,
-    required bool completionTouched,
-  }) {
-    if (!scheduleTouched && !checklistTouched && !completionTouched) {
-      return seriesTask;
-    }
-    final String? occurrenceKey = widget.task.occurrenceKey;
-    if (occurrenceKey == null || occurrenceKey.isEmpty) {
-      return seriesTask;
-    }
-
-    final overrides = Map<String, TaskOccurrenceOverride>.from(
-      seriesTask.occurrenceOverrides,
-    );
-    final TaskOccurrenceOverride baseOverride =
-        overrides[occurrenceKey] ?? const TaskOccurrenceOverride();
-    final bool? completedOverride = completionTouched
-        ? (occurrenceTask.isCompleted == seriesTask.isCompleted
-              ? null
-              : occurrenceTask.isCompleted)
-        : baseOverride.isCompleted;
-    final TaskOccurrenceOverride updatedOverride = baseOverride.copyWith(
-      scheduledTime: scheduleTouched
-          ? occurrenceTask.scheduledTime
-          : baseOverride.scheduledTime,
-      duration: scheduleTouched
-          ? occurrenceTask.duration
-          : baseOverride.duration,
-      endDate: scheduleTouched ? occurrenceTask.endDate : baseOverride.endDate,
-      isCompleted: completedOverride,
-      checklist: checklistTouched
-          ? occurrenceTask.checklist
-          : baseOverride.checklist,
-      range: scheduleTouched ? scope.range : baseOverride.range,
-    );
-
-    if (updatedOverride.isEmpty) {
-      overrides.remove(occurrenceKey);
-    } else {
-      overrides[occurrenceKey] = updatedOverride;
-    }
-
-    return seriesTask.copyWith(occurrenceOverrides: overrides);
   }
 
   void _updateDraft(VoidCallback update) {
@@ -542,8 +485,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     if (_deadline != inputTask.deadline) {
       return true;
     }
-    if (_normalizedRule(_draftRecurrenceRule(baseTask)) !=
-        _normalizedRule(baseTask.recurrence)) {
+    if (_clearingRecurrence && baseTask.hasRecurrenceData) return true;
+    if (_isTouched(_TaskEditField.recurrence) &&
+        _draftRecurrenceRule(baseTask)?.nonEmpty !=
+            baseTask.recurrence?.nonEmpty) {
       return true;
     }
     if (_checklistController.hasPendingEntry ||
@@ -605,10 +550,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           task.scheduledTime ??
           _inputTimeZone.display(DateTime.now()),
     );
-  }
-
-  RecurrenceRule? _normalizedRule(RecurrenceRule? rule) {
-    return rule == null || rule.isNone ? null : rule;
   }
 
   @override
@@ -791,20 +732,24 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ),
       ),
       AxiSheetSection(
-        child: TaskRecurrenceSection(
-          title: context.l10n.calendarRepeatLabel,
-          value: _recurrence,
-          onChanged: _handleRecurrenceChanged,
-          referenceStart: _recurrenceReferenceStart,
-          fallbackWeekday: _recurrenceFallbackWeekday,
-          spacing: context.spacing.xs,
-          chipSpacing: context.spacing.xs,
-          chipRunSpacing: context.spacing.xs,
-          weekdaySpacing: context.spacing.s,
-          advancedSectionSpacing: context.spacing.m,
-          endSpacing: context.spacing.m,
-          fieldGap: context.spacing.m,
-          enabled: true,
+        child: BlocSelector<B, CalendarState, bool>(
+          selector: (state) =>
+              state.model.isInActiveCriticalPath(widget.task.baseId),
+          builder: (context, inPath) => TaskRecurrenceSection(
+            inCriticalPath: inPath,
+            title: context.l10n.calendarRepeatLabel,
+            value: _recurrence,
+            onChanged: _handleRecurrenceChanged,
+            referenceStart: _recurrenceReferenceStart,
+            fallbackWeekday: _recurrenceFallbackWeekday,
+            spacing: context.spacing.xs,
+            chipSpacing: context.spacing.xs,
+            chipRunSpacing: context.spacing.xs,
+            weekdaySpacing: context.spacing.s,
+            advancedSectionSpacing: context.spacing.m,
+            endSpacing: context.spacing.m,
+            fieldGap: context.spacing.m,
+          ),
         ),
       ),
       AxiSheetSection(
@@ -829,7 +774,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ),
       if (showDiagnostics)
         AxiSheetSection(child: CalendarIcsDiagnosticsSection(icsMeta: icsMeta)),
-      AxiSheetSection(child: _TaskCriticalPathMembership<B>(task: widget.task)),
+      AxiSheetSection(
+        child: _TaskCriticalPathMembership<B>(
+          task: widget.task,
+          repeating: _recurrence.isActive,
+        ),
+      ),
     ];
     final form = ShadForm(
       key: _formKey,
@@ -1067,10 +1017,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ? null
       : TaskTitleValidation.validateDescription(value, context.l10n);
 
+  bool get _clearingRecurrence =>
+      _isTouched(_TaskEditField.recurrence) && !_recurrence.isActive;
+
   Future<bool> _persistChanges() async {
     _checklistController.commitPendingEntry();
-    final bool isOccurrenceEdit =
-        widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
     if (!(_formKey.currentState?.validate() ?? false)) {
       _titleFocusNode.requestFocus();
       return false;
@@ -1078,12 +1029,20 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     if (!_metadata.validate()) return false;
     if (!_hasUnsavedChanges && _saveFailure == null) return true;
 
-    final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
-    if (baseTask == null ||
-        (isOccurrenceEdit && _resolveLatestSeriesSnapshot() == null)) {
+    final target = context.read<B>().state.model.resolveTaskTarget(
+      widget.task.id,
+    );
+    if (target == null || target.stored.id != widget.task.baseId) {
       setState(() => _taskUnavailable = true);
       return false;
     }
+    final isOccurrenceEdit =
+        !_clearingRecurrence &&
+        widget.task.isOccurrence &&
+        widget.onOccurrenceUpdated != null;
+    final baseTask = _clearingRecurrence
+        ? target.stored.withoutRecurrence()
+        : target.instance;
     final bool titleTouched = _isTouched(_TaskEditField.title);
     final String nextTitle = _titleController.text.trim();
     final String title = titleTouched ? nextTitle : baseTask.title;
@@ -1094,12 +1053,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ? nextPriority
         : baseTask.priority;
 
-    final inputTask = _taskForInput(baseTask);
-    final bool scheduleTouched = _isTouched(_TaskEditField.schedule);
+    final inputTask = _taskForInput(_openedTask);
     final bool startChanged =
-        scheduleTouched && _startTime != inputTask.scheduledTime;
+        _isTouched(_TaskEditField.schedule) &&
+        _startTime != inputTask.scheduledTime;
     final bool endChanged =
-        scheduleTouched && _endTime != _taskEndTime(inputTask);
+        _isTouched(_TaskEditField.schedule) &&
+        _endTime != _taskEndTime(inputTask);
+    final scheduleTouched = startChanged || endChanged;
     final bool deadlineTouched = _isTouched(_TaskEditField.deadline);
     final resolved = const CalendarIcsCodec().resolveRetainedTaskDates(
       baseTask,
@@ -1108,9 +1069,23 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final start = startChanged
         ? _resolveInput(_startTime, floating: baseTask.hasFloatingSchedule)
         : resolved.scheduledTime;
-    final end = endChanged
+    var end = endChanged
         ? _resolveInput(_endTime, floating: baseTask.hasFloatingSchedule)
         : resolved.effectiveEndDate;
+    if (_clearingRecurrence && _openedTask.isOccurrence && scheduleTouched) {
+      final opened = const CalendarIcsCodec().resolveRetainedTaskDates(
+        _openedTask,
+        widget.collection,
+      );
+      if (!startChanged && start != null && end != null) {
+        final instanceStart = opened.scheduledTime;
+        end = instanceStart == null
+            ? null
+            : start.add(end.difference(instanceStart));
+      } else if (!endChanged) {
+        end = opened.effectiveEndDate;
+      }
+    }
     final changedDeadline = deadlineTouched
         ? _resolveInput(_deadline, floating: baseTask.hasFloatingDeadline)
         : baseTask.deadline;
@@ -1128,7 +1103,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final scheduledTime = startChanged || isOccurrenceEdit
         ? start
         : baseTask.scheduledTime;
-    final endDate = endChanged || isOccurrenceEdit ? end : baseTask.endDate;
+    final endDate = scheduleTouched || isOccurrenceEdit
+        ? end
+        : baseTask.endDate;
     final duration = startChanged || endChanged
         ? (start == null || end == null ? null : end.difference(start))
         : baseTask.duration;
@@ -1168,7 +1145,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           )
         : null;
     final RecurrenceRule? recurrence = recurrenceTouched
-        ? (nextRecurrence?.isNone == true ? null : nextRecurrence)
+        ? nextRecurrence?.nonEmpty
         : baseTask.recurrence;
 
     final bool descriptionTouched = _isTouched(_TaskEditField.description);
@@ -1215,7 +1192,38 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     );
 
     if (isOccurrenceEdit) {
-      if (scheduleTouched || checklistTouched || completionTouched) {
+      final seriesTask = target.stored;
+      final seriesEdit = seriesTask.copyWith(
+        title: titleTouched ? nextTitle : seriesTask.title,
+        description: descriptionTouched
+            ? nextDescription
+            : seriesTask.description,
+        location: locationTouched ? nextLocation : seriesTask.location,
+        deadline: deadlineTouched ? deadline : seriesTask.deadline,
+        priority: priorityTouched ? nextPriority : seriesTask.priority,
+        checklist: checklistTouched ? checklistItems : seriesTask.checklist,
+        recurrence: recurrenceTouched ? recurrence : seriesTask.recurrence,
+        icsMeta: _metadata.applyTo(seriesTask.icsMeta),
+      );
+      if (seriesEdit != seriesTask) {
+        final key = target.instance.occurrenceKey;
+        if (key == null) {
+          setState(() => _taskUnavailable = true);
+          return false;
+        }
+        final combined = seriesEdit.withOccurrenceEdit(
+          key,
+          scheduledTime: scheduleTouched ? updatedTask.scheduledTime : null,
+          duration: scheduleTouched ? updatedTask.duration : null,
+          endDate: scheduleTouched ? updatedTask.endDate : null,
+          isCompleted: completionTouched ? updatedTask.isCompleted : null,
+          checklist: checklistTouched ? updatedTask.checklist : null,
+          range: _occurrenceScope.range,
+        );
+        if (!_acceptSaveResult(await widget.onTaskUpdated(combined))) {
+          return false;
+        }
+      } else if (scheduleTouched || checklistTouched || completionTouched) {
         final failure = await widget.onOccurrenceUpdated!(
           updatedTask,
           _occurrenceScope,
@@ -1224,47 +1232,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           completionTouched: completionTouched,
         );
         if (!_acceptSaveResult(failure)) return false;
-      }
-
-      if (!mounted) return false;
-      final CalendarTask? seriesTask = _resolveLatestSeriesSnapshot();
-      if (seriesTask != null) {
-        final CalendarIcsMeta? seriesIcsMeta = _metadata.applyTo(
-          seriesTask.icsMeta,
-        );
-        final CalendarTask seriesFieldsUpdate = seriesTask.copyWith(
-          title: titleTouched ? nextTitle : seriesTask.title,
-          description: descriptionTouched
-              ? nextDescription
-              : seriesTask.description,
-          location: locationTouched ? nextLocation : seriesTask.location,
-          deadline: deadlineTouched ? deadline : seriesTask.deadline,
-          priority: priorityTouched ? nextPriority : seriesTask.priority,
-          isCompleted: seriesTask.isCompleted,
-          checklist: checklistTouched ? checklistItems : seriesTask.checklist,
-          recurrence: recurrenceTouched
-              ? (nextRecurrence?.isNone == true ? null : nextRecurrence)
-              : seriesTask.recurrence,
-          reminders: seriesTask.reminders,
-          icsMeta: seriesIcsMeta,
-        );
-
-        if (seriesFieldsUpdate != seriesTask) {
-          final CalendarTask seriesUpdate = _withPendingOccurrenceOverride(
-            seriesTask: seriesFieldsUpdate,
-            occurrenceTask: updatedTask,
-            scope: _occurrenceScope,
-            scheduleTouched: scheduleTouched,
-            checklistTouched: checklistTouched,
-            completionTouched: completionTouched,
-          );
-          if (!_acceptSaveResult(await widget.onTaskUpdated(seriesUpdate))) {
-            return false;
-          }
-        }
-      } else {
-        setState(() => _taskUnavailable = true);
-        return false;
       }
     } else {
       final taskToSave = createZonedSeries
@@ -1623,7 +1590,12 @@ class _EditTaskDeadlineField extends StatelessWidget {
 
 class _TaskCriticalPathMembership<B extends BaseCalendarBloc>
     extends StatelessWidget {
-  const _TaskCriticalPathMembership({required this.task});
+  const _TaskCriticalPathMembership({
+    required this.task,
+    required this.repeating,
+  });
+
+  final bool repeating;
 
   final CalendarTask task;
 
@@ -1633,10 +1605,9 @@ class _TaskCriticalPathMembership<B extends BaseCalendarBloc>
       builder: (context, state) {
         final paths = state.criticalPathsForTask(task);
         return CriticalPathMembershipControls(
-          addButton: TaskSecondaryButton(
-            label: context.l10n.calendarAddToCriticalPath,
-            icon: Icons.route,
-            onPressed: () => addTaskToCriticalPath(
+          addButton: CriticalPathAddButton(
+            repeating: repeating || task.hasRecurrenceData,
+            onAddPath: () => addTaskToCriticalPath(
               context: context,
               bloc: context.read<B>(),
               task: task,

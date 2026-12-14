@@ -39,8 +39,47 @@ final class CalendarTaskCreationRejected extends CalendarTaskCreationResult {
   final CalendarTaskCreationError error;
 }
 
+final class CalendarSelectionEdited implements CalendarEvent {
+  const CalendarSelectionEdited({
+    required this.taskIds,
+    this.title,
+    this.description,
+    this.location,
+    this.checklist,
+    this.priority,
+    this.completed,
+    this.startDelta = Duration.zero,
+    this.endDelta = Duration.zero,
+    this.recurrence,
+  });
+
+  final Set<String> taskIds;
+  final String? title;
+  final String? description;
+  final String? location;
+  final List<TaskChecklistItem>? checklist;
+  final TaskPriority? priority;
+  final bool? completed;
+  final Duration startDelta;
+  final Duration endDelta;
+  final CalendarSelectionRecurrenceChanged? recurrence;
+}
+
 @freezed
 abstract class CalendarEvent with _$CalendarEvent {
+  static CalendarEvent completionFor(CalendarTask task, bool completed) =>
+      switch (task.occurrenceSeriesId) {
+        final series? => CalendarEvent.taskOccurrenceUpdated(
+          taskId: series,
+          occurrenceId: task.id,
+          isCompleted: completed,
+        ),
+        null => CalendarEvent.taskCompleted(
+          taskId: task.id,
+          completed: completed,
+        ),
+      };
+
   const factory CalendarEvent.started() = CalendarStarted;
 
   const factory CalendarEvent.dataChanged() = CalendarDataChanged;
@@ -281,6 +320,7 @@ abstract class CalendarEvent with _$CalendarEvent {
   const factory CalendarEvent.criticalPathCreated({
     required String name,
     String? taskId,
+    @Default(<String>[]) List<String> additionalTaskIds,
   }) = CalendarCriticalPathCreated;
 
   const factory CalendarEvent.criticalPathRenamed({

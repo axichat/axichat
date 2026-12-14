@@ -292,6 +292,9 @@ extension CalendarStateExtensions on CalendarState {
     return instance == null ? null : taskWithReminders(instance);
   }
 
+  bool get selectionIncludesPathTask =>
+      model.storedTaskIds(selectedTaskIds).any(model.isInActiveCriticalPath);
+
   List<CalendarTask> get selectedTasks {
     final tasks = selectedTaskIds
         .map(taskForId)

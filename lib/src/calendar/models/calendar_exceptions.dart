@@ -12,6 +12,7 @@ enum CalendarFailure {
   titleTooLong,
   descriptionTooLong,
   inputInvalid,
+  criticalPathRepeatConflict,
   addFailed,
   updateFailed,
   deleteFailed,
@@ -41,6 +42,8 @@ enum CalendarFailure {
     ),
     CalendarFailure.descriptionTooLong => l10n.calendarErrorDescriptionTooLong,
     CalendarFailure.inputInvalid => l10n.calendarErrorInputInvalid,
+    CalendarFailure.criticalPathRepeatConflict =>
+      l10n.calendarCriticalPathRepeatConflict,
     CalendarFailure.addFailed => l10n.calendarErrorAddFailed,
     CalendarFailure.updateFailed => l10n.calendarErrorUpdateFailed,
     CalendarFailure.deleteFailed => l10n.calendarErrorDeleteFailed,

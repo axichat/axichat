@@ -58,6 +58,7 @@ class CalendarDateTimeField extends StatefulWidget {
     this.enabled = true,
     this.focusNode,
     this.allowClear = true,
+    this.commitOnDone = false,
   });
 
   final DateTime? value;
@@ -73,6 +74,8 @@ class CalendarDateTimeField extends StatefulWidget {
   final bool enabled;
   final FocusNode? focusNode;
   final bool allowClear;
+
+  final bool commitOnDone;
 
   @override
   State<CalendarDateTimeField> createState() => _CalendarDateTimeFieldState();
@@ -513,8 +516,15 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     }
   }
 
-  void _hideOverlay() {
+  void _hideOverlay({bool commit = false}) {
     if (!_isOpen) return;
+    if (widget.commitOnDone) {
+      if (commit && !_sameMoment(widget.value, _currentValue)) {
+        widget.onChanged(_currentValue);
+      } else {
+        _currentValue = widget.value;
+      }
+    }
     final opener = _overlayOpener;
     _overlayOpener = null;
     if (_overlayFocusScope.hasFocus &&
@@ -552,7 +562,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       _currentValue = newValue;
       _visibleMonth = _monthStart(date);
     });
-    widget.onChanged(newValue);
+    if (!widget.commitOnDone) widget.onChanged(newValue);
     _markOverlayNeedsBuild();
   }
 
@@ -566,7 +576,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     final updated = _clockAt(value, hour, value.minute);
     if (!_acceptsDateTime(updated)) return;
     setState(() => _currentValue = updated);
-    widget.onChanged(updated);
+    if (!widget.commitOnDone) widget.onChanged(updated);
     _markOverlayNeedsBuild();
   }
 
@@ -580,22 +590,22 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     final updated = _clockAt(value, value.hour, minute);
     if (!_acceptsDateTime(updated)) return;
     setState(() => _currentValue = updated);
-    widget.onChanged(updated);
+    if (!widget.commitOnDone) widget.onChanged(updated);
     _markOverlayNeedsBuild();
   }
 
   void _clearDeadline() {
     if (!widget.allowClear) return;
     setState(() => _currentValue = null);
-    widget.onChanged(null);
+    if (!widget.commitOnDone) widget.onChanged(null);
     _markOverlayNeedsBuild();
-    _hideOverlay();
+    _hideOverlay(commit: true);
   }
 
   void _handleCancel() {
     final DateTime? target = _initialValue;
     setState(() => _currentValue = target);
-    if (!_sameMoment(widget.value, target)) {
+    if (!widget.commitOnDone && !_sameMoment(widget.value, target)) {
       widget.onChanged(target);
     }
     _markOverlayNeedsBuild();
@@ -808,7 +818,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           onClear: widget.allowClear && _currentValue != null
               ? _clearDeadline
               : null,
-          onDone: _hideOverlay,
+          onDone: () => _hideOverlay(commit: true),
         );
         return Stack(
           children: [

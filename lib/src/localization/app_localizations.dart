@@ -7285,6 +7285,12 @@ abstract class AppLocalizations {
   /// **'Select duration'**
   String get calendarSelectDuration;
 
+  /// No description provided for @calendarCriticalPathRepeatConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks in a critical path can’t repeat. Turn off Repeat or remove the task from all active paths.'**
+  String get calendarCriticalPathRepeatConflict;
+
   /// No description provided for @calendarAddToCriticalPath.
   ///
   /// In en, this message translates to:

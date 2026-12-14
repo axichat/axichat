@@ -356,6 +356,10 @@ class _QuickAddModalState extends State<QuickAddModal> {
       _queuedCriticalPathIds,
     );
     final bool hasQueuedPaths = queuedPathIds.isNotEmpty;
+    if (hasQueuedPaths && _formController.recurrence.isActive) {
+      _setFormError(context.l10n.calendarCriticalPathRepeatConflict);
+      return;
+    }
     if (hasQueuedPaths && !widget.hasCalendarBloc) {
       _setFormError(context.l10n.calendarCriticalPathUnavailable);
       return;
@@ -797,6 +801,7 @@ class _QuickAddModalContent extends StatelessWidget {
                       animation: formController,
                       builder: (context, _) {
                         return TaskRecurrenceSection(
+                          inCriticalPath: queuedPaths.isNotEmpty,
                           enabled: !isSubmitting,
                           title: context.l10n.calendarRepeatLabel,
                           showHeader: false,
@@ -847,11 +852,9 @@ class _QuickAddModalContent extends StatelessWidget {
                   TaskFormSection(
                     label: context.l10n.calendarFragmentCriticalPathLabel,
                     child: CriticalPathMembershipControls(
-                      addButton: TaskSecondaryButton(
-                        label: context.l10n.calendarAddToCriticalPath,
-                        icon: Icons.route,
-                        widthBehavior: AxiButtonWidth.expand,
-                        onPressed: isSubmitting || !hasCalendarBloc
+                      addButton: CriticalPathAddButton(
+                        repeating: formController.recurrence.isActive,
+                        onAddPath: isSubmitting || !hasCalendarBloc
                             ? null
                             : onAddToCriticalPath,
                       ),

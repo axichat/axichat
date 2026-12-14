@@ -3936,6 +3936,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSelectDuration => '选择时长';
 
   @override
+  String get calendarCriticalPathRepeatConflict =>
+      '关键路径中的任务不能重复。请关闭重复，或从所有活动的关键路径中移除此任务。';
+
+  @override
   String get calendarAddToCriticalPath => '添加到关键路径';
 
   @override
@@ -14448,6 +14452,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarSelectDuration => '選擇時長';
+
+  @override
+  String get calendarCriticalPathRepeatConflict =>
+      '關鍵路徑中的工作不能重複。請關閉重複，或從所有使用中的關鍵路徑移除此工作。';
 
   @override
   String get calendarAddToCriticalPath => '新增到關鍵路徑';

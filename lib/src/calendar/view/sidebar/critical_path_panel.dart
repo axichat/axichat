@@ -63,43 +63,6 @@ class _PendingCriticalPathSelection {
   }
 }
 
-class _PendingCriticalPathCreation {
-  const _PendingCriticalPathCreation({
-    required this.name,
-    required this.targetTaskIds,
-    required this.remainingTaskIds,
-    required this.taskCount,
-    this.createdPathId,
-    this.currentTaskId,
-    this.phase = _CriticalPathMutationPhase.dispatched,
-  });
-
-  final String name;
-  final Set<String> targetTaskIds;
-  final List<String> remainingTaskIds;
-  final int taskCount;
-  final String? createdPathId;
-  final String? currentTaskId;
-  final _CriticalPathMutationPhase phase;
-
-  _PendingCriticalPathCreation copyWith({
-    String? createdPathId,
-    List<String>? remainingTaskIds,
-    String? currentTaskId,
-    _CriticalPathMutationPhase? phase,
-  }) {
-    return _PendingCriticalPathCreation(
-      name: name,
-      targetTaskIds: targetTaskIds,
-      remainingTaskIds: remainingTaskIds ?? this.remainingTaskIds,
-      taskCount: taskCount,
-      createdPathId: createdPathId ?? this.createdPathId,
-      currentTaskId: currentTaskId ?? this.currentTaskId,
-      phase: phase ?? this.phase,
-    );
-  }
-}
-
 class CriticalPathPanel extends StatelessWidget {
   const CriticalPathPanel({
     super.key,
@@ -889,6 +852,39 @@ class CriticalPathMembershipList extends StatelessWidget {
   }
 }
 
+class CriticalPathAddButton extends StatelessWidget {
+  const CriticalPathAddButton({
+    super.key,
+    required this.onAddPath,
+    required this.repeating,
+  });
+
+  final VoidCallback? onAddPath;
+  final bool repeating;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TaskSecondaryButton(
+          label: context.l10n.calendarAddToCriticalPath,
+          icon: Icons.route,
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: repeating ? null : onAddPath,
+        ),
+        if (repeating) ...[
+          SizedBox(height: context.spacing.s),
+          Text(
+            context.l10n.calendarCriticalPathRepeatConflict,
+            style: context.textTheme.small,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class CriticalPathMembershipControls extends StatelessWidget {
   const CriticalPathMembershipControls({
     super.key,
@@ -1069,7 +1065,8 @@ class _CriticalPathPickerSheet extends StatefulWidget {
 class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   String? _status;
   _PendingCriticalPathSelection? _pendingSelection;
-  _PendingCriticalPathCreation? _pendingCreation;
+  ({String name, Set<String> ids, _CriticalPathMutationPhase phase})?
+  _pendingCreation;
 
   @override
   Widget build(BuildContext context) {
@@ -1208,20 +1205,17 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     }
     setState(() {
       _status = null;
-      _pendingCreation = _PendingCriticalPathCreation(
+      _pendingCreation = (
         name: name,
-        targetTaskIds: intent.targetTaskIds,
-        remainingTaskIds: intent.tasks
-            .skip(_criticalPathSingleTaskCount)
-            .map((task) => task.id)
-            .toList(growable: false),
-        taskCount: intent.taskCount,
+        ids: intent.targetTaskIds,
+        phase: _CriticalPathMutationPhase.dispatched,
       );
     });
     bloc.add(
       CalendarEvent.criticalPathCreated(
         name: name,
         taskId: intent.tasks.first.id,
+        additionalTaskIds: intent.tasks.skip(1).map((task) => task.id).toList(),
       ),
     );
   }
@@ -1263,6 +1257,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
         currentBaseId != null &&
         _pathContainsBaseIds(path, <String>[currentBaseId]);
     if (!added) {
+      _clearSelectionWithError(context, pendingSelection);
       return;
     }
     if (pendingSelection.remainingTaskIds.length ==
@@ -1296,125 +1291,34 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   }
 
   void _handlePendingCreation(BuildContext context, CalendarState state) {
-    final _PendingCriticalPathCreation? pendingCreation = _pendingCreation;
-    if (pendingCreation == null) {
-      return;
-    }
+    final pending = _pendingCreation;
+    if (pending == null) return;
     if (state.isCriticalPathMutating) {
-      if (pendingCreation.phase != _CriticalPathMutationPhase.observed) {
-        setState(() {
-          _pendingCreation = pendingCreation.copyWith(
-            phase: _CriticalPathMutationPhase.observed,
-          );
-        });
-      }
-      return;
-    }
-    if (pendingCreation.phase != _CriticalPathMutationPhase.observed) {
-      return;
-    }
-    if (pendingCreation.createdPathId == null) {
-      if (state.criticalPathMutationError != null) {
-        _clearCreationWithError(
-          context,
-          context.l10n.calendarCriticalPathCreateFailed,
-        );
-        return;
-      }
-      final String? createdPathId = state.lastCreatedCriticalPathId;
-      if (createdPathId == null) {
-        return;
-      }
-      final CalendarCriticalPath? path =
-          state.model.criticalPaths[createdPathId];
-      if (path == null || path.name != pendingCreation.name) {
-        return;
-      }
-      final Set<String> remainingBaseIds = state.model.storedTaskIds(
-        pendingCreation.remainingTaskIds,
-      );
-      final Set<String> taskIdsAttachedByCreate = pendingCreation.targetTaskIds
-          .difference(remainingBaseIds);
-      if (!_pathContainsBaseIds(path, taskIdsAttachedByCreate)) {
-        return;
-      }
-      if (pendingCreation.remainingTaskIds.isEmpty) {
-        if (!_pathContainsBaseIds(path, pendingCreation.targetTaskIds)) {
-          return;
-        }
-        setState(() {
-          _pendingCreation = null;
-          _status = context.l10n.calendarCriticalPathCreateSuccess(
-            pendingCreation.taskCount,
-            pendingCreation.name,
-          );
-        });
-        return;
-      }
-      final String nextTaskId = pendingCreation.remainingTaskIds.first;
-      setState(() {
-        _pendingCreation = pendingCreation.copyWith(
-          createdPathId: createdPathId,
-          currentTaskId: nextTaskId,
-          phase: _CriticalPathMutationPhase.dispatched,
-        );
-      });
-      widget.bloc?.add(
-        CalendarEvent.criticalPathTaskAdded(
-          pathId: createdPathId,
-          taskId: nextTaskId,
-        ),
+      _pendingCreation = (
+        name: pending.name,
+        ids: pending.ids,
+        phase: _CriticalPathMutationPhase.observed,
       );
       return;
     }
-    if (state.criticalPathMutationError != null) {
+    if (pending.phase != _CriticalPathMutationPhase.observed) return;
+    final path = state.model.criticalPaths[state.lastCreatedCriticalPathId];
+    if (state.criticalPathMutationError != null ||
+        path == null ||
+        path.name != pending.name ||
+        !_pathContainsBaseIds(path, pending.ids)) {
       _clearCreationWithError(
         context,
-        context.l10n.calendarCriticalPathAddFailed(pendingCreation.taskCount),
+        state.criticalPathMutationError?.resolve(context.l10n) ??
+            context.l10n.calendarCriticalPathCreateFailed,
       );
-      return;
-    }
-    final String? currentTaskId = pendingCreation.currentTaskId;
-    final String? currentBaseId = currentTaskId == null
-        ? null
-        : state.model.resolveTaskTarget(currentTaskId)?.stored.id;
-    final CalendarCriticalPath? path =
-        state.model.criticalPaths[pendingCreation.createdPathId];
-    final bool added =
-        currentBaseId != null &&
-        _pathContainsBaseIds(path, <String>[currentBaseId]);
-    if (!added) {
-      return;
-    }
-    if (pendingCreation.remainingTaskIds.length >
-        _criticalPathSingleTaskCount) {
-      final List<String> remainingTaskIds = List<String>.from(
-        pendingCreation.remainingTaskIds.skip(1),
-      );
-      final String nextTaskId = remainingTaskIds.first;
-      setState(() {
-        _pendingCreation = pendingCreation.copyWith(
-          remainingTaskIds: remainingTaskIds,
-          currentTaskId: nextTaskId,
-          phase: _CriticalPathMutationPhase.dispatched,
-        );
-      });
-      widget.bloc?.add(
-        CalendarEvent.criticalPathTaskAdded(
-          pathId: pendingCreation.createdPathId!,
-          taskId: nextTaskId,
-        ),
-      );
-      return;
-    }
-    if (!_pathContainsBaseIds(path, pendingCreation.targetTaskIds)) {
       return;
     }
     setState(() {
       _pendingCreation = null;
       _status = context.l10n.calendarCriticalPathCreateSuccess(
-        pendingCreation.taskCount,
-        pendingCreation.name,
+        pending.ids.length,
+        pending.name,
       );
     });
   }
@@ -1709,6 +1613,13 @@ Future<void> addTasksToCriticalPath({
   required List<CalendarTask> tasks,
 }) async {
   if (tasks.isEmpty) return;
+  if (tasks.any((task) => task.hasRecurrenceData)) {
+    FeedbackSystem.showError(
+      context,
+      context.l10n.calendarCriticalPathRepeatConflict,
+    );
+    return;
+  }
 
   final List<CalendarCriticalPath> paths = bloc.state.criticalPaths;
   final Map<String, String> pathNamesById = <String, String>{}

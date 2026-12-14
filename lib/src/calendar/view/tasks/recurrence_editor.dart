@@ -800,6 +800,7 @@ class RecurrenceEditor extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.clearOnly = false,
     this.fallbackWeekday,
     this.referenceStart,
     this.chipSpacing = 6,
@@ -821,6 +822,7 @@ class RecurrenceEditor extends StatefulWidget {
   final RecurrenceFormValue value;
   final ValueChanged<RecurrenceFormValue> onChanged;
   final bool enabled;
+  final bool clearOnly;
   final int? fallbackWeekday;
   final DateTime? referenceStart;
   final double chipSpacing;
@@ -886,7 +888,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final enabled = widget.enabled;
+    final enabled = widget.enabled && !widget.clearOnly;
     final selectedFrequency = value.frequency;
     final clock = CalendarDateInputClock.of(context);
     final DateTime? referenceStart = widget.referenceStart;
@@ -913,13 +915,11 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
             .map(
               (freq) => _RecurrenceFrequencyChip(
                 isSelected: selectedFrequency == freq,
-                enabled: enabled,
+                enabled: enabled || (widget.enabled && freq.isNone),
                 padding: resolvedChipPadding,
                 label: _frequencyLabel(l10n, freq),
-                onPressed: enabled
-                    ? () =>
-                          widget.onChanged(_normalizedForFrequency(freq, clock))
-                    : null,
+                onPressed: () =>
+                    widget.onChanged(_normalizedForFrequency(freq, clock)),
               ),
             )
             .toList(),

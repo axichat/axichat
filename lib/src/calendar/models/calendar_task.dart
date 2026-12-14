@@ -194,6 +194,14 @@ abstract class RecurrenceRule with _$RecurrenceRule {
 
   bool get isNone => frequency == RecurrenceFrequency.none;
 
+  bool get hasRecurrenceData =>
+      !isNone ||
+      rDates.isNotEmpty ||
+      exDates.isNotEmpty ||
+      rawProperties.isNotEmpty;
+
+  RecurrenceRule? get nonEmpty => hasRecurrenceData ? this : null;
+
   bool hasValidNumericValues({RecurrenceRule? previous}) {
     bool inRange(
       List<int>? values,
@@ -548,7 +556,7 @@ abstract class CalendarTask
       endDate: endDate,
       priority: priority == TaskPriority.none ? null : priority,
       startHour: null,
-      recurrence: recurrence?.isNone == true ? null : recurrence,
+      recurrence: recurrence?.nonEmpty,
       occurrenceOverrides: const {},
       checklist: checklist,
       reminders: reminders?.normalized() ?? ReminderPreferences.defaults(),
@@ -702,14 +710,49 @@ extension CalendarTaskExtensions on CalendarTask {
 
   RecurrenceRule get effectiveRecurrence => recurrence ?? RecurrenceRule.none;
 
-  bool get hasRecurrenceData {
-    final RecurrenceRule rule = effectiveRecurrence;
-    return !rule.isNone ||
-        rule.rDates.isNotEmpty ||
-        rule.exDates.isNotEmpty ||
-        rule.rawProperties.isNotEmpty ||
-        occurrenceOverrides.isNotEmpty;
+  CalendarTask withOccurrenceEdit(
+    String key, {
+    DateTime? scheduledTime,
+    Duration? duration,
+    DateTime? endDate,
+    bool? isCancelled,
+    bool? isCompleted,
+    List<TaskChecklistItem>? checklist,
+    RecurrenceRange? range,
+  }) {
+    final previous = occurrenceOverrides[key] ?? const TaskOccurrenceOverride();
+    final next = previous.copyWith(
+      scheduledTime: scheduledTime ?? previous.scheduledTime,
+      duration: duration ?? previous.duration,
+      endDate: endDate ?? previous.endDate,
+      isCancelled: isCancelled ?? previous.isCancelled,
+      isCompleted: isCompleted == null
+          ? previous.isCompleted
+          : (isCompleted == this.isCompleted ? null : isCompleted),
+      checklist: checklist ?? previous.checklist,
+      range: scheduledTime != null || duration != null || endDate != null
+          ? range
+          : previous.range,
+    );
+    if (next == previous) return this;
+    final overrides = Map<String, TaskOccurrenceOverride>.of(
+      occurrenceOverrides,
+    );
+    if (next.isEmpty) {
+      overrides.remove(key);
+    } else {
+      overrides[key] = next;
+    }
+    return copyWith(occurrenceOverrides: overrides);
   }
+
+  CalendarTask withoutRecurrence() => copyWith(
+    recurrence: null,
+    occurrenceOverrides: _emptyTaskOccurrenceOverrides,
+  );
+
+  bool get hasRecurrenceData =>
+      effectiveRecurrence.hasRecurrenceData || occurrenceOverrides.isNotEmpty;
 
   bool get isCritical => effectivePriority == TaskPriority.critical;
   bool get isImportant => effectivePriority == TaskPriority.important;
@@ -797,16 +840,8 @@ extension CalendarTaskExtensions on CalendarTask {
   ReminderPreferences get effectiveReminders =>
       (reminders ?? ReminderPreferences.defaults()).normalized();
 
-  CalendarTask forClipboardInstance() {
-    final bool hasRecurrence = hasRecurrenceData;
-    if (!hasRecurrence && occurrenceOverrides.isEmpty) {
-      return this;
-    }
-    return copyWith(
-      recurrence: null,
-      occurrenceOverrides: _emptyTaskOccurrenceOverrides,
-    );
-  }
+  CalendarTask forClipboardInstance() =>
+      hasRecurrenceData ? withoutRecurrence() : this;
 
   CalendarTask forClipboardTemplate() {
     if (occurrenceOverrides.isEmpty) {
