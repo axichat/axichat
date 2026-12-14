@@ -842,10 +842,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                     );
                   },
                   typingBuilder: (_) => const SizedBox.shrink(),
-                  onLoadEarlier:
-                      loadingMessages ||
-                          searchFiltering ||
-                          !state.canLoadEarlier
+                  onLoadEarlier: searchFiltering
+                      ? context.watch<ChatSearchCubit>().state.canLoadMore
+                            ? () => locate<ChatSearchCubit>().loadMore()
+                            : null
+                      : loadingMessages || !state.canLoadEarlier
                       ? null
                       : () async {
                           locate<ChatBloc>().add(const ChatLoadEarlier());

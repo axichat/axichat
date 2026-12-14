@@ -228,6 +228,7 @@ class _ChatsListBody extends StatelessWidget {
                     color: context.colorScheme.background,
                     child: AnimatedChatsListView(
                       items: visibleItems,
+                      sourceCount: items.length,
                       emptyLabel: state.unreadOnly
                           ? l10n.chatsUnreadFilteredEmpty
                           : l10n.chatsEmptyList,
@@ -823,6 +824,7 @@ class AnimatedChatsListView extends StatefulWidget {
     required this.openJid,
     required this.selfIdentity,
     this.onNearEnd,
+    this.sourceCount,
     this.emptyLabel,
   });
 
@@ -833,6 +835,7 @@ class AnimatedChatsListView extends StatefulWidget {
   final String? openJid;
   final SelfAvatar selfIdentity;
   final VoidCallback? onNearEnd;
+  final int? sourceCount;
   final String? emptyLabel;
 
   @override
@@ -853,12 +856,10 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   void initState() {
     super.initState();
     _displayedItems = List<Chat>.from(widget.items);
-    _scrollController.addListener(_handleScroll);
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     _collectionController.dispose();
     super.dispose();
@@ -1070,21 +1071,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     });
   }
 
-  void _handleScroll() {
-    final onNearEnd = widget.onNearEnd;
-    if (onNearEnd == null || !_scrollController.hasClients) {
-      return;
-    }
-    final position = _scrollController.position;
-    if (!position.hasContentDimensions) {
-      return;
-    }
-    final nearEndExtent = context.sizing.chatTileMinHeight * 4;
-    if (position.extentAfter <= nearEndExtent) {
-      onNearEnd();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
@@ -1159,23 +1145,33 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
           ),
         ),
     ];
-    return Listener(
-      onPointerDown: (_) => _collectionController.cancelPendingReveal(),
-      onPointerSignal: (_) => _collectionController.cancelPendingReveal(),
-      child: RawScrollbar(
-        interactive: true,
-        controller: _scrollController,
-        thumbVisibility: true,
-        crossAxisMargin: scrollbarInset,
-        thickness: scrollbarThickness,
-        radius: Radius.circular(context.radii.squircle),
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: CustomScrollView(
-            key: const PageStorageKey('chats-scroll'),
-            controller: _scrollController,
-            physics: widget.scrollPhysics,
-            slivers: slivers,
+    return AxiPaginationBoundary(
+      controller: _scrollController,
+      itemCount: widget.sourceCount ?? widget.items.length,
+      onLoadMore: widget.onNearEnd,
+      trailingInset: desktop
+          ? 0
+          : context.sizing.buttonHeightRegular + spacing.m * 2,
+      child: Listener(
+        onPointerDown: (_) => _collectionController.cancelPendingReveal(),
+        onPointerSignal: (_) => _collectionController.cancelPendingReveal(),
+        child: RawScrollbar(
+          interactive: true,
+          controller: _scrollController,
+          thumbVisibility: true,
+          crossAxisMargin: scrollbarInset,
+          thickness: scrollbarThickness,
+          radius: Radius.circular(context.radii.squircle),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: false),
+            child: CustomScrollView(
+              key: const PageStorageKey('chats-scroll'),
+              controller: _scrollController,
+              physics: widget.scrollPhysics,
+              slivers: slivers,
+            ),
           ),
         ),
       ),

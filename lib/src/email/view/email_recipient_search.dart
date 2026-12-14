@@ -370,7 +370,7 @@ class EmailRecipientResults extends StatelessWidget {
             SizedBox(height: context.spacing.s),
             AxiButton.outline(
               onPressed: onRetry,
-              child: Text(context.l10n.commonRetry),
+              child: Text(context.l10n.commonSearch),
             ),
           ],
         ),
@@ -443,7 +443,7 @@ class EmailRecipientResults extends StatelessWidget {
                 AxiButton.outline(
                   loading: state.loading,
                   onPressed: state.loading ? null : onRetry,
-                  child: Text(context.l10n.commonRetry),
+                  child: Text(context.l10n.folderLoadMore),
                 ),
               ],
             ),

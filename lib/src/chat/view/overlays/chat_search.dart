@@ -172,11 +172,11 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                         focusNode: _focusNode,
                         semanticsLabel: emailSearchScope
                             ? l10n.chatSearchOnDeviceEmailPlaceholder
-                            : l10n.chatSearchMessages,
+                            : l10n.homeSearchOnDeviceMessagesPlaceholder,
                         placeholder: Text(
                           emailSearchScope
                               ? l10n.chatSearchOnDeviceEmailPlaceholder
-                              : l10n.chatSearchMessages,
+                              : l10n.homeSearchOnDeviceMessagesPlaceholder,
                         ),
                         clearTooltip: l10n.commonClear,
                         onClear: _controller.clear,

@@ -1483,7 +1483,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       .where((message) => !message.isEmailBacked)
       .firstOrNull;
 
-  Future<MamPageResult?> _loadEarlierFromMam() async {
+  Future<MamPageResult?> _loadEarlierFromMam({
+    bool reportFailure = false,
+  }) async {
     final chat = state.chat;
     if (chat == null) return null;
     try {
@@ -1501,6 +1503,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
+      if (reportFailure) rethrow;
       _log.safeFine(_mamLoadFailedLogMessage, error, stackTrace);
       return const MamPageResult(complete: false);
     }
@@ -8703,7 +8706,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           xmppHistoryPaginationState: ChatHistoryPaginationSourceState.loading,
         ),
       );
-      final mamResult = await _loadEarlierFromMam();
+      final mamResult = await _loadEarlierFromMam(reportFailure: true);
       if (state.chat?.chatId != chatId) {
         return RequestStatus.success;
       }
@@ -8717,6 +8720,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return RequestStatus.success;
     } on Exception catch (error, stackTrace) {
       _log.safeFine('Failed to load earlier', error, stackTrace);
+      final chat = state.chat;
+      if (!emit.isDone &&
+          chat != null &&
+          state.xmppHistoryPaginationState ==
+              ChatHistoryPaginationSourceState.loading) {
+        emit(
+          state.copyWith(
+            xmppHistoryPaginationState: _xmppPaginationStateFor(chat),
+          ),
+        );
+      }
       return RequestStatus.failure;
     }
   }

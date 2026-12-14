@@ -486,7 +486,17 @@ class _ChatMainTimelineList extends StatelessWidget {
           onTimelineItemMounted: onTimelineItemMounted,
           onTimelineItemUnmounted: onTimelineItemUnmounted,
           onUserScrollIntent: onUserScrollIntent,
-          isLoadingEarlier: state.loadEarlierStatus.isLoading,
+          isLoadingEarlier: searchFiltering
+              ? context.watch<ChatSearchCubit>().state.status.isLoading
+              : state.loadEarlierStatus.isLoading,
+          failed: searchFiltering
+              ? context.watch<ChatSearchCubit>().state.status.isFailure
+              : state.loadEarlierStatus.isFailure,
+          exhausted:
+              !searchFiltering &&
+              !state.hasMoreLocalMessages &&
+              state.xmppHistoryPaginationState ==
+                  ChatHistoryPaginationSourceState.exhausted,
           itemBuilder: (currentItem, previous, next, visualOrder) =>
               _ChatTimelineItemView(
                 currentItem: currentItem,

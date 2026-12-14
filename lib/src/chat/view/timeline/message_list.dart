@@ -372,6 +372,8 @@ class _ChatMessageList extends StatefulWidget {
     required this.isLoadingEarlier,
     this.initialItemKey,
     this.readOnly = false,
+    this.failed = false,
+    this.exhausted = false,
     this.showSearchResults = false,
   });
 
@@ -394,6 +396,8 @@ class _ChatMessageList extends StatefulWidget {
   final bool isLoadingEarlier;
   final Object? initialItemKey;
   final bool readOnly;
+  final bool failed;
+  final bool exhausted;
   final bool showSearchResults;
 
   @override
@@ -524,9 +528,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   bool _scrollToBottomVisible = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
-  int? _viewportFillLoadEarlierStartingCount;
-  bool _viewportFillLoadEarlierScheduled = false;
-  bool _loadEarlierEdgePinScheduled = false;
+  bool _leftAfterFailure = false;
   late final ScrollController _scrollController;
   final Map<String, ChatTimelineMessageItem> _renderedMessagesById = {};
   List<String> _lastRenderedMessageIds = const <String>[];
@@ -537,7 +539,14 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     final controller =
         widget.messageListOptions.scrollController ?? ScrollController();
     _scrollController = controller..addListener(_handleScroll);
-    _scheduleViewportFillLoadEarlier();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) {
+      _leftAfterFailure = widget.failed || widget.isLoadingEarlier;
+    }
   }
 
   @override
@@ -559,18 +568,9 @@ class _ChatMessageListState extends State<_ChatMessageList> {
         widget.renderedMessagesHydrationKey) {
       _scheduleRenderedMessagesChanged(force: true);
     }
-    if (oldWidget.items.length != widget.items.length) {
-      _viewportFillLoadEarlierStartingCount = null;
-      _scheduleViewportFillLoadEarlier();
-    } else if (oldWidget.messageListOptions.onLoadEarlier !=
-        widget.messageListOptions.onLoadEarlier) {
-      _scheduleViewportFillLoadEarlier();
-    }
-    if (!oldWidget.isLoadingEarlier &&
-        widget.isLoadingEarlier &&
-        _scrollController.hasClients &&
-        _isAtLoadEarlierEdge(_scrollController.position)) {
-      _scheduleLoadEarlierEdgePin();
+    if (!widget.failed && !widget.isLoadingEarlier) _leftAfterFailure = false;
+    if (widget.isLoadingEarlier && !oldWidget.isLoadingEarlier) {
+      _leftAfterFailure = false;
     }
   }
 
@@ -581,9 +581,11 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     final itemBuilder = widget.itemBuilder;
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
-    final shouldShowLoadEarlierSpinner = widget.isLoadingEarlier;
+    final failed = widget.failed && !_leftAfterFailure;
+    final showHistoryFooter =
+        widget.isLoadingEarlier || failed || widget.exhausted;
     final history = _ChatHistoryScope.maybeOf(context);
-    final collection = AxiCollectionFocus(
+    final rows = AxiCollectionFocus(
       controller: history?.controller,
       itemKeys: [
         for (final item in widget.showSearchResults ? items : items.reversed)
@@ -628,10 +630,48 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                               controller: _scrollController,
                               reverse: !widget.showSearchResults,
                               itemCount:
-                                  items.length +
-                                  (shouldShowLoadEarlierSpinner ? 1 : 0),
+                                  items.length + (showHistoryFooter ? 1 : 0),
                               itemBuilder: (context, index) {
                                 if (index == items.length) {
+                                  if (widget.failed || widget.exhausted) {
+                                    return Padding(
+                                      padding: EdgeInsets.all(
+                                        context.spacing.m,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            widget.failed
+                                                ? widget.showSearchResults
+                                                      ? context
+                                                            .l10n
+                                                            .chatSearchFailed
+                                                      : context
+                                                            .l10n
+                                                            .folderLoadMessagesFailed
+                                                : context
+                                                      .l10n
+                                                      .historyOlderExhausted,
+                                            style: context.textTheme.supporting,
+                                          ),
+                                          if (widget.failed)
+                                            AxiButton.ghost(
+                                              onPressed: messageListOptions
+                                                  .onLoadEarlier,
+                                              child: Text(
+                                                widget.showSearchResults
+                                                    ? context
+                                                          .l10n
+                                                          .folderLoadMore
+                                                    : context
+                                                          .l10n
+                                                          .chatHistoryLoadOlder,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  }
                                   return messageListOptions
                                           .loadEarlierBuilder ??
                                       Padding(
@@ -718,6 +758,18 @@ class _ChatMessageListState extends State<_ChatMessageList> {
         ],
       ),
     );
+    final load = messageListOptions.onLoadEarlier;
+    final collection = AxiPaginationBoundary(
+      controller: _scrollController,
+      itemCount: items.length,
+      onLoadMore:
+          load == null || widget.isLoadingEarlier || failed || widget.exhausted
+          ? null
+          : () {
+              if (history?.isSeeking() != true) unawaited(load());
+            },
+      child: rows,
+    );
     return history == null
         ? collection
         : _ChatReadingTarget(
@@ -733,12 +785,12 @@ class _ChatMessageListState extends State<_ChatMessageList> {
 
   void _handleScroll() {
     if (widget.showSearchResults || !_scrollController.hasClients) return;
-    _loadEarlierIfNeeded(fillViewport: false);
     _updateScrollToBottom(_scrollController.position);
   }
 
   bool _handleScrollMetrics(ScrollMetricsNotification notification) {
-    if (notification.depth == 0 && !widget.showSearchResults) {
+    if (notification.depth != 0) return false;
+    if (!widget.showSearchResults) {
       _updateScrollToBottom(notification.metrics);
       _ChatHistoryScope.maybeOf(context)?.onTimelineMetricsChanged?.call();
     }
@@ -755,6 +807,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
       widget.onUserScrollIntent();
@@ -764,16 +817,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     } else if (notification is OverscrollNotification &&
         notification.dragDetails != null) {
       widget.onUserScrollIntent();
-    }
-    if (notification is ScrollUpdateNotification ||
-        notification is OverscrollNotification ||
-        notification is ScrollEndNotification) {
-      if (_isAtLoadEarlierEdge(notification.metrics)) {
-        _loadEarlierIfNeeded(
-          fillViewport: false,
-          metrics: notification.metrics,
-        );
-      }
     }
     return false;
   }
@@ -789,76 +832,6 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   ) {
     widget.onUserScrollIntent();
     return false;
-  }
-
-  void _scheduleViewportFillLoadEarlier() {
-    if (_viewportFillLoadEarlierScheduled) {
-      return;
-    }
-    _viewportFillLoadEarlierScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _viewportFillLoadEarlierScheduled = false;
-      if (!mounted) {
-        return;
-      }
-      _loadEarlierIfNeeded(fillViewport: true);
-    });
-  }
-
-  void _scheduleLoadEarlierEdgePin() {
-    if (_loadEarlierEdgePinScheduled) {
-      return;
-    }
-    _loadEarlierEdgePinScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadEarlierEdgePinScheduled = false;
-      if (!mounted ||
-          !widget.isLoadingEarlier ||
-          !_scrollController.hasClients) {
-        return;
-      }
-      final position = _scrollController.position;
-      final maxScrollExtent = position.maxScrollExtent;
-      if ((maxScrollExtent - position.pixels).abs() <=
-          precisionErrorTolerance) {
-        return;
-      }
-      _scrollController.jumpTo(maxScrollExtent);
-    });
-  }
-
-  bool _isAtLoadEarlierEdge(ScrollMetrics metrics) {
-    return metrics.extentAfter <= precisionErrorTolerance;
-  }
-
-  bool _loadEarlierIfNeeded({
-    required bool fillViewport,
-    ScrollMetrics? metrics,
-  }) {
-    if (_ChatHistoryScope.maybeOf(context)?.isSeeking() == true ||
-        !_scrollController.hasClients ||
-        widget.messageListOptions.onLoadEarlier == null ||
-        widget.isLoadingEarlier) {
-      return false;
-    }
-    final position = _scrollController.position;
-    final effectiveMetrics = metrics ?? position;
-    if (fillViewport) {
-      if (position.outOfRange) {
-        return false;
-      }
-      if (position.maxScrollExtent > 0) {
-        return false;
-      }
-      if (_viewportFillLoadEarlierStartingCount == widget.items.length) {
-        return false;
-      }
-      _viewportFillLoadEarlierStartingCount = widget.items.length;
-    } else if (!_isAtLoadEarlierEdge(effectiveMetrics)) {
-      return false;
-    }
-    unawaited(widget.messageListOptions.onLoadEarlier!());
-    return true;
   }
 
   void _handleMessageRowMounted(ChatTimelineMessageItem item) {
@@ -965,6 +938,7 @@ Widget debugChatMessageListForTesting({
   Object? initialItemKey,
   ValueChanged<String>? onEnterItem,
   bool isLoadingEarlier = false,
+  bool failed = false,
   bool readOnly = false,
 }) {
   final list = _ChatMessageList(
@@ -980,6 +954,7 @@ Widget debugChatMessageListForTesting({
     onTimelineItemUnmounted: (_) {},
     onUserScrollIntent: () {},
     isLoadingEarlier: isLoadingEarlier,
+    failed: failed,
     readOnly: readOnly,
   );
   if (historyController == null) return list;

@@ -13,6 +13,7 @@ class ChatSearchState extends Equatable {
     this.filter = MessageTimelineFilter.directOnly,
     this.importantOnly = false,
     this.status = RequestStatus.none,
+    this.hasMore = false,
     this.results = const [],
     this.error,
     this.subjectFilter,
@@ -28,6 +29,7 @@ class ChatSearchState extends Equatable {
   final MessageTimelineFilter filter;
   final bool importantOnly;
   final RequestStatus status;
+  final bool hasMore;
   final List<Message> results;
   final String? error;
   final String? subjectFilter;
@@ -37,6 +39,8 @@ class ChatSearchState extends Equatable {
   final EmailRecipientFilter? sender;
 
   bool get hasResults => results.isNotEmpty;
+  bool get canLoadMore =>
+      !status.isLoading && (hasMore || (status.isFailure && hasSearchCriteria));
 
   bool get hasSearchCriteria =>
       query.trim().isNotEmpty ||
@@ -52,6 +56,7 @@ class ChatSearchState extends Equatable {
     MessageTimelineFilter? filter,
     bool? importantOnly,
     RequestStatus? status,
+    bool? hasMore,
     List<Message>? results,
     String? error,
     Object? subjectFilter = _unset,
@@ -73,6 +78,7 @@ class ChatSearchState extends Equatable {
       filter: filter ?? this.filter,
       importantOnly: importantOnly ?? this.importantOnly,
       status: status ?? this.status,
+      hasMore: hasMore ?? this.hasMore,
       results: results ?? this.results,
       error: error,
       subjectFilter: identical(subjectFilter, _unset)
@@ -93,6 +99,7 @@ class ChatSearchState extends Equatable {
     filter,
     importantOnly,
     status,
+    hasMore,
     results,
     error,
     subjectFilter,

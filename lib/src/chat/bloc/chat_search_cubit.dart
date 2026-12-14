@@ -9,6 +9,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 part 'chat_search_state.dart';
 
@@ -49,6 +50,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
       emit(
         state.copyWith(
           active: false,
+          hasMore: false,
           status: RequestStatus.none,
           results: const [],
           error: null,
@@ -147,19 +149,29 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     return generation;
   }
 
+  Future<void> loadMore() async {
+    if (!state.canLoadMore) return;
+    final limit = state.results.length + resultLimit;
+    emit(state.copyWith(status: RequestStatus.loading));
+    final generation = await _invalidateSearch();
+    if (generation == _searchGeneration) {
+      await _performSearch(generation, limit: limit);
+    }
+  }
+
   Future<void> _scheduleSearch({bool immediate = false}) async {
+    emit(
+      state.copyWith(
+        hasMore: false,
+        results: const [],
+        status: state.hasSearchCriteria
+            ? RequestStatus.loading
+            : RequestStatus.none,
+      ),
+    );
     final generation = await _invalidateSearch();
     if (generation != _searchGeneration) return;
-    if (!state.hasSearchCriteria) {
-      emit(
-        state.copyWith(
-          status: RequestStatus.none,
-          results: const [],
-          error: null,
-        ),
-      );
-      return;
-    }
+    if (!state.hasSearchCriteria) return;
     if (immediate) {
       await _performSearch(generation);
       return;
@@ -170,7 +182,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     });
   }
 
-  Future<void> _performSearch(int generation) async {
+  Future<void> _performSearch(int generation, {int? limit}) async {
     if (generation != _searchGeneration || !state.hasSearchCriteria) return;
     final query = state.query.trim();
     final subject = state.subjectFilter?.trim();
@@ -188,18 +200,21 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
         recipient: state.recipient,
         sender: state.sender,
         sortOrder: state.sort,
-        limit: resultLimit,
+        limit: limit ?? resultLimit,
       );
       _resultsSubscription = results
-          .handleError((Object error, StackTrace stack) {
-            if (generation != _searchGeneration) return;
-            emit(
-              state.copyWith(
-                status: RequestStatus.failure,
-                error: error.toString(),
-              ),
-            );
-          }, test: (error) => error is XmppException)
+          .handleError(
+            (Object error, StackTrace stack) {
+              if (generation != _searchGeneration) return;
+              emit(
+                state.copyWith(
+                  status: RequestStatus.failure,
+                  error: error.toString(),
+                ),
+              );
+            },
+            test: (error) => error is XmppException || error is SqliteException,
+          )
           .listen(
             (results) {
               if (generation != _searchGeneration) return;
@@ -207,6 +222,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
                 state.copyWith(
                   status: RequestStatus.success,
                   results: results,
+                  hasMore: results.length == (limit ?? resultLimit),
                   error: null,
                 ),
               );

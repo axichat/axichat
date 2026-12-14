@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -112,7 +114,6 @@ class AxiCollectionListView extends StatefulWidget {
     this.physics,
     this.autofocus = false,
     this.onLoadMore,
-    this.loadMoreOnLayout = true,
     this.traverseItemChildren,
     this.scrollStorageKey,
   });
@@ -130,7 +131,6 @@ class AxiCollectionListView extends StatefulWidget {
   final ScrollPhysics? physics;
   final bool autofocus;
   final VoidCallback? onLoadMore;
-  final bool loadMoreOnLayout;
   final bool Function(int index)? traverseItemChildren;
   final PageStorageKey<String>? scrollStorageKey;
 
@@ -159,23 +159,6 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     if (widget.controller == null) {
       _internalController ??= AxiCollectionFocusController();
     }
-    if (widget.loadMoreOnLayout &&
-        widget.onLoadMore != null &&
-        (oldWidget.onLoadMore == null ||
-            oldWidget.itemKeys.length != widget.itemKeys.length)) {
-      _checkVisibleEnd();
-    }
-  }
-
-  Future<void> _checkVisibleEnd() async {
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_scrollController.hasClients || !widget.loadMoreOnLayout) {
-      return;
-    }
-    final position = _scrollController.position;
-    if (position.hasContentDimensions) {
-      _loadMoreIfNeeded(position, layout: true);
-    }
   }
 
   @override
@@ -191,16 +174,6 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
     collectionController: _controller,
     scrollController: _scrollController,
   );
-
-  void _loadMoreIfNeeded(ScrollMetrics metrics, {bool layout = false}) {
-    if (metrics.viewportDimension > 0 &&
-        metrics.extentAfter <=
-            (layout
-                ? (widget.padding?.vertical ?? 0)
-                : metrics.viewportDimension)) {
-      widget.onLoadMore?.call();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -236,25 +209,17 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
               ),
             ),
     );
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (notification) {
-        if (widget.loadMoreOnLayout && notification.depth == 0) {
-          _loadMoreIfNeeded(notification.metrics, layout: true);
-        }
-        return false;
-      },
+    return AxiPaginationBoundary(
+      controller: _scrollController,
+      itemCount: widget.itemKeys.length,
+      trailingInset:
+          widget.padding?.resolve(Directionality.of(context)).bottom ?? 0,
+      onLoadMore: widget.onLoadMore,
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification is UserScrollNotification &&
               notification.direction != ScrollDirection.idle) {
             _controller.cancelPendingReveal();
-          }
-          if (notification.depth == 0 &&
-              ((notification is ScrollUpdateNotification &&
-                      (notification.scrollDelta ?? 0) > 0) ||
-                  (notification is OverscrollNotification &&
-                      notification.overscroll > 0))) {
-            _loadMoreIfNeeded(notification.metrics);
           }
           return false;
         },
@@ -278,6 +243,91 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
               SliverToBoxAdapter(child: footer),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class AxiPaginationBoundary extends StatefulWidget {
+  const AxiPaginationBoundary({
+    super.key,
+    required this.controller,
+    required this.itemCount,
+    required this.onLoadMore,
+    required this.child,
+    this.trailingInset = 0,
+  });
+
+  final ScrollController controller;
+  final int itemCount;
+  final VoidCallback? onLoadMore;
+  final Widget child;
+  final double trailingInset;
+
+  @override
+  State<AxiPaginationBoundary> createState() => _AxiPaginationBoundaryState();
+}
+
+class _AxiPaginationBoundaryState extends State<AxiPaginationBoundary> {
+  bool _visible = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        AxiRouteVisibility.isCurrentOf(context);
+    if (visible && !_visible) _checkLayout();
+    _visible = visible;
+  }
+
+  @override
+  void didUpdateWidget(AxiPaginationBoundary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onLoadMore == null ||
+        oldWidget.itemCount != widget.itemCount ||
+        oldWidget.trailingInset != widget.trailingInset) {
+      _checkLayout();
+    }
+  }
+
+  Future<void>? _scheduled;
+
+  Future<void> _checkLayout() async {
+    if (widget.onLoadMore == null) return;
+    final frame = WidgetsBinding.instance.endOfFrame;
+    if (_scheduled == frame) return;
+    _scheduled = frame;
+    await frame;
+    if (!mounted || !_visible || !widget.controller.hasClients) return;
+    final position = widget.controller.position;
+    if (position.hasContentDimensions &&
+        position.viewportDimension > 0 &&
+        position.extentAfter <=
+            widget.trailingInset + precisionErrorTolerance) {
+      widget.onLoadMore?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0 && _visible) _checkLayout();
+        return false;
+      },
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (notification) {
+          if (_visible &&
+              notification.depth == 0 &&
+              (notification.scrollDelta ?? 0) > 0 &&
+              notification.metrics.extentAfter <=
+                  widget.trailingInset + precisionErrorTolerance) {
+            _checkLayout();
+          }
+          return false;
+        },
+        child: widget.child,
       ),
     );
   }
