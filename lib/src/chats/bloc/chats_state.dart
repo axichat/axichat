@@ -98,7 +98,8 @@ abstract class ChatsState with _$ChatsState {
 
   bool canResumeConversation(String chatId, {required bool request}) {
     if (request) {
-      return allMessageRequests.any((chat) => chat.chatId == chatId);
+      return unreadCounts.requestIds.contains(chatId) ||
+          allMessageRequests.any((chat) => chat.chatId == chatId);
     }
     return items?.any(
           (chat) =>

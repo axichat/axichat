@@ -4804,6 +4804,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactsLocalOnlyLabel => 'On this device';
 
   @override
+  String get contactsNoLongerAvailable =>
+      'This contact is no longer available.';
+
+  @override
+  String get contactsLoadFailed => 'Couldn’t load contacts.';
+
+  @override
+  String get contactsDetailsLoadFailed => 'Couldn’t load contact details.';
+
+  @override
   String get contactsDetailsSectionTitle => 'Details';
 
   @override

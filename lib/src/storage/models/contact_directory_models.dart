@@ -49,6 +49,7 @@ class ContactDirectoryEntry extends Equatable {
     this.folderCollectionId,
     this.favorited = false,
     this.detailFields = const <ContactDetailFieldEntry>[],
+    this.hasUnloadedDetails = false,
     this.avatarPath,
     this.subscription,
     this.linkedAccountJid,
@@ -69,6 +70,7 @@ class ContactDirectoryEntry extends Equatable {
   final String? folderCollectionId;
   final bool favorited;
   final List<ContactDetailFieldEntry> detailFields;
+  final bool hasUnloadedDetails;
   final String? avatarPath;
   final Subscription? subscription;
   final String? linkedAccountJid;
@@ -101,6 +103,7 @@ class ContactDirectoryEntry extends Equatable {
           (isManualContact ||
               favorited ||
               displayNameOverride?.trim().isNotEmpty == true ||
+              hasUnloadedDetails ||
               detailFields.any((field) => field.active)));
 
   String get displayName {
@@ -136,7 +139,12 @@ class ContactDirectoryEntry extends Equatable {
     };
   }
 
-  ContactDirectoryEntry withFavorited(bool value) => ContactDirectoryEntry(
+  ContactDirectoryEntry withFavorited(bool value) => copyWith(favorited: value);
+
+  ContactDirectoryEntry copyWith({
+    bool? favorited,
+    List<ContactDetailFieldEntry>? details,
+  }) => ContactDirectoryEntry(
     address: address,
     hasPrivateContact: hasPrivateContact,
     hasXmppRoster: hasXmppRoster,
@@ -147,8 +155,9 @@ class ContactDirectoryEntry extends Equatable {
     emailDisplayName: emailDisplayName,
     displayNameOverride: displayNameOverride,
     folderCollectionId: folderCollectionId,
-    favorited: value,
-    detailFields: detailFields,
+    favorited: favorited ?? this.favorited,
+    detailFields: details ?? detailFields,
+    hasUnloadedDetails: details == null && hasUnloadedDetails,
     avatarPath: avatarPath,
     subscription: subscription,
     linkedAccountJid: linkedAccountJid,
@@ -171,6 +180,7 @@ class ContactDirectoryEntry extends Equatable {
     folderCollectionId,
     favorited,
     detailFields,
+    hasUnloadedDetails,
     avatarPath,
     subscription,
     linkedAccountJid,

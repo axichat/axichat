@@ -4914,6 +4914,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get contactsLocalOnlyLabel => 'Sur cet appareil';
 
   @override
+  String get contactsNoLongerAvailable => 'Ce contact n’est plus disponible.';
+
+  @override
+  String get contactsLoadFailed => 'Impossible de charger les contacts.';
+
+  @override
+  String get contactsDetailsLoadFailed =>
+      'Impossible de charger les coordonnées du contact.';
+
+  @override
   String get contactsDetailsSectionTitle => 'Détails';
 
   @override

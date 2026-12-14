@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -13,7 +14,9 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:equatable/equatable.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 import 'package:uuid/uuid.dart';
 
 part 'contacts_state.dart';
@@ -23,26 +26,102 @@ class ContactsCubit extends Cubit<ContactsState> {
     : _xmppService = xmppService,
       _emailService = emailService,
       super(const ContactsState()) {
-    _contactsSubscription = _xmppService.contactDirectoryStream().listen(
-      _handleContacts,
-    );
+    _contactsSubscription = _listenToContacts();
     _rosterAccountsSubscription = _xmppService
         .contactRosterAccountsStream()
         .listen((accounts) {
           _rosterAccounts = accounts;
-          _emitViewState();
+          _resetWindow();
         });
   }
 
   final XmppService _xmppService;
   EmailService? _emailService;
-  late final StreamSubscription<List<ContactDirectoryEntry>>
-  _contactsSubscription;
+  late StreamSubscription<List<ContactDirectoryEntry>> _contactsSubscription;
   late final StreamSubscription<Set<String>> _rosterAccountsSubscription;
   List<ContactDirectoryEntry>? _items;
   Set<String>? _rosterAccounts;
   var _criteria = const ContactsViewCriteria();
   final _contactAdds = <Future<ContactActionState>>{};
+
+  static const _pageSize = 50;
+  int _limit = _pageSize;
+  final _openDetails = <Object, String>{};
+
+  void Function() includeContactDetails(ContactDirectoryEntry contact) {
+    final token = Object();
+    _openDetails[token] = contact.address;
+    if (state.directoryStatus.isFailure ||
+        contact.hasUnloadedDetails ||
+        _items?.any(
+              (entry) =>
+                  entry.address == contact.address &&
+                  entry.linkedAccountJid == null &&
+                  entry.hasUnloadedDetails,
+            ) ==
+            true) {
+      _reloadContacts();
+    }
+    return () => _openDetails.remove(token);
+  }
+
+  StreamSubscription<List<ContactDirectoryEntry>> _listenToContacts() =>
+      _xmppService
+          .contactDirectoryStream(
+            detailWindow: (entries) => {
+              ..._openDetails.values,
+              for (final entry in _applyCriteria(
+                entries,
+                _criteria,
+              ).take(_limit))
+                if (entry.linkedAccountJid == null) entry.address,
+            },
+          )
+          .listen(
+            _handleContacts,
+            onError: _handleDirectoryError,
+            onDone: () {
+              if (state.directoryStatus.isNone ||
+                  state.directoryStatus.isLoading) {
+                emit(state.copyWith(directoryStatus: RequestStatus.failure));
+              }
+            },
+          );
+
+  void _handleDirectoryError(Object error, StackTrace stack) {
+    if (error is! XmppException &&
+        error is! SqliteException &&
+        error is! DriftRemoteException &&
+        error is! TimeoutException) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    emit(state.copyWith(directoryStatus: RequestStatus.failure));
+  }
+
+  void _resetWindow() {
+    _limit = _pageSize;
+    _emitViewState();
+    _loadWindow();
+  }
+
+  void _loadWindow() {
+    if (state.visibleItems?.any((item) => item.hasUnloadedDetails) == true) {
+      _reloadContacts();
+    }
+  }
+
+  void _reloadContacts() {
+    emit(state.copyWith(directoryStatus: RequestStatus.loading));
+    unawaited(_contactsSubscription.cancel());
+    _contactsSubscription = _listenToContacts();
+  }
+
+  void loadMore() {
+    if (!state.hasMore) return;
+    _limit += _pageSize;
+    _emitViewState();
+    _loadWindow();
+  }
 
   void updateEmailService(EmailService? emailService) {
     _emailService = emailService;
@@ -71,7 +150,7 @@ class ContactsCubit extends Cubit<ContactsState> {
       return;
     }
     _criteria = next;
-    _emitViewState();
+    _resetWindow();
   }
 
   void setSort(ContactsSortOrder sort) {
@@ -82,7 +161,7 @@ class ContactsCubit extends Cubit<ContactsState> {
       accountJid: _criteria.accountJid,
       sort: sort,
     );
-    _emitViewState();
+    _resetWindow();
   }
 
   Future<String> openLinkedRosterConversation(
@@ -533,8 +612,6 @@ class ContactsCubit extends Cubit<ContactsState> {
         state
             .clearContactActionLoading(loading)
             .copyWith(
-              items: _items,
-              visibleItems: _visibleItems(),
               actionState: ContactActionFailure(
                 action: action,
                 address: normalized,
@@ -548,8 +625,6 @@ class ContactsCubit extends Cubit<ContactsState> {
       state
           .clearContactActionLoading(loading)
           .copyWith(
-            items: _items,
-            visibleItems: _visibleItems(),
             actionState: ContactActionSuccess(
               action: action,
               address: normalized,
@@ -828,26 +903,20 @@ class ContactsCubit extends Cubit<ContactsState> {
 
   void _handleContacts(List<ContactDirectoryEntry> items) {
     _items = List<ContactDirectoryEntry>.unmodifiable(items);
-    _emitViewState();
+    _emitViewState(directoryStatus: RequestStatus.success);
   }
 
-  void _emitViewState() {
+  void _emitViewState({RequestStatus? directoryStatus}) {
+    final items = _items;
+    final matches = items == null ? null : _applyCriteria(items, _criteria);
     emit(
       state.copyWith(
-        items: _items,
-        visibleItems: _visibleItems(),
+        items: items,
+        directoryStatus: directoryStatus,
+        visibleItems: matches?.take(_limit).toList(growable: false),
+        hasMore: matches != null && matches.length > _limit,
         criteria: _criteria,
       ),
-    );
-  }
-
-  List<ContactDirectoryEntry>? _visibleItems() {
-    final items = _items;
-    if (items == null) {
-      return null;
-    }
-    return List<ContactDirectoryEntry>.unmodifiable(
-      _applyCriteria(items, _criteria),
     );
   }
 

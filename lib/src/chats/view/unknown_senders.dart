@@ -10,8 +10,15 @@ class MessageRequestsSummary extends StatelessWidget {
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
     builder: (context, state) => Text(
       context.l10n.messageRequestsSummary(
-        state.messageRequests.length,
-        state.matchingRequestsUnreadCount,
+        state.requestSearchQuery.isEmpty &&
+                state.accountFilterJid == null &&
+                state.requestSearchFilter != SearchFilterId.email &&
+                state.requestSearchFilter != SearchFilterId.xmpp
+            ? state.messageRequestCount
+            : state.messageRequests.length,
+        state.requestSearchQuery.isEmpty
+            ? state.scopedNewUnreadCount
+            : state.matchingRequestsUnreadCount,
       ),
       style: context.textTheme.metadata,
     ),
@@ -47,6 +54,8 @@ class UnknownSendersPage extends StatelessWidget {
             ],
             Expanded(
               child: AxiCollectionListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                onLoadMore: () => context.read<ChatsCubit>().loadMoreRequests(),
                 scrollStorageKey: const PageStorageKey('new-chats-scroll'),
                 itemKeys: [
                   for (final chat in state.messageRequests) chat.chatId,

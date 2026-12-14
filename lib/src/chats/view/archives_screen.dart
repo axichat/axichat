@@ -82,6 +82,8 @@ class ArchivesScreen extends StatelessWidget {
                           maxWidth: sizing.desktopListMaxWidth,
                         ),
                         child: AxiCollectionListView(
+                          onLoadMore: () => context.read<ChatsCubit>()
+                              .loadMoreChats(archived: true),
                           emptyLabel: l10n.chatsArchiveEmpty,
                           empty: ExcludeSemantics(
                             child: Center(

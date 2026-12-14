@@ -17,9 +17,12 @@ mixin ContactDirectoryStorage
   ContactsPubSubManager? get _contactsManager =>
       _connection.getManager<ContactsPubSubManager>();
 
-  Stream<List<ContactDirectoryEntry>> contactDirectoryStream() {
+  Stream<List<ContactDirectoryEntry>> contactDirectoryStream({
+    Iterable<String> Function(List<ContactDirectoryEntry>)? detailWindow,
+  }) {
     return createSingleItemStream<List<ContactDirectoryEntry>, XmppDatabase>(
-      watchFunction: (db) async => db.watchContactDirectoryEntries(),
+      watchFunction: (db) async =>
+          db.watchContactDirectoryEntries(detailWindow: detailWindow),
     );
   }
 

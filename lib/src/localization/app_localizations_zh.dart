@@ -4560,6 +4560,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsLocalOnlyLabel => '仅在此设备上';
 
   @override
+  String get contactsNoLongerAvailable => '此联系人已不可用。';
+
+  @override
+  String get contactsLoadFailed => '无法加载联系人。';
+
+  @override
+  String get contactsDetailsLoadFailed => '无法加载联系人详情。';
+
+  @override
   String get contactsDetailsSectionTitle => '详细信息';
 
   @override
@@ -15063,6 +15072,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactsLocalOnlyLabel => '僅在此裝置上';
+
+  @override
+  String get contactsNoLongerAvailable => '此聯絡人已無法使用。';
+
+  @override
+  String get contactsLoadFailed => '無法載入聯絡人。';
+
+  @override
+  String get contactsDetailsLoadFailed => '無法載入聯絡人詳細資料。';
 
   @override
   String get contactsDetailsSectionTitle => '詳細資料';

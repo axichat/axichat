@@ -123,6 +123,8 @@ final class ContactActionFailure extends ContactActionState {
 final class ContactsState extends Equatable {
   const ContactsState({
     this.items,
+    this.hasMore = false,
+    this.directoryStatus = RequestStatus.none,
     this.visibleItems,
     this.criteria = const ContactsViewCriteria(),
     this.actionState = const ContactActionIdle(),
@@ -131,6 +133,8 @@ final class ContactsState extends Equatable {
   });
 
   final List<ContactDirectoryEntry>? items;
+  final bool hasMore;
+  final RequestStatus directoryStatus;
   final List<ContactDirectoryEntry>? visibleItems;
   final ContactsViewCriteria criteria;
   final ContactActionState actionState;
@@ -140,6 +144,11 @@ final class ContactsState extends Equatable {
   bool get isFiltered =>
       criteria.query.isNotEmpty ||
       (criteria.filterId != null && criteria.filterId != SearchFilterId.all);
+
+  ContactDirectoryEntry? contactForDetails(ContactDirectoryEntry selected) {
+    final key = selected.directoryKey;
+    return items?.where((entry) => entry.directoryKey == key).firstOrNull;
+  }
 
   String? folderCollectionForAddress(String address) {
     final addressKey = contactDirectoryAddressKey(address);
@@ -155,6 +164,8 @@ final class ContactsState extends Equatable {
 
   ContactsState copyWith({
     List<ContactDirectoryEntry>? items,
+    bool? hasMore,
+    RequestStatus? directoryStatus,
     List<ContactDirectoryEntry>? visibleItems,
     ContactsViewCriteria? criteria,
     ContactActionState? actionState,
@@ -164,6 +175,8 @@ final class ContactsState extends Equatable {
     final nextActionState = actionState ?? this.actionState;
     return ContactsState(
       items: items ?? this.items,
+      hasMore: hasMore ?? this.hasMore,
+      directoryStatus: directoryStatus ?? this.directoryStatus,
       visibleItems: visibleItems ?? this.visibleItems,
       criteria: criteria ?? this.criteria,
       actionState: nextActionState,
@@ -180,6 +193,8 @@ final class ContactsState extends Equatable {
   @override
   List<Object?> get props => [
     items,
+    directoryStatus,
+    hasMore,
     visibleItems,
     criteria,
     actionState,

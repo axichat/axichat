@@ -8407,6 +8407,24 @@ abstract class AppLocalizations {
   /// **'On this device'**
   String get contactsLocalOnlyLabel;
 
+  /// No description provided for @contactsNoLongerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This contact is no longer available.'**
+  String get contactsNoLongerAvailable;
+
+  /// No description provided for @contactsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load contacts.'**
+  String get contactsLoadFailed;
+
+  /// No description provided for @contactsDetailsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load contact details.'**
+  String get contactsDetailsLoadFailed;
+
   /// No description provided for @contactsDetailsSectionTitle.
   ///
   /// In en, this message translates to:

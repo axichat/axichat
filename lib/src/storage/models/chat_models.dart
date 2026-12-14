@@ -30,13 +30,15 @@ class ChatUnreadCounts extends Equatable {
     required this.chats,
     required this.requests,
     this.byAccount = const {},
+    this.requestIds = const [],
   });
 
   final int chats;
   final int requests;
+  final List<String> requestIds;
 
   @override
-  List<Object?> get props => [chats, requests, byAccount];
+  List<Object?> get props => [chats, requests, byAccount, requestIds];
   final Map<
     ({String? accountJid, MessageTransport transport}),
     ({int chats, int requests})

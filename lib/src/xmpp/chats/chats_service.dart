@@ -1578,11 +1578,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   );
 
   Stream<List<Chat>> homeChatsStream({
+    int? archiveLimit,
     int recentLimit = _defaultChatPreloadLimit,
   }) => _chatListQueryInputs().switchMap(
     (input) =>
         createSingleItemStream<List<Chat>, XmppDatabase>(
           watchFunction: (db) async => db.watchHomeChats(
+            archiveLimit: archiveLimit,
             recentLimit: recentLimit,
             unknownSenderPolicy: input.policy,
             ownedSenderAddresses: input.ownedSenderAddresses,
@@ -1602,11 +1604,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         }),
   );
 
-  Stream<List<Chat>> messageRequestsStream() =>
+  Stream<List<Chat>> messageRequestsStream({int? limit}) =>
       _chatListQueryInputs().switchMap(
         (input) =>
             createSingleItemStream<List<Chat>, XmppDatabase>(
               watchFunction: (db) async => db.watchMessageRequests(
+                limit: limit,
                 unknownSenderPolicy: input.policy,
                 ownedSenderAddresses: input.ownedSenderAddresses,
                 requestPlacements: input.placements,
@@ -1669,9 +1672,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             ),
           );
 
-  Stream<List<SpamListEntry>> spamEntriesStream() =>
-      createSingleItemStream<List<SpamListEntry>, XmppDatabase>(
-        watchFunction: (db) async => db.watchSpamEntries(),
+  Stream<SpamPage> spamEntriesStream({int? limit, bool newestFirst = true}) =>
+      createSingleItemStream<SpamPage, XmppDatabase>(
+        watchFunction: (db) async =>
+            db.watchSpamPage(limit: limit, newestFirst: newestFirst),
       );
 
   Stream<List<String>> chatAccountJidsStream() =>

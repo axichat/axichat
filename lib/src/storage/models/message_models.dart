@@ -2774,6 +2774,12 @@ class Notifications extends Table {
   TextColumn get mediaPath => text().nullable()();
 }
 
+final class SpamPage {
+  const SpamPage(this.entries, this.unreadCount);
+  final List<SpamListEntry> entries;
+  final int unreadCount;
+}
+
 final class SpamListEntry {
   const SpamListEntry({required this.chat, this.messages = const <Message>[]});
   final Chat chat;

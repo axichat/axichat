@@ -478,7 +478,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<List<Chat>> selectAll() =>
       _orderedQuery(predicate: table.provisional.equals(false)).get();
 
-  Stream<List<SpamListEntry>> watchSpamEntries() {
+  Stream<SpamPage> watchSpamPage({int? limit, bool newestFirst = true}) {
     final message = alias(attachedDatabase.messages, 'spam_message');
     final providerPart = alias(attachedDatabase.messages, 'provider_spam_part');
     final originId = FunctionCallExpression<String>('trim', [
@@ -502,29 +502,79 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 part.senderJid.lower().equalsExp(message.senderJid.lower()),
           ),
         );
-    final query =
-        select(table).join([
-          innerJoin(
-            message,
-            message.chatId.equalsExp(table.chatId) &
-                providerGroup &
-                CustomExpression<bool>(
-                  attachedDatabase._visibleMessageSqlPredicate('spam_message'),
-                ),
+    final join = innerJoin(
+      message,
+      message.chatId.equalsExp(table.chatId) &
+          providerGroup &
+          CustomExpression<bool>(
+            attachedDatabase._visibleMessageSqlPredicate('spam_message'),
           ),
-        ])..orderBy([
-          OrderingTerm(
-            expression: coalesce<DateTime>([
-              message.timestamp,
-              table.lastChangeTimestamp,
-            ]),
-            mode: OrderingMode.desc,
-          ),
-          OrderingTerm(expression: message.rowId, mode: OrderingMode.desc),
-        ]);
-    return query.watch().map((rows) {
-      final grouped = <Object, ({Chat chat, List<Message> parts})>{};
+      useColumns: false,
+    );
+    final order = [
+      OrderingTerm.desc(
+        coalesce<DateTime>([message.timestamp, table.lastChangeTimestamp]),
+      ),
+      OrderingTerm.desc(message.rowId),
+    ];
+    final index = selectOnly(table)
+      ..join([join])
+      ..addColumns([
+        message.rowId,
+        message.chatId,
+        message.originID,
+        message.senderJid,
+        message.deltaChatId,
+        message.deltaMsgId,
+        message.providerSpam,
+        message.displayed,
+        message.received,
+      ])
+      ..where(table.hidden.equals(false))
+      ..orderBy(order);
+    return index.watch().asyncMapSample((rows) async {
+      final parts = <Object, List<int>>{};
+      final provider = <Object>{};
+      final unread = <Object>{};
       for (final row in rows) {
+        final id = row.read(message.rowId)!;
+        final group =
+            row.read(message.deltaChatId) != null ||
+                row.read(message.deltaMsgId) != null
+            ? MessageContent.rfcGroupKey(
+                chatId: row.read(message.chatId)!,
+                senderJid: row.read(message.senderJid),
+                originID: row.read(message.originID),
+              )
+            : null;
+        final Object key = switch (group) {
+          null => (rowId: id),
+          final String value => value,
+        };
+        parts.putIfAbsent(key, () => []).add(id);
+        if (row.read(message.providerSpam) == true) provider.add(key);
+        if (row.read(message.received) == true &&
+            row.read(message.displayed) == false) {
+          unread.add(key);
+        }
+      }
+      final keys = parts.keys.where(provider.contains).toList();
+      final selected = newestFirst ? keys : keys.reversed;
+      final ids = selected
+          .take(limit ?? keys.length)
+          .expand((key) => parts[key]!)
+          .toList();
+      final count = unread.intersection(provider).length;
+      if (ids.isEmpty) return SpamPage(const [], count);
+      final query = select(table).join([
+        innerJoin(message, message.chatId.equalsExp(table.chatId)),
+      ])..orderBy(order);
+      query.where(
+        message.rowId.isInExp(ids.map((id) => Constant<int>(id)).toList()),
+      );
+      final payloads = await query.get();
+      final grouped = <Object, ({Chat chat, List<Message> parts})>{};
+      for (final row in payloads) {
         final messagePart = row.readTable(message);
         final group = messagePart.emailRfcGroupKey;
         final Object key = switch (group) {
@@ -542,14 +592,17 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             .parts
             .add(messagePart);
       }
-      return List<SpamListEntry>.unmodifiable([
-        for (final group in grouped.values)
-          if (group.parts.any((part) => part.providerSpam))
-            SpamListEntry(
-              chat: group.chat,
-              messages: List.unmodifiable(group.parts),
-            ),
-      ]);
+      return SpamPage(
+        List<SpamListEntry>.unmodifiable([
+          for (final group in grouped.values)
+            if (group.parts.any((part) => part.providerSpam))
+              SpamListEntry(
+                chat: group.chat,
+                messages: List.unmodifiable(group.parts),
+              ),
+        ]),
+        count,
+      );
     });
   }
 
@@ -560,6 +613,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       _orderedRangeQuery(start: start, end: end).get();
 
   Stream<List<Chat>> watchHome({
+    int? archiveLimit,
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
@@ -569,6 +623,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }) => _watchPreviews(
     (_) => _homeQuery(
       preparePreviews: true,
+      archiveLimit: archiveLimit,
       recentLimit: recentLimit,
       unknownSenderPolicy: unknownSenderPolicy,
       ownedSenderAddresses: ownedSenderAddresses,
@@ -686,12 +741,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       _hasNonSpamMessages;
 
   Stream<List<Chat>> watchMessageRequests({
+    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) {
     final query = _orderedQuery(
+      limit: limit,
       previews: _PreviewMode.activityOnly,
       predicate:
           _visibleNonSpam &
@@ -741,6 +798,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     );
     final chats = table.unreadCount.sum(filter: request.not());
     final requests = table.unreadCount.sum(filter: request);
+    final requestIds = AggregateFunctionExpression<String>('json_group_array', [
+      table.chatId,
+    ], filter: request);
     final principalSelf =
         table.type.equals(ChatType.chat.index) &
         table.accountJid.equals(attachedDatabase.principalAccountJid) &
@@ -753,6 +813,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         principalSelf,
         chats,
         requests,
+        requestIds,
       ])
       ..where(_visibleNonSpam)
       ..groupBy([table.accountJid, table.transport, principalSelf]);
@@ -764,6 +825,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           >{};
       var chatCount = 0;
       var requestCount = 0;
+      final ids = <String>[];
       for (final row in rows) {
         final accountJid = row.read(table.accountJid);
         final transport = row.read(table.transport);
@@ -773,6 +835,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         );
         chatCount += counts.chats;
         requestCount += counts.requests;
+        final encoded = row.read(requestIds);
+        if (encoded != null) {
+          ids.addAll((jsonDecode(encoded) as List).cast<String>());
+        }
         if (transport == null) {
           throw StateError("Unread aggregate has no transport");
         }
@@ -792,12 +858,14 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       return ChatUnreadCounts(
         chats: chatCount,
         requests: requestCount,
+        requestIds: List.unmodifiable(ids),
         byAccount: Map.unmodifiable(byAccount),
       );
     });
   }
 
   Selectable<Chat> _homeQuery({
+    int? archiveLimit,
     bool preparePreviews = false,
     required int recentLimit,
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -821,7 +889,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           eligible,
     );
     final recentArchivedJids = _recentJidsQuery(
-      recentLimit: recentLimit,
+      recentLimit: archiveLimit ?? recentLimit,
       predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
     return _orderedQuery(

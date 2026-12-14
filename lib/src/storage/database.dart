@@ -1425,6 +1425,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Chat>> getChats({required int start, required int end});
 
   Stream<List<Chat>> watchHomeChats({
+    int? archiveLimit,
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
@@ -1443,6 +1444,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Stream<List<Chat>> watchMessageRequests({
+    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -1470,6 +1472,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Chat>> getAllChats();
   Stream<List<SpamListEntry>> watchSpamEntries();
+  Stream<SpamPage> watchSpamPage({int? limit, bool newestFirst = true});
 
   Stream<List<Chat>> watchBlocklistCandidateChats();
 
@@ -1808,9 +1811,13 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> replaceContacts(Iterable<Contact> contacts);
 
-  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries();
+  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries({
+    Iterable<String> Function(List<ContactDirectoryEntry>)? detailWindow,
+  });
 
-  Future<List<ContactDirectoryEntry>> getContactDirectoryEntries();
+  Future<List<ContactDirectoryEntry>> getContactDirectoryEntries({
+    Iterable<String> Function(List<ContactDirectoryEntry>)? detailWindow,
+  });
 
   Stream<List<ContactPreference>> watchContactPreferences();
 
@@ -11891,6 +11898,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
 
   @override
   Stream<List<Chat>> watchHomeChats({
+    int? archiveLimit,
     required int recentLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
@@ -11899,6 +11907,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         const {},
   }) {
     return chatsAccessor.watchHome(
+      archiveLimit: archiveLimit,
       recentLimit: recentLimit,
       unknownSenderPolicy: unknownSenderPolicy,
       ownedSenderAddresses: ownedSenderAddresses,
@@ -11925,11 +11934,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
 
   @override
   Stream<List<Chat>> watchMessageRequests({
+    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => chatsAccessor.watchMessageRequests(
+    limit: limit,
     unknownSenderPolicy: unknownSenderPolicy,
     ownedSenderAddresses: ownedSenderAddresses,
     requestPlacements: requestPlacements,
@@ -11995,7 +12006,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
 
   @override
   Stream<List<SpamListEntry>> watchSpamEntries() =>
-      chatsAccessor.watchSpamEntries();
+      watchSpamPage().map((page) => page.entries);
+
+  @override
+  Stream<SpamPage> watchSpamPage({int? limit, bool newestFirst = true}) =>
+      chatsAccessor.watchSpamPage(limit: limit, newestFirst: newestFirst);
 
   @override
   Future<List<Chat>> getAllChats() {
@@ -15693,7 +15708,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries() =>
+  Stream<List<ContactDirectoryEntry>> watchContactDirectoryEntries({
+    Iterable<String> Function(List<ContactDirectoryEntry>)? detailWindow,
+  }) =>
       tableUpdates(
             TableUpdateQuery.onAllTables([
               roster,
@@ -15706,11 +15723,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             ]),
           )
           .startWith(const <TableUpdate>{})
-          .asyncMapSample((_) => getContactDirectoryEntries())
+          .asyncMapSample(
+            (_) => getContactDirectoryEntries(detailWindow: detailWindow),
+          )
           .distinct(listEquals);
 
   @override
-  Future<List<ContactDirectoryEntry>> getContactDirectoryEntries() async {
+  Future<List<ContactDirectoryEntry>> getContactDirectoryEntries({
+    Iterable<String> Function(List<ContactDirectoryEntry>)? detailWindow,
+  }) async {
     final activity = await _contactDirectoryActivity();
     final linkedRoster =
         await (select(linkedXmppRosterEntries)..where(
@@ -15719,12 +15740,23 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
                   row.isRoom.equals(false),
             ))
             .get();
-    return _mergeContactDirectoryEntries(
+    final fieldAddresses = detailWindow == null
+        ? const <String>{}
+        : (await (selectOnly(privateContactDetailFields, distinct: true)
+                    ..addColumns([privateContactDetailFields.addressKey])
+                    ..where(privateContactDetailFields.active.equals(true)))
+                  .get())
+              .map((row) => row.read(privateContactDetailFields.addressKey)!)
+              .toSet();
+    final entries = _mergeContactDirectoryEntries(
       principalAccountJid,
       await getRosterContacts(),
       await contactsAccessor.selectAll(),
       await getPrivateContactRecords(),
-      await _getPrivateContactDetailFieldsByAddress(),
+      detailWindow == null
+          ? await _getPrivateContactDetailFieldsByAddress()
+          : const {},
+      fieldAddresses,
       await (select(chats)
             ..where((entry) => entry.provisional.equals(false))
             ..orderBy([
@@ -15735,6 +15767,24 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       linkedRoster,
       activity,
     );
+    if (detailWindow == null || fieldAddresses.isEmpty) return entries;
+    final selected = detailWindow(entries).toSet().intersection(fieldAddresses);
+    if (selected.isEmpty) return entries;
+    final fields = await _getPrivateContactDetailFieldsByAddress(
+      addresses: selected,
+    );
+    return List.unmodifiable([
+      for (final entry in entries)
+        if (fields[entry.address] case final values?
+            when entry.linkedAccountJid == null)
+          entry.copyWith(
+            details: values
+                .map(_contactDetailFieldEntry)
+                .toList(growable: false),
+          )
+        else
+          entry,
+    ]);
   }
 
   Future<Map<(String, String, MessageTransport), DateTime>>
@@ -16433,6 +16483,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   Future<Map<String, List<PrivateContactDetailFieldEntry>>>
   _getPrivateContactDetailFieldsByAddress({
+    Set<String>? addresses,
     bool includeInactive = false,
   }) async {
     final query = select(privateContactDetailFields)
@@ -16444,6 +16495,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (!includeInactive) {
       query.where((tbl) => tbl.active.equals(true));
     }
+    if (addresses != null) query.where((tbl) => tbl.addressKey.isIn(addresses));
     final fields = await query.get();
     final byAddress = <String, List<PrivateContactDetailFieldEntry>>{};
     for (final field in fields) {
@@ -17080,6 +17132,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
   List<Contact> emailContacts,
   List<PrivateContactRecord> privateContacts,
   Map<String, List<PrivateContactDetailFieldEntry>> detailFieldsByAddress,
+  Set<String> fieldAddresses,
   List<Chat> chats,
   List<LinkedXmppRosterEntry> linkedRoster,
   Map<(String, String, MessageTransport), DateTime> activity,
@@ -17216,6 +17269,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
           privateContact?.folderCollectionId,
         ),
         favorited: privateContact?.favorited ?? false,
+        hasUnloadedDetails: fieldAddresses.contains(address),
         detailFields:
             detailFieldsByAddress[address]
                 ?.map(_contactDetailFieldEntry)

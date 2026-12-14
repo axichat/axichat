@@ -155,15 +155,16 @@ class ChatsCubit extends Cubit<ChatsState> {
       (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
     );
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
-    _messageRequestsSubscription = _chatsService.messageRequestsStream().listen(
-      _updateMessageRequests,
-    );
+    _messageRequestsSubscription = _listenToRequests();
     _unreadCountsSubscription = _chatsService.chatUnreadCountsStream().listen(
-      (counts) => emit(state.copyWith(unreadCounts: counts)),
+      (counts) => emit(
+        state.copyWith(
+          unreadCounts: counts,
+          messageRequestCount: counts.requestIds.length,
+        ),
+      ),
     );
-    _spamEntriesSubscription = _chatsService.spamEntriesStream().listen(
-      _updateSpamEntries,
-    );
+    _spamEntriesSubscription = _listenToSpam();
     _accountJidsSubscription = _chatsService.chatAccountJidsStream().listen(
       (accounts) => emit(state.copyWith(accountJids: accounts)),
     );
@@ -217,12 +218,15 @@ class ChatsCubit extends Cubit<ChatsState> {
   static const int _chatListPageSize = 50;
   AppLocalizations _searchStrings = lookupAppLocalizations(appDefaultLocale);
   int _chatListLimit = _chatListPageSize;
+  int _archiveLimit = _chatListPageSize;
+  int _requestLimit = _chatListPageSize;
   late StreamSubscription<List<Chat>> _chatsSubscription;
   Future<void>? _chatListResubscribeTask;
-  late final StreamSubscription<List<Chat>> _messageRequestsSubscription;
+  late StreamSubscription<List<Chat>> _messageRequestsSubscription;
   late final StreamSubscription<ChatUnreadCounts> _unreadCountsSubscription;
   List<Chat> _messageRequests = const <Chat>[];
-  late final StreamSubscription<List<SpamListEntry>> _spamEntriesSubscription;
+  late StreamSubscription<SpamPage> _spamEntriesSubscription;
+  int _spamLimit = _chatListPageSize;
   List<SpamListEntry> _spamEntries = const <SpamListEntry>[];
   late final StreamSubscription<List<String>> _accountJidsSubscription;
   late final StreamSubscription<List<String>>
@@ -267,7 +271,10 @@ class ChatsCubit extends Cubit<ChatsState> {
   StreamSubscription<List<Chat>> _listenToChats({required int limit}) {
     final stream = _searchingAllChats
         ? _chatsService.allChatsStream()
-        : _chatsService.homeChatsStream(recentLimit: limit);
+        : _chatsService.homeChatsStream(
+            recentLimit: limit,
+            archiveLimit: _archiveLimit,
+          );
     return stream.listen((items) => _updateChats(items));
   }
 
@@ -297,10 +304,12 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<List<Chat>> allChats() => _chatsService.allChats();
 
-  Future<void> loadMoreChats() async {
-    if (state.unreadOnly || _searchingAllChats) return;
-    final items = state.items;
-    if (items == null || items.length < _chatListLimit) {
+  Future<void> loadMoreChats({bool archived = false}) async {
+    if (_searchingAllChats || (!archived && state.unreadOnly)) return;
+    if (archived
+        ? state.archivedItems.length < _archiveLimit
+        : (state.items?.where((chat) => !chat.archived).length ?? 0) <
+              _chatListLimit) {
       return;
     }
     final pending = _chatListResubscribeTask;
@@ -308,8 +317,12 @@ class ChatsCubit extends Cubit<ChatsState> {
       await pending;
       return;
     }
-    final nextLimit = _chatListLimit + _chatListPageSize;
-    final task = _replaceChatsSubscription(nextLimit: nextLimit);
+    if (archived) {
+      _archiveLimit += _chatListPageSize;
+    } else {
+      _chatListLimit += _chatListPageSize;
+    }
+    final task = _replaceChatsSubscription();
     _chatListResubscribeTask = task;
     try {
       await task;
@@ -320,14 +333,11 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
   }
 
-  Future<void> _replaceChatsSubscription({int? nextLimit}) async {
+  Future<void> _replaceChatsSubscription() async {
     final pending = _chatListResubscribeTask;
     await pending;
     final previous = _chatsSubscription;
     await previous.cancel();
-    if (nextLimit != null) {
-      _chatListLimit = nextLimit;
-    }
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
   }
 
@@ -463,10 +473,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
     unawaited(
       _setSearchScope(
-        useAllChats:
-            active ||
-            state.spamSearchActive ||
-            _chatFilterRequiresAllChats(filterId),
+        useAllChats: active || _chatFilterRequiresAllChats(filterId),
       ),
     );
   }
@@ -507,6 +514,8 @@ class ChatsCubit extends Cubit<ChatsState> {
         state.spamSearchSortOrder == sortOrder) {
       return;
     }
+    final previousQuery = state.spamSearchQuery;
+    final previousSort = state.spamSearchSortOrder;
     emit(
       state.copyWith(
         spamEntries: _deriveSpamEntries(
@@ -519,18 +528,34 @@ class ChatsCubit extends Cubit<ChatsState> {
         spamSearchSortOrder: sortOrder,
       ),
     );
-    unawaited(
-      _setSearchScope(
-        useAllChats:
-            active ||
-            state.searchActive ||
-            _chatFilterRequiresAllChats(state.searchFilter),
-      ),
-    );
+    if (previousQuery.isEmpty == normalizedQuery.isEmpty &&
+        (normalizedQuery.isNotEmpty || previousSort == sortOrder)) {
+      return;
+    }
+    _spamLimit = _chatListPageSize;
+    _replaceSpam();
   }
 
-  void _updateSpamEntries(List<SpamListEntry> entries) {
-    _spamEntries = entries;
+  StreamSubscription<SpamPage> _listenToSpam() => _chatsService
+      .spamEntriesStream(
+        limit: state.isSpamFiltered ? null : _spamLimit,
+        newestFirst: state.spamSearchSortOrder.isNewestFirst,
+      )
+      .listen(_updateSpamEntries);
+
+  void _replaceSpam() {
+    unawaited(_spamEntriesSubscription.cancel());
+    _spamEntriesSubscription = _listenToSpam();
+  }
+
+  void loadMoreSpam() {
+    if (state.isSpamFiltered || _spamEntries.length < _spamLimit) return;
+    _spamLimit += _chatListPageSize;
+    _replaceSpam();
+  }
+
+  void _updateSpamEntries(SpamPage page) {
+    final entries = _spamEntries = page.entries;
     emit(
       state.copyWith(
         spamEntries: _deriveSpamEntries(
@@ -539,9 +564,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           sortOrder: state.spamSearchSortOrder,
         ),
 
-        spamUnreadCount: entries
-            .where((entry) => !entry.chat.hidden)
-            .fold<int>(0, (sum, entry) => sum + entry.unreadCount),
+        spamUnreadCount: page.unreadCount,
       ),
     );
   }
@@ -610,11 +633,35 @@ class ChatsCubit extends Cubit<ChatsState> {
     await service.markProviderSpamRead(chatId: chatId, stanzaId: stanzaId);
   }
 
+  bool get _filteringRequests =>
+      state.accountFilterJid != null ||
+      state.requestSearchQuery.isNotEmpty ||
+      state.requestSearchFilter == SearchFilterId.xmpp ||
+      state.requestSearchFilter == SearchFilterId.email ||
+      !state.requestSearchSortOrder.isNewestFirst;
+
+  StreamSubscription<List<Chat>> _listenToRequests() => _chatsService
+      .messageRequestsStream(limit: _filteringRequests ? null : _requestLimit)
+      .listen(_updateMessageRequests);
+
+  void _replaceRequests() {
+    unawaited(_messageRequestsSubscription.cancel());
+    _messageRequestsSubscription = _listenToRequests();
+  }
+
+  void loadMoreRequests() {
+    if (_filteringRequests || _messageRequests.length < _requestLimit) return;
+    _requestLimit += _chatListPageSize;
+    _replaceRequests();
+  }
+
   void _updateMessageRequests(List<Chat> chats) {
     _messageRequests = chats;
     emit(
       state.copyWith(
-        messageRequestCount: chats.length,
+        messageRequestCount: _filteringRequests
+            ? chats.length
+            : state.unreadCounts.requestIds.length,
         allMessageRequests: List.unmodifiable(chats),
         contactActionChatIds: {
           for (final chat in chats)
@@ -678,6 +725,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         state.requestSearchSortOrder == sortOrder) {
       return;
     }
+    final wasFiltering = _filteringRequests;
     emit(
       state.copyWith(
         requestSearchQuery: query,
@@ -691,6 +739,10 @@ class ChatsCubit extends Cubit<ChatsState> {
         ),
       ),
     );
+    if (refresh || wasFiltering != _filteringRequests) {
+      _requestLimit = _chatListPageSize;
+      _replaceRequests();
+    }
   }
 
   Future<void> addChatContact({required String chatId}) =>
