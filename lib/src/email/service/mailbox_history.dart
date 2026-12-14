@@ -12,6 +12,7 @@ extension _MailboxImport on EmailService {
     String? confirmAlias,
     bool chooseSentFolder = false,
     bool live = false,
+    int? pollAccountId,
   }) async {
     if (!HistoryImports.limits.contains(limit)) {
       throw ArgumentError.value(limit);
@@ -55,6 +56,10 @@ extension _MailboxImport on EmailService {
 
     Future<Map<String, dynamic>> read(Map<String, Object?> request) async {
       check();
+      if (pollAccountId != null &&
+          (pollAccountId != id || !_canCheckMailbox(id))) {
+        throw const HistoryImportUnavailable();
+      }
       leasedAccount = id;
       final result = jsonDecode(
         await _transport.fetchMailboxHistory(

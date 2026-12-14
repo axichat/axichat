@@ -4092,10 +4092,6 @@ class EmailService {
     );
     _externalAccounts = ExternalEmailAccountsSnapshot(summaries);
     _publishExternalAccounts();
-    _startImapSyncLoop();
-    if (_sentPollTimer == null && _hasLinkedMailboxes && hasActiveSession) {
-      _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
-    }
     if (accountSetChanged) await _reconcileEmailBlocklistCoreState();
   }
 
@@ -5268,6 +5264,14 @@ class EmailService {
     );
     await _transport.start();
     _runtimePhase = _EmailRuntimePhase.running;
+    _mailboxAccountsSubscription ??= externalAccountsStream.listen((_) {
+      _startImapSyncLoop();
+      if (!_mailAppVisible && !_hasLinkedMailboxes) {
+        _cancelSentPoll();
+      } else if (_sentPollTimer == null) {
+        _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
+      }
+    });
     _scheduleSentPoll(Duration.zero);
     _startImapSyncLoop();
   }
@@ -8974,10 +8978,14 @@ class EmailService {
     return poll?.folder;
   }
 
-  Future<void> syncNewSentMail(String address) =>
-      _runMailboxImport(address, HistoryImports.defaultLimit, live: true);
-
+  StreamSubscription<ExternalEmailAccountsSnapshot>?
+  _mailboxAccountsSubscription;
   Timer? _sentPollTimer;
+
+  void _cancelSentPoll() {
+    _sentPollTimer?.cancel();
+    _sentPollTimer = null;
+  }
 
   bool get _mailAppVisible {
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return false;
@@ -8986,35 +8994,40 @@ class EmailService {
         lifecycle == AppLifecycleState.inactive;
   }
 
+  bool _canCheckMailbox(int id) =>
+      _acceptsRuntimeWork &&
+      hasActiveSession &&
+      !_nativeCleanupPending &&
+      (_mailAppVisible || _canPollMailbox(id));
+
   void _scheduleSentPoll(Duration delay) {
-    _sentPollTimer?.cancel();
-    if (delay != Duration.zero && !_hasLinkedMailboxes && !_mailAppVisible) {
-      _sentPollTimer = null;
+    _cancelSentPoll();
+    if (!_acceptsRuntimeWork ||
+        !hasActiveSession ||
+        (!_hasLinkedMailboxes && !_mailAppVisible)) {
       return;
     }
-    final epoch = _existingHistoryImportSessionOperationId;
-    _sentPollTimer = Timer(delay, () async {
+    late final Timer timer;
+    timer = Timer(delay, () async {
       bool current() =>
+          identical(timer, _sentPollTimer) &&
+          _acceptsRuntimeWork &&
           hasActiveSession &&
-          epoch == _existingHistoryImportSessionOperationId &&
-          !_blocksRuntimeReentry;
+          !_nativeCleanupPending;
       try {
-        if (!current()) return;
-        final background = delay != Duration.zero && !_mailAppVisible;
-        if (background && !_hasLinkedMailboxes) return;
+        if (!current() || (!_mailAppVisible && !_hasLinkedMailboxes)) return;
         final ids = _usableDeltaAccountIds(await _transport.accountIds());
-        if (!current()) return;
-        if (background && !ids.contains(principalDeltaAccountId)) return;
+        if (!current() || !ids.contains(principalDeltaAccountId)) return;
         await Future.wait([
           for (final id in ids)
-            if (!background || _canPollMailbox(id))
+            if (_canCheckMailbox(id))
               _runLinkedAccountFailureIsolated(
                 accountId: id,
                 operation: 'check new sent mail',
                 body: () async {
                   if (!await _transport.isConfigured(accountId: id)) return;
                   final address = await _validatedDeltaAccountAddress(id);
-                  if (!current()) return;
+                  if (!current() || !_canCheckMailbox(id)) return;
                   try {
                     if (id == principalDeltaAccountId &&
                         !_initialInboxAttempts.contains(id)) {
@@ -9024,20 +9037,27 @@ class EmailService {
                         accountId: id,
                       );
                       final saved = await db.readMailboxHistory(id, address);
-                      if (!current()) return;
+                      if (!current() || !_canCheckMailbox(id)) return;
                       if ((saved == null ||
                               saved.phase == MailboxHistoryPhase.idle) &&
                           saved?.inboxCursor == null &&
                           (legacy == null || legacy.isEmpty) &&
                           !_initialInboxAttempts.contains(id)) {
-                        await importInboxHistory(
+                        _initialInboxAttempts.add(id);
+                        await _runMailboxImport(
                           address,
                           HistoryImports.defaultLimit,
+                          pollAccountId: id,
                         );
                         return;
                       }
                     }
-                    await syncNewSentMail(address);
+                    await _runMailboxImport(
+                      address,
+                      HistoryImports.defaultLimit,
+                      live: true,
+                      pollAccountId: id,
+                    );
                   } on HistoryImportUnavailable {
                     _log.fine('Sent folder check interrupted');
                   }
@@ -9054,6 +9074,7 @@ class EmailService {
         if (current()) _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
       }
     });
+    _sentPollTimer = timer;
   }
 
   void _scheduleExistingHistoryImportForAccount(
@@ -9061,8 +9082,9 @@ class EmailService {
     required int generation,
   }) {
     if (generation != _credentialSession.generation ||
+        !_acceptsRuntimeWork ||
         !hasActiveSession ||
-        _blocksRuntimeReentry) {
+        (accountId == principalDeltaAccountId && !_mailAppVisible)) {
       return;
     }
     _pendingExistingHistoryImportAccountIds.add(accountId);
@@ -9100,7 +9122,7 @@ class EmailService {
         _pendingExistingHistoryImportAccountIds.isNotEmpty) {
       final accountId = _pendingExistingHistoryImportAccountIds.first;
       _pendingExistingHistoryImportAccountIds.remove(accountId);
-      if (!_initialInboxAttempts.add(accountId)) continue;
+      if (_initialInboxAttempts.contains(accountId)) continue;
       try {
         final address = await _validatedDeltaAccountAddress(accountId);
         final scope = _requireActiveScope();
@@ -9110,7 +9132,16 @@ class EmailService {
         )) {
           return;
         }
-        await importInboxHistory(address, HistoryImports.defaultLimit);
+        if (!_acceptsRuntimeWork ||
+            (accountId == principalDeltaAccountId && !_mailAppVisible) ||
+            !_initialInboxAttempts.add(accountId)) {
+          continue;
+        }
+        await _runMailboxImport(
+          address,
+          HistoryImports.defaultLimit,
+          pollAccountId: accountId,
+        );
       } on HistoryImportUnavailable {
         _log.warning('Initial Inbox history check did not finish.');
       } on EmailProvisioningException {
@@ -9162,8 +9193,9 @@ class EmailService {
   }
 
   void _cancelExistingHistoryImports() {
-    _sentPollTimer?.cancel();
-    _sentPollTimer = null;
+    unawaited(_mailboxAccountsSubscription?.cancel());
+    _mailboxAccountsSubscription = null;
+    _cancelSentPoll();
     historyImports.clear();
     _initialInboxAttempts.clear();
     _existingHistoryImportSessionOperationId += 1;
@@ -12483,7 +12515,8 @@ class EmailService {
   }
 
   void _startImapSyncLoop() {
-    if (!hasActiveSession ||
+    if (!_acceptsRuntimeWork ||
+        !hasActiveSession ||
         !_hasLinkedMailboxes ||
         _foregroundKeepaliveEnabled ||
         _transport.isIoRunning ||
@@ -12533,6 +12566,8 @@ class EmailService {
 
   bool _canContinueImapSyncLoop(Object token) =>
       _imapSyncLoopToken == token &&
+      _acceptsRuntimeWork &&
+      _hasLinkedMailboxes &&
       !_foregroundKeepaliveEnabled &&
       hasActiveSession &&
       !_nativeCleanupPending &&
