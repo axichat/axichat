@@ -1185,6 +1185,8 @@ class _MeetingScheduleSummary extends StatelessWidget {
               context,
               start: invitationStart.wallTime,
               end: invitationEnd?.wallTime,
+              startOffset: invitationStart.offset,
+              endOffset: invitationEnd?.offset,
               allDay: false,
             ),
             source.tzid ?? invitationStart.wallTime.timeZoneName,
@@ -3182,6 +3184,9 @@ String meetingInvitationEmailBody(
       context,
       start: draft.start,
       end: draft.end,
+      collection: draft.collection,
+      selectedStartInstant: draft.selectedStartInstant,
+      selectedEndInstant: draft.selectedEndInstant,
       location: draft.location,
       url: draft.url,
       meta: draft.icsMeta,
@@ -3217,8 +3222,11 @@ String? meetingInvitationTimelineNote(
       : event == null
       ? null
       : CalendarDateTime(value: event.normalizedStart, isAllDay: true);
+  final selection = task == null
+      ? null
+      : codec.schedulingTaskEndSelection(task, model.collection);
   final end = task != null
-      ? codec.schedulingTaskEnd(task, model.collection)
+      ? selection?.end
       : event == null
       ? null
       : CalendarDateTime(value: event.normalizedEnd, isAllDay: true);
@@ -3230,6 +3238,8 @@ String? meetingInvitationTimelineNote(
       context,
       start: start,
       end: end,
+      collection: model.collection,
+      selectedEndInstant: selection?.selectedEndInstant,
       location: task?.location ?? event?.location,
       url: meta?.url,
       meta: meta,
@@ -3245,6 +3255,9 @@ List<String> _meetingInvitationFacts(
   BuildContext context, {
   required CalendarDateTime start,
   required CalendarDateTime end,
+  required CalendarCollection? collection,
+  DateTime? selectedStartInstant,
+  DateTime? selectedEndInstant,
   required String? location,
   required String? url,
   required CalendarIcsMeta? meta,
@@ -3253,13 +3266,34 @@ List<String> _meetingInvitationFacts(
   final place = location?.trim();
   final eventUrl = url?.trim();
   final timeZone = start.tzid?.trim();
+  final range = start.isAllDay || start.isFloating || timeZone == null
+      ? null
+      : const CalendarIcsCodec().resolveSchedulingRange(
+          start: start,
+          end: end,
+          collection: collection,
+          selectedStartInstant: selectedStartInstant,
+          selectedEndInstant: selectedEndInstant,
+        );
   final timeZoneLabel = timeZone?.isNotEmpty == true
       ? timeZone!
       : !start.isFloating && start.value.isUtc
       ? start.value.timeZoneName
       : '';
+  final when = _meetingRangeLabel(
+    context,
+    start: start.value,
+    end: end.value,
+    allDay: start.isAllDay,
+    startOffset: range == null
+        ? null
+        : start.value.copyWith(isUtc: true).difference(range.start),
+    endOffset: range == null
+        ? null
+        : end.value.copyWith(isUtc: true).difference(range.end),
+  );
   return [
-    '${l10n.meetingWhenLabel}: ${_meetingRangeLabel(context, start: start.value, end: end.value, allDay: start.isAllDay)}',
+    '${l10n.meetingWhenLabel}: $when',
     if (start.isAllDay) l10n.meetingAllDayLabel,
     if (!start.isAllDay && timeZoneLabel.isNotEmpty)
       '${l10n.meetingTimeZoneLabel}: $timeZoneLabel',
@@ -3276,27 +3310,35 @@ String _meetingRangeLabel(
   required DateTime start,
   required DateTime? end,
   required bool allDay,
+  Duration? startOffset,
+  Duration? endOffset,
 }) {
-  final String startLabel = allDay
-      ? TimeFormatter.formatFriendlyDate(start)
-      : TimeFormatter.formatFriendlyDateTime(context.l10n, start);
-  if (end == null) {
-    return startLabel;
+  final sameDay = !allDay && end != null && DateUtils.isSameDay(start, end);
+  String label(DateTime date, Duration? offset) {
+    if (allDay) return TimeFormatter.formatFriendlyDate(date);
+    final clock = sameDay
+        ? TimeFormatter.formatLocalTime(context, date)
+        : TimeFormatter.formatFriendlyDateTime(context.l10n, date);
+    if (offset == null ||
+        startOffset == null ||
+        endOffset == null ||
+        startOffset == endOffset) {
+      return clock;
+    }
+    final zone = DisplayTimeZone.formatOffset(offset);
+    return '$clock $zone';
   }
-  if (!allDay && DateUtils.isSameDay(start, end)) {
-    final String startTime = TimeFormatter.formatLocalTime(context, start);
-    final String endTime = TimeFormatter.formatLocalTime(context, end);
-    return context.l10n.commonDateTimeLabel(
-      TimeFormatter.formatFriendlyDate(start),
-      startTime == endTime
-          ? startTime
-          : context.l10n.commonRangeLabel(startTime, endTime),
-    );
-  }
-  final String endLabel = allDay
-      ? TimeFormatter.formatFriendlyDate(end)
-      : TimeFormatter.formatFriendlyDateTime(context.l10n, end);
-  return startLabel == endLabel
+
+  final startLabel = label(start, startOffset);
+  if (end == null) return startLabel;
+  final endLabel = label(end, endOffset);
+  final range = startLabel == endLabel
       ? startLabel
       : context.l10n.commonRangeLabel(startLabel, endLabel);
+  return sameDay
+      ? context.l10n.commonDateTimeLabel(
+          TimeFormatter.formatFriendlyDate(start),
+          range,
+        )
+      : range;
 }

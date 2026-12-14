@@ -84,9 +84,10 @@ class MeetingEditorSeed {
     }
     final original = MeetingEditorSeed.fromMeeting(details: details);
     final start = original.start;
-    final previousStart = details.start;
-    final previousEnd = details.end;
-    if (start == null || previousStart == null || previousEnd == null) {
+    if (start == null) return null;
+    final previousStart = start.isAllDay ? start.value : details.start;
+    final previousEnd = start.isAllDay ? original.end?.value : details.end;
+    if (previousStart == null || previousEnd == null) {
       return null;
     }
     final wall = start.value.copyWith(isUtc: true);
@@ -1930,7 +1931,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
               _start.minute,
             )
           : value;
-      _end = widget.shiftEnd(_start);
+      _end = _endAt(widget.shiftEnd(_start));
     });
     field.didChange(null);
     _notifyChanged();
@@ -1940,20 +1941,14 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     if (value == null) {
       return;
     }
-    setState(
-      () => _end = _allDay
-          ? DateTime.utc(
-              value.year,
-              value.month,
-              value.day,
-              _end.hour,
-              _end.minute,
-            )
-          : value,
-    );
+    setState(() => _end = _endAt(value));
     field.didChange(null);
     _notifyChanged();
   }
+
+  DateTime _endAt(DateTime value) => _allDay
+      ? _end.copyWith(year: value.year, month: value.month, day: value.day)
+      : value;
 
   void _setAllDay(bool allDay) {
     if (_allDay == allDay) return;
