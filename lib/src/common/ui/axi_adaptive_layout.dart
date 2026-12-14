@@ -797,9 +797,6 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
     double value, {
     bool useMinimumBaseDuration = false,
   }) async {
-    if (_controller.value == value) {
-      return true;
-    }
     final duration = context.reducePlatformMotion
         ? Duration.zero
         : useMinimumBaseDuration

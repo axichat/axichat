@@ -293,6 +293,7 @@ class AxiCollectionFocus extends StatefulWidget {
     this.axis = Axis.vertical,
     this.autofocus = false,
     this.revealItem,
+    this.onUserScrollIntent,
     this.onTraverseOutside,
     this.emptyLabel,
   }) : _sliver = false;
@@ -306,6 +307,7 @@ class AxiCollectionFocus extends StatefulWidget {
     this.axis = Axis.vertical,
     this.autofocus = false,
     this.revealItem,
+    this.onUserScrollIntent,
     this.onTraverseOutside,
     this.emptyLabel,
   }) : _sliver = true;
@@ -317,6 +319,7 @@ class AxiCollectionFocus extends StatefulWidget {
   final Axis axis;
   final bool autofocus;
   final Future<bool> Function(Object itemKey)? revealItem;
+  final VoidCallback? onUserScrollIntent;
   final ValueChanged<bool>? onTraverseOutside;
 
   final String? emptyLabel;
@@ -408,6 +411,11 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
       return KeyEventResult.handled;
     }
     if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.pageUp ||
+        event.logicalKey == LogicalKeyboardKey.pageDown) {
+      widget.onUserScrollIntent?.call();
+      return KeyEventResult.ignored;
+    }
     final keys = _controller._itemKeys;
     if (keys.isEmpty) return KeyEventResult.ignored;
     final forwardKey = widget.axis == Axis.vertical
@@ -434,6 +442,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
           LogicalKeyboardKey.arrowLeft => AxisDirection.left,
           _ => AxisDirection.right,
         };
+        widget.onUserScrollIntent?.call();
         Actions.maybeInvoke(context, ScrollIntent(direction: direction));
       }
       return KeyEventResult.handled;
@@ -468,6 +477,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     } else {
       return KeyEventResult.ignored;
     }
+    widget.onUserScrollIntent?.call();
     unawaited(_controller.focusItem(keys[target]));
     return KeyEventResult.handled;
   }

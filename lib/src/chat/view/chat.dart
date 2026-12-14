@@ -5563,7 +5563,8 @@ class _ChatState extends State<_ChatSession> {
                                   if (mounted &&
                                       locate<ChatsCubit>().state.openJid ==
                                           chat.chatId) {
-                                    await locate<ChatsCubit>().popChat();
+                                    await locate<ChatsCubit>()
+                                        .closeChatAfterRoomExit();
                                   }
                                 },
                                 onDestroyRoom: () async {
@@ -5594,7 +5595,8 @@ class _ChatState extends State<_ChatSession> {
                                   if (mounted &&
                                       locate<ChatsCubit>().state.openJid ==
                                           chat.chatId) {
-                                    await locate<ChatsCubit>().popChat();
+                                    await locate<ChatsCubit>()
+                                        .closeChatAfterRoomExit();
                                   }
                                 },
                                 onClose: navigator.pop,
@@ -6942,7 +6944,7 @@ class _ChatState extends State<_ChatSession> {
     if (navigation.openJid != widget.initialChat.chatId &&
         !(forward &&
             navigation.openJid == null &&
-            navigation.forwardStack.isNotEmpty &&
+            navigation.forwardChatId != null &&
             widget.initialChat.isAxichatWelcomeThread)) {
       return false;
     }
@@ -6989,15 +6991,6 @@ class _ChatState extends State<_ChatSession> {
     final back = context.read<ChatsCubit>().backFromChat;
     if (!await _prepareChatExit() || !mounted) return false;
     return requestChatNavigation(context, back);
-  }
-
-  Future<void> _requestCloseAllChats() async {
-    final close = context.read<ChatsCubit>().closeAllChats;
-    if (!await _prepareChatExit() || !mounted) return;
-    await requestChatNavigation(context, () async {
-      await close();
-      return true;
-    });
   }
 
   Future<void> _requestForward() async {
@@ -9842,8 +9835,6 @@ class _ChatState extends State<_ChatSession> {
                 final availableChats = chatItems
                     .where((chat) => chat.chatId != chatEntity.chatId)
                     .toList();
-                final openStack = chats.openStack;
-                final forwardStack = chats.forwardStack;
 
                 final selfUserId = isGroupChat && myOccupantJid != null
                     ? myOccupantJid
@@ -9879,16 +9870,7 @@ class _ChatState extends State<_ChatSession> {
                         (!isWelcomeChat || isCompactChat));
                 final List<AppBarActionItem> navigationActions =
                     <AppBarActionItem>[
-                      if (!readOnly && openStack.length > 1)
-                        AppBarActionItem(
-                          key: 'back',
-                          label: context.l10n.chatBack,
-                          iconData: LucideIcons.arrowLeft,
-                          onPressed: () {
-                            unawaited(_requestBack());
-                          },
-                        ),
-                      if (!readOnly && forwardStack.isNotEmpty)
+                      if (!readOnly && chats.navigation.forwardChatId != null)
                         AppBarActionItem(
                           key: 'restore-chat',
                           label: context.l10n.chatMessageOpenChat,

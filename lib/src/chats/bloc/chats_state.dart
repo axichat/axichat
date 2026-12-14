@@ -114,10 +114,6 @@ abstract class ChatsState with _$ChatsState {
 
   String? get openJid => navigation.openJid;
 
-  List<String> get openStack => navigation.stack;
-
-  List<String> get forwardStack => navigation.forwardStack;
-
   bool get openChatCalendar => navigation.chatCalendarOpen;
 
   ChatRouteIndex get openChatRoute => navigation.route;
@@ -175,46 +171,36 @@ final class PendingOpenMessageSelection {
 @immutable
 final class ChatNavigationSession {
   const ChatNavigationSession({
-    List<String> stack = const <String>[],
-    List<String> forwardStack = const <String>[],
+    this.openJid,
+    this.forwardChatId,
     this.route = ChatRouteIndex.main,
     this.chatCalendarOpen = false,
     this.pendingOpenMessage,
     this.pendingOpenMessageRequestId = 0,
     this.composerTransport,
-  }) : _stack = stack,
-       _forwardStack = forwardStack;
+  }) : assert(openJid == null || forwardChatId == null);
 
-  final List<String> _stack;
-  final List<String> _forwardStack;
+  final String? openJid;
+  final String? forwardChatId;
   final ChatRouteIndex route;
   final bool chatCalendarOpen;
   final PendingOpenMessageSelection? pendingOpenMessage;
   final int pendingOpenMessageRequestId;
   final MessageTransport? composerTransport;
 
-  List<String> get stack => List<String>.unmodifiable(_stack);
-
-  List<String> get forwardStack => List<String>.unmodifiable(_forwardStack);
-
-  String? get openJid => _stack.isEmpty ? null : _stack.last;
-
   String? get pendingOpenMessageChatJid => pendingOpenMessage?.chatId;
 
   String? get pendingOpenMessageReferenceId => pendingOpenMessage?.referenceId;
 
-  ChatNavigationSession copyWith({
-    List<String>? stack,
-    List<String>? forwardStack,
+  ChatNavigationSession _copyWith({
     ChatRouteIndex? route,
     bool? chatCalendarOpen,
     Object? pendingOpenMessage = _chatNavigationSessionUnset,
     int? pendingOpenMessageRequestId,
-    Object? composerTransport = _chatNavigationSessionUnset,
   }) {
     return ChatNavigationSession(
-      stack: stack ?? _stack,
-      forwardStack: forwardStack ?? _forwardStack,
+      openJid: openJid,
+      forwardChatId: forwardChatId,
       route: route ?? this.route,
       chatCalendarOpen: chatCalendarOpen ?? this.chatCalendarOpen,
       pendingOpenMessage: pendingOpenMessage == _chatNavigationSessionUnset
@@ -222,23 +208,7 @@ final class ChatNavigationSession {
           : pendingOpenMessage as PendingOpenMessageSelection?,
       pendingOpenMessageRequestId:
           pendingOpenMessageRequestId ?? this.pendingOpenMessageRequestId,
-      composerTransport: composerTransport == _chatNavigationSessionUnset
-          ? this.composerTransport
-          : composerTransport as MessageTransport?,
-    );
-  }
-
-  ChatNavigationSession replace({
-    required List<String> stack,
-    required List<String> forwardStack,
-    required ChatRouteIndex route,
-    required bool chatCalendarOpen,
-  }) {
-    return copyWith(
-      stack: stack,
-      forwardStack: forwardStack,
-      route: route,
-      chatCalendarOpen: chatCalendarOpen,
+      composerTransport: composerTransport,
     );
   }
 
@@ -247,12 +217,11 @@ final class ChatNavigationSession {
     required ChatRouteIndex route,
     MessageTransport? composerTransport,
   }) {
-    return copyWith(
-      stack: <String>[jid],
-      forwardStack: const <String>[],
+    return ChatNavigationSession(
+      openJid: jid,
       route: route,
       chatCalendarOpen: route.isCalendar,
-      pendingOpenMessage: null,
+      pendingOpenMessageRequestId: pendingOpenMessageRequestId,
       composerTransport: composerTransport,
     );
   }
@@ -263,7 +232,7 @@ final class ChatNavigationSession {
     bool exactStanzaId = false,
     bool showChatsTab = false,
   }) {
-    return copyWith(
+    return _copyWith(
       pendingOpenMessage: PendingOpenMessageSelection(
         chatId: jid,
         referenceId: referenceId,
@@ -278,83 +247,26 @@ final class ChatNavigationSession {
     if (requestId != pendingOpenMessageRequestId) {
       return this;
     }
-    return copyWith(pendingOpenMessage: null);
+    return _copyWith(pendingOpenMessage: null);
   }
 
-  ChatNavigationSession push({
-    required String jid,
-    required ChatRouteIndex route,
-  }) {
-    final nextStack =
-        _stack.where((entry) => entry != jid).toList(growable: true)..add(jid);
-    return copyWith(
-      stack: nextStack,
-      forwardStack: const <String>[],
-      route: route,
-      chatCalendarOpen: route.isCalendar,
-      pendingOpenMessage: null,
-      composerTransport: null,
-    );
-  }
-
-  ChatNavigationSession pop({
-    required ChatRouteIndex route,
-    bool retainInHistory = true,
-  }) {
-    if (_stack.isEmpty) {
-      return this;
-    }
-    final nextStack = List<String>.of(_stack)..removeLast();
-    final nextForward = List<String>.of(_forwardStack);
-    if (retainInHistory) nextForward.add(_stack.last);
-    return copyWith(
-      stack: nextStack,
-      forwardStack: nextForward,
-      route: route,
-      chatCalendarOpen: route.isCalendar,
-      pendingOpenMessage: null,
-      composerTransport: null,
-    );
-  }
-
-  ChatNavigationSession restore({
-    required String jid,
-    required ChatRouteIndex route,
-  }) {
-    final nextForward = List<String>.of(_forwardStack)..removeLast();
-    final nextStack =
-        _stack.where((entry) => entry != jid).toList(growable: true)..add(jid);
-    return copyWith(
-      stack: nextStack,
-      forwardStack: nextForward,
-      route: route,
-      chatCalendarOpen: route.isCalendar,
-      pendingOpenMessage: null,
-      composerTransport: null,
-    );
-  }
-
-  ChatNavigationSession closeAll() {
-    return copyWith(
-      stack: const <String>[],
-      forwardStack: const <String>[],
-      route: ChatRouteIndex.main,
-      chatCalendarOpen: false,
-      pendingOpenMessage: null,
-      composerTransport: null,
+  ChatNavigationSession close({bool allowForward = false}) {
+    return ChatNavigationSession(
+      forwardChatId: allowForward ? openJid : null,
+      pendingOpenMessageRequestId: pendingOpenMessageRequestId,
     );
   }
 
   ChatNavigationSession closeChatCalendarPanel() {
-    return copyWith(chatCalendarOpen: false);
+    return _copyWith(chatCalendarOpen: false);
   }
 
   ChatNavigationSession setRoute(ChatRouteIndex route) {
-    return copyWith(route: route, chatCalendarOpen: route.isCalendar);
+    return _copyWith(route: route, chatCalendarOpen: route.isCalendar);
   }
 
   ChatNavigationSession setChatCalendarOpen(bool open) {
-    return copyWith(
+    return _copyWith(
       chatCalendarOpen: open,
       route: open
           ? ChatRouteIndex.calendar
@@ -368,8 +280,8 @@ final class ChatNavigationSession {
   bool operator ==(Object other) {
     return identical(this, other) ||
         other is ChatNavigationSession &&
-            listEquals(other._stack, _stack) &&
-            listEquals(other._forwardStack, _forwardStack) &&
+            other.openJid == openJid &&
+            other.forwardChatId == forwardChatId &&
             other.route == route &&
             other.chatCalendarOpen == chatCalendarOpen &&
             other.composerTransport == composerTransport &&
@@ -379,8 +291,8 @@ final class ChatNavigationSession {
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAll(_stack),
-    Object.hashAll(_forwardStack),
+    openJid,
+    forwardChatId,
     route,
     chatCalendarOpen,
     composerTransport,

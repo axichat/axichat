@@ -719,7 +719,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                         onPressed:
                             owner.widget.onClose ??
                             () {
-                              unawaited(owner._requestCloseAllChats());
+                              unawaited(owner._requestBack());
                             },
                       ),
                     if (showCloseButton &&

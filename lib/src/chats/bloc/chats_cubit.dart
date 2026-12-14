@@ -1027,27 +1027,13 @@ class ChatsCubit extends Cubit<ChatsState> {
         .where((jid) => availableJids.contains(jid))
         .toSet();
     final navigation = state.navigation;
-    final seededStack = List<String>.of(navigation.stack, growable: false);
-    final retainedForward = List<String>.of(
-      navigation.forwardStack,
-      growable: false,
-    );
-    final nextOpenJid = seededStack.isEmpty ? null : seededStack.last;
-    final shouldKeepChatCalendar =
-        navigation.chatCalendarOpen && nextOpenJid != null;
-    final nextChatRoute = nextOpenJid == null
+    final nextChatRoute = navigation.openJid == null
         ? ChatRouteIndex.main
-        : shouldKeepChatCalendar
+        : navigation.chatCalendarOpen
         ? ChatRouteIndex.calendar
         : navigation.route.isCalendar
         ? ChatRouteIndex.main
         : navigation.route;
-    final nextNavigation = navigation.replace(
-      stack: seededStack,
-      forwardStack: retainedForward,
-      route: nextChatRoute,
-      chatCalendarOpen: nextChatRoute.isCalendar,
-    );
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: items,
@@ -1063,9 +1049,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
     emit(
       state.copyWith(
-        navigation: nextNavigation,
+        navigation: navigation.setRoute(nextChatRoute),
         items: items,
-
         selectedJids: retainedSelection,
         visibleItems: derived.visibleItems,
         archivedItems: derived.archivedItems,
@@ -1527,88 +1512,38 @@ class ChatsCubit extends Cubit<ChatsState> {
     await openChat(jid: jid);
   }
 
-  Future<void> pushChat({required String jid}) async {
-    final previousOpen = state.openJid;
-    if (previousOpen != null) {
-      final previousChat = await _xmppService.loadChat(previousOpen);
-      if (state.openJid != previousOpen) return;
-      if (previousChat?.provisional == true) {
-        await openChat(jid: jid);
-        return;
-      }
-    }
-    final chat = _chatFor(jid);
-    if (chat == null || !chat.defaultTransport.isEmail) {
-      await openChat(jid: jid);
-      return;
-    }
-    final navigation = state.navigation;
-    final permission = _beforeSwitch(jid);
-    if (permission != null &&
-        (!await permission || state.navigation != navigation)) {
-      return;
-    }
-    _stageOpenChatUnreadBoundarySeed(jid);
-    emit(
-      state.copyWith(
-        navigation: state.navigation.push(jid: jid, route: ChatRouteIndex.main),
-      ),
-    );
-    await _chatsService.openChat(jid);
-  }
-
   Future<bool> backFromChat() async {
     final departing = state.openJid;
     if (departing == null) return false;
-    if (state.openStack.length > 1) {
-      await popChat();
-    } else {
-      await closeAllChats();
-    }
+    await closeAllChats();
     return state.openJid != departing;
   }
 
-  Future<void> popChat() async {
+  Future<void> closeChatAfterRoomExit() async {
     final navigation = state.navigation;
-    if (navigation.stack.isEmpty) return;
-    final departing = await _xmppService.loadChat(navigation.stack.last);
+    final chatId = navigation.openJid;
+    if (chatId == null) return;
+    final departing = await _xmppService.loadChat(chatId);
     if (state.navigation != navigation) return;
-    final nextStack = List<String>.of(navigation.stack)..removeLast();
-    final nextOpen = nextStack.isEmpty ? null : nextStack.last;
-    const openRoute = ChatRouteIndex.main;
     emit(
       state.copyWith(
-        navigation: navigation.pop(
-          route: openRoute,
-          retainInHistory: departing != null && !departing.provisional,
+        navigation: navigation.close(
+          allowForward: departing != null && !departing.provisional,
         ),
       ),
     );
-    if (nextOpen == null) {
-      await _chatsService.closeChat();
-    } else {
-      _stageOpenChatUnreadBoundarySeed(nextOpen);
-      await _chatsService.openChat(nextOpen);
-    }
+    await _chatsService.closeChat();
   }
 
   Future<void> restoreChat() async {
-    final navigation = state.navigation;
-    if (navigation.forwardStack.isEmpty) return;
-    final restored = navigation.forwardStack.last;
-    _stageOpenChatUnreadBoundarySeed(restored);
-    const openRoute = ChatRouteIndex.main;
-    emit(
-      state.copyWith(
-        navigation: navigation.restore(jid: restored, route: openRoute),
-      ),
-    );
-    await _chatsService.openChat(restored);
+    final chatId = state.navigation.forwardChatId;
+    if (chatId != null) await openChat(jid: chatId);
   }
 
   Future<void> closeAllChats() async {
-    if (state.openStack.isEmpty && state.forwardStack.isEmpty) return;
-    emit(state.copyWith(navigation: state.navigation.closeAll()));
+    final navigation = state.navigation;
+    if (navigation.openJid == null && navigation.forwardChatId == null) return;
+    emit(state.copyWith(navigation: navigation.close()));
     await _chatsService.closeChat();
   }
 

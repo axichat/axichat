@@ -593,6 +593,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       ],
       initialItemKey: widget.initialItemKey,
       revealItem: history?.revealItem,
+      onUserScrollIntent: widget.onUserScrollIntent,
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
