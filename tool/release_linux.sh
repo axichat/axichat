@@ -86,7 +86,10 @@ check_hashes() {
     echo 'Missing build record or changed release files. Repackage on the original builder.' >&2
     exit 1
   }
-  [[ -x "$1/$image" ]] || { echo "Missing execute permission on $image" >&2; exit 1; }
+  [[ -n $(find "$1/$image" -maxdepth 0 -type f -perm -100 -print) ]] || {
+    echo "Missing execute permission on $image" >&2
+    exit 1
+  }
 }
 verify() (
   cd "$1"
