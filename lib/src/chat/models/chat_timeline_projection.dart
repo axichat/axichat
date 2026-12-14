@@ -472,19 +472,22 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         )
       : _meetingEmailsByMessageId(
           messages: messages,
-          hasOriginalHtml: (message) {
-            if (message.hasGeneratedEmailAttachmentCaption) return false;
+          originalHtmlAvailability: (message) {
+            if (message.hasGeneratedEmailAttachmentCaption ||
+                message.htmlBody?.isNotEmpty != true) {
+              return EmailHtmlAvailability.absent;
+            }
             final body = emailTimelineBodies[message.stanzaID];
             if (body != null &&
                 body.matchesSource(
                   message,
                   emailFullHtmlByDeltaId[message.deltaMsgId],
                 )) {
-              return body.hasOriginalHtml;
+              return body.originalHtmlAvailability;
             }
-            return deriveEmailHtmlIfMissing &&
-                emailHtmlDerivationForBody(message.htmlBody)?.hasBodyContent ==
-                    true;
+            return deriveEmailHtmlIfMissing
+                ? EmailHtmlAvailability.inspect(message.htmlBody)
+                : EmailHtmlAvailability.unchecked;
           },
           attachmentsForMessage: attachmentsForMessage,
           meetingMailboxForAttachment: meetingMailboxForAttachment,
@@ -685,7 +688,8 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
 ({Map<String, ChatTimelineMeetingEmail> emails, Set<String> ambiguousIds})
 _meetingEmailsByMessageId({
   required List<Message> messages,
-  required bool Function(Message message) hasOriginalHtml,
+  required EmailHtmlAvailability Function(Message message)
+  originalHtmlAvailability,
   required List<String> Function(Message message) attachmentsForMessage,
   required String? Function(Message message, String attachmentId)
   meetingMailboxForAttachment,
@@ -741,7 +745,12 @@ _meetingEmailsByMessageId({
     if (group.any((part) => byMessageId.containsKey(part.stanzaID))) continue;
     final attachmentSources = <String, Message>{};
     final calendarIds = <String>{};
+    var html = EmailHtmlAvailability.absent;
     for (final part in group) {
+      if (html != EmailHtmlAvailability.available) {
+        final availability = originalHtmlAvailability(part);
+        if (availability != EmailHtmlAvailability.absent) html = availability;
+      }
       for (final id in attachmentsForMessage(part)) {
         if (part.fileMetadataID == id) {
           attachmentSources[id] = part;
@@ -758,7 +767,7 @@ _meetingEmailsByMessageId({
     if (calendarIds.isEmpty) continue;
     final meetingEmail = ChatTimelineMeetingEmail(
       source: source,
-      hasOriginalHtml: group.any(hasOriginalHtml),
+      originalHtmlAvailability: html,
       mailbox: mailbox,
       calendarAttachmentIds: Set.unmodifiable(calendarIds),
       attachmentSources: Map.unmodifiable(attachmentSources),

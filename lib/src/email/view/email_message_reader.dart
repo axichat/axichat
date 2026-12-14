@@ -27,7 +27,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart' hide ConnectionState;
-import 'package:delta_ffi/delta_safe.dart' show DeltaMessageRfc822Body;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -192,18 +191,36 @@ class _StoredEmailReaderBody extends StatelessWidget {
     required this.state,
     this.allowDownload = true,
     this.htmlPreview,
+    this.onRetryOriginal,
   });
 
   final EmailMessageView view;
   final EmailMessageReaderState state;
   final bool allowDownload;
   final Widget? htmlPreview;
+  final VoidCallback? onRetryOriginal;
 
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (onRetryOriginal != null) ...[
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            context.l10n.emailHtmlPreparationFailed,
+            style: context.textTheme.muted,
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AxiButton.ghost(
+            onPressed: onRetryOriginal,
+            child: Text(context.l10n.chatEmailViewOriginalButton),
+          ),
+        ),
+      ],
       if (!view.hasReadableContent)
         Text(
           allowDownload && view.needsContentDownload
@@ -255,7 +272,7 @@ class _OriginalEmailReaderBody extends StatefulWidget {
   final EmailMessageView view;
   final bool allowRemoteActivity;
   final bool imagesApproved;
-  final Future<DeltaMessageRfc822Body?> Function(EmailMessageView) readOriginal;
+  final Future<OriginalEmailRead> Function(EmailMessageView) readOriginal;
   final bool renderHtml;
   final EmailMessageReaderState state;
 
@@ -275,7 +292,7 @@ class _OriginalEmailLoading extends StatelessWidget {
 }
 
 class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
-  Future<DeltaMessageRfc822Body?>? _body;
+  Future<OriginalEmailRead>? _body;
   bool _imagesApproved = false;
 
   @override
@@ -318,18 +335,24 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
         !listEquals(inputs, _mimeInputs(widget.view))) {
       return;
     }
-    setState(() => _body = widget.readOriginal(widget.view));
+    final read = widget.readOriginal(widget.view);
+    setState(() {
+      _body = read;
+    });
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<DeltaMessageRfc822Body?>(
+  Widget build(BuildContext context) => FutureBuilder<OriginalEmailRead>(
     future: _body,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
         return const _OriginalEmailLoading();
       }
       final view = widget.view;
-      final body = snapshot.data;
+      final body = snapshot.data?.body;
+      final retryOriginal = snapshot.data?.failed == true
+          ? _viewOriginal
+          : null;
       final originalHtml = body?.htmlBody?.trim();
       final text = body?.plainText;
       final allowDownload =
@@ -338,6 +361,7 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
         view: view,
         state: widget.state,
         allowDownload: allowDownload,
+        onRetryOriginal: retryOriginal,
       );
       final plain = text == null || text.trim().isEmpty
           ? null
@@ -395,6 +419,7 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
             state: widget.state,
             allowDownload: allowDownload,
             htmlPreview: preview,
+            onRetryOriginal: retryOriginal,
           );
         },
       );

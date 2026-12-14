@@ -722,7 +722,10 @@ pre, code {
           final src = element.attributes[_srcAttribute] ?? '';
           final uri = Uri.tryParse(src.trim());
           if ((uri != null && uri.isScheme('cid') && uri.path.isNotEmpty) ||
-              _sanitizeUriValue(src, _sanitizedImageSchemes) != null) {
+              _sanitizeUriValue(src, _sanitizedImageSchemes) != null ||
+              _remoteSrcsetCandidates(element).any(
+                (source) => !_emailRecoverySpacerLabelPattern.hasMatch(source),
+              )) {
             continue;
           }
         }
@@ -4096,6 +4099,14 @@ pre, code {
     buffer.write(' ');
   }
 
+  static Iterable<String> _remoteSrcsetCandidates(dom.Element element) sync* {
+    final srcset = element.attributes['srcset'];
+    if (srcset == null) return;
+    for (final match in _remoteSrcsetCandidatePattern.allMatches(srcset)) {
+      yield match.group(1)!;
+    }
+  }
+
   static void _collectImageSources(
     List<dom.Node> nodes,
     List<String> sources,
@@ -4119,13 +4130,8 @@ pre, code {
         if (includeResponsiveSources &&
             (tag == 'img' ||
                 (tag == 'source' && node.parent?.localName == 'picture'))) {
-          if (node.attributes['srcset'] case final srcset?) {
-            for (final match in _remoteSrcsetCandidatePattern.allMatches(
-              srcset,
-            )) {
-              final source = match.group(1)!;
-              if (seenSources.add(source)) sources.add(source);
-            }
+          for (final source in _remoteSrcsetCandidates(node)) {
+            if (seenSources.add(source)) sources.add(source);
           }
         }
       }

@@ -9,12 +9,25 @@ import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:html/dom.dart' as dom;
 
+enum EmailHtmlAvailability {
+  absent,
+  unchecked,
+  available;
+
+  static EmailHtmlAvailability inspect(String? html) {
+    final derivation = emailHtmlDerivationForBody(html);
+    if (derivation == null) return absent;
+    if (derivation.hasBodyContent) return available;
+    return derivation.exceededBudget ? unchecked : absent;
+  }
+}
+
 final class EmailTimelineBody {
   const EmailTimelineBody._({
     required this.source,
     required this.sourceHtml,
     required this.originalHtmlDerivation,
-    required this.hasOriginalHtml,
+    required this.originalHtmlAvailability,
     required this.rfcBody,
     required this.originalText,
     required this.expandedText,
@@ -30,7 +43,7 @@ final class EmailTimelineBody {
   final Message source;
   final String? sourceHtml;
   final EmailHtmlDerivation? originalHtmlDerivation;
-  final bool hasOriginalHtml;
+  final EmailHtmlAvailability originalHtmlAvailability;
   final ({String text, bool complete}) rfcBody;
   final String originalText;
   final String expandedText;
@@ -263,8 +276,7 @@ final class EmailTimelineBody {
       source: message,
       sourceHtml: sourceHtml,
       originalHtmlDerivation: originalHtmlDerivation,
-      hasOriginalHtml:
-          emailHtmlDerivationForBody(message.htmlBody)?.hasBodyContent == true,
+      originalHtmlAvailability: EmailHtmlAvailability.inspect(message.htmlBody),
       sourceFullHtml: sourceFullHtml,
       rfcBody: deriveRfcEmailBodyText(
         message: message,

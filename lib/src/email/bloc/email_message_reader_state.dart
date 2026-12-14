@@ -3,6 +3,14 @@
 
 part of 'email_message_reader_cubit.dart';
 
+final class OriginalEmailRead {
+  const OriginalEmailRead(this.body) : failed = false;
+  const OriginalEmailRead.failed() : body = null, failed = true;
+
+  final DeltaMessageRfc822Body? body;
+  final bool failed;
+}
+
 enum EmailReaderPhase { loading, ready, missing, deleted }
 
 enum EmailReaderOperation { read, download, move, delete, attachment }

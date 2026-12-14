@@ -142,30 +142,28 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
         : group.replyMessage((part) => part.htmlBody);
   }
 
-  Future<DeltaMessageRfc822Body?> readOriginalBody(
-    EmailMessageView view,
-  ) async {
+  Future<OriginalEmailRead> readOriginalBody(EmailMessageView view) async {
     if (view.message.chatId != chatId || view.message.stanzaID != stanzaId) {
       throw StateError('Email reader identity changed.');
     }
     try {
-      return await _emailService.readOriginalEmailBody(view);
+      return OriginalEmailRead(await _emailService.readOriginalEmailBody(view));
     } on EmailServiceException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on DeltaChatException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on DeltaSafeException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on EmailDeltaWorkerRuntimeException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on XmppException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on IOException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on FormatException {
-      return null;
+      return const OriginalEmailRead.failed();
     } on TimeoutException {
-      return null;
+      return const OriginalEmailRead.failed();
     }
   }
 
