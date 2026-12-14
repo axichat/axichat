@@ -319,30 +319,6 @@ class _DraftsDestinationState extends State<DraftsDestination> {
     }
   }
 
-  Future<void> _refresh() async {
-    final result = await context.read<DraftCubit>().refreshDraftsFromServer();
-    if (!mounted) return;
-    final message = switch (result) {
-      DraftRefreshResult.refreshed => null,
-      DraftRefreshResult.incomplete => context.l10n.draftRefreshIncomplete,
-      DraftRefreshResult.unavailable => context.l10n.draftHistoryUnavailable,
-      DraftRefreshResult.offline => context.l10n.connectivityStatusNotConnected,
-      DraftRefreshResult.failed => context.l10n.chatsRefreshFailed,
-    };
-    if (message == null) return;
-    final toaster = ShadToaster.maybeOf(context);
-    if (toaster != null) {
-      toaster.show(FeedbackToast.error(message: message));
-      return;
-    }
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      AxiSnackBar(
-        content: Text(message),
-        duration: context.motion.longSnackBarDuration,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => BlocBuilder<HomeBloc, HomeState>(
     builder: (context, state) => Column(
@@ -368,7 +344,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
               ? _HomeListPane(tab: widget.tab, actions: widget.tab.fab)
               : Scaffold(
                   body: AxiPullToRefresh(
-                    onRefresh: _refresh,
+                    onRefresh: () => _refreshHomeList(context, HomeTab.drafts),
                     child: widget.tab.body,
                   ),
                   floatingActionButton: widget.tab.fab,
@@ -379,7 +355,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
   );
 }
 
-class _NexusHeader extends StatelessWidget {
+class _NexusHeader extends StatefulWidget {
   const _NexusHeader({
     required this.tabs,
     required this.searchState,
@@ -401,18 +377,44 @@ class _NexusHeader extends StatelessWidget {
   final VoidCallback? onTriggerDemoInteractivePhase;
 
   @override
+  State<_NexusHeader> createState() => _NexusHeaderState();
+}
+
+class _NexusHeaderState extends State<_NexusHeader> {
+  final _refreshing = <HomeTab>{};
+
+  Future<void> _refresh(HomeTab tab) async {
+    if (!_refreshing.add(tab)) return;
+    setState(() {});
+    try {
+      await _refreshHomeList(context, tab);
+    } finally {
+      if (mounted) setState(() => _refreshing.remove(tab));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final tab =
+        widget.destination?.id ??
+        (widget.tabs.length == 1
+            ? widget.tabs.single.id
+            : widget.searchState.activeTab);
     return _NexusHeaderBody(
-      destination: destination,
-      selectionActive: selectionActive,
-      showAccountFilter: showAccountFilter,
+      destination: widget.destination,
+      selectionActive: widget.selectionActive,
+      showAccountFilter: widget.showAccountFilter,
       headerActions: _createNexusHeaderActions(
         context,
-        tabs: tabs,
-        searchState: searchState,
-        navPlacement: navPlacement,
-        demoPhase: demoPhase,
-        onTriggerDemoInteractivePhase: onTriggerDemoInteractivePhase,
+        refreshing: _refreshing.contains(tab),
+        refresh: tab == null || !_hasListRefresh(tab)
+            ? null
+            : () => _refresh(tab),
+        tabs: widget.tabs,
+        searchState: widget.searchState,
+        navPlacement: widget.navPlacement,
+        demoPhase: widget.demoPhase,
+        onTriggerDemoInteractivePhase: widget.onTriggerDemoInteractivePhase,
       ),
     );
   }
@@ -420,6 +422,8 @@ class _NexusHeader extends StatelessWidget {
 
 List<AppBarActionItem> _createNexusHeaderActions(
   BuildContext context, {
+  required bool refreshing,
+  required VoidCallback? refresh,
   required List<HomeTabEntry> tabs,
   required HomeState searchState,
   required NavPlacement navPlacement,
@@ -456,17 +460,27 @@ List<AppBarActionItem> _createNexusHeaderActions(
           const AccessibilityMenuOpened(),
         ),
       ),
-    if (EnvScope.of(context).isDesktopPlatform)
+    if ((EnvScope.of(context).isDesktopPlatform ||
+            navPlacement == NavPlacement.rail) &&
+        refresh != null)
       AppBarActionItem(
         key: 'refresh',
-        label: l10n.homeSyncTooltip,
+        label: l10n.commonRefresh,
         iconData: LucideIcons.refreshCw,
-        loading: homeRefreshLoading,
-        enabled: !homeRefreshLoading,
-        onPressed: homeRefreshLoading
-            ? null
-            : () => locate<HomeBloc>().add(const HomeRefreshRequested()),
+        loading: refreshing,
+        onPressed: refreshing ? null : refresh,
       ),
+    AppBarActionItem(
+      key: 'sync-now',
+      menuOnly: true,
+      label: l10n.homeSyncTooltip,
+      iconData: LucideIcons.refreshCcw,
+      loading: homeRefreshLoading,
+      enabled: !homeRefreshLoading,
+      onPressed: homeRefreshLoading
+          ? null
+          : () => locate<HomeBloc>().add(const HomeRefreshRequested()),
+    ),
     AppBarActionItem(
       key: 'search',
       enabled: searchPresentation.available || searchState.active,
@@ -762,9 +776,14 @@ class _NexusTabViews extends StatelessWidget {
                   resizeToAvoidBottomInset: false,
                   extendBodyBehindAppBar: true,
                   body:
-                      navPlacement == NavPlacement.bottom &&
-                          tab.id == HomeTab.chats
-                      ? _NexusHomeRefresh(child: tab.body)
+                      !EnvScope.of(context).isDesktopPlatform &&
+                          _hasListRefresh(tab.id) &&
+                          tab.id != HomeTab.folders &&
+                          tab.id != HomeTab.drafts
+                      ? AxiPullToRefresh(
+                          onRefresh: () => _refreshHomeList(context, tab.id),
+                          child: tab.body,
+                        )
                       : tab.body,
                   bottomNavigationBar: tab.id == HomeTab.folders
                       ? const _FoldersActions()
@@ -835,53 +854,51 @@ class _NexusBottomArea extends StatelessWidget {
   }
 }
 
-class _NexusHomeRefresh extends StatefulWidget {
-  const _NexusHomeRefresh({required this.child});
+bool _hasListRefresh(HomeTab tab) =>
+    tab != HomeTab.invites && tab != HomeTab.blocked;
 
-  final Widget child;
-
-  @override
-  State<_NexusHomeRefresh> createState() => _NexusHomeRefreshState();
-}
-
-class _NexusHomeRefreshState extends State<_NexusHomeRefresh> {
-  Completer<void>? _refreshCompleter;
-
-  @override
-  void dispose() {
-    _refreshCompleter?.complete();
-    _refreshCompleter = null;
-    super.dispose();
-  }
-
-  Future<void> _handleRefresh() {
-    final existingCompleter = _refreshCompleter;
-    if (existingCompleter != null) {
-      return existingCompleter.future;
+Future<void> _refreshHomeList(BuildContext context, HomeTab tab) async {
+  String? message;
+  if (tab == HomeTab.drafts) {
+    final result = await context.read<DraftCubit>().refreshDraftsFromServer();
+    if (!context.mounted) return;
+    message = switch (result) {
+      DraftRefreshResult.refreshed => null,
+      DraftRefreshResult.incomplete => context.l10n.draftRefreshIncomplete,
+      DraftRefreshResult.unavailable => context.l10n.draftHistoryUnavailable,
+      DraftRefreshResult.offline => context.l10n.connectivityStatusNotConnected,
+      DraftRefreshResult.failed => context.l10n.chatsRefreshFailed,
+    };
+  } else if (tab == HomeTab.folders) {
+    try {
+      await context.read<FoldersCubit>().refreshFolders();
+    } on XmppException {
+      if (!context.mounted) return;
+      message = context.l10n.chatsRefreshFailed;
     }
-    final completer = Completer<void>();
-    _refreshCompleter = completer;
-    context.read<HomeBloc>().add(const HomeRefreshRequested());
-    return completer.future;
-  }
-
-  void _handleRefreshStatusChanged(HomeState state) {
-    final completer = _refreshCompleter;
-    if (completer == null || state.refreshStatus.isLoading) {
-      return;
+  } else {
+    if (tab == HomeTab.contacts) {
+      context.read<ContactsCubit>().refreshFailedDirectory();
     }
-    _refreshCompleter = null;
-    if (!completer.isCompleted) {
-      completer.complete();
-    }
+    final ok = await context.read<ChatsCubit>().refreshList(
+      filter: context.read<HomeBloc>().state.stateFor(tab).filterId,
+      contacts: tab == HomeTab.contacts,
+      spam: tab == HomeTab.spam,
+    );
+    if (!context.mounted || ok) return;
+    message = context.l10n.chatsRefreshFailed;
   }
-
-  @override
-  Widget build(BuildContext context) => BlocListener<HomeBloc, HomeState>(
-    listenWhen: (previous, current) =>
-        previous.refreshStatus != current.refreshStatus,
-    listener: (context, state) => _handleRefreshStatusChanged(state),
-    child: AxiPullToRefresh(onRefresh: _handleRefresh, child: widget.child),
+  if (!context.mounted || message == null) return;
+  final toaster = ShadToaster.maybeOf(context);
+  if (toaster != null) {
+    toaster.show(FeedbackToast.error(message: message));
+    return;
+  }
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    AxiSnackBar(
+      content: Text(message),
+      duration: context.motion.longSnackBarDuration,
+    ),
   );
 }
 

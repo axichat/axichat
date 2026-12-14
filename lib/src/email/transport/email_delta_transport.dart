@@ -228,6 +228,8 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<void> notifyNetworkAvailable();
   Future<void> notifyNetworkLost();
   Future<bool> performBackgroundFetch(Duration timeout, {int? linkedAccountId});
+
+  Future<bool> performAccountFetch(Duration timeout, {required int accountId});
   Future<bool> performExistingHistoryImportFetch(
     Duration timeout, {
     int? accountId,
@@ -1129,13 +1131,22 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     Duration timeout, {
     int? linkedAccountId,
   }) => _trackCoreOperation(
-    () => _performBackgroundFetch(timeout, linkedAccountId),
+    () => _performBackgroundFetch(timeout, linkedAccountId, linkedOnly: true),
+  );
+
+  @override
+  Future<bool> performAccountFetch(
+    Duration timeout, {
+    required int accountId,
+  }) => _trackCoreOperation(
+    () => _performBackgroundFetch(timeout, accountId, linkedOnly: false),
   );
 
   Future<bool> _performBackgroundFetch(
     Duration timeout,
-    int? linkedAccountId,
-  ) async {
+    int? accountId, {
+    required bool linkedOnly,
+  }) async {
     final epoch = _coreOperationEpoch;
     _requireConfigurationComplete();
     if (_eventDeliveryBlockedForLogout) {
@@ -1155,18 +1166,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       _requireConfigurationComplete();
       final available = await accountIds();
       final List<int> ids;
-      if (linkedAccountId == null) {
+      if (accountId == null) {
         ids = available;
       } else {
         final primary = _primaryAccountId;
-        if (!_useAccounts ||
-            primary == null ||
+        if (primary == null ||
             !available.contains(primary) ||
-            linkedAccountId == primary ||
-            !available.contains(linkedAccountId)) {
+            !available.contains(accountId) ||
+            (linkedOnly && (!_useAccounts || accountId == primary))) {
           return false;
         }
-        ids = [linkedAccountId];
+        ids = [accountId];
       }
       if (ids.isEmpty || !_isCurrentCoreOperationEpoch(epoch)) {
         return false;

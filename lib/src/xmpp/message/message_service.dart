@@ -1033,6 +1033,30 @@ class MamPageResult {
   final int added;
 }
 
+Future<void> catchUpMamPages(
+  Future<MamPageResult> Function(String? after) read, {
+  bool Function()? isCurrent,
+  String? initialAfter,
+}) async {
+  final afterIds = <String>{};
+  if (initialAfter != null) {
+    if (initialAfter.trim().isEmpty) {
+      throw XmppMessageException(MamPageFailure.invalid);
+    }
+    afterIds.add(initialAfter);
+  }
+  while (true) {
+    if (isCurrent?.call() == false) throw XmppAbortedException();
+    final result = await read(afterIds.lastOrNull);
+    if (isCurrent?.call() == false) throw XmppAbortedException();
+    if (result.complete) return;
+    final next = result.lastId;
+    if (next == null || next.trim().isEmpty || !afterIds.add(next)) {
+      throw XmppMessageException(MamPageFailure.invalid);
+    }
+  }
+}
+
 final class _ChatMamSession {
   _ChatMamSession({this.chatId});
 
@@ -9086,6 +9110,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _log.info('Stored global MAM last id: lastId=$value.');
   }
 
+  Future<DateTime?> _verifiedMamTimestamp() =>
+      _dbOpReturning<XmppStateStore, DateTime?>((store) {
+        final value = store.read(
+          key: _mamScopedKey(_mamServerTimestampKeyName),
+        );
+        return value is String ? DateTime.tryParse(value)?.toUtc() : null;
+      });
+
   Future<DateTime?> _loadMamGlobalLastSync() async {
     return await _readMamScopedTimestamp(
       baseName: _mamGlobalLastSyncKeyName,
@@ -11672,7 +11704,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (account == null) throw XmppAbortedException();
       final historyKey = _principalHistoryCursorKey(account);
       final recoveryKey = _mamScopedKey(_mamRecoveryKeyName);
-      final serverTimeKey = _mamScopedKey(_mamServerTimestampKeyName);
       var recovering = await _dbOpReturning<XmppStateStore, bool>(
         (store) =>
             store.read(key: recoveryKey) == true ||
@@ -11681,15 +11712,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               _ => false,
             },
       );
-      Future<DateTime?> verifiedTimestamp() =>
-          _dbOpReturning<XmppStateStore, DateTime?>((store) {
-            final value = store.read(key: serverTimeKey);
-            return value is String ? DateTime.tryParse(value)?.toUtc() : null;
-          });
       final anchor = after != null
           ? null
           : recovering
-          ? await verifiedTimestamp()
+          ? await _verifiedMamTimestamp()
           : await _loadMamGlobalLastSync();
       final forwardFromStartKey = _mamScopedKey(_mamForwardFromStartKeyName);
       final queryLatest =
@@ -11776,7 +11802,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               throw XmppMessageException();
             }
           });
-          start = await verifiedTimestamp();
+          start = await _verifiedMamTimestamp();
           after = null;
           before = null;
           recovering = restarted = true;
@@ -16310,6 +16336,55 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return resolvedCandidateIds.length == candidateIds.length;
   }
 
+  bool canRefreshChatFromMam(Chat chat) =>
+      protocolActionsReady &&
+      _mamSupported &&
+      chat.type == ChatType.chat &&
+      _mamPeerJid(chat) != null;
+
+  Future<void> refreshChatFromMamForSession({
+    required String sessionId,
+    required Chat chat,
+    int pageSize = 50,
+  }) {
+    final session = _chatMamSession(sessionId, chat: chat);
+    final epoch = _bootstrapOperationEpoch;
+    bool current() =>
+        _chatMamSessionIsCurrent(sessionId, session) &&
+        !_bootstrapRunAborted(epoch) &&
+        canRefreshChatFromMam(chat);
+    return session.runArchiveOperation(() async {
+      if (!current()) throw XmppAbortedException();
+      final since = await _verifiedMamTimestamp();
+      final cursor = since == null ? await _loadMamGlobalLastId() : null;
+      final latestOnly =
+          since == null &&
+          cursor == null &&
+          !await _dbOpReturning<XmppStateStore, bool>(
+            (store) =>
+                store.read(key: _mamScopedKey(_mamForwardFromStartKeyName)) ==
+                true,
+          );
+      if (!current()) throw XmppAbortedException();
+      final peer = _mamPeerJid(chat);
+      if (peer == null) throw XmppAbortedException();
+      Future<MamPageResult> read(String? after) => _fetchMamPage(
+        jid: peer,
+        pageSize: pageSize,
+        start: since,
+        before: latestOnly ? '' : null,
+        after: after,
+        confirmSaved: true,
+      );
+      if (latestOnly) {
+        await read(null);
+        if (!current()) throw XmppAbortedException();
+        return;
+      }
+      await catchUpMamPages(read, isCurrent: current, initialAfter: cursor);
+    });
+  }
+
   Future<void> catchUpChatFromMamOnConnectForSession({
     required String sessionId,
     required Chat chat,
@@ -16502,24 +16577,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required Chat chat,
     required DateTime since,
     int pageSize = 50,
-  }) async {
-    final afterIds = <String>{};
-    while (true) {
-      final result = await fetchSinceFromArchiveForChat(
-        chat: chat,
-        since: since,
-        pageSize: pageSize,
-        after: afterIds.lastOrNull,
-      );
-      if (result.complete) return;
-      final nextAfter = result.lastId;
-      if (nextAfter == null ||
-          nextAfter.trim().isEmpty ||
-          !afterIds.add(nextAfter)) {
-        throw XmppMessageException(MamPageFailure.invalid);
-      }
-    }
-  }
+  }) => catchUpMamPages(
+    (after) => fetchSinceFromArchiveForChat(
+      chat: chat,
+      since: since,
+      pageSize: pageSize,
+      after: after,
+    ),
+  );
 
   _ChatMamSession _chatMamSession(String sessionId, {Chat? chat}) {
     final existing = _chatMamSessions[sessionId];
@@ -16553,6 +16618,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DateTime? end,
     int pageSize = 50,
     bool isMuc = false,
+    bool confirmSaved = false,
   }) async {
     if (!await _canFetchArchiveForChat(
       chatId: jid,
@@ -16560,6 +16626,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       return const MamPageResult(complete: true);
     }
+    final queryId = 'axi-mam-${uuid.v4()}';
+    final receipt = confirmSaved
+        ? _PrincipalHistoryPage(null, historical: false)
+        : null;
     var success = false;
     emitXmppOperation(_mamFetchStartEvent);
     try {
@@ -16569,7 +16639,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppMessageException();
       }
       final peerJid = mox.JID.fromString(jid);
-      final queryId = 'axi-mam-${uuid.v4()}';
+      if (receipt != null) _manualHistoryQueries[queryId] = receipt;
       final options = mox.MAMQueryOptions(
         withJid: isMuc ? null : peerJid,
         start: start,
@@ -16593,6 +16663,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppMessageException();
       }
       await _waitForCalendarSyncMamResults(queryId: queryId, result: result);
+      if (receipt != null) await _confirmPrincipalPage(result, receipt);
       final rsm = result.rsm;
       success = true;
       return MamPageResult(
@@ -16602,6 +16673,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         count: rsm?.count,
       );
     } finally {
+      if (receipt != null) _manualHistoryQueries.remove(queryId);
       emitXmppOperation(
         success ? _mamFetchSuccessEvent : _mamFetchFailureEvent,
       );

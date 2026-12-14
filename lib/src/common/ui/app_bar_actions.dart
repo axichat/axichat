@@ -17,6 +17,7 @@ class AppBarActionItem {
     this.enabled = true,
     this.ghost = false,
     this.loading = false,
+    this.menuOnly = false,
     this.destructive = false,
     this.selected = false,
     this.tooltip,
@@ -32,6 +33,7 @@ class AppBarActionItem {
   final bool enabled;
   final bool ghost;
   final bool loading;
+  final bool menuOnly;
   final bool destructive;
   final bool selected;
   final String? tooltip;
@@ -115,26 +117,33 @@ class AppBarActions extends StatelessWidget {
           );
         }
 
+        final visible = actions.where((item) => !item.menuOnly).toList();
+        final overflow = actions
+            .where((item) => item.menuOnly)
+            .map((item) => item.toMenuAction())
+            .toList();
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var index = 0; index < actions.length; index++) ...[
+            for (var index = 0; index < visible.length; index++) ...[
               KeyedSubtree(
-                key: ValueKey(actions[index].key),
+                key: ValueKey(visible[index].key),
                 child: AxiIconButton.outline(
-                  iconData: actions[index].iconData,
-                  icon: actions[index].icon,
-                  semanticLabel: actions[index].tooltip ?? actions[index].label,
-                  tooltip: actions[index].tooltip ?? actions[index].label,
-                  selected: actions[index].selected,
-                  loading: actions[index].loading,
-                  onPressed: actions[index].enabled
-                      ? actions[index].onPressed
+                  iconData: visible[index].iconData,
+                  icon: visible[index].icon,
+                  semanticLabel: visible[index].tooltip ?? visible[index].label,
+                  tooltip: visible[index].tooltip ?? visible[index].label,
+                  selected: visible[index].selected,
+                  loading: visible[index].loading,
+                  onPressed: visible[index].enabled
+                      ? visible[index].onPressed
                       : null,
                 ),
               ),
-              if (index < actions.length - 1) SizedBox(width: resolvedSpacing),
+              if (index < visible.length - 1 || overflow.isNotEmpty)
+                SizedBox(width: resolvedSpacing),
             ],
+            if (overflow.isNotEmpty) AxiMore(actions: overflow),
           ],
         );
       },

@@ -54,7 +54,7 @@ final class _LinkedXmppSession {
     required this.buildConnection,
     required this.buildEncryptionManagers,
     required this.onStatus,
-    required this.onBlockingAvailabilityChanged,
+    required this.onAvailabilityChanged,
     required this.onMamSyncState,
     required this.historyImports,
   });
@@ -76,7 +76,7 @@ final class _LinkedXmppSession {
   )?
   buildEncryptionManagers;
   final void Function(LinkedXmppAccountStatus status) onStatus;
-  final void Function() onBlockingAvailabilityChanged;
+  final void Function() onAvailabilityChanged;
   final void Function(LinkedXmppMamSyncState state) onMamSyncState;
   final HistoryImports historyImports;
   final Logger _log = Logger('LinkedXmppSession');
@@ -271,7 +271,7 @@ final class _LinkedXmppSession {
           save: (jids) =>
               database.replaceLinkedXmppBlocks(account.accountJid, jids),
           onAvailabilityChanged: () {
-            onBlockingAvailabilityChanged();
+            onAvailabilityChanged();
             _startArchiveWhenReady(connection, _negotiatedStreamEpoch);
           },
         ),
@@ -710,6 +710,7 @@ final class _LinkedXmppSession {
         );
       }
       _archiveAvailable = supported;
+      if (supported) onAvailabilityChanged();
       _startArchiveWhenReady(connection, epoch);
       return supported;
     } on Exception {
@@ -1051,7 +1052,8 @@ final class _LinkedXmppSession {
     _accountDiscoveryUsedCursors.add(beforeCursor);
     late MamPageResult result;
     try {
-      result = await _fetchHistoricalArchivePage(
+      result = await _fetchArchivePage(
+        purpose: _LinkedXmppMamQueryPurpose.accountDiscovery,
         before: beforeCursor,
         pageSize: pageSize,
         onProgress: onProgress,
@@ -1081,7 +1083,8 @@ final class _LinkedXmppSession {
           LinkedXmppAccountFailure.archive,
         );
       }
-      result = await _fetchHistoricalArchivePage(
+      result = await _fetchArchivePage(
+        purpose: _LinkedXmppMamQueryPurpose.accountDiscovery,
         before: '',
         end: syncState.catchUpSince,
         pageSize: pageSize,
@@ -1121,22 +1124,67 @@ final class _LinkedXmppSession {
     );
   });
 
+  Future<void> catchUpConversation({
+    required String peerJid,
+    required int pageSize,
+    required bool Function() isCurrent,
+  }) {
+    final epoch = _negotiatedStreamEpoch;
+    bool current() => isCurrent() && _isCurrentStream(epoch);
+    return _archiveOperations.run(() async {
+      if (!current()) throw XmppAbortedException();
+      final saved = await database.getLinkedXmppMamSyncState(
+        principalJid: principalJid,
+        accountJid: account.accountJid,
+      );
+      if (!current()) throw XmppAbortedException();
+      final since = saved?.catchUpSince?.toUtc();
+      final cursor = since == null ? saved?.catchUpCursor : null;
+      final latestOnly =
+          since == null &&
+          cursor == null &&
+          (saved == null || saved.phase.needsRecentWindow);
+      Future<MamPageResult> read(String? after) => _fetchArchivePage(
+        peerJid: peerJid,
+        start: since,
+        before: latestOnly ? '' : null,
+        after: after,
+        pageSize: pageSize,
+        purpose: latestOnly
+            ? _LinkedXmppMamQueryPurpose.recentWindow
+            : _LinkedXmppMamQueryPurpose.catchUp,
+      );
+      if (latestOnly) {
+        await read(null);
+        if (!current()) throw XmppAbortedException();
+        return;
+      }
+      await catchUpMamPages(read, isCurrent: current, initialAfter: cursor);
+    });
+  }
+
   Future<MamPageResult> fetchHistoricalArchivePage({
     String? peerJid,
     required String before,
     required int pageSize,
   }) => _archiveOperations.run(
-    () => _fetchHistoricalArchivePage(
+    () => _fetchArchivePage(
+      purpose: peerJid == null
+          ? _LinkedXmppMamQueryPurpose.accountDiscovery
+          : _LinkedXmppMamQueryPurpose.chatHistory,
       peerJid: peerJid,
       before: before,
       pageSize: pageSize,
     ),
   );
 
-  Future<MamPageResult> _fetchHistoricalArchivePage({
+  Future<MamPageResult> _fetchArchivePage({
+    required _LinkedXmppMamQueryPurpose purpose,
     String? peerJid,
+    DateTime? start,
     DateTime? end,
-    required String before,
+    String? after,
+    String? before,
     required int pageSize,
     HistorySaveProgress? onProgress,
   }) async {
@@ -1155,11 +1203,11 @@ final class _LinkedXmppSession {
     final streamEpoch = _negotiatedStreamEpoch;
     final result = await _queryArchivePage(
       manager: manager,
-      purpose: peerJid == null
-          ? _LinkedXmppMamQueryPurpose.accountDiscovery
-          : _LinkedXmppMamQueryPurpose.chatHistory,
+      purpose: purpose,
       before: before,
+      after: after,
       withJid: peerJid,
+      start: start,
       end: end,
       onProgress: onProgress,
       pageSize: pageSize,

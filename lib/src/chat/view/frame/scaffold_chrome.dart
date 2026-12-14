@@ -908,6 +908,21 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   selected: owner._chatRoute.isImportant,
                   onPressed: owner._toggleImportantMessagesRoute,
                 ),
+                if (!owner.widget.readOnly &&
+                    (owner._chatRoute.isImportant ||
+                        (owner._chatRoute.isMain &&
+                            context.select<ChatBloc, bool>(
+                              (bloc) => bloc.state.canRefreshConversation,
+                            ))))
+                  AppBarActionItem(
+                    key: 'refresh',
+                    label: l10n.commonRefresh,
+                    iconData: LucideIcons.refreshCw,
+                    loading: owner._refreshTask != null,
+                    onPressed: owner._refreshTask == null
+                        ? owner._refreshCurrentView
+                        : null,
+                  ),
                 AppBarActionItem(
                   key: 'pinned',
                   label: owner._pinnedPanelVisible

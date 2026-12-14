@@ -8452,6 +8452,44 @@ class EmailService {
     }
   }
 
+  Future<bool> refreshAccountMessages(String address) async {
+    final epoch = _deltaOperationQueueEpoch;
+    try {
+      final binding = await _accountBindingForAddress(address);
+      final fetched = await _backgroundFetchQueue.run(() async {
+        if (epoch != _deltaOperationQueueEpoch ||
+            !await _ensureBackgroundSyncReady() ||
+            epoch != _deltaOperationQueueEpoch) {
+          return false;
+        }
+        await _applyNormalExistingHistoryImportPolicy(
+          accountIds: [binding.deltaAccountId],
+        );
+        if (epoch != _deltaOperationQueueEpoch) return false;
+        return _transport.performAccountFetch(
+          _foregroundFetchTimeout,
+          accountId: binding.deltaAccountId,
+        );
+      });
+      if (!fetched || epoch != _deltaOperationQueueEpoch) return false;
+      await refreshChatlistFromCore(
+        force: true,
+        accountId: binding.deltaAccountId,
+      );
+      return epoch == _deltaOperationQueueEpoch;
+    } on TimeoutException {
+      return false;
+    } on EmailProvisioningException {
+      return false;
+    } on DeltaChatException {
+      return false;
+    } on DeltaSafeException {
+      return false;
+    } on EmailDeltaWorkerRuntimeException {
+      return false;
+    }
+  }
+
   Future<bool> refreshHistoryForHomeRefresh() async {
     if (!hasActiveSession) {
       return true;

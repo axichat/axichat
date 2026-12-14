@@ -528,8 +528,8 @@ mixin ContactDirectoryStorage
     });
   }
 
-  ({int epoch, Future<void> future})? _contactSnapshot;
-  Future<void> syncContactsSnapshot() {
+  ({int epoch, Future<bool> future})? _contactSnapshot;
+  Future<bool> syncContactsSnapshot() {
     final epoch = _bootstrapOperationEpoch;
     final pending = _contactSnapshot;
     if (pending?.epoch == epoch) return pending!.future;
@@ -549,39 +549,46 @@ mixin ContactDirectoryStorage
     if (!manager.coversStream(epoch)) throw XmppSyncIncompleteException();
   }
 
-  Future<void> _syncContactsSnapshot(int epoch) async {
+  Future<bool> _syncContactsSnapshot(int epoch) async {
     try {
-      if (_bootstrapRunAborted(epoch)) return;
+      if (_bootstrapRunAborted(epoch)) return false;
       await database;
-      if (_bootstrapRunAborted(epoch)) return;
+      if (_bootstrapRunAborted(epoch)) return false;
       final support = await refreshPubSubSupport();
-      if (_bootstrapRunAborted(epoch)) return;
+      if (_bootstrapRunAborted(epoch)) return false;
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
         featureLabel: 'contact sync',
       );
       if (!decision.isAllowed) {
-        return;
+        return false;
       }
       final manager = _contactsManager;
       if (manager == null) {
-        return;
+        return false;
       }
       await manager.ensureNode().timeout(PubSubManager.itemRequestTimeout);
-      if (_bootstrapRunAborted(epoch)) return;
+      if (_bootstrapRunAborted(epoch)) return false;
       await manager.subscribe().timeout(PubSubManager.itemRequestTimeout);
-      if (_bootstrapRunAborted(epoch)) return;
+      if (_bootstrapRunAborted(epoch)) return false;
       final revision = manager.nodeSession.subscriptionRevision;
       final snapshot = await manager.fetchAllWithStatus();
+      var complete = snapshot.isComplete;
       for (final item in snapshot.items) {
-        if (_bootstrapRunAborted(epoch)) return;
-        await _receiveContactUpdate(item, epoch);
+        if (_bootstrapRunAborted(epoch)) return false;
+        if (!await _receiveContactUpdate(item, epoch)) complete = false;
       }
-      if (snapshot.isComplete) manager.recordCoverage(epoch, revision);
+      if (!complete ||
+          _bootstrapRunAborted(epoch) ||
+          manager.nodeSession.subscriptionRevision != revision) {
+        return false;
+      }
+      manager.recordCoverage(epoch, revision);
+      return manager.coversStream(epoch);
     } on TimeoutException {
-      return;
+      return false;
     } on XmppAbortedException {
-      return;
+      return false;
     }
   }
 
@@ -592,9 +599,9 @@ mixin ContactDirectoryStorage
     await super._reset();
   }
 
-  Future<void> _receiveContactUpdate(ContactSyncPayload incoming, int epoch) =>
+  Future<bool> _receiveContactUpdate(ContactSyncPayload incoming, int epoch) =>
       _contactSyncOperations.run(() async {
-        if (_bootstrapRunAborted(epoch)) return;
+        if (_bootstrapRunAborted(epoch)) return false;
         final known = _confirmedContactEdits[incoming.addressKey];
         var merged = incoming.mergeConfirmed(known);
         final manager = _contactsManager;
@@ -602,18 +609,18 @@ mixin ContactDirectoryStorage
             (known != null &&
                 known.updatedAt == incoming.updatedAt &&
                 known.sourceId != incoming.sourceId)) {
-          if (manager == null || !protocolActionsReady) return;
+          if (manager == null || !protocolActionsReady) return false;
           final read = await manager.readItem(incoming.itemId);
-          if (_bootstrapRunAborted(epoch) || !read.success) return;
+          if (_bootstrapRunAborted(epoch) || !read.success) return false;
           final server = read.item;
           if (server == null) {
             _confirmedContactEdits.remove(incoming.addressKey);
-            return;
+            return true;
           }
           merged = server.mergeConfirmed(merged);
           if (!identical(server, merged)) {
             final accepted = await manager.publishEntry(merged);
-            if (_bootstrapRunAborted(epoch)) return;
+            if (_bootstrapRunAborted(epoch)) return false;
             if (!accepted) {
               final confirmation = await manager.readItem(incoming.itemId);
               final saved = confirmation.item;
@@ -621,7 +628,7 @@ mixin ContactDirectoryStorage
                   !confirmation.success ||
                   saved == null ||
                   !identical(saved.mergeConfirmed(merged), saved)) {
-                return;
+                return false;
               }
               merged = saved;
             }
@@ -629,6 +636,7 @@ mixin ContactDirectoryStorage
         }
         if (known != null) _confirmedContactEdits[incoming.addressKey] = merged;
         await _applyContactSyncUpdate(merged);
+        return !_bootstrapRunAborted(epoch);
       });
 
   Future<void> _applyContactSyncUpdate(ContactSyncPayload payload) =>
@@ -685,9 +693,9 @@ mixin ContactDirectoryStorage
         },
       ),
     );
-    manager.registerHandler<ContactSyncUpdatedEvent>(
-      (event) => _receiveContactUpdate(event.payload, _bootstrapOperationEpoch),
-    );
+    manager.registerHandler<ContactSyncUpdatedEvent>((event) async {
+      await _receiveContactUpdate(event.payload, _bootstrapOperationEpoch);
+    });
   }
 
   @override

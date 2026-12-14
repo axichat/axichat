@@ -19,6 +19,7 @@ import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -142,11 +143,13 @@ class RequestPreviewsCubit extends Cubit<Map<String, ChatMessagePreview>> {
 
 class ChatsCubit extends Cubit<ChatsState> {
   ChatsCubit({
+    LinkedXmppAccountService? linkedXmpp,
     required XmppService xmppService,
     EmailService? emailService,
     Future<bool>? Function(String currentChatId, String nextChatId)?
     prepareChatSwitch,
-  }) : _prepareChatSwitch = prepareChatSwitch,
+  }) : _linkedXmpp = linkedXmpp,
+       _prepareChatSwitch = prepareChatSwitch,
        _chatsService = xmppService,
        _xmppService = xmppService,
        _emailService = emailService,
@@ -300,6 +303,89 @@ class ChatsCubit extends Cubit<ChatsState> {
       SearchFilterId.hidden || SearchFilterId.favorites => true,
       _ => false,
     };
+  }
+
+  final LinkedXmppAccountService? _linkedXmpp;
+
+  Future<bool> refreshList({
+    SearchFilterId? filter,
+    bool contacts = false,
+    bool spam = false,
+  }) async {
+    final email = _emailService;
+    final principal = _xmppService.myJid;
+    if (principal == null) return false;
+    final accountJid = spam ? null : state.accountFilterJid;
+    final tasks = <Future<bool?>>[];
+    try {
+      if (!spam && filter != SearchFilterId.email) {
+        if (accountJid == null || accountJid == principal) {
+          if (!_xmppService.protocolActionsReady) {
+            tasks.add(Future.value(false));
+          } else if (contacts) {
+            tasks.add(_xmppService.requestRoster().then((_) => true));
+            tasks.add(_xmppService.syncContactsSnapshot());
+          } else {
+            tasks.add(
+              _xmppService.syncGlobalMamCatchUpForRefresh().then(
+                (outcome) =>
+                    outcome == MamGlobalSyncOutcome.completed ||
+                    outcome == MamGlobalSyncOutcome.skippedResumed,
+              ),
+            );
+          }
+        }
+        final linked = _linkedXmpp;
+        if (linked != null && accountJid != principal) {
+          tasks.add(
+            linked.refreshList(accountJid: accountJid, rosterOnly: contacts),
+          );
+        }
+      }
+      if (email != null && filter != SearchFilterId.xmpp) {
+        tasks.add(_refreshEmailList(email, accountJid, contacts: contacts));
+      }
+      final results = await Future.wait(
+        tasks,
+      ).timeout(const Duration(seconds: 20));
+      return results.contains(true) &&
+          !results.contains(false) &&
+          _xmppService.myJid == principal;
+    } on XmppException {
+      return false;
+    } on EmailProvisioningException {
+      return false;
+    } on EmailServiceException {
+      return false;
+    } on LinkedXmppAccountException {
+      return false;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  Future<bool?> _refreshEmailList(
+    EmailService email,
+    String? accountJid, {
+    required bool contacts,
+  }) async {
+    if (!email.hasActiveSession) return null;
+    if (accountJid != null &&
+        !await email.isAccountAddressAvailable(accountJid)) {
+      return null;
+    }
+    if (contacts) {
+      if (accountJid != null &&
+          !sameNormalizedAddressValue(
+            accountJid,
+            email.activeAccount?.address,
+          )) {
+        return false;
+      }
+      return email.syncContactsForHomeRefresh();
+    }
+    if (accountJid != null) return email.refreshAccountMessages(accountJid);
+    return email.refreshHistoryForHomeRefresh();
   }
 
   Future<List<Chat>> allChats() => _chatsService.allChats();

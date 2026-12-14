@@ -585,6 +585,7 @@ class _AxichatState extends State<Axichat> {
                     ),
                     BlocProvider(
                       create: (context) => ChatsCubit(
+                        linkedXmpp: context.read<LinkedXmppAccountService>(),
                         prepareChatSwitch: context
                             .read<ChatBackController>()
                             .prepareSwitch,

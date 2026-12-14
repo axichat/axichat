@@ -110,6 +110,10 @@ class ContactsCubit extends Cubit<ContactsState> {
     }
   }
 
+  void refreshFailedDirectory() {
+    if (state.directoryStatus.isFailure) _reloadContacts();
+  }
+
   void _reloadContacts() {
     emit(state.copyWith(directoryStatus: RequestStatus.loading));
     unawaited(_contactsSubscription.cancel());

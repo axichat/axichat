@@ -794,6 +794,24 @@ class _FoldersDetailPage extends StatefulWidget {
 
 class _FoldersDetailPageState extends State<_FoldersDetailPage> {
   var _collapseLongEmails = true;
+  Future<void>? _refreshTask;
+
+  Future<void> _refreshItems() async {
+    if (_refreshTask != null) return;
+    final task = context.read<FoldersCubit>().refreshItems();
+    setState(() => _refreshTask = task);
+    try {
+      await task;
+    } on XmppException {
+      if (mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.chatsRefreshFailed));
+      }
+    } finally {
+      if (mounted) setState(() => _refreshTask = null);
+    }
+  }
 
   void _toggleCollapseLongEmails() {
     setState(() {
@@ -841,6 +859,14 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
                     ),
                   ),
                   SizedBox(width: spacing.s),
+                  if (EnvScope.of(context).isDesktopPlatform)
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.refreshCw,
+                      semanticLabel: context.l10n.commonRefresh,
+                      tooltip: context.l10n.commonRefresh,
+                      loading: _refreshTask != null,
+                      onPressed: _refreshTask == null ? _refreshItems : null,
+                    ),
                   _FolderLongEmailCollapseButton(
                     collapsed: _collapseLongEmails,
                     onPressed: _toggleCollapseLongEmails,

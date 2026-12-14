@@ -215,6 +215,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         .map(
           (statuses) => (
             statuses[normalizedAccountJid],
+            canRefreshConversation(normalizedAccountJid),
             _principalService
                     .linkedBlockingManager(normalizedAccountJid)
                     ?.ready ==
@@ -308,6 +309,30 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
   bool canImportHistory(String accountJid) =>
       _sessions[accountJid]?.canImportHistory == true;
 
+  bool canRefreshConversation(String accountJid) =>
+      _sessions[accountJid]?.canQueryArchive == true;
+
+  Future<void> refreshConversation(Chat chat, {required String sessionId}) {
+    final scope = _linkedHistoryScope(chat);
+    final history = _historySession(
+      sessionId: sessionId,
+      accountJid: scope.accountJid,
+      peerJid: scope.peerJid,
+    );
+    final session = _archiveSessionFor(scope.accountJid);
+    bool current() =>
+        _historySessionIsCurrent(sessionId, history) &&
+        identical(_sessions[scope.accountJid], session) &&
+        session.canQueryArchive;
+    return history.operations.run(
+      () => session.catchUpConversation(
+        peerJid: scope.peerJid,
+        pageSize: _chatHistoryPageSize,
+        isCurrent: current,
+      ),
+    );
+  }
+
   Future<List<String>> refreshForHome() async {
     final targets = await _operations.run(() async {
       final principal = _principalJid;
@@ -324,6 +349,49 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
             account.accountJid: _sessions[account.accountJid],
       };
     });
+    return _refreshSessions(targets, rosterOnly: false);
+  }
+
+  Future<bool?> refreshList({
+    required String? accountJid,
+    required bool rosterOnly,
+  }) async {
+    final principal = _principalJid;
+    if (principal == null || !_foreground) return false;
+    final db = await _principalService.database;
+    final targets = <String, _LinkedXmppSession?>{};
+    if (accountJid != null) {
+      final account = await db.getLinkedXmppAccount(
+        principalJid: principal,
+        accountJid: accountJid,
+      );
+      if (account == null) return null;
+      if (!account.enabled) return false;
+      targets[accountJid] = _sessions[accountJid];
+    } else {
+      for (final account in await db.getLinkedXmppAccounts(
+        principalJid: principal,
+      )) {
+        if (account.enabled) {
+          targets[account.accountJid] = _sessions[account.accountJid];
+        }
+      }
+    }
+    if (targets.isEmpty) return null;
+    _ensureActivePrincipal(principal);
+    final failures = await _refreshSessions(targets, rosterOnly: rosterOnly);
+    return failures.isEmpty &&
+        _principalJid == principal &&
+        (rosterOnly ||
+            targets.values.every(
+              (session) => session?.canQueryArchive == true,
+            ));
+  }
+
+  Future<List<String>> _refreshSessions(
+    Map<String, _LinkedXmppSession?> targets, {
+    required bool rosterOnly,
+  }) async {
     final results = await Future.wait(
       targets.entries.indexed.map((indexedTarget) async {
         final (index, target) = indexedTarget;
@@ -334,7 +402,13 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
             : null;
         var succeeded = false;
         try {
-          await session.refreshForHome();
+          if (rosterOnly) {
+            final connection = session.outboundConnection;
+            if (connection == null) return target.key;
+            await connection.refreshLinkedRoster();
+          } else {
+            await session.refreshForHome();
+          }
           succeeded = true;
           return null;
         } on Exception catch (error, stack) {
@@ -1419,7 +1493,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     buildConnection: _buildConnection,
     buildEncryptionManagers: _buildEncryptionManagers,
     onStatus: onStatus,
-    onBlockingAvailabilityChanged: _emitStatuses,
+    onAvailabilityChanged: _emitStatuses,
     historyImports: historyImports,
     onMamSyncState: (state) =>
         _setArchiveDiscoveryPhase(account.accountJid, state.phase),
