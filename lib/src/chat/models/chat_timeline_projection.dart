@@ -595,7 +595,8 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         visibleUnreadBoundary.shouldInsert &&
         timelineItem.id == (meetingUnreadTarget ?? unreadTargetId)) {
       unreadDividerInserted = true;
-      timelineItems.add(
+      timelineItems.insert(
+        reverse ? timelineItems.length : timelineItems.length - 1,
         ChatTimelineUnreadDividerItem(
           id: unreadDividerItemId,
           createdAt: timelineItem.createdAt,

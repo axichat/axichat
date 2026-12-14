@@ -1922,16 +1922,8 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     }
     setState(() {
       _appliedPrefillShift = null;
-      _start = _allDay
-          ? DateTime.utc(
-              value.year,
-              value.month,
-              value.day,
-              _start.hour,
-              _start.minute,
-            )
-          : value;
-      _end = _endAt(widget.shiftEnd(_start));
+      _start = _applyDateChange(_start, value);
+      _end = _applyDateChange(_end, widget.shiftEnd(_start));
     });
     field.didChange(null);
     _notifyChanged();
@@ -1941,13 +1933,13 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
     if (value == null) {
       return;
     }
-    setState(() => _end = _endAt(value));
+    setState(() => _end = _applyDateChange(_end, value));
     field.didChange(null);
     _notifyChanged();
   }
 
-  DateTime _endAt(DateTime value) => _allDay
-      ? _end.copyWith(year: value.year, month: value.month, day: value.day)
+  DateTime _applyDateChange(DateTime previous, DateTime value) => _allDay
+      ? previous.copyWith(year: value.year, month: value.month, day: value.day)
       : value;
 
   void _setAllDay(bool allDay) {

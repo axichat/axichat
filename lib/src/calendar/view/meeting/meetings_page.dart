@@ -717,6 +717,10 @@ class _MeetingDetailsActions extends StatelessWidget {
           if (!status.hasEnded && meeting.canCancel)
             AxiButton.destructiveGhost(
               minTapTargetHeight: context.sizing.iconButtonTapTarget,
+              leading: Icon(
+                Icons.event_busy_outlined,
+                size: context.sizing.menuItemIconSize,
+              ),
               loading: status.cancelling,
               onPressed: status.canSend && !status.cancelling
                   ? () => showMeetingCancellationSheet(context, meeting)

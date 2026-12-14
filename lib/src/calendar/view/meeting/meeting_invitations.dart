@@ -3233,22 +3233,29 @@ String? meetingInvitationTimelineNote(
   if (start == null || end == null) return null;
   final meta = task?.icsMeta ?? event?.icsMeta;
   final description = (task?.description ?? event?.description)?.trim();
-  final expectedBody = [
+  String generatedBody({required bool includeOffsets}) => [
     ..._meetingInvitationFacts(
       context,
       start: start,
       end: end,
       collection: model.collection,
       selectedEndInstant: selection?.selectedEndInstant,
+      includeOffsets: includeOffsets,
       location: task?.location ?? event?.location,
       url: meta?.url,
       meta: meta,
     ),
     if (description?.isNotEmpty == true) ...['', description!],
   ].join('\n');
-  return body.replaceAll('\r\n', '\n').trim() == expectedBody
-      ? description ?? ''
-      : null;
+  final text = body.replaceAll('\r\n', '\n').trim();
+  if (text == generatedBody(includeOffsets: true)) return description ?? '';
+  if (!start.isAllDay &&
+      !start.isFloating &&
+      start.tzid != null &&
+      text == generatedBody(includeOffsets: false)) {
+    return description ?? '';
+  }
+  return null;
 }
 
 List<String> _meetingInvitationFacts(
@@ -3258,6 +3265,7 @@ List<String> _meetingInvitationFacts(
   required CalendarCollection? collection,
   DateTime? selectedStartInstant,
   DateTime? selectedEndInstant,
+  bool includeOffsets = true,
   required String? location,
   required String? url,
   required CalendarIcsMeta? meta,
@@ -3266,7 +3274,8 @@ List<String> _meetingInvitationFacts(
   final place = location?.trim();
   final eventUrl = url?.trim();
   final timeZone = start.tzid?.trim();
-  final range = start.isAllDay || start.isFloating || timeZone == null
+  final range =
+      !includeOffsets || start.isAllDay || start.isFloating || timeZone == null
       ? null
       : const CalendarIcsCodec().resolveSchedulingRange(
           start: start,
