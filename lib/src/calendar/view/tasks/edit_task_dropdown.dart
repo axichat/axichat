@@ -572,11 +572,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   DateTime? _resolveInput(DateTime? time, {required bool floating}) {
-    if (time == null) return null;
-    if (floating) {
-      return const DisplayTimeZone.device().wallTime(time);
-    }
-    return _inputTimeZone.resolveSlot(time)?.toUtc();
+    final resolved = _inputTimeZone
+        .forSchedule(floating: floating)
+        .resolveSlot(time);
+    return floating ? resolved : resolved?.toUtc();
   }
 
   String? _optionalText(String value) {

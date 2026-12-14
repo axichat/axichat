@@ -69,6 +69,11 @@ abstract class CalendarDateTime with _$CalendarDateTime {
       _$CalendarDateTimeFromJson(json);
 }
 
+extension CalendarInputTimeZone on DisplayTimeZone {
+  DisplayTimeZone forSchedule({required bool floating}) =>
+      floating ? const DisplayTimeZone.device() : this;
+}
+
 extension CalendarDateTimeResolution on CalendarDateTime {
   DateTime displayIn(DisplayTimeZone zone) {
     if (isFloating || isAllDay) return value;

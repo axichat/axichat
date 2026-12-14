@@ -1054,7 +1054,9 @@ CalendarCollection? _mergeCollections(
     for (final zone in local.timeZones) zone.tzid: zone,
     for (final zone in remote.timeZones) zone.tzid: zone,
   };
-  return remote.copyWith(timeZones: zones.values.toList());
+  final ordered = zones.values.toList()
+    ..sort((a, b) => a.tzid.compareTo(b.tzid));
+  return remote.copyWith(timeZones: ordered);
 }
 
 DateTime? _availabilityTimestamp(CalendarAvailability availability) {
@@ -1805,19 +1807,21 @@ extension CalendarModelX on CalendarModel {
       availability.isNotEmpty ||
       availabilityOverlays.isNotEmpty;
 
-  CalendarTask? resolveTaskInstance(String taskId) {
-    final CalendarTask? direct = tasks[taskId];
-    if (direct != null) {
-      return direct;
-    }
-    final String baseId = baseTaskIdFrom(taskId);
-    final CalendarTask? baseTask = tasks[baseId];
-    if (baseTask == null) {
-      return null;
-    }
-    if (taskId == baseId) {
-      return baseTask;
-    }
+  Set<String> storedTaskIds(Iterable<String> ids) => {
+    for (final id in ids)
+      if (resolveTaskTarget(id) case final target?) target.stored.id,
+  };
+
+  CalendarTask? resolveTaskInstance(String taskId) =>
+      resolveTaskTarget(taskId)?.instance;
+
+  ({CalendarTask stored, CalendarTask instance})? resolveTaskTarget(
+    String taskId,
+  ) {
+    final direct = tasks[taskId];
+    if (direct != null) return (stored: direct, instance: direct);
+    final baseTask = tasks[baseTaskIdFrom(taskId)];
+    if (baseTask == null) return null;
     final occurrence = baseTask.occurrenceForId(taskId, collection: collection);
     if (occurrence == null || occurrence.id != taskId) return null;
     final start = occurrence.scheduledTime;
@@ -1827,7 +1831,7 @@ extension CalendarModelX on CalendarModel {
       start.add(const Duration(microseconds: 1)),
       collection: collection,
     )) {
-      if (current.id == taskId) return current;
+      if (current.id == taskId) return (stored: baseTask, instance: current);
     }
     return null;
   }

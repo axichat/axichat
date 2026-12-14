@@ -363,7 +363,7 @@ extension CalendarStateExtensions on CalendarState {
     failures,
   })
   reminderEditsForTaskIds(Iterable<String> taskIds) {
-    final ids = taskIds.map(baseTaskIdFrom).toSet();
+    final ids = model.storedTaskIds(taskIds);
     return (
       saving: ids.any((id) => pendingReminderSaves.containsKey('task:$id')),
       failures: [

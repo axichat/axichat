@@ -151,25 +151,15 @@ extension CalendarTaskInstanceX on CalendarTask {
     return end.isAfter(rangeStart) && start.isBefore(rangeEnd);
   }
 
-  bool get isOccurrence =>
-      id.contains(_occurrenceSeparator) && hasRecurrenceData;
+  bool get isOccurrence => hasRecurrenceData && hasDerivedInstance;
 
-  bool get hasDerivedInstance => id.contains(_occurrenceSeparator);
+  bool get hasDerivedInstance => occurrenceKeyFrom(id) != null;
 
   bool get isSeries => hasRecurrenceData;
 
-  String get baseId {
-    if (!hasDerivedInstance) {
-      return id;
-    }
-    final separatorIndex = id.indexOf(_occurrenceSeparator);
-    if (separatorIndex == -1) {
-      return id;
-    }
-    return id.substring(0, separatorIndex);
-  }
+  String get baseId => baseTaskIdFrom(id);
 
-  String? get occurrenceKey => isOccurrence ? occurrenceKeyFrom(id) : null;
+  String? get occurrenceKey => hasRecurrenceData ? occurrenceKeyFrom(id) : null;
 
   String? get baseOccurrenceKey => baseOccurrenceKeyIn(null);
 
@@ -1418,7 +1408,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
 
     return copyWith(
-      id: '$baseId$_occurrenceSeparator$occurrenceKey',
+      id: '$id$_occurrenceSeparator$occurrenceKey',
       scheduledTime: actualStart,
       duration: shiftedEndDate?.difference(actualStart) ?? adjustedDuration,
       deadline: shiftedDeadline,
@@ -2170,21 +2160,30 @@ DateTime _endOfDay(DateTime date) {
       : DateTime(date.year, date.month, date.day, 23, 59, 59, 999, 999);
 }
 
-String baseTaskIdFrom(String taskId) {
-  final separatorIndex = taskId.indexOf(_occurrenceSeparator);
-  if (separatorIndex == -1) {
-    return taskId;
-  }
-  return taskId.substring(0, separatorIndex);
-}
-
-String? occurrenceKeyFrom(String taskId) {
-  final separatorIndex = taskId.indexOf(_occurrenceSeparator);
-  if (separatorIndex == -1) {
+({String series, String key})? _occurrenceParts(String id) {
+  final index = id.lastIndexOf(_occurrenceSeparator);
+  if (index <= 0) return null;
+  final key = id.substring(index + _occurrenceSeparator.length);
+  final digits = key.startsWith(_instantKeyPrefix)
+      ? key.substring(_instantKeyPrefix.length)
+      : key;
+  final micros = int.tryParse(digits);
+  const limit = 100000000 * Duration.microsecondsPerDay;
+  if (micros == null ||
+      micros.toString() != digits ||
+      micros < -limit ||
+      micros > limit) {
     return null;
   }
-  return taskId.substring(separatorIndex + _occurrenceSeparator.length);
+  return (series: id.substring(0, index), key: key);
 }
+
+String baseTaskIdFrom(String taskId) {
+  final parts = _occurrenceParts(taskId);
+  return parts == null ? taskId : parts.series;
+}
+
+String? occurrenceKeyFrom(String taskId) => _occurrenceParts(taskId)?.key;
 
 String _occurrenceKeyFromDateTime(DateTime dateTime) =>
     dateTime.microsecondsSinceEpoch.toString();

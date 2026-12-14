@@ -414,11 +414,7 @@ abstract class BaseCalendarBloc
   }
 
   void acknowledgeTaskInteraction(String taskId) {
-    final String normalized = baseTaskIdFrom(taskId).trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    add(CalendarEvent.taskInteractionAcknowledged(taskId: normalized));
+    add(CalendarEvent.taskInteractionAcknowledged(taskId: taskId));
   }
 
   void commitTaskInteraction(CalendarTask snapshot) {
@@ -1235,11 +1231,7 @@ abstract class BaseCalendarBloc
     CalendarTaskInteractionAcknowledged event,
     Emitter<CalendarState> emit,
   ) async {
-    final String baseTaskId = baseTaskIdFrom(event.taskId).trim();
-    if (baseTaskId.isEmpty) {
-      return;
-    }
-    final CalendarTask? task = state.model.tasks[baseTaskId];
+    final task = state.model.resolveTaskTarget(event.taskId)?.stored;
     if (task == null || task.isRead) {
       return;
     }
@@ -1253,7 +1245,7 @@ abstract class BaseCalendarBloc
     for (final entry in [..._undoStack, ..._redoStack]) {
       entry.operation = entry.operation.acknowledgeTask(
         task,
-        updatedModel.tasks[baseTaskId]!,
+        updatedModel.tasks[task.id]!,
       );
     }
     emitModel(
@@ -1289,40 +1281,12 @@ abstract class BaseCalendarBloc
   ) async {
     try {
       final DateTime now = _now();
-      final CalendarTask? directTaskEntry = state.model.tasks[event.taskId];
-      if (directTaskEntry != null && event.taskId.contains('::')) {
-        final CalendarTask task = directTaskEntry.copyWith(modifiedAt: now);
-        emit(state.copyWith(isLoading: true, error: null));
-
-        final updatedModel = state.model.deleteTask(event.taskId);
-        final remainingSelection = state.selectedTaskIds
-            .where((id) => id != event.taskId)
-            .toSet();
-        final bool nextSelectionMode =
-            state.isSelectionMode && remainingSelection.isNotEmpty;
-
-        emitModel(
-          updatedModel,
-          emit,
-          isLoading: false,
-          isSelectionMode: nextSelectionMode,
-          selectedTaskIds: remainingSelection,
-        );
-
-        await onTaskDeleted(task);
-        return;
-      }
-
-      final occurrenceKey = occurrenceKeyFrom(event.taskId);
-      final targetTaskId = occurrenceKey == null
-          ? event.taskId
-          : baseTaskIdFrom(event.taskId);
-      final taskToDelete = state.model.tasks[targetTaskId];
-      if (taskToDelete == null) {
-        throw CalendarTaskNotFoundException(event.taskId);
-      }
-
-      if (occurrenceKey != null && taskToDelete.hasRecurrenceData) {
+      final target = state.model.resolveTaskTarget(event.taskId);
+      if (target == null) throw CalendarTaskNotFoundException(event.taskId);
+      final taskToDelete = target.stored;
+      final targetTaskId = taskToDelete.id;
+      if (target.instance.id != targetTaskId) {
+        final occurrenceKey = target.instance.occurrenceKey!;
         emit(state.copyWith(isLoading: true, error: null));
 
         final overrides = Map<String, TaskOccurrenceOverride>.from(
@@ -1633,16 +1597,11 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarTask requestedTarget = event.target;
-      final CalendarTask? baseTask = state.model.tasks[requestedTarget.baseId];
-      if (baseTask == null) {
-        throw CalendarTaskNotFoundException(requestedTarget.baseId);
-      }
-
-      final CalendarTask effectiveTarget = _resolveTaskTimes(
-        _resolveSplitTarget(requestedTarget, baseTask),
-      );
-
+      final targetId = event.target.id;
+      final target = state.model.resolveTaskTarget(targetId);
+      if (target == null) throw CalendarTaskNotFoundException(targetId);
+      final effectiveTarget = _resolveTaskTimes(target.instance);
+      final baseTask = target.stored;
       final DateTime? start = effectiveTarget.scheduledTime;
       if (start == null) {
         return;
@@ -1661,123 +1620,56 @@ abstract class BaseCalendarBloc
         return;
       }
 
-      final Duration leftDuration = splitTime.difference(start);
-      final Duration rightDuration = end.difference(splitTime);
-      if (leftDuration.inMicroseconds <= 0 ||
-          rightDuration.inMicroseconds <= 0) {
-        return;
-      }
-
       final now = _now();
-
-      CalendarModel model = state.model;
-      final updates = <String, CalendarTask>{};
-      CalendarTask? createdTask;
-
-      final bool targetIsOccurrence = effectiveTarget.id != baseTask.id;
-      final String targetId = requestedTarget.id;
-      final DateTime leftEnd = splitTime;
-      final DateTime rightEnd = end;
-      CalendarTask createRightTask(CalendarTask source) =>
-          _withUpdatedSchedulingDates(
-            source,
-            source.copyWith(
-              id: '${source.baseId}::${const Uuid().v4()}',
-              scheduledTime: splitTime,
-              duration: rightDuration,
-              endDate: rightEnd,
-              deadline: _resolveTaskTimes(source).deadline,
-              recurrence: null,
-              occurrenceOverrides: const {},
-              icsMeta: source.icsMeta?.copyWith(uid: const Uuid().v4()),
-              createdAt: now,
-              modifiedAt: now,
-            ),
-          );
-
-      if (baseTask.hasRecurrenceData && targetId.contains('::')) {
-        final String? occurrenceKey = occurrenceKeyFrom(targetId);
-        if (occurrenceKey != null && occurrenceKey.isNotEmpty) {
-          final overrides = Map<String, TaskOccurrenceOverride>.from(
-            baseTask.occurrenceOverrides,
-          );
-          final TaskOccurrenceOverride? existing = overrides[occurrenceKey];
-          final TaskOccurrenceOverride baseOverride =
-              existing ?? const TaskOccurrenceOverride();
-          final TaskOccurrenceOverride updatedOverride = baseOverride.copyWith(
+      final leftDuration = splitTime.difference(start);
+      final CalendarTask left;
+      if (targetId == baseTask.id) {
+        left = _withUpdatedSchedulingDates(
+          baseTask,
+          baseTask.copyWith(
             scheduledTime: start,
             duration: leftDuration,
-            endDate: leftEnd,
-          );
-
-          if (updatedOverride.isEmpty) {
-            overrides.remove(occurrenceKey);
-          } else {
-            overrides[occurrenceKey] = updatedOverride;
-          }
-
-          final CalendarTask updatedBase = baseTask.copyWith(
-            occurrenceOverrides: overrides,
-            modifiedAt: now,
-          );
-          updates[baseTask.id] = updatedBase;
-
-          createdTask = createRightTask(effectiveTarget);
-
-          model = model.replaceTasks(updates);
-          model = model.addTask(createdTask);
-
-          emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
-
-          await onTaskUpdated(updatedBase);
-          await onTaskAdded(createdTask);
-          return;
-        }
-      }
-
-      if (targetIsOccurrence && !baseTask.hasRecurrenceData) {
-        final CalendarTask updatedOccurrence = _withUpdatedSchedulingDates(
-          effectiveTarget,
-          effectiveTarget.copyWith(
-            duration: leftDuration,
-            endDate: leftEnd,
+            endDate: splitTime,
             modifiedAt: now,
           ),
         );
-        updates[updatedOccurrence.id] = updatedOccurrence;
-
-        createdTask = createRightTask(effectiveTarget);
-
-        model = model.replaceTasks(updates);
-        model = model.addTask(createdTask);
-
-        emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
-
-        await onTaskUpdated(updatedOccurrence);
-        await onTaskAdded(createdTask);
-        return;
+      } else {
+        final key = target.instance.occurrenceKey!;
+        final previous =
+            baseTask.occurrenceOverrides[key] ?? const TaskOccurrenceOverride();
+        left = baseTask.copyWith(
+          occurrenceOverrides: {
+            ...baseTask.occurrenceOverrides,
+            key: previous.copyWith(
+              scheduledTime: start,
+              duration: leftDuration,
+              endDate: splitTime,
+            ),
+          },
+          modifiedAt: now,
+        );
       }
 
-      final CalendarTask updatedBaseTask = _withUpdatedSchedulingDates(
-        baseTask,
-        baseTask.copyWith(
-          scheduledTime: start,
-          duration: leftDuration,
-          endDate: leftEnd,
+      final source = target.instance;
+      final right = _withUpdatedSchedulingDates(
+        source,
+        source.copyWith(
+          id: '${baseTask.id}::${const Uuid().v4()}',
+          scheduledTime: splitTime,
+          duration: end.difference(splitTime),
+          endDate: end,
+          deadline: effectiveTarget.deadline,
+          recurrence: null,
+          occurrenceOverrides: const {},
+          icsMeta: source.icsMeta?.copyWith(uid: const Uuid().v4()),
+          createdAt: now,
           modifiedAt: now,
         ),
       );
-      updates[baseTask.id] = updatedBaseTask;
-
-      createdTask = createRightTask(baseTask);
-
-      model = model.replaceTasks(updates);
-      model = model.addTask(createdTask);
-
+      final model = state.model.replaceTasks({left.id: left, right.id: right});
       emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
-
-      await onTaskUpdated(updatedBaseTask);
-      await onTaskAdded(createdTask);
+      await onTaskUpdated(left);
+      await onTaskAdded(right);
     } catch (error) {
       logError('Failed to split task', error);
       emit(state.copyWith(error: CalendarFailure.from(error)));
@@ -2726,7 +2618,7 @@ abstract class BaseCalendarBloc
     CalendarSelectionRemindersChanged event,
     Emitter<CalendarState> emit,
   ) {
-    final taskIds = event.taskIds.map(baseTaskIdFrom).toSet();
+    final taskIds = state.model.storedTaskIds(event.taskIds);
     return _saveReminderEdits(
       {for (final id in taskIds) 'task:$id'},
       () => [
@@ -2809,24 +2701,6 @@ abstract class BaseCalendarBloc
       return end.difference(start);
     }
     return const Duration(hours: 1);
-  }
-
-  CalendarTask _resolveSplitTarget(
-    CalendarTask request,
-    CalendarTask baseTask,
-  ) {
-    final CalendarTask? direct = state.model.tasks[request.id];
-    if (direct != null) {
-      return direct;
-    }
-    if (request.id == baseTask.id) {
-      return baseTask;
-    }
-    return baseTask.occurrenceForId(
-          request.id,
-          collection: state.model.collection,
-        ) ??
-        request;
   }
 
   CalendarTask? _shiftTaskTiming(
@@ -3503,7 +3377,7 @@ abstract class BaseCalendarBloc
     final updates = <String, CalendarTask>{};
     final now = _now();
     const codec = CalendarIcsCodec();
-    for (final id in state.selectedTaskIds.map(baseTaskIdFrom).toSet()) {
+    for (final id in state.model.storedTaskIds(state.selectedTaskIds)) {
       final task = state.model.tasks[id];
       if (task == null) continue;
       final rules = event.rulesByTaskId;

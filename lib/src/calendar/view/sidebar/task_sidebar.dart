@@ -1273,7 +1273,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final state = context.read<B>().state;
     final rules = <String, RecurrenceRule>{};
     if (_selectionRecurrence.isActive) {
-      for (final id in state.selectedTaskIds.map(baseTaskIdFrom).toSet()) {
+      for (final id in state.model.storedTaskIds(state.selectedTaskIds)) {
         final task = state.model.tasks[id];
         if (task == null) continue;
         final source = const CalendarIcsCodec().schedulingTaskStart(

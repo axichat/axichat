@@ -1250,7 +1250,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     );
   }
 
-  Future<void> _promptSplitTask(CalendarTask task) async {
+  Future<void> _promptSplitTask(CalendarTask stored) async {
+    final task = widget.state.model.resolveTaskSchedule(stored);
     final l10n = context.l10n;
     final DateTime? start = task.scheduledTime;
     DateTime? end =
@@ -1286,6 +1287,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       surfacePadding: EdgeInsets.zero,
       builder: (sheetContext) {
         return _SplitTaskPickerSheet(
+          timeZone: widget.state.displayTimeZone.forSchedule(
+            floating: task.hasFloatingSchedule,
+          ),
           initialValue: initialCandidate,
           minTime: minSelectable,
           maxTime: maxSelectable,
@@ -1295,10 +1299,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (picked == null) {
       return;
     }
-    final DateTime clamped = picked.isBefore(minSelectable)
-        ? minSelectable
-        : (picked.isAfter(maxSelectable) ? maxSelectable : picked);
-    final int elapsedMinutes = clamped.difference(start).inMinutes;
+    final int elapsedMinutes = picked.difference(start).inMinutes;
     final double fraction = totalMinutes <= 0
         ? 0.5
         : elapsedMinutes / totalMinutes;
@@ -2280,21 +2281,23 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   CalendarTask? _resolveResizeTimes(CalendarTask task) {
-    final zone = task.hasFloatingSchedule
-        ? const DisplayTimeZone.device()
-        : widget.state.displayTimeZone;
+    final zone = widget.state.displayTimeZone.forSchedule(
+      floating: task.hasFloatingSchedule,
+    );
     final clock = task.scheduledTime;
     final endClock = task.effectiveEndDate;
     if (clock == null || endClock == null) return task;
     final original =
         _visibleTasks[task.id] ??
         _visibleMeetingsByTaskId[task.id]?.calendarTask;
-    DateTime? resolve(DateTime clock, DateTime? previous) =>
-        clock.copyWith(isUtc: true) == previous?.copyWith(isUtc: true)
-        ? previous
-        : zone.resolveSlot(clock);
-    final start = resolve(clock, original?.scheduledTime);
-    final end = resolve(endClock, original?.effectiveEndDate);
+    final start = zone.resolveSlot(
+      clock,
+      preferredInstant: original?.scheduledTime,
+    );
+    final end = zone.resolveSlot(
+      endClock,
+      preferredInstant: original?.effectiveEndDate,
+    );
     if (start == null || end == null || !start.isBefore(end)) return null;
     return task.copyWith(
       scheduledTime: start,
@@ -2624,9 +2627,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     for (final task in tasks.values) {
       final start = task.scheduledTime;
       if (start == null) continue;
-      final zone = task.hasFloatingSchedule
-          ? const DisplayTimeZone.device()
-          : state.displayTimeZone;
+      final zone = state.displayTimeZone.forSchedule(
+        floating: task.hasFloatingSchedule,
+      );
       final movedStart = zone.resolveSlot(
         start.copyWith(isUtc: true).add(delta),
       );
@@ -5637,7 +5640,10 @@ class DayEventBadge extends StatelessWidget {
 }
 
 class _SplitTaskPickerSheet extends StatefulWidget {
+  final DisplayTimeZone timeZone;
+
   const _SplitTaskPickerSheet({
+    required this.timeZone,
     required this.initialValue,
     required this.minTime,
     required this.maxTime,
@@ -5703,20 +5709,32 @@ class _SplitTaskPickerSheetState extends State<_SplitTaskPickerSheet> {
         ],
       ),
       children: [
-        CalendarDateTimeField(
-          value: _selected,
-          onChanged: (value) {
-            if (value == null) {
-              return;
-            }
-            setState(() {
-              _selected = _clamp(value);
-            });
-          },
-          placeholder: context.l10n.calendarSplitSelectTime,
-          showStatusColors: false,
-          minDate: widget.minTime,
-          maxDate: widget.maxTime,
+        CalendarDateInputClock(
+          timeZone: widget.timeZone,
+          child: CalendarDateTimeField(
+            value: widget.timeZone.display(_selected),
+            validator: (value) =>
+                value != null &&
+                    widget.timeZone.resolveSlot(
+                          value,
+                          preferredInstant: _selected,
+                        ) ==
+                        null
+                ? context.l10n.calendarTimeZoneInvalidSlot
+                : null,
+            onChanged: (value) {
+              final picked = widget.timeZone.resolveSlot(
+                value,
+                preferredInstant: _selected,
+              );
+              if (picked == null) return;
+              setState(() => _selected = _clamp(picked));
+            },
+            placeholder: context.l10n.calendarSplitSelectTime,
+            showStatusColors: false,
+            minDate: widget.timeZone.display(widget.minTime),
+            maxDate: widget.timeZone.display(widget.maxTime),
+          ),
         ),
       ],
     );
