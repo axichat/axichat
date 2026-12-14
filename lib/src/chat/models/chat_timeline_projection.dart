@@ -400,6 +400,7 @@ resolveMainChatTimelineMessageAuthor({
 }
 
 List<ChatTimelineItem> buildMainChatTimelineItems({
+  bool reverse = true,
   DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required List<Message> messages,
@@ -605,14 +606,14 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   }
 
   Iterable<Message> orderedVisibleRfcEmailGroupMessages(RfcEmailGroup group) {
-    final visibleRowsBelowLeader = group.messages
-        .where((groupMessage) => groupMessage.stanzaID != group.leader.stanzaID)
-        .where((groupMessage) => !group.shouldHideTimelineMessage(groupMessage))
-        .toList(growable: false);
-    return [
-      ...visibleRowsBelowLeader.reversed,
+    final rows = [
       if (!group.shouldHideTimelineMessage(group.leader)) group.leader,
+      for (final part in group.messages)
+        if (part.stanzaID != group.leader.stanzaID &&
+            !group.shouldHideTimelineMessage(part))
+          part,
     ];
+    return reverse ? rows.reversed : rows;
   }
 
   for (final message in messages) {

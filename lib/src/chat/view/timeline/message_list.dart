@@ -412,10 +412,8 @@ class _ChatMessageListRow extends StatefulWidget {
     required this.visualOrder,
     required this.itemBuilder,
     required this.messageListOptions,
-    required this.onTimelineItemMounted,
-    required this.onTimelineItemUnmounted,
-    required this.onMessageRowMounted,
-    required this.onMessageRowUnmounted,
+    required this.onRegister,
+    required this.onUnregister,
   });
 
   final ChatTimelineItem item;
@@ -430,68 +428,34 @@ class _ChatMessageListRow extends StatefulWidget {
   )
   itemBuilder;
   final MessageListOptions messageListOptions;
-  final ValueChanged<String> onTimelineItemMounted;
-  final ValueChanged<String> onTimelineItemUnmounted;
-  final ValueChanged<ChatTimelineMessageItem> onMessageRowMounted;
-  final ValueChanged<ChatTimelineMessageItem> onMessageRowUnmounted;
+  final void Function(ChatTimelineItem, Object) onRegister;
+  final void Function(String, Object) onUnregister;
 
   @override
   State<_ChatMessageListRow> createState() => _ChatMessageListRowState();
 }
 
 class _ChatMessageListRowState extends State<_ChatMessageListRow> {
-  ChatTimelineMessageItem? get _messageItem {
-    final item = widget.item;
-    return item is ChatTimelineMessageItem ? item : null;
-  }
+  final _owner = Object();
 
   @override
   void initState() {
     super.initState();
-    widget.onTimelineItemMounted(widget.item.id);
-    final item = _messageItem;
-    if (item != null) {
-      widget.onMessageRowMounted(item);
-    }
+    widget.onRegister(widget.item, _owner);
   }
 
   @override
   void didUpdateWidget(covariant _ChatMessageListRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldItem = oldWidget.item;
-    if (oldItem.id != widget.item.id) {
-      oldWidget.onTimelineItemUnmounted(oldItem.id);
-      widget.onTimelineItemMounted(widget.item.id);
+    if (oldWidget.item.id != widget.item.id) {
+      oldWidget.onUnregister(oldWidget.item.id, _owner);
     }
-    final oldMessageItem = oldItem is ChatTimelineMessageItem ? oldItem : null;
-    final oldMessage = oldMessageItem?.messageModel;
-    final messageItem = _messageItem;
-    final message = messageItem?.messageModel;
-    final oldMessageKey = oldMessage == null
-        ? null
-        : _renderedMessageKey(oldMessage);
-    final messageKey = message == null ? null : _renderedMessageKey(message);
-    if (oldMessageKey == messageKey) {
-      if (messageItem != null) {
-        widget.onMessageRowMounted(messageItem);
-      }
-      return;
-    }
-    if (oldMessageItem != null) {
-      oldWidget.onMessageRowUnmounted(oldMessageItem);
-    }
-    if (messageItem != null) {
-      widget.onMessageRowMounted(messageItem);
-    }
+    widget.onRegister(widget.item, _owner);
   }
 
   @override
   void dispose() {
-    widget.onTimelineItemUnmounted(widget.item.id);
-    final item = _messageItem;
-    if (item != null) {
-      widget.onMessageRowUnmounted(item);
-    }
+    widget.onUnregister(widget.item.id, _owner);
     super.dispose();
   }
 
@@ -530,7 +494,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   bool _renderedMessagesNotificationForced = false;
   bool _leftAfterFailure = false;
   late final ScrollController _scrollController;
-  final Map<String, ChatTimelineMessageItem> _renderedMessagesById = {};
+  final _mountedRows = <String, ({Object owner, ChatTimelineItem item})>{};
   List<String> _lastRenderedMessageIds = const <String>[];
 
   @override
@@ -705,13 +669,8 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                                   visualOrder: visualOrder,
                                   itemBuilder: itemBuilder,
                                   messageListOptions: messageListOptions,
-                                  onTimelineItemMounted:
-                                      widget.onTimelineItemMounted,
-                                  onTimelineItemUnmounted:
-                                      widget.onTimelineItemUnmounted,
-                                  onMessageRowMounted: _handleMessageRowMounted,
-                                  onMessageRowUnmounted:
-                                      _handleMessageRowUnmounted,
+                                  onRegister: _registerRow,
+                                  onUnregister: _unregisterRow,
                                 );
                                 return KeyedSubtree(
                                   key: ValueKey<String>(items[index].id),
@@ -835,14 +794,22 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     return false;
   }
 
-  void _handleMessageRowMounted(ChatTimelineMessageItem item) {
-    _renderedMessagesById[_renderedMessageKey(item.messageModel)] = item;
-    _scheduleRenderedMessagesChanged();
+  void _registerRow(ChatTimelineItem item, Object owner) {
+    final previous = _mountedRows[item.id];
+    _mountedRows[item.id] = (owner: owner, item: item);
+    if (previous?.owner != owner) widget.onTimelineItemMounted(item.id);
+    if (item is ChatTimelineMessageItem ||
+        previous?.item is ChatTimelineMessageItem) {
+      _scheduleRenderedMessagesChanged();
+    }
   }
 
-  void _handleMessageRowUnmounted(ChatTimelineMessageItem item) {
-    _renderedMessagesById.remove(_renderedMessageKey(item.messageModel));
-    _scheduleRenderedMessagesChanged();
+  void _unregisterRow(String id, Object owner) {
+    final row = _mountedRows[id];
+    if (row == null || row.owner != owner) return;
+    _mountedRows.remove(id);
+    widget.onTimelineItemUnmounted(id);
+    if (row.item is ChatTimelineMessageItem) _scheduleRenderedMessagesChanged();
   }
 
   void _scheduleRenderedMessagesChanged({bool force = false}) {
@@ -860,11 +827,14 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       if (!mounted) {
         return;
       }
-      final renderedEntries = _renderedMessagesById.entries.toList(
-        growable: false,
-      )..sort((left, right) => left.key.compareTo(right.key));
+      final renderedEntries =
+          _mountedRows.values
+              .map((row) => row.item)
+              .whereType<ChatTimelineMessageItem>()
+              .toList(growable: false)
+            ..sort((left, right) => left.id.compareTo(right.id));
       final messageIds = renderedEntries
-          .map((entry) => _renderedMessageHydrationSignature(entry.value))
+          .map(_renderedMessageHydrationSignature)
           .toList(growable: false);
       if (!forced && listEquals(messageIds, _lastRenderedMessageIds)) {
         return;
@@ -873,9 +843,9 @@ class _ChatMessageListState extends State<_ChatMessageList> {
       widget.onRenderedMessagesChanged(
         List<Message>.unmodifiable(
           renderedEntries.expand((entry) {
-            final meetingEmail = entry.value.meetingEmail;
+            final meetingEmail = entry.meetingEmail;
             return meetingEmail == null
-                ? [entry.value.messageModel]
+                ? [entry.messageModel]
                 : meetingEmail.messages;
           }),
         ),
