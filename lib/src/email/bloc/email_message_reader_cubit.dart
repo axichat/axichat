@@ -16,6 +16,7 @@ import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:equatable/equatable.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 part 'email_message_reader_state.dart';
 
@@ -148,6 +149,8 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     }
     try {
       return OriginalEmailRead(await _emailService.readOriginalEmailBody(view));
+    } on SqliteException {
+      return const OriginalEmailRead.failed();
     } on EmailServiceException {
       return const OriginalEmailRead.failed();
     } on DeltaChatException {

@@ -187,6 +187,37 @@ class EmailMessageReader extends StatefulWidget {
   State<EmailMessageReader> createState() => _EmailMessageReaderState();
 }
 
+class _EmailReaderDownload extends StatelessWidget {
+  const _EmailReaderDownload({
+    required this.state,
+    required this.showExplanation,
+  });
+
+  final EmailMessageReaderState state;
+  final bool showExplanation;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (showExplanation)
+        Text(
+          context.l10n.emailReaderDownloadRequired,
+          style: context.textTheme.muted,
+        ),
+      SizedBox(height: context.spacing.s),
+      AxiButton.secondary(
+        loading: state.pending.contains(EmailReaderOperation.download),
+        onPressed: state.busy
+            ? null
+            : () => context.read<EmailMessageReaderCubit>().download(),
+        child: Text(context.l10n.commonDownload),
+      ),
+    ],
+  );
+}
+
 class _StoredEmailReaderBody extends StatelessWidget {
   const _StoredEmailReaderBody({
     required this.view,
@@ -205,23 +236,16 @@ class _StoredEmailReaderBody extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!view.hasReadableContent)
+      if (allowDownload && view.needsContentDownload)
+        _EmailReaderDownload(
+          state: state,
+          showExplanation: !view.hasReadableContent,
+        )
+      else if (!view.hasReadableContent)
         Text(
-          allowDownload && view.needsContentDownload
-              ? context.l10n.emailReaderDownloadRequired
-              : context.l10n.emailReaderContentUnavailable,
+          context.l10n.emailReaderContentUnavailable,
           style: context.textTheme.muted,
         ),
-      if (allowDownload && view.needsContentDownload) ...[
-        SizedBox(height: context.spacing.s),
-        AxiButton.secondary(
-          loading: state.pending.contains(EmailReaderOperation.download),
-          onPressed: state.busy
-              ? null
-              : () => context.read<EmailMessageReaderCubit>().download(),
-          child: Text(context.l10n.commonDownload),
-        ),
-      ],
       if (htmlPreview != null)
         htmlPreview!
       else if (view.html.isNotEmpty)
@@ -291,7 +315,7 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
   @override
   void didUpdateWidget(covariant _OriginalEmailReaderBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_original.data?.body != null &&
+    if (_original.data?.failed == false &&
         !listEquals(_mimeInputs(oldWidget.view), _mimeInputs(widget.view))) {
       _startRead();
     }
@@ -305,7 +329,7 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
   Future<void> _readOriginal(EmailMessageView view) async {
     final result = await widget.readOriginal(view);
     if (!mounted) return;
-    if (result.body != null &&
+    if (!result.failed &&
         !listEquals(_mimeInputs(view), _mimeInputs(widget.view))) {
       await _readOriginal(widget.view);
       return;
@@ -367,7 +391,15 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
         ],
       );
     }
+    final allowDownload =
+        widget.allowRemoteActivity && !view.chat.isDetachedArchive;
     final original = result != null;
+    if (original &&
+        result.body == null &&
+        allowDownload &&
+        view.needsContentDownload) {
+      return _EmailReaderDownload(state: widget.state, showExplanation: true);
+    }
     final html = original ? result.body?.htmlBody?.trim() : view.html;
     final text = original ? result.body?.plainText : view.body;
     final fallback = text != null && text.trim().isNotEmpty
@@ -378,8 +410,6 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
                 : context.l10n.emailSendConfirmEmptyBody,
             style: context.textTheme.muted,
           );
-    final allowDownload =
-        widget.allowRemoteActivity && !view.chat.isDetachedArchive;
     if (html == null || html.isEmpty) {
       if (original) return fallback;
       return _StoredEmailReaderBody(

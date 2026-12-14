@@ -742,14 +742,15 @@ pre, code {
       } else if (element.localName == 'img') {
         if (retainImages && !_isTrackerOrSpacerEmailImage(element)) {
           final src = element.attributes[_srcAttribute] ?? '';
-          final uri = Uri.tryParse(src.trim());
-          if ((uri != null && uri.isScheme('cid') && uri.path.isNotEmpty) ||
-              _sanitizeUriValue(src, _sanitizedImageSchemes) != null) {
+          if (_sanitizeWebViewImageSource(src, allowRemoteImages: true) !=
+              null) {
             continue;
           }
-          if (_remoteSrcsetCandidates(element).any(
-            (source) => !_emailRecoverySpacerLabelPattern.hasMatch(source),
-          )) {
+          final uri = Uri.tryParse(src.trim());
+          if ((uri != null && uri.isScheme('cid') && uri.path.isNotEmpty) ||
+              _remoteSrcsetCandidates(element).any(
+                (source) => !_emailRecoverySpacerLabelPattern.hasMatch(source),
+              )) {
             element.attributes.remove(_srcAttribute);
             continue;
           }
