@@ -380,12 +380,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   CalendarTask? _resolveLatestSeriesSnapshot() {
-    final String baseId = baseTaskIdFrom(widget.task.id);
-    final task = context.read<B>().state.model.tasks[baseId];
-    if (task == null || task.id != baseId) {
-      return null;
-    }
-    return task;
+    return context
+        .read<B>()
+        .state
+        .model
+        .resolveTaskTarget(widget.task.id)
+        ?.stored;
   }
 
   CalendarTask _withPendingOccurrenceOverride({
@@ -399,7 +399,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     if (!scheduleTouched && !checklistTouched && !completionTouched) {
       return seriesTask;
     }
-    final String? occurrenceKey = occurrenceKeyFrom(widget.task.id);
+    final String? occurrenceKey = widget.task.occurrenceKey;
     if (occurrenceKey == null || occurrenceKey.isEmpty) {
       return seriesTask;
     }

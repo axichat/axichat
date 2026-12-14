@@ -466,6 +466,9 @@ abstract class CalendarTask
     // ignore: invalid_annotation_target
     @JsonKey(includeFromJson: false, includeToJson: false)
     CalendarMeeting? meeting,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    String? occurrenceSeriesId,
   }) = _CalendarTask;
 
   factory CalendarTask.fromJson(Map<String, dynamic> json) =>

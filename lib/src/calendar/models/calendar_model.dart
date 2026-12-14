@@ -465,8 +465,11 @@ abstract class CalendarModel with _$CalendarModel {
   const CalendarModel._();
 
   void validateImportedValues() {
-    for (final task in tasks.values) {
-      task.validateImportedValues();
+    for (final entry in tasks.entries) {
+      if (entry.key != entry.value.id) {
+        throw const FormatException('Inconsistent calendar task ID');
+      }
+      entry.value.validateImportedValues();
     }
     for (final meta in <CalendarIcsMeta?>[
       ...dayEvents.values.map((event) => event.icsMeta),
@@ -618,17 +621,13 @@ abstract class CalendarModel with _$CalendarModel {
   CalendarModel _deleteTaskAt(String taskId, DateTime revision) {
     if (!tasks.containsKey(taskId)) return this;
     final updatedTasks = Map<String, CalendarTask>.from(tasks)..remove(taskId);
-    final String baseId = baseTaskIdFrom(taskId);
-    final bool shouldPrunePaths = !updatedTasks.containsKey(baseId);
     final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds);
     updatedDeletedTaskIds[taskId] = revision;
     final updated = copyWith(
       tasks: updatedTasks,
       lastModified: lastModified.isAfter(revision) ? lastModified : revision,
       deletedTaskIds: updatedDeletedTaskIds,
-      criticalPaths: shouldPrunePaths
-          ? _removeTaskFromPaths(taskId, now: revision)
-          : criticalPaths,
+      criticalPaths: _removeTaskFromPaths(taskId, now: revision),
     );
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
@@ -853,17 +852,11 @@ abstract class CalendarModel with _$CalendarModel {
     for (final id in removedIds) {
       updatedDeletedTaskIds[id] = now;
     }
-    final Set<String> missingBaseIds = taskIds
-        .map(baseTaskIdFrom)
-        .where((id) => !updatedTasks.containsKey(id))
-        .toSet();
     final updated = copyWith(
       tasks: updatedTasks,
       lastModified: now,
       deletedTaskIds: updatedDeletedTaskIds,
-      criticalPaths: missingBaseIds.isEmpty
-          ? criticalPaths
-          : _removeMissingTasksFromPaths(missingBaseIds, now: now),
+      criticalPaths: _removeMissingTasksFromPaths(removedIds, now: now),
     );
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
@@ -907,7 +900,8 @@ abstract class CalendarModel with _$CalendarModel {
     required String taskId,
     int? index,
   }) {
-    final String normalizedTaskId = baseTaskIdFrom(taskId);
+    final normalizedTaskId = resolveTaskTarget(taskId)?.stored.id;
+    if (normalizedTaskId == null) return this;
     final CalendarCriticalPath? path = criticalPaths[pathId];
     if (path == null || path.isArchived) {
       return this;
@@ -932,12 +926,11 @@ abstract class CalendarModel with _$CalendarModel {
     required String pathId,
     required String taskId,
   }) {
-    final String normalizedTaskId = baseTaskIdFrom(taskId);
     final CalendarCriticalPath? path = criticalPaths[pathId];
     if (path == null) {
       return this;
     }
-    final CalendarCriticalPath updatedPath = path.removeTask(normalizedTaskId);
+    final CalendarCriticalPath updatedPath = path.removeTask(taskId);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
     final updated = copyWith(
@@ -959,11 +952,10 @@ abstract class CalendarModel with _$CalendarModel {
     final Set<String> unique = <String>{};
     final List<String> normalized = <String>[];
     for (final String id in orderedTaskIds) {
-      final String baseId = baseTaskIdFrom(id);
-      if (!path.taskIds.contains(baseId) || !unique.add(baseId)) {
+      if (!path.taskIds.contains(id) || !unique.add(id)) {
         continue;
       }
-      normalized.add(baseId);
+      normalized.add(id);
     }
     for (final String id in path.taskIds) {
       if (unique.add(id)) {
@@ -984,14 +976,13 @@ abstract class CalendarModel with _$CalendarModel {
     String taskId, {
     required DateTime now,
   }) {
-    final String baseId = baseTaskIdFrom(taskId);
     var changed = false;
     final next = <String, CalendarCriticalPath>{};
     for (final MapEntry<String, CalendarCriticalPath> entry
         in criticalPaths.entries) {
       final CalendarCriticalPath path = entry.value;
       final List<String> filtered = path.taskIds
-          .where((id) => id != baseId)
+          .where((id) => id != taskId)
           .toList();
       if (filtered.length != path.taskIds.length) {
         changed = true;
@@ -1010,7 +1001,7 @@ abstract class CalendarModel with _$CalendarModel {
     Iterable<String> removedTaskIds, {
     required DateTime now,
   }) {
-    final Set<String> baseIds = removedTaskIds.map(baseTaskIdFrom).toSet();
+    final Set<String> baseIds = removedTaskIds.toSet();
     var changed = false;
     final next = <String, CalendarCriticalPath>{};
     for (final MapEntry<String, CalendarCriticalPath> entry
@@ -1838,9 +1829,13 @@ extension CalendarModelX on CalendarModel {
     String taskId,
   ) {
     final direct = tasks[taskId];
-    if (direct != null) return (stored: direct, instance: direct);
-    final baseTask = tasks[baseTaskIdFrom(taskId)];
-    if (baseTask == null) return null;
+    if (direct != null) {
+      if (direct.id != taskId) return null;
+      return (stored: direct, instance: direct);
+    }
+    final seriesId = baseTaskIdFrom(taskId);
+    final baseTask = tasks[seriesId];
+    if (baseTask == null || baseTask.id != seriesId) return null;
     final occurrence = baseTask.occurrenceForId(taskId, collection: collection);
     if (occurrence == null || occurrence.id != taskId) return null;
     final start = occurrence.scheduledTime;

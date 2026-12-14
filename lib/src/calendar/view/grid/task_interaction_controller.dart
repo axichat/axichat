@@ -269,11 +269,10 @@ class TaskInteractionController extends ChangeNotifier {
     if (isRead) {
       return;
     }
-    final normalizedTaskId = _taskInteractionKey(taskId);
-    if (normalizedTaskId.isEmpty) {
+    if (taskId.isEmpty) {
       return;
     }
-    _onTaskInteracted?.call(normalizedTaskId);
+    _onTaskInteracted?.call(taskId);
   }
 
   void setClipboardTemplate(CalendarTask template) {
@@ -812,9 +811,5 @@ class TaskInteractionController extends ChangeNotifier {
     _pendingDragWidthTimer = null;
     _pendingDragWidth = null;
     _pendingDragForceCenter = false;
-  }
-
-  String _taskInteractionKey(String taskId) {
-    return baseTaskIdFrom(taskId).trim();
   }
 }

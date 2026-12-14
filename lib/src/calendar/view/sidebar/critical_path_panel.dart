@@ -8,6 +8,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
@@ -1036,8 +1037,7 @@ class _CriticalPathTaskAddIntent {
 
   int get taskCount => tasks.length;
 
-  Set<String> get targetTaskIds =>
-      tasks.map((task) => baseTaskIdFrom(task.id)).toSet();
+  Set<String> get targetTaskIds => tasks.map((task) => task.baseId).toSet();
 }
 
 class _CriticalPathPickerSheet extends StatefulWidget {
@@ -1149,11 +1149,9 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     if (intent == null || bloc == null) {
       return;
     }
-    final Set<String> existingTaskIds = path.taskIds
-        .map(baseTaskIdFrom)
-        .toSet();
+    final Set<String> existingTaskIds = path.taskIds.toSet();
     final List<CalendarTask> tasksToAdd = intent.tasks
-        .where((task) => !existingTaskIds.contains(baseTaskIdFrom(task.id)))
+        .where((task) => !existingTaskIds.contains(task.baseId))
         .toList();
     final int skippedCount = intent.taskCount - tasksToAdd.length;
     if (skippedCount == intent.taskCount) {
@@ -1258,7 +1256,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     final String? currentTaskId = pendingSelection.currentTaskId;
     final String? currentBaseId = currentTaskId == null
         ? null
-        : baseTaskIdFrom(currentTaskId);
+        : state.model.resolveTaskTarget(currentTaskId)?.stored.id;
     final CalendarCriticalPath? path =
         state.model.criticalPaths[pendingSelection.pathId];
     final bool added =
@@ -1332,9 +1330,9 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
       if (path == null || path.name != pendingCreation.name) {
         return;
       }
-      final Set<String> remainingBaseIds = pendingCreation.remainingTaskIds
-          .map(baseTaskIdFrom)
-          .toSet();
+      final Set<String> remainingBaseIds = state.model.storedTaskIds(
+        pendingCreation.remainingTaskIds,
+      );
       final Set<String> taskIdsAttachedByCreate = pendingCreation.targetTaskIds
           .difference(remainingBaseIds);
       if (!_pathContainsBaseIds(path, taskIdsAttachedByCreate)) {
@@ -1379,7 +1377,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     final String? currentTaskId = pendingCreation.currentTaskId;
     final String? currentBaseId = currentTaskId == null
         ? null
-        : baseTaskIdFrom(currentTaskId);
+        : state.model.resolveTaskTarget(currentTaskId)?.stored.id;
     final CalendarCriticalPath? path =
         state.model.criticalPaths[pendingCreation.createdPathId];
     final bool added =
@@ -1428,7 +1426,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     if (path == null) {
       return false;
     }
-    final Set<String> pathTaskIds = path.taskIds.map(baseTaskIdFrom).toSet();
+    final Set<String> pathTaskIds = path.taskIds.toSet();
     return taskIds.every(pathTaskIds.contains);
   }
 

@@ -288,14 +288,8 @@ extension CalendarStateExtensions on CalendarState {
   );
 
   CalendarTask? taskForId(String itemId) {
-    final direct = model.tasks[itemId];
-    if (direct != null) return taskWithReminders(direct);
-    final series = model.tasks[baseTaskIdFrom(itemId)];
-    return series == null
-        ? null
-        : taskWithReminders(
-            series,
-          ).occurrenceForId(itemId, collection: model.collection);
+    final instance = model.resolveTaskInstance(itemId);
+    return instance == null ? null : taskWithReminders(instance);
   }
 
   List<CalendarTask> get selectedTasks {
@@ -363,7 +357,7 @@ extension CalendarStateExtensions on CalendarState {
     failures,
   })
   reminderEditsForTaskIds(Iterable<String> taskIds) {
-    final ids = model.storedTaskIds(taskIds);
+    final ids = taskIds.toSet();
     return (
       saving: ids.any((id) => pendingReminderSaves.containsKey('task:$id')),
       failures: [
@@ -423,22 +417,13 @@ extension CalendarStateExtensions on CalendarState {
     if (focus == null) {
       return true;
     }
-    if (focus.taskIds.isEmpty) {
-      return false;
-    }
-    final String baseId = task.baseId;
-    for (final String id in focus.taskIds) {
-      if (baseTaskIdFrom(id) == baseId) {
-        return true;
-      }
-    }
-    return false;
+    return focus.taskIds.contains(task.baseId);
   }
 
   Iterable<CalendarTask> tasksInFocusedPath(Iterable<CalendarTask> tasks) {
     final CalendarCriticalPath? focus = focusedCriticalPath;
     if (focus == null) return tasks;
-    final Set<String> taskIds = focus.taskIds.map(baseTaskIdFrom).toSet();
+    final Set<String> taskIds = focus.taskIds.toSet();
     return tasks.where((task) => taskIds.contains(task.baseId));
   }
 
@@ -769,9 +754,9 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<CalendarCriticalPath> criticalPathsForTask(CalendarTask task) {
-    final String baseId = baseTaskIdFrom(task.id);
+    final String baseId = task.baseId;
     return criticalPaths
-        .where((path) => path.taskIds.any((id) => baseTaskIdFrom(id) == baseId))
+        .where((path) => path.taskIds.contains(baseId))
         .toList();
   }
 }

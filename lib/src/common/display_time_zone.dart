@@ -109,6 +109,33 @@ final class DisplayTimeZone {
         : null;
   }
 
+  DateTime? resolveSlotInRange(
+    DateTime? clock, {
+    required DateTime preferredInstant,
+    required DateTime earliest,
+    required DateTime latest,
+  }) {
+    if (clock == null) return null;
+    final civil = clock.copyWith(isUtc: true);
+    for (final offset in {
+      display(preferredInstant).timeZoneOffset,
+      display(earliest).timeZoneOffset,
+      display(latest).timeZoneOffset,
+    }) {
+      final candidate = display(civil.subtract(offset));
+      if (!candidate.isBefore(earliest) &&
+          !candidate.isAfter(latest) &&
+          candidate.copyWith(isUtc: true) == civil) {
+        return candidate;
+      }
+    }
+    final resolved = resolveSlot(clock, preferredInstant: preferredInstant);
+    if (resolved == null) return null;
+    if (resolved.isBefore(earliest)) return earliest;
+    if (resolved.isAfter(latest)) return latest;
+    return resolved;
+  }
+
   String offsetLabel(DateTime date) {
     final offset = wallTime(
       DateTime.utc(date.year, date.month, date.day, 12),

@@ -614,16 +614,14 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
       queryText,
       targetPath: targetPath,
     );
-    final Set<String> excludedBaseIds = widget.excludedTaskIds
-        .map((id) => baseTaskIdFrom(id))
-        .toSet();
-    if (targetPath != null) {
-      excludedBaseIds.addAll(targetPath.taskIds.map(baseTaskIdFrom));
-    }
+    final excludedBaseIds = {
+      ...widget.excludedTaskIds,
+      ...?targetPath?.taskIds,
+    };
 
     final matches = <({CalendarTask task, CalendarTask display})>[];
     for (final CalendarTask task in tasks.values) {
-      if (excludedBaseIds.contains(baseTaskIdFrom(task.id))) {
+      if (excludedBaseIds.contains(task.baseId)) {
         continue;
       }
       if (!_QuickFilterEvaluator.matches(task, _filters)) {
@@ -1253,9 +1251,9 @@ class _QueryMatcher {
     if (terms.isEmpty) {
       return true;
     }
-    final String baseId = baseTaskIdFrom(task.id);
+    final String baseId = task.baseId;
     final Iterable<CalendarCriticalPath> matchingPaths = paths.values.where(
-      (path) => path.taskIds.any((id) => baseTaskIdFrom(id) == baseId),
+      (path) => path.taskIds.contains(baseId),
     );
     if (matchingPaths.isEmpty) {
       return false;

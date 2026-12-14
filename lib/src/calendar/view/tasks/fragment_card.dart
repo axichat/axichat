@@ -9,7 +9,6 @@ import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
@@ -410,8 +409,7 @@ class _CriticalPathFragmentBody extends StatelessWidget {
     };
     final List<CalendarTask> ordered = <CalendarTask>[];
     for (final String id in path.taskIds) {
-      final String baseId = baseTaskIdFrom(id);
-      final CalendarTask? task = taskById[baseId] ?? taskById[id];
+      final CalendarTask? task = taskById[id];
       if (task != null) {
         ordered.add(task);
       }

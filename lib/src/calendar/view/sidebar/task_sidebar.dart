@@ -471,19 +471,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (activeId == null) {
       return;
     }
-    final CalendarTask? directTask = state.model.tasks[activeId];
-    if (directTask != null) {
-      return;
-    }
-    final String baseId = baseTaskIdFrom(activeId);
-    final CalendarTask? baseTask = state.model.tasks[baseId];
-    if (baseTask?.occurrenceForId(
-          activeId,
-          collection: state.model.collection,
-        ) !=
-        null) {
-      return;
-    }
+    if (state.model.resolveTaskInstance(activeId) != null) return;
     _closeTaskPopover(activeId);
   }
 
@@ -614,23 +602,28 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         }
                       },
                       child: BlocListener<B, CalendarState>(
-                        listenWhen: (previous, current) => !setEquals(
-                          previous.selectedTaskIds,
-                          current.selectedTaskIds,
-                        ),
+                        listenWhen: (previous, current) {
+                          final before = previous.selectedTaskIds;
+                          final after = current.selectedTaskIds;
+                          if (setEquals(before, after)) return false;
+                          return _submittedReminderEdit == null ||
+                              !before.containsAll(after) ||
+                              before
+                                  .difference(after)
+                                  .any(
+                                    (id) =>
+                                        current.model.resolveTaskTarget(id) !=
+                                        null,
+                                  );
+                        },
                         listener: (context, state) => setState(() {
+                          _submittedReminderEdit = null;
                           _selectionReminderOffsets.clear();
                           _closeSelectionAfterReminders = false;
                         }),
                         child: BlocConsumer<B, CalendarState>(
                           listener: _handleCalendarStateChanged,
                           builder: (context, state) {
-                            final Set<String> reminderFeedbackTaskIds;
-                            if (_submittedReminderEdit case final submitted?) {
-                              reminderFeedbackTaskIds = submitted.taskIds;
-                            } else {
-                              reminderFeedbackTaskIds = state.selectedTaskIds;
-                            }
                             final locationHelper =
                                 LocationAutocompleteHelper.fromState(state);
                             final SettingsState settingsState = context
@@ -729,6 +722,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             List<CalendarTask> orderedReminders = const [];
                             final List<CalendarCriticalPath>
                             queuedCriticalPaths = _queuedPathsForState(state);
+                            final reminderTaskIds = {
+                              for (final task in selectionTasks) task.baseId,
+                            };
+                            final reminderFeedbackTaskIds =
+                                _submittedReminderEdit == null
+                                ? reminderTaskIds
+                                : _submittedReminderEdit!.taskIds;
                             Widget contentSliver;
                             if (state.isSelectionMode) {
                               final selection = _SelectionPanel<B>(
@@ -743,18 +743,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 locationHelper: locationHelper,
                                 selectionMessage: _selectionMessage,
                                 onExitSelection: () => unawaited(
-                                  _requestClearSelection(
-                                    selectionTasks
-                                        .map((task) => task.baseId)
-                                        .toSet(),
-                                  ),
+                                  _requestClearSelection(reminderTaskIds),
                                 ),
                                 onClearSelection: () => unawaited(
-                                  _requestClearSelection(
-                                    selectionTasks
-                                        .map((task) => task.baseId)
-                                        .toSet(),
-                                  ),
+                                  _requestClearSelection(reminderTaskIds),
                                 ),
                                 onExportSelected: _selectionExport != null
                                     ? null
@@ -788,9 +780,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                             .saving
                                     ? null
                                     : () => _applySelectionBatchChanges(
-                                        reminderTaskIds: selectionTasks
-                                            .map((task) => task.baseId)
-                                            .toSet(),
+                                        reminderTaskIds: reminderTaskIds,
                                       ),
                                 timeAdjustCallbacks:
                                     _SelectionTimeAdjustCallbacks(
@@ -2608,18 +2598,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _taskSheetActions.addToPath(task);
 
   void _toggleSidebarTaskCompletion(CalendarTask task, bool completed) {
-    if (task.isOccurrence) {
-      context.read<B>().add(
-        CalendarEvent.taskOccurrenceUpdated(
-          taskId: task.baseId,
-          occurrenceId: task.id,
-          isCompleted: completed,
-        ),
-      );
-      return;
-    }
     context.read<B>().add(
-      CalendarEvent.taskCompleted(taskId: task.baseId, completed: completed),
+      CalendarEvent.taskCompleted(taskId: task.id, completed: completed),
     );
   }
 

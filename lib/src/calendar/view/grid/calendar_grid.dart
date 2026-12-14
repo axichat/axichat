@@ -1509,11 +1509,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
   }
 
-  void _handleTaskInteractionAcknowledged(String taskBaseId) {
+  void _handleTaskInteractionAcknowledged(String taskId) {
     if (!mounted) {
       return;
     }
-    context.read<T>().acknowledgeTaskInteraction(taskBaseId);
+    context.read<T>().acknowledgeTaskInteraction(taskId);
   }
 
   double _getHourHeight(BuildContext context, bool compact) {
@@ -2846,42 +2846,17 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       urgent: urgent,
     );
     context.read<T>().add(
-      CalendarEvent.taskPriorityChanged(taskId: task.baseId, priority: next),
+      CalendarEvent.taskPriorityChanged(taskId: task.id, priority: next),
     );
   }
 
   void _toggleTaskCompletion(CalendarTask task) {
-    if (task.isOccurrence) {
-      context.read<T>().add(
-        CalendarEvent.taskOccurrenceUpdated(
-          taskId: task.baseId,
-          occurrenceId: task.id,
-          isCompleted: !task.isCompleted,
-        ),
-      );
-      return;
-    }
-    context.read<T>().add(
-      CalendarEvent.taskCompleted(
-        taskId: task.baseId,
-        completed: !task.isCompleted,
-      ),
-    );
+    _setTaskCompletion(task, !task.isCompleted);
   }
 
   void _setTaskCompletion(CalendarTask task, bool completed) {
-    if (task.isOccurrence) {
-      context.read<T>().add(
-        CalendarEvent.taskOccurrenceUpdated(
-          taskId: task.baseId,
-          occurrenceId: task.id,
-          isCompleted: completed,
-        ),
-      );
-      return;
-    }
     context.read<T>().add(
-      CalendarEvent.taskCompleted(taskId: task.baseId, completed: completed),
+      CalendarEvent.taskCompleted(taskId: task.id, completed: completed),
     );
   }
 
@@ -3234,63 +3209,29 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     CalendarTask task, {
     CalendarState? stateSnapshot,
   }) {
-    final String baseId = task.baseId;
-    final CalendarState snapshot = stateSnapshot ?? widget.state;
-    final CalendarTask? baseTask = snapshot.model.tasks[baseId];
-    final bool hasModelSibling = widget.state.model.tasks.values.any(
-      (entry) => entry.baseId == baseId && entry.id != baseId,
-    );
-    final bool hasVisibleSibling = _visibleTasks.keys.any(
-      (key) => baseTaskIdFrom(key) == baseId && key != task.id,
-    );
-    final bool hasSelectedSibling = _selectedTaskIds.any(
-      (id) => baseTaskIdFrom(id) == baseId && id != task.id,
-    );
-    final bool treatAsSeries =
-        (baseTask?.isSeries ?? false) ||
-        hasModelSibling ||
-        hasVisibleSibling ||
-        hasSelectedSibling;
-
-    if (baseTask == null || !treatAsSeries) {
-      return {task.id};
-    }
-
-    final ids = <String>{baseId};
-
-    if (task.id != baseId) {
-      ids.add(task.id);
-    }
-
-    if (baseTask.isSeries) {
-      if (task.isOccurrence) {
-        ids.add(task.id);
-      } else {
-        final String? occurrenceKey = baseTask.baseOccurrenceKey;
-        if (occurrenceKey != null && occurrenceKey.isNotEmpty) {
-          ids.add('$baseId::$occurrenceKey');
+    final snapshot = stateSnapshot ?? widget.state;
+    final model = snapshot.model;
+    final series = model.resolveTaskTarget(task.id)?.stored;
+    if (series == null || !series.isSeries) return {task.id};
+    final ids = {series.id, task.id};
+    if (task.id == series.id) {
+      final key = series.baseOccurrenceKeyIn(model.collection);
+      if (key != null) {
+        final firstId = '${series.id}::$key';
+        if (model.resolveTaskTarget(firstId)?.stored.id == series.id) {
+          ids.add(firstId);
         }
       }
     }
-
-    for (final entry in widget.state.model.tasks.values) {
-      if (entry.baseId == baseId) {
-        ids.add(entry.id);
+    for (final visible in _visibleTasks.values) {
+      if (visible.occurrenceSeriesId == series.id &&
+          !model.tasks.containsKey(visible.id)) {
+        ids.add(visible.id);
       }
     }
-
-    for (final entry in _visibleTasks.entries) {
-      if (baseTaskIdFrom(entry.key) == baseId) {
-        ids.add(entry.key);
-      }
+    for (final id in snapshot.selectedTaskIds) {
+      if (model.resolveTaskTarget(id)?.stored.id == series.id) ids.add(id);
     }
-
-    for (final selected in snapshot.selectedTaskIds) {
-      if (baseTaskIdFrom(selected) == baseId) {
-        ids.add(selected);
-      }
-    }
-
     return ids;
   }
 
@@ -5663,18 +5604,15 @@ class _SplitTaskPickerSheetState extends State<_SplitTaskPickerSheet> {
   @override
   void initState() {
     super.initState();
-    _selected = _clamp(widget.initialValue);
+    _selected = widget.initialValue;
   }
 
-  DateTime _clamp(DateTime value) {
-    if (value.isBefore(widget.minTime)) {
-      return widget.minTime;
-    }
-    if (value.isAfter(widget.maxTime)) {
-      return widget.maxTime;
-    }
-    return value;
-  }
+  DateTime? _resolve(DateTime? value) => widget.timeZone.resolveSlotInRange(
+    value,
+    preferredInstant: _selected,
+    earliest: widget.minTime,
+    latest: widget.maxTime,
+  );
 
   void _handleSubmit() {
     Navigator.of(context).maybePop(_selected);
@@ -5712,28 +5650,19 @@ class _SplitTaskPickerSheetState extends State<_SplitTaskPickerSheet> {
         CalendarDateInputClock(
           timeZone: widget.timeZone,
           child: CalendarDateTimeField(
-            value: widget.timeZone.display(_selected),
-            validator: (value) =>
-                value != null &&
-                    widget.timeZone.resolveSlot(
-                          value,
-                          preferredInstant: _selected,
-                        ) ==
-                        null
+            value: widget.timeZone.inputClock(_selected),
+            validator: (value) => value != null && _resolve(value) == null
                 ? context.l10n.calendarTimeZoneInvalidSlot
                 : null,
             onChanged: (value) {
-              final picked = widget.timeZone.resolveSlot(
-                value,
-                preferredInstant: _selected,
-              );
+              final picked = _resolve(value);
               if (picked == null) return;
-              setState(() => _selected = _clamp(picked));
+              setState(() => _selected = picked);
             },
             placeholder: context.l10n.calendarSplitSelectTime,
             showStatusColors: false,
-            minDate: widget.timeZone.display(widget.minTime),
-            maxDate: widget.timeZone.display(widget.maxTime),
+            minDate: widget.timeZone.inputClock(widget.minTime),
+            maxDate: widget.timeZone.inputClock(widget.maxTime),
           ),
         ),
       ],

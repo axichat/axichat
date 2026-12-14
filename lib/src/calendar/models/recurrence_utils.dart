@@ -153,13 +153,16 @@ extension CalendarTaskInstanceX on CalendarTask {
 
   bool get isOccurrence => hasRecurrenceData && hasDerivedInstance;
 
-  bool get hasDerivedInstance => occurrenceKeyFrom(id) != null;
+  bool get hasDerivedInstance => occurrenceSeriesId != null;
 
   bool get isSeries => hasRecurrenceData;
 
-  String get baseId => baseTaskIdFrom(id);
+  String get baseId => switch (occurrenceSeriesId) {
+    final series? => series,
+    null => id,
+  };
 
-  String? get occurrenceKey => hasRecurrenceData ? occurrenceKeyFrom(id) : null;
+  String? get occurrenceKey => isOccurrence ? occurrenceKeyFrom(id) : null;
 
   String? get baseOccurrenceKey => baseOccurrenceKeyIn(null);
 
@@ -331,7 +334,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     String occurrenceId, {
     CalendarCollection? collection,
   }) {
-    final key = occurrenceKeyFrom(occurrenceId);
+    final key = occurrenceKeyFrom(occurrenceId, seriesId: id);
     if (key == null) {
       return null;
     }
@@ -1000,7 +1003,7 @@ extension CalendarTaskInstanceX on CalendarTask {
         if (occurrence.isOccurrence &&
             occurrence.baseId == id &&
             occurrence.occurrenceKey == baseOccurrenceKeyIn(collection)) {
-          yield occurrence.copyWith(id: id);
+          yield occurrence.copyWith(id: id, occurrenceSeriesId: null);
         } else {
           yield occurrence;
         }
@@ -1409,6 +1412,7 @@ extension CalendarTaskInstanceX on CalendarTask {
 
     return copyWith(
       id: '$id$_occurrenceSeparator$occurrenceKey',
+      occurrenceSeriesId: id,
       scheduledTime: actualStart,
       duration: shiftedEndDate?.difference(actualStart) ?? adjustedDuration,
       deadline: shiftedDeadline,
@@ -2183,7 +2187,11 @@ String baseTaskIdFrom(String taskId) {
   return parts == null ? taskId : parts.series;
 }
 
-String? occurrenceKeyFrom(String taskId) => _occurrenceParts(taskId)?.key;
+String? occurrenceKeyFrom(String taskId, {String? seriesId}) {
+  final parts = _occurrenceParts(taskId);
+  if (seriesId != null && parts?.series != seriesId) return null;
+  return parts?.key;
+}
 
 String _occurrenceKeyFromDateTime(DateTime dateTime) =>
     dateTime.microsecondsSinceEpoch.toString();

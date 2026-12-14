@@ -14,7 +14,6 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -252,21 +251,8 @@ abstract class BaseTaskTileState<
     if (!mounted) {
       return;
     }
-    if (widget.task.isOccurrence) {
-      this.context.read<T>().add(
-        CalendarEvent.taskOccurrenceUpdated(
-          taskId: widget.task.baseId,
-          occurrenceId: widget.task.id,
-          isCompleted: completed,
-        ),
-      );
-      return;
-    }
     this.context.read<T>().add(
-      CalendarEvent.taskCompleted(
-        taskId: widget.task.baseId,
-        completed: completed,
-      ),
+      CalendarEvent.taskCompleted(taskId: widget.task.id, completed: completed),
     );
   }
 
