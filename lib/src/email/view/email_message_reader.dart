@@ -18,6 +18,8 @@ import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/chat/view/message_actions.dart';
+import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart'
+    show EmailOriginalContentButton;
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/share_position.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -191,36 +193,18 @@ class _StoredEmailReaderBody extends StatelessWidget {
     required this.state,
     this.allowDownload = true,
     this.htmlPreview,
-    this.onRetryOriginal,
   });
 
   final EmailMessageView view;
   final EmailMessageReaderState state;
   final bool allowDownload;
   final Widget? htmlPreview;
-  final VoidCallback? onRetryOriginal;
 
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (onRetryOriginal != null) ...[
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            context.l10n.emailHtmlPreparationFailed,
-            style: context.textTheme.muted,
-          ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: AxiButton.ghost(
-            onPressed: onRetryOriginal,
-            child: Text(context.l10n.chatEmailViewOriginalButton),
-          ),
-        ),
-      ],
       if (!view.hasReadableContent)
         Text(
           allowDownload && view.needsContentDownload
@@ -243,6 +227,9 @@ class _StoredEmailReaderBody extends StatelessWidget {
       else if (view.html.isNotEmpty)
         AxiEmailHtmlPreview(
           html: view.html,
+          emptyFallback: view.body.isEmpty
+              ? null
+              : SelectableText(view.body, style: context.textTheme.p),
           shouldLoadSafeRemoteImages: false,
           originalContentUnblocked: false,
           baseFontSize: context.textTheme.p.fontSize!,
@@ -292,22 +279,40 @@ class _OriginalEmailLoading extends StatelessWidget {
 }
 
 class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
-  Future<OriginalEmailRead>? _body;
+  AsyncSnapshot<OriginalEmailRead> _original = const AsyncSnapshot.nothing();
   bool _imagesApproved = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.renderHtml) _body = widget.readOriginal(widget.view);
+    if (widget.renderHtml) _startRead();
   }
 
   @override
   void didUpdateWidget(covariant _OriginalEmailReaderBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_body != null &&
+    if (_original.data?.body != null &&
         !listEquals(_mimeInputs(oldWidget.view), _mimeInputs(widget.view))) {
-      _body = widget.readOriginal(widget.view);
+      _startRead();
     }
+  }
+
+  void _startRead() {
+    _original = const AsyncSnapshot.waiting();
+    unawaited(_readOriginal(widget.view));
+  }
+
+  Future<void> _readOriginal(EmailMessageView view) async {
+    final result = await widget.readOriginal(view);
+    if (!mounted) return;
+    if (result.body != null &&
+        !listEquals(_mimeInputs(view), _mimeInputs(widget.view))) {
+      await _readOriginal(widget.view);
+      return;
+    }
+    setState(() {
+      _original = AsyncSnapshot.withData(ConnectionState.done, result);
+    });
   }
 
   List<Record> _mimeInputs(EmailMessageView view) => [
@@ -335,96 +340,98 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
         !listEquals(inputs, _mimeInputs(widget.view))) {
       return;
     }
-    final read = widget.readOriginal(widget.view);
-    setState(() {
-      _body = read;
-    });
+    setState(_startRead);
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<OriginalEmailRead>(
-    future: _body,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.waiting) {
-        return const _OriginalEmailLoading();
-      }
-      final view = widget.view;
-      final body = snapshot.data?.body;
-      final retryOriginal = snapshot.data?.failed == true
-          ? _viewOriginal
-          : null;
-      final originalHtml = body?.htmlBody?.trim();
-      final text = body?.plainText;
-      final allowDownload =
-          widget.allowRemoteActivity && !view.chat.isDetachedArchive;
-      final saved = _StoredEmailReaderBody(
+  Widget build(BuildContext context) {
+    if (_original.connectionState == ConnectionState.waiting) {
+      return const _OriginalEmailLoading();
+    }
+    final view = widget.view;
+    final result = _original.data;
+    if (result?.failed == true) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.s,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              context.l10n.emailHtmlPreparationFailed,
+              style: context.textTheme.muted,
+            ),
+          ),
+          EmailOriginalContentButton(onTap: _viewOriginal),
+        ],
+      );
+    }
+    final original = result != null;
+    final html = original ? result.body?.htmlBody?.trim() : view.html;
+    final text = original ? result.body?.plainText : view.body;
+    final fallback = text != null && text.trim().isNotEmpty
+        ? SelectableText(text, style: context.textTheme.p)
+        : Text(
+            original
+                ? context.l10n.emailReaderContentUnavailable
+                : context.l10n.emailSendConfirmEmptyBody,
+            style: context.textTheme.muted,
+          );
+    final allowDownload =
+        widget.allowRemoteActivity && !view.chat.isDetachedArchive;
+    if (html == null || html.isEmpty) {
+      if (original) return fallback;
+      return _StoredEmailReaderBody(
         view: view,
         state: widget.state,
         allowDownload: allowDownload,
-        onRetryOriginal: retryOriginal,
       );
-      final plain = text == null || text.trim().isEmpty
-          ? null
-          : SelectableText(text, style: context.textTheme.p);
-      final hasOriginal = originalHtml != null && originalHtml.isNotEmpty;
-      if (!hasOriginal && plain != null) return plain;
-      final html = hasOriginal ? originalHtml : view.html;
-      if (html.isEmpty) return saved;
-      return BlocSelector<BlocklistCubit, BlocklistState, bool>(
-        selector: (state) =>
-            state.blocksEmailContent(view.chat, view.message) != false,
-        builder: (context, blocked) {
-          final canShow =
-              widget.allowRemoteActivity &&
-              !blocked &&
-              view.chat.canShowEmailImagesFor(view.message);
-          final autoLoadImages = context
-              .watch<SettingsCubit>()
-              .state
-              .autoLoadEmailImages;
-          final preview = AxiEmailHtmlPreview(
-            html: html,
-            viewOriginal: hasOriginal,
-            offerOriginal: _body == null,
-            onOriginalContentUnblocked: _body == null ? _viewOriginal : null,
-            showFrame: false,
-            originalPlainText: text,
-            emptyFallback:
-                plain ??
-                (hasOriginal && view.html != html
-                    ? saved
-                    : view.body.isNotEmpty
-                    ? SelectableText(view.body, style: context.textTheme.p)
-                    : Text(
-                        context.l10n.emailSendConfirmEmptyBody,
-                        style: context.textTheme.muted,
-                      )),
-            shouldLoadSafeRemoteImages:
-                canShow &&
-                (_imagesApproved ||
-                    widget.imagesApproved ||
-                    view.chat.allowsEmailRemoteImages(
-                      globalEnabled: autoLoadImages,
-                    )),
-            originalContentUnblocked: false,
-            baseFontSize: context.textTheme.p.fontSize!,
-            onLinkTap: (url) => openAxiLink(context, link: url),
-            onRemoteImagesApproved: canShow
-                ? () => setState(() => _imagesApproved = true)
-                : null,
-          );
-          if (hasOriginal) return preview;
-          return _StoredEmailReaderBody(
-            view: view,
-            state: widget.state,
-            allowDownload: allowDownload,
-            htmlPreview: preview,
-            onRetryOriginal: retryOriginal,
-          );
-        },
-      );
-    },
-  );
+    }
+    return BlocSelector<BlocklistCubit, BlocklistState, bool>(
+      selector: (state) =>
+          state.blocksEmailContent(view.chat, view.message) != false,
+      builder: (context, blocked) {
+        final canShow =
+            widget.allowRemoteActivity &&
+            !blocked &&
+            view.chat.canShowEmailImagesFor(view.message);
+        final autoLoadImages = context
+            .watch<SettingsCubit>()
+            .state
+            .autoLoadEmailImages;
+        final preview = AxiEmailHtmlPreview(
+          html: html,
+          viewOriginal: original,
+          offerOriginal: !original,
+          onOriginalContentUnblocked: original ? null : _viewOriginal,
+          showFrame: false,
+          originalPlainText: text,
+          emptyFallback: fallback,
+          shouldLoadSafeRemoteImages:
+              canShow &&
+              (_imagesApproved ||
+                  widget.imagesApproved ||
+                  view.chat.allowsEmailRemoteImages(
+                    globalEnabled: autoLoadImages,
+                  )),
+          originalContentUnblocked: false,
+          baseFontSize: context.textTheme.p.fontSize!,
+          onLinkTap: (url) => openAxiLink(context, link: url),
+          onRemoteImagesApproved: canShow
+              ? () => setState(() => _imagesApproved = true)
+              : null,
+        );
+        if (original) return preview;
+        return _StoredEmailReaderBody(
+          view: view,
+          state: widget.state,
+          allowDownload: allowDownload,
+          htmlPreview: preview,
+        );
+      },
+    );
+  }
 }
 
 class _EmailReaderActions extends StatelessWidget {
@@ -763,7 +770,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                       child: Text(
                         original == null
                             ? context.l10n.providerSpamPreview
-                            : context.l10n.meetingOriginalEmailTitle,
+                            : original.renderHtml
+                            ? context.l10n.meetingOriginalEmailTitle
+                            : context.l10n.meetingEmailMessageLabel,
                         style: context.textTheme.sectionTitle,
                       ),
                     ),

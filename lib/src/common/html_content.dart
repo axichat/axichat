@@ -672,19 +672,26 @@ pre, code {
   static dom.Element? emailBodyDisplayDom(String html) =>
       _emailBodyDisplayDom(html, retainImages: false);
 
-  static bool _hasPreviewContent(String html) {
+  static ({bool safe, bool original}) _bodyContent(String html) {
     final preview = emailPreviewDom(html);
-    return preview.hasMedia || preview.body?.text.trim().isNotEmpty == true;
+    final hasText = preview.body?.text.trim().isNotEmpty == true;
+    return (
+      safe: hasText || preview.hasSafeMedia,
+      original: hasText || preview.hasMedia,
+    );
   }
 
-  static ({dom.Element? body, bool hasMedia}) emailPreviewDom(String html) {
+  static ({dom.Element? body, bool hasMedia, bool hasSafeMedia})
+  emailPreviewDom(String html) {
     final body = _emailBodyDisplayDom(html, retainImages: true);
-    if (body == null) return (body: null, hasMedia: false);
-    final hasMedia = body.querySelector('img,hr') != null;
-    for (final image in body.querySelectorAll('img')) {
+    if (body == null) return (body: null, hasMedia: false, hasSafeMedia: false);
+    final hasSafeMedia = body.querySelector('img[src],hr') != null;
+    final images = body.querySelectorAll('img');
+    final hasMedia = hasSafeMedia || images.isNotEmpty;
+    for (final image in images) {
       image.replaceWith(_imageAlternative(image) ?? dom.Text(' '));
     }
-    return (body: body, hasMedia: hasMedia);
+    return (body: body, hasMedia: hasMedia, hasSafeMedia: hasSafeMedia);
   }
 
   static dom.Element? _emailBodyDisplayDom(
@@ -737,10 +744,13 @@ pre, code {
           final src = element.attributes[_srcAttribute] ?? '';
           final uri = Uri.tryParse(src.trim());
           if ((uri != null && uri.isScheme('cid') && uri.path.isNotEmpty) ||
-              _sanitizeUriValue(src, _sanitizedImageSchemes) != null ||
-              _remoteSrcsetCandidates(element).any(
-                (source) => !_emailRecoverySpacerLabelPattern.hasMatch(source),
-              )) {
+              _sanitizeUriValue(src, _sanitizedImageSchemes) != null) {
+            continue;
+          }
+          if (_remoteSrcsetCandidates(element).any(
+            (source) => !_emailRecoverySpacerLabelPattern.hasMatch(source),
+          )) {
+            element.attributes.remove(_srcAttribute);
             continue;
           }
         }
@@ -877,13 +887,16 @@ pre, code {
     ).trim();
     final hasRemoteImages = containsRenderableRemoteImages(normalizedHtml);
     final hasBlockedContent = containsBlockedWebViewContent(normalizedHtml);
+    final content = visibleBodyText.isNotEmpty
+        ? (safe: true, original: true)
+        : _bodyContent(normalizedHtml);
     final derivation = (
       preparedFlutterHtml: preparedFlutterHtml,
       exceededBudget:
           prepared.exceededBudget || prepared.inspectionExceededBudget,
       visibleBodyText: visibleBodyText,
-      hasBodyContent:
-          visibleBodyText.isNotEmpty || _hasPreviewContent(normalizedHtml),
+      hasBodyContent: content.original,
+      hasSafeBodyContent: content.safe,
       isPlainTextHtml: isPlainTextHtml(normalizedHtml),
       hasHiddenLinkTargets: linkExpandedBodyText != visibleBodyText,
       containsRemoteImages: hasRemoteImages,
@@ -983,6 +996,7 @@ pre, code {
       utf8.encode(derivation.preparedFlutterHtml).length +
       utf8.encode(derivation.visibleBodyText).length +
       (derivation.hasBodyContent ? 1 : 0) +
+      (derivation.hasSafeBodyContent ? 1 : 0) +
       (derivation.isPlainTextHtml ? 1 : 0) +
       (derivation.hasHiddenLinkTargets ? 1 : 0) +
       (derivation.containsRemoteImages ? 1 : 0) +
@@ -4722,6 +4736,7 @@ typedef EmailHtmlDerivation = ({
   bool exceededBudget,
   String visibleBodyText,
   bool hasBodyContent,
+  bool hasSafeBodyContent,
   bool isPlainTextHtml,
   bool hasHiddenLinkTargets,
   bool containsRemoteImages,

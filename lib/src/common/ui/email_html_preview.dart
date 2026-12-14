@@ -68,6 +68,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
   late bool _hasRenderableRemoteImages;
   bool _hasOriginalRemoteImages = false;
   bool _hasBodyContent = false;
+  bool _hasSafeBodyContent = false;
   late bool _hasBlockedHtmlContent;
   late bool _hasCidHtmlImages;
   late String _preparedHtmlBodyForFallback;
@@ -108,6 +109,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       return;
     }
     _hasBodyContent = false;
+    _hasSafeBodyContent = false;
     _hasRenderableRemoteImages =
         HtmlContentCodec.containsRenderableRemoteImages(_normalizedHtmlBody);
     _hasBlockedHtmlContent = HtmlContentCodec.containsBlockedWebViewContent(
@@ -121,6 +123,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
 
   void _applyDerivation(EmailHtmlDerivation derivation) {
     _hasBodyContent = derivation.hasBodyContent;
+    _hasSafeBodyContent = derivation.hasSafeBodyContent;
     _derivationPhase = derivation.exceededBudget
         ? _EmailHtmlDerivationPhase.limited
         : _EmailHtmlDerivationPhase.ready;
@@ -256,7 +259,12 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
             onViewOriginal: onOriginalContentUnblocked,
           ),
         if (hasCidHtmlImages) const _EmailHtmlCidNotice(),
-        if (!widget.showFrame)
+        if (!isOriginalEmailContent &&
+            !_hasSafeBodyContent &&
+            _derivationPhase == _EmailHtmlDerivationPhase.ready &&
+            widget.emptyFallback != null)
+          widget.emptyFallback!
+        else if (!widget.showFrame)
           preview
         else
           DecoratedBox(

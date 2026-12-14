@@ -18201,6 +18201,7 @@ class EmailService {
   Future<({int accountId, DeltaMessage message})?> _validatedActiveDeltaMessage(
     Message message, {
     required List<int> activeAccountIds,
+    bool propagateLocatorFailure = false,
   }) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
@@ -18217,6 +18218,7 @@ class EmailService {
     final candidate = await _loadDeltaMessageForStoredLocator(
       message: message,
       deltaAccountId: storedAccountId,
+      propagateLocatorFailure: propagateLocatorFailure,
     );
     if (candidate == null || candidate.id != deltaId) {
       return null;
@@ -18291,6 +18293,7 @@ class EmailService {
   Future<DeltaMessage?> _loadDeltaMessageForStoredLocator({
     required Message message,
     required int deltaAccountId,
+    bool propagateLocatorFailure = false,
   }) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
@@ -18299,12 +18302,15 @@ class EmailService {
     try {
       return await _transport.getMessage(deltaId, accountId: deltaAccountId);
     } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      if (propagateLocatorFailure) rethrow;
       _log.fine('Failed to validate Delta message locator.', error, stackTrace);
       return null;
     } on DeltaSafeException catch (error, stackTrace) {
+      if (propagateLocatorFailure) rethrow;
       _log.fine('Failed to validate Delta message locator.', error, stackTrace);
       return null;
     } on TimeoutException catch (error, stackTrace) {
+      if (propagateLocatorFailure) rethrow;
       _log.fine(
         'Timed out validating Delta message locator.',
         error,
@@ -18756,8 +18762,7 @@ class EmailService {
       return null;
     }
 
-    DeltaMessageRfc822Body? selectedHtml;
-    DeltaMessageRfc822Body? bodyWithoutEnvelope;
+    DeltaMessageRfc822Body? selectedBody;
     for (final part in [
       original,
       ...view.parts.where(
@@ -18779,26 +18784,21 @@ class EmailService {
           (stored != original && !original.hasSameStoredEmailParts(stored))) {
         continue;
       }
-      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
+      final validated = await _validatedActiveDeltaMessage(
         stored,
         activeAccountIds: accounts,
+        propagateLocatorFailure: true,
       );
-      if (accountId == null) continue;
+      if (validated == null) continue;
       final body = await _transport.getMessageRfc822Body(
         deltaId,
-        accountId: accountId,
+        accountId: validated.accountId,
       );
       if (body == null || !body.hasBody) continue;
       if (body.isOriginalEnvelope) return body;
-      if (stored.stanzaID == original.stanzaID &&
-          body.htmlBody?.trim().isNotEmpty == true) {
-        selectedHtml = body;
-      }
-      bodyWithoutEnvelope ??= body;
+      if (stored.stanzaID == original.stanzaID) selectedBody = body;
     }
-    if (selectedHtml != null) return selectedHtml;
-    if (view.body.isNotEmpty || view.html.isNotEmpty) return null;
-    return bodyWithoutEnvelope;
+    return selectedBody;
   }
 
   Future<String?> getMessageSenderAddress(Message message) async {
