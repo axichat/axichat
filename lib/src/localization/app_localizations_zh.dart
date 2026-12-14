@@ -2363,22 +2363,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupContinue => '继续';
 
   @override
-  String get signupSkipPassword => '跳过密码';
-
-  @override
-  String get signupSkipPasswordConfirmTitle => '跳过密码设置？';
-
-  @override
-  String get signupSkipPasswordConfirmMessage =>
-      'Axichat 会创建一个安全密码，并且只保存在这台设备上。除非你之后在设置里改成自己知道的密码，否则你无法在其他设备登录或同步这个账号。如果你丢失这台设备或删除应用，你将永久失去这个账号和所有数据。';
-
-  @override
-  String get signupSkipPasswordConfirmAction => '跳过并继续';
-
-  @override
-  String get signupDeviceOnlyRememberMeLocked => '使用设备托管密码时，必须保持“记住我”开启。';
-
-  @override
   String get signupProgressLabel => '注册进度';
 
   @override
@@ -12881,22 +12865,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get signupContinue => '繼續';
-
-  @override
-  String get signupSkipPassword => '略過';
-
-  @override
-  String get signupSkipPasswordConfirmTitle => '略過密碼設定？';
-
-  @override
-  String get signupSkipPasswordConfirmMessage =>
-      'Axichat 會建立安全密碼，並只保存在此裝置上。除非你稍後在設定中設定一個你知道的密碼，否則你將無法在其他裝置登入或同步此帳戶。如果你遺失此裝置或刪除應用程式，你將永久失去此帳戶和所有資料。';
-
-  @override
-  String get signupSkipPasswordConfirmAction => '略過並繼續';
-
-  @override
-  String get signupDeviceOnlyRememberMeLocked => '使用由裝置管理的密碼時必須啟用記住我。';
 
   @override
   String get signupProgressLabel => '註冊進度';

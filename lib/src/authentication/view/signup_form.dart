@@ -15,7 +15,6 @@ import 'package:axichat/src/avatar/view/signup_avatar_editor_panel.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_selector.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/authentication_validation.dart';
-import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -78,7 +77,6 @@ class _SignupFormState extends State<SignupForm>
   bool _showPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   String _lastPasswordValue = '';
-  bool _passwordWasSkipped = false;
   int _passwordRiskResetTick = 0;
   _CaptchaLoadState _captchaLoadState = _CaptchaLoadState.idle;
   String? _captchaSrcUrl;
@@ -161,9 +159,6 @@ class _SignupFormState extends State<SignupForm>
     final password = _passwordTextController.text;
     if (_lastPasswordValue != password) {
       _lastPasswordValue = password;
-      if (_passwordWasSkipped) {
-        _passwordWasSkipped = false;
-      }
       _showPasswordRiskPrompt = false;
       _showPasswordRiskError = false;
       _acknowledgedPasswordRisk = null;
@@ -239,7 +234,6 @@ class _SignupFormState extends State<SignupForm>
         .selectedAvatarPayload();
     context.read<SettingsCubit>().updateEndpointConfig(signupEndpointConfig);
     widget.onSubmitStart?.call();
-    final effectiveRememberMe = _passwordWasSkipped ? true : rememberMe;
     context.read<AuthenticationCubit>().signup(
       endpointConfigOverride: signupEndpointConfig,
       username: _jidTextController.value.text,
@@ -247,8 +241,7 @@ class _SignupFormState extends State<SignupForm>
       confirmPassword: _password2TextController.value.text,
       captchaID: captchaId,
       captcha: _captchaTextController.value.text,
-      rememberMe: effectiveRememberMe,
-      passwordWasSkipped: _passwordWasSkipped,
+      rememberMe: rememberMe,
       welcomeTitle: context.l10n.authSignupWelcomeTitle,
       welcomeBody: context.l10n.authSignupWelcomeMessage,
       avatar: avatarPayload,
@@ -511,35 +504,6 @@ class _SignupFormState extends State<SignupForm>
     _goToNextSignupStep(
       requestFocus: focusScope.focusedControlInTree == origin,
     );
-  }
-
-  Future<void> _handleSkipPasswordPressed(BuildContext context) async {
-    final approved = await confirm(
-      context,
-      title: context.l10n.signupSkipPasswordConfirmTitle,
-      message: context.l10n.signupSkipPasswordConfirmMessage,
-      confirmLabel: context.l10n.signupSkipPasswordConfirmAction,
-      cancelLabel: context.l10n.commonGoBack,
-      destructiveConfirm: true,
-    );
-    if (!context.mounted || approved != true) {
-      return;
-    }
-    final generatedPassword = generateRandomString(length: 32);
-    _passwordTextController.text = generatedPassword;
-    _password2TextController.text = generatedPassword;
-    setState(() {
-      _passwordWasSkipped = true;
-      rememberMe = true;
-      _acknowledgedPasswordRisk = null;
-      _breachCheckResult = null;
-      _lastBreachCheckedPassword = null;
-      _showPasswordRiskPrompt = false;
-      _showPasswordRiskError = false;
-      _passwordRiskResetTick++;
-    });
-    _rememberMeFieldKey.currentState?.didChange(true);
-    _goToNextSignupStep();
   }
 
   void _goToNextSignupStep({bool requestFocus = true}) {
@@ -1216,30 +1180,29 @@ class _SignupFormState extends State<SignupForm>
                                         busy: isBusy,
                                       ),
                                     ),
-                                    if (!_passwordWasSkipped)
-                                      Padding(
-                                        padding: fieldSpacing,
-                                        child: AxiCheckboxFormField(
-                                          key: _rememberMeFieldKey,
-                                          enabled: widget.enabled,
-                                          busy: isBusy,
-                                          initialValue: rememberMe,
-                                          inputLabel: Text(
-                                            context.l10n.authRememberMeLabel,
-                                            style: context.textTheme.supporting,
-                                          ),
-                                          onChanged: (value) async {
-                                            setState(() {
-                                              rememberMe = value;
-                                            });
-                                            await context
-                                                .read<AuthenticationCubit>()
-                                                .persistRememberMeChoice(
-                                                  rememberMe,
-                                                );
-                                          },
+                                    Padding(
+                                      padding: fieldSpacing,
+                                      child: AxiCheckboxFormField(
+                                        key: _rememberMeFieldKey,
+                                        enabled: widget.enabled,
+                                        busy: isBusy,
+                                        initialValue: rememberMe,
+                                        inputLabel: Text(
+                                          context.l10n.authRememberMeLabel,
+                                          style: context.textTheme.supporting,
                                         ),
+                                        onChanged: (value) async {
+                                          setState(() {
+                                            rememberMe = value;
+                                          });
+                                          await context
+                                              .read<AuthenticationCubit>()
+                                              .persistRememberMeChoice(
+                                                rememberMe,
+                                              );
+                                        },
                                       ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1291,17 +1254,6 @@ class _SignupFormState extends State<SignupForm>
                                       ? null
                                       : _goToPreviousSignupStep,
                                   child: Text(context.l10n.commonBack),
-                                ),
-                              if (showNextButton && isPasswordStep)
-                                AxiButton.secondary(
-                                  onPressed:
-                                      !formEnabled ||
-                                          isCheckingPwned ||
-                                          avatarState.processing
-                                      ? null
-                                      : () =>
-                                            _handleSkipPasswordPressed(context),
-                                  child: Text(context.l10n.signupSkipPassword),
                                 ),
                             ],
                           );

@@ -2567,24 +2567,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get signupContinue => 'Continuar';
 
   @override
-  String get signupSkipPassword => 'Omitir';
-
-  @override
-  String get signupSkipPasswordConfirmTitle =>
-      '¿Omitir configuración de contraseña?';
-
-  @override
-  String get signupSkipPasswordConfirmMessage =>
-      'Axichat creará una contraseña segura y la guardará solo en este dispositivo. No podrás iniciar sesión ni sincronizar esta cuenta en ningún otro dispositivo a menos que más tarde establezcas una contraseña que conozcas en Ajustes. Si pierdes este dispositivo o eliminas la app, perderás esta cuenta y todos los datos de forma permanente.';
-
-  @override
-  String get signupSkipPasswordConfirmAction => 'Omitir y continuar';
-
-  @override
-  String get signupDeviceOnlyRememberMeLocked =>
-      'Recordarme es obligatorio mientras se usa una contraseña gestionada por el dispositivo.';
-
-  @override
   String get signupProgressLabel => 'Progreso de registro';
 
   @override

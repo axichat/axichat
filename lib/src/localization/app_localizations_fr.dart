@@ -2580,24 +2580,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get signupContinue => 'Continuer';
 
   @override
-  String get signupSkipPassword => 'Ignorer';
-
-  @override
-  String get signupSkipPasswordConfirmTitle =>
-      'Ignorer la configuration du mot de passe ?';
-
-  @override
-  String get signupSkipPasswordConfirmMessage =>
-      'Axichat créera un mot de passe sécurisé et le conservera uniquement sur cet appareil. Vous ne pourrez pas vous connecter ni synchroniser ce compte sur un autre appareil, sauf si vous définissez plus tard un mot de passe connu dans les paramètres. Si vous perdez cet appareil ou supprimez l’application, vous perdrez définitivement ce compte et toutes ses données.';
-
-  @override
-  String get signupSkipPasswordConfirmAction => 'Ignorer et continuer';
-
-  @override
-  String get signupDeviceOnlyRememberMeLocked =>
-      'Mémoriser la connexion est obligatoire avec un mot de passe géré par l’appareil.';
-
-  @override
   String get signupProgressLabel => 'Progression de l’inscription';
 
   @override

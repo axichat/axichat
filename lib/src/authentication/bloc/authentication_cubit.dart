@@ -374,10 +374,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _attachXmppAntiAbuseSubscriptions(emailService);
     }
     if (_credentialStorageAvailable) {
-      Future<void>(() async {
-        await _restorePasswordSkippedMode();
-      });
-      unawaited(_purgeLegacySignupData());
+      if (state.allowsAuthenticatedOperations) {
+        unawaited(_restorePasswordSkippedMode());
+      }
+      _signupMigration = _migrateLegacySignupData();
     }
     if (kEnableDemoChats) unawaited(login());
   }
@@ -421,6 +421,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final CredentialStore _credentialStore;
   final LogoutBarrierStore _logoutBarrierStore;
   final bool _credentialStorageAvailable;
+  FutureOr<bool> _signupMigration = true;
   final XmppService _xmppService;
   final LinkedXmppAccountService? _linkedXmppAccountService;
   EmailService? _emailService;
@@ -1471,29 +1472,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
-  Future<void> _persistSkippedPasswordSecrets({
-    required bool passwordWasSkipped,
-    required String? rawPassword,
-  }) async {
-    if (!passwordWasSkipped) {
-      await _clearSkippedPasswordSecrets();
-      return;
-    }
-    if (rawPassword == null || rawPassword.isEmpty) {
-      await _clearSkippedPasswordSecrets();
-      return;
-    }
-    await _credentialStore.write(
-      key: passwordSkippedStorageKey,
-      value: true.toString(),
-    );
-    await _credentialStore.write(
-      key: skippedPasswordRawStorageKey,
-      value: rawPassword,
-    );
-    _passwordWasSkipped = true;
-  }
-
   Future<bool> _clearSkippedPasswordSecrets() async {
     var succeeded = true;
     if (!await _credentialStore.delete(key: passwordSkippedStorageKey)) {
@@ -1531,42 +1509,34 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<String?> _readStoredSkippedPasswordRaw() async {
-    final stored = await _credentialStore.read(
-      key: skippedPasswordRawStorageKey,
-    );
-    if (stored == null || stored.isEmpty) {
-      return null;
-    }
-    return stored;
-  }
-
   Future<String?> currentEmailPasswordForAccount(String accountJid) async {
-    final normalized =
-        normalizedAddressValue(accountJid) ?? accountJid.bareJid?.trim();
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-    final password = await _resolveDeviceOnlyPassword(jid: normalized);
-    if (password == null || password.isEmpty) {
-      return null;
-    }
-    return password;
+    final normalized = validatedAccountAddress(accountJid);
+    if (normalized == null) return null;
+    return _resolveDeviceOnlyPassword(jid: normalized);
   }
 
   Future<String?> _resolveDeviceOnlyPassword({required String jid}) async {
-    final skippedRaw = await _readStoredSkippedPasswordRaw();
-    if (skippedRaw != null) {
-      return skippedRaw;
+    if (!sameNormalizedAddressValue(_xmppService.myJid, jid)) return null;
+    if (passwordWasSkipped && !_hasPendingLogoutBarrier()) {
+      final owner = await _credentialStore.read(key: jidStorageKey);
+      if (sameNormalizedAddressValue(owner, jid)) {
+        final raw = await _credentialStore.read(
+          key: skippedPasswordRawStorageKey,
+        );
+        if (raw != null && raw.isNotEmpty) return raw;
+      }
     }
     final emailService = _emailService;
     if (emailService == null) {
       return null;
     }
-    String? fallback;
     try {
       final account = await emailService.currentAccount(jid);
-      fallback = account?.password;
+      if (account == null ||
+          !sameNormalizedAddressValue(account.address, jid)) {
+        return null;
+      }
+      return account.password.isEmpty ? null : account.password;
     } on Exception catch (error, stackTrace) {
       _log.warning(
         'Failed to resolve device-only password from email account',
@@ -1575,27 +1545,61 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return null;
     }
-    if (fallback == null || fallback.isEmpty) {
-      return null;
-    }
-    return fallback;
   }
+
+  Future<bool> _deleteAndConfirm(RegisteredCredentialKey key) async =>
+      await _credentialStore.delete(key: key) &&
+      await _credentialStore.readResult(key: key) is CredentialReadAbsent;
+
+  RegisteredCredentialKey _databaseCleanupKey(String jid) =>
+      CredentialStore.registerKey('database_cleanup_v1_${_normalizeJid(jid)}');
 
   Future<bool> _clearDatabaseSecrets(_UnregisterCleanupContext account) async {
     final prefix = account.databasePrefix;
-    final keys = {
-      if (prefix != null) databasePassphraseCredentialKey(prefix),
-      databasePrefixCredentialKey(account.jid),
-      databasePrefixCredentialKey(_normalizeJid(account.jid)),
+    if (prefix == null) {
+      await _clearPartialUnregisterJidIfMatches(account.jid);
+      return true;
+    }
+    final key = _databaseCleanupKey(account.jid);
+    final record = jsonEncode([account.jid, prefix]);
+    if (!await _storeAndConfirm(key, record)) return false;
+    return _finishDatabaseSecretCleanup(account.jid, record);
+  }
+
+  Future<bool> _finishDatabaseSecretCleanup(String jid, String record) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(record);
+    } on FormatException {
+      return false;
+    }
+    if (decoded is! List || decoded.length != 2) return false;
+    final owner = decoded.first;
+    final prefix = decoded.last;
+    if (owner is! String ||
+        prefix is! String ||
+        validatedAccountAddress(owner) != owner ||
+        !sameNormalizedAddressValue(owner, jid) ||
+        tryNormalizeAppOwnedPathSegment(prefix) != prefix) {
+      return false;
+    }
+    final mappings = {
+      databasePrefixCredentialKey(owner),
+      databasePrefixCredentialKey(_normalizeJid(owner)),
+      databasePrefixCredentialKey(jid),
     };
-    for (final key in keys) {
-      if (!await _credentialStore.delete(key: key) ||
-          await _credentialStore.readResult(key: key)
-              is! CredentialReadAbsent) {
+    for (final key in mappings) {
+      final mapping = await _credentialStore.readResult(key: key);
+      if (mapping is CredentialReadFailure ||
+          mapping is CredentialReadValue && mapping.value != prefix) {
         return false;
       }
     }
-    return true;
+    for (final key in {...mappings, databasePassphraseCredentialKey(prefix)}) {
+      if (!await _deleteAndConfirm(key)) return false;
+    }
+    await _clearPartialUnregisterJidIfMatches(owner);
+    return _deleteAndConfirm(_databaseCleanupKey(owner));
   }
 
   Future<void> _clearStoredSmtpCredentials(
@@ -2572,6 +2576,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _foregroundListener = null;
     }
     await _foregroundRuntimeController?.refreshAfterSessionEnd();
+    if (_signupMigration case Future<bool> pending) await pending;
     await _credentialStore.close();
     await _emailService?.shutdown();
     _ownedHttpClient?.close();
@@ -2761,7 +2766,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? username,
     String? password,
     bool rememberMe = true,
-    bool passwordWasSkipped = false,
     bool requireEmailProvisioned = false,
     provisioning.EmailProvisioningCredentials? emailCredentials,
     AvatarUploadPayload? pendingAvatar,
@@ -2786,7 +2790,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         username: username,
         password: password,
         rememberMe: rememberMe,
-        passwordWasSkipped: passwordWasSkipped,
         requireEmailProvisioned: requireEmailProvisioned,
         emailCredentials: emailCredentials,
         pendingAvatar: pendingAvatar,
@@ -2878,7 +2881,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? username,
     String? password,
     bool rememberMe = true,
-    bool passwordWasSkipped = false,
     bool requireEmailProvisioned = false,
     provisioning.EmailProvisioningCredentials? emailCredentials,
     AvatarUploadPayload? pendingAvatar,
@@ -2925,7 +2927,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         username: username,
         password: password,
         rememberMe: rememberMe,
-        passwordWasSkipped: passwordWasSkipped,
         requireEmailProvisioned: requireEmailProvisioned,
         emailCredentials: emailCredentials,
         pendingAvatar: pendingAvatar,
@@ -2996,7 +2997,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? username,
     String? password,
     bool rememberMe = true,
-    bool passwordWasSkipped = false,
     bool requireEmailProvisioned = false,
     provisioning.EmailProvisioningCredentials? emailCredentials,
     AvatarUploadPayload? pendingAvatar,
@@ -3146,25 +3146,38 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     late final String accountJid;
     late final String provisioningPasswordCandidate;
     bool passwordPreHashed = false;
-    var effectivePasswordWasSkipped = passwordWasSkipped;
-    String? skippedPasswordRaw = passwordWasSkipped ? password : null;
     if (usingStoredCredentials) {
       final loginFromStore = storedLogin;
       accountJid = loginFromStore.jid!;
       provisioningPasswordCandidate = loginFromStore.password!;
-      effectivePasswordWasSkipped = await loadPasswordWasSkippedChoice();
-      skippedPasswordRaw = await _readStoredSkippedPasswordRaw();
+      await loadPasswordWasSkippedChoice();
       passwordPreHashed = loginFromStore.passwordPreHashed!;
     } else {
       accountJid = '$username@${config.domain}';
       provisioningPasswordCandidate = password!;
-      if (effectivePasswordWasSkipped && skippedPasswordRaw == null) {
-        skippedPasswordRaw = provisioningPasswordCandidate;
-      }
     }
 
     attempt.bindPrincipal(accountJid);
     attempt.throwIfCancelled();
+    if (isAxiImAccountAddress(accountJid)) {
+      final cleanup = await _credentialStore.readResult(
+        key: _databaseCleanupKey(accountJid),
+      );
+      if (cleanup is CredentialReadFailure) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+          config: currentConfig,
+        );
+      }
+      if (cleanup is CredentialReadValue &&
+          (usingStoredCredentials ||
+              !await _finishDatabaseSecretCleanup(accountJid, cleanup.value))) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          config: currentConfig,
+        );
+      }
+    }
     final completionAccess = attempt.backgroundOnly
         ? PrincipalSessionAccess.backgroundOnly
         : restoreOffline
@@ -3205,8 +3218,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
 
-    RegisteredCredentialKey? interruptedSignup;
     if (!fromSignup && !isAxiImAccountAddress(accountJid)) {
+      if (!await _ensureSignupMigration() && smtpEnabled) {
+        return AuthenticationFailure(
+          const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+          config: config,
+        );
+      }
       final key = _signupVerificationKey(accountJid);
       switch (await _credentialStore.readResult(key: key)) {
         case CredentialReadAbsent():
@@ -3217,19 +3235,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             config: config,
           );
         case CredentialReadValue(:final value):
+          if (value == _legacySignup && !smtpEnabled) break;
           if (usingStoredCredentials ||
               !xmppEnabled ||
               !smtpEnabled ||
-              value != _signupServers(config)) {
+              (value != _legacySignup && value != _signupServers(config))) {
             return AuthenticationFailure(
               const AuthKeyMessage(AuthMessageKey.signupContactAdmin),
               config: config,
             );
           }
-          interruptedSignup = key;
+          attempt.signupVerification = key;
       }
     }
 
+    final interruptedSignup = attempt.signupVerification;
     final String? fallbackEmailPassword = passwordPreHashed
         ? null
         : provisioningPasswordCandidate;
@@ -3261,7 +3281,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           !restoreOffline && (!xmppEnabled || interruptedSignup != null);
       if (requireMailAuthentication && emailService == null) {
         return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
+          attempt.mailFailure(AuthMessageKey.emailSetupFailed),
           config: currentConfig,
         );
       }
@@ -3364,8 +3384,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               rememberMe: rememberMe,
               password: effectivePassword,
               passwordPreHashed: passwordPreHashed,
-              passwordWasSkipped: effectivePasswordWasSkipped,
-              skippedPasswordRaw: skippedPasswordRaw,
               emailPassword: emailPassword,
               emailCredentials: emailCredentials,
               enforceEmailProvisioning: enforceEmailProvisioning,
@@ -3432,8 +3450,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               rememberMe: rememberMe,
               password: effectivePassword,
               passwordPreHashed: passwordPreHashed,
-              passwordWasSkipped: effectivePasswordWasSkipped,
-              skippedPasswordRaw: skippedPasswordRaw,
               emailPassword: emailPassword,
               emailCredentials: emailCredentials,
               enforceEmailProvisioning: enforceEmailProvisioning,
@@ -3500,7 +3516,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         final completedState = await _finalizeAuthentication(
           attempt: attempt,
           sessionAccess: completionAccess,
-          usingStoredCredentials: usingStoredCredentials,
+          loginToReplace: usingStoredCredentials ? null : storedLogin,
           config: config,
           jid: accountJid,
           rememberMe: rememberMe,
@@ -3509,8 +3525,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               !usingStoredCredentials && !wasAuthenticated,
           password: effectivePassword,
           passwordPreHashed: passwordPreHashed,
-          passwordWasSkipped: effectivePasswordWasSkipped,
-          skippedPasswordRaw: skippedPasswordRaw,
           pendingAvatar: pendingAvatar,
           signupWelcomeTitle: signupWelcomeTitle,
           signupWelcomeBody: signupWelcomeBody,
@@ -3593,7 +3607,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           mode: emailProvisioningMode,
           emailReconnectGeneration: emailReconnectGeneration,
         );
-        if (!status.shouldAbort &&
+        if (requireMailAuthentication &&
+            status == _ProvisioningStatus.pendingRecoverable) {
+          return _ProvisioningStatus.blockedTransient;
+        }
+        if (status == _ProvisioningStatus.ready &&
             requireMailAuthentication &&
             emailService != null) {
           await emailService.authenticateCurrentSession(
@@ -3605,6 +3623,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return status;
       }
 
+      AuthenticationFailure mailSetupFailure([
+        AuthMessageKey message = AuthMessageKey.emailSetupFailed,
+      ]) => AuthenticationFailure(
+        attempt.mailFailure(message),
+        config: currentConfig,
+      );
+
       final _ProvisioningStatus provisioningStatus;
       try {
         provisioningStatus = await _awaitOwnedAuthentication(
@@ -3612,23 +3637,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           provisioningWork,
         );
       } on TimeoutException {
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.connectionUnavailable),
-          config: currentConfig,
-        );
+        return mailSetupFailure(AuthMessageKey.connectionUnavailable);
       } on DeltaAuthException {
         if (usingStoredCredentials) {
           await _suppressStoredAutologin();
         }
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.emailAuthFailed),
-          config: currentConfig,
-        );
+        return mailSetupFailure(AuthMessageKey.emailAuthFailed);
+      } on EmailServiceMissingRecipientMetadataException {
+        return mailSetupFailure();
+      } on ExternalEmailAccountFailure {
+        return mailSetupFailure();
       } on EmailProvisioningException {
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
-          config: currentConfig,
-        );
+        return mailSetupFailure();
       }
       if (provisioningStatus.shouldAbort) {
         if (usingStoredCredentials &&
@@ -3638,6 +3658,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
         _log.warning('Email provisioning failed; aborting authentication.');
         await _xmppService.disconnect();
+        if (interruptedSignup != null) return mailSetupFailure();
         return AuthenticationFailure(
           _lastEmailProvisioningError != null
               ? AuthKeyMessage(
@@ -3659,7 +3680,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         if (!sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
           throw const BackgroundRestoreCancelled();
         }
-        if (!await _credentialStore.delete(key: interruptedSignup)) {
+        if (!await _deleteAndConfirm(interruptedSignup)) {
           return AuthenticationFailure(
             const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
             config: config,
@@ -3794,10 +3815,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String databasePrefix,
     required String databasePassphrase,
     required bool rememberMe,
-    required bool passwordWasSkipped,
     required bool enforceEmailProvisioning,
     required bool passwordPreHashed,
-    required String? skippedPasswordRaw,
     required AvatarUploadPayload? pendingAvatar,
     String? password,
     String? emailPassword,
@@ -3851,15 +3870,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       completedState: await _finalizeAuthentication(
         attempt: attempt,
         sessionAccess: sessionAccess,
-        usingStoredCredentials: true,
+        loginToReplace: null,
         config: config,
         jid: jid,
         rememberMe: rememberMe,
         reportRememberMePersistenceFailure: false,
         password: password,
         passwordPreHashed: passwordPreHashed,
-        passwordWasSkipped: passwordWasSkipped,
-        skippedPasswordRaw: skippedPasswordRaw,
         pendingAvatar: pendingAvatar,
       ),
       result: _ResumeResult.resumed,
@@ -4002,7 +4019,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         if (state is AuthenticationInProgress &&
             active != null &&
             active.principalJid == jid) {
-          active.reject(const AuthKeyMessage(AuthMessageKey.emailAuthFailed));
+          active.reject(active.mailFailure(AuthMessageKey.emailAuthFailed));
           throw const BackgroundRestoreCancelled();
         }
         await _endAuthenticationSession(
@@ -4099,7 +4116,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<AuthenticationComplete> _finalizeAuthentication({
     required _AuthenticationAttempt attempt,
     required PrincipalSessionAccess sessionAccess,
-    required bool usingStoredCredentials,
+    required _StoredLoginCredentials? loginToReplace,
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
@@ -4107,8 +4124,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool reportRememberMePersistenceFailure,
     required String? password,
     required bool passwordPreHashed,
-    required bool passwordWasSkipped,
-    required String? skippedPasswordRaw,
     required AvatarUploadPayload? pendingAvatar,
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
@@ -4149,15 +4164,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       throw const BackgroundRestoreCancelled();
     }
     final loginSecretsPersisted =
-        usingStoredCredentials ||
+        loginToReplace == null ||
         await _persistLoginSecrets(
+          previous: loginToReplace,
           config: config,
           jid: jid,
           rememberMe: rememberMe,
           password: password,
           passwordPreHashed: passwordPreHashed,
-          passwordWasSkipped: passwordWasSkipped,
-          skippedPasswordRaw: skippedPasswordRaw,
         );
     if (!loginSecretsPersisted && !_hasPendingLogoutBarrier()) {
       await _persistPendingLogoutBarrierBestEffort();
@@ -4175,7 +4189,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         : null;
     attempt.throwIfCancelled();
     await _completeAuthTransaction();
-    if (!usingStoredCredentials && loginSecretsPersisted) {
+    if (loginToReplace != null && loginSecretsPersisted) {
       try {
         if (!await _clearPendingLogoutBarrier()) {
           _log.warning(
@@ -4329,13 +4343,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<bool> _persistLoginSecrets({
+    required _StoredLoginCredentials previous,
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
     required String? password,
     required bool passwordPreHashed,
-    required bool passwordWasSkipped,
-    required String? skippedPasswordRaw,
   }) async {
     if (!rememberMe) {
       var finalized = await _credentialStore.write(
@@ -4359,8 +4372,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           rememberMeResult is CredentialReadValue &&
           rememberMeResult.value == false.toString();
     }
-    if (!await _credentialStore.write(key: jidStorageKey, value: jid) ||
-        await _credentialStore.read(key: jidStorageKey) != jid) {
+    if (!await _clearSkippedPasswordSecrets()) return false;
+    if (previous.jid != jid && !await _clearStoredPassword()) return false;
+    if (!await _credentialStore.write(key: jidStorageKey, value: jid)) {
+      if (previous.hasUsableCredentials &&
+          previous.jid != jid &&
+          await _credentialStore.read(key: jidStorageKey) == previous.jid) {
+        await _persistPasswordCredentials(
+          password: previous.password,
+          passwordPreHashed: previous.passwordPreHashed!,
+        );
+      }
+      return false;
+    }
+    if (await _credentialStore.read(key: jidStorageKey) != jid) {
+      await _suppressStoredAutologin();
       return false;
     }
     var loginSecretsPersisted = true;
@@ -4372,17 +4398,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       password: password,
       passwordPreHashed: passwordPreHashed,
     );
-    await _persistSkippedPasswordSecrets(
-      passwordWasSkipped: passwordWasSkipped,
-      rawPassword: skippedPasswordRaw,
-    );
     await persistRememberMeChoice(true);
     final storedValuesMatch = await _storedCoreLoginSecretsMatch(
       jid: jid,
       password: password,
       passwordPreHashed: passwordPreHashed,
-      passwordWasSkipped: passwordWasSkipped,
-      skippedPasswordRaw: skippedPasswordRaw,
     );
     if (!storedValuesMatch) {
       await _suppressStoredLoginFor(jid);
@@ -4394,21 +4414,29 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return loginSecretsPersisted;
   }
 
+  Future<bool> _storeAndConfirm(
+    RegisteredCredentialKey key,
+    String value,
+  ) async =>
+      await _credentialStore.write(key: key, value: value) &&
+      await _credentialStore.read(key: key) == value;
+
   Future<bool> _persistDatabaseSecrets({
     required String jid,
     required String prefix,
     required String? newPassphrase,
   }) async {
-    Future<bool> store(RegisteredCredentialKey key, String value) async {
-      if (!await _credentialStore.write(key: key, value: value)) return false;
-      return await _credentialStore.read(key: key) == value;
-    }
-
     if (newPassphrase != null &&
-        !await store(databasePassphraseCredentialKey(prefix), newPassphrase)) {
+        !await _storeAndConfirm(
+          databasePassphraseCredentialKey(prefix),
+          newPassphrase,
+        )) {
       return false;
     }
-    return store(databasePrefixCredentialKey(_normalizeJid(jid)), prefix);
+    return _storeAndConfirm(
+      databasePrefixCredentialKey(_normalizeJid(jid)),
+      prefix,
+    );
   }
 
   Future<void> _persistPasswordCredentials({
@@ -4430,8 +4458,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String jid,
     required String? password,
     required bool passwordPreHashed,
-    required bool passwordWasSkipped,
-    required String? skippedPasswordRaw,
   }) async {
     if (password == null || password.isEmpty) {
       return false;
@@ -4441,16 +4467,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _credentialStore.read(key: jidStorageKey),
       _credentialStore.read(key: passwordStorageKey),
       _credentialStore.read(key: passwordPreHashedStorageKey),
-      _credentialStore.read(key: passwordSkippedStorageKey),
-      _credentialStore.read(key: skippedPasswordRawStorageKey),
     ]);
     final expectedValues = <String?>[
       true.toString(),
       jid,
       password,
       passwordPreHashed.toString(),
-      passwordWasSkipped ? true.toString() : null,
-      passwordWasSkipped ? skippedPasswordRaw : null,
     ];
     return listEquals(storedValues, expectedValues);
   }
@@ -4493,7 +4515,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (state is AuthenticationInProgress &&
         active != null &&
         sameNormalizedAddressValue(active.principalJid, failure.accountJid)) {
-      active.reject(const AuthKeyMessage(AuthMessageKey.emailAuthFailed));
+      active.reject(active.mailFailure(AuthMessageKey.emailAuthFailed));
       return;
     }
     await _endAuthenticationSession(
@@ -4527,7 +4549,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String captchaID,
     required String captcha,
     required bool rememberMe,
-    required bool passwordWasSkipped,
     required String welcomeTitle,
     required String welcomeBody,
     AvatarUploadPayload? avatar,
@@ -4543,7 +4564,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         captchaID: captchaID,
         captcha: captcha,
         rememberMe: rememberMe,
-        passwordWasSkipped: passwordWasSkipped,
         welcomeTitle: welcomeTitle,
         welcomeBody: welcomeBody,
         avatar: avatar,
@@ -4561,7 +4581,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String captchaID,
     required String captcha,
     required bool rememberMe,
-    required bool passwordWasSkipped,
     required String welcomeTitle,
     required String welcomeBody,
     AvatarUploadPayload? avatar,
@@ -4654,21 +4673,29 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final host = config.domain;
     final jid = '$username@$host';
     attempt.bindPrincipal(jid);
+    if (!await _ensureSignupMigration() && config.smtpEnabled) {
+      _emitSubmissionFailure(
+        const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+        config: config,
+        fromSignup: true,
+      );
+      return;
+    }
     final key = _signupVerificationKey(jid);
     final previous = await _credentialStore.readResult(key: key);
+    final servers = config.smtpEnabled ? _signupServers(config) : null;
     const contactAdmin = AuthKeyMessage(AuthMessageKey.signupContactAdmin);
     if (previous is CredentialReadValue &&
-        (!config.smtpEnabled || previous.value != _signupServers(config))) {
+        previous.value != _legacySignup &&
+        previous.value != servers) {
       _emit(const AuthenticationSignupFailure(contactAdmin), config: config);
       return;
     }
+    final changesMarker =
+        servers != null &&
+        (previous is! CredentialReadValue || previous.value != servers);
     if (previous is CredentialReadFailure ||
-        config.smtpEnabled &&
-            previous is CredentialReadAbsent &&
-            !await _credentialStore.write(
-              key: key,
-              value: _signupServers(config),
-            )) {
+        changesMarker && !await _storeAndConfirm(key, servers)) {
       _emitSubmissionFailure(
         const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
         config: config,
@@ -4700,10 +4727,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           .timeout(_authRequestTimeout);
       if (response.statusCode != 200 && response.statusCode != 201) {
         final rejected = _registrationRejected(response.statusCode);
-        if (config.smtpEnabled &&
-            rejected &&
-            previous is CredentialReadAbsent) {
-          await _credentialStore.delete(key: key);
+        if (rejected && changesMarker) {
+          final restored = previous is CredentialReadValue
+              ? await _storeAndConfirm(key, previous.value)
+              : await _deleteAndConfirm(key);
+          if (!restored) {
+            _emitSubmissionFailure(
+              const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+              config: config,
+              fromSignup: true,
+            );
+            return;
+          }
         }
         _emit(
           AuthenticationSignupFailure(
@@ -4766,7 +4801,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         username: username,
         password: password,
         rememberMe: rememberMe,
-        passwordWasSkipped: passwordWasSkipped,
         requireEmailProvisioned: true,
         emailCredentials: emailProvisioningCredentials,
         pendingAvatar: avatar,
@@ -5328,7 +5362,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       failCleanup();
       return;
     }
-    await _clearPartialUnregisterJidIfMatches(cleanupContext.jid);
     _emailService?.clearSessionCredentials();
     _emit(const AuthenticationNone());
   }
@@ -6104,9 +6137,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<void> _purgeLegacySignupData() async {
+  static const _legacySignup = 'legacy';
+
+  Future<bool> _ensureSignupMigration() async {
+    if (_signupMigration == false) {
+      _signupMigration = _migrateLegacySignupData();
+    }
+    return _signupMigration;
+  }
+
+  Future<bool> _migrateLegacySignupData() async {
     for (final key in const [
-      'pending_signup_rollbacks',
       'completed_signup_accounts_v1',
       'signup_draft_v1',
       'signup_draft_last_closed_at',
@@ -6117,6 +6158,41 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         _log.warning('Failed to remove legacy signup data.');
       }
     }
+    final migrated = await _migratePendingSignups();
+    _signupMigration = migrated;
+    return migrated;
+  }
+
+  Future<bool> _migratePendingSignups() async {
+    final queue = CredentialStore.registerKey('pending_signup_rollbacks');
+    final pending = await _credentialStore.readResult(key: queue);
+    if (pending is! CredentialReadValue) return pending is CredentialReadAbsent;
+    final Object? records;
+    try {
+      records = jsonDecode(pending.value);
+    } on FormatException {
+      return _deleteAndConfirm(queue);
+    }
+    if (records is! List) return _deleteAndConfirm(queue);
+    for (final record in records) {
+      if (record case {
+        'username': final String username,
+        'host': final String host,
+      }) {
+        final jid = validatedAccountAddress(
+          _normalizeSignupKey(username, host),
+        );
+        if (jid == null || isAxiImAccountAddress(jid)) continue;
+        final key = _signupVerificationKey(jid);
+        final marker = await _credentialStore.readResult(key: key);
+        if (marker is CredentialReadFailure ||
+            marker is CredentialReadAbsent &&
+                !await _storeAndConfirm(key, _legacySignup)) {
+          return false;
+        }
+      }
+    }
+    return _deleteAndConfirm(queue);
   }
 
   String _normalizeJid(String jid) {
@@ -6330,9 +6406,14 @@ final class _AuthenticationAttempt {
   final cancelled = Completer<void>();
   final _budget = Stopwatch();
   String? principalJid;
+  RegisteredCredentialKey? signupVerification;
   AuthMessage? rejection;
   bool ownsPrincipalSession = false;
   Future<void>? nativeCleanup;
+
+  AuthKeyMessage mailFailure(AuthMessageKey key) => AuthKeyMessage(
+    signupVerification == null ? key : AuthMessageKey.signupContactAdmin,
+  );
 
   void bindPrincipal(String value) {
     if (validatedAccountAddress(value) != value ||

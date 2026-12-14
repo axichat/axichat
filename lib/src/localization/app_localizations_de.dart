@@ -2572,24 +2572,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get signupContinue => 'Weiter';
 
   @override
-  String get signupSkipPassword => 'Passwort überspringen';
-
-  @override
-  String get signupSkipPasswordConfirmTitle =>
-      'Passwort-Einrichtung überspringen?';
-
-  @override
-  String get signupSkipPasswordConfirmMessage =>
-      'Axichat erstellt ein sicheres Passwort und speichert es nur auf diesem Gerät. Du kannst dieses Konto auf keinem anderen Gerät anmelden oder synchronisieren, solange du später in den Einstellungen kein eigenes Passwort setzt. Wenn du dieses Gerät verlierst oder die App löschst, verlierst du dieses Konto und alle Daten dauerhaft.';
-
-  @override
-  String get signupSkipPasswordConfirmAction => 'Überspringen und fortfahren';
-
-  @override
-  String get signupDeviceOnlyRememberMeLocked =>
-      'Bei einem geräteverwalteten Passwort muss „Angemeldet bleiben“ aktiviert sein.';
-
-  @override
   String get signupProgressLabel => 'Registrierungsfortschritt';
 
   @override
