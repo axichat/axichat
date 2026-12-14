@@ -26,6 +26,7 @@ class UnknownSendersPage extends StatelessWidget {
     builder: (context, state) => _UnknownSendersSearchSync(
       search: state.stateFor(HomeTab.unknownSenders),
       searching: state.active,
+      selected: state.activeTab == HomeTab.unknownSenders,
       child: BlocBuilder<ChatsCubit, ChatsState>(
         builder: (context, state) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,10 +91,12 @@ class _UnknownSendersSearchSync extends StatefulWidget {
   const _UnknownSendersSearchSync({
     required this.search,
     required this.searching,
+    required this.selected,
     required this.child,
   });
   final TabSearchState search;
   final bool searching;
+  final bool selected;
   final Widget child;
 
   @override
@@ -124,7 +127,10 @@ class _UnknownSendersSearchSyncState extends State<_UnknownSendersSearchSync> {
   );
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => AxiRouteVisibility(
+    current: widget.selected && AxiRouteVisibility.isCurrentOf(context),
+    child: widget.child,
+  );
 }
 
 enum _RequestRowAction { open, accept, contact, block }
@@ -146,6 +152,28 @@ class _MessageRequestRow extends StatefulWidget {
 class _MessageRequestRowState extends State<_MessageRequestRow> {
   final AxiPopoverController _menu = AxiPopoverController();
   _RequestRowAction? _pending;
+  VoidCallback? _releasePreview;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled &&
+        AxiRouteVisibility.isCurrentOf(context)) {
+      _releasePreview ??= context.read<RequestPreviewsCubit>().watchPreview(
+        widget.chat.chatId,
+      );
+    } else {
+      _releasePreview?.call();
+      _releasePreview = null;
+    }
+  }
+
+  @override
+  void deactivate() {
+    _releasePreview?.call();
+    _releasePreview = null;
+    super.deactivate();
+  }
 
   @override
   void dispose() {
@@ -191,6 +219,9 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   Widget build(BuildContext context) {
     final blocking = context.watch<BlocklistCubit>().state;
     final title = widget.chat.localizedDisplayName(context.l10n);
+    final preview = context.select<RequestPreviewsCubit, ChatMessagePreview?>(
+      (cubit) => cubit.state[widget.chat.chatId],
+    );
     final entry = blocking.entryForConversation(widget.chat);
     final restriction = entry != null
         ? entry.chatManagementReason(context.l10n) ??
@@ -217,7 +248,10 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
         timestamp: widget.chat.latestMessage == null
             ? null
             : context.compactTimestamp(widget.chat.latestMessage!.timestamp),
-        preview: widget.chat.subtitlePreview(context.l10n),
+        preview: preview?.subtitle(context.l10n),
+        previewPending:
+            widget.chat.latestMessage != null &&
+            (preview == null || preview.needsTemporaryPreview),
         actions: Row(
           children: [
             Expanded(

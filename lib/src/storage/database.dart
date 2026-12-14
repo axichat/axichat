@@ -1443,12 +1443,15 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Stream<List<Chat>> watchMessageRequests({
-    bool includePreviews = true,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   });
+
+  Stream<Map<String, ChatMessagePreview>> watchRequestPreviews(
+    Stream<Set<String>> chatIds,
+  );
 
   Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -11922,17 +11925,20 @@ ORDER BY pinned_at DESC, message_reference_id DESC
 
   @override
   Stream<List<Chat>> watchMessageRequests({
-    bool includePreviews = true,
     required UnknownSenderPolicy unknownSenderPolicy,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
   }) => chatsAccessor.watchMessageRequests(
-    includePreviews: includePreviews,
     unknownSenderPolicy: unknownSenderPolicy,
     ownedSenderAddresses: ownedSenderAddresses,
     requestPlacements: requestPlacements,
   );
+
+  @override
+  Stream<Map<String, ChatMessagePreview>> watchRequestPreviews(
+    Stream<Set<String>> chatIds,
+  ) => chatsAccessor.watchRequestPreviews(chatIds);
 
   @override
   Stream<ChatUnreadCounts> watchChatUnreadCounts({

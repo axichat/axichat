@@ -1602,12 +1602,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         }),
   );
 
-  Stream<List<Chat>> messageRequestsStream({bool includePreviews = true}) =>
+  Stream<List<Chat>> messageRequestsStream() =>
       _chatListQueryInputs().switchMap(
         (input) =>
             createSingleItemStream<List<Chat>, XmppDatabase>(
               watchFunction: (db) async => db.watchMessageRequests(
-                includePreviews: includePreviews,
                 unknownSenderPolicy: input.policy,
                 ownedSenderAddresses: input.ownedSenderAddresses,
                 requestPlacements: input.placements,
@@ -1623,6 +1622,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
               ),
             ),
       );
+
+  Stream<Map<String, ChatMessagePreview>> requestPreviewsStream(
+    Stream<Set<String>> chatIds,
+  ) => createSingleItemStream<Map<String, ChatMessagePreview>, XmppDatabase>(
+    watchFunction: (db) async => db.watchRequestPreviews(chatIds),
+  );
 
   Stream<ChatUnreadCounts> chatUnreadCountsStream() =>
       _chatListQueryInputs().switchMap(

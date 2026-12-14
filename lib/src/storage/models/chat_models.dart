@@ -1560,7 +1560,11 @@ class ChatMessagePreview extends Equatable {
     this.pendingSource,
   ]);
 
-  final ({String chatId, String stanzaId})? pendingSource;
+  final ({({String chatId, String stanzaId}) id, bool hasAttachment})?
+  pendingSource;
+
+  bool get needsTemporaryPreview =>
+      pendingSource != null && subject.isEmpty && body.isEmpty;
 
   const ChatMessagePreview.activityOnly(DateTime timestamp)
     : this._(
@@ -1575,6 +1579,7 @@ class ChatMessagePreview extends Equatable {
 
   factory ChatMessagePreview.pendingEmail({
     required ({String chatId, String stanzaId}) id,
+    required bool hasAttachment,
     required DateTime timestamp,
     required String? subject,
     required String? body,
@@ -1596,7 +1601,7 @@ class ChatMessagePreview extends Equatable {
       title.isNotEmpty && plain.isNotEmpty
           ? (subject: subject, body: plain, original: null)
           : null,
-      title.isEmpty && plain.trim().isEmpty ? id : null,
+      (id: id, hasAttachment: hasAttachment),
     );
   }
 

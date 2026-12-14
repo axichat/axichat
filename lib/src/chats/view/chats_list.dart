@@ -20,6 +20,7 @@ import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
 import 'package:axichat/src/contacts/view/contacts_list.dart';
@@ -35,6 +36,7 @@ import 'package:axichat/src/home/view/home_screen.dart' show HomeDetailScope;
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, LogicalKeyboardKey, PlatformException;
@@ -575,6 +577,33 @@ class _FavoriteChatIndicator extends StatelessWidget {
   );
 }
 
+class _ReviewSubtitleSlot extends SingleChildRenderObjectWidget {
+  const _ReviewSubtitleSlot({required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderReviewSubtitleSlot();
+}
+
+class _RenderReviewSubtitleSlot extends RenderProxyBox {
+  double _height = 0;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => child == null
+      ? constraints.constrain(Size(0, _height))
+      : super.computeDryLayout(constraints);
+
+  @override
+  void performLayout() {
+    if (child == null) {
+      size = constraints.constrain(Size(0, _height));
+      return;
+    }
+    super.performLayout();
+    _height = size.height;
+  }
+}
+
 class ChatReviewTile extends StatelessWidget {
   const ChatReviewTile({
     super.key,
@@ -587,6 +616,7 @@ class ChatReviewTile extends StatelessWidget {
     required this.timestamp,
     required this.unreadCount,
     required this.preview,
+    this.previewPending = false,
     this.address,
     this.sourceLabel,
     this.actions,
@@ -601,6 +631,7 @@ class ChatReviewTile extends StatelessWidget {
   final String? timestamp;
   final int unreadCount;
   final ({String subject, String body})? preview;
+  final bool previewPending;
   final String? address;
   final String? sourceLabel;
   final Widget? actions;
@@ -676,8 +707,12 @@ class ChatReviewTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (preview case final content?)
-                _ChatSubtitlePreview(preview: content, maxLines: 2),
+              if (previewPending || preview != null)
+                _ReviewSubtitleSlot(
+                  child: preview == null
+                      ? null
+                      : _ChatSubtitlePreview(preview: preview!, maxLines: 2),
+                ),
               AxiAdaptiveRow(
                 leading: switch ((sourceLabel, account)) {
                   (final source?, final address?) => Text(
