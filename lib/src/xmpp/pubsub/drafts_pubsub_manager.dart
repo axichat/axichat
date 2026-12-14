@@ -1579,6 +1579,11 @@ enum DraftReplicaPublishStatus {
   serverRejected,
 }
 
+final class DraftHistoryClearedEvent extends mox.XmppEvent {
+  DraftHistoryClearedEvent(this.account);
+  final String account;
+}
+
 final class DraftItemUpdatedEvent extends mox.XmppEvent {
   DraftItemUpdatedEvent(this.account, this.item);
   final String account;
@@ -1980,6 +1985,16 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       DraftItemUpdatedEvent(
         getAttributes().getConnectionSettings().jid.toBare().toString(),
         payload,
+      ),
+    );
+  }
+
+  @override
+  void onHistoryCleared() {
+    _confirmedRevisions.clear();
+    getAttributes().sendEvent(
+      DraftHistoryClearedEvent(
+        getAttributes().getConnectionSettings().jid.toBare().toString(),
       ),
     );
   }

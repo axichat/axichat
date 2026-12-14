@@ -304,6 +304,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         }
         values.clear();
         handled.clear();
+      } else if (error is UnsupportedItemPaging) {
+        position.supportsCursors = false;
       } else if (error is mox.ItemNotFoundError ||
           error is mox.MalformedResponseError) {
         if (older) position.finishedPayloads = true;
@@ -1512,8 +1514,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
   }
 
+  void onHistoryCleared() {}
+
   void _clearCache() {
-    resetHistory();
+    final epoch = _position?.epoch;
+    if (epoch != null) _position = _PubSubPagePosition(epoch);
+    onHistoryCleared();
     invalidateCoverage();
     if (cache.isEmpty) {
       return;

@@ -1995,6 +1995,16 @@ class PubSubManager extends mox.PubSubManager {
           );
     if (response == null) return moxlib.Result(mox.UnknownPubSubError());
     if (response.attributes['type'] != _iqResult) {
+      if (pageRequest != null &&
+          response
+                  .firstTag('error')
+                  ?.firstTag(
+                    'feature-not-implemented',
+                    xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas',
+                  ) !=
+              null) {
+        return moxlib.Result(UnsupportedItemPaging());
+      }
       return moxlib.Result(mox.getPubSubError(response));
     }
     final pubsub = response.firstTag(_pubsubTag, xmlns: mox.pubsubXmlns);
@@ -2447,6 +2457,11 @@ final class _SubscribeAttempt {
   final result =
       Completer<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>>();
   Map<String?, mox.SubscriptionInfo>? events;
+}
+
+final class UnsupportedItemPaging extends mox.PubSubError {
+  @override
+  String get message => 'The service does not support item paging.';
 }
 
 final class PubSubNodeFullError extends mox.PubSubError {

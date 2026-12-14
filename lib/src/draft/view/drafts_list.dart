@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
@@ -41,6 +42,13 @@ class _DraftsListState extends State<DraftsList> {
 
   DraftSearchSnapshot? _remoteSearch;
   bool _active = false;
+  int _viewGeneration = 0;
+
+  void _leaveView() {
+    _viewGeneration++;
+    _remoteSearch = null;
+    if (_olderStatus != _OlderDraftsStatus.loading) _olderStatus = null;
+  }
 
   Future<void> _loadOlder(
     DraftSearchSnapshot search, {
@@ -55,15 +63,18 @@ class _DraftsListState extends State<DraftsList> {
       _olderStatus = _OlderDraftsStatus.loading;
       if (search.query.isNotEmpty) _remoteSearch = search;
     });
+    final generation = _viewGeneration;
     var status = _OlderDraftsStatus.failed;
     try {
       final result = await context.read<DraftCubit>().loadOlderDrafts(
         active: () =>
             mounted &&
             _active &&
+            generation == _viewGeneration &&
             context.read<HomeBloc>().state.activeTab == HomeTab.drafts,
       );
       status = switch (result) {
+        DraftHistoryLoadResult.cancelled ||
         DraftHistoryLoadResult.more => _OlderDraftsStatus.idle,
         DraftHistoryLoadResult.exhausted => _OlderDraftsStatus.exhausted,
         DraftHistoryLoadResult.failed => _OlderDraftsStatus.failed,
@@ -71,7 +82,12 @@ class _DraftsListState extends State<DraftsList> {
     } finally {
       if (mounted) {
         final current = context.read<HomeBloc>().state.draftSearchSnapshot;
-        setState(() => _olderStatus = current == search ? status : null);
+        setState(
+          () =>
+              _olderStatus = generation == _viewGeneration && current == search
+              ? status
+              : null,
+        );
       }
     }
   }
@@ -79,7 +95,10 @@ class _DraftsListState extends State<DraftsList> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _active = TickerMode.valuesOf(context).enabled;
+    _active =
+        TickerMode.valuesOf(context).enabled &&
+        AxiRouteVisibility.isCurrentOf(context);
+    if (!_active) _leaveView();
     _syncSearchSnapshot(context.read<HomeBloc>().state);
   }
 
@@ -230,15 +249,12 @@ class _DraftsListState extends State<DraftsList> {
       listeners: [
         BlocListener<HomeBloc, HomeState>(
           listenWhen: (previous, current) =>
-              previous.draftSearchSnapshot != current.draftSearchSnapshot,
+              previous.draftSearchSnapshot != current.draftSearchSnapshot ||
+              (previous.activeTab == HomeTab.drafts &&
+                  current.activeTab != HomeTab.drafts),
           listener: (context, searchState) {
             _syncSearchSnapshot(searchState);
-            setState(() {
-              _remoteSearch = null;
-              if (_olderStatus != _OlderDraftsStatus.loading) {
-                _olderStatus = null;
-              }
-            });
+            setState(_leaveView);
           },
         ),
       ],
@@ -437,12 +453,17 @@ class _DraftsListBody extends StatelessWidget {
           for (final item in items) item.id,
         ],
         traverseItemChildren: (_) => true,
-        emptyLabel: emptyLabel,
-        empty: ExcludeSemantics(
-          child: Center(
-            child: Text(emptyLabel, style: context.textTheme.supporting),
-          ),
-        ),
+        emptyLabel:
+            onLoadMore != null || olderStatus == _OlderDraftsStatus.loading
+            ? null
+            : emptyLabel,
+        empty: onLoadMore != null || olderStatus == _OlderDraftsStatus.loading
+            ? null
+            : ExcludeSemantics(
+                child: Center(
+                  child: Text(emptyLabel, style: context.textTheme.supporting),
+                ),
+              ),
         itemBuilder: (context, index, focusNode) {
           final draft = index < listIssues.length
               ? null

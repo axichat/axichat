@@ -17,7 +17,7 @@ final class DraftSendCheckpoint {
   final bool recipientsSaved;
 }
 
-enum DraftHistoryLoadResult { more, exhausted, failed }
+enum DraftHistoryLoadResult { more, exhausted, cancelled, failed }
 
 enum FolderHistoryRequest { recent, older, resumeImport }
 
@@ -4588,10 +4588,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             await _draftSyncOperations.run(() async {
               requireCurrentStream();
               final checkpoint = manager.historyCheckpoint(pageStream);
-              final saved = await _dbOpReturning<XmppStateStore, bool>(
-                (ss) => ss.write(key: cursorKey, value: checkpoint),
-              );
-              if (!saved) throw XmppSyncIncompleteException();
+              var saved = false;
+              try {
+                saved = await _dbOpReturning<XmppStateStore, bool>(
+                  (ss) => ss.write(key: cursorKey, value: checkpoint),
+                );
+                if (!saved) throw XmppSyncIncompleteException();
+              } finally {
+                if (!saved && pageStream == negotiatedStreamEpoch) {
+                  manager.resetHistory();
+                }
+              }
             });
           }
           return result;
@@ -4722,6 +4729,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             : DraftRefreshResult.failed,
       );
     } on XmppAbortedException catch (error, stack) {
+      if (older && isCurrent?.call() == false) {
+        return const _DraftSnapshotResult(
+          DraftRefreshResult.incomplete,
+          history: DraftHistoryLoadResult.cancelled,
+        );
+      }
       return failed(error, stack);
     } on XmppException catch (error, stack) {
       return failed(error, stack);
@@ -5156,6 +5169,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await node.subscribe();
         requireCurrent();
         final revision = node.nodeSession.subscriptionRevision;
+        if (node.nodeSession.subscriptionReady && !node.coversStream(stream)) {
+          node.resetHistory();
+        }
         final recentCursors = <String>{};
         while (isCurrent?.call() != false) {
           final page = await node.readHistoryPage(
@@ -11337,6 +11353,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               }
             });
         }
+      })
+      ..registerHandler<DraftHistoryClearedEvent>((event) async {
+        final epoch = lifecycleEpoch;
+        await _draftSyncOperations.run(() async {
+          if (myJid != event.account || epoch != lifecycleEpoch) return;
+          final key = XmppStateStore.registerKey(
+            'draft_history_cursors_v2:${event.account}',
+          );
+          await _dbOp<XmppStateStore>((ss) async {
+            await ss.delete(key: key);
+          });
+        });
       })
       ..registerHandler<DraftItemUpdatedEvent>((event) async {
         final epoch = lifecycleEpoch;
