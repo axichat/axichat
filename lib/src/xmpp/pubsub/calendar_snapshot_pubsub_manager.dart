@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:axichat/src/common/safe_logging.dart';
@@ -66,8 +67,8 @@ final class PersonalCalendarSnapshotPubSubPayload {
     required CalendarModel model,
     required DateTime updatedAt,
     required String sourceId,
-  }) async {
-    final bytes = await CalendarSnapshotCodec.encodeAsync(model);
+  }) => Isolate.run(() {
+    final bytes = CalendarSnapshotCodec.encode(model);
     final encoded = base64Encode(bytes);
     if (!isWithinUtf8ByteLimit(
       encoded,
@@ -87,7 +88,7 @@ final class PersonalCalendarSnapshotPubSubPayload {
       version: decoded.version,
       encodedSnapshot: encoded,
     );
-  }
+  });
 
   static PersonalCalendarSnapshotPubSubPayload? fromXml(
     mox.XMLNode node, {
@@ -315,6 +316,27 @@ final class CalendarSnapshotPubSubManager
 
   static const int _replicaReadConcurrency = 4;
 
+  static Future<PersonalCalendarSnapshotPubSubPayload?> _parseFetchedPayload(
+    mox.XMLNode payload, {
+    String? itemId,
+  }) => Isolate.run(
+    () =>
+        PersonalCalendarSnapshotPubSubPayload.fromXml(payload, itemId: itemId),
+  );
+
+  @override
+  Future<
+    ({
+      List<PersonalCalendarSnapshotPubSubPayload> items,
+      bool isSuccess,
+      bool isComplete,
+    })
+  >
+  fetchSnapshot() => readItemSnapshot(
+    emitOperationEvents: false,
+    parseItem: _parseFetchedPayload,
+  );
+
   Future<
     ({
       List<PersonalCalendarSnapshotPubSubPayload> items,
@@ -421,7 +443,7 @@ final class CalendarSnapshotPubSubManager
             isSuccess: false,
           );
         }
-        final payload = parsePayload(xml, itemId: item.id);
+        final payload = await _parseFetchedPayload(xml, itemId: item.id);
         if (payload == null ||
             xml.attributes[_sourceIdAttr] != payload.sourceId ||
             _replicaNodeForSource(payload.sourceId) != node) {

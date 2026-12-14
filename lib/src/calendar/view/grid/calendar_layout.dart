@@ -292,14 +292,14 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
       ),
       (height + configuration.verticalPadding).ceilToDouble(),
     );
-    double dayColumnWidth = 0;
-    painter.textDirection = configuration.dayTextDirection;
-    for (final label in configuration.dayLabels) {
-      painter
-        ..text = TextSpan(text: label, style: configuration.dayStyle)
-        ..layout();
-      dayColumnWidth = math.max(dayColumnWidth, painter.width);
-    }
+    painter
+      ..textDirection = configuration.dayTextDirection
+      ..text = TextSpan(
+        text: configuration.dayLabels.join('\n'),
+        style: configuration.dayStyle,
+      )
+      ..layout();
+    final dayColumnWidth = painter.width;
     painter.dispose();
     return (
       timeAxis: timeAxis,
