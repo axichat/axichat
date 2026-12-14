@@ -3,6 +3,8 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
+import 'dart:io' show FileSystemException, Platform;
 
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/address_tools.dart';
@@ -26,6 +28,7 @@ import 'package:axichat/src/storage/saved_login_store.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:ffi/ffi.dart' show using;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -50,13 +53,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     provisioning.EmailProvisioningClient? recoveryClient,
     AppIconService? appIconService,
     DateTime Function()? now,
-    Stopwatch? donationStopwatch,
+    int? Function()? donationClock,
   }) : _xmppService = xmppService,
        _capability = capability,
        _credentialStore = credentialStore,
        _appIconService = appIconService ?? AppIconService(),
        _now = now ?? DateTime.now,
-       _donationStopwatch = donationStopwatch ?? Stopwatch(),
+       _donationClock = donationClock ?? _awakeMilliseconds,
        _recoveryClient =
            recoveryClient ??
            provisioning.EmailProvisioningClient.fromEnvironment(
@@ -138,10 +141,28 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   static const _donationCheckpointInterval = Duration(minutes: 5);
   static const _donationTimeKey = 'donation_foreground_milliseconds';
 
-  final Stopwatch _donationStopwatch;
+  static final _uptime = Stopwatch()..start();
+  static final _queryUnbiasedInterruptTime =
+      ffi.DynamicLibrary.open('kernel32.dll').lookupFunction<
+        ffi.Int32 Function(ffi.Pointer<ffi.Uint64>),
+        int Function(ffi.Pointer<ffi.Uint64>)
+      >('QueryUnbiasedInterruptTime');
+
+  static int? _awakeMilliseconds() {
+    if (!Platform.isWindows) return _uptime.elapsedMilliseconds;
+    return using((arena) {
+      final ticks = arena<ffi.Uint64>();
+      if (_queryUnbiasedInterruptTime(ticks) == 0) return null;
+      return ticks.value ~/ 10000;
+    });
+  }
+
+  final int? Function() _donationClock;
+  int? _donationStartedAt;
   bool _donationForeground = false;
   String? _donationAccountKey;
   Timer? _donationCheckpoint;
+  final _pendingDonationHides = <String, Future<bool>>{};
 
   final XmppService? _xmppService;
   final Capability? _capability;
@@ -383,7 +404,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
             !sameBareAddress(requestedAccountJid, principalJid))) {
       throw StateError('Settings account must match the principal XMPP JID.');
     }
-    await _pauseDonationClock(clearAccount: true);
+    _pauseDonationClock(clearAccount: true);
     if (activation != _accountActivation) return;
     await _settingsSyncSubscription?.cancel();
     if (activation != _accountActivation) return;
@@ -540,9 +561,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (_donationAccountKey == accountKey) {
       _donationAccountKey = null;
       _donationCheckpoint?.cancel();
-      _donationStopwatch
-        ..stop()
-        ..reset();
+      _donationStartedAt = null;
     }
     _persistVisibleState(state);
     _accountSettingsJsonByKey.remove(accountKey);
@@ -1304,13 +1323,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         (_capability ?? const Capability()).canShowDonationRequest;
   }
 
-  Future<void> setDonationForeground(bool foreground) async {
+  void setDonationForeground(bool foreground) {
     if (_donationForeground == foreground) return;
     _donationForeground = foreground;
     if (foreground) {
       _scheduleDonationCheckpoint();
     } else {
-      await _pauseDonationClock();
+      _pauseDonationClock();
     }
   }
 
@@ -1323,59 +1342,91 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         !(_capability ?? const Capability()).canShowDonationRequest ||
         state.donationPromptHidden ||
         state.donationPromptEligible) {
-      _donationStopwatch.stop();
+      _donationStartedAt = null;
       return;
     }
     final remaining =
         _donationDelay -
         Duration(milliseconds: state.donationForegroundMilliseconds);
-    _donationStopwatch.start();
+    _donationStartedAt = _donationClock();
     _donationCheckpoint = Timer(
       remaining < _donationCheckpointInterval
           ? remaining
           : _donationCheckpointInterval,
       () {
-        final saved = _saveDonationElapsed(key);
+        _saveDonationElapsed(key);
         _scheduleDonationCheckpoint();
-        unawaited(saved);
       },
     );
   }
 
-  Future<void> _pauseDonationClock({bool clearAccount = false}) async {
+  void _pauseDonationClock({bool clearAccount = false}) {
     final key = _donationAccountKey;
     if (clearAccount) _donationAccountKey = null;
     _donationCheckpoint?.cancel();
-    _donationStopwatch.stop();
-    if (key != null) await _saveDonationElapsed(key);
+    if (key != null) _saveDonationElapsed(key);
   }
 
-  Future<void> _saveDonationElapsed(String accountKey) async {
-    final elapsed = _donationStopwatch.elapsedMilliseconds;
-    _donationStopwatch.reset();
-    if (elapsed == 0) return;
+  void _saveDonationElapsed(String accountKey) {
+    final start = _donationStartedAt;
+    _donationStartedAt = null;
+    if (start == null) return;
+    final now = _donationClock();
+    if (now == null || now <= start) return;
+    final elapsed = now - start;
     final account = _accountSettingsJsonByKey[accountKey];
     if (account == null) return;
     final stored = account[_donationTimeKey];
     final previous = stored is int && stored >= 0 ? stored : 0;
     final total = (previous + elapsed).clamp(0, _donationDelay.inMilliseconds);
     if (total == previous) return;
+    if (accountKey == _visibleAccountKey &&
+        accountKey == _accountKeyForJid(_xmppService?.myJid)) {
+      emit(state.copyWith(donationForegroundMilliseconds: total));
+      return;
+    }
     _accountSettingsJsonByKey[accountKey] = {
       ...account,
       _donationTimeKey: total,
     };
-    if (accountKey == _visibleAccountKey &&
-        accountKey == _accountKeyForJid(_xmppService?.myJid)) {
-      emit(state.copyWith(donationForegroundMilliseconds: total));
-    }
-    await _persistHydratedEnvelope();
+    unawaited(_writeDonationSettings());
   }
 
-  Future<bool> hideDonationPrompt({required String accountJid}) async {
-    if (!showsDonationPromptFor(accountJid)) return false;
-    emit(state.copyWith(donationPromptHidden: true));
-    await _persistHydratedEnvelope();
-    return true;
+  Future<bool> _writeDonationSettings({String? hideFor}) async {
+    final envelope = _settingsEnvelope(hideDonationFor: hideFor);
+    try {
+      final write = HydratedBloc.storage.write(storageToken, envelope);
+      if (hideFor == null) {
+        await write.timeout(const Duration(seconds: 5));
+      } else {
+        await write;
+      }
+      return true;
+    } on FileSystemException catch (error, stack) {
+      _log.warning('Could not save donation settings.', error, stack);
+    } on TimeoutException catch (error, stack) {
+      _log.warning('Timed out saving donation settings.', error, stack);
+    }
+    return false;
+  }
+
+  Future<bool> hideDonationPrompt({required String accountJid}) {
+    final key = _donationAccountKey;
+    if (key == null || !showsDonationPromptFor(accountJid)) {
+      return Future.value(false);
+    }
+    return _pendingDonationHides.putIfAbsent(key, () async {
+      try {
+        if (!await _writeDonationSettings(hideFor: key) ||
+            !showsDonationPromptFor(accountJid)) {
+          return false;
+        }
+        emit(state.copyWith(donationPromptHidden: true));
+        return true;
+      } finally {
+        _pendingDonationHides.remove(key);
+      }
+    });
   }
 
   Future<void> setHideCompletedScheduled(bool hide) async {
@@ -2289,7 +2340,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
     _donationForeground = false;
-    await _pauseDonationClock(clearAccount: true);
+    _pauseDonationClock(clearAccount: true);
     await _emailReadySubscription?.cancel();
     _emailReadySubscription = null;
     await _settingsSyncSubscription?.cancel();
@@ -2506,6 +2557,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   @override
   Map<String, dynamic>? toJson(SettingsState state) {
     _persistVisibleState(state);
+    return _settingsEnvelope();
+  }
+
+  Map<String, dynamic> _settingsEnvelope({String? hideDonationFor}) {
     return <String, dynamic>{
       _settingsEnvelopeVersionKey: _settingsEnvelopeVersion,
       if (_recipientDeliveryMode case final mode?)
@@ -2525,7 +2580,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _settingsEnvelopeBootstrapKey: _bootstrapJsonFromState(_bootstrapState),
       _settingsEnvelopeAccountsKey: <String, Map<String, dynamic>>{
         for (final entry in _accountSettingsJsonByKey.entries)
-          entry.key: Map<String, dynamic>.from(entry.value),
+          entry.key: entry.key == hideDonationFor
+              ? _accountJsonFromState(
+                  state.copyWith(donationPromptHidden: true),
+                )
+              : Map<String, dynamic>.from(entry.value),
       },
     };
   }

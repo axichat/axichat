@@ -1648,12 +1648,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   void _updateDonationForeground(AppLifecycleState? state) {
-    unawaited(
-      context.read<SettingsCubit>().setDonationForeground(
-        state == AppLifecycleState.resumed &&
-            AndroidMessagingRuntime.instance.activityAttached.value &&
-            context.read<AuthenticationCubit>().state.allowsForegroundAccess,
-      ),
+    context.read<SettingsCubit>().setDonationForeground(
+      state == AppLifecycleState.resumed &&
+          AndroidMessagingRuntime.instance.activityAttached.value &&
+          context.read<AuthenticationCubit>().state.allowsForegroundAccess,
     );
   }
 
@@ -1713,9 +1711,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   Future<void> _runExitCleanup() async {
     if (!mounted) return;
 
-    await _runExitStep('save donation prompt progress', () {
-      return context.read<SettingsCubit>().setDonationForeground(false);
-    });
+    context.read<SettingsCubit>().setDonationForeground(false);
     await _runExitStep('prepare authentication for exit', () {
       return context.read<AuthenticationCubit>().prepareForAppExit();
     });

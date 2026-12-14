@@ -142,6 +142,36 @@ class SettingsControls extends StatefulWidget {
 
 class _SettingsControlsState extends State<SettingsControls> {
   Future<void>? _exportOperation;
+  Future<bool>? _hidingDonation;
+
+  Future<void> _openDonationDialog(String accountJid) async {
+    final hide = await showFadeScaleDialog<bool>(
+      context: context,
+      builder: (_) => const _DonationDialog(),
+    );
+    if (hide != true || !mounted) return;
+    final saving = context.read<SettingsCubit>().hideDonationPrompt(
+      accountJid: accountJid,
+    );
+    setState(() {
+      _hidingDonation = saving;
+    });
+    try {
+      final hidden = await saving;
+      if (!mounted || context.read<ProfileCubit>().state.jid != accountJid) {
+        return;
+      }
+      ShadToaster.maybeOf(context)?.show(
+        hidden
+            ? FeedbackToast.success(
+                message: context.l10n.settingsDonationHidden,
+              )
+            : FeedbackToast.error(message: context.l10n.transferFailed),
+      );
+    } finally {
+      if (mounted) setState(() => _hidingDonation = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -243,9 +273,17 @@ class _SettingsControlsState extends State<SettingsControls> {
                 context.select<SettingsCubit, bool>(
                   (cubit) => cubit.showsDonationPromptFor(profileJid),
                 ))
-              _DonationRequestRow(
-                key: ValueKey(profileJid),
-                accountJid: profileJid,
+              _SettingsActionButton(
+                label: context.l10n.settingsSupportAxichat,
+                leading: _DonationHeart(key: ValueKey(profileJid)),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: sizing.menuItemIconSize,
+                ),
+                busy: _hidingDonation != null,
+                onPressed: _hidingDonation == null
+                    ? () => _openDonationDialog(profileJid)
+                    : null,
               ),
             if (canRequestNotifications &&
                 context.watch<Capability>().canForegroundService)
@@ -869,11 +907,12 @@ class _SettingsControlsState extends State<SettingsControls> {
               link: mastodonUrl,
               faIconData: FontAwesomeIcons.mastodon,
             ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsDonateLabel,
-              link: donateUrl,
-              faIconData: FontAwesomeIcons.heart,
-            ),
+            if (context.watch<Capability>().canShowDonationRequest)
+              _SettingsLinkButton(
+                label: context.l10n.settingsDonateLabel,
+                link: donateUrl,
+                faIconData: FontAwesomeIcons.heart,
+              ),
             _SettingsLinkButton(
               label: context.l10n.settingsWebsiteLabel,
               link: websiteUrl,
@@ -2588,73 +2627,70 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   }
 }
 
-class _DonationRequestRow extends StatelessWidget {
-  const _DonationRequestRow({super.key, required this.accountJid});
+class _DonationDialog extends StatefulWidget {
+  const _DonationDialog();
 
-  final String accountJid;
+  @override
+  State<_DonationDialog> createState() => _DonationDialogState();
+}
 
-  Future<void> _openDonationDialog(BuildContext context) async {
-    final hide = await showFadeScaleDialog<bool>(
-      context: context,
-      builder: (context) => AxiDialog(
-        title: Text(context.l10n.settingsSupportAxichat),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AxiSelectionArea(
-              child: Text(
-                context.l10n.settingsDonationDescription,
-                style: context.textTheme.supporting,
-              ),
-            ),
-            SizedBox(height: context.spacing.m),
-            Link(
-              uri: Uri.parse(donateUrl),
-              builder: (context, followLink) => AxiButton.primary(
-                widthBehavior: AxiButtonWidth.expand,
-                trailing: Icon(
-                  LucideIcons.externalLink,
-                  size: context.sizing.menuItemIconSize,
-                ),
-                onPressed: followLink,
-                child: Text(context.l10n.settingsDonateLabel),
-              ),
-            ),
-            SizedBox(height: context.spacing.l),
-            AxiButton.secondary(
-              widthBehavior: AxiButtonWidth.expand,
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(context.l10n.commonHide),
-            ),
-          ],
-        ),
-      ),
+class _DonationDialogState extends State<_DonationDialog> {
+  Future<void>? _opening;
+
+  Future<void> _donate() async {
+    if (_opening != null) return;
+    final opening = openAxiLink(
+      context,
+      link: donateUrl,
+      confirmBeforeOpen: false,
     );
-    if (hide != true || !context.mounted) return;
-    final hidden = await context.read<SettingsCubit>().hideDonationPrompt(
-      accountJid: accountJid,
-    );
-    if (!hidden || !context.mounted) return;
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast.success(message: context.l10n.settingsDonationHidden),
-    );
+    setState(() {
+      _opening = opening;
+    });
+    try {
+      await opening;
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => _SettingsActionButton(
-    label: context.l10n.settingsSupportAxichat,
-    leading: const _DonationHeart(),
-    trailing: Icon(
-      LucideIcons.chevronRight,
-      size: context.sizing.menuItemIconSize,
+  Widget build(BuildContext context) => AxiDialog(
+    title: Text(context.l10n.settingsSupportAxichat),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AxiSelectionArea(
+          child: Text(
+            context.l10n.settingsDonationDescription,
+            style: context.textTheme.supporting,
+          ),
+        ),
+        SizedBox(height: context.spacing.m),
+        AxiButton.primary(
+          widthBehavior: AxiButtonWidth.expand,
+          trailing: Icon(
+            LucideIcons.externalLink,
+            size: context.sizing.menuItemIconSize,
+          ),
+          busy: _opening != null,
+          onPressed: _opening == null ? _donate : null,
+          child: Text(context.l10n.settingsDonateLabel),
+        ),
+        SizedBox(height: context.spacing.l),
+        AxiButton.secondary(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(context.l10n.commonHide),
+        ),
+      ],
     ),
-    onPressed: () => _openDonationDialog(context),
   );
 }
 
 class _DonationHeart extends StatefulWidget {
-  const _DonationHeart();
+  const _DonationHeart({super.key});
 
   @override
   State<_DonationHeart> createState() => _DonationHeartState();
