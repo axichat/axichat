@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:lucide_icons_flutter/lucide_icons_400.dart';
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:material_ui/material_ui.dart' hide ConnectionState;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -208,7 +211,8 @@ class _CapabilityStatus extends StatelessWidget {
                 icon: data.icon,
                 pulsing:
                     data.level == _CapabilityLevel.ready &&
-                    !context.reduceOrnamentalMotion,
+                    !context.reduceOrnamentalMotion &&
+                    AxiRouteVisibility.isCurrentOf(context),
                 transitionDuration: baseAnimationDuration,
                 pulseDuration: context.motion.statusPulseDuration,
                 pulsePauseDuration: context.motion.statusPulsePauseDuration,
@@ -333,44 +337,45 @@ class _StatusDot extends StatefulWidget {
 }
 
 class _StatusDotState extends State<_StatusDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
+    with SingleTickerProviderStateMixin, AxiVisibilityState<_StatusDot> {
+  late final _controller = AnimationController(
     vsync: this,
-    duration: widget.pulseDuration + widget.pulsePauseDuration,
+    duration: widget.pulseDuration,
+    value: 1,
   );
+  Timer? _pulseTimer;
 
   @override
-  void initState() {
-    super.initState();
-    _syncAnimation();
-  }
+  void onAxiVisibilityChanged(bool visible) => _syncAnimation();
 
   @override
   void didUpdateWidget(covariant _StatusDot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.pulseDuration != widget.pulseDuration ||
-        oldWidget.pulsePauseDuration != widget.pulsePauseDuration) {
-      _controller.duration = widget.pulseDuration + widget.pulsePauseDuration;
-    }
     if (oldWidget.pulsing != widget.pulsing ||
         oldWidget.pulseDuration != widget.pulseDuration ||
         oldWidget.pulsePauseDuration != widget.pulsePauseDuration) {
+      _controller.duration = widget.pulseDuration;
       _syncAnimation();
     }
   }
 
   void _syncAnimation() {
-    if (widget.pulsing) {
-      _controller.repeat();
-      return;
+    _pulseTimer?.cancel();
+    _pulseTimer = null;
+    if (widget.pulsing && isAxiVisible) {
+      _controller.forward(from: 0);
+      _pulseTimer = Timer.periodic(
+        widget.pulseDuration + widget.pulsePauseDuration,
+        (_) => _controller.forward(from: 0),
+      );
+    } else {
+      _controller.value = 1;
     }
-    _controller
-      ..stop()
-      ..value = 0;
   }
 
   @override
   void dispose() {
+    _pulseTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -386,59 +391,52 @@ class _StatusDotState extends State<_StatusDot>
         : colors.foreground;
     return SizedBox.square(
       dimension: sizing.statusDotPulseExtent,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final totalMicroseconds =
-              widget.pulseDuration.inMicroseconds +
-              widget.pulsePauseDuration.inMicroseconds;
-          final activeFraction =
-              widget.pulseDuration.inMicroseconds / totalMicroseconds;
-          final progress = Curves.easeOut.transform(
-            (_controller.value / activeFraction).clamp(0.0, 1.0),
-          );
-          final haloOpacity =
-              widget.pulsing && _controller.value <= activeFraction
-              ? widget.haloOpacity * (1 - progress)
-              : 0.0;
-          final haloScale = 1 + ((widget.maxScale - 1) * progress);
-          return Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              Opacity(
-                opacity: haloOpacity,
-                child: Transform.scale(
-                  scale: haloScale,
-                  child: SizedBox.square(
-                    dimension: sizing.statusDotSize,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: widget.color,
-                        shape: BoxShape.circle,
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, core) {
+            final progress = Curves.easeOut.transform(_controller.value);
+            final haloOpacity = widget.haloOpacity * (1 - progress);
+            final haloScale = 1 + ((widget.maxScale - 1) * progress);
+            return Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Opacity(
+                  opacity: haloOpacity,
+                  child: Transform.scale(
+                    scale: haloScale,
+                    child: SizedBox.square(
+                      dimension: sizing.statusDotSize,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: widget.color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              AnimatedContainer(
-                duration: widget.transitionDuration,
-                curve: Curves.easeInOutCubic,
-                width: sizing.statusDotSize,
-                height: sizing.statusDotSize,
-                decoration: BoxDecoration(
-                  color: widget.color,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  widget.icon,
-                  size: sizing.statusDotIconSize,
-                  color: iconColor,
-                ),
-              ),
-            ],
-          );
-        },
+                core!,
+              ],
+            );
+          },
+          child: AnimatedContainer(
+            duration: widget.transitionDuration,
+            curve: Curves.easeInOutCubic,
+            width: sizing.statusDotSize,
+            height: sizing.statusDotSize,
+            decoration: BoxDecoration(
+              color: widget.color,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              widget.icon,
+              size: sizing.statusDotIconSize,
+              color: iconColor,
+            ),
+          ),
+        ),
       ),
     );
   }

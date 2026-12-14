@@ -4,14 +4,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:axichat/src/calendar/storage/calendar_hydrated_storage.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:crypto/crypto.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path/path.dart' as p;
-
-import 'calendar_hydrated_storage.dart';
 
 const _guestPrefix = 'calendar_guest';
 const _authPrefix = 'calendar_auth';
@@ -41,16 +40,28 @@ Future<Storage> buildAuthCalendarStorage({
     encryptionKey: encryptionKey,
     storageRootPath: storageRootPath,
   );
-  await _importLegacyAuthCalendarStorageIfNeeded(
+  Future<CalendarHydratedStorage> openScopedStorage() {
+    if (Hive.isBoxOpen(_authBoxName)) {
+      throw StateError('Authenticated calendar storage is already open.');
+    }
+    return CalendarHydratedStorage.open(
+      boxName: _authBoxName,
+      prefix: _authPrefix,
+      encryptionCipher: HiveAesCipher(encryptionKey),
+      path: storagePath,
+    );
+  }
+
+  final storage = await openScopedStorage();
+  if (storage.read(_authPrefix) != null) {
+    return storage;
+  }
+  await storage.close();
+  await _importLegacyAuthCalendarStorage(
     encryptionKey: encryptionKey,
     storagePath: storagePath,
   );
-  return CalendarHydratedStorage.open(
-    boxName: _authBoxName,
-    prefix: _authPrefix,
-    encryptionCipher: HiveAesCipher(encryptionKey),
-    path: storagePath,
-  );
+  return openScopedStorage();
 }
 
 List<int> deriveCalendarEncryptionKey(String secret) {
@@ -96,14 +107,11 @@ Future<String> _authCalendarStoragePath({
   return directory.path;
 }
 
-Future<void> _importLegacyAuthCalendarStorageIfNeeded({
+Future<void> _importLegacyAuthCalendarStorage({
   required List<int> encryptionKey,
   required String storagePath,
 }) async {
   final cipher = HiveAesCipher(encryptionKey);
-  if (await _authCalendarBoxHasModel(path: storagePath, cipher: cipher)) {
-    return;
-  }
   final legacyEntries = await _readLegacyAuthCalendarEntries(cipher);
   if (legacyEntries.isEmpty) {
     return;
@@ -124,22 +132,6 @@ Future<void> _importLegacyAuthCalendarStorageIfNeeded({
     }
   } finally {
     await currentBox.close();
-  }
-}
-
-Future<bool> _authCalendarBoxHasModel({
-  required String path,
-  required HiveCipher cipher,
-}) async {
-  final box = await Hive.openBox<dynamic>(
-    _authBoxName,
-    encryptionCipher: cipher,
-    path: path,
-  );
-  try {
-    return box.get(_authCalendarStateStorageKey) != null;
-  } finally {
-    await box.close();
   }
 }
 
