@@ -156,6 +156,8 @@ mixin _RosterChatProjection on _$XmppDrift {
   }
 }
 
+enum _PreviewMode { immediate, deferred, omitted }
+
 @DriftAccessor(tables: [Chats])
 class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     with _$ChatsAccessorMixin {
@@ -380,9 +382,33 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   @override
   $ChatsTable get table => chats;
 
+  Stream<List<Chat>> _watchComplete(Selectable<Chat> query) {
+    final updates = attachedDatabase.tableUpdates(
+      TableUpdateQuery.onAllTables({
+        table,
+        attachedDatabase.messages,
+        attachedDatabase.roster,
+        attachedDatabase.linkedXmppRosterEntries,
+        attachedDatabase.privateContactRecords,
+        attachedDatabase.privateContactDetailFields,
+        ..._previewTables,
+      }),
+    );
+    return Stream.multi((listener) {
+      updates
+          .startWith(const <TableUpdate>{})
+          .asyncMapSample((_) => query.get())
+          .pipe(listener);
+    }, isBroadcast: true);
+  }
+
   @override
-  Stream<List<Chat>> watchAll() =>
-      _orderedQuery(predicate: table.provisional.equals(false)).watch();
+  Stream<List<Chat>> watchAll({bool includePreviews = true}) => _watchComplete(
+    _orderedQuery(
+      predicate: table.provisional.equals(false),
+      previews: includePreviews ? _PreviewMode.immediate : _PreviewMode.omitted,
+    ),
+  );
 
   @override
   Future<List<Chat>> selectAll() =>
@@ -464,7 +490,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Stream<List<Chat>> watchRange({required int start, required int end}) =>
-      _orderedRangeQuery(start: start, end: end).watch();
+      _watchComplete(_orderedRangeQuery(start: start, end: end));
 
   Future<List<Chat>> selectRange({required int start, required int end}) =>
       _orderedRangeQuery(start: start, end: end).get();
@@ -563,15 +589,17 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
-  }) => _orderedQuery(
-    predicate:
-        _visibleNonSpam &
-        _requestExpression(
-          unknownSenderPolicy: unknownSenderPolicy,
-          ownedSenderAddresses: ownedSenderAddresses,
-          requestPlacements: requestPlacements,
-        ),
-  ).watch();
+  }) => _watchComplete(
+    _orderedQuery(
+      predicate:
+          _visibleNonSpam &
+          _requestExpression(
+            unknownSenderPolicy: unknownSenderPolicy,
+            ownedSenderAddresses: ownedSenderAddresses,
+            requestPlacements: requestPlacements,
+          ),
+    ),
+  );
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
@@ -670,7 +698,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       predicate: table.archived.equals(true) & table.hidden.equals(false),
     );
     return _orderedQuery(
-      preparePreviews: preparePreviews,
+      previews: preparePreviews
+          ? _PreviewMode.deferred
+          : _PreviewMode.immediate,
       predicate:
           table.provisional.equals(false) &
           ((table.unreadCount.isBiggerThanValue(0) & eligible) |
@@ -778,7 +808,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Selectable<Chat> _orderedQuery({
-    bool preparePreviews = false,
+    _PreviewMode previews = _PreviewMode.immediate,
     Expression<bool>? predicate,
     int? limit,
     int? offset,
@@ -786,6 +816,28 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final knownSender = _knownSender;
     final savedContact = _savedContact;
     final hasNonSpamMessages = _hasNonSpamMessages;
+    final query =
+        select(table).join([
+            attachedDatabase._joinChatRoster(table),
+            leftOuterJoin(
+              attachedDatabase.linkedXmppRosterEntries,
+              attachedDatabase._linkedRosterMatchesChat(table),
+            ),
+            _joinPreviewMessage,
+          ])
+          ..addColumns([knownSender, savedContact, hasNonSpamMessages])
+          ..orderBy(_activityOrder);
+    if (predicate != null) query.where(predicate);
+    if (limit != null) query.limit(limit, offset: offset);
+    Chat readChat(TypedResult row) => attachedDatabase
+        ._chatWithRoster(row, table)!
+        .copyWith(
+          knownSender: row.read(knownSender) == true,
+          savedContact: row.read(savedContact) == true,
+          hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
+        );
+    if (previews == _PreviewMode.omitted) return query.map(readChat);
+    final preparePreviews = previews == _PreviewMode.deferred;
     final previewMessage = _previewMessage;
     final saved = attachedDatabase.emailChatPreviews;
     final email =
@@ -840,70 +892,50 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         OrderingTerm.asc(attachments.id),
       ])
       ..limit(1);
-    final query =
-        select(table).join([
-          attachedDatabase._joinChatRoster(table),
-          leftOuterJoin(
-            attachedDatabase.linkedXmppRosterEntries,
-            attachedDatabase._linkedRosterMatchesChat(table),
-          ),
-          _joinPreviewMessage,
-          leftOuterJoin(
-            linked,
-            previewMessage.fileMetadataID.isNull() &
-                linked.id.equalsExp(subqueryExpression<int>(firstLink)),
-            useColumns: false,
-          ),
-          leftOuterJoin(
-            metadata,
-            metadata.id.equalsExp(previewMessage.fileMetadataID) |
-                metadata.id.equalsExp(linked.fileMetadataId),
-            useColumns: false,
-          ),
-          leftOuterJoin(
-            saved,
-            saved.chatId.equalsExp(previewMessage.chatId) &
-                saved.stanzaId.equalsExp(previewMessage.stanzaID) &
-                saved.hasAttachment.equalsExp(hasAttachment),
-          ),
-        ])..addColumns([
-          knownSender,
-          savedContact,
-          hasNonSpamMessages,
-          previewMessage.timestamp,
-          previewMessage.retracted,
-          previewMessage.edited,
-          previewMessage.rfc822BodyStatus,
-          previewMessage.subject,
-          uncachedBody,
-          previewMessage.chatId,
-          previewMessage.stanzaID,
-          previewMessage.error,
-          previewMessage.pseudoMessageType,
-          hasAttachment,
-          email,
-          source,
-          if (preparePreviews) needsPreview else sections,
-          markedForward,
-          inlineHtml,
-          taskData,
-          metadata.filename,
-        ]);
-    if (predicate != null) {
-      query.where(predicate);
-    }
-    query.orderBy(_activityOrder);
-    if (limit != null) {
-      query.limit(limit, offset: offset);
-    }
+    query
+      ..join([
+        leftOuterJoin(
+          linked,
+          previewMessage.fileMetadataID.isNull() &
+              linked.id.equalsExp(subqueryExpression<int>(firstLink)),
+          useColumns: false,
+        ),
+        leftOuterJoin(
+          metadata,
+          metadata.id.equalsExp(previewMessage.fileMetadataID) |
+              metadata.id.equalsExp(linked.fileMetadataId),
+          useColumns: false,
+        ),
+        leftOuterJoin(
+          saved,
+          saved.chatId.equalsExp(previewMessage.chatId) &
+              saved.stanzaId.equalsExp(previewMessage.stanzaID) &
+              saved.hasAttachment.equalsExp(hasAttachment),
+        ),
+      ])
+      ..addColumns([
+        previewMessage.timestamp,
+        previewMessage.retracted,
+        previewMessage.edited,
+        previewMessage.rfc822BodyStatus,
+        previewMessage.subject,
+        uncachedBody,
+        previewMessage.chatId,
+        previewMessage.stanzaID,
+        previewMessage.error,
+        previewMessage.pseudoMessageType,
+        hasAttachment,
+        email,
+        source,
+        if (preparePreviews) needsPreview else sections,
+        markedForward,
+        inlineHtml,
+        taskData,
+        metadata.filename,
+      ]);
     return query.map((row) {
-      final chat = attachedDatabase._chatWithRoster(row, table)!;
+      final projected = readChat(row);
       final timestamp = row.read(previewMessage.timestamp);
-      final projected = chat.copyWith(
-        knownSender: row.read(knownSender) == true,
-        savedContact: row.read(savedContact) == true,
-        hasNonSpamMessages: row.read(hasNonSpamMessages) == true,
-      );
       if (timestamp == null) return projected;
       final task = row.read(taskData);
       final taskTitle = task == null
@@ -999,8 +1031,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     return _orderedQuery(predicate: table.provisional.equals(false));
   }
 
-  Stream<Chat?> watchOne(String jid) =>
-      _orderedQuery(predicate: table.chatId.equals(jid)).watchSingleOrNull();
+  Stream<Chat?> watchOne(String jid) => _watchComplete(
+    _orderedQuery(predicate: table.chatId.equals(jid)),
+  ).map((items) => items.singleOrNull);
 
   @override
   Future<Chat?> selectOne(String value) =>

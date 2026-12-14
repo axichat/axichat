@@ -1634,12 +1634,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         ),
       );
 
-  Stream<List<Chat>> allChatsStream() => _withStoredChatSettings(
-    createPaginatedStream<Chat, XmppDatabase>(
-      watchFunction: (db) async => db.watchAllChats(),
-      getFunction: (db) => db.getAllChats(),
-    ),
-  );
+  Stream<List<Chat>> allChatsStream({bool includePreviews = true}) =>
+      _withStoredChatSettings(
+        createSingleItemStream<List<Chat>, XmppDatabase>(
+          watchFunction: (db) async =>
+              db.watchAllChats(includePreviews: includePreviews),
+        ),
+      );
 
   Stream<EmailMessageView?> emailMessageStream({
     required String chatId,

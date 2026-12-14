@@ -1456,7 +1456,7 @@ abstract interface class XmppDatabase implements Database {
     requestPlacements,
   });
 
-  Stream<List<Chat>> watchAllChats();
+  Stream<List<Chat>> watchAllChats({bool includePreviews = true});
 
   Stream<List<String>> watchChatAccountJids();
 
@@ -8127,6 +8127,7 @@ WHERE delta_account_id = ?
         await delete(messageShares).go();
         await delete(messageAttachments).go();
         await delete(mdsDisplayedCursors).go();
+        await delete(emailChatPreviews).go();
         await delete(messages).go();
         await delete(messagePins).go();
         await delete(pinnedMessages).go();
@@ -11943,8 +11944,8 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   );
 
   @override
-  Stream<List<Chat>> watchAllChats() {
-    return chatsAccessor.watchAll();
+  Stream<List<Chat>> watchAllChats({bool includePreviews = true}) {
+    return chatsAccessor.watchAll(includePreviews: includePreviews);
   }
 
   Selectable<String> _chatAccountJidsQuery() => customSelect(

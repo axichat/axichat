@@ -3046,14 +3046,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppService = _xmppService;
     if (xmppService == null) return;
     _roomChatsAvatarSnapshot = null;
-    _roomChatsSubscription = _chatsService.allChatsStream().listen((items) {
-      final avatarPaths = _chatAvatarPathsByBareJid(items);
-      if (mapEquals(avatarPaths, _roomChatsAvatarSnapshot)) {
-        return;
-      }
-      _roomChatsAvatarSnapshot = avatarPaths;
-      add(const _RoomChatsUpdated());
-    });
+    _roomChatsSubscription = _chatsService
+        .allChatsStream(includePreviews: false)
+        .listen((items) {
+          final avatarPaths = _chatAvatarPathsByBareJid(items);
+          if (mapEquals(avatarPaths, _roomChatsAvatarSnapshot)) {
+            return;
+          }
+          _roomChatsAvatarSnapshot = avatarPaths;
+          add(const _RoomChatsUpdated());
+        });
     _roomSelfAvatarSubscription = xmppService.selfAvatarStream.listen(
       (avatar) => add(_RoomSelfAvatarUpdated(avatar)),
     );

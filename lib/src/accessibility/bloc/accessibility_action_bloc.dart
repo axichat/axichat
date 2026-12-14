@@ -41,9 +41,9 @@ class AccessibilityActionBloc
       );
     });
 
-    _chatSubscription = _chatsService.allChatsStream().listen(
-      (items) => add(AccessibilityDataUpdated(chats: items)),
-    );
+    _chatSubscription = _chatsService
+        .allChatsStream(includePreviews: false)
+        .listen((items) => add(AccessibilityDataUpdated(chats: items)));
     _draftSubscription = _messageService.draftsStream().listen(
       (items) => add(AccessibilityDataUpdated(drafts: items)),
     );

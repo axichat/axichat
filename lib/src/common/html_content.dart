@@ -4687,9 +4687,7 @@ class _HtmlNodeBudget {
       return false;
     }
     if (_timer.elapsed > maxDuration) {
-      if (!exceeded) {
-        (Zone.current[_HtmlNodeBudget] as void Function()?)?.call();
-      }
+      (Zone.current[_HtmlNodeBudget] as void Function()?)?.call();
       exceeded = true;
       return false;
     }

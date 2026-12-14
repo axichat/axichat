@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import '../models/message_models.dart';
+import 'package:axichat/src/storage/models/message_models.dart';
 
 CREATE TABLE email_chat_previews (
   chat_id TEXT NOT NULL,
