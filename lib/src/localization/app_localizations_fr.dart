@@ -9970,8 +9970,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les discussions de groupe ne peuvent pas être ajoutées comme contacts.';
 
   @override
-  String get contactsRosterNameMismatch =>
-      'Le nom enregistré ne correspond pas au nom saisi. Vérifiez-le dans les contacts.';
+  String contactsRosterNameMismatch(String name) {
+    return 'Le serveur a enregistré le nom « $name ». Continuez pour conserver ce nom et demander le statut de connexion.';
+  }
+
+  @override
+  String get contactsRosterNameMissing =>
+      'Le serveur a enregistré le contact sans nom. Continuez pour demander son statut de connexion.';
 
   @override
   String get contactsRosterAddIncomplete =>

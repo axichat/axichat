@@ -9928,8 +9928,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pueden añadir chats de grupo como contactos.';
 
   @override
-  String get contactsRosterNameMismatch =>
-      'El nombre guardado no coincide con el que escribiste. Revísalo en Contactos.';
+  String contactsRosterNameMismatch(String name) {
+    return 'El servidor guardó el nombre «$name». Continúa para conservarlo y solicitar el estado de conexión.';
+  }
+
+  @override
+  String get contactsRosterNameMissing =>
+      'El servidor guardó el contacto sin nombre. Continúa para solicitar su estado de conexión.';
 
   @override
   String get contactsRosterAddIncomplete =>

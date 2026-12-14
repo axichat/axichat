@@ -9939,8 +9939,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Gruppenchats können nicht als Kontakte hinzugefügt werden.';
 
   @override
-  String get contactsRosterNameMismatch =>
-      'Der gespeicherte Name stimmt nicht mit deiner Eingabe überein. Prüfe den Namen in deinen Kontakten.';
+  String contactsRosterNameMismatch(String name) {
+    return 'Der Server hat „$name“ gespeichert. Wähle „Weiter“, um diesen Namen zu behalten und den Onlinestatus anzufragen.';
+  }
+
+  @override
+  String get contactsRosterNameMissing =>
+      'Der Server hat den Kontakt ohne Namen gespeichert. Wähle „Weiter“, um den Onlinestatus anzufragen.';
 
   @override
   String get contactsRosterAddIncomplete =>

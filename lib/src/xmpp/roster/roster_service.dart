@@ -325,7 +325,7 @@ mixin RosterService
       throw XmppRosterException();
     }
     final name = title?.trim() ?? '';
-    final request = (epoch: epoch, account: accountJid, peer: peer, name: name);
+    final request = (epoch: epoch, account: accountJid, peer: peer);
     if (attempt?._acknowledged != request) attempt?._acknowledged = null;
     final connection = _rosterEditConnection(accountJid, epoch);
     if (await isRosterRoom(accountJid: accountJid, peerJid: peer)) {
@@ -335,7 +335,8 @@ mixin RosterService
     final roster = await connection.refreshServerRoster();
     _requireCurrentRosterEdit(accountJid, epoch, connection);
     var item = _rosterEntry(roster, peer);
-    if (attempt?.membershipConfirmed != true) {
+    final retry = attempt?.membershipConfirmed == true;
+    if (!retry) {
       if (item != null) return RosterContactAddResult.alreadyExists;
       await connection.writeRosterMembership(peerJid: peer, title: name);
       attempt?._acknowledged = request;
@@ -348,8 +349,9 @@ mixin RosterService
       attempt?._acknowledged = null;
       throw XmppRosterException();
     }
-    if (name.isNotEmpty && item.name != name) {
-      throw XmppRosterNameMismatchException();
+    final savedName = item.name?.trim() ?? '';
+    if ((name.isNotEmpty || retry) && savedName != name) {
+      throw XmppRosterNameMismatchException(savedName);
     }
     await _requestRosterPresenceIfNeeded(connection, peer, item);
     _requireCurrentRosterEdit(accountJid, epoch, connection);
@@ -469,12 +471,16 @@ mixin RosterService
 enum RosterContactAddResult { added, alreadyExists, room }
 
 final class RosterContactAddAttempt {
-  ({int epoch, String account, String peer, String name})? _acknowledged;
+  ({int epoch, String account, String peer})? _acknowledged;
 
   bool get membershipConfirmed => _acknowledged != null;
 }
 
-final class XmppRosterNameMismatchException extends XmppRosterException {}
+final class XmppRosterNameMismatchException extends XmppRosterException {
+  XmppRosterNameMismatchException(this.savedName);
+
+  final String savedName;
+}
 
 final class _RosterIqDeadline implements mox.StanzaHandlerExtension {
   _RosterIqDeadline(this.limit);

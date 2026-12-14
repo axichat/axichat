@@ -9218,7 +9218,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsRoomNotAllowed => '群聊不能添加为联系人。';
 
   @override
-  String get contactsRosterNameMismatch => '已保存的姓名与你输入的不一致。请在联系人中核对。';
+  String contactsRosterNameMismatch(String name) {
+    return '服务器保存的姓名是“$name”。继续以保留该姓名并请求查看在线状态。';
+  }
+
+  @override
+  String get contactsRosterNameMissing => '服务器保存的联系人没有姓名。继续以请求查看在线状态。';
 
   @override
   String get contactsRosterAddIncomplete => '联系人已保存。请重试以完成在线状态订阅请求。';
@@ -19737,7 +19742,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人。';
 
   @override
-  String get contactsRosterNameMismatch => '已儲存的姓名與你輸入的不符。請在聯絡人中核對。';
+  String contactsRosterNameMismatch(String name) {
+    return '伺服器儲存的姓名是「$name」。繼續以保留此姓名並要求查看線上狀態。';
+  }
+
+  @override
+  String get contactsRosterNameMissing => '伺服器儲存的聯絡人沒有姓名。繼續以要求查看線上狀態。';
 
   @override
   String get contactsRosterAddIncomplete => '已儲存聯絡人。請再試一次以完成線上狀態訂閱要求。';

@@ -9752,8 +9752,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Group chats can’t be added as contacts.';
 
   @override
-  String get contactsRosterNameMismatch =>
-      'The saved name doesn’t match what you entered. Check the name in Contacts.';
+  String contactsRosterNameMismatch(String name) {
+    return 'The server saved “$name”. Continue to keep that name and request online status.';
+  }
+
+  @override
+  String get contactsRosterNameMissing =>
+      'The server saved the contact without a name. Continue to request online status.';
 
   @override
   String get contactsRosterAddIncomplete =>

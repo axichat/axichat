@@ -16704,8 +16704,14 @@ abstract class AppLocalizations {
   /// No description provided for @contactsRosterNameMismatch.
   ///
   /// In en, this message translates to:
-  /// **'The saved name doesn’t match what you entered. Check the name in Contacts.'**
-  String get contactsRosterNameMismatch;
+  /// **'The server saved “{name}”. Continue to keep that name and request online status.'**
+  String contactsRosterNameMismatch(String name);
+
+  /// No description provided for @contactsRosterNameMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The server saved the contact without a name. Continue to request online status.'**
+  String get contactsRosterNameMissing;
 
   /// No description provided for @contactsRosterAddIncomplete.
   ///

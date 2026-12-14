@@ -823,11 +823,15 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   ComposerRecipient? _recipient;
   RecipientDeliveryMode? _selectedDeliveryMode;
   String _displayName = '';
+  String? _savedRosterName;
   final _rosterAttempt = RosterContactAddAttempt();
   List<ConversationAccountChoice>? _rosters;
   String? _rosterAccount;
   Future<void>? _submission;
   ContactFailureReason? _failure;
+
+  bool get _confirmingSavedName =>
+      _failure == ContactFailureReason.rosterNameMismatch;
 
   @override
   void initState() {
@@ -1058,7 +1062,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   ) async {
     final result = await context.read<ContactsCubit>().addContact(
       address: address,
-      displayName: _displayName,
+      displayName: _confirmingSavedName ? _savedRosterName : _displayName,
       transport: transport,
       accountJid: rosterAccount,
       attempt: _rosterAttempt,
@@ -1069,8 +1073,11 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
         if (ModalRoute.of(context)?.isCurrent == true) {
           Navigator.of(context).pop();
         }
-      case ContactActionFailure(:final reason):
-        setState(() => _failure = reason);
+      case ContactActionFailure(:final reason, :final savedRosterName):
+        setState(() {
+          _failure = reason;
+          _savedRosterName = savedRosterName;
+        });
       default:
         break;
     }
@@ -1103,7 +1110,11 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     final error = switch ((_failure, rosterAccount)) {
       (ContactFailureReason.alreadyInRoster, final String account) =>
         l10n.contactsAlreadyInRoster(account),
-      (final reason?, _) => _contactFailureMessage(context, reason),
+      (final reason?, _) => _contactFailureMessage(
+        context,
+        reason,
+        savedRosterName: _savedRosterName,
+      ),
       _ => null,
     };
     return BlocSelector<
@@ -1116,7 +1127,9 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
         primaryButtonWidth: AxiButtonWidth.expand,
         disabledReason: disabledReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
-        callbackText: l10n.rosterAddTitle,
+        callbackText: _confirmingSavedName
+            ? l10n.commonContinue
+            : l10n.rosterAddTitle,
         loading: busy,
         callback:
             busy ||
@@ -1168,7 +1181,12 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
               semanticsLabel: l10n.contactsDisplayNameLabel,
               enabled: !busy,
               textInputAction: TextInputAction.done,
-              onChanged: (value) => _displayName = value,
+              onChanged: (value) {
+                _displayName = value;
+                if (_confirmingSavedName) {
+                  setState(() => _failure = null);
+                }
+              },
               onSubmitted: (_) => _submit(transport),
             ),
             if (transport == MessageTransport.xmpp && rosters != null) ...[
@@ -2460,8 +2478,9 @@ bool _contactDestructiveActionsEnabled(ContactDirectoryEntry contact) {
 
 String _contactFailureMessage(
   BuildContext context,
-  ContactFailureReason reason,
-) {
+  ContactFailureReason reason, {
+  String? savedRosterName,
+}) {
   final l10n = context.l10n;
   return switch (reason) {
     ContactFailureReason.invalidAddress => l10n.blocklistInvalidJid,
@@ -2469,7 +2488,10 @@ String _contactFailureMessage(
     ContactFailureReason.rosterUnavailable =>
       l10n.conversationAccountUnavailable,
     ContactFailureReason.alreadyInRoster => l10n.senderSaved,
-    ContactFailureReason.rosterNameMismatch => l10n.contactsRosterNameMismatch,
+    ContactFailureReason.rosterNameMismatch =>
+      savedRosterName == null || savedRosterName.isEmpty
+          ? l10n.contactsRosterNameMissing
+          : l10n.contactsRosterNameMismatch(savedRosterName),
     ContactFailureReason.rosterAddIncomplete =>
       l10n.contactsRosterAddIncomplete,
     ContactFailureReason.unavailable => l10n.contactsEmailUnavailableLabel,

@@ -101,15 +101,23 @@ final class ContactActionFailure extends ContactActionState {
     required this.address,
     required this.reason,
     this.collectionId,
+    this.savedRosterName,
   });
 
   final ContactActionType action;
   final String address;
   final ContactFailureReason reason;
   final String? collectionId;
+  final String? savedRosterName;
 
   @override
-  List<Object?> get props => [action, address, reason, collectionId];
+  List<Object?> get props => [
+    action,
+    address,
+    reason,
+    collectionId,
+    savedRosterName,
+  ];
 }
 
 final class ContactsState extends Equatable {

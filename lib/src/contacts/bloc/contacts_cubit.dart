@@ -203,8 +203,13 @@ class ContactsCubit extends Cubit<ContactsState> {
         action: loading.action,
         address: address,
       );
-    } on XmppRosterNameMismatchException {
-      return result = failure(ContactFailureReason.rosterNameMismatch);
+    } on XmppRosterNameMismatchException catch (error) {
+      return result = ContactActionFailure(
+        action: loading.action,
+        address: address,
+        reason: ContactFailureReason.rosterNameMismatch,
+        savedRosterName: error.savedName,
+      );
     } on XmppException {
       if (transport.isXmpp && attempt?.membershipConfirmed == true) {
         return result = failure(ContactFailureReason.rosterAddIncomplete);
