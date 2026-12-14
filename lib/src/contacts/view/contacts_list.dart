@@ -1350,6 +1350,7 @@ class _ContactDetailsSheet extends StatelessWidget {
                       ],
                       if (state.actionState
                           case ContactActionFailure(
+                            action: != ContactActionType.addContact,
                             :final address,
                             :final reason,
                           )
