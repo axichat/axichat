@@ -1698,6 +1698,8 @@ class _HomeShellState extends State<HomeShell> {
                 final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
                 final meetingsActive =
                     widget.navigationShell.currentIndex == _meetingsBranchIndex;
+                final hasBottomNavigation =
+                    navPlacement == NavPlacement.bottom && !meetingsActive;
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1755,13 +1757,12 @@ class _HomeShellState extends State<HomeShell> {
                             child: MediaQuery.removePadding(
                               context: context,
                               removeBottom:
-                                  navPlacement == NavPlacement.bottom &&
+                                  hasBottomNavigation &&
                                   (!hideBottomBarForChat || keyboardInset > 0),
                               child: frame!,
                             ),
                           ),
-                          if (navPlacement == NavPlacement.bottom &&
-                              !hideBottomBarForChat)
+                          if (hasBottomNavigation && !hideBottomBarForChat)
                             LayoutId(
                               id: _HomeShellSlot.bottomBar,
                               child: _HomeShellBottomBar(

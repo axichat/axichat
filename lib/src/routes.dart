@@ -254,14 +254,18 @@ class MeetingsRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
+    final showBack = EnvScope.of(context).navPlacement == NavPlacement.bottom;
     if (!context.watch<CalendarStorageManager>().isAuthStorageReady) {
-      return const Center(child: AxiProgressIndicator());
+      return SafeArea(
+        child: Column(
+          children: [
+            if (showBack) const MeetingsHeader(showBack: true),
+            const Expanded(child: Center(child: AxiProgressIndicator())),
+          ],
+        ),
+      );
     }
-    return ServiceAdvisoryOverlay(
-      child: MeetingsPage(
-        showBack: EnvScope.of(context).navPlacement == NavPlacement.bottom,
-      ),
-    );
+    return ServiceAdvisoryOverlay(child: MeetingsPage(showBack: showBack));
   }
 }
 

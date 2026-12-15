@@ -16,6 +16,7 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -178,7 +179,7 @@ class _MeetingsViewState extends State<_MeetingsView>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!reading) ...[
-                _MeetingsHeader(
+                MeetingsHeader(
                   showBack: widget.showBack,
                   action: widget.inline ? widget.action : null,
                   tabs: widget.ready && widget.inline ? tabs : null,
@@ -242,10 +243,11 @@ class _MeetingsViewState extends State<_MeetingsView>
   }
 }
 
-class _MeetingsHeader extends StatelessWidget {
-  const _MeetingsHeader({
+class MeetingsHeader extends StatelessWidget {
+  const MeetingsHeader({
+    super.key,
     required this.showBack,
-    required this.action,
+    this.action,
     this.tabs,
   });
 
@@ -266,7 +268,9 @@ class _MeetingsHeader extends StatelessWidget {
     );
     return Container(
       constraints: BoxConstraints(minHeight: context.sizing.appBarHeight),
-      padding: EdgeInsets.symmetric(horizontal: spacing.m),
+      padding: ResponsiveHelper.usesMobileControls(context)
+          ? EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s)
+          : EdgeInsets.symmetric(horizontal: spacing.m),
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
       child: Row(
         children: [
