@@ -76,7 +76,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
             final archivedItems = chatsState.archivedItems;
             return Scaffold(
               appBar: AppBar(
-                centerTitle: false,
+                centerTitle: desktop ? false : null,
                 title: AxiSelectionArea(child: Text(l10n.chatsArchiveTitle)),
                 leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                 leading: Padding(

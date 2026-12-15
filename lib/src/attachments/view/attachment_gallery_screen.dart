@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/bloc/attachment_gallery_bloc.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -45,7 +46,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: context.colorScheme.background,
         appBar: AppBar(
-          centerTitle: false,
+          centerTitle: EnvScope.of(context).isDesktopPlatform ? false : null,
           title: AxiSelectionArea(
             child: Text(context.l10n.draftAttachmentsLabel),
           ),
