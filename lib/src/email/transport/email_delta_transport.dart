@@ -721,10 +721,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final passphraseChanged =
         _databasePassphrase != null &&
         _databasePassphrase != databasePassphrase;
-    final needsReplacement =
-        _context != null && (prefixChanged || passphraseChanged);
-
-    if (needsReplacement) {
+    if (prefixChanged || passphraseChanged) {
+      await stop();
       await _teardownContext();
     }
 

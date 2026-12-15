@@ -4532,15 +4532,23 @@ class EmailService {
     );
     if (needsInit) {
       final initWatch = Stopwatch()..start();
-      _credentialSession.bindDatabaseRuntime(
-        databasePrefix: databasePrefix,
-        databasePassphrase: databasePassphrase,
-      );
-      _resetImapCapabilities();
+      if (_acceptsRuntimeWork) {
+        await _stopRuntime();
+      }
+      if (generation != _credentialSession.generation) {
+        throw const EmailServiceStoppingException();
+      }
+      _credentialSession.databasePrefix = databasePrefix;
+      _credentialSession.databasePassphrase = null;
       await _transport.ensureInitialized(
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
       );
+      if (generation != _credentialSession.generation) {
+        throw const EmailServiceStoppingException();
+      }
+      _credentialSession.databasePassphrase = databasePassphrase;
+      _resetImapCapabilities();
       _attachTransportListener();
       _traceEmailOperation(
         'email.ensureProvisioned.ensureInitialized',
@@ -4599,7 +4607,10 @@ class EmailService {
       password = passwordOverride;
       credentialsMutated = true;
       if (shouldPersistCredentials) {
-        await _credentialStore.write(key: passwordKey, value: password);
+        await _storePendingPassword(
+          _credentialSession.scopeState(scope),
+          password,
+        );
       }
     }
 
@@ -5150,9 +5161,15 @@ class EmailService {
     final address = _requiredPrincipalAddress();
     final deltaAccountId = await _principalDeltaAccountId();
     if (persistCredentials) {
-      await _credentialStore.write(
-        key: _passwordKeyForScope(scope),
-        value: password,
+      await _storePendingPassword(
+        _credentialSession.scopeState(scope),
+        password,
+      );
+    } else {
+      _credentialSession.clearScope(
+        scope,
+        preserveActiveSession: true,
+        clearEphemeralState: true,
       );
     }
     final connectionOverrides = _buildConnectionConfig(address);
@@ -5207,18 +5224,19 @@ class EmailService {
       );
     }
     if (refreshResult.isConfirmed) {
+      _credentialSession.markEphemerallyProvisioned(scope);
       _resetImapCapabilities();
       await _refreshImapCapabilities(force: true);
       await _hydrateAccountAddress(
         address: address,
         deltaAccountId: deltaAccountId,
       );
+      await _markConnectionOverridesApplied(
+        scope: scope,
+        persistCredentials: persistCredentials,
+        connectionOverrides: connectionOverrides,
+      );
     }
-    await _markConnectionOverridesApplied(
-      scope: scope,
-      persistCredentials: persistCredentials,
-      connectionOverrides: connectionOverrides,
-    );
     return refreshResult;
   }
 
@@ -14857,6 +14875,18 @@ class EmailService {
     }
   }
 
+  Future<bool> _storePendingPassword(
+    _EmailCredentialScopeState mailbox,
+    String password,
+  ) async {
+    mailbox.hasEphemeralConnectionOverride = false;
+    mailbox.isEphemerallyProvisioned = false;
+    if (!await _credentialStore.delete(key: mailbox.connectionOverrideKey)) {
+      return false;
+    }
+    return _credentialStore.write(key: mailbox.passwordKey, value: password);
+  }
+
   Future<bool> persistSessionCredentials({required String jid}) async {
     final String scope = _scopeForJid(jid);
     final credentials = sessionCredentials;
@@ -14865,30 +14895,54 @@ class EmailService {
         _scopeForJid(credentials.address) != scope) {
       return false;
     }
-    final addressKey = _addressKeyForScope(scope);
-    final passwordKey = _passwordKeyForScope(scope);
-    var persisted = await _credentialStore.write(
-      key: addressKey,
+    final mailbox = _credentialSession.scopeState(scope);
+    final configured =
+        _activeCredentialScope == scope &&
+        mailbox.isEphemerallyProvisioned &&
+        mailbox.activeAccount?.password == credentials.password;
+    final addressSaved = await _credentialStore.write(
+      key: mailbox.addressKey,
       value: credentials.address,
     );
-    if (!await _credentialStore.write(
-      key: passwordKey,
-      value: credentials.password,
-    )) {
-      persisted = false;
+    if (!addressSaved) return false;
+    if (configured) {
+      final saved = await _credentialStore.write(
+        key: mailbox.passwordKey,
+        value: credentials.password,
+      );
+      if (!saved) return false;
+    } else if (await _credentialStore.read(key: mailbox.passwordKey) !=
+        credentials.password) {
+      if (!await _storePendingPassword(mailbox, credentials.password)) {
+        return false;
+      }
     }
     final [
       storedAddress,
       storedPassword,
     ] = await Future.wait<CredentialReadResult>([
-      _credentialStore.readResult(key: addressKey),
-      _credentialStore.readResult(key: passwordKey),
+      _credentialStore.readResult(key: mailbox.addressKey),
+      _credentialStore.readResult(key: mailbox.passwordKey),
     ]);
-    return persisted &&
-        storedAddress is CredentialReadValue &&
-        storedAddress.value == credentials.address &&
-        storedPassword is CredentialReadValue &&
-        storedPassword.value == credentials.password;
+    if (storedAddress is! CredentialReadValue ||
+        storedAddress.value != credentials.address ||
+        storedPassword is! CredentialReadValue ||
+        storedPassword.value != credentials.password) {
+      return false;
+    }
+
+    if (!configured) return true;
+    if (mailbox.hasEphemeralConnectionOverride &&
+        !await _credentialStore.write(
+          key: mailbox.connectionOverrideKey,
+          value: _credentialTrueValue,
+        )) {
+      return false;
+    }
+    return _credentialStore.write(
+      key: mailbox.provisionedKey,
+      value: _credentialTrueValue,
+    );
   }
 
   Future<bool> clearStoredCredentials({
@@ -19785,14 +19839,6 @@ final class _EmailCredentialRuntimeSession {
       return;
     }
     scope.activeAccount = value;
-  }
-
-  void bindDatabaseRuntime({
-    required String databasePrefix,
-    required String databasePassphrase,
-  }) {
-    this.databasePrefix = databasePrefix;
-    this.databasePassphrase = databasePassphrase;
   }
 
   void cacheSessionCredentials({
