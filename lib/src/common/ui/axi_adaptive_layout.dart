@@ -481,6 +481,16 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatefulWidget {
 
 class _AxiAdaptivePrimaryCollapseHandleState
     extends State<_AxiAdaptivePrimaryCollapseHandle> {
+  final _focusNode = FocusNode(debugLabel: 'Pane collapse button');
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _toggle() => widget.onChanged(!widget.collapsed);
+
   bool _hovered = false;
 
   @override
@@ -495,23 +505,34 @@ class _AxiAdaptivePrimaryCollapseHandleState
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Center(
-        child: ShadFocusable(
-          canRequestFocus: false,
-          includeSemantics: false,
-          builder: (context, focused, child) => ListenableBuilder(
-            listenable: mouse,
-            builder: (context, child) => Visibility.maintain(
-              visible:
-                  widget.collapsed ||
-                  EnvScope.maybeOf(context)?.isDesktopPlatform != true ||
-                  !mouse.mouseIsConnected ||
-                  _hovered ||
-                  focused,
-              child: child!,
-            ),
-            child: child,
-          ),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([mouse, _focusNode]),
+          builder: (context, child) {
+            final visible =
+                widget.collapsed ||
+                EnvScope.maybeOf(context)?.isDesktopPlatform != true ||
+                !mouse.mouseIsConnected ||
+                _hovered ||
+                _focusNode.hasFocus;
+            return Semantics(
+              container: !visible,
+              label: visible ? null : tooltip,
+              button: visible ? null : true,
+              focusable: visible ? null : true,
+              onFocus: visible ? null : _focusNode.requestFocus,
+              onTap: visible ? null : _toggle,
+              child: Visibility(
+                visible: visible,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                maintainFocusability: true,
+                child: child!,
+              ),
+            );
+          },
           child: AxiIconButton.secondary(
+            focusNode: _focusNode,
             iconData:
                 widget.collapsed ==
                     (Directionality.of(context) == TextDirection.ltr)
@@ -522,7 +543,7 @@ class _AxiAdaptivePrimaryCollapseHandleState
             iconSize: context.sizing.menuItemIconSize,
             buttonSize: context.sizing.buttonHeightSm,
             tapTargetSize: context.sizing.buttonHeightSm,
-            onPressed: () => widget.onChanged(!widget.collapsed),
+            onPressed: _toggle,
           ),
         ),
       ),

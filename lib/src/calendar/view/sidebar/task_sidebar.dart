@@ -1105,6 +1105,40 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               ],
                             );
 
+                            final viewport = CustomScrollView(
+                              key: _scrollViewportKey,
+                              scrollBehavior: ScrollConfiguration.of(
+                                context,
+                              ).copyWith(scrollbars: false),
+                              controller: _scrollController,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.manual,
+                              physics: const ClampingScrollPhysics(),
+                              slivers: [
+                                SliverToBoxAdapter(child: header),
+                                SliverPadding(
+                                  padding: scrollPadding,
+                                  sliver: contentSliver,
+                                ),
+                              ],
+                            );
+                            if (resizable &&
+                                defaultTargetPlatform == TargetPlatform.iOS) {
+                              return RawScrollbar(
+                                controller: _scrollController,
+                                interactive: true,
+                                crossAxisMargin: handleWidth,
+                                radius: const Radius.circular(
+                                  calendarSidebarScrollbarRadius,
+                                ),
+                                thickness:
+                                    _layoutTheme.sidebarScrollbarThickness,
+                                thumbColor: ScrollbarTheme.of(
+                                  context,
+                                ).thumbColor?.resolve({}),
+                                child: viewport,
+                              );
+                            }
                             return ScrollbarTheme(
                               data: ScrollbarTheme.of(context).copyWith(
                                 crossAxisMargin: resizable ? handleWidth : null,
@@ -1117,23 +1151,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 ),
                                 thickness:
                                     _layoutTheme.sidebarScrollbarThickness,
-                                child: CustomScrollView(
-                                  key: _scrollViewportKey,
-                                  scrollBehavior: ScrollConfiguration.of(
-                                    context,
-                                  ).copyWith(scrollbars: false),
-                                  controller: _scrollController,
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.manual,
-                                  physics: const ClampingScrollPhysics(),
-                                  slivers: [
-                                    SliverToBoxAdapter(child: header),
-                                    SliverPadding(
-                                      padding: scrollPadding,
-                                      sliver: contentSliver,
-                                    ),
-                                  ],
-                                ),
+                                child: viewport,
                               ),
                             );
                           },
