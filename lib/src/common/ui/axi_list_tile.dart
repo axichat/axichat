@@ -335,7 +335,8 @@ class _AxiListTileState extends State<AxiListTile> {
     }
     child = Material(type: MaterialType.transparency, child: child);
 
-    if (widget.paintSurface) {
+    if (widget.paintSurface || (isDesktop && _interactive)) {
+      final fill = widget.paintSurface ? backgroundColor : Colors.transparent;
       child = AnimatedContainer(
         duration: baseAnimationDuration,
         decoration: ShapeDecoration(
@@ -346,10 +347,12 @@ class _AxiListTileState extends State<AxiListTile> {
                         ? context.motion.tapSplashAlpha
                         : context.motion.tapHoverAlpha,
                   ),
-                  backgroundColor,
+                  fill,
                 )
-              : backgroundColor,
-          shape: shape,
+              : fill,
+          shape: widget.paintSurface
+              ? shape
+              : RoundedSuperellipseBorder(borderRadius: context.radius),
         ),
         child: child,
       );

@@ -6,6 +6,7 @@ import 'package:axichat/src/email/view/email_recipient_search.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -443,120 +444,134 @@ class _FolderMessageTile extends StatelessWidget {
         style: context.textTheme.metadata,
       ),
     );
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final tile = LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            chatLabel != null &&
+            (!isEmail || collapseLongEmails) &&
+            constraints.maxWidth >=
+                MediaQuery.textScalerOf(context).scale(
+                  sizing.desktopPrimaryPaneMinWidth +
+                      sizing.desktopSecondaryPaneMinWidth,
+                );
+        final details = [
+          if (!wide && chatLabel != null && subject != null)
+            Text(
+              chatLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.metadata,
+            ),
+          if (!wide &&
+              preview != null &&
+              (subject != null || chatLabel != null))
+            Text(
+              preview,
+              maxLines: collapseLongEmails && isEmail ? 2 : 3,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.supporting,
+            ),
+        ];
+        return AxiListTile(
+          focusNode: focusNode,
+          skipTraversal: true,
+          paintSurface: desktop,
+          busy: removing || opening,
+          onTap: opening ? null : onPressed,
+          contentPadding: wide
+              ? EdgeInsets.symmetric(
+                  horizontal: spacing.m,
+                  vertical: desktop ? spacing.xs : 0,
+                )
+              : null,
+          titleWidget: Row(
+            spacing: spacing.s,
+            children: [
+              leading,
+              Expanded(
+                child: Text(
+                  wide ? chatLabel : subject ?? chatLabel ?? preview!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: wide
+                      ? context.textTheme.small.strong
+                      : context.textTheme.chatTitle,
+                ),
+              ),
+              if (wide)
+                Expanded(
+                  flex: 3,
+                  child: Row(
+                    spacing: spacing.s,
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              if (subject != null)
+                                TextSpan(
+                                  text: subject,
+                                  style: context.textTheme.small.strong,
+                                ),
+                              if (subject != null && preview != null)
+                                WidgetSpan(child: SizedBox(width: spacing.s)),
+                              if (preview != null)
+                                TextSpan(
+                                  text: preview,
+                                  style: context.textTheme.supporting,
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      timestamp,
+                    ],
+                  ),
+                )
+              else
+                timestamp,
+            ],
+          ),
+          subtitleWidget: details.isEmpty
+              ? null
+              : Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: sizing.iconButtonIconSize + spacing.s,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: spacing.xs,
+                    children: details,
+                  ),
+                ),
+          actions: [
+            if (remove != null)
+              AxiIconButton.ghost(
+                iconData: LucideIcons.folderMinus,
+                semanticLabel: l10n.folderRemoveMessage,
+                tooltip: l10n.folderRemoveMessage,
+                loading: removing,
+                onPressed: removing ? null : () => unawaited(remove(item)),
+              ),
+          ],
+        );
+      },
+    );
+    if (desktop) {
+      return ListItemPadding(
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.s,
+          vertical: spacing.xs,
+        ),
+        child: tile,
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide =
-              chatLabel != null &&
-              (!isEmail || collapseLongEmails) &&
-              constraints.maxWidth >=
-                  MediaQuery.textScalerOf(context).scale(
-                    sizing.desktopPrimaryPaneMinWidth +
-                        sizing.desktopSecondaryPaneMinWidth,
-                  );
-          final details = [
-            if (!wide && chatLabel != null && subject != null)
-              Text(
-                chatLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.metadata,
-              ),
-            if (!wide &&
-                preview != null &&
-                (subject != null || chatLabel != null))
-              Text(
-                preview,
-                maxLines: collapseLongEmails && isEmail ? 2 : 3,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.supporting,
-              ),
-          ];
-          return AxiListTile(
-            focusNode: focusNode,
-            skipTraversal: true,
-            paintSurface: false,
-            busy: removing || opening,
-            onTap: opening ? null : onPressed,
-            contentPadding: wide
-                ? EdgeInsets.symmetric(horizontal: spacing.m)
-                : null,
-            titleWidget: Row(
-              spacing: spacing.s,
-              children: [
-                leading,
-                Expanded(
-                  child: Text(
-                    wide ? chatLabel : subject ?? chatLabel ?? preview!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: wide
-                        ? context.textTheme.small.strong
-                        : context.textTheme.chatTitle,
-                  ),
-                ),
-                if (wide)
-                  Expanded(
-                    flex: 3,
-                    child: Row(
-                      spacing: spacing.s,
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                if (subject != null)
-                                  TextSpan(
-                                    text: subject,
-                                    style: context.textTheme.small.strong,
-                                  ),
-                                if (subject != null && preview != null)
-                                  WidgetSpan(child: SizedBox(width: spacing.s)),
-                                if (preview != null)
-                                  TextSpan(
-                                    text: preview,
-                                    style: context.textTheme.supporting,
-                                  ),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        timestamp,
-                      ],
-                    ),
-                  )
-                else
-                  timestamp,
-              ],
-            ),
-            subtitleWidget: details.isEmpty
-                ? null
-                : Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: sizing.iconButtonIconSize + spacing.s,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: spacing.xs,
-                      children: details,
-                    ),
-                  ),
-            actions: [
-              if (remove != null)
-                AxiIconButton.ghost(
-                  iconData: LucideIcons.folderMinus,
-                  semanticLabel: l10n.folderRemoveMessage,
-                  tooltip: l10n.folderRemoveMessage,
-                  loading: removing,
-                  onPressed: removing ? null : () => unawaited(remove(item)),
-                ),
-            ],
-          );
-        },
-      ),
+      child: tile,
     );
   }
 }

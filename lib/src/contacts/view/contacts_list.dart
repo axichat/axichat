@@ -719,14 +719,11 @@ class _ContactListTileState extends State<_ContactListTile> {
     ).isNotEmpty;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return ListItemPadding(
-      padding: desktop
-          ? EdgeInsets.symmetric(horizontal: spacing.xs)
-          : EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.xs),
+      padding: EdgeInsets.symmetric(
+        horizontal: desktop ? spacing.s : spacing.m,
+        vertical: spacing.xs,
+      ),
       child: AxiListTile(
-        surfaceShape: desktop
-            ? RoundedSuperellipseBorder(borderRadius: context.radius)
-            : null,
-        surfaceColor: desktop ? context.colorScheme.background : null,
         key: ValueKey(contact.directoryKey),
         selected: HomeDetailScope.isSelected(
           context,
@@ -797,7 +794,7 @@ class _ContactListTileState extends State<_ContactListTile> {
         ],
         contentPadding: EdgeInsets.symmetric(
           horizontal: spacing.s,
-          vertical: desktop ? 0 : spacing.xxs,
+          vertical: spacing.xxs,
         ),
         minTileHeight: desktop
             ? context.sizing.chatTileMinHeight

@@ -406,7 +406,6 @@ class _DraftsListBody extends StatelessWidget {
         ? l10n.draftsEmptyWithAttachments
         : l10n.draftsEmpty;
     final desktop = EnvScope.of(context).isDesktopPlatform;
-    final horizontalPadding = desktop ? spacing.xs : spacing.s;
     final showFooter =
         onOlder != null ||
         historyUnavailable != null ||
@@ -430,7 +429,7 @@ class _DraftsListBody extends StatelessWidget {
             ? null
             : Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
+                  horizontal: spacing.s,
                   vertical: spacing.s,
                 ),
                 child: _OlderDraftsFooter(
@@ -485,8 +484,10 @@ class _DraftsListBody extends StatelessWidget {
                 : null,
             child: ListItemPadding(
               padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: desktop ? 0 : spacing.xs,
+                horizontal: spacing.s,
+                vertical: desktop
+                    ? MediaQuery.textScalerOf(context).scale(spacing.s)
+                    : spacing.xs,
               ),
               child: _DraftListTile(
                 draft: draft,
@@ -668,10 +669,15 @@ class _DraftListTileState extends State<_DraftListTile> {
         ? issue!.value.createdAt
         : draft.draftUpdatedAt;
     final timestampLabel = context.compactTimestamp(timestamp);
-    final iconCutoutDepth = sizing.iconButtonSize / 2 + spacing.xxs;
     final env = EnvScope.of(context);
-    final inlineActions =
-        env.isDesktopPlatform || env.navPlacement == NavPlacement.rail;
+    final usePopover = !env.usesMobileControls;
+    final inlineActions = usePopover && !env.isDesktopPlatform;
+    final buttonSize = env.isDesktopPlatform
+        ? sizing.compactControlSize
+        : sizing.iconButtonSize;
+    final iconCutoutDepth =
+        (buttonSize / 2 + spacing.xxs) /
+        (env.isDesktopPlatform ? textScaler.scale(1) : 1);
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
     final timestampPainter = TextPainter(
@@ -687,11 +693,11 @@ class _DraftListTileState extends State<_DraftListTile> {
     final timestampCutoutWidth =
         timestampSize.width + textScaler.scale(spacing.xs * 2);
     final cutoutScale = textScaler.scale(1);
-    final actionLabel = _actionsExpanded && !inlineActions
+    final actionLabel = _actionsExpanded && !usePopover
         ? context.l10n.commonClose
         : context.l10n.commonMoreOptions;
     final more = AxiIconButton(
-      iconData: _actionsExpanded && !inlineActions
+      iconData: _actionsExpanded && !usePopover
           ? LucideIcons.x
           : LucideIcons.ellipsisVertical,
       semanticLabel: actionLabel,
@@ -699,19 +705,33 @@ class _DraftListTileState extends State<_DraftListTile> {
       loading: widget.retrying,
       onPressed: widget.busy || widget.retrying
           ? null
-          : inlineActions
+          : usePopover
           ? _actionsController.toggle
           : () => setState(() => _actionsExpanded = !_actionsExpanded),
       iconSize: sizing.iconButtonIconSize,
-      buttonSize: sizing.iconButtonSize,
-      tapTargetSize: sizing.iconButtonSize,
+      buttonSize: buttonSize,
+      tapTargetSize: env.isDesktopPlatform
+          ? sizing.iconButtonTapTarget
+          : buttonSize,
       color: colors.mutedForeground,
       backgroundColor: inlineActions ? Colors.transparent : colors.card,
-      pressedBackgroundColor: colors.card,
+      pressedBackgroundColor: env.isDesktopPlatform ? null : colors.card,
       borderColor: inlineActions ? Colors.transparent : colors.border,
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
     );
+    final actionButton = usePopover
+        ? AxiPopover(
+            controller: _actionsController,
+            scrollableMenu: true,
+            closeOnTapOutside: true,
+            padding: EdgeInsets.zero,
+            decoration: ShadDecoration.none,
+            shadows: const <BoxShadow>[],
+            popover: (_) => AxiMenu(actions: widget.actions),
+            child: more,
+          )
+        : Semantics(expanded: _actionsExpanded, child: more);
     final modified = DraftModifiedTime(
       timestamp: timestamp,
       compactLabel: timestampLabel,
@@ -761,16 +781,7 @@ class _DraftListTileState extends State<_DraftListTile> {
                     if (timeBesidePreview) modified,
                     if (widget.actions.isNotEmpty) ...[
                       SizedBox(width: spacing.s),
-                      AxiPopover(
-                        controller: _actionsController,
-                        scrollableMenu: true,
-                        closeOnTapOutside: true,
-                        padding: EdgeInsets.zero,
-                        decoration: ShadDecoration.none,
-                        shadows: const <BoxShadow>[],
-                        popover: (_) => AxiMenu(actions: widget.actions),
-                        child: more,
-                      ),
+                      actionButton,
                     ],
                   ]
                 : null,
@@ -778,15 +789,19 @@ class _DraftListTileState extends State<_DraftListTile> {
             contentPadding: EdgeInsetsDirectional.only(
               start: spacing.s,
               end: trailingInset,
-              top: inlineActions ? 0 : spacing.s,
-              bottom: inlineActions ? 0 : spacing.s + timestampCutoutDepth,
+              top: usePopover ? 0 : spacing.s,
+              bottom: inlineActions
+                  ? 0
+                  : env.isDesktopPlatform
+                  ? timestampCutoutDepth
+                  : spacing.s + timestampCutoutDepth,
             ),
-            titleWidget: inlineActions
+            titleWidget: usePopover
                 ? AxiListSummary(title: heading, subtitle: preview)
                 : heading,
             minTileHeight: sizing.chatTileMinHeight,
             minVerticalPadding: spacing.xs,
-            subtitleWidget: inlineActions ? null : preview,
+            subtitleWidget: usePopover ? null : preview,
           );
           if (inlineActions) return tile.withTapBounce();
           return CutoutSurface(
@@ -802,9 +817,9 @@ class _DraftListTileState extends State<_DraftListTile> {
                   edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
                   alignment: AlignmentDirectional.centerEnd.resolve(direction),
                   depth: iconCutoutDepth,
-                  thickness: sizing.iconButtonSize + spacing.xxs * 2,
+                  thickness: iconCutoutDepth * 2,
                   cornerRadius: context.radii.squircle,
-                  child: Semantics(expanded: _actionsExpanded, child: more),
+                  child: actionButton,
                 ),
               CutoutSpec(
                 edge: CutoutEdge.bottom,
@@ -812,7 +827,9 @@ class _DraftListTileState extends State<_DraftListTile> {
                   0.52,
                   1,
                 ).resolve(direction),
-                minimumRightClearance: spacing.xs,
+                minimumRightClearance: env.isDesktopPlatform
+                    ? iconCutoutDepth + spacing.xs
+                    : spacing.xs,
                 depth: timestampCutoutDepth / cutoutScale,
                 thickness: timestampCutoutWidth / cutoutScale,
                 interiorClearance: 0,
@@ -831,7 +848,10 @@ class _DraftListTileState extends State<_DraftListTile> {
                       : baseAnimationDuration,
                   curve: Curves.easeInOutCubic,
                   alignment: AlignmentDirectional.topStart,
-                  child: _actionsExpanded && widget.actions.isNotEmpty
+                  child:
+                      !usePopover &&
+                          _actionsExpanded &&
+                          widget.actions.isNotEmpty
                       ? Padding(
                           padding: EdgeInsetsDirectional.only(
                             start: spacing.s,

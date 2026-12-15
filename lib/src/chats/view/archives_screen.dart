@@ -139,6 +139,14 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
                             ],
                             itemBuilder: (context, index, focusNode) =>
                                 ListItemPadding(
+                                  padding: desktop
+                                      ? EdgeInsets.symmetric(
+                                          horizontal: spacing.s,
+                                          vertical: MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(spacing.s),
+                                        )
+                                      : null,
                                   child: ChatListTile(
                                     item: archivedItems[index],
                                     focusNode: focusNode,
