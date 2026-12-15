@@ -363,14 +363,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
                 ),
               ),
             ),
-            AxiIconButton.ghost(
-              iconData: LucideIcons.x,
-              semanticLabel: l10n.draftCloseComposer,
-              tooltip: l10n.draftCloseComposer,
-              onPressed: _available
-                  ? () => widget.onDismiss(widget.draft.id)
-                  : null,
-            ),
           ],
         ),
       ),
