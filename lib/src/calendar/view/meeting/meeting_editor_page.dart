@@ -2244,6 +2244,17 @@ class _MeetingEditorActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final send = AxiButton.primary(
+      loading: loading,
+      tooltip: actionLabel,
+      onPressed: enabled ? onSend : null,
+      leading: Icon(LucideIcons.send, size: context.sizing.menuItemIconSize),
+      child: Text(actionLabel),
+    );
+    final cancel = AxiButton.outline(
+      onPressed: onCancel,
+      child: Text(context.l10n.commonCancel),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2260,21 +2271,17 @@ class _MeetingEditorActions extends StatelessWidget {
             spacing: context.spacing.s,
             children: [
               if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),
-              if (!hasEnded || loading)
-                AxiButton.primary(
-                  loading: loading,
-                  tooltip: actionLabel,
-                  onPressed: enabled ? onSend : null,
-                  leading: Icon(
-                    LucideIcons.send,
-                    size: context.sizing.menuItemIconSize,
-                  ),
-                  child: Text(actionLabel),
-                ),
-              AxiButton.outline(
-                onPressed: onCancel,
-                child: Text(context.l10n.commonCancel),
-              ),
+              if (context.isMobilePlatform && (!hasEnded || loading))
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
+                  children: [cancel, send],
+                )
+              else ...[
+                if (!hasEnded || loading) send,
+                cancel,
+              ],
             ],
           ),
         ),

@@ -15,6 +15,7 @@ class AxiDialog extends StatelessWidget {
     this.description,
     this.child,
     this.actions = const [],
+    this.mobileActionDirection,
     this.constraints,
     this.insetPadding,
     this.edgeToEdgeBody = false,
@@ -27,6 +28,8 @@ class AxiDialog extends StatelessWidget {
   final Widget? description;
   final Widget? child;
   final List<Widget> actions;
+
+  final VerticalDirection? mobileActionDirection;
   final BoxConstraints? constraints;
   final EdgeInsets? insetPadding;
   final bool edgeToEdgeBody;
@@ -50,9 +53,18 @@ class AxiDialog extends StatelessWidget {
                 : null,
           )
         : const SizedBox.shrink();
+    final direction = context.isMobilePlatform ? mobileActionDirection : null;
+    final orderedActions = direction == VerticalDirection.up
+        ? actions.reversed.toList(growable: false)
+        : actions;
     final Widget? footer = actions.isEmpty
         ? null
-        : AxiDialogActions(children: actions);
+        : direction == null
+        ? AxiDialogActions(children: actions)
+        : AxiDialogActions(
+            primaryAction: orderedActions.first,
+            children: orderedActions.sublist(1),
+          );
     final Widget scaffold = child == null
         ? AxiDialogScaffold(
             header: header,

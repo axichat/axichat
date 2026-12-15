@@ -961,6 +961,7 @@ class _SettingsControlsState extends State<SettingsControls> {
     return showFadeScaleDialog<void>(
       context: context,
       builder: (dialogContext) => AxiDialog(
+        mobileActionDirection: VerticalDirection.down,
         title: const Text(appDisplayName),
         actions: [
           AxiButton.outline(
@@ -1656,6 +1657,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
           constraints: BoxConstraints(
             maxWidth: dialogContext.sizing.dialogMaxWidth,
           ),
+          mobileActionDirection: VerticalDirection.up,
           title: Text(
             dialogContext.l10n.emailEncryptionBetaChooseActionTitle,
             style: dialogContext.modalHeaderTextStyle,

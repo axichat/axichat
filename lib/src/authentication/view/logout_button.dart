@@ -76,6 +76,9 @@ class _LogoutDialog extends StatelessWidget {
       builder: (context, state) {
         final loading = state is AuthenticationExplicitLogoutInProgress;
         return AxiInputDialog(
+          primaryButtonWidth: context.isMobilePlatform
+              ? AxiButtonWidth.expand
+              : AxiButtonWidth.fit,
           title: Text(LogoutButton.title(context.l10n)),
           content: Text(
             loading

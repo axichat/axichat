@@ -20,6 +20,7 @@ Future<LinkAction?> showLinkActionDialog(
     builder: (dialogContext) {
       final pop = Navigator.of(dialogContext).pop;
       return AxiDialog(
+        mobileActionDirection: VerticalDirection.up,
         constraints: BoxConstraints(
           maxWidth: dialogContext.sizing.dialogMaxWidth,
         ),

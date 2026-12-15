@@ -23,6 +23,7 @@ Future<bool?> showNotificationDialog(
           bloc: notificationCubit,
           builder: (context, state) {
             return AxiDialog(
+              mobileActionDirection: VerticalDirection.up,
               constraints: BoxConstraints(
                 maxWidth: context.sizing.dialogMaxWidth,
               ),
@@ -75,6 +76,7 @@ Future<void> showNotificationRestartDialog(BuildContext context) {
       showFadeScaleDialog<void>(
         context: context,
         builder: (context) => AxiDialog(
+          mobileActionDirection: VerticalDirection.up,
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
           title: Text(
             context.l10n.notificationsRestartTitle,

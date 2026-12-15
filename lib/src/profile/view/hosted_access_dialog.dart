@@ -138,6 +138,9 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
             ? AxiButtonWidth.expand
             : AxiButtonWidth.fit;
         return AxiDialog(
+          mobileActionDirection: state.usesHostedPolicy
+              ? VerticalDirection.down
+              : null,
           title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
           actions: [
             if (state.usesHostedPolicy)

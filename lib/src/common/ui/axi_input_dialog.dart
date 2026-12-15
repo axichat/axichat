@@ -19,6 +19,7 @@ class AxiInputDialog extends StatelessWidget {
     this.loading = false,
     this.canPop = true,
     this.actions = const [],
+    this.destructiveAction,
     this.showPrimaryButton = true,
     this.primaryButtonWidth = AxiButtonWidth.fit,
     this.autofocusCancel = false,
@@ -35,6 +36,7 @@ class AxiInputDialog extends StatelessWidget {
   final bool loading;
   final bool canPop;
   final List<Widget> actions;
+  final Widget? destructiveAction;
   final bool showPrimaryButton;
   final AxiButtonWidth primaryButtonWidth;
   final bool autofocusCancel;
@@ -61,7 +63,9 @@ class AxiInputDialog extends StatelessWidget {
         enabled: canPop,
         child: AxiButton.outline(
           key: const ValueKey('input-dialog-cancel'),
-          widthBehavior: primaryButtonWidth,
+          widthBehavior: primaryButtonWidth == AxiButtonWidth.expand
+              ? AxiButtonWidth.expand
+              : AxiButtonWidth.fit,
           autofocus: autofocusCancel,
           onPressed: canPop
               ? () => closeSheetWithKeyboardDismiss(
@@ -74,15 +78,24 @@ class AxiInputDialog extends StatelessWidget {
       ),
       ...actions,
     ];
-    final Widget footer = AxiDialogActions(
-      primaryAction: primaryButtonWidth == AxiButtonWidth.expand
-          ? primaryButton
-          : null,
-      children: [
-        ...secondaryActions,
-        if (primaryButtonWidth == AxiButtonWidth.fit) ?primaryButton,
-      ],
-    );
+    final Widget footer = primaryButtonWidth == AxiButtonWidth.expand
+        ? AxiDialogActions(
+            primaryAction: primaryButton ?? destructiveAction,
+            children: [
+              ...secondaryActions,
+              if (showPrimaryButton) ?destructiveAction,
+            ],
+          )
+        : AxiDialogActions(
+            children: [
+              if (showPrimaryButton && destructiveAction != null) ...[
+                destructiveAction!,
+                const Spacer(),
+              ],
+              ...secondaryActions,
+              ?(primaryButton ?? destructiveAction),
+            ],
+          );
     final resolvedMaxWidth = maxWidth ?? context.sizing.dialogMaxWidth;
     final dialogChild = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: resolvedMaxWidth),

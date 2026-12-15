@@ -279,6 +279,23 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         !fromInvalid &&
         !recipientInvalid &&
         (validFrom != null || validRecipient != null);
+    final compact = widget.rule != null && context.isMobilePlatform;
+    final saveButton = AxiButton.primary(
+      widthBehavior: compact
+          ? AxiButtonWidth.fitWithProgress
+          : AxiButtonWidth.expand,
+      loading: state.ruleSaving,
+      disabledReason: offlineReason,
+      onPressed:
+          busy ||
+              offlineReason != null ||
+              !state.mailboxes.contains(_account) ||
+              !folders.any((folder) => folder.id == _collection) ||
+              !validConditions
+          ? null
+          : () => unawaited(_save()),
+      child: Text(l10n.commonSave),
+    );
     return AxiSheetScaffold.scroll(
       header: AxiSheetHeader(
         title: Text(
@@ -289,20 +306,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         onClose: busy ? null : () => Navigator.of(context).maybePop(),
       ),
       footer: AxiSheetActions(
-        primaryAction: AxiButton.primary(
-          widthBehavior: AxiButtonWidth.expand,
-          loading: state.ruleSaving,
-          disabledReason: offlineReason,
-          onPressed:
-              busy ||
-                  offlineReason != null ||
-                  !state.mailboxes.contains(_account) ||
-                  !folders.any((folder) => folder.id == _collection) ||
-                  !validConditions
-              ? null
-              : () => unawaited(_save()),
-          child: Text(l10n.commonSave),
-        ),
+        primaryAction: compact ? null : saveButton,
         children: [
           if (widget.rule != null)
             AxiButton.destructiveGhost(
@@ -311,6 +315,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
                   : () => unawaited(_delete()),
               child: Text(l10n.commonDelete),
             ),
+          if (compact) const Spacer(),
+          if (compact) saveButton,
         ],
       ),
       children: [

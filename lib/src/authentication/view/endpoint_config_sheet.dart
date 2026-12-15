@@ -182,6 +182,14 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     final spacing = context.spacing;
     final config = _draftConfig!;
 
+    final saveButton = AxiButton.primary(
+      widthBehavior: context.isMobilePlatform
+          ? AxiButtonWidth.fit
+          : AxiButtonWidth.expand,
+      busy: _working,
+      onPressed: _working ? null : _save,
+      child: Text(context.l10n.commonSave),
+    );
     return PopScope(
       canPop: !_working,
       child: AxiSheetScaffold.scroll(
@@ -191,12 +199,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           onClose: () => Navigator.of(context).maybePop(),
         ),
         footer: AxiSheetActions(
-          primaryAction: AxiButton.primary(
-            widthBehavior: AxiButtonWidth.expand,
-            busy: _working,
-            onPressed: _working ? null : _save,
-            child: Text(context.l10n.commonSave),
-          ),
+          primaryAction: context.isMobilePlatform ? null : saveButton,
           children: [
             AxiButton.secondary(
               busy: _working,
@@ -207,6 +210,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
                     : context.l10n.authCustomServerReset,
               ),
             ),
+            if (context.isMobilePlatform) saveButton,
           ],
         ),
         children: [

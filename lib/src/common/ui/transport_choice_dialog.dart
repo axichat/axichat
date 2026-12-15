@@ -510,20 +510,30 @@ Future<MessageTransport?> showTransportChoiceDialog(
   context: context,
   builder: (context) {
     final l10n = context.l10n;
+    final methods = context.isMobilePlatform && defaultTransport != null
+        ? [
+            defaultTransport,
+            ...MessageTransport.values.where(
+              (method) => method != defaultTransport,
+            ),
+          ]
+        : MessageTransport.values;
+    final cancel = AxiButton.outline(
+      onPressed: () => Navigator.of(context).pop(),
+      child: Text(l10n.commonCancel),
+    );
     return FutureBuilder<MessageTransport?>(
       future: domainHint,
       initialData: defaultTransport,
       builder: (context, snapshot) => AxiDialog(
+        mobileActionDirection: VerticalDirection.down,
         title: Text(
           title ?? l10n.chatTransportChoiceTitle,
           style: context.modalHeaderTextStyle,
         ),
         actions: [
-          AxiButton.outline(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          for (final method in MessageTransport.values)
+          if (!context.isMobilePlatform) cancel,
+          for (final method in methods)
             if (available.contains(method))
               AxiButton(
                 variant: snapshot.data == method
@@ -536,6 +546,7 @@ Future<MessageTransport?> showTransportChoiceDialog(
                 },
                 child: Text(method.protocolLabel(l10n)),
               ),
+          if (context.isMobilePlatform) cancel,
         ],
         child: Column(
           mainAxisSize: MainAxisSize.min,

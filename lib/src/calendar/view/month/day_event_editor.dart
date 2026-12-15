@@ -191,15 +191,18 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       valueListenable: _titleController,
       builder: (context, value, _) {
         final bool canSubmit = value.text.trim().isNotEmpty;
+        final saveButton = TaskPrimaryButton(
+          widthBehavior: context.isMobilePlatform
+              ? AxiButtonWidth.fit
+              : AxiButtonWidth.expand,
+          label: widget.editSeries
+              ? l10n.calendarDayEventSaveSeries
+              : (isEditing ? l10n.commonSave : l10n.commonAdd),
+          onPressed: canSubmit ? _submit : null,
+        );
         return AxiSheetActions(
           gap: context.spacing.s,
-          primaryAction: TaskPrimaryButton(
-            widthBehavior: AxiButtonWidth.expand,
-            label: widget.editSeries
-                ? l10n.calendarDayEventSaveSeries
-                : (isEditing ? l10n.commonSave : l10n.commonAdd),
-            onPressed: canSubmit ? _submit : null,
-          ),
+          primaryAction: context.isMobilePlatform ? null : saveButton,
           children: [
             if (isEditing)
               TaskDestructiveButton(
@@ -211,6 +214,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   context,
                 ).pop(const DayEventEditorResult.deleted()),
               ),
+            if (isEditing && context.isMobilePlatform) const Spacer(),
             AxiModalDismissRegion(
               child: TaskSecondaryButton(
                 label: context.l10n.commonCancel,
@@ -220,6 +224,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                 ),
               ),
             ),
+            if (context.isMobilePlatform) saveButton,
           ],
         );
       },

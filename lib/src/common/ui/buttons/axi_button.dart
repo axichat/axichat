@@ -170,7 +170,12 @@ enum AxiButtonSize {
   }
 }
 
-enum AxiButtonWidth { fit, expand }
+enum AxiButtonWidth {
+  fit,
+  expand,
+
+  fitWithProgress,
+}
 
 class AxiButton extends StatefulWidget {
   const AxiButton({
@@ -543,7 +548,12 @@ class _AxiButtonState extends State<AxiButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final Widget? leading = widget.leading;
+        final reserveProgress =
+            widget.widthBehavior == AxiButtonWidth.fitWithProgress &&
+            widget.leading == null;
+        final Widget? leading = reserveProgress
+            ? SizedBox.square(dimension: context.sizing.progressIndicatorSize)
+            : widget.leading;
         final Widget? leadingContent = switch (leading) {
           null => null,
           _ when widget.loading => AxiProgressIndicator(
@@ -588,9 +598,21 @@ class _AxiButtonState extends State<AxiButton> {
             widget.widthBehavior == AxiButtonWidth.fit &&
             widget.size != AxiButtonSize.inline &&
             widget.size != AxiButtonSize.sm;
+        final defaultPadding = (compact ? AxiButtonSize.sm : widget.size)
+            .padding(context.spacing);
         final padding =
             widget.padding ??
-            (compact ? AxiButtonSize.sm : widget.size).padding(context.spacing);
+            (reserveProgress
+                ? EdgeInsetsDirectional.only(
+                    start: context.spacing.xs,
+                    end:
+                        context.spacing.xs +
+                        context.sizing.progressIndicatorSize +
+                        iconGap,
+                    top: defaultPadding.top,
+                    bottom: defaultPadding.bottom,
+                  )
+                : defaultPadding);
         Widget content = ConstrainedBox(
           constraints: BoxConstraints(
             minHeight: compact

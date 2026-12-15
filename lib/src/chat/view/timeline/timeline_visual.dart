@@ -125,6 +125,9 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AxiInputDialog(
+      primaryButtonWidth: context.isMobilePlatform
+          ? AxiButtonWidth.expand
+          : AxiButtonWidth.fit,
       title: Text(
         widget.revoking ? l10n.chatActionRevoke : l10n.chatInviteConfirmTitle,
       ),
@@ -160,14 +163,13 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
       loading: _submission != null,
       callback: _submit,
       showPrimaryButton: !widget.revoking,
-      actions: [
-        if (widget.revoking)
-          AxiButton.destructive(
-            onPressed: _submission == null ? _submit : null,
-            loading: _submission != null,
-            child: Text(l10n.chatActionRevoke),
-          ),
-      ],
+      destructiveAction: widget.revoking
+          ? AxiButton.destructive(
+              onPressed: _submission == null ? _submit : null,
+              loading: _submission != null,
+              child: Text(l10n.chatActionRevoke),
+            )
+          : null,
     );
   }
 }

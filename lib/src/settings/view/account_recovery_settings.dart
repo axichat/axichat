@@ -763,7 +763,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
     }
     final operation = _operation;
     return AxiInputDialog(
-      primaryButtonWidth: AxiButtonWidth.expand,
+      primaryButtonWidth: context.editorSubmitWidth,
       title: Text(context.l10n.recoveryEmailTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
@@ -778,14 +778,18 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
             onPressed: operation == null ? _goBack : null,
             child: Text(context.l10n.commonBack),
           ),
-        if (widget.recoveryEmailConfigured)
-          AxiButton.destructive(
-            key: const ValueKey('recovery-email-remove'),
-            loading: operation == _RecoveryMutationOperation.remove,
-            onPressed: operation == null ? _remove : null,
-            child: Text(context.l10n.commonRemove),
-          ),
       ],
+      destructiveAction: widget.recoveryEmailConfigured
+          ? AxiButton.destructive(
+              key: const ValueKey('recovery-email-remove'),
+              widthBehavior: context.isMobilePlatform
+                  ? AxiButtonWidth.fitWithProgress
+                  : AxiButtonWidth.fit,
+              loading: operation == _RecoveryMutationOperation.remove,
+              onPressed: operation == null ? _remove : null,
+              child: Text(context.l10n.commonRemove),
+            )
+          : null,
       content: _RecoveryEmailSetupFields(
         autofocus: _focusStep,
         passwordFocusNode: _passwordFocusNode,
@@ -1110,7 +1114,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
     }
     final operation = _operation;
     return AxiInputDialog(
-      primaryButtonWidth: AxiButtonWidth.expand,
+      primaryButtonWidth: context.editorSubmitWidth,
       title: Text(context.l10n.recoveryTotpTitle),
       loading: operation == _RecoveryMutationOperation.save,
       callback: operation == null ? _submit : null,
@@ -1127,14 +1131,18 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
             onPressed: operation == null ? _goBack : null,
             child: Text(context.l10n.commonBack),
           ),
-        if (widget.totpConfigured)
-          AxiButton.destructive(
-            key: const ValueKey('recovery-totp-remove'),
-            loading: operation == _RecoveryMutationOperation.remove,
-            onPressed: operation == null ? _remove : null,
-            child: Text(context.l10n.commonRemove),
-          ),
       ],
+      destructiveAction: widget.totpConfigured
+          ? AxiButton.destructive(
+              key: const ValueKey('recovery-totp-remove'),
+              widthBehavior: context.isMobilePlatform
+                  ? AxiButtonWidth.fitWithProgress
+                  : AxiButtonWidth.fit,
+              loading: operation == _RecoveryMutationOperation.remove,
+              onPressed: operation == null ? _remove : null,
+              child: Text(context.l10n.commonRemove),
+            )
+          : null,
       content: _RecoveryTotpSetupFields(
         autofocus: _focusStep,
         passwordFocusNode: _passwordFocusNode,

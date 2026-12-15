@@ -3,7 +3,15 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+
+extension AxiModalPlatform on BuildContext {
+  bool get isMobilePlatform => !kIsWeb && materialTheme.platform.isMobile;
+
+  AxiButtonWidth get editorSubmitWidth =>
+      isMobilePlatform ? AxiButtonWidth.fitWithProgress : AxiButtonWidth.expand;
+}
 
 enum AxiModalFooterKeyboardPolicy { alwaysVisible, hideWhenKeyboardOpen }
 

@@ -62,6 +62,7 @@ Future<bool?> confirm(
               child: Text(confirmLabel),
             );
       return AxiDialog(
+        mobileActionDirection: destructiveConfirm ? null : VerticalDirection.up,
         constraints: BoxConstraints(
           maxWidth: dialogContext.sizing.dialogMaxWidth,
         ),

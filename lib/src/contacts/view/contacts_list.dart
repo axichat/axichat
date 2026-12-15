@@ -1169,7 +1169,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     >(
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
-        primaryButtonWidth: AxiButtonWidth.expand,
+        primaryButtonWidth: context.editorSubmitWidth,
         disabledReason: disabledReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
         callbackText: _confirmingSavedName
