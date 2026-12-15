@@ -32,17 +32,17 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   TextEditingController get categoryEditor =>
       _editingCategory ?? pendingCategory;
 
-  bool get _categoriesChanged =>
+  bool get categoriesChanged =>
       pendingCategory.text.trim().isNotEmpty ||
       !listEquals(
         _categoryEntries.map((entry) => entry.text).toList(),
         _initialCategories,
       );
-  bool get _urlChanged => urlInput.text != (_initialUrl ?? '');
-  bool get _geoChanged =>
+  bool get urlChanged => urlInput.text != (_initialUrl ?? '');
+  bool get geoChanged =>
       latitudeInput.text != _coordinateText(_initialGeo?.latitude) ||
       longitudeInput.text != _coordinateText(_initialGeo?.longitude);
-  bool get hasChanges => _categoriesChanged || _urlChanged || _geoChanged;
+  bool get hasChanges => categoriesChanged || urlChanged || geoChanged;
   bool get hasValues =>
       _categoryEntries.isNotEmpty ||
       pendingCategory.text.trim().isNotEmpty ||
@@ -51,7 +51,7 @@ class CalendarMetadataDraftController extends ChangeNotifier {
       longitudeInput.text.trim().isNotEmpty;
 
   List<String> get categories {
-    if (!_categoriesChanged) return List.unmodifiable(_initialCategories);
+    if (!categoriesChanged) return List.unmodifiable(_initialCategories);
     final seen = <String>{};
     return [
       for (final value in [
@@ -64,13 +64,13 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   }
 
   String? get url {
-    if (!_urlChanged) return _initialUrl;
+    if (!urlChanged) return _initialUrl;
     final value = urlInput.text.trim();
     return value.isEmpty ? null : value;
   }
 
   bool get coordinatesValid =>
-      !_geoChanged ||
+      !geoChanged ||
       (latitudeInput.text.trim().isEmpty &&
           longitudeInput.text.trim().isEmpty) ||
       (_coordinate(latitudeInput.text, CalendarGeo.isValidLatitude) != null &&
@@ -88,7 +88,7 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   }
 
   CalendarGeo? get geo {
-    if (!_geoChanged) return _initialGeo;
+    if (!geoChanged) return _initialGeo;
     if (!coordinatesValid) {
       throw StateError('Validate coordinate input before reading the draft.');
     }
@@ -123,9 +123,9 @@ class CalendarMetadataDraftController extends ChangeNotifier {
       return CalendarIcsMeta(categories: categories, url: url, geo: geo);
     }
     return base.copyWith(
-      categories: _categoriesChanged ? categories : base.categories,
-      url: _urlChanged ? url : base.url,
-      geo: _geoChanged ? geo : base.geo,
+      categories: categoriesChanged ? categories : base.categories,
+      url: urlChanged ? url : base.url,
+      geo: geoChanged ? geo : base.geo,
     );
   }
 

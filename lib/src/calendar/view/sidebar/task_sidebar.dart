@@ -605,7 +605,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         listenWhen: (previous, current) {
                           final before = previous.selectedTaskIds;
                           final after = current.selectedTaskIds;
-                          if (_applyingSelection || setEquals(before, after)) {
+                          if (setEquals(before, after)) return false;
+                          if (_applyingSelection &&
+                              _selectionRecurrenceDirty &&
+                              !_selectionRecurrence.isActive &&
+                              setEquals(
+                                previous.model.storedTaskIds(before),
+                                after,
+                              )) {
                             return false;
                           }
                           return _submittedReminderEdit == null ||
@@ -857,9 +864,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               contentSliver = SliverToBoxAdapter(
                                 child: Form(
                                   key: _selectionFormKey,
-                                  child: AbsorbPointer(
-                                    absorbing: _applyingSelection,
-                                    child: selection,
+                                  child: ExcludeFocus(
+                                    excluding: _applyingSelection,
+                                    child: AbsorbPointer(
+                                      absorbing: _applyingSelection,
+                                      child: selection,
+                                    ),
                                   ),
                                 ),
                               );
@@ -1377,24 +1387,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
-  bool _applySelectionReminders(Set<String> taskIds) {
-    if (taskIds.isEmpty) {
-      _setSelectionMessage(context.l10n.calendarSelectionRequired);
-      return false;
-    }
-    setState(() {
-      _submittedReminderEdit = CalendarSelectionRemindersChanged(
-        taskIds: Set.unmodifiable(taskIds),
-        offsets: Map.unmodifiable({
-          for (final entry in _selectionReminderOffsets.entries)
-            entry.key: List<Duration>.unmodifiable(entry.value),
-        }),
-      );
-    });
-    context.read<B>().add(_submittedReminderEdit!);
-    return true;
-  }
-
   void _handleSelectionRemindersChanged(
     ReminderAnchor anchor,
     List<Duration> offsets,
@@ -1556,6 +1548,21 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return false;
     }
     if (!_validateSelectionRecurrence()) return false;
+    if (_selectionRemindersDirty && reminderTaskIds.isEmpty) {
+      _setSelectionMessage(context.l10n.calendarSelectionRequired);
+      return false;
+    }
+    final submitted = context.read<B>().state;
+    final ids = Set<String>.unmodifiable(submitted.selectedTaskIds);
+    final reminders = _selectionRemindersDirty
+        ? CalendarSelectionRemindersChanged(
+            taskIds: Set.unmodifiable(reminderTaskIds),
+            offsets: Map.unmodifiable({
+              for (final entry in _selectionReminderOffsets.entries)
+                entry.key: List<Duration>.unmodifiable(entry.value),
+            }),
+          )
+        : null;
     _selectionMessageTimer?.cancel();
     setState(() {
       _selectionMessage = null;
@@ -1601,7 +1608,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           _selectionChecklistController.commitPendingEntry();
         }
         final edit = CalendarSelectionEdited(
-          taskIds: Set.unmodifiable(context.read<B>().state.selectedTaskIds),
+          taskIds: ids,
           title: _selectionTitleDirty ? _selectionTitleController.text : null,
           description: _selectionDescriptionDirty
               ? _selectionDescriptionController.text
@@ -1622,14 +1629,27 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         );
         final failure = await context.read<B>().saveTaskEdit(edit);
         if (!mounted) return false;
+        final currentIds = context.read<B>().state.selectedTaskIds;
         if (failure != null) {
-          setState(() => _selectionMessage = failure.resolve(context.l10n));
+          if (setEquals(ids, currentIds)) {
+            setState(() => _selectionMessage = failure.resolve(context.l10n));
+          }
           return false;
         }
         _resetSelectionDraft();
+        final expected =
+            edit.recurrence != null && edit.recurrence!.rulesByTaskId == null
+            ? submitted.model.storedTaskIds(ids)
+            : ids;
+        if (!setEquals(expected, currentIds)) {
+          if (reminders != null) context.read<B>().add(reminders);
+          return false;
+        }
       }
-      if (_selectionRemindersDirty) {
-        return _applySelectionReminders(reminderTaskIds);
+      if (reminders != null) {
+        setState(() => _submittedReminderEdit = reminders);
+        context.read<B>().add(reminders);
+        return true;
       }
       _setSelectionMessage(context.l10n.calendarSelectionChangesApplied);
       return true;
@@ -2612,10 +2632,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
       return false;
     }
-    final String baseId = displayTask.baseId;
-    final bool shouldUpdateOccurrence =
-        !calendarState.model.tasks.containsKey(task.id) &&
-        displayTask.isOccurrence;
+
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
     final LocationAutocompleteHelper locationHelper =
         LocationAutocompleteHelper.fromState(calendarState);
@@ -2680,46 +2697,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                 onClose: closeSheet,
                 scaffoldMessenger: scaffoldMessenger,
                 locationHelper: locationHelper,
-                onTaskUpdated: (updatedTask) => context.read<B>().saveTaskEdit(
-                  CalendarEvent.taskUpdated(task: updatedTask),
-                ),
-                onOccurrenceUpdated: shouldUpdateOccurrence
-                    ? (
-                        updatedTask,
-                        scope, {
-                        required bool scheduleTouched,
-                        required bool checklistTouched,
-                        required bool completionTouched,
-                      }) async {
-                        if (scheduleTouched ||
-                            checklistTouched ||
-                            completionTouched) {
-                          return await context.read<B>().saveTaskEdit(
-                            CalendarEvent.taskOccurrenceUpdated(
-                              taskId: baseId,
-                              occurrenceId: task.id,
-                              scheduledTime: scheduleTouched
-                                  ? updatedTask.scheduledTime
-                                  : null,
-                              duration: scheduleTouched
-                                  ? updatedTask.duration
-                                  : null,
-                              endDate: scheduleTouched
-                                  ? updatedTask.endDate
-                                  : null,
-                              isCompleted: completionTouched
-                                  ? updatedTask.isCompleted
-                                  : null,
-                              checklist: checklistTouched
-                                  ? updatedTask.checklist
-                                  : null,
-                              range: scheduleTouched ? scope.range : null,
-                            ),
-                          );
-                        }
-                        return null;
-                      }
-                    : null,
+                onSave: (edit) => context.read<B>().saveTaskEdit(edit),
                 onTaskDeleted: (taskId) {
                   context.read<B>().add(
                     CalendarEvent.taskDeleted(taskId: taskId),
@@ -6645,10 +6623,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                   if (displayTask == null || displayTask.id != task.id) {
                     return Text(context.l10n.calendarTaskNotFound);
                   }
-                  final String baseId = displayTask.baseId;
-                  final bool shouldUpdateOccurrence =
-                      !state.model.tasks.containsKey(task.id) &&
-                      displayTask.isOccurrence;
+
                   final List<TaskContextAction> inlineActions = host
                       ._sidebarInlineActions(
                         displayTask,
@@ -6687,47 +6662,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                     onClose: () => host._closeTaskPopover(task.id),
                     scaffoldMessenger: scaffoldMessenger,
                     locationHelper: LocationAutocompleteHelper.fromState(state),
-                    onTaskUpdated: (updatedTask) =>
-                        context.read<B>().saveTaskEdit(
-                          CalendarEvent.taskUpdated(task: updatedTask),
-                        ),
-                    onOccurrenceUpdated: shouldUpdateOccurrence
-                        ? (
-                            updatedTask,
-                            scope, {
-                            required bool scheduleTouched,
-                            required bool checklistTouched,
-                            required bool completionTouched,
-                          }) async {
-                            if (scheduleTouched ||
-                                checklistTouched ||
-                                completionTouched) {
-                              return await context.read<B>().saveTaskEdit(
-                                CalendarEvent.taskOccurrenceUpdated(
-                                  taskId: baseId,
-                                  occurrenceId: task.id,
-                                  scheduledTime: scheduleTouched
-                                      ? updatedTask.scheduledTime
-                                      : null,
-                                  duration: scheduleTouched
-                                      ? updatedTask.duration
-                                      : null,
-                                  endDate: scheduleTouched
-                                      ? updatedTask.endDate
-                                      : null,
-                                  isCompleted: completionTouched
-                                      ? updatedTask.isCompleted
-                                      : null,
-                                  checklist: checklistTouched
-                                      ? updatedTask.checklist
-                                      : null,
-                                  range: scheduleTouched ? scope.range : null,
-                                ),
-                              );
-                            }
-                            return null;
-                          }
-                        : null,
+                    onSave: (edit) => context.read<B>().saveTaskEdit(edit),
                     onTaskDeleted: (taskId) {
                       context.read<B>().add(
                         CalendarEvent.taskDeleted(taskId: taskId),

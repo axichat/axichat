@@ -115,42 +115,48 @@ abstract class BaseCalendarBloc
       _onReminderSourcesSubscriptionRequested,
       transformer: restartable(),
     );
-    on<CalendarTaskAdded>(_onTaskAdded);
-    on<CalendarTaskUpdated>((event, emit) async {
-      await _onTaskUpdated(event, emit);
-    });
+    onCalendarMutation<CalendarTaskAdded>(_onTaskAdded);
+    onCalendarMutation<CalendarTaskUpdated>(_onTaskUpdated);
     on<_CalendarTaskEditRequested>(
       _onTaskEditRequested,
       transformer: sequential(),
     );
-    on<CalendarTaskInteractionAcknowledged>(_onTaskInteractionAcknowledged);
-    on<CalendarAlertBadgesAcknowledged>(_onAlertBadgesAcknowledged);
-    on<CalendarTaskDeleted>(_onTaskDeleted);
-    on<CalendarTaskCompleted>(_onTaskCompleted);
-    on<CalendarTaskDropped>(_onTaskDropped);
-    on<CalendarTaskResized>(_onTaskResized);
-    on<CalendarTaskOccurrenceUpdated>((event, emit) async {
+    onCalendarMutation<CalendarTaskInteractionAcknowledged>(
+      _onTaskInteractionAcknowledged,
+    );
+    onCalendarMutation<CalendarAlertBadgesAcknowledged>(
+      _onAlertBadgesAcknowledged,
+    );
+    onCalendarMutation<CalendarTaskDeleted>(_onTaskDeleted);
+    onCalendarMutation<CalendarTaskCompleted>(_onTaskCompleted);
+    onCalendarMutation<CalendarTaskDropped>(_onTaskDropped);
+    onCalendarMutation<CalendarTaskResized>(_onTaskResized);
+    onCalendarMutation<CalendarTaskOccurrenceUpdated>((event, emit) async {
       await _onTaskOccurrenceUpdated(event, emit);
     });
-    on<CalendarTaskPriorityChanged>(_onTaskPriorityChanged);
-    on<CalendarTaskSplit>(_onTaskSplit);
-    on<CalendarTaskRepeated>(_onTaskRepeated);
-    on<CalendarDayEventAdded>(_onDayEventAdded);
-    on<CalendarDayEventUpdated>(_onDayEventUpdated);
-    on<CalendarDayEventDeleted>(_onDayEventDeleted);
-    on<CalendarAvailabilityUpdated>(_onAvailabilityUpdated);
-    on<CalendarAvailabilityOverlayUpdated>(_onAvailabilityOverlayUpdated);
-    on<CalendarAvailabilityOverlayRemoved>(_onAvailabilityOverlayRemoved);
-    on<CalendarQuickTaskAdded>(_onQuickTaskAdded);
-    on<CalendarViewChanged>(_onViewChanged);
-    on<CalendarDayViewSelected>(_onDayViewSelected);
-    on<CalendarDateSelected>(_onDateSelected);
+    onCalendarMutation<CalendarTaskPriorityChanged>(_onTaskPriorityChanged);
+    onCalendarMutation<CalendarTaskSplit>(_onTaskSplit);
+    onCalendarMutation<CalendarTaskRepeated>(_onTaskRepeated);
+    onCalendarMutation<CalendarDayEventAdded>(_onDayEventAdded);
+    onCalendarMutation<CalendarDayEventUpdated>(_onDayEventUpdated);
+    onCalendarMutation<CalendarDayEventDeleted>(_onDayEventDeleted);
+    onCalendarMutation<CalendarAvailabilityUpdated>(_onAvailabilityUpdated);
+    onCalendarMutation<CalendarAvailabilityOverlayUpdated>(
+      _onAvailabilityOverlayUpdated,
+    );
+    onCalendarMutation<CalendarAvailabilityOverlayRemoved>(
+      _onAvailabilityOverlayRemoved,
+    );
+    onCalendarMutation<CalendarQuickTaskAdded>(_onQuickTaskAdded);
+    onCalendarMutation<CalendarViewChanged>(_onViewChanged);
+    onCalendarMutation<CalendarDayViewSelected>(_onDayViewSelected);
+    onCalendarMutation<CalendarDateSelected>(_onDateSelected);
     on<CalendarErrorCleared>(_onErrorCleared);
     on<CalendarSelectionModeEntered>(_onSelectionModeEntered);
     on<CalendarSelectionAllRequested>(_onSelectionAllRequested);
     on<CalendarSelectionToggled>(_onSelectionToggled);
     on<CalendarSelectionCleared>(_onSelectionCleared);
-    on<CalendarSelectionPriorityChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionPriorityChanged>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -159,7 +165,7 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionCompletedToggled>((event, emit) async {
+    onCalendarMutation<CalendarSelectionCompletedToggled>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -168,8 +174,8 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionDeleted>(_onSelectionDeleted);
-    on<CalendarSelectionRecurrenceChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionDeleted>(_onSelectionDeleted);
+    onCalendarMutation<CalendarSelectionRecurrenceChanged>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -178,7 +184,7 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionTitleChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionTitleChanged>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -187,7 +193,10 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionDescriptionChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionDescriptionChanged>((
+      event,
+      emit,
+    ) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -196,7 +205,7 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionLocationChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionLocationChanged>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -205,7 +214,7 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionChecklistChanged>((event, emit) async {
+    onCalendarMutation<CalendarSelectionChecklistChanged>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -214,7 +223,7 @@ abstract class BaseCalendarBloc
         emit,
       );
     });
-    on<CalendarSelectionTimeShifted>((event, emit) async {
+    onCalendarMutation<CalendarSelectionTimeShifted>((event, emit) async {
       await _onSelectionEdited(
         CalendarSelectionEdited(
           taskIds: state.selectedTaskIds,
@@ -227,22 +236,26 @@ abstract class BaseCalendarBloc
     on<CalendarSelectionRemindersChanged>(_onSelectionRemindersChanged);
     on<CalendarSelectionIdsAdded>(_onSelectionIdsAdded);
     on<CalendarSelectionIdsRemoved>(_onSelectionIdsRemoved);
-    on<CalendarUndoRequested>(_onUndoRequested);
-    on<CalendarRedoRequested>(_onRedoRequested);
-    on<CalendarOperationUndoRequested>(_onOperationUndoRequested);
-    on<CalendarTasksImported>(_onTasksImported);
-    on<CalendarModelImported>(_onModelImported);
+    onCalendarMutation<CalendarUndoRequested>(_onUndoRequested);
+    onCalendarMutation<CalendarRedoRequested>(_onRedoRequested);
+    onCalendarMutation<CalendarOperationUndoRequested>(
+      _onOperationUndoRequested,
+    );
+    onCalendarMutation<CalendarTasksImported>(_onTasksImported);
+    onCalendarMutation<CalendarModelImported>(_onModelImported);
     on<CalendarSyncWarningRaised>(_onSyncWarningRaised);
     on<CalendarSyncWarningCleared>(_onSyncWarningCleared);
     on<CalendarSyncTimestampRecorded>(_onSyncTimestampRecorded);
-    on<CalendarCriticalPathCreated>(_onCriticalPathCreated);
-    on<CalendarCriticalPathRenamed>(_onCriticalPathRenamed);
-    on<CalendarCriticalPathDeleted>(_onCriticalPathDeleted);
-    on<CalendarCriticalPathTaskAdded>(_onCriticalPathTaskAdded);
-    on<CalendarCriticalPathTaskRemoved>(_onCriticalPathTaskRemoved);
+    onCalendarMutation<CalendarCriticalPathCreated>(_onCriticalPathCreated);
+    onCalendarMutation<CalendarCriticalPathRenamed>(_onCriticalPathRenamed);
+    onCalendarMutation<CalendarCriticalPathDeleted>(_onCriticalPathDeleted);
+    onCalendarMutation<CalendarCriticalPathTaskAdded>(_onCriticalPathTaskAdded);
+    onCalendarMutation<CalendarCriticalPathTaskRemoved>(
+      _onCriticalPathTaskRemoved,
+    );
     on<CalendarCriticalPathFocused>(_onCriticalPathFocused);
     on<CalendarCriticalPathUnfocused>(_onCriticalPathUnfocused);
-    on<CalendarCriticalPathReordered>(_onCriticalPathReordered);
+    onCalendarMutation<CalendarCriticalPathReordered>(_onCriticalPathReordered);
     add(const _CalendarReminderSourcesSubscriptionRequested());
   }
 
@@ -299,7 +312,7 @@ abstract class BaseCalendarBloc
   }
 
   Future<CalendarFailure?> saveTaskEdit(CalendarEvent edit) async {
-    if (edit is! CalendarTaskUpdated &&
+    if (edit is! CalendarTaskEdit &&
         edit is! CalendarTaskOccurrenceUpdated &&
         edit is! CalendarSelectionEdited) {
       throw ArgumentError.value(edit, 'edit', 'Expected a task edit.');
@@ -330,11 +343,7 @@ abstract class BaseCalendarBloc
           emit,
           confirmStorage: true,
         ),
-        CalendarTaskUpdated edit => await _onTaskUpdated(
-          edit,
-          emit,
-          confirmStorage: true,
-        ),
+        CalendarTaskEdit edit => await _saveEditorChanges(edit, emit),
         CalendarTaskOccurrenceUpdated edit => await _onTaskOccurrenceUpdated(
           edit,
           emit,
@@ -347,6 +356,146 @@ abstract class BaseCalendarBloc
       if (!event.result.isCompleted) {
         event.result.complete(CalendarFailure.updateFailed);
       }
+    }
+  }
+
+  Future<CalendarFailure?> _saveEditorChanges(
+    CalendarTaskEdit edit,
+    Emitter<CalendarState> emit,
+  ) async {
+    try {
+      final model = state.model;
+      final occurrenceId = edit.occurrenceId;
+      final target = model.resolveTaskTarget(switch (occurrenceId) {
+        null => edit.taskId,
+        final id => id,
+      });
+      if (target == null ||
+          target.stored.id != edit.taskId ||
+          (occurrenceId != null &&
+              target.instance.occurrenceSeriesId != edit.taskId)) {
+        throw CalendarTaskNotFoundException(edit.taskId);
+      }
+      final stored = target.stored;
+      final ending =
+          edit.recurrence != null && edit.recurrence?.nonEmpty == null;
+      final occurrence = occurrenceId != null && !ending;
+      final checklist = edit.checklist == null
+          ? null
+          : _normalizedChecklist(edit.checklist!);
+      var updated = ending ? stored.withoutRecurrence() : stored;
+      var meta = stored.icsMeta;
+      if (edit.categories != null || edit.url != null || edit.geo != null) {
+        final base = meta ?? const CalendarIcsMeta();
+        meta = base.copyWith(
+          categories: edit.categories ?? base.categories,
+          url: edit.url == null ? base.url : edit.url!.value,
+          geo: edit.geo == null ? base.geo : edit.geo!.value,
+        );
+      }
+      updated = updated.copyWith(
+        title: edit.title?.trim() ?? stored.title,
+        description: edit.description == null
+            ? stored.description
+            : _normalizeOptionalText(edit.description),
+        location: edit.location == null
+            ? stored.location
+            : _normalizeOptionalText(edit.location),
+        priority: edit.priority == null
+            ? stored.priority
+            : _normalizePriority(edit.priority),
+        deadline: edit.deadline == null
+            ? stored.deadline
+            : edit.deadline!.value,
+        recurrence: edit.recurrence == null
+            ? stored.recurrence
+            : edit.recurrence?.nonEmpty,
+        isCompleted: occurrence
+            ? stored.isCompleted
+            : edit.completed ?? stored.isCompleted,
+        checklist: checklist ?? stored.checklist,
+        icsMeta: meta,
+      );
+
+      final scheduleChanged = edit.start != null || edit.end != null;
+      if (scheduleChanged || occurrence) {
+        final instance = model.resolveTaskSchedule(target.instance);
+        final start = edit.start == null
+            ? instance.scheduledTime
+            : edit.start!.value;
+        final end = edit.end == null
+            ? instance.effectiveEndDate
+            : edit.end!.value;
+        if (scheduleChanged &&
+            start != null &&
+            end != null &&
+            !end.isAfter(start)) {
+          throw const CalendarValidationException(
+            'schedule',
+            'Invalid interval',
+          );
+        }
+        final duration = start == null || end == null
+            ? null
+            : end.difference(start);
+        if (occurrence) {
+          final key = target.instance.occurrenceKey;
+          if (key == null) throw CalendarTaskNotFoundException(edit.taskId);
+          updated = updated.withOccurrenceEdit(
+            key,
+            scheduledTime: scheduleChanged ? start : null,
+            endDate: scheduleChanged ? end : null,
+            duration: scheduleChanged ? duration : null,
+            range: edit.range,
+            isCompleted: edit.completed,
+            checklist: checklist,
+          );
+        } else {
+          final anchor = ending && occurrenceId != null && edit.start == null
+              ? model.resolveTaskSchedule(stored).scheduledTime
+              : start;
+          updated = updated.copyWith(
+            scheduledTime: edit.start == null ? stored.scheduledTime : start,
+            duration: duration,
+            endDate: anchor == null || duration == null
+                ? null
+                : anchor.add(duration),
+          );
+        }
+      }
+      const codec = CalendarIcsCodec();
+      if (edit.recurrenceTimeZone != null &&
+          !stored.hasRecurrenceData &&
+          updated.hasRecurrenceData) {
+        final resolved = model.resolveTaskSchedule(stored);
+        updated = codec
+            .withNewTaskSchedule(
+              scheduleChanged
+                  ? updated
+                  : updated.copyWith(
+                      scheduledTime: resolved.scheduledTime,
+                      endDate: resolved.effectiveEndDate,
+                    ),
+              recurrenceTimeZone: edit.recurrenceTimeZone,
+              collection: model.collection,
+            )
+            .copyWith(deadline: updated.deadline);
+      }
+      if ((!occurrence && scheduleChanged) || edit.deadline != null) {
+        updated = codec.updateTaskSchedulingDates(
+          previous: stored,
+          updated: updated,
+          collection: model.collection,
+          preserveStoredDates: true,
+        );
+      }
+      await _persistTaskEdits({stored.id: updated}, emit, confirmStorage: true);
+      return null;
+    } on CalendarException catch (error) {
+      return CalendarFailure.from(error);
+    } on FileSystemException catch (error) {
+      logError('Failed to save task', error);
+      return CalendarFailure.storage;
     }
   }
 
@@ -385,6 +534,21 @@ abstract class BaseCalendarBloc
     }
   }
 
+  Future<void>? _pendingTaskWrite;
+
+  @protected
+  void onCalendarMutation<E extends CalendarEvent>(
+    EventHandler<E, CalendarState> handler,
+  ) {
+    on<E>((event, emit) async {
+      while (_pendingTaskWrite != null) {
+        await _pendingTaskWrite;
+        if (emit.isDone) return;
+      }
+      await handler(event, emit);
+    });
+  }
+
   Future<void> _confirmTaskEdits(
     CalendarModel model,
     Emitter<CalendarState> emit,
@@ -394,29 +558,43 @@ abstract class BaseCalendarBloc
     if (registry is! CalendarStorageRegistry) {
       throw const CalendarStorageException('Calendar storage is unavailable.');
     }
-    _CalendarHistoryEntry? history;
+    final before = state;
+    final prepared = model.withLocalModificationTimes(
+      previous: before.model,
+      now: _now(),
+    );
+    final proposed = before.copyWith(model: prepared);
+    final value = CalendarStateStorageCodec.encode(
+      proposed.copyWith(
+        acknowledgedCalendarAlertKeys: proposed
+            .retainedCalendarAlertAcknowledgmentKeys(_now()),
+      ),
+    );
+    if (value == null) {
+      throw const CalendarStorageException('Unable to encode calendar.');
+    }
+    final done = Completer<void>();
+    _pendingTaskWrite = done.future;
     try {
-      await registry.confirmWrite(
+      await registry.writeConfirmed(
         storage: _storage,
         key: storageToken,
-        update: () => history = _emitModelForRollback(
-          model,
-          emit,
-          isLoading: null,
-          clearError: true,
-          selectedTaskIds: selectedTaskIds,
-        ),
+        value: value,
       );
-    } on CalendarStorageException {
-      if (!emit.isDone) {
-        _rollbackOperation(history, emit, appliedSelection: selectedTaskIds);
-      }
-      rethrow;
-    } on FileSystemException {
-      if (!emit.isDone) {
-        _rollbackOperation(history, emit, appliedSelection: selectedTaskIds);
-      }
-      rethrow;
+      if (emit.isDone) return;
+      emitModel(
+        prepared,
+        emit,
+        alreadyPersisted: true,
+        clearError: state.error == before.error,
+        selectedTaskIds:
+            setEquals(state.selectedTaskIds, before.selectedTaskIds)
+            ? selectedTaskIds
+            : null,
+      );
+    } finally {
+      _pendingTaskWrite = null;
+      done.complete();
     }
   }
 
@@ -494,6 +672,7 @@ abstract class BaseCalendarBloc
 
   @override
   Map<String, dynamic>? toJson(CalendarState state) {
+    if (_pendingTaskWrite != null) return null;
     try {
       return CalendarStateStorageCodec.encode(state);
     } catch (error) {
@@ -610,9 +789,8 @@ abstract class BaseCalendarBloc
   void _reverseHistoryEntry(
     _CalendarHistoryEntry entry,
     _CalendarHistoryAction action,
-    Emitter<CalendarState> emit, {
-    Set<String>? appliedSelection,
-  }) {
+    Emitter<CalendarState> emit,
+  ) {
     final operation = entry.operation;
     final restored = operation.revert(state.model, now: _now());
     if (restored == null) return;
@@ -646,10 +824,7 @@ abstract class BaseCalendarBloc
     if (_undoStack.length > _undoHistoryLimit) _undoStack.removeFirst();
     final restoreSelection =
         action == _CalendarHistoryAction.undo ||
-        action == _CalendarHistoryAction.redo ||
-        (appliedSelection != null &&
-            entry.focusedCriticalPathId == state.focusedCriticalPathId &&
-            setEquals(appliedSelection, state.selectedTaskIds));
+        action == _CalendarHistoryAction.redo;
     emitModel(
       restored,
       emit,
@@ -666,34 +841,19 @@ abstract class BaseCalendarBloc
 
   _CalendarHistoryEntry? _emitModelForRollback(
     CalendarModel model,
-    Emitter<CalendarState> emit, {
-    bool? isLoading = false,
-    bool clearError = false,
-    Set<String>? selectedTaskIds,
-  }) {
-    final operation = emitModel(
-      model,
-      emit,
-      selectedTaskIds: selectedTaskIds,
-      isLoading: isLoading,
-      clearError: clearError,
-    );
+    Emitter<CalendarState> emit,
+  ) {
+    final operation = emitModel(model, emit, isLoading: false);
     if (operation == null) return null;
     return _historyEntryFor(operation.id)!;
   }
 
   void _rollbackOperation(
     _CalendarHistoryEntry? entry,
-    Emitter<CalendarState> emit, {
-    Set<String>? appliedSelection,
-  }) {
+    Emitter<CalendarState> emit,
+  ) {
     if (entry == null || entry.wasReversed) return;
-    _reverseHistoryEntry(
-      entry,
-      _CalendarHistoryAction.rollback,
-      emit,
-      appliedSelection: appliedSelection,
-    );
+    _reverseHistoryEntry(entry, _CalendarHistoryAction.rollback, emit);
   }
 
   void _emitSelectionState({
@@ -895,6 +1055,10 @@ abstract class BaseCalendarBloc
           alarms: event.alarms == null ? null : value.advancedAlarms,
         );
       } else {
+        while (_pendingTaskWrite != null) {
+          await _pendingTaskWrite;
+          if (emit.isDone) return;
+        }
         switch (event.kind) {
           case ReminderKind.task:
             final task = state.model.tasks[event.itemId];
@@ -1238,19 +1402,16 @@ abstract class BaseCalendarBloc
     }
   }
 
-  Future<CalendarFailure?> _onTaskUpdated(
+  Future<void> _onTaskUpdated(
     CalendarTaskUpdated event,
-    Emitter<CalendarState> emit, {
-    bool confirmStorage = false,
-  }) async {
+    Emitter<CalendarState> emit,
+  ) async {
     try {
       final existingTask = state.model.tasks[event.task.id];
       if (existingTask == null) {
         throw CalendarTaskNotFoundException(event.task.id);
       }
-      if (!confirmStorage) {
-        emit(state.copyWith(isLoading: true, error: null));
-      }
+      emit(state.copyWith(isLoading: true, error: null));
       final List<TaskChecklistItem> checklist = _normalizedChecklist(
         event.task.checklist,
       );
@@ -1298,22 +1459,19 @@ abstract class BaseCalendarBloc
           ),
         },
         emit,
-        confirmStorage: confirmStorage,
+        confirmStorage: false,
       );
-      return null;
     } on CalendarException catch (error) {
       final failure = CalendarFailure.from(error);
       logError('Failed to update task', error);
-      if (!confirmStorage && !emit.isDone) {
+      if (!emit.isDone) {
         emit(state.copyWith(isLoading: false, error: failure));
       }
-      return failure;
     } on FileSystemException catch (error) {
       logError('Failed to update task', error);
-      if (!confirmStorage && !emit.isDone) {
+      if (!emit.isDone) {
         emit(state.copyWith(isLoading: false, error: CalendarFailure.storage));
       }
-      return CalendarFailure.storage;
     }
   }
 
@@ -3202,6 +3360,7 @@ abstract class BaseCalendarBloc
     CalendarModel model,
     Emitter<CalendarState> emit, {
     bool recordHistory = true,
+    bool alreadyPersisted = false,
     CalendarModelOperation? operation,
     DateTime? selectedDate,
     CalendarFailure? error,
@@ -3224,7 +3383,7 @@ abstract class BaseCalendarBloc
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
   }) {
-    if (lastSyncTime == null && state.model != model) {
+    if (!alreadyPersisted && lastSyncTime == null && state.model != model) {
       model = model.withLocalModificationTimes(
         previous: state.model,
         now: _now(),

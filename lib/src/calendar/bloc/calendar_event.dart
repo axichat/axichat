@@ -39,6 +39,46 @@ final class CalendarTaskCreationRejected extends CalendarTaskCreationResult {
   final CalendarTaskCreationError error;
 }
 
+final class CalendarTaskEdit implements CalendarEvent {
+  const CalendarTaskEdit({
+    required this.taskId,
+    this.occurrenceId,
+    this.title,
+    this.description,
+    this.location,
+    this.priority,
+    this.completed,
+    this.checklist,
+    this.start,
+    this.end,
+    this.deadline,
+    this.recurrence,
+    this.recurrenceTimeZone,
+    this.range,
+    this.categories,
+    this.url,
+    this.geo,
+  });
+
+  final String taskId;
+  final String? occurrenceId;
+  final String? title;
+  final String? description;
+  final String? location;
+  final TaskPriority? priority;
+  final bool? completed;
+  final List<TaskChecklistItem>? checklist;
+  final ({DateTime? value})? start;
+  final ({DateTime? value})? end;
+  final ({DateTime? value})? deadline;
+  final RecurrenceRule? recurrence;
+  final String? recurrenceTimeZone;
+  final RecurrenceRange? range;
+  final List<String>? categories;
+  final ({String? value})? url;
+  final ({CalendarGeo? value})? geo;
+}
+
 final class CalendarSelectionEdited implements CalendarEvent {
   const CalendarSelectionEdited({
     required this.taskIds,

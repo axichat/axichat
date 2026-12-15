@@ -20,35 +20,19 @@ class CalendarStorageRegistry implements Storage {
         ({Storage storage, String key, Object? value, Object? origin})
       >.broadcast(sync: true);
   final Object _writeOriginKey = Object();
-  final Object _writeObserverKey = Object();
 
-  Future<void> confirmWrite({
+  Future<void> writeConfirmed({
     required Storage storage,
     required String key,
-    required void Function() update,
+    required Map<String, dynamic> value,
   }) async {
     if (!identical(_storageFor(key), storage)) {
       throw const CalendarStorageException('Calendar storage is unavailable.');
     }
-    Future<void>? pending;
-    runZoned(
-      update,
-      zoneValues: {
-        _writeObserverKey:
-            (Storage target, String targetKey, Future<void> completion) {
-              if (!identical(target, storage) || targetKey != key) return;
-              if (pending != null) {
-                throw StateError('Calendar edit emitted multiple writes.');
-              }
-              pending = completion;
-            },
-      },
-    );
-    final completion = pending;
-    if (completion == null) {
-      throw const CalendarStorageException('Calendar edit was not persisted.');
+    await write(key, value);
+    if (!identical(_storageFor(key), storage)) {
+      throw const CalendarStorageException('Calendar storage changed.');
     }
-    await completion;
   }
 
   T withWriteOrigin<T>(Object origin, T Function() action) =>
@@ -94,23 +78,9 @@ class CalendarStorageRegistry implements Storage {
   dynamic read(String key) => _storageFor(key).read(key);
 
   @override
-  Future<void> write(String key, dynamic value) {
+  Future<void> write(String key, dynamic value) async {
     final storage = _storageFor(key);
     final origin = Zone.current[_writeOriginKey];
-    final completion = _write(storage, key, value, origin);
-    final observer =
-        Zone.current[_writeObserverKey]
-            as void Function(Storage, String, Future<void>)?;
-    observer?.call(storage, key, completion);
-    return completion;
-  }
-
-  Future<void> _write(
-    Storage storage,
-    String key,
-    dynamic value,
-    Object? origin,
-  ) async {
     await storage.write(key, value);
     if (!_completedWrites.isClosed) {
       _completedWrites.add((

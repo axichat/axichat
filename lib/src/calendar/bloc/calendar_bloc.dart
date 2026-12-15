@@ -93,11 +93,13 @@ class CalendarBloc extends BaseCalendarBloc {
     _configureHomeCoordinators();
     on<CalendarSyncRequested>(_onCalendarSyncRequested);
     on<CalendarSyncPushed>(_onCalendarSyncPushed);
-    on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
-    on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
+    onCalendarMutation<CalendarRemoteModelApplied>(_onRemoteModelApplied);
+    onCalendarMutation<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
     on<CalendarSnapshotPublishStatusChanged>(_onSnapshotPublishStatusChanged);
     on<_CalendarModelPublicationRequested>(_onModelPublicationRequested);
-    on<_CalendarRemoteModelMergeRequested>(_onRemoteModelMergeRequested);
+    onCalendarMutation<_CalendarRemoteModelMergeRequested>(
+      _onRemoteModelMergeRequested,
+    );
     on<_CalendarMeetingsSubscriptionRequested>(
       _onMeetingsSubscriptionRequested,
       transformer: restartable(),

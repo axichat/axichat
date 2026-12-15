@@ -115,10 +115,6 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return false;
     }
-    final String baseId = displayTask.baseId;
-    final bool shouldUpdateOccurrence =
-        !bloc.state.model.tasks.containsKey(task.id) &&
-        displayTask.isOccurrence;
 
     if (!TaskEditSessionTracker.instance.begin(task.id, bloc)) {
       return false;
@@ -185,46 +181,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                 onClose: closeSheet,
                 scaffoldMessenger: scaffoldMessenger,
                 locationHelper: locationHelper,
-                onTaskUpdated: (updatedTask) => context.read<B>().saveTaskEdit(
-                  CalendarEvent.taskUpdated(task: updatedTask),
-                ),
-                onOccurrenceUpdated: shouldUpdateOccurrence
-                    ? (
-                        updatedTask,
-                        scope, {
-                        required bool scheduleTouched,
-                        required bool checklistTouched,
-                        required bool completionTouched,
-                      }) async {
-                        if (scheduleTouched ||
-                            checklistTouched ||
-                            completionTouched) {
-                          return await context.read<B>().saveTaskEdit(
-                            CalendarEvent.taskOccurrenceUpdated(
-                              taskId: baseId,
-                              occurrenceId: task.id,
-                              scheduledTime: scheduleTouched
-                                  ? updatedTask.scheduledTime
-                                  : null,
-                              duration: scheduleTouched
-                                  ? updatedTask.duration
-                                  : null,
-                              endDate: scheduleTouched
-                                  ? updatedTask.endDate
-                                  : null,
-                              isCompleted: completionTouched
-                                  ? updatedTask.isCompleted
-                                  : null,
-                              checklist: checklistTouched
-                                  ? updatedTask.checklist
-                                  : null,
-                              range: scheduleTouched ? scope.range : null,
-                            ),
-                          );
-                        }
-                        return null;
-                      }
-                    : null,
+                onSave: (edit) => context.read<B>().saveTaskEdit(edit),
                 onTaskDeleted: (taskId) {
                   context.read<B>().add(
                     CalendarEvent.taskDeleted(taskId: taskId),

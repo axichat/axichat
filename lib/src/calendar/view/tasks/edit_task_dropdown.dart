@@ -147,10 +147,9 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     super.key,
     required this.task,
     required this.onClose,
-    required this.onTaskUpdated,
+    required this.onSave,
     required this.onTaskDeleted,
     this.maxHeight = 520,
-    this.onOccurrenceUpdated,
     this.scaffoldMessenger,
     this.isSheet = false,
     this.inlineActions = _emptyInlineActions,
@@ -166,18 +165,10 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final CalendarTask task;
 
   final VoidCallback onClose;
-  final Future<CalendarFailure?> Function(CalendarTask task) onTaskUpdated;
+  final Future<CalendarFailure?> Function(CalendarTaskEdit edit) onSave;
 
   final void Function(String taskId) onTaskDeleted;
   final double maxHeight;
-  final Future<CalendarFailure?> Function(
-    CalendarTask task,
-    OccurrenceUpdateScope scope, {
-    required bool scheduleTouched,
-    required bool checklistTouched,
-    required bool completionTouched,
-  })?
-  onOccurrenceUpdated;
   final ScaffoldMessengerState? scaffoldMessenger;
   final bool isSheet;
   final List<TaskContextAction> inlineActions;
@@ -208,8 +199,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   bool _invalidTimeSlot = false;
   late final _inputTimeZone = widget.displayTimeZone;
 
-  bool get _canClearSchedule =>
-      !widget.task.isOccurrence || widget.onOccurrenceUpdated == null;
+  bool get _canClearSchedule => !widget.task.isOccurrence;
   final ScrollController _contentScrollController = ScrollController(
     keepScrollOffset: false,
   );
@@ -576,8 +566,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final bool showImportedParticipants =
         icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
-    final bool showOccurrenceScope =
-        widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
+    final bool showOccurrenceScope = widget.task.isOccurrence;
     final actionRow = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
       builder: (context, value, _) {
@@ -1036,23 +1025,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       setState(() => _taskUnavailable = true);
       return false;
     }
-    final isOccurrenceEdit =
-        !_clearingRecurrence &&
-        widget.task.isOccurrence &&
-        widget.onOccurrenceUpdated != null;
-    final baseTask = _clearingRecurrence
-        ? target.stored.withoutRecurrence()
-        : target.instance;
-    final bool titleTouched = _isTouched(_TaskEditField.title);
-    final String nextTitle = _titleController.text.trim();
-    final String title = titleTouched ? nextTitle : baseTask.title;
-
-    final bool priorityTouched = _isTouched(_TaskEditField.priority);
-    final TaskPriority nextPriority = _draftPriority;
-    final TaskPriority? priority = priorityTouched
-        ? nextPriority
-        : baseTask.priority;
-
+    final isOccurrenceEdit = !_clearingRecurrence && widget.task.isOccurrence;
+    final baseTask = target.instance;
     final inputTask = _taskForInput(_openedTask);
     final bool startChanged =
         _isTouched(_TaskEditField.schedule) &&
@@ -1069,23 +1043,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final start = startChanged
         ? _resolveInput(_startTime, floating: baseTask.hasFloatingSchedule)
         : resolved.scheduledTime;
-    var end = endChanged
+    final end = endChanged
         ? _resolveInput(_endTime, floating: baseTask.hasFloatingSchedule)
         : resolved.effectiveEndDate;
-    if (_clearingRecurrence && _openedTask.isOccurrence && scheduleTouched) {
-      final opened = const CalendarIcsCodec().resolveRetainedTaskDates(
-        _openedTask,
-        widget.collection,
-      );
-      if (!startChanged && start != null && end != null) {
-        final instanceStart = opened.scheduledTime;
-        end = instanceStart == null
-            ? null
-            : start.add(end.difference(instanceStart));
-      } else if (!endChanged) {
-        end = opened.effectiveEndDate;
-      }
-    }
     final changedDeadline = deadlineTouched
         ? _resolveInput(_deadline, floating: baseTask.hasFloatingDeadline)
         : baseTask.deadline;
@@ -1100,15 +1060,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return false;
     }
     if (_invalidTimeSlot) setState(() => _invalidTimeSlot = false);
-    final scheduledTime = startChanged || isOccurrenceEdit
-        ? start
-        : baseTask.scheduledTime;
-    final endDate = scheduleTouched || isOccurrenceEdit
-        ? end
-        : baseTask.endDate;
-    final duration = startChanged || endChanged
-        ? (start == null || end == null ? null : end.difference(start))
-        : baseTask.duration;
     final bool recurrenceTouched = _isTouched(_TaskEditField.recurrence);
     final recurrenceSource = _recurrenceSource(baseTask);
     var authoringZone = recurrenceSource?.tzid;
@@ -1144,109 +1095,40 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             recurrenceTimeZone: authoringZone,
           )
         : null;
-    final RecurrenceRule? recurrence = recurrenceTouched
-        ? nextRecurrence?.nonEmpty
-        : baseTask.recurrence;
-
-    final bool descriptionTouched = _isTouched(_TaskEditField.description);
-    final String descriptionText = _descriptionController.text.trim();
-    final String? nextDescription = descriptionText.isEmpty
-        ? null
-        : descriptionText;
-    final String? description = descriptionTouched
-        ? nextDescription
-        : baseTask.description;
-    final bool locationTouched = _isTouched(_TaskEditField.location);
-    final String locationText = _locationController.text.trim();
-    final String? nextLocation = locationText.isEmpty ? null : locationText;
-    final String? location = locationTouched ? nextLocation : baseTask.location;
-    final deadline = changedDeadline;
-    final bool completionTouched = _isTouched(_TaskEditField.completion);
-    final bool nextIsCompleted = _isCompleted;
-    final bool isCompleted = completionTouched
-        ? nextIsCompleted
-        : baseTask.isCompleted;
-    final bool checklistTouched = _isTouched(_TaskEditField.checklist);
-    final List<TaskChecklistItem> checklistItems = _checklistController.items
-        .toList();
-    final List<TaskChecklistItem> checklist = checklistTouched
-        ? checklistItems
-        : baseTask.checklist;
-
-    final CalendarIcsMeta? icsMeta = _metadata.applyTo(baseTask.icsMeta);
-
-    final CalendarTask updatedTask = baseTask.copyWith(
-      title: title,
-      description: description,
-      location: location,
-      scheduledTime: scheduledTime,
-      duration: duration,
-      endDate: endDate,
-      deadline: deadline,
-      priority: priority,
-      isCompleted: isCompleted,
-      recurrence: recurrence,
-      checklist: checklist,
-      reminders: baseTask.reminders,
-      icsMeta: icsMeta,
+    final edit = CalendarTaskEdit(
+      taskId: widget.task.baseId,
+      occurrenceId: widget.task.isOccurrence ? widget.task.id : null,
+      title: _isTouched(_TaskEditField.title)
+          ? _titleController.text.trim()
+          : null,
+      description: _isTouched(_TaskEditField.description)
+          ? _descriptionController.text.trim()
+          : null,
+      location: _isTouched(_TaskEditField.location)
+          ? _locationController.text.trim()
+          : null,
+      priority: _isTouched(_TaskEditField.priority) ? _draftPriority : null,
+      completed: _isTouched(_TaskEditField.completion) ? _isCompleted : null,
+      checklist: _isTouched(_TaskEditField.checklist)
+          ? List.unmodifiable(_checklistController.items)
+          : null,
+      start: startChanged ? (value: start) : null,
+      end: endChanged ? (value: end) : null,
+      deadline: deadlineTouched ? (value: changedDeadline) : null,
+      recurrence: recurrenceTouched
+          ? nextRecurrence ?? RecurrenceRule.none
+          : null,
+      recurrenceTimeZone: createZonedSeries ? authoringZone : null,
+      range: scheduleTouched && isOccurrenceEdit
+          ? _occurrenceScope.range
+          : null,
+      categories: _metadata.categoriesChanged
+          ? List.unmodifiable(_metadata.categories)
+          : null,
+      url: _metadata.urlChanged ? (value: _metadata.url) : null,
+      geo: _metadata.geoChanged ? (value: _metadata.geo) : null,
     );
-
-    if (isOccurrenceEdit) {
-      final seriesTask = target.stored;
-      final seriesEdit = seriesTask.copyWith(
-        title: titleTouched ? nextTitle : seriesTask.title,
-        description: descriptionTouched
-            ? nextDescription
-            : seriesTask.description,
-        location: locationTouched ? nextLocation : seriesTask.location,
-        deadline: deadlineTouched ? deadline : seriesTask.deadline,
-        priority: priorityTouched ? nextPriority : seriesTask.priority,
-        checklist: checklistTouched ? checklistItems : seriesTask.checklist,
-        recurrence: recurrenceTouched ? recurrence : seriesTask.recurrence,
-        icsMeta: _metadata.applyTo(seriesTask.icsMeta),
-      );
-      if (seriesEdit != seriesTask) {
-        final key = target.instance.occurrenceKey;
-        if (key == null) {
-          setState(() => _taskUnavailable = true);
-          return false;
-        }
-        final combined = seriesEdit.withOccurrenceEdit(
-          key,
-          scheduledTime: scheduleTouched ? updatedTask.scheduledTime : null,
-          duration: scheduleTouched ? updatedTask.duration : null,
-          endDate: scheduleTouched ? updatedTask.endDate : null,
-          isCompleted: completionTouched ? updatedTask.isCompleted : null,
-          checklist: checklistTouched ? updatedTask.checklist : null,
-          range: _occurrenceScope.range,
-        );
-        if (!_acceptSaveResult(await widget.onTaskUpdated(combined))) {
-          return false;
-        }
-      } else if (scheduleTouched || checklistTouched || completionTouched) {
-        final failure = await widget.onOccurrenceUpdated!(
-          updatedTask,
-          _occurrenceScope,
-          scheduleTouched: scheduleTouched,
-          checklistTouched: checklistTouched,
-          completionTouched: completionTouched,
-        );
-        if (!_acceptSaveResult(failure)) return false;
-      }
-    } else {
-      final taskToSave = createZonedSeries
-          ? const CalendarIcsCodec()
-                .withNewTaskSchedule(
-                  updatedTask.copyWith(scheduledTime: start, endDate: end),
-                  recurrenceTimeZone: authoringZone,
-                  collection: widget.collection,
-                )
-                .copyWith(deadline: updatedTask.deadline)
-          : updatedTask;
-      if (!_acceptSaveResult(await widget.onTaskUpdated(taskToSave))) {
-        return false;
-      }
-    }
+    if (!_acceptSaveResult(await widget.onSave(edit))) return false;
     if (!mounted) return false;
 
     FeedbackSystem.showSuccess(context, context.l10n.transferSaved);
