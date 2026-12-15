@@ -462,6 +462,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final spacing = context.spacing;
     final clampedMeasuredBubbleWidth = measuredBubbleWidth
         ?.clamp(0.0, bubbleMaxWidthForLayout)
         .toDouble();
@@ -482,9 +483,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
         .clamp(0.0, messageRowMaxWidth)
         .toDouble();
     const actionWrapRows = 2;
-    final actionWrapSpacing = MediaQuery.of(
-      context,
-    ).textScaler.scale(context.spacing.s);
+    final actionWrapSpacing = MediaQuery.textScalerOf(context).scale(spacing.s);
     final actionWrapHeight =
         (actionWrapRows * context.sizing.buttonHeightRegular) +
         ((actionWrapRows - 1) * actionWrapSpacing);
@@ -511,7 +510,8 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
                 registry: bubbleTopAnchorRegistry,
                 actionWrapHeight: actionWrapHeight,
               ),
-              if (reactionManager != null) SizedBox(height: context.spacing.l),
+              if (reactionManager != null)
+                SizedBox(height: spacing.s * 2 + spacing.xs),
               ?reactionManager,
             ],
           ),

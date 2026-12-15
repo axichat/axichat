@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,11 +16,12 @@ class AxiSettingsLayout extends InheritedWidget {
 
   final bool singlePage;
 
-  static bool isSinglePage(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<AxiSettingsLayout>()
-          ?.singlePage ==
-      true;
+  static bool isSinglePage(BuildContext context) {
+    final layout = context
+        .dependOnInheritedWidgetOfExactType<AxiSettingsLayout>();
+    if (layout != null) return layout.singlePage;
+    return EnvScope.maybeOf(context)?.isDesktopPlatform != true;
+  }
 
   @override
   bool updateShouldNotify(AxiSettingsLayout oldWidget) =>
