@@ -33,6 +33,7 @@ import 'package:logging/logging.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:omemo_dart/omemo_dart.dart' as omemo;
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:stream_transform/stream_transform.dart';
 import 'package:uuid/uuid.dart';
 
@@ -1712,6 +1713,11 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<LinkedXmppRosterEntry>> getLinkedXmppRoster(String accountJid);
 
+  Future<LinkedXmppRosterEntry?> getLinkedXmppRosterItem({
+    required String accountJid,
+    required String peerJid,
+  });
+
   Future<void> applyLinkedXmppRoster(
     String accountJid,
     List<mox.XmppRosterItem> items, {
@@ -2171,11 +2177,13 @@ class XmppDrift extends _$XmppDrift
     this._file,
     String principalAccountJid,
     super.e, {
+    required bool usesBuiltInExecutor,
     bool inMemory = false,
     Future<void> Function(List<ChatSettingsSyncState>)?
     legacyChatSettingsImporter,
   }) : principalAccountJid = _requiredBareAccountJid(principalAccountJid),
        _releasedFileOwnerJid = principalAccountJid,
+       _usesBuiltInExecutor = usesBuiltInExecutor,
        _inMemory = inMemory,
        _legacyChatSettingsImporter = legacyChatSettingsImporter,
        super();
@@ -2187,6 +2195,7 @@ class XmppDrift extends _$XmppDrift
     File(''),
     principalAccountJid,
     executor ?? _openInMemoryDatabase(),
+    usesBuiltInExecutor: executor == null,
     inMemory: true,
   );
 
@@ -2203,11 +2212,13 @@ class XmppDrift extends _$XmppDrift
     file,
     principalAccountJid,
     executor ?? _openDatabase(file, passphrase),
+    usesBuiltInExecutor: executor == null,
     legacyChatSettingsImporter: legacyChatSettingsImporter,
   );
 
   final _log = Logger('XmppDrift');
   final File _file;
+  final bool _usesBuiltInExecutor;
   final bool _inMemory;
   @override
   final String principalAccountJid;
@@ -12017,8 +12028,11 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   }
 
   Selectable<String> _recipientAddressSuggestionsQuery({int? limit}) {
-    final roomPeers = selectOnly(chats)
-      ..addColumns([chats.peerJid.lower()])
+    final peerKey = _usesBuiltInExecutor
+        ? _recipientAddressKey(chats.peerJid)
+        : chats.peerJid;
+    final roomKeys = selectOnly(chats)
+      ..addColumns([peerKey])
       ..where(
         chats.type.equalsValue(ChatType.groupChat) &
             chats.transport.equalsValue(MessageTransport.xmpp) &
@@ -12028,23 +12042,40 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       ..addColumns([roster.addressKey])
       ..where(roster.isRoom.equals(true));
     final linkedRooms = selectOnly(linkedXmppRosterEntries)
-      ..addColumns([const Constant(1)])
+      ..addColumns([linkedXmppRosterEntries.addressKey])
       ..where(
         linkedXmppRosterEntries.principalJid.equals(principalAccountJid) &
-            linkedXmppRosterEntries.isRoom.equals(true) &
-            _linkedRosterPeerMatches(recipientAddresses.address),
+            linkedXmppRosterEntries.isRoom.equals(true),
       );
+    roomKeys
+      ..unionAll(rosterRooms)
+      ..unionAll(linkedRooms);
     final query = select(recipientAddresses)
-      ..where(
-        (row) =>
-            row.address.lower().isNotInQuery(roomPeers) &
-            row.address.lower().isNotInQuery(rosterRooms) &
-            notExistsQuery(linkedRooms),
-      )
       ..orderBy([
         (tbl) =>
             OrderingTerm(expression: tbl.lastSeen, mode: OrderingMode.desc),
       ]);
+    if (!_usesBuiltInExecutor) {
+      final rooms = Subquery(roomKeys, 'rooms');
+      final recent = Subquery(query, 'recent');
+      final address = recent.ref(recipientAddresses.address);
+      const isRoom = Constant(false);
+      final rows = selectOnly(recent)
+        ..addColumns([address, isRoom])
+        ..unionAll(
+          selectOnly(rooms)..addColumns([
+            rooms.ref<String>(peerKey),
+            const Constant<bool>(true),
+          ]),
+        );
+      return _RecipientSuggestions(
+        rows.map((row) => (row.read(address)!, row.read(isRoom)!)),
+        limit,
+      );
+    }
+    query.where(
+      (row) => _recipientAddressKey(row.address).isNotInQuery(roomKeys),
+    );
     if (limit != null) {
       query.limit(limit);
     }
@@ -14788,7 +14819,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             (row) =>
                 row.principalJid.equals(principalAccountJid) &
                 row.accountJid.equals(account) &
-                _linkedRosterPeerMatches(Variable(key)),
+                row.addressKey.equals(key),
           ))
           .write(const LinkedXmppRosterEntriesCompanion(isRoom: Value(true)));
     }
@@ -14804,15 +14835,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (accountJid == principalAccountJid) {
       return (await getRosterItem(peer))?.isRoom == true;
     }
-    return await (select(linkedXmppRosterEntries)..where(
-              (row) =>
-                  row.principalJid.equals(principalAccountJid) &
-                  row.accountJid.equals(accountJid) &
-                  row.isRoom.equals(true) &
-                  _linkedRosterPeerMatches(Variable(peer)),
-            ))
-            .getSingleOrNull() !=
-        null;
+    final entry = await getLinkedXmppRosterItem(
+      accountJid: accountJid,
+      peerJid: peer,
+    );
+    return entry?.isRoom == true;
   }
 
   Future<bool Function(String)> _rosterRoomLookup(String accountJid) async {
@@ -14871,6 +14898,21 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           .get();
 
   @override
+  Future<LinkedXmppRosterEntry?> getLinkedXmppRosterItem({
+    required String accountJid,
+    required String peerJid,
+  }) {
+    final key = RosterItem.addressKeyFor(peerJid);
+    return (select(linkedXmppRosterEntries)..where(
+          (row) =>
+              row.principalJid.equals(principalAccountJid) &
+              row.accountJid.equals(accountJid) &
+              row.addressKey.equals(key),
+        ))
+        .getSingleOrNull();
+  }
+
+  @override
   Future<void> applyLinkedXmppRoster(
     String accountJid,
     List<mox.XmppRosterItem> items, {
@@ -14885,12 +14927,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     }
     final previous = {
       for (final row in await getLinkedXmppRoster(accountJid))
-        RosterItem.addressKeyFor(row.peerJid): row,
+        row.addressKey: row,
     };
-    final obsolete = <String>{
-      if (full)
-        for (final row in previous.values) row.peerJid,
-    };
+    final obsolete = <String>{if (full) ...previous.keys};
     final isRoom = await _rosterRoomLookup(accountJid);
     final updated = <String, LinkedXmppRosterEntry>{};
     for (final item in items) {
@@ -14898,19 +14937,17 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       if (peer == null) continue;
       final key = RosterItem.addressKeyFor(peer);
       if (sameNormalizedAddressValue(key, accountJid)) continue;
-      final existing = previous[key];
-      if (existing != null && existing.peerJid != peer) {
-        obsolete.add(existing.peerJid);
-      }
       if (item.subscription == 'remove') {
         updated.remove(key);
-        obsolete.add(peer);
+        obsolete.add(key);
         continue;
       }
-      obsolete.remove(peer);
+      obsolete.remove(key);
+      final existing = previous[key];
       updated[key] = LinkedXmppRosterEntry(
         principalJid: principalAccountJid,
         accountJid: accountJid,
+        addressKey: key,
         peerJid: peer,
         title: item.name?.trim() ?? '',
         subscription: item.subscription,
@@ -14925,7 +14962,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           (row) =>
               row.principalJid.equals(principalAccountJid) &
               row.accountJid.equals(accountJid) &
-              row.peerJid.isIn(block),
+              row.addressKey.isIn(block),
         );
       }
       for (final item in updated.values) {
@@ -15269,10 +15306,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           await isLinkedXmppPeerBlocked(invite.accountJid, peer)) {
         return;
       }
-      final roster = await getLinkedXmppRoster(invite.accountJid);
-      final rosterItem = roster
-          .where((item) => sameBareAddress(item.peerJid, peer))
-          .firstOrNull;
+      final rosterItem = await getLinkedXmppRosterItem(
+        accountJid: invite.accountJid,
+        peerJid: peer,
+      );
       if (rosterItem != null &&
           Subscription.fromString(rosterItem.subscription).grantsPresence) {
         return;
@@ -17228,11 +17265,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
         subscription: Subscription.fromString(row.subscription),
         addedAt: row.addedAt,
         lastMessageAt:
-            activity[(
-              row.accountJid,
-              RosterItem.addressKeyFor(row.peerJid),
-              MessageTransport.xmpp,
-            )],
+            activity[(row.accountJid, row.addressKey, MessageTransport.xmpp)],
       ),
     );
   }
@@ -17294,6 +17327,52 @@ String? _trimmedReferenceValue(String? value) {
   return trimmed;
 }
 
+class _RecipientSuggestions extends Selectable<String> {
+  _RecipientSuggestions(this.rows, this.limit);
+
+  final Selectable<(String, bool)> rows;
+  final int? limit;
+
+  List<String> _filter(List<(String, bool)> snapshot) {
+    final rooms = {
+      for (final (address, isRoom) in snapshot)
+        if (isRoom) address.toLowerCase(),
+    };
+    final suggestions = <String>[];
+    for (final (address, isRoom) in snapshot) {
+      if (suggestions.length == limit) break;
+      if (!isRoom && !rooms.contains(address.toLowerCase())) {
+        suggestions.add(address);
+      }
+    }
+    return suggestions;
+  }
+
+  @override
+  Future<List<String>> get() async => _filter(await rows.get());
+
+  @override
+  Stream<List<String>> watch() => rows.watch().map(_filter);
+}
+
+const _addressLowerFunction = 'axi_address_lower';
+
+void setupXmppSqlFunctions(sqlite.Database db) {
+  db.createFunction(
+    functionName: _addressLowerFunction,
+    argumentCount: const sqlite.AllowedArgumentCount(1),
+    deterministic: true,
+    function: (args) => (args.single as String).toLowerCase(),
+  );
+}
+
+Expression<String> _recipientAddressKey(Expression<String> address) {
+  return address.lower().iif(
+    address.length.equalsExp(address.cast<Uint8List>().length),
+    FunctionCallExpression<String>(_addressLowerFunction, [address]),
+  );
+}
+
 QueryExecutor _openDatabase(File file, String passphrase) {
   return LazyDatabase(
     () => NativeDatabase.createInBackground(
@@ -17306,12 +17385,14 @@ QueryExecutor _openDatabase(File file, String passphrase) {
 
         final escapedKey = passphrase.replaceAll("'", "''");
         rawDb.execute("PRAGMA key = '$escapedKey'");
+        setupXmppSqlFunctions(rawDb);
       },
     ),
   );
 }
 
-QueryExecutor _openInMemoryDatabase() => NativeDatabase.memory();
+QueryExecutor _openInMemoryDatabase() =>
+    NativeDatabase.memory(setup: setupXmppSqlFunctions);
 
 Future<File> dbFileFor(String prefix) async {
   final path = (await prepareAppStorageDirectory()).path;

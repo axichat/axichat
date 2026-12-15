@@ -85,11 +85,11 @@ mixin ContactDirectoryStorage
       throw XmppContactDirectoryException();
     }
     return _dbOpReturning<XmppDatabase, Chat>((db) async {
-      final roster = await db.getLinkedXmppRoster(account);
-      final key = RosterItem.addressKeyFor(peer);
-      if (!roster.any(
-        (item) => !item.isRoom && RosterItem.addressKeyFor(item.peerJid) == key,
-      )) {
+      final entry = await db.getLinkedXmppRosterItem(
+        accountJid: account,
+        peerJid: peer,
+      );
+      if (entry == null || entry.isRoom) {
         throw XmppContactDirectoryException();
       }
       return db.ensureXmppChat(accountJid: account, peerJid: peer);

@@ -91,6 +91,7 @@ final class XmppPeerBlock {
 class LinkedXmppRosterEntries extends Table {
   TextColumn get principalJid => text()();
   TextColumn get accountJid => text()();
+  TextColumn get addressKey => text()();
   TextColumn get peerJid => text()();
   BoolColumn get isRoom => boolean().withDefault(const Constant(false))();
   TextColumn get title => text()();
@@ -98,7 +99,7 @@ class LinkedXmppRosterEntries extends Table {
   DateTimeColumn get addedAt => dateTime()();
 
   @override
-  Set<Column<Object>> get primaryKey => {principalJid, accountJid, peerJid};
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid, addressKey};
 
   @override
   List<String> get customConstraints => const [

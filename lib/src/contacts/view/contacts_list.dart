@@ -89,7 +89,7 @@ Future<void> showContactDetailsSheet({
     action = pane != null
         ? await pane.show<_ContactDetailsSheetAction>(
             details,
-            itemKey: (contact.linkedAccountJid, contact.address),
+            itemKey: contact.directoryKey,
           )
         : await showAdaptiveBottomSheet<_ContactDetailsSheetAction>(
             context: context,
@@ -184,13 +184,7 @@ class _LinkedRosterContactDetails extends StatelessWidget {
   ) => BlocBuilder<ContactsCubit, ContactsState>(
     builder: (context, state) {
       final accountJid = contact.linkedAccountJid;
-      final entry = state.items
-          ?.where(
-            (item) =>
-                item.linkedAccountJid == accountJid &&
-                item.address == contact.address,
-          )
-          .firstOrNull;
+      final entry = state.contactForDetails(contact);
       if (entry == null || accountJid == null) return const SizedBox.shrink();
       final l10n = context.l10n;
       final offlineReason = context.rosterContactOfflineReason(accountJid);
@@ -651,10 +645,7 @@ class _ContactsListBody extends StatelessWidget {
             top: desktop ? 0 : spacing.m,
             bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
           ),
-          itemKeys: [
-            for (final contact in items)
-              (contact.linkedAccountJid, contact.address),
-          ],
+          itemKeys: [for (final contact in items) contact.directoryKey],
           itemBuilder: (context, index, focusNode) =>
               _ContactListTile(contact: items[index], focusNode: focusNode),
         ),
@@ -736,11 +727,12 @@ class _ContactListTileState extends State<_ContactListTile> {
             ? RoundedSuperellipseBorder(borderRadius: context.radius)
             : null,
         surfaceColor: desktop ? context.colorScheme.background : null,
-        key: ValueKey((contact.linkedAccountJid, address)),
-        selected: HomeDetailScope.isSelected(context, HomeTab.contacts, (
-          contact.linkedAccountJid,
-          contact.address,
-        )),
+        key: ValueKey(contact.directoryKey),
+        selected: HomeDetailScope.isSelected(
+          context,
+          HomeTab.contacts,
+          contact.directoryKey,
+        ),
         focusNode: focusNode,
         skipTraversal: true,
         onTap: _conversationAction != null

@@ -106,18 +106,11 @@ mixin _RosterChatProjection on _$XmppDrift {
   Join _joinChatRoster($ChatsTable chat) =>
       leftOuterJoin(roster, _rosterMatchesChat(chat));
 
-  Expression<bool> _linkedRosterPeerMatches(Expression<String> peer) {
-    final stored = linkedXmppRosterEntries.peerJid;
-    return stored.length.equalsExp(peer.length) &
-        FunctionCallExpression<bool>('moor_contains', [stored, peer]) &
-        FunctionCallExpression<bool>('moor_contains', [peer, stored]);
-  }
-
   Expression<bool> _linkedRosterMatchesChat($ChatsTable chat) =>
       linkedXmppRosterEntries.isRoom.equals(false) &
       linkedXmppRosterEntries.principalJid.equals(principalAccountJid) &
       linkedXmppRosterEntries.accountJid.equalsExp(chat.accountJid) &
-      _linkedRosterPeerMatches(chat.peerJid) &
+      linkedXmppRosterEntries.addressKey.equalsExp(chat.peerJid) &
       chat.type.equals(ChatType.chat.index) &
       chat.transport.equals(MessageTransport.xmpp.index) &
       chat.archiveSourceChatId.isNull();
