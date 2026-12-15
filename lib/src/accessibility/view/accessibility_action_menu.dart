@@ -2197,6 +2197,9 @@ class _AccessibilityActionContent extends StatelessWidget {
       child: Scrollbar(
         controller: scrollController,
         child: CustomScrollView(
+          scrollBehavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(scrollbars: false),
           controller: scrollController,
           physics: const ClampingScrollPhysics(),
           slivers: [

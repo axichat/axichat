@@ -1762,32 +1762,35 @@ class _AttachmentCalendarPreviewContentState
       child: AxiModalSurface(
         backgroundColor: context.colorScheme.background,
         padding: EdgeInsets.all(context.spacing.m),
-        child: Scrollbar(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CalendarAttachmentPreview(model: widget.model),
-                SizedBox(height: context.spacing.m),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: AxiButton.ghost(
-                    onPressed: () => setState(() => _showText = !_showText),
-                    child: Text(
-                      _showText
-                          ? context.l10n.attachmentCalendarHideSource
-                          : context.l10n.attachmentCalendarShowSource,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: Scrollbar(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CalendarAttachmentPreview(model: widget.model),
+                  SizedBox(height: context.spacing.m),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AxiButton.ghost(
+                      onPressed: () => setState(() => _showText = !_showText),
+                      child: Text(
+                        _showText
+                            ? context.l10n.attachmentCalendarHideSource
+                            : context.l10n.attachmentCalendarShowSource,
+                      ),
                     ),
                   ),
-                ),
-                if (_showText) ...[
-                  SizedBox(height: context.spacing.s),
-                  SelectableText(
-                    widget.textContent,
-                    style: context.textTheme.supporting,
-                  ),
+                  if (_showText) ...[
+                    SizedBox(height: context.spacing.s),
+                    SelectableText(
+                      widget.textContent,
+                      style: context.textTheme.supporting,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1819,11 +1822,16 @@ class AttachmentTextPreviewContent extends StatelessWidget {
         padding: EdgeInsets.all(spacing.m),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Scrollbar(
-            child: SingleChildScrollView(
-              child: SelectableText(
-                textContent,
-                style: context.textTheme.p.copyWith(color: colors.foreground),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: false),
+            child: Scrollbar(
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  textContent,
+                  style: context.textTheme.p.copyWith(color: colors.foreground),
+                ),
               ),
             ),
           ),

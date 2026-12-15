@@ -3383,27 +3383,30 @@ class _AutocompleteOptionsListState extends State<_AutocompleteOptionsList> {
     if (widget.options.isEmpty) return const SizedBox.shrink();
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: widget.maxHeight),
-      child: Scrollbar(
-        controller: _scrollController,
-        child: SingleChildScrollView(
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: Scrollbar(
           controller: _scrollController,
-          physics: const ClampingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < widget.options.length; index++)
-                _AutocompleteOption(
-                  key: _optionKeys[index],
-                  option: widget.options[index],
-                  avatarPathsByJid: widget.avatarPathsByJid,
-                  selfIdentity: widget.selfIdentity,
-                  onSelected: widget.onSelected,
-                  titleStyle: widget.titleStyle,
-                  subtitleStyle: widget.subtitleStyle,
-                  selected: widget.highlightedIndexListenable.value == index,
-                  showDivider: index != widget.options.length - 1,
-                ),
-            ],
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < widget.options.length; index++)
+                  _AutocompleteOption(
+                    key: _optionKeys[index],
+                    option: widget.options[index],
+                    avatarPathsByJid: widget.avatarPathsByJid,
+                    selfIdentity: widget.selfIdentity,
+                    onSelected: widget.onSelected,
+                    titleStyle: widget.titleStyle,
+                    subtitleStyle: widget.subtitleStyle,
+                    selected: widget.highlightedIndexListenable.value == index,
+                    showDivider: index != widget.options.length - 1,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

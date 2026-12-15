@@ -42,53 +42,56 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => ScrollNotificationObserver(
-      child: Scrollbar(
-        controller: _outerController,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: Scrollbar(
           controller: _outerController,
-          physics: widget.physics,
-          child: _PinnedScrollLayout(
-            viewportHeight: constraints.maxHeight,
-            minimumBodyHeight: context.sizing.iconButtonTapTarget,
-            fillViewport: widget.fillViewport,
-            children: [
-              widget.header,
-              Scrollbar(
-                controller: _bodyController,
-                thumbVisibility: true,
-                child: LayoutBuilder(
-                  builder: (context, bodyConstraints) {
-                    final body = SingleChildScrollView(
-                      key: _bodyViewportKey,
-                      controller: _bodyController,
-                      physics: widget.physics,
-                      child: widget.fillViewport
-                          ? ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: bodyConstraints.minHeight,
-                              ),
-                              child: widget.body,
-                            )
-                          : widget.body,
-                    );
-                    final viewport = bodyConstraints.hasBoundedHeight
-                        ? ScrollNotificationObserver(child: body)
-                        : body;
-                    final overlay = widget.bodyViewportOverlay;
-                    if (overlay == null) return viewport;
-                    return Stack(
-                      fit: StackFit.passthrough,
-                      children: [
-                        viewport,
-                        Positioned.fill(child: overlay),
-                      ],
-                    );
-                  },
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _outerController,
+            physics: widget.physics,
+            child: _PinnedScrollLayout(
+              viewportHeight: constraints.maxHeight,
+              minimumBodyHeight: context.sizing.iconButtonTapTarget,
+              fillViewport: widget.fillViewport,
+              children: [
+                widget.header,
+                Scrollbar(
+                  controller: _bodyController,
+                  thumbVisibility: true,
+                  child: LayoutBuilder(
+                    builder: (context, bodyConstraints) {
+                      final body = SingleChildScrollView(
+                        key: _bodyViewportKey,
+                        controller: _bodyController,
+                        physics: widget.physics,
+                        child: widget.fillViewport
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: bodyConstraints.minHeight,
+                                ),
+                                child: widget.body,
+                              )
+                            : widget.body,
+                      );
+                      final viewport = bodyConstraints.hasBoundedHeight
+                          ? ScrollNotificationObserver(child: body)
+                          : body;
+                      final overlay = widget.bodyViewportOverlay;
+                      if (overlay == null) return viewport;
+                      return Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          viewport,
+                          Positioned.fill(child: overlay),
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-              widget.footer ?? const SizedBox.shrink(),
-            ],
+                widget.footer ?? const SizedBox.shrink(),
+              ],
+            ),
           ),
         ),
       ),

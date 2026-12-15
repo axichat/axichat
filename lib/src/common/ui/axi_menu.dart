@@ -268,18 +268,23 @@ class _AxiMenuState extends State<AxiMenu> {
               runSpacing: context.spacing.s,
               children: items,
             )
-          : Scrollbar(
-              controller: _scrollController,
-              child: SingleChildScrollView(
+          : ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: Scrollbar(
                 controller: _scrollController,
-                physics: const ClampingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...items,
-                    if (widget.footer != null) widget.footer!,
-                  ],
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...items,
+                      if (widget.footer != null) widget.footer!,
+                    ],
+                  ),
                 ),
               ),
             ),
